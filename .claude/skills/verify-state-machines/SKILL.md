@@ -13,7 +13,7 @@ This skill tells you if your change touches verified code, how to run the full c
 
 The strongest target is the connection actor and the query machine.
 The actor runs a `tokio::select!` loop where a cancel, a timeout, a completion, a disconnect and catalog session failures can occur in any order.
-Unit tests reach only the orders that they script. TLC checks every order of the model with two query slots.
+Unit tests reach only the orders that they script. TLC checks every order of the model with two query labels in each configuration.
 
 | Promise (TLA+ name) | Harm if it breaks |
 | --- | --- |
@@ -23,6 +23,9 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | Each failure is reported once (`FailuresAreReported`) | A failure is silent. |
 | Each emitted query state is a legal step of `Query.tla` (`QueryStatesFollowQueryMachine`) | The UI gets a state that its presentation does not expect. |
 | During an open transaction, navigator reads use the query session (`CatalogFollowsTransaction`) | A read on the catalog session waits on the locks of the user's own transaction, or shows a schema without the user's uncommitted DDL. |
+| A new run starts only after the actor ends the open result on the same session (`OneRunPerSession`) | The replaced query never ends. Its spinner and its history entry stay open. |
+| A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
+| A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
 
 The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`) have the same check.
 Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
@@ -43,19 +46,19 @@ Links 1 and 2 bind the pure Rust functions to the spec. Links 3 and 4 bind the c
 
 The sync commit is the last commit where a person confirmed that the specs describe the covered code.
 
-Sync commit: `84f4340eaa3fca8af391301d65ba4c0971b602d7`
+Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 84f4340eaa3fca8af391301d65ba4c0971b602d7 -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
 ```
 
 ### Coverage record
 
 | Family | Spec and table | Rust code that the spec describes | Conformance test |
 | --- | --- | --- | --- |
-| connection | `specs/connection/Connection.tla`, `ConnectionTrace.tla`, `transitions.json` (`transitions`, `read_sessions`) | `connection_machine.rs`: `step`, `read_session`. `actor.rs`: `run` (the select loop: `idle_cancel`, `idle_timeout`, `object_cancelled`, `object_timed_out`, the shutdown drain and the transaction refresh after a statement), `failure`, `fail_queued_queries`, `end_queued_history`, `close_active`, `send`, `EventSink::query_state`, `open_session`. `catalog.rs`: `CatalogRoute::reads`, `CatalogRoute::follow`, `run` | `state_machines/connection.rs`, `connection_traces.rs` |
+| connection | `specs/connection/Connection.tla`, `Connection.cfg`, `ConnectionObjectRead.tla` and `.cfg`, `ConnectionTrace.tla` and `.cfg`, `transitions.json` (`transitions`, `read_sessions`) | `connection_machine.rs`: `step`, `read_session`. `actor.rs`: `run` (the select loop: `idle_cancel`, `idle_timeout`, `object_cancelled`, `object_timed_out`, the shutdown drain, the transaction refresh after a statement, the `Execute` arm and the `SwitchDatabase` arm), `failure`, `fail_queued_queries`, `end_queued_history`, `close_active`, `send`, `EventSink::query_state`, `open_session`. `catalog.rs`: `CatalogRoute::reads`, `CatalogRoute::follow`, `run` | `state_machines/connection.rs`, `connection_traces.rs` |
 | query | `specs/query/Query.tla`, `transitions.json` | `query_machine.rs`: `step`, `present`, `failure_path`, `direct_failure`, `result_state`, `starts_tracking` | `state_machines/query.rs` |
 | panel | `specs/panel/Panel.tla`, `transitions.json` | `panel_machine.rs`: `step`, `present`, `settle`, `observe` | `state_machines/panel.rs` |
 | grid_edit | `specs/grid_edit/GridEdit.tla`, `transitions.json` | `grid_edit_machine.rs`: `step`, `present` | `state_machines/grid_edit.rs` |
@@ -73,6 +76,11 @@ These model steps map to code:
 - `Drain` is `failure(..., ErrorKind::Disconnected)` after the loop ends, and `fail_queued_queries`.
 - `Interrupt` and `Settle` are `failure_path` for `ErrorKind::Cancelled` and `ErrorKind::Timeout`.
 - `CatalogOpen`, `CatalogOpenFail`, `CatalogRetry`, `CatalogLost` and `Read` are the catalog session task in `catalog.rs`.
+- `Replace` is `close_active` when the cursor closes without an error. `Fail` covers the close error. The callers are the `Execute`, `SwitchDatabase`, `Release`, `Explain`, `ApplyDdl` and file and table operation arms of `run`.
+- `Start` waits for the other SQL label on the session. This is `close_active` before `QueryState::Running` in the `Execute` arm.
+- `sql` and `sql2` are two runs on one session. `Recorder::execute` gives the labels in turn. `lastSql` keeps the order of the command queue.
+- `Switch` is the success path of the `SwitchDatabase` arm: `close_active` on both slots, `route.follow`, `route.start` and `Event::DatabaseSwitched`.
+- `SwitchRefused` is `Event::DatabaseSwitchFailed`: an open transaction, a failed transaction check, a failed profile snapshot or a failed `open_session`.
 
 ## Run the check
 
@@ -145,24 +153,40 @@ Write the new full commit hash in the two places above, in the same commit as th
 
 ## Bounds and limits
 
-- `Connection.tla` has two query slots (`sql`, `object`) and a finite catalog session state. TLC explores all of it: about 11,600 distinct states, depth 14, in about 7 seconds.
+- `Connection.tla` takes its query labels from the constant `Slots`. The catalog session state is finite.
+  - `Connection.cfg` uses `sql` and `sql2`. TLC explores 23,864 distinct states, depth 17, in about 18 seconds.
+  - `ConnectionObjectRead.cfg` uses `sql` and `object`. TLC explores 12,788 distinct states, depth 14, in about 10 seconds.
+  - `ConnectionTrace.cfg` uses all three labels. One configuration with all three labels has 240,766 distinct states, and its liveness check takes more than ten minutes.
+  - Thus TLC does not check an order where `sql2` and `object` are both open.
 - The other specs are small and finite. TLC explores each one fully.
 - Links 1 and 2 cover the pure functions for all states and events. They do not cover the code that calls them, for example the bridge (`crates/bridge/src/screen_state.rs`) or the C++ screens.
-- Link 4 covers the actor only on the nine scenarios in `connection_traces.rs`. A trace shows that one real run is a model behavior. It does not show that every run is.
+- Link 4 covers the actor only on the twelve scenarios in `connection_traces.rs`. A trace shows that one real run is a model behavior. It does not show that every run is.
 - After a statement, the model lets the transaction change silently. Thus the traces cannot detect a wrong read route after a statement. Only `read_session_matches_the_spec_routing_table` and the trace test assertions catch that case.
 - The route decision in `CatalogRoute::reads` occurs when the engine sends the read. The model decides it when the actor emits the result. A transaction change between those two points is not modeled.
-- The model has no database switch (`Command::SwitchDatabase`) and no replacement of a running query by a new `Execute` (`close_active`). A trace that has these steps is rejected until the model gets them.
+- The model has one label for object reads. A new object read that replaces an open object read is not in a trace.
+- `close_active` on a completed result whose cursor close fails sends `Failed` after `Completed`. The model frees the slot at `Completed`, so it does not have this step.
+- The model treats an unknown transaction state (`Ok(None)`) as an open transaction, as `CatalogRoute::follow` does. The `SwitchDatabase` arm blocks only `Ok(Some(true))`. Thus the model refuses a switch that the actor does when the driver reports an unknown state. The fake driver always reports a known state.
+- After a switch, the old catalog task can still run the reads that are in its queue on the old session. The model does not have the old catalog task.
 - TLC runs with `-deadlock`, so it does not report deadlocks. The liveness properties report a run that cannot end.
 
 ## Last proof
 
-At the sync commit, this procedure caught a scratch break.
-The break narrowed the guard in `read_session` to `transaction_active && catalog == CatalogSession::Open`.
-The result was that a navigator read during an open transaction went to the catalog session.
+At the sync commit, this procedure caught these scratch breaks. Each revert made all links pass again.
 
-- Link 1 failed: `read_session_matches_the_spec_routing_table`.
-- Link 3 failed: `an_open_transaction_routes_navigator_reads_to_the_query_session`.
-- Link 4 failed: TLC rejected `catalog_fallback_open_transaction.ndjson`.
-- With the same change copied into `transitions.json` and `ReadSession`, link 2 failed: `Invariant CatalogFollowsTransaction is violated` after Connecting, Probing, Connected in a transaction, and a read on the catalog session.
-
-The revert made all four links pass again.
+1. The `Execute` arm did not call `close_active`. The old cursor was dropped, and the replaced query did not end.
+   - Link 3 failed: `a_new_run_ends_the_open_result_before_it_starts`.
+   - Link 4 failed: TLC rejected `run_replaced.ndjson`, where `sql2` is `Running` while `sql` is `Running`.
+   - With the `Start` guard on the other label removed from the spec, link 2 failed: `Invariant OneRunPerSession is violated` after Connected, `sql` Queued and Running, `sql2` Queued and Running.
+2. The `SwitchDatabase` arm did not block `Ok(Some(true))`.
+   - Link 3 failed: `an_open_transaction_refuses_the_database_switch`.
+   - Link 4 failed: TLC rejected `switch_database_in_transaction.ndjson` (Connected in a transaction, then `DatabaseSwitched`).
+   - With `~TransactionActive` removed from `Switch`, link 2 failed: `Action property SwitchOutsideTransaction is violated` after Connecting, Probing, Connected in a transaction and a switch.
+3. The `SwitchDatabase` arm called `close_active` after it sent `DatabaseSwitched`.
+   - Link 3 failed: `a_database_switch_ends_the_open_result_before_it_switches`.
+   - Link 4 failed: TLC rejected `switch_database.ndjson` (`DatabaseSwitched` while `sql` is `Running`).
+   - With the open result guard removed from `Switch`, link 2 failed: `Action property SwitchEndsOpenRuns is violated` in both configurations.
+4. An earlier sync commit recorded this break: the guard in `read_session` was narrowed to `transaction_active && catalog == CatalogSession::Open`.
+   - Link 1 failed: `read_session_matches_the_spec_routing_table`.
+   - Link 3 failed: `an_open_transaction_routes_navigator_reads_to_the_query_session`.
+   - Link 4 failed: TLC rejected `catalog_fallback_open_transaction.ndjson`.
+   - With the same change in `transitions.json` and `ReadSession`, link 2 failed: `Invariant CatalogFollowsTransaction is violated`.
