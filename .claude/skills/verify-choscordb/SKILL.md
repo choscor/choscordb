@@ -129,7 +129,6 @@ It sends SIGTERM to the run's pid only if that pid still runs this build's binar
 
 - The app comes to the front at launch and takes keyboard focus. Do not let other work post keys while you drive; `type` and `key` go to the app pid, but a modal sheet from another app can still take focus.
 - Qt item views (saved connections list, navigator tree) can show a stale AX subtree (empty roles, stderr `QAccessibleList::child: Invalid index`) right after a model reset. The tree is correct again after the next UI change. Use `wait` or take the screenshot as the proof for that step.
-- `Save & connect` saves the profile and sets it on the SQL tab, but the status line reads `Disconnected` until the first statement runs. This is current behavior, not a failed save.
 - A stale `component-gallery` process from an earlier `ctest` run can hang preview tests. Kill only processes that you started.
 - `build/verify/` is under the ignored `build/` folder. Nothing in this skill writes outside the repository except the window on screen.
 

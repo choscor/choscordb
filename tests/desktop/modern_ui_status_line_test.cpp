@@ -11,10 +11,12 @@
 #include "screen_state_checks.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/export_dialog/export_dialog.h"
+#include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -45,6 +47,34 @@ void ModernUiTest::executionStripKeepsVisibleAndAccessibleTerminalState() {
     QTRY_VERIFY(queryCompleted(summaryState(summary)));
     QTRY_VERIFY(window.findChild<QLabel*>("executionDuration")->text().contains("ms"));
     QVERIFY(summary->accessibleName().contains("Completed"));
+}
+
+void ModernUiTest::saveAndConnectShowsTheConnectedStateInTheFooter() {
+    QTemporaryDir storage;
+    choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
+    window.show();
+    QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
+    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+    auto* summary = window.findChild<QLabel*>("executionSummary");
+    QVERIFY(workspace && summary);
+    workspace->showProfiles();
+    auto* dialog = window.findChild<choscordb::ProfileDialog*>();
+    QVERIFY(dialog);
+    auto* saveConnect = dialog->findChild<QPushButton*>("profileSaveConnect");
+    QTRY_VERIFY(saveConnect->isEnabled());
+    dialog->findChild<QLineEdit*>("profileName")->setText("Footer demo");
+    dialog->findChild<QLineEdit*>("profilePath")->setText(storage.filePath("footer.sqlite"));
+    QSignalSpy opened(dialog, &choscordb::ProfileDialog::openQueryRequested);
+    saveConnect->click();
+    QTRY_COMPARE(opened.count(), 1);
+    QTRY_VERIFY(!dialog->isVisible());
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
+    QVERIFY(editor);
+    QCOMPARE(editor->targetLabel(), QString("Footer demo"));
+    QCOMPARE(summaryState(summary), choscordb::QueryState::Idle);
+    QVERIFY2(!summary->accessibleName().contains("Disconnected"),
+             qPrintable(summary->accessibleName()));
 }
 
 void ModernUiTest::resultFooterTracksOperationOutcome() {

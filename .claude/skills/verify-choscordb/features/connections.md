@@ -37,7 +37,7 @@ Preconditions:
 
 - AXPress on `profileDriverSqlite` only toggles the button; use focus plus `space` so `clicked` changes the driver.
 - `ax set` on `profileName` skips `textEdited`, so the dialog does not mark itself dirty. Type instead.
-- After `Save & connect` the status line reads `Disconnected. Connect and run a query to see results.` until the first statement runs. Prove the connection with [Run a query](./run-query.md).
+- After `Save & connect` the status line reads `Run a query to see results.` If it reads `Disconnected`, the connection did not complete.
 - Right after selection the `savedConnections` AX subtree can be stale (empty roles). Wait for the next UI change or use the screenshot.
 - Server profiles need `scripts/integration/postgres_fixture.py`, `mysql_ci_fixture.py` or `examples/databases/compose.yaml`. Do not tick `Save credentials in OS credential store`: the keychain is not isolated.
 - `Test connection` (`profileTest`) and `Save connection` (`profileSave`) are not yet in this recipe.

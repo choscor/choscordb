@@ -280,7 +280,13 @@ QueryState QueryWorkspace::documentState(const SqlEditor* editor) const {
     if (!editor)
         return executionState_;
     const auto saved = editor->property("resultStatus").toMap();
-    return QueryState(saved.value("state", int(QueryState::Disconnected)).toInt());
+    const auto state = QueryState(saved.value("state", int(QueryState::Disconnected)).toInt());
+    const auto target = editor->connectionTarget();
+    if (state != QueryState::Disconnected || !target || !connectionAvailable(*target))
+        return state;
+    const auto ready =
+        EngineAdapter::queryTransition(QueryState::Connecting, QueryEvent::SessionReady);
+    return ready.allowed ? ready.state : state;
 }
 
 void QueryWorkspace::setDocumentStatus(SqlEditor* editor, QueryState state, const QString& detail,
