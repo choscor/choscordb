@@ -181,7 +181,9 @@ class RepositoryTests(unittest.TestCase):
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT / "specs" / "connection", root / "specs" / "connection")
+            shutil.copytree(
+                ROOT / "specs" / "connection", root / "specs" / "connection"
+            )
             shutil.copytree(ROOT / "specs" / "query", root / "specs" / "query")
             jar = root / "build/ci/tla/tla2tools.jar"
             jar.parent.mkdir(parents=True)
