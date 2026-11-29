@@ -28,5 +28,5 @@ Preconditions:
 ## Gotchas
 
 - AXPress on `sidebarHistory` toggles the button without switching the panel. Use focus plus `space`.
-- `history-persist` needs a relaunch with the same isolated home. `verify.py` has no relaunch command yet, so this sub-feature is not drivable. Add the command to `verify.py` before you claim it; do not start the binary by hand without `CFFIXED_USER_HOME`.
+- `history-persist` needs a relaunch with the same isolated data folder. `verify.py` has no relaunch command yet, so this sub-feature is not drivable. Add the command to `verify.py` before you claim it; do not start the binary by hand without `CHOSCORDB_TEST_DATA_DIR` and `CFFIXED_USER_HOME`.
 - The filter and the full-screen steps are not yet confirmed by a run.

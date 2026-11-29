@@ -20,17 +20,19 @@ V=.claude/skills/verify-choscordb/scripts/verify.py
 | --- | --- | --- |
 | `verify.py` + AX (this skill, primary) | The packaged dev app, real Cocoa window, real event loop, real Rust engine and real SQLite files respond to user input: AX presses on buttons and menu items, keyboard events posted to the app's process. | Needs Accessibility and Screen Recording permission for the terminal. The window comes to the front. macOS only. |
 | `ctest --preset dev` (Qt Test, offscreen) | Widget and bridge behavior with real SQLite through Rust. | The tests build `MainWindow` inside the test binary and often call widget APIs directly. That is not the user path. Use it as supporting evidence only. |
-| `--smoke-test` / `--screenshot` | The app starts and paints. | `--screenshot` reads the **real** user data directory (see Isolation). `--smoke-test` honors `CHOSCORDB_TEST_DATA_DIR` but quits after at most 10 s. Neither drives a feature. |
+| `--smoke-test` / `--screenshot` | The app starts and paints. | Set `CHOSCORDB_TEST_DATA_DIR` (see Isolation). `--smoke-test` quits after at most 10 s. Neither drives a feature. |
 
 Do not report a feature as verified from ctest or a startup screenshot alone.
 
 ## Isolation
 
-- `launch` sets `CFFIXED_USER_HOME` and `HOME` to `build/verify/runs/<run>/home`. Qt on macOS resolves `QStandardPaths::GenericDataLocation` through CoreFoundation, which honors `CFFIXED_USER_HOME` (it ignores `HOME`). The app therefore writes `choscordb.sqlite`, `diagnostics/`, saved SQL (`sql/`) and pins under the run's home.
-- `CHOSCORDB_TEST_DATA_DIR` is **not** used: `desktop/app/main.cpp` honors it only with `--smoke-test`.
-- Never run `choscordb --screenshot` without `CFFIXED_USER_HOME`; it opens `~/Library/Application Support/com.choscor.ChoscorDB/choscordb.sqlite`.
+- `launch` sets `CHOSCORDB_TEST_DATA_DIR` to `build/verify/runs/<run>/data`. The app keeps `choscordb.sqlite`, `diagnostics/`, saved SQL (`sql/`) and pins in that folder. The Rust engine (`resolve_data_directory` in `crates/core`) applies this override to each launch mode: a normal launch, `--screenshot` and `--smoke-test`.
+- If the variable is set but the folder is empty, relative or cannot be created, the app prints the error to stderr and exits with code 2. It does not fall back to the real data folder. A normal launch also shows the error in a dialog.
+- With the override, the app does not start the native updater, so it does not write update consent or Sparkle preferences.
+- `launch` also sets `CFFIXED_USER_HOME` and `HOME` to `build/verify/runs/<run>/home`. Keep it: macOS and Qt can write per-user files outside the data folder, for example user defaults and saved window state. CoreFoundation honors `CFFIXED_USER_HOME` (it ignores `HOME`).
+- To take a quick screenshot, set the override: `CHOSCORDB_TEST_DATA_DIR=$PWD/build/verify/shot-data QT_QPA_PLATFORM=offscreen build/dev/choscordb.app/Contents/MacOS/choscordb --screenshot build/verify/shot.png`.
 - `launch` records a size and mtime fingerprint of the real data dir. `doctor` and `cleanup` fail if it changed. If the user runs their own ChoscorDB at the same time, that check can fail for a reason that is not this run. Then say so; do not hide it.
-- Not isolated: the macOS keychain. A profile with a saved password writes a keychain item under service `com.choscor.ChoscorDB` (`crates/credentials`). The SQLite journeys in this map store no secret (`credential_ref` is `null`). Do not tick `Save credentials in OS credential store` during verification. If a journey needs it, delete the profile in the app before cleanup, check the keychain with `security find-generic-password -s com.choscor.ChoscorDB -a <credential_ref>`, and report what is left. `cleanup` does not touch the keychain.
+- Not isolated: the macOS keychain. `CHOSCORDB_TEST_DATA_DIR` does not change the credential service, which is fixed at build time. A profile with a saved password writes a keychain item under service `com.choscor.ChoscorDB` (`crates/credentials`). The SQLite journeys in this map store no secret (`credential_ref` is `null`). Do not tick `Save credentials in OS credential store` during verification. If a journey needs it, delete the profile in the app before cleanup, check the keychain with `security find-generic-password -s com.choscor.ChoscorDB -a <credential_ref>`, and report what is left. `cleanup` does not touch the keychain.
 - Not isolated: the screen, the frontmost app, the global pasteboard and the mouse. The helper never uses the pasteboard or mouse clicks.
 - Several runs can exist at the same time (each has its own `--run` id, home, pid and window). The helper targets windows by pid, never by app name. Do not drive the user's own ChoscorDB.
 
@@ -54,7 +56,7 @@ $V build --all    # also builds all native test targets
 $V launch [--run <id>] [--timeout 60]
 ```
 
-It seeds the example SQLite database (`examples/databases/setup_sqlite.py`, five customers, eight orders, view `order_summary`) at `build/verify/runs/<run>/choscordb-demo.sqlite`, starts the binary with the isolated home, and waits until:
+It seeds the example SQLite database (`examples/databases/setup_sqlite.py`, five customers, eight orders, view `order_summary`) at `build/verify/runs/<run>/choscordb-demo.sqlite`, starts the binary with the isolated data folder and home, and waits until:
 
 - the pid has an on-screen window,
 - the isolated `choscordb.sqlite` exists (migrations ran),
@@ -68,7 +70,7 @@ Then it prints JSON with `run`, `pid`, `seed`, `evidence` and `data_dir`, and wr
 $V doctor
 ```
 
-Read-only. Checks: the pid is this run's `build/dev` binary, `CFFIXED_USER_HOME` is in its environment, the isolated store exists, the real data dir is unchanged, a window is on screen, the AX tree is readable, and no file in `desktop/` or `crates/` is newer than the binary (else rebuild). Run it first whenever something looks wrong.
+Read-only. Checks: the pid is this run's `build/dev` binary, `CFFIXED_USER_HOME` and `CHOSCORDB_TEST_DATA_DIR` are in its environment, the isolated store exists, the real data dir is unchanged, a window is on screen, the AX tree is readable, and no file in `desktop/` or `crates/` is newer than the binary (else rebuild). Run it first whenever something looks wrong.
 
 ## Drive
 
@@ -121,7 +123,7 @@ Proof standards:
 $V cleanup [--run <id>]
 ```
 
-It sends SIGTERM to the run's pid only if that pid still runs this build's binary (SIGKILL after 10 s), copies the run's `diagnostics/` into the evidence folder, writes `isolation.json`, and deletes `build/verify/runs/<run>` (isolated home and seed database). Evidence stays in `build/verify/evidence/<run>/`. It exits non-zero if the real data dir changed. Run cleanup after every failed attempt too. Never kill by process name.
+It sends SIGTERM to the run's pid only if that pid still runs this build's binary (SIGKILL after 10 s), copies the run's `diagnostics/` into the evidence folder, writes `isolation.json`, and deletes `build/verify/runs/<run>` (isolated data folder, home and seed database). Evidence stays in `build/verify/evidence/<run>/`. It exits non-zero if the real data dir changed. Run cleanup after every failed attempt too. Never kill by process name.
 
 ## Known traps
 

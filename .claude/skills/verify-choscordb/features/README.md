@@ -6,7 +6,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - `build/dev/choscordb.app` is built from the checkout under test (`$V build`).
 - `V=.claude/skills/verify-choscordb/scripts/verify.py`, run from the repository root.
-- `$V launch` started the instance for this run. It is isolated under `build/verify/runs/<run>/home` and has no connection yet.
+- `$V launch` started the instance for this run. It keeps its data in `build/verify/runs/<run>/data` and has no connection yet.
 - `$V doctor` reports all checks `ok`.
 - The seed database is the path that `launch` printed as `seed` (`build/verify/runs/<run>/choscordb-demo.sqlite`): tables `customers`, `products`, `orders`, `order_items`, view `order_summary`, eight orders.
 - Never drive an instance that this run did not start.

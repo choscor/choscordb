@@ -25,6 +25,7 @@ CURRENT = VERIFY / "current"
 APP_ID = "com.choscor.ChoscorDB"
 REAL_DATA = Path.home() / "Library" / "Application Support" / APP_ID
 SEED = REPO / "examples" / "databases" / "setup_sqlite.py"
+DATA_OVERRIDE = "CHOSCORDB_TEST_DATA_DIR"
 
 
 def fail(message):
@@ -143,7 +144,7 @@ def command_launch(args):
     if root.exists():
         fail(f"run directory {root} already exists; choose another --run")
     home = root / "home"
-    data_dir = home / "Library" / "Application Support" / APP_ID
+    data_dir = root / "data"
     evidence = EVIDENCE / identifier
     for directory in (home, evidence):
         directory.mkdir(parents=True)
@@ -152,6 +153,7 @@ def command_launch(args):
     environment = os.environ.copy()
     environment["CFFIXED_USER_HOME"] = str(home)
     environment["HOME"] = str(home)
+    environment[DATA_OVERRIDE] = str(data_dir)
     environment.pop("QT_QPA_PLATFORM", None)
     stdout = open(evidence / "app.stdout.log", "wb")
     stderr = open(evidence / "app.stderr.log", "wb")
@@ -204,6 +206,8 @@ def command_doctor(args):
     ).stdout
     record("isolated home in process environment",
            f"CFFIXED_USER_HOME={state['home']}" in environment, state["home"])
+    record("data dir override in process environment",
+           f"{DATA_OVERRIDE}={state['data_dir']}" in environment, state["data_dir"])
     record("isolated storage exists", storage_of(state).is_file(), str(storage_of(state)))
     record("real data dir unchanged since launch",
            real_data_fingerprint() == state["real_data_before"], str(REAL_DATA))
