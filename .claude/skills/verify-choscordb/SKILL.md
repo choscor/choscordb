@@ -1,0 +1,136 @@
+---
+name: verify-choscordb
+description: Launch and drive the real ChoscorDB desktop app (Qt 6 Widgets over the Rust engine) on macOS the way a user does, through the macOS Accessibility tree, with an isolated data directory, then capture screenshots, accessibility dumps and stored-data proof. Use to prove a UI or engine change works in the running app (connections, SQL workspace, history, navigator, quick search), not just in ctest.
+---
+
+# Verify ChoscorDB
+
+This skill starts the real `choscordb.app` from `build/dev`, isolates its data, drives it through the macOS Accessibility (AX) API with Qt object names as handles, and records evidence.
+Read `features/README.md` and the matching feature file before you drive anything.
+
+All commands run from the repository root. `V` below means:
+
+```sh
+V=.claude/skills/verify-choscordb/scripts/verify.py
+```
+
+## What this proves and what it does not
+
+| Path | What it proves | Limits |
+| --- | --- | --- |
+| `verify.py` + AX (this skill, primary) | The packaged dev app, real Cocoa window, real event loop, real Rust engine and real SQLite files respond to user input: AX presses on buttons and menu items, keyboard events posted to the app's process. | Needs Accessibility and Screen Recording permission for the terminal. The window comes to the front. macOS only. |
+| `ctest --preset dev` (Qt Test, offscreen) | Widget and bridge behavior with real SQLite through Rust. | The tests build `MainWindow` inside the test binary and often call widget APIs directly. That is not the user path. Use it as supporting evidence only. |
+| `--smoke-test` / `--screenshot` | The app starts and paints. | `--screenshot` reads the **real** user data directory (see Isolation). `--smoke-test` honors `CHOSCORDB_TEST_DATA_DIR` but quits after at most 10 s. Neither drives a feature. |
+
+Do not report a feature as verified from ctest or a startup screenshot alone.
+
+## Isolation
+
+- `launch` sets `CFFIXED_USER_HOME` and `HOME` to `build/verify/runs/<run>/home`. Qt on macOS resolves `QStandardPaths::GenericDataLocation` through CoreFoundation, which honors `CFFIXED_USER_HOME` (it ignores `HOME`). The app therefore writes `choscordb.sqlite`, `diagnostics/`, saved SQL (`sql/`) and pins under the run's home.
+- `CHOSCORDB_TEST_DATA_DIR` is **not** used: `desktop/app/main.cpp` honors it only with `--smoke-test`.
+- Never run `choscordb --screenshot` without `CFFIXED_USER_HOME`; it opens `~/Library/Application Support/com.choscor.ChoscorDB/choscordb.sqlite`.
+- `launch` records a size and mtime fingerprint of the real data dir. `doctor` and `cleanup` fail if it changed. If the user runs their own ChoscorDB at the same time, that check can fail for a reason that is not this run. Then say so; do not hide it.
+- Not isolated: the macOS keychain. A profile with a saved password writes a keychain item under service `com.choscor.ChoscorDB` (`crates/credentials`). The SQLite journeys in this map store no secret (`credential_ref` is `null`). Do not tick `Save credentials in OS credential store` during verification. If a journey needs it, delete the profile in the app before cleanup, check the keychain with `security find-generic-password -s com.choscor.ChoscorDB -a <credential_ref>`, and report what is left. `cleanup` does not touch the keychain.
+- Not isolated: the screen, the frontmost app, the global pasteboard and the mouse. The helper never uses the pasteboard or mouse clicks.
+- Several runs can exist at the same time (each has its own `--run` id, home, pid and window). The helper targets windows by pid, never by app name. Do not drive the user's own ChoscorDB.
+
+## Prerequisites
+
+- macOS with Homebrew Qt and QScintilla (`docs/build.md`), Xcode command line tools (`swiftc`), `python3`.
+- The terminal app that runs the agent has Accessibility and Screen Recording permission. `doctor` reports `accessibility tree readable` and `window on screen`. If AX fails, ask the user to grant the permission. Do not work around it.
+
+## Build
+
+```sh
+$V build          # configures build/dev if needed, builds target choscordb, compiles the AX helper
+$V build --all    # also builds all native test targets
+```
+
+`build` runs `cmake --preset dev -DCMAKE_PREFIX_PATH=/opt/homebrew` only when `build/dev/build.ninja` is missing. A cold build takes several minutes; run it in the background and wait. Do not start a second Ninja build in `build/dev` while one runs.
+
+## Launch
+
+```sh
+$V launch [--run <id>] [--timeout 60]
+```
+
+It seeds the example SQLite database (`examples/databases/setup_sqlite.py`, five customers, eight orders, view `order_summary`) at `build/verify/runs/<run>/choscordb-demo.sqlite`, starts the binary with the isolated home, and waits until:
+
+- the pid has an on-screen window,
+- the isolated `choscordb.sqlite` exists (migrations ran),
+- the AX tree shows `navigatorAddConnection`.
+
+Then it prints JSON with `run`, `pid`, `seed`, `evidence` and `data_dir`, and writes `build/verify/current`. Later commands use the current run unless you pass `--run`. A fresh run has no connection; the feature files create what they need through the UI.
+
+## Doctor
+
+```sh
+$V doctor
+```
+
+Read-only. Checks: the pid is this run's `build/dev` binary, `CFFIXED_USER_HOME` is in its environment, the isolated store exists, the real data dir is unchanged, a window is on screen, the AX tree is readable, and no file in `desktop/` or `crates/` is newer than the binary (else rebuild). Run it first whenever something looks wrong.
+
+## Drive
+
+```sh
+$V ax tree [--depth N] [--menus yes]       # JSON lines: path, role, title, description, value, identifier, frame
+$V ax find  --id <objectName> [--role AXRole] [--index n]
+$V ax find  --name "<accessible name>" [--role AXRole]
+$V ax press --id <objectName>              # AXPress: QPushButton, QToolButton, menu buttons
+$V ax focus --id <objectName>              # set keyboard focus on a widget
+$V ax type  "<text>"                       # unicode key events posted to the app pid
+$V ax key   cmd+a delete return escape space tab cmd+return
+$V ax menu  View "Quick search…"           # menu bar path by title
+$V ax set   --id <objectName> --value "<text>"
+$V ax activate
+$V wait --id <objectName> --contains "<text>" [--timeout 15]
+```
+
+Handles:
+
+- `--id` matches the last segment of `AXIdentifier`. Qt fills it with the object-name chain, so `--id profileSaveConnect` matches `...profileDialog...profileSaveConnect`. Prefer it. Get names from `ax tree` or from `setObjectName` in `desktop/`.
+- `--name` matches `AXTitle` or `AXDescription` exactly (Qt accessible name or label text).
+- `wait` polls the AX tree for an element whose title, description or value contains the text. Use it instead of `sleep`.
+
+Rules for user-faithful input:
+
+- To change a text field, `focus` it, then `key cmd+a delete`, then `type`. This emits `textEdited` the way a user does. `ax set` writes the value without `textEdited`, so dialog dirty-state logic does not run. Use `set` only when you say so in the report.
+- Checkable buttons (sidebar tabs `sidebarConnections`, `sidebarSaved`, `sidebarHistory`, driver choices `profileDriver*`) and list rows: `focus` then `key space`. AXPress on a checkable button only toggles it and does not emit `clicked`.
+- There is no click command. AX frames of Qt child widgets are offset from the screen position in this app (custom title bar), so a coordinate click lands on the wrong widget.
+- The QScintilla editor is `--role AXTextArea --name "SQL editor"`. Focus it, then `type`.
+
+## Evidence
+
+```sh
+$V shot <name>                    # build/verify/evidence/<run>/<name>.png (+ -1, -2 for extra windows) and <name>.ax.jsonl
+$V store --save <name> "<SQL>"    # read-only query on the isolated choscordb.sqlite, saved as <name>.json
+```
+
+Proof standards:
+
+- Drive the real user path: buttons, menus and keys. No test hooks, no direct writes to `choscordb.sqlite`.
+- Capture the action and the result: a shot before the final action (for example the filled dialog) and one after.
+- Verify side effects in storage with `store`: `connection_profiles`, `query_history`, `settings`, `editor_documents`, `recent_items`. Values are JSON in the `data` column; use `json_extract`.
+- Name the feature ID and the entry point in each shot name, for example `connections-create-sidebar-03-saved`.
+- The engine owns all behavior, so a visible result plus the stored row is the proof. A toast alone is not.
+- A journey that needs a PostgreSQL or MySQL server uses a disposable fixture from `docs/testing.md` (`scripts/integration/postgres_fixture.py`, `mysql_ci_fixture.py`) or `examples/databases/compose.yaml`. Report it as not run if the fixture is not available.
+
+## Cleanup
+
+```sh
+$V cleanup [--run <id>]
+```
+
+It sends SIGTERM to the run's pid only if that pid still runs this build's binary (SIGKILL after 10 s), copies the run's `diagnostics/` into the evidence folder, writes `isolation.json`, and deletes `build/verify/runs/<run>` (isolated home and seed database). Evidence stays in `build/verify/evidence/<run>/`. It exits non-zero if the real data dir changed. Run cleanup after every failed attempt too. Never kill by process name.
+
+## Known traps
+
+- The app comes to the front at launch and takes keyboard focus. Do not let other work post keys while you drive; `type` and `key` go to the app pid, but a modal sheet from another app can still take focus.
+- Qt item views (saved connections list, navigator tree) can show a stale AX subtree (empty roles, stderr `QAccessibleList::child: Invalid index`) right after a model reset. The tree is correct again after the next UI change. Use `wait` or take the screenshot as the proof for that step.
+- `Save & connect` saves the profile and sets it on the SQL tab, but the status line reads `Disconnected` until the first statement runs. This is current behavior, not a failed save.
+- A stale `component-gallery` process from an earlier `ctest` run can hang preview tests. Kill only processes that you started.
+- `build/verify/` is under the ignored `build/` folder. Nothing in this skill writes outside the repository except the window on screen.
+
+## Feature map
+
+`features/README.md` is the index. It is the maintained source for what to drive. Keep it current when the UI changes.
