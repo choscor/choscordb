@@ -1,9 +1,12 @@
+#include "app/appearance_controller.h"
 #include "app/main_window.h"
 #include "design_system/theme_manager.h"
 #import <AppKit/AppKit.h>
+#include <QAccessible>
 #include <QApplication>
 #include <QDockWidget>
 #include <QEventLoop>
+#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWindow>
@@ -17,6 +20,26 @@ static bool contentClearsTitleBar(choscordb::MainWindow& window, NSWindow* nativ
     const auto* navigator = window.findChild<QDockWidget*>("navigator");
     const int navigatorTop = navigator ? navigator->mapTo(&window, QPoint(0, 0)).y() : -1;
     return window.contentsMargins().top() == 0 && contentTop == 0 && navigatorTop == 0;
+}
+
+static QRect nativeContentGeometry(NSWindow* native) {
+    const NSRect content = [native contentRectForFrameRect:native.frame];
+    const CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
+    return QRect(qRound(content.origin.x),
+                 qRound(primaryHeight - content.origin.y - content.size.height),
+                 qRound(content.size.width), qRound(content.size.height));
+}
+
+static bool accessibleFramesMatchScreen(choscordb::MainWindow& window, NSWindow* native) {
+    const QRect content = nativeContentGeometry(native);
+    if (window.windowHandle()->geometry() != content)
+        return false;
+    auto* list = window.findChild<QListWidget*>("savedConnections");
+    auto* accessible = list ? QAccessible::queryAccessibleInterface(list) : nullptr;
+    if (!accessible)
+        return false;
+    const QRect onScreen(content.topLeft() + list->mapTo(&window, QPoint(0, 0)), list->size());
+    return accessible->rect() == onScreen;
 }
 
 static bool waitForNativeState(const std::function<bool()>& ready) {
@@ -122,6 +145,29 @@ int main(int argc, char** argv) {
             fullScreenSafe, windowedSafe, static_cast<unsigned long>(native.styleMask),
             window.contentsMargins().top(), entered, exited);
         return 1;
+    }
+    auto* appearance = window.findChild<choscordb::AppearanceController*>();
+    if (!appearance || !waitForNativeState([&] { return appearance->canSave(); })) {
+        qCritical("Appearance layout must load before the layout reset check");
+        return 1;
+    }
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (!waitForNativeState([&] { return appearance->flush(); })) {
+            qCritical("Appearance layout must finish saving before the next layout reset");
+            return 1;
+        }
+        appearance->resetLayout();
+        const bool matched =
+            waitForNativeState([&] { return accessibleFramesMatchScreen(window, native); });
+        if (!matched) {
+            const QRect qt = window.windowHandle()->geometry();
+            const QRect content = nativeContentGeometry(native);
+            qCritical("Qt geometry and accessible frames must match the native window after a "
+                      "layout reset (attempt=%d, qt=%d,%d %dx%d, native=%d,%d %dx%d)",
+                      attempt, qt.x(), qt.y(), qt.width(), qt.height(), content.x(), content.y(),
+                      content.width(), content.height());
+            return 1;
+        }
     }
     window.windowHandle()->setFlags(window.windowHandle()->flags());
     app.processEvents();

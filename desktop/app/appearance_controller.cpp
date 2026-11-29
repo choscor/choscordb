@@ -13,6 +13,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QWindow>
 #include <algorithm>
 #include <utility>
 
@@ -27,6 +28,13 @@ design::ThemeMode themeMode(const QString& value) {
     if (value == "light")
         return design::ThemeMode::Light;
     return design::ThemeMode::System;
+}
+QRect fitScreenHeight(QRect requested, const QScreen& screen, const QMargins& frame) {
+    const QRect available = screen.availableGeometry().marginsRemoved(frame);
+    requested.setHeight(std::min(requested.height(), available.height()));
+    requested.moveTop(
+        std::clamp(requested.top(), available.top(), available.bottom() - requested.height() + 1));
+    return requested;
 }
 }
 
@@ -282,14 +290,16 @@ void AppearanceController::apply(const AppearanceLayout& value, bool includeLayo
             window_->showNormal();
         const QRect requested(value.x, value.y, static_cast<int>(value.width),
                               static_cast<int>(value.height));
-        bool onScreen = false;
-        for (const auto* screen : QGuiApplication::screens())
-            if (screen->availableGeometry().intersects(requested)) {
-                onScreen = true;
-                break;
-            }
-        if (onScreen)
-            window_->setGeometry(requested);
+        const auto screens = QGuiApplication::screens();
+        const auto target =
+            std::find_if(screens.cbegin(), screens.cend(), [&](const QScreen* screen) {
+                return screen->availableGeometry().intersects(requested);
+            });
+        if (target != screens.cend()) {
+            const auto* handle = window_->windowHandle();
+            window_->setGeometry(
+                fitScreenHeight(requested, **target, handle ? handle->frameMargins() : QMargins{}));
+        }
         sidebar_.visible->setChecked(value.navigatorVisible);
         sidebar_.tabs.at(value.sidebarTab)->click();
         columnWidths_->user = value.resultColumnWidths;
