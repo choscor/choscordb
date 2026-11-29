@@ -98,7 +98,7 @@ Rules for user-faithful input:
 
 - To change a text field, `focus` it, then `key cmd+a delete`, then `type`. This emits `textEdited` the way a user does. `ax set` writes the value without `textEdited`, so dialog dirty-state logic does not run. Use `set` only when you say so in the report.
 - Checkable buttons (sidebar tabs `sidebarConnections`, `sidebarSaved`, `sidebarHistory`, driver choices `profileDriver*`) and list rows: `focus` then `key space`. AXPress on a checkable button only toggles it and does not emit `clicked`.
-- There is no click command. AX frames of Qt child widgets are offset from the screen position in this app (custom title bar), so a coordinate click lands on the wrong widget.
+- There is no click command. AX frames of Qt child widgets match their screen position, so a coordinate click is possible, but prefer `focus`, `key` and `press`.
 - The QScintilla editor is `--role AXTextArea --name "SQL editor"`. Focus it, then `type`.
 
 ## Evidence
@@ -128,7 +128,8 @@ It sends SIGTERM to the run's pid only if that pid still runs this build's binar
 ## Known traps
 
 - The app comes to the front at launch and takes keyboard focus. Do not let other work post keys while you drive; `type` and `key` go to the app pid, but a modal sheet from another app can still take focus.
-- Qt item views (saved connections list, navigator tree) can show a stale AX subtree (empty roles, stderr `QAccessibleList::child: Invalid index`) right after a model reset. The tree is correct again after the next UI change. Use `wait` or take the screenshot as the proof for that step.
+- Qt item views (saved connections list, navigator tree) can show dead AX elements (empty role, frame `[0,0,0,0]`) after their model changes. This is Qt bug QTBUG-149612 in the Cocoa plugin up to Qt 6.11: when an AX client releases a synthesized row element, Qt deletes the accessible interface of the table or its cells. Qt 6.12 has the fix. The app cannot correct it. Use `wait` or take the screenshot as the proof for that step.
+- stderr `QAccessibleList::child: Invalid index at: 0 0` and `Requested invalid tree cell: 0 0` come from the AX frame of the column of an empty list or tree. They do not show a fault.
 - A stale `component-gallery` process from an earlier `ctest` run can hang preview tests. Kill only processes that you started.
 - `build/verify/` is under the ignored `build/` folder. Nothing in this skill writes outside the repository except the window on screen.
 
