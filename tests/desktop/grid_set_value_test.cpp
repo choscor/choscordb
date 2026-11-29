@@ -4,6 +4,7 @@
 #include "app/query_workspace.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
+#include "main_window_ready.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -247,6 +248,7 @@ class GridSetValueTest : public QObject {
     void saveValueWritesTheWholeLargeBinaryToTheFile() {
         choscordb::MainWindow window;
         window.show();
+        QTRY_VERIFY(mainWindowReady(window));
         auto* sql = window.findChild<choscordb::QueryWorkspace*>();
         sql->connectSqlite(":memory:");
         QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());

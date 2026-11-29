@@ -16,6 +16,14 @@ FOCUS_REQUEST = re.compile(r"\b(\w+)\s*(?:\.|->)\s*setFocus\s*\(")
 FOCUS_WAIT = re.compile(r"\bhasFocus\s*\(")
 COMPLETION_REQUEST = re.compile(r"\brequestCompletion\s*\(")
 FILE_CALL = re.compile(r"\b(\w+)\s*(?:\.|->)\s*(write|flush|close|setFileTime)\s*\(")
+MAIN_WINDOW = re.compile(r"\bchoscordb::MainWindow\s+(\w+)\s*[({;]")
+WINDOW_SHOW = re.compile(r"\b(\w+)\.show\s*\(\s*\)")
+WINDOW_READY = re.compile(r"\bmainWindowReady\s*\(\s*(\w+)\s*\)")
+POPUP_MENU = re.compile(r"\b(?:customContextMenuRequested|activeEmbeddedPopup)\b")
+FUNCTION_START = re.compile(
+    r"^\s*(?!(?:if|for|while|switch|else|return|do)\b)[\w:~<>*&]+(?:\s+[\w:~<>*&]+)*"
+    r"\s*\([^;=]*\)\s*(?:const\s*)?(?:override\s*)?\{\s*$"
+)
 
 
 def violations(root):
@@ -28,7 +36,25 @@ def violations(root):
         sets_motion_policy = MOTION_POLICY.search(text) is not None
         unflushed = set()
         unfocused = None
+        windows = set()
+        unready = set()
         for line_number, line in enumerate(lines, 1):
+            if FUNCTION_START.match(line):
+                windows.clear()
+                unready.clear()
+            if window := MAIN_WINDOW.search(line):
+                windows.add(window.group(1))
+            if (shown := WINDOW_SHOW.search(line)) and shown.group(1) in windows:
+                unready.add(shown.group(1))
+            if ready := WINDOW_READY.search(line):
+                unready.discard(ready.group(1))
+            if POPUP_MENU.search(line) and unready:
+                name = sorted(unready)[0]
+                problems.append(
+                    f"{path.relative_to(root).as_posix()}:{line_number}: a popup menu closes "
+                    "when the restored layout resizes the window (wait with "
+                    f"QTRY_VERIFY(mainWindowReady({name})) after show)"
+                )
             if focus := FOCUS_REQUEST.search(line):
                 unfocused = focus.group(1)
             elif FOCUS_WAIT.search(line):

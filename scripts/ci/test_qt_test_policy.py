@@ -43,6 +43,56 @@ class QtTestPolicyTest(unittest.TestCase):
         result = self.check("QTRY_VERIFY(peer.canReadLine());\n")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_rejects_a_main_window_menu_before_the_layout_is_restored(self):
+        result = self.check(
+            "void Sample::menu() {\n"
+            "    choscordb::MainWindow window;\n"
+            "    window.show();\n"
+            "    grid->customContextMenuRequested(point);\n"
+            "}\n"
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "tests/desktop/sample_test.cpp:4: a popup menu closes when the restored "
+                "layout resizes the window (wait with QTRY_VERIFY(mainWindowReady(window)) "
+                "after show)"
+            ],
+        )
+
+    def test_accepts_a_main_window_menu_after_the_layout_is_restored(self):
+        result = self.check(
+            "void Sample::menu() {\n"
+            "    choscordb::MainWindow window(nullptr, path);\n"
+            "    window.show();\n"
+            "    QTRY_VERIFY(mainWindowReady(window));\n"
+            "    grid->customContextMenuRequested(point);\n"
+            "}\n"
+            "void Sample::other() {\n"
+            "    grid->customContextMenuRequested(point);\n"
+            "}\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_resets_the_shown_windows_at_each_indented_member_function(self):
+        result = self.check(
+            "class Sample : public QObject {\n"
+            "    void first() {\n"
+            "        choscordb::MainWindow window;\n"
+            "        window.show();\n"
+            "        if (ready) {\n"
+            "            QTimer::singleShot(0, grid, [&] { window.close(); });\n"
+            "        }\n"
+            "    }\n"
+            "    void second() const {\n"
+            "        data.show();\n"
+            "        grid->customContextMenuRequested(point);\n"
+            "    }\n"
+            "};\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_rejects_a_spinner_assertion_without_a_motion_policy(self):
         result = self.check(
             "MainWindow window;\nwindow.show();\nQVERIFY(busy->isTurning());\n"

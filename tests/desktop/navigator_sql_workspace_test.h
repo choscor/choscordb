@@ -1,5 +1,7 @@
 #pragma once
 
+#include "main_window_ready.h"
+
 #include <QObject>
 
 class NavigatorSqlWorkspaceTest : public QObject {

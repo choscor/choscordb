@@ -14,6 +14,7 @@
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "main_window_ready.h"
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
 #include "tools/preview/preview_window.h"
@@ -103,7 +104,7 @@ void ModernUiTest::quickSearchEmptyQueryShowsScreensAndOpenTabs() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* action = window.findChild<QAction*>("quickSwitch");
     action->trigger();
     auto* overlay = window.findChild<choscordb::design::QuickSearchDialog*>("quickSearchDialog");
@@ -140,7 +141,7 @@ void ModernUiTest::quickSearchDistinguishesDuplicateTabTitles() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
@@ -162,7 +163,7 @@ void ModernUiTest::quickSearchRanksNamesAndActivatesAnOpenTab() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
@@ -187,7 +188,7 @@ void ModernUiTest::quickSearchFindsSqlInInactiveEditorsAndSelectsTheMatch() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
@@ -220,7 +221,7 @@ void ModernUiTest::quickSearchShowsLateEditorMatchesInTheirSnippet() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* editor = qobject_cast<choscordb::SqlEditor*>(
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
@@ -241,7 +242,7 @@ void ModernUiTest::quickSearchClearsEditedSqlResultsBeforeActivation() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* editor = qobject_cast<choscordb::SqlEditor*>(
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
@@ -263,7 +264,7 @@ void ModernUiTest::quickSearchClearsResultsWhenAnInactiveTabCloses() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
@@ -288,7 +289,7 @@ void ModernUiTest::quickSearchFindsSavedHistoryAndOpensItWithoutExecuting() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -381,7 +382,7 @@ void ModernUiTest::quickSearchHistoryContextNamesTheConnectionLikeTheSidebar() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->showProfiles();
@@ -440,7 +441,7 @@ void ModernUiTest::quickSearchShowsHistoryClearStartedBeforeFirstOpen() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* adapter = window.findChild<choscordb::QueryWorkspace*>()->adapter();
     QSignalSpy cleared(adapter, &choscordb::EngineAdapter::historyCleared);
     QVERIFY(adapter->clearHistory(8845));
@@ -463,7 +464,7 @@ void ModernUiTest::quickSearchShowsHistoryClearStartedBeforeFirstOpen() {
     QTemporaryDir secondStorage;
     choscordb::MainWindow secondWindow(nullptr, secondStorage.filePath("settings.sqlite"));
     secondWindow.show();
-    QTRY_VERIFY(secondWindow.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(secondWindow));
     auto* secondAdapter = secondWindow.findChild<choscordb::QueryWorkspace*>()->adapter();
     QSignalSpy secondCleared(secondAdapter, &choscordb::EngineAdapter::historyCleared);
     QVERIFY(secondAdapter->clearHistory(8847));
@@ -489,7 +490,7 @@ void ModernUiTest::quickSearchFindsCollapsedSelectedConnectionObjectBeforeSqlTex
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -614,7 +615,7 @@ void ModernUiTest::quickSearchHidesRecentSystemObjectAfterPreferenceChanges() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -726,7 +727,7 @@ void ModernUiTest::quickSearchColumnResultOpensItsTablePane() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -799,7 +800,7 @@ void ModernUiTest::quickSearchActiveQueryGuardKeepsTheCurrentTab() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
@@ -832,7 +833,7 @@ void ModernUiTest::quickSearchUsesTheBrowsedConnectionWhenTwoAreVisible() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -883,7 +884,7 @@ void ModernUiTest::quickSearchDoesNotReuseAnObjectIdAfterMetadataRefresh() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);

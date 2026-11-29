@@ -64,7 +64,7 @@ void NavigatorSqlWorkspaceTest::sqlCellJsonUsesClickedCellAndValidatesEligibilit
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* grid = window.findChild<QTableView*>("queryResults");
     auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
@@ -153,7 +153,7 @@ void NavigatorSqlWorkspaceTest::sqlTableJsonIncludesLoadedPageFromBlankSpace() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* grid = window.findChild<QTableView*>("queryResults");
     auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
@@ -225,6 +225,7 @@ void NavigatorSqlWorkspaceTest::sqlCellAndTableJsonLoadFullDeferredText() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
@@ -306,7 +307,7 @@ void NavigatorSqlWorkspaceTest::sqlMalformedRowJsonShowsErrorWithoutCopy() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* grid = window.findChild<QTableView*>("queryResults");
     auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
@@ -351,6 +352,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonViewsCloseAndDisableAfterDisconnect() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
     workspace->connectSqlite(":memory:");
@@ -423,6 +425,7 @@ void NavigatorSqlWorkspaceTest::sqlTableJsonTracksRealPageControls() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
@@ -491,7 +494,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonActionsColorAndCopyInBothThemes() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
     window.findChild<QAction*>("newQuery")->trigger();
     auto* theme = window.findChild<choscordb::design::ThemeManager*>();
@@ -568,6 +571,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonActionsLeaveDatabaseAndSelectionIntact() 
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());

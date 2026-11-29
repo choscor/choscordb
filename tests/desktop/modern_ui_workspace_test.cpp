@@ -14,6 +14,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "main_window_ready.h"
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
 #include "screen_state_checks.h"
@@ -341,6 +342,7 @@ void ModernUiTest::viewMenuHidesAndShowsTheSidebar() {
 void ModernUiTest::sqlEditorContextMenuShowsQueryEditAndSearchCommands() {
     choscordb::MainWindow window;
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* editor = qobject_cast<choscordb::SqlEditor*>(
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
@@ -366,7 +368,7 @@ void ModernUiTest::sidebarListsHaveContextMenus() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* history = window.findChild<QListWidget*>("sidebarHistoryItems");
     auto* saved = window.findChild<QTreeWidget*>("sidebarSavedFiles");
     QVERIFY(history && saved);

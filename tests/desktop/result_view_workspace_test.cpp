@@ -11,6 +11,7 @@
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/table/table_style.h"
 #include "design_system/theme.h"
+#include "main_window_ready.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
@@ -391,6 +392,7 @@ class ResultViewWorkspaceTest : public QObject {
     void sqlResultHeaderSortsAndTheFilterBarFiltersTheResult() {
         choscordb::MainWindow window;
         window.show();
+        QTRY_VERIFY(mainWindowReady(window));
         auto* sql = window.findChild<choscordb::QueryWorkspace*>();
         sql->connectSqlite(":memory:");
         QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());

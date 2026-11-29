@@ -62,7 +62,7 @@ void NavigatorSqlWorkspaceTest::sqlRowActionsLiveInResultContextMenu() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
     window.findChild<QAction*>("newQuery")->trigger();
     auto* grid = window.findChild<QTableView*>("queryResults");
@@ -122,7 +122,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonUsesClickedRowAndCopiesDisplayedDocume
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* grid = window.findChild<QTableView*>("queryResults");
     auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
@@ -214,6 +214,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsFullDeferredBinaryAndRejectsOvers
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
@@ -339,7 +340,7 @@ void NavigatorSqlWorkspaceTest::sqlOpensWithEqualEditorAndResults() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
     window.findChild<QAction*>("newQuery")->trigger();
     auto* views = window.findChild<QStackedWidget*>("sqlResultViews");
@@ -356,7 +357,7 @@ void NavigatorSqlWorkspaceTest::sqlToolbarInsetsControls() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     QCoreApplication::processEvents();
     auto* toolbar = window.findChild<QWidget*>("queryToolbarContainer");
@@ -388,7 +389,7 @@ void NavigatorSqlWorkspaceTest::tabContextMenuFollowsCursor() {
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.move(0, 150);
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     QCoreApplication::processEvents();
     auto* bar = window.findChild<QTabWidget*>("editorTabs")->tabBar();
@@ -418,7 +419,7 @@ void NavigatorSqlWorkspaceTest::documentTabsCloseOnMiddleClickAndShowTheFullTitl
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     for (const auto& name : {"first", "second"}) {
         window.findChild<QAction*>("newQuery")->trigger();
@@ -520,7 +521,7 @@ void NavigatorSqlWorkspaceTest::tabContextMenuDisablesEmptyGroupsAndIgnoresEmpty
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     QCoreApplication::processEvents();
@@ -547,7 +548,7 @@ void NavigatorSqlWorkspaceTest::tabContextMenuStopsBulkCloseWhenDiscardIsCancell
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     window.findChild<QAction*>("newQuery")->trigger();
     auto* first = tabs->currentWidget();
@@ -811,7 +812,7 @@ void NavigatorSqlWorkspaceTest::historySidebarFormatsSqlAndShowsEntryDetails() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
     auto* adapter = window.findChild<choscordb::QueryWorkspace*>()->adapter();
     QSignalSpy listed(adapter, &choscordb::EngineAdapter::historyListed);

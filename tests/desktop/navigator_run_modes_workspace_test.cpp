@@ -72,6 +72,7 @@ void NavigatorSqlWorkspaceTest::runModesRunCurrentStatementOrWholeDocument() {
 void NavigatorSqlWorkspaceTest::runAllShowsOneResultTabPerStatement() {
     choscordb::MainWindow window;
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* editor = qobject_cast<choscordb::SqlEditor*>(
@@ -186,7 +187,7 @@ void NavigatorSqlWorkspaceTest::changeConnectionMenuRebindsOnlyIdleSqlTabs() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QAction*>("newQuery")->trigger();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");

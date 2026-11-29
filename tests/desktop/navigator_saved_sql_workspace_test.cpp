@@ -297,6 +297,7 @@ void NavigatorSqlWorkspaceTest::savedQueryFoldersSortAndKeywordSnippets() {
     write("b.sql", "SELECT 'b';", 60);
     choscordb::MainWindow window(nullptr, storage.filePath("workspace.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     if (auto* recovery = window.findChild<choscordb::WorkspaceRecoveryController*>())
         QTRY_VERIFY(recovery->isReady());
     window.findChild<QPushButton*>("sidebarSaved")->click();

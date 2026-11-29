@@ -64,6 +64,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsUtf8TextAndIgnoresReplacedResult(
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
@@ -135,6 +136,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonDoesNotChangeDatabaseContents() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
@@ -589,7 +591,7 @@ void NavigatorSqlWorkspaceTest::objectDataKeepsCancelPaneVisibleUntilAcknowledge
     choscordb::MainWindow window;
     window.show();
     window.findChild<QAction*>("newQuery")->trigger();
-    QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.resize(960, 640);
     QCOMPARE(window.size(), QSize(960, 640));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();

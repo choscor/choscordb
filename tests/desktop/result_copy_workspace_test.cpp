@@ -6,6 +6,7 @@
 #include "design_system/fonts/fonts.h"
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/table/table_style.h"
+#include "main_window_ready.h"
 #include "models/result_table_model.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
@@ -462,6 +463,7 @@ class ResultCopyWorkspaceTest : public QObject {
     void sqlResultsCopyCompleteDeferredFallbackText() {
         choscordb::MainWindow window;
         window.show();
+        QTRY_VERIFY(mainWindowReady(window));
         auto* sql = window.findChild<choscordb::QueryWorkspace*>();
         QVERIFY(sql);
         sql->connectSqlite(":memory:");

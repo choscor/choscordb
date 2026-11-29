@@ -13,6 +13,7 @@
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "main_window_ready.h"
 #include "models/navigator_model.h"
 #include "screen_state_checks.h"
 #include "tools/preview/preview_window.h"
@@ -366,7 +367,7 @@ void ModernUiTest::savedAndHistoryEmptyStatesUseOneLineBreak() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("workspace.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     window.findChild<QPushButton*>("sidebarSaved")->click();
     auto* saved = window.findChild<QLabel*>("sidebarSavedStatus");
     QVERIFY(saved);
@@ -382,7 +383,7 @@ void ModernUiTest::navigatorEmptyVariantsUseOneLineBreak() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("workspace.sqlite"));
     window.show();
-    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* profiles = window.findChild<QListWidget*>("savedConnections");
     auto* objects = window.findChild<QLabel*>("sidebarObjectsEmpty");
