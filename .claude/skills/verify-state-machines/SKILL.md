@@ -1,0 +1,168 @@
+---
+name: verify-state-machines
+description: Model-check the ChoscorDB state machines with TLA+ and prove that the Rust code conforms. Use when a change touches a `*_machine.rs` file, `specs/`, the connection actor (`crates/core/src/actor.rs`), the catalog route (`crates/core/src/catalog.rs`) or the connection trace tests, or when you must show that a query always ends, a timeout or cancel never shows as success, or navigator reads stay on the query session during an open transaction.
+---
+
+# Verify the state machines
+
+ChoscorDB keeps the state machines of its screens in Rust (`crates/core/src/*_machine.rs`).
+Each machine has a TLA+ spec in `specs/<family>/` and a `transitions.json` table.
+This skill tells you if your change touches verified code, how to run the full check, how to read a failure and how to change the verification.
+
+## The promises
+
+The strongest target is the connection actor and the query machine.
+The actor runs a `tokio::select!` loop where a cancel, a timeout, a completion, a disconnect and catalog session failures can occur in any order.
+Unit tests reach only the orders that they script. TLC checks every order of the model with two query slots.
+
+| Promise (TLA+ name) | Harm if it breaks |
+| --- | --- |
+| A query that starts always ends (`RunsTerminate`, `CancellingEnds`, `ConnectingEnds`) | The results pane shows a spinner that never stops. |
+| A cancelled or timed-out query never shows as completed (`FailureNeverCompletes`) | The user trusts a partial or absent result. |
+| A cancel or a timeout passes through `Cancelling` (`CancelThroughCancelling`) | The UI skips the state that blocks a second run. |
+| Each failure is reported once (`FailuresAreReported`) | A failure is silent. |
+| Each emitted query state is a legal step of `Query.tla` (`QueryStatesFollowQueryMachine`) | The UI gets a state that its presentation does not expect. |
+| During an open transaction, navigator reads use the query session (`CatalogFollowsTransaction`) | A read on the catalog session waits on the locks of the user's own transaction, or shows a schema without the user's uncommitted DDL. |
+
+The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`) have the same check.
+Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
+
+## How the check works
+
+The check has four links. Each link stops a different kind of drift.
+
+1. `crates/core/tests/state_machines/*.rs` compares Rust `step`, `present` and `read_session` with each row of `transitions.json`.
+2. `python3 scripts/ci/tla.py check` makes TLC compare `transitions.json` with the spec. It then checks every invariant and liveness property in each `.cfg`.
+3. `crates/core/tests/connection_traces.rs` runs the real connection actor with a fake driver and writes `target/tla-traces/*.ndjson`.
+4. `python3 scripts/ci/tla.py traces` makes TLC accept each trace as a behavior of `Connection.tla`.
+
+Links 1 and 2 bind the pure Rust functions to the spec. Links 3 and 4 bind the concurrent actor to the spec.
+`docs/architecture.md` (section "State machines") and `docs/ci.md` (section "tla-check and tla-traces") describe the same gates.
+
+## Does your change touch verified code?
+
+The sync commit is the last commit where a person confirmed that the specs describe the covered code.
+
+Sync commit: `84f4340eaa3fca8af391301d65ba4c0971b602d7`
+
+Run this command. If it prints a file, your change touches verified code. Then run the check.
+
+```sh
+git diff --name-only 84f4340eaa3fca8af391301d65ba4c0971b602d7 -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+```
+
+### Coverage record
+
+| Family | Spec and table | Rust code that the spec describes | Conformance test |
+| --- | --- | --- | --- |
+| connection | `specs/connection/Connection.tla`, `ConnectionTrace.tla`, `transitions.json` (`transitions`, `read_sessions`) | `connection_machine.rs`: `step`, `read_session`. `actor.rs`: `run` (the select loop: `idle_cancel`, `idle_timeout`, `object_cancelled`, `object_timed_out`, the shutdown drain and the transaction refresh after a statement), `failure`, `fail_queued_queries`, `end_queued_history`, `close_active`, `send`, `EventSink::query_state`, `open_session`. `catalog.rs`: `CatalogRoute::reads`, `CatalogRoute::follow`, `run` | `state_machines/connection.rs`, `connection_traces.rs` |
+| query | `specs/query/Query.tla`, `transitions.json` | `query_machine.rs`: `step`, `present`, `failure_path`, `direct_failure`, `result_state`, `starts_tracking` | `state_machines/query.rs` |
+| panel | `specs/panel/Panel.tla`, `transitions.json` | `panel_machine.rs`: `step`, `present`, `settle`, `observe` | `state_machines/panel.rs` |
+| grid_edit | `specs/grid_edit/GridEdit.tla`, `transitions.json` | `grid_edit_machine.rs`: `step`, `present` | `state_machines/grid_edit.rs` |
+| export | `specs/export/Export.tla`, `transitions.json` | `export_machine.rs`: `step`, `present`, `present_import`, `present_sql_file`, `present_backup` | `state_machines/operations.rs` |
+| updater | `specs/updater/Updater.tla`, `transitions.json` | `updater_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
+| profile_test | `specs/profile_test/ProfileTest.tla`, `transitions.json` | `profile_test_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
+
+The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
+
+These model steps map to code:
+
+- `Statement` is a statement command (`Execute` without an object, `NextResult`, `Fetch`, `Release`). The trace recorder writes it in `Recorder::execute` and `Recorder::fetch`.
+- `TransactionChange` is `route.follow(state)` after a statement in `actor.rs` `run`. It needs a `Statement` first.
+- `TransactionReport` is the `Event::TransactionState` that the `Execute` error path sends.
+- `Drain` is `failure(..., ErrorKind::Disconnected)` after the loop ends, and `fail_queued_queries`.
+- `Interrupt` and `Settle` are `failure_path` for `ErrorKind::Cancelled` and `ErrorKind::Timeout`.
+- `CatalogOpen`, `CatalogOpenFail`, `CatalogRetry`, `CatalogLost` and `Read` are the catalog session task in `catalog.rs`.
+
+## Run the check
+
+Install the tools one time. You need Java 17 or later on `PATH`.
+
+```sh
+python3 scripts/ci/tla.py install
+```
+
+Run the full check from the repository root. It takes about one minute after a build.
+
+```sh
+rm -rf target/tla-traces && cargo test -p choscordb-core --locked --test state_machines --test connection_traces && python3 scripts/ci/tla.py check && python3 scripts/ci/tla.py traces
+```
+
+Remove `target/tla-traces` first. Otherwise a trace from a deleted test stays and TLC checks it.
+Do not put the command in a pipeline. A pipeline can hide the exit code.
+
+The exit codes of `tla.py` are these:
+
+- `0`: no violations, and TLC accepted each trace.
+- `1`: TLC found a violation, a table differs from its spec, or TLC rejected a trace.
+- `2`: Java or the pinned TLC jar is missing. This is not a finding. Install the tools.
+
+`quality.py` runs links 2 and 4 as the `tla-check` and `tla-traces` stages.
+
+## Read a failure
+
+Read each TLC result with the pstack `/pstack:statechart` skill.
+It shows an invariant violation as its shortest path in plain words.
+When the check passes, it can draw how the machine moves between states.
+
+Find the link that failed. Then use this table.
+
+| What failed | What it means | What to do |
+| --- | --- | --- |
+| `state_machines` test, for example `step_matches_the_spec_transition_table` | Rust `step`, `present` or `read_session` differs from `transitions.json`. | If you did not intend the change, it is a bug in Rust. Fix the Rust code. If you intended it, follow "Change a machine". |
+| `tla.py check` prints `... differs from the spec` | `transitions.json` and the spec `Step`, `Presentation` or `ReadSession` disagree. | Make the spec and the table agree. Then run the check again. |
+| `tla.py check` prints `Invariant X is violated` or `Temporal properties were violated` | The design breaks a promise. TLC prints the shortest path. | Treat it as a real bug until you prove otherwise. Tell the path in the words of the code. Do not weaken the property. Only the user can decide that a promise changed. |
+| A `connection_traces` test fails | The actor emitted other events than the test expects. | Read the test assertion. This is usually a real actor change. |
+| `tla.py traces` prints `the trace is not a behavior of Connection.tla` | The real actor emitted an order of events that the model does not allow. | If the actor order is wrong, it is a bug. If the actor got new correct behavior, the model is incomplete. Add the step to `Connection.tla` with a pointer to the code. Then run `tla.py check` to make sure that every property still holds. |
+| TLC reports a parse or semantic error | The spec is invalid. | This is a modeling error. Fix the spec. |
+
+A modeling error is a spec that does not say what the code does.
+Each action in the spec must point to code that you can open. One action is one indivisible step in the code.
+If you cannot point to the code for an action, the model is wrong, not the code.
+
+## Change a machine
+
+Change the Rust code, the table and the spec in one commit.
+
+1. Change the Rust `step`, `present` or actor code.
+2. Run `cargo test -p choscordb-core --locked --test state_machines`. Read which rows differ.
+3. Change `specs/<family>/transitions.json` to the new rows. Keep the rows sorted as they are.
+4. Change the `Step` operator (or `Presentation`, or `ReadSession`) in the spec to agree with the table.
+5. If the change adds a state or an event, add it to `States` or `Events` in the spec, to the table and to `ALL` in Rust.
+6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`, add an action to `Connection.tla`, and add a trace test.
+7. Run the full check.
+8. If a property fails, stop. Report the path to the user. Do not change the property to make it pass.
+9. Update `docs/architecture.md` (section "State machines") if a machine, a property or a rule changes.
+10. Run `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked`.
+
+To add a property, add it to the spec, add an `INVARIANT` or `PROPERTY` line to the `.cfg` and show it fail on a broken variant of the code. A property that you never saw fail proves nothing.
+
+## Move the sync commit
+
+Move the sync commit only after you read the covered code at the new commit and confirm that the specs and the coverage record describe it.
+A green check alone is not sufficient: code can get behavior that no trace exercises.
+Write the new full commit hash in the two places above, in the same commit as the confirmation or in the next commit.
+
+## Bounds and limits
+
+- `Connection.tla` has two query slots (`sql`, `object`) and a finite catalog session state. TLC explores all of it: about 11,600 distinct states, depth 14, in about 7 seconds.
+- The other specs are small and finite. TLC explores each one fully.
+- Links 1 and 2 cover the pure functions for all states and events. They do not cover the code that calls them, for example the bridge (`crates/bridge/src/screen_state.rs`) or the C++ screens.
+- Link 4 covers the actor only on the nine scenarios in `connection_traces.rs`. A trace shows that one real run is a model behavior. It does not show that every run is.
+- After a statement, the model lets the transaction change silently. Thus the traces cannot detect a wrong read route after a statement. Only `read_session_matches_the_spec_routing_table` and the trace test assertions catch that case.
+- The route decision in `CatalogRoute::reads` occurs when the engine sends the read. The model decides it when the actor emits the result. A transaction change between those two points is not modeled.
+- The model has no database switch (`Command::SwitchDatabase`) and no replacement of a running query by a new `Execute` (`close_active`). A trace that has these steps is rejected until the model gets them.
+- TLC runs with `-deadlock`, so it does not report deadlocks. The liveness properties report a run that cannot end.
+
+## Last proof
+
+At the sync commit, this procedure caught a scratch break.
+The break narrowed the guard in `read_session` to `transaction_active && catalog == CatalogSession::Open`.
+The result was that a navigator read during an open transaction went to the catalog session.
+
+- Link 1 failed: `read_session_matches_the_spec_routing_table`.
+- Link 3 failed: `an_open_transaction_routes_navigator_reads_to_the_query_session`.
+- Link 4 failed: TLC rejected `catalog_fallback_open_transaction.ndjson`.
+- With the same change copied into `transitions.json` and `ReadSession`, link 2 failed: `Invariant CatalogFollowsTransaction is violated` after Connecting, Probing, Connected in a transaction, and a read on the catalog session.
+
+The revert made all four links pass again.
