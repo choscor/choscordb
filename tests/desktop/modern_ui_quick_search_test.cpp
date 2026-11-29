@@ -377,6 +377,65 @@ void ModernUiTest::quickSearchFindsSavedHistoryAndOpensItWithoutExecuting() {
     QVERIFY(overlay->isVisible());
 }
 
+void ModernUiTest::quickSearchHistoryContextNamesTheConnectionLikeTheSidebar() {
+    QTemporaryDir storage;
+    choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));
+    window.show();
+    QTRY_VERIFY(window.findChild<choscordb::WorkspaceRecoveryController*>()->isReady());
+    QVERIFY(window.showScreen(choscordb::MainWindow::Screen::Sql));
+    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+    workspace->showProfiles();
+    auto* dialog = window.findChild<choscordb::ProfileDialog*>();
+    QVERIFY(dialog);
+    auto* saveConnect = dialog->findChild<QPushButton*>("profileSaveConnect");
+    QTRY_VERIFY(saveConnect->isEnabled());
+    dialog->findChild<QLineEdit*>("profileName")->setText("Named history");
+    dialog->findChild<QLineEdit*>("profilePath")->setText(storage.filePath("named.sqlite"));
+    QSignalSpy opened(dialog, &choscordb::ProfileDialog::openQueryRequested);
+    saveConnect->click();
+    QTRY_COMPARE(opened.count(), 1);
+    QTRY_VERIFY(!dialog->isVisible());
+    auto* savedConnections = window.findChild<QListWidget*>("savedConnections");
+    QTRY_COMPARE(savedConnections->count(), 1);
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
+    QVERIFY(editor);
+    editor->setText("SELECT 'named_history_marker' AS value");
+    int finished = 0;
+    connect(workspace->adapter(), &choscordb::EngineAdapter::eventReady, &window,
+            [&finished](const choscordb::BridgeEvent& event) {
+                if (QString::fromUtf8(event.kind.data(), qsizetype(event.kind.size())) ==
+                    QStringLiteral("query_finished"))
+                    ++finished;
+            });
+    QTRY_VERIFY(window.findChild<QAction*>("runStatement")->isEnabled());
+    window.findChild<QAction*>("runStatement")->trigger();
+    QTRY_COMPARE(finished, 1);
+    QTRY_VERIFY(workspace->navigationAllowed());
+    editor->setText("SELECT 1");
+    window.findChild<QAction*>("quickSwitch")->trigger();
+    auto* overlay = window.findChild<choscordb::design::QuickSearchDialog*>("quickSearchDialog");
+    auto* input = overlay->findChild<QLineEdit*>("quickSearchInput");
+    input->setText("named_history_marker");
+    QTRY_COMPARE(overlay->results().size(), 1);
+    QCOMPARE(overlay->results().first().type, QString("History"));
+    QVERIFY2(overlay->results().first().context.startsWith(QStringLiteral("Named history · ")),
+             qPrintable(overlay->results().first().context));
+    overlay->reject();
+    const auto profileId =
+        savedConnections->item(0)->data(Qt::UserRole).value<choscordb::SavedProfile>().id;
+    QSignalSpy deleted(workspace->adapter(), &choscordb::EngineAdapter::profileDeleted);
+    workspace->adapter()->deleteProfile(profileId, 8848);
+    QTRY_COMPARE(deleted.count(), 1);
+    QTRY_COMPARE(savedConnections->count(), 0);
+    window.findChild<QAction*>("quickSwitch")->trigger();
+    input->clear();
+    input->setText("named_history_marker");
+    QTRY_COMPARE(overlay->results().size(), 1);
+    QVERIFY2(overlay->results().first().context.startsWith(profileId + QStringLiteral(" · ")),
+             qPrintable(overlay->results().first().context));
+}
+
 void ModernUiTest::quickSearchShowsHistoryClearStartedBeforeFirstOpen() {
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("settings.sqlite"));

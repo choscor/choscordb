@@ -29,5 +29,5 @@ Preconditions:
 ## Gotchas
 
 - In run `proof-1` `quickSearchStatus` read `Select an available connection to search objects.` while the connection was set on the tab but not selected in the sidebar. Select it first to test `quick-objects`.
-- In run `proof-1` the History result context showed the profile UUID (`d73a69ef-… · <time> · completed · <hash>`) where the sidebar shows the name `Verify demo`. Check whether that is intended before you call it a pass.
+- The History result context starts with the connection name, as in the history sidebar. For a deleted profile, both show the profile ID.
 - The shortcut entry and choosing a result are not yet confirmed by a run.

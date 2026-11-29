@@ -11,6 +11,11 @@ int HistoryModel::columnCount(const QModelIndex& parent) const {
 const SavedHistoryEntry* HistoryModel::entry(int row) const {
     return row >= 0 && row < entries_.size() ? &entries_[row] : nullptr;
 }
+QString HistoryModel::connectionLabel(const SavedHistoryEntry& entry,
+                                      const QHash<QString, QString>& profileNames) {
+    return entry.profileId.isEmpty() ? tr("Unsaved connection")
+                                     : profileNames.value(entry.profileId, entry.profileId);
+}
 void HistoryModel::setEntries(QList<SavedHistoryEntry> entries) {
     beginResetModel();
     entries_ = std::move(entries);
@@ -53,8 +58,7 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const {
     case 0:
         return QDateTime::fromSecsSinceEpoch(value->timestamp).toLocalTime().toString(Qt::ISODate);
     case 1:
-        return value->profileId.isEmpty() ? tr("Unsaved connection")
-                                          : profileNames_.value(value->profileId, value->profileId);
+        return connectionLabel(*value, profileNames_);
     case 2: {
         QString excerpt = value->sql.left(240);
         if (!excerpt.isEmpty() && excerpt.back().isHighSurrogate())

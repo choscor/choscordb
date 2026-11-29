@@ -11,6 +11,7 @@
 #include "bridge/quick_search.h"
 #include "bridge/text_filter.h"
 #include "design_system/quick_search/quick_search_dialog.h"
+#include "models/history_model.h"
 #include "models/navigator_model.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/screen_state/screen_state.h"
@@ -65,6 +66,7 @@ void MainWindow::showQuickSearch() {
                 if (!quickSearch_ || !quickSearch_->isVisible() || token != quickHistoryToken_)
                     return;
                 quickHistoryToken_ = 0;
+                const auto profileNames = savedProfileNames();
                 for (const auto& entry : entries) {
                     const QString id = QStringLiteral("history:%1").arg(entry.id);
                     const QString when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
@@ -76,9 +78,8 @@ void MainWindow::showQuickSearch() {
                     quickHistoryRows_.append(
                         {tr("History"), matchSnippet(entry.sql, match.start, match.length),
                          tr("%1 · %2 · %3 · %4")
-                             .arg(entry.profileId.isEmpty() ? tr("Unsaved connection")
-                                                            : entry.profileId,
-                                  when, entry.status, entry.id.left(8)),
+                             .arg(HistoryModel::connectionLabel(entry, profileNames), when,
+                                  entry.status, entry.id.left(8)),
                          id, design::Icon::Refresh});
                     quickHistoryMatches_.insert(id, QVariant::fromValue(entry));
                 }

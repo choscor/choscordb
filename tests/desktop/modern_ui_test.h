@@ -38,6 +38,7 @@ class ModernUiTest final : public QObject {
     void quickSearchClearsEditedSqlResultsBeforeActivation();
     void quickSearchClearsResultsWhenAnInactiveTabCloses();
     void quickSearchFindsSavedHistoryAndOpensItWithoutExecuting();
+    void quickSearchHistoryContextNamesTheConnectionLikeTheSidebar();
     void quickSearchShowsHistoryClearStartedBeforeFirstOpen();
     void quickSearchFindsCollapsedSelectedConnectionObjectBeforeSqlText();
     void quickSearchHidesRecentSystemObjectAfterPreferenceChanges();

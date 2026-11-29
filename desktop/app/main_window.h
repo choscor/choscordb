@@ -93,6 +93,7 @@ class MainWindow final : public QMainWindow {
     void showDiagnosticsExport();
     void initializePins(const Ui& ui);
     void renderPins();
+    QHash<QString, QString> savedProfileNames() const;
     void activatePin(const QString& key);
     void expandPin(const QString& key);
     void tryExpandPendingPins();

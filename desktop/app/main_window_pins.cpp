@@ -385,6 +385,18 @@ void MainWindow::initializePins(const Ui& ui) {
         });
 }
 
+QHash<QString, QString> MainWindow::savedProfileNames() const {
+    QHash<QString, QString> names;
+    if (savedConnectionsList_)
+        for (int row = 0; row < savedConnectionsList_->count(); ++row) {
+            const auto profile =
+                savedConnectionsList_->item(row)->data(Qt::UserRole).value<SavedProfile>();
+            if (!names.contains(profile.id))
+                names.insert(profile.id, profile.name);
+        }
+    return names;
+}
+
 void MainWindow::renderPins() {
     if (!pinnedModel_)
         return;
@@ -405,14 +417,7 @@ void MainWindow::renderPins() {
         pinExpansionErrors_.insert(key,
                                    EngineAdapter::rowStatus(RowStatusCause::ConnectionDeselected));
     }
-    QHash<QString, QString> profileNames;
-    if (savedConnectionsList_)
-        for (int row = 0; row < savedConnectionsList_->count(); ++row) {
-            const auto profile =
-                savedConnectionsList_->item(row)->data(Qt::UserRole).value<SavedProfile>();
-            if (!profileNames.contains(profile.id))
-                profileNames.insert(profile.id, profile.name);
-        }
+    const auto profileNames = savedProfileNames();
     QSet<QString> liveProfiles;
     if (workspace_)
         for (const auto& live : workspace_->liveConnections())

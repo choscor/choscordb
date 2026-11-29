@@ -15,6 +15,8 @@ class HistoryModel final : public QAbstractTableModel {
     void setEntries(QList<SavedHistoryEntry> entries);
     void setProfileNames(QHash<QString, QString> names);
     const SavedHistoryEntry* entry(int row) const;
+    static QString connectionLabel(const SavedHistoryEntry& entry,
+                                   const QHash<QString, QString>& profileNames);
 
   private:
     QList<SavedHistoryEntry> entries_;
