@@ -218,7 +218,7 @@ def check_family(java, jar, root, config):
     table_path = family / "transitions.json"
     if not table_path.is_file():
         raise CheckFailed(f"{table_path.relative_to(root)} is missing.")
-    work = workspace(root, family.name)
+    work = workspace(root, module)
     copy_specs(root, work)
     (work / f"{module}Table.tla").write_text(
         table_module(module, load_json(table_path)), encoding="utf-8"

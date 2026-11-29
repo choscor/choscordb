@@ -139,6 +139,7 @@ struct Recorder {
     engine: Engine,
     script: Arc<Script>,
     slots: HashMap<QueryId, &'static str>,
+    runs: usize,
     lines: Vec<Json>,
 }
 
@@ -153,6 +154,7 @@ impl Recorder {
             .unwrap(),
             script,
             slots: HashMap::new(),
+            runs: 0,
             lines: vec![],
         }
     }
@@ -176,7 +178,9 @@ impl Recorder {
             .engine
             .execute(connection, sql.into(), options)
             .unwrap();
-        self.slots.insert(query, "sql");
+        let slot = ["sql", "sql2"][self.runs % 2];
+        self.runs += 1;
+        self.slots.insert(query, slot);
         query
     }
 
@@ -238,6 +242,12 @@ impl Recorder {
                 },
             }),
             Event::OperationFailed { .. } => json!({"kind": "OperationFailed"}),
+            Event::DatabaseSwitched {
+                transaction_active, ..
+            } => {
+                json!({"kind": "DatabaseSwitched", "transaction": *transaction_active != Some(false)})
+            }
+            Event::DatabaseSwitchFailed { .. } => json!({"kind": "DatabaseSwitchFailed"}),
             Event::Metadata { .. } => {
                 let session = self.script.reads.lock().unwrap().pop_front().unwrap();
                 json!({"kind": "Read", "session": session})
@@ -309,6 +319,13 @@ fn statement() -> Json {
 
 fn connected(transaction: bool) -> Json {
     json!({"kind": "Connected", "transaction": transaction})
+}
+
+fn switched(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::DatabaseSwitched { .. } | Event::DatabaseSwitchFailed { .. }
+    )
 }
 
 fn finished(query: QueryId) -> impl Fn(&Event) -> bool {
@@ -520,5 +537,80 @@ fn a_failed_catalog_session_falls_back_to_the_query_session() {
             json!({"kind": "OperationFailed"}),
             json!({"kind": "Read", "session": "Query"})
         ]
+    );
+}
+
+#[test]
+fn a_new_run_ends_the_open_result_before_it_starts() {
+    let mut trace = Recorder::new(Script::default());
+    let connection = trace.connect(sqlite());
+    trace.until(|event| matches!(event, Event::Connected { .. }));
+    trace.execute(connection, "select 1", QueryOptions::default());
+    trace.until(|event| matches!(event, Event::Schema { .. }));
+    let second = trace.execute(connection, "select 2", QueryOptions::default());
+    trace.until(|event| matches!(event, Event::Schema { query, .. } if *query == second));
+    trace.fetch(second);
+    trace.until(finished(second));
+    assert_eq!(
+        trace.write("run_replaced"),
+        [
+            connected(false),
+            statement(),
+            query_state("sql", "Queued"),
+            query_state("sql", "Running"),
+            statement(),
+            query_state("sql2", "Queued"),
+            query_state("sql", "Completed { empty: false }"),
+            query_state("sql2", "Running"),
+            statement(),
+            query_state("sql2", "Completed { empty: false }"),
+        ]
+    );
+}
+
+#[test]
+fn a_database_switch_ends_the_open_result_before_it_switches() {
+    let mut trace = Recorder::new(Script::default());
+    let connection = trace.connect(sqlite());
+    trace.until(|event| matches!(event, Event::Connected { .. }));
+    trace.execute(connection, "select 1", QueryOptions::default());
+    trace.until(|event| matches!(event, Event::Schema { .. }));
+    trace
+        .engine
+        .switch_database(connection, sqlite(), 7)
+        .unwrap();
+    trace.until(switched);
+    assert_eq!(
+        trace.write("switch_database"),
+        [
+            connected(false),
+            statement(),
+            query_state("sql", "Queued"),
+            query_state("sql", "Running"),
+            query_state("sql", "Completed { empty: false }"),
+            json!({"kind": "DatabaseSwitched", "transaction": false}),
+        ]
+    );
+}
+
+#[test]
+fn an_open_transaction_refuses_the_database_switch() {
+    let mut trace = Recorder::new(Script {
+        transaction_active: true,
+        ..Default::default()
+    });
+    let connection = trace.connect(sqlite());
+    trace.until(|event| matches!(event, Event::Connected { .. }));
+    trace
+        .engine
+        .switch_database(connection, sqlite(), 7)
+        .unwrap();
+    let event = trace.until(switched);
+    assert_eq!(
+        trace.write("switch_database_in_transaction"),
+        [connected(true), json!({"kind": "DatabaseSwitchFailed"}),]
+    );
+    assert!(
+        matches!(event, Event::DatabaseSwitchFailed { error, .. } if error.kind == ErrorKind::InvalidInput)
     );
 }

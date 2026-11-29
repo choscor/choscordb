@@ -40,17 +40,24 @@ ReadSession(transactionActive, catalog) ==
     IF transactionActive \/ catalog \in {"Unsupported", "RetryPending"} THEN "Query" ELSE "Catalog"
 ReadSessions == {<<t, c, ReadSession(t, c)>> : t \in BOOLEAN, c \in CatalogSessions}
 
-Slots == {"sql", "object"}
+CONSTANT Slots
+SessionRuns == {"sql", "sql2"}
+ObjectReads == {"sql", "object"}
+TraceSlots == {"sql", "sql2", "object"}
+ASSUME "sql" \in Slots /\ Slots \subseteq TraceSlots
+SqlSlots == Slots \cap SessionRuns
+Peers(x) == IF x \in SqlSlots THEN SqlSlots \ {x} ELSE {}
 SlotStates == {"None", "Queued", "Running", "Cancelling"}
 Causes == {"None", "Cancel", "Timeout"}
 Reports == {"None", "Cancelled", "Timeout", "Disconnected", "Error"}
 Working == {"Queued", "Running", "Cancelling"}
+Busy == {"Running", "Cancelling"}
 CompletedRows == "Completed { empty: false }"
 CompletedEmpty == "Completed { empty: true }"
 Silent == [kind |-> "Silent"]
 
-VARIABLES conn, slot, cause, report, shown, catalog, refresh, emitted
-vars == <<conn, slot, cause, report, shown, catalog, refresh, emitted>>
+VARIABLES conn, slot, cause, report, shown, catalog, refresh, lastSql, emitted
+vars == <<conn, slot, cause, report, shown, catalog, refresh, lastSql, emitted>>
 
 TransactionActive == conn = ConnectedInTransaction
 
@@ -62,6 +69,7 @@ TypeOK ==
     /\ shown \in [Slots -> Q!States]
     /\ catalog \in CatalogSessions
     /\ refresh \in BOOLEAN
+    /\ lastSql \in SessionRuns
 
 Init ==
     /\ conn = "Connecting"
@@ -71,6 +79,7 @@ Init ==
     /\ shown = [x \in Slots |-> "Idle"]
     /\ catalog \in {"Unsupported", "Closed"}
     /\ refresh = FALSE
+    /\ lastSql = "sql2"
     /\ emitted = Silent
 
 Move(e) == Allowed(conn, e) /\ conn' = Step(conn, e)
@@ -78,12 +87,12 @@ Move(e) == Allowed(conn, e) /\ conn' = Step(conn, e)
 ConnectionSilently(e) ==
     /\ Move(e)
     /\ emitted' = Silent
-    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh>>
+    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh, lastSql>>
 
 ConnectionEmits(e, label) ==
     /\ Move(e)
     /\ emitted' = label
-    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh>>
+    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh, lastSql>>
 
 Open == ConnectionSilently("Opened")
 OpenFail == ConnectionEmits("OpenFailed", [kind |-> "ConnectionFailed"])
@@ -98,30 +107,39 @@ Close ==
 Statement ==
     /\ refresh' = TRUE
     /\ emitted' = [kind |-> "Statement"]
-    /\ UNCHANGED <<conn, slot, cause, report, shown, catalog>>
+    /\ UNCHANGED <<conn, slot, cause, report, shown, catalog, lastSql>>
 TransactionChange(t) ==
-    /\ slot["sql"] = "None"
+    /\ \A x \in SqlSlots : slot[x] \notin Busy
     /\ refresh
     /\ Move(IF t THEN TransactionOpened ELSE TransactionClosed)
     /\ refresh' = FALSE
     /\ emitted' = Silent
-    /\ UNCHANGED <<slot, cause, report, shown, catalog>>
+    /\ UNCHANGED <<slot, cause, report, shown, catalog, lastSql>>
 TransactionReport(t) ==
-    /\ slot["sql"] = "Running"
+    /\ \E x \in SqlSlots : slot[x] = "Running"
     /\ ConnectionEmits(IF t THEN TransactionOpened ELSE TransactionClosed,
                        [kind |-> "TransactionState", active |-> t])
 
-Show(x, value, next, nextCause, nextReport) ==
+Reach(x, value, next, nextCause, nextReport) ==
     /\ slot' = [slot EXCEPT ![x] = next]
     /\ cause' = [cause EXCEPT ![x] = nextCause]
     /\ report' = [report EXCEPT ![x] = nextReport]
     /\ shown' = [shown EXCEPT ![x] = IF next = "None" THEN "Idle" ELSE value]
     /\ emitted' = [kind |-> "QueryState", slot |-> x, state |-> value]
     /\ UNCHANGED <<conn, catalog, refresh>>
+Show(x, value, next, nextCause, nextReport) ==
+    Reach(x, value, next, nextCause, nextReport) /\ UNCHANGED lastSql
 
-Submit(x) == ~Ended(conn) /\ conn # "Disconnecting" /\ slot[x] = "None" /\ report[x] = "None"
-             /\ Show(x, "Queued", "Queued", "None", "None")
-Start(x) == Connected(conn) /\ slot[x] = "Queued" /\ Show(x, "Running", "Running", "None", "None")
+Submit(x) ==
+    /\ ~Ended(conn) /\ conn # "Disconnecting" /\ slot[x] = "None" /\ report[x] = "None"
+    /\ Peers(x) # {} => x # lastSql
+    /\ lastSql' = (IF Peers(x) # {} THEN x ELSE lastSql)
+    /\ Reach(x, "Queued", "Queued", "None", "None")
+Start(x) ==
+    /\ Connected(conn) /\ slot[x] = "Queued"
+    /\ \A y \in Peers(x) : slot[y] \notin Busy /\ (slot[y] = "Queued" => x # lastSql)
+    /\ Show(x, "Running", "Running", "None", "None")
+Replace(x) == Connected(conn) /\ slot[x] = "Running" /\ Show(x, CompletedRows, "None", "None", "None")
 Complete(x) == Connected(conn) /\ slot[x] = "Running"
                /\ \E value \in {CompletedRows, CompletedEmpty} : Show(x, value, "None", "None", "None")
 Fail(x) == slot[x] \in {"Queued", "Running"} /\ Show(x, "Failed", "None", "None", "Error")
@@ -143,13 +161,13 @@ Report(x) ==
     /\ report[x] # "None"
     /\ report' = [report EXCEPT ![x] = "None"]
     /\ emitted' = [kind |-> "QueryFailed", slot |-> x, error |-> report[x]]
-    /\ UNCHANGED <<conn, slot, cause, shown, catalog, refresh>>
+    /\ UNCHANGED <<conn, slot, cause, shown, catalog, refresh, lastSql>>
 
 Catalog(next, label) ==
     /\ Connected(conn)
     /\ catalog' = next
     /\ emitted' = label
-    /\ UNCHANGED <<conn, slot, cause, report, shown, refresh>>
+    /\ UNCHANGED <<conn, slot, cause, report, shown, refresh, lastSql>>
 CatalogOpen == ~TransactionActive /\ catalog = "Closed" /\ Catalog("Open", Silent)
 CatalogOpenFail == ~TransactionActive /\ catalog = "Closed"
                    /\ Catalog("RetryPending", [kind |-> "OperationFailed"])
@@ -159,6 +177,19 @@ Read ==
     /\ TransactionActive \/ catalog # "Closed"
     /\ Catalog(catalog, [kind |-> "Read", session |-> ReadSession(TransactionActive, catalog)])
 
+SwitchRefused ==
+    /\ Connected(conn)
+    /\ emitted' = [kind |-> "DatabaseSwitchFailed"]
+    /\ UNCHANGED <<conn, slot, cause, report, shown, catalog, refresh, lastSql>>
+Switch(t) ==
+    /\ ~TransactionActive
+    /\ \A x \in Slots : slot[x] \notin Busy
+    /\ Move(IF t THEN TransactionOpened ELSE TransactionClosed)
+    /\ catalog' = IF catalog = "Unsupported" THEN "Unsupported" ELSE "Closed"
+    /\ refresh' = FALSE
+    /\ emitted' = [kind |-> "DatabaseSwitched", transaction |-> t]
+    /\ UNCHANGED <<slot, cause, report, shown, lastSql>>
+
 Progress(x) == Start(x) \/ Complete(x) \/ Fail(x) \/ Settle(x) \/ Drain(x) \/ Report(x)
 Lifecycle == Open \/ OpenFail \/ (\E t \in BOOLEAN : Probe(t)) \/ ProbeFail \/ Close
 
@@ -166,7 +197,8 @@ Next ==
     \/ Lifecycle
     \/ ShutdownWhileOpening \/ ShutdownWhileConnected
     \/ Statement \/ \E t \in BOOLEAN : TransactionChange(t) \/ TransactionReport(t)
-    \/ \E x \in Slots : Submit(x) \/ Cancel(x) \/ Timeout(x) \/ Progress(x)
+    \/ \E x \in Slots : Submit(x) \/ Cancel(x) \/ Timeout(x) \/ Replace(x) \/ Progress(x)
+    \/ SwitchRefused \/ \E t \in BOOLEAN : Switch(t)
     \/ CatalogOpen \/ CatalogOpenFail \/ CatalogRetry \/ CatalogLost \/ Read
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Lifecycle) /\ \A x \in Slots : WF_vars(Progress(x))
@@ -174,6 +206,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Lifecycle) /\ \A x \in Slots : WF_vars(
 ShownStateIsQueryState == \A x \in Slots : shown[x] \in Q!States
 BusyNeutral == \A x \in Slots : Q!Busy(shown[x]) => Q!Tone(shown[x]) = "Neutral"
 EmptyNeverFailed == \A x \in Slots : ~(Q!Body(shown[x]) = "Empty" /\ Q!Tone(shown[x]) = "Error")
+OneRunPerSession == \A x \in SqlSlots : \A y \in Peers(x) : ~(slot[x] = "Running" /\ slot[y] = "Running")
 CatalogFollowsTransaction ==
     emitted.kind = "Read" /\ TransactionActive => emitted.session = "Query"
 
@@ -186,6 +219,10 @@ FailureNeverCompletes ==
 CancelThroughCancelling ==
     [][emitted'.kind = "QueryState" /\ emitted'.state = "Cancelled"
          => slot[emitted'.slot] = "Cancelling"]_vars
+SwitchOutsideTransaction ==
+    [][emitted'.kind = "DatabaseSwitched" => ~TransactionActive]_vars
+SwitchEndsOpenRuns ==
+    [][emitted'.kind = "DatabaseSwitched" => \A x \in Slots : slot[x] \notin Busy]_vars
 RunsTerminate == \A x \in Slots : slot[x] \in Working ~> slot[x] = "None"
 FailuresAreReported == \A x \in Slots : report[x] # "None" ~> report[x] = "None"
 CancellingEnds == \A x \in Slots : slot[x] = "Cancelling" ~> slot[x] # "Cancelling"

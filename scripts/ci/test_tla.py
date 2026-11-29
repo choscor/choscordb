@@ -133,6 +133,31 @@ class ToolTests(unittest.TestCase):
                     tla.require_tools(root)
 
 
+class WorkspaceTests(unittest.TestCase):
+    def test_two_configs_of_one_family_run_in_separate_workspaces(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            family = root / "specs/connection"
+            family.mkdir(parents=True)
+            (family / "transitions.json").write_text(
+                json.dumps(TableTests.TABLE), encoding="utf-8"
+            )
+            for module in ("Connection", "ConnectionObjectRead"):
+                (family / f"{module}.tla").write_text("", encoding="utf-8")
+                (family / f"{module}.cfg").write_text("", encoding="utf-8")
+            works = []
+
+            def run(java, jar, work, module, config):
+                works.append(work)
+                return mock.Mock(returncode=0, stdout="")
+
+            with mock.patch.object(tla, "run_tlc", side_effect=run):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    for config in tla.family_configs(root):
+                        tla.check_family("java", "jar", root, config)
+            self.assertEqual(len(set(works)), 2)
+
+
 class RepositoryTests(unittest.TestCase):
     def test_each_spec_family_has_a_config_and_a_transition_table(self):
         configs = tla.family_configs(ROOT)

@@ -1,0 +1,3 @@
+---- MODULE ConnectionObjectRead ----
+EXTENDS Connection
+====

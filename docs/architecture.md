@@ -537,6 +537,23 @@ The actor reads the transaction state again only after a statement command.
 Thus `Connection.tla` changes the transaction silently only after a `Statement` step.
 Without this rule, a trace can hide a navigator read on the catalog session during an open transaction.
 
+The actor keeps one open result on each session.
+A new `Execute`, a database switch and some other commands close the open result first (`close_active`).
+A closed result that did not fail ends as `Completed { empty: false }`, and its history entry has the status `completed`.
+This is correct: the statement ran, and the driver closed or committed it without an error.
+`Connection.tla` models this step as `Replace`. A `Running` query is the only query that the actor can replace.
+Thus a cancelled or timed-out query does not end as completed.
+
+`Connection.tla` has two SQL query labels, `sql` and `sql2`, for two runs on one session.
+The recorder gives the labels to the runs in turn.
+`Connection.cfg` checks `sql` and `sql2`. `ConnectionObjectRead.cfg` checks `sql` and `object`.
+The traces use all three labels.
+Two configurations keep the TLC run short. One configuration with three labels takes more than ten minutes.
+
+The model has a database switch (`Command::SwitchDatabase`).
+The switch occurs only when the session has no open transaction and no open result.
+After the switch, the catalog session is closed again, and the transaction state comes from the new session.
+
 The `verify-state-machines` project skill in `.claude/skills/` gives the full check, the coverage of each spec and the update procedure.
 
 ## The ownership gate
