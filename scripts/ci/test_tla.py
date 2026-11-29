@@ -173,6 +173,37 @@ class RepositoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(tla.CheckFailed, "Export.cfg"):
                     tla.check(root)
 
+    @unittest.skipUnless(
+        tools_available(), "java and the pinned TLC jar are not installed"
+    )
+    def test_a_catalog_read_in_an_open_transaction_without_a_statement_is_rejected(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / "specs" / "connection", root / "specs" / "connection")
+            shutil.copytree(ROOT / "specs" / "query", root / "specs" / "query")
+            jar = root / "build/ci/tla/tla2tools.jar"
+            jar.parent.mkdir(parents=True)
+            shutil.copy2(ROOT / "build/ci/tla/tla2tools.jar", jar)
+            connected = '{"kind": "Connected", "transaction": true}\n'
+            for session, accepted in [("Query", True), ("Catalog", False)]:
+                with self.subTest(session=session):
+                    traces = root / f"traces-{session}"
+                    traces.mkdir()
+                    (traces / "read.ndjson").write_text(
+                        connected + f'{{"kind": "Read", "session": "{session}"}}\n',
+                        encoding="utf-8",
+                    )
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        if accepted:
+                            tla.traces(root, traces)
+                        else:
+                            with self.assertRaisesRegex(
+                                tla.CheckFailed, "not a behavior"
+                            ):
+                                tla.traces(root, traces)
+
 
 if __name__ == "__main__":
     unittest.main()

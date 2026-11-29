@@ -530,6 +530,12 @@ If the Rust code, the table or the spec changes alone, one of these checks fails
 `crates/core/tests/connection_traces.rs` runs the connection actor with a fake driver.
 It writes each run to `target/tla-traces/*.ndjson`.
 `scripts/ci/tla.py traces` makes TLC accept each run as a behavior of `Connection.tla`.
+The recorder writes a `Statement` line for each statement command that it sends: `execute` and `fetch_page`.
+The actor reads the transaction state again only after a statement command.
+Thus `Connection.tla` changes the transaction silently only after a `Statement` step.
+Without this rule, a trace can hide a navigator read on the catalog session during an open transaction.
+
+The `verify-state-machines` project skill in `.claude/skills/` gives the full check, the coverage of each spec and the update procedure.
 
 ## The ownership gate
 

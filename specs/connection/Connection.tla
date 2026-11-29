@@ -49,8 +49,8 @@ CompletedRows == "Completed { empty: false }"
 CompletedEmpty == "Completed { empty: true }"
 Silent == [kind |-> "Silent"]
 
-VARIABLES conn, slot, cause, report, shown, catalog, emitted
-vars == <<conn, slot, cause, report, shown, catalog, emitted>>
+VARIABLES conn, slot, cause, report, shown, catalog, refresh, emitted
+vars == <<conn, slot, cause, report, shown, catalog, refresh, emitted>>
 
 TransactionActive == conn = ConnectedInTransaction
 
@@ -61,6 +61,7 @@ TypeOK ==
     /\ report \in [Slots -> Reports]
     /\ shown \in [Slots -> Q!States]
     /\ catalog \in CatalogSessions
+    /\ refresh \in BOOLEAN
 
 Init ==
     /\ conn = "Connecting"
@@ -69,6 +70,7 @@ Init ==
     /\ report = [x \in Slots |-> "None"]
     /\ shown = [x \in Slots |-> "Idle"]
     /\ catalog \in {"Unsupported", "Closed"}
+    /\ refresh = FALSE
     /\ emitted = Silent
 
 Move(e) == Allowed(conn, e) /\ conn' = Step(conn, e)
@@ -76,12 +78,12 @@ Move(e) == Allowed(conn, e) /\ conn' = Step(conn, e)
 ConnectionSilently(e) ==
     /\ Move(e)
     /\ emitted' = Silent
-    /\ UNCHANGED <<slot, cause, report, shown, catalog>>
+    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh>>
 
 ConnectionEmits(e, label) ==
     /\ Move(e)
     /\ emitted' = label
-    /\ UNCHANGED <<slot, cause, report, shown, catalog>>
+    /\ UNCHANGED <<slot, cause, report, shown, catalog, refresh>>
 
 Open == ConnectionSilently("Opened")
 OpenFail == ConnectionEmits("OpenFailed", [kind |-> "ConnectionFailed"])
@@ -93,9 +95,17 @@ ShutdownWhileConnected == Connected(conn) /\ ConnectionSilently("Shutdown")
 Close ==
     /\ \A x \in Slots : slot[x] = "None"
     /\ ConnectionEmits("Closed", [kind |-> "Disconnected"])
+Statement ==
+    /\ refresh' = TRUE
+    /\ emitted' = [kind |-> "Statement"]
+    /\ UNCHANGED <<conn, slot, cause, report, shown, catalog>>
 TransactionChange(t) ==
     /\ slot["sql"] = "None"
-    /\ ConnectionSilently(IF t THEN TransactionOpened ELSE TransactionClosed)
+    /\ refresh
+    /\ Move(IF t THEN TransactionOpened ELSE TransactionClosed)
+    /\ refresh' = FALSE
+    /\ emitted' = Silent
+    /\ UNCHANGED <<slot, cause, report, shown, catalog>>
 TransactionReport(t) ==
     /\ slot["sql"] = "Running"
     /\ ConnectionEmits(IF t THEN TransactionOpened ELSE TransactionClosed,
@@ -107,7 +117,7 @@ Show(x, value, next, nextCause, nextReport) ==
     /\ report' = [report EXCEPT ![x] = nextReport]
     /\ shown' = [shown EXCEPT ![x] = IF next = "None" THEN "Idle" ELSE value]
     /\ emitted' = [kind |-> "QueryState", slot |-> x, state |-> value]
-    /\ UNCHANGED <<conn, catalog>>
+    /\ UNCHANGED <<conn, catalog, refresh>>
 
 Submit(x) == ~Ended(conn) /\ conn # "Disconnecting" /\ slot[x] = "None" /\ report[x] = "None"
              /\ Show(x, "Queued", "Queued", "None", "None")
@@ -133,13 +143,13 @@ Report(x) ==
     /\ report[x] # "None"
     /\ report' = [report EXCEPT ![x] = "None"]
     /\ emitted' = [kind |-> "QueryFailed", slot |-> x, error |-> report[x]]
-    /\ UNCHANGED <<conn, slot, cause, shown, catalog>>
+    /\ UNCHANGED <<conn, slot, cause, shown, catalog, refresh>>
 
 Catalog(next, label) ==
     /\ Connected(conn)
     /\ catalog' = next
     /\ emitted' = label
-    /\ UNCHANGED <<conn, slot, cause, report, shown>>
+    /\ UNCHANGED <<conn, slot, cause, report, shown, refresh>>
 CatalogOpen == ~TransactionActive /\ catalog = "Closed" /\ Catalog("Open", Silent)
 CatalogOpenFail == ~TransactionActive /\ catalog = "Closed"
                    /\ Catalog("RetryPending", [kind |-> "OperationFailed"])
@@ -155,7 +165,7 @@ Lifecycle == Open \/ OpenFail \/ (\E t \in BOOLEAN : Probe(t)) \/ ProbeFail \/ C
 Next ==
     \/ Lifecycle
     \/ ShutdownWhileOpening \/ ShutdownWhileConnected
-    \/ \E t \in BOOLEAN : TransactionChange(t) \/ TransactionReport(t)
+    \/ Statement \/ \E t \in BOOLEAN : TransactionChange(t) \/ TransactionReport(t)
     \/ \E x \in Slots : Submit(x) \/ Cancel(x) \/ Timeout(x) \/ Progress(x)
     \/ CatalogOpen \/ CatalogOpenFail \/ CatalogRetry \/ CatalogLost \/ Read
 

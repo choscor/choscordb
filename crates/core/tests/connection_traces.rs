@@ -161,7 +161,17 @@ impl Recorder {
         self.engine.connect("trace", options).unwrap()
     }
 
+    fn statement(&mut self) {
+        self.lines.push(statement());
+    }
+
+    fn fetch(&mut self, query: QueryId) {
+        self.statement();
+        self.engine.fetch_page(query).unwrap();
+    }
+
     fn execute(&mut self, connection: ConnectionId, sql: &str, options: QueryOptions) -> QueryId {
+        self.statement();
         let query = self
             .engine
             .execute(connection, sql.into(), options)
@@ -293,6 +303,10 @@ fn query_failed(slot: &str, error: &str) -> Json {
     json!({"kind": "QueryFailed", "slot": slot, "error": error})
 }
 
+fn statement() -> Json {
+    json!({"kind": "Statement"})
+}
+
 fn connected(transaction: bool) -> Json {
     json!({"kind": "Connected", "transaction": transaction})
 }
@@ -313,6 +327,7 @@ fn connect_failure_ends_queued_queries() {
     assert_eq!(
         trace.write("connect_failure"),
         [
+            statement(),
             query_state("sql", "Queued"),
             json!({"kind": "ConnectionFailed"}),
             query_state("sql", "Failed"),
@@ -345,14 +360,16 @@ fn run_completes() {
     trace.until(|event| matches!(event, Event::Connected { .. }));
     let query = trace.execute(connection, "select 1", QueryOptions::default());
     trace.until(|event| matches!(event, Event::Schema { .. }));
-    trace.engine.fetch_page(query).unwrap();
+    trace.fetch(query);
     trace.until(finished(query));
     assert_eq!(
         trace.write("run_complete"),
         [
             connected(false),
+            statement(),
             query_state("sql", "Queued"),
             query_state("sql", "Running"),
+            statement(),
             query_state("sql", "Completed { empty: false }"),
         ]
     );
