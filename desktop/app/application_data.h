@@ -6,7 +6,7 @@
 #define CHOSCORDB_APP_ID "com.choscor.ChoscorDB"
 #endif
 namespace choscordb {
-inline QString applicationDataDirectory() {
+inline QString platformDataDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
         .filePath(CHOSCORDB_APP_ID);
 }

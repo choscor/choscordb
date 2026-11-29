@@ -80,7 +80,7 @@ void setError(QString* destination, const rust::String& error) {
 
 PinStore::PinStore(QString storagePath) {
     profileStorage_ = !storagePath.isEmpty();
-    storageLocation_ = profileStorage_ ? std::move(storagePath) : applicationDataDirectory();
+    storageLocation_ = profileStorage_ ? std::move(storagePath) : platformDataDirectory();
 }
 
 bool PinStore::valid(const PinRecord& pin) {

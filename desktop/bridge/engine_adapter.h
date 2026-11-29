@@ -138,6 +138,11 @@ struct SavedHistoryEntry {
     QString status;
     bool hasRowCount = false;
 };
+struct ApplicationDataDirectory {
+    QString path;
+    bool overridden = false;
+    QString error;
+};
 struct HistoryPolicy {
     HistoryPolicy();
     bool enabled;
@@ -859,6 +864,7 @@ class EngineAdapter final : public QObject {
     static int trustValidityPollMs();
     static int signalCoalesceMs();
     static int startupPollMs();
+    static ApplicationDataDirectory applicationDataDirectory(const QString& platformDefault);
     static quint32 historyPageRows();
     static quint32 recentHistoryRows();
     static bool sidebarChildVisible(const QString& parentKind, const QString& kind);

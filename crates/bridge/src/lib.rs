@@ -4,6 +4,8 @@ pub use appearance::{
     appearance_layout_set, appearance_theme_valid,
 };
 mod completion;
+mod data_directory;
+pub use data_directory::application_data_directory;
 mod convert;
 mod deferred_assembler;
 mod event_forwarder;
@@ -1830,6 +1832,11 @@ pub mod ffi {
         path: String,
         error: String,
     }
+    struct DataDirectoryDto {
+        path: String,
+        overridden: bool,
+        error: String,
+    }
     extern "Rust" {
         fn update_consent_load(directory: &str) -> UpdateConsentDto;
         fn update_check_interval_seconds() -> u64;
@@ -2026,6 +2033,7 @@ pub mod ffi {
         fn saved_sql_create_folder(root: &str, parent: &str, name: &str) -> String;
         fn saved_sql_prepare_directory(root: &str) -> String;
         fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String;
+        fn application_data_directory(platform_default: &str) -> DataDirectoryDto;
         fn saved_sql_document_identity(path: &str) -> SavedSqlPathDto;
         fn saved_sql_read_file(root: &str, path: &str) -> DocumentIoResultDto;
         type RustDeferredAssembler;

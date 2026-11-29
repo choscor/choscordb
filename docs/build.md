@@ -103,6 +103,7 @@ ChoscorDB keeps its data in `choscordb.sqlite`.
 This file is in the `com.choscor.ChoscorDB` folder of the Qt generic data location.
 On macOS, the path is `~/Library/Application Support/com.choscor.ChoscorDB/choscordb.sqlite`.
 Connection profiles, history, preferences and recovery data use this one database.
+To use a different folder, read [Isolated data folder](#isolated-data-folder).
 Passwords and other secrets go to the credential store of the operating system.
 
 ## Verify a change
@@ -143,11 +144,34 @@ QT_QPA_PLATFORM=offscreen build/dev/choscordb.app/Contents/MacOS/choscordb --scr
 ```
 
 `--smoke-test` starts the Qt event loop and then stops.
-If `CHOSCORDB_TEST_DATA_DIR` is set, the smoke test keeps its data in that folder.
 `--screenshot` writes a workspace image and then stops.
 Use `--screenshot-theme` with `system`, `light` or `dark` to set the theme.
 Use `--screenshot-size` to set the window size, for example `960x640`.
 The default size is `1280x900`.
+
+## Isolated data folder
+
+Set `CHOSCORDB_TEST_DATA_DIR` to an absolute folder path to keep the app data away from your real data.
+The override applies to a normal launch, `--screenshot` and `--smoke-test`.
+
+```sh
+CHOSCORDB_TEST_DATA_DIR="$PWD/build/dev/test-data" QT_QPA_PLATFORM=offscreen \
+  build/dev/choscordb.app/Contents/MacOS/choscordb --screenshot build/dev/workspace.png
+```
+
+- The app keeps `choscordb.sqlite`, `diagnostics/`, saved SQL (`sql/`) and pins in that folder.
+- If the folder does not exist, the app creates it.
+- The Rust engine selects the folder. `resolve_data_directory` in `crates/core` owns this rule.
+- If the value is empty, relative or not a usable folder, the app does not start.
+  It writes the error to stderr and exits with code 2.
+  A normal launch also shows the error in a dialog.
+  The app does not use the real data folder as a fallback.
+- With the override, the app does not start the native updater.
+- The override does not change the credential store.
+  Saved passwords still go to the credential store of the operating system, under the service name of the build.
+  On macOS, this is the login keychain.
+- On macOS, the system can write other per-user files, for example user defaults.
+  To isolate them too, also set `CFFIXED_USER_HOME` to a temporary folder.
 
 ## Build ownership
 

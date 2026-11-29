@@ -451,6 +451,8 @@ The Rust engine owns all application behavior that is not presentation:
 The bridge gives these values to C++ as typed DTOs.
 For example, Rust selects the SQL text that `Run` or `Run all` sends to the database.
 C++ sends the run scope as the typed `ExecutionScope` enum and does not find statements itself.
+Rust also selects the application data folder with `resolve_data_directory`.
+Qt gives only the platform default path, and Rust applies the `CHOSCORDB_TEST_DATA_DIR` override.
 The bridge always runs SQL editor text with auto-commit.
 Do not repeat a Rust rule in C++ or in the bridge.
 C++ shows the errors from Rust.

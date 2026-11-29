@@ -5,6 +5,9 @@ add_test(NAME diagnostics COMMAND choscordb-diagnostics-tests)
 add_test(NAME diagnostics-smoke COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/diagnostics_smoke_test.py $<TARGET_FILE:choscordb>)
 set_tests_properties(diagnostics-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_test(NAME data-directory-launch COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/data_directory_launch_test.py $<TARGET_FILE:choscordb>)
+set_tests_properties(data-directory-launch PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 find_package(Qt6 6.8 REQUIRED COMPONENTS Network)
 choscordb_add_executable(choscordb-updater-menu-tests tests/desktop/updater_menu_test.cpp desktop/app/updater_windows_linux.cpp)
 target_compile_definitions(choscordb-updater-menu-tests PRIVATE

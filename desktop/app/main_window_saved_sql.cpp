@@ -94,7 +94,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     const auto savedSection = ui.savedSection;
     const auto savedFiles = ui.savedFiles;
     const auto storageBytes = storagePath.toUtf8();
-    const auto defaultDataBytes = applicationDataDirectory().toUtf8();
+    const auto defaultDataBytes = platformDataDirectory().toUtf8();
     const auto savedDirectory =
         fromRust(saved_sql_root(utf8View(storageBytes), utf8View(defaultDataBytes)));
     auto filterSavedFiles = [savedFiles, savedSearch, savedStatus] {

@@ -6,11 +6,13 @@
 #ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
 #include "app/update_readiness.h"
 #include "app/workspace_recovery.h"
-#include "bridge/engine_adapter.h"
 #endif
+#include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDebug>
 #include <QDir>
 #include <QStandardPaths>
 #include <QTimer>
@@ -42,10 +44,21 @@ int main(int argc, char** argv) {
     args.addOption({"screenshot-size", "Window size for a screenshot, for example 960x640.", "size",
                     "1280x900"});
     args.process(app);
-    const auto testDataDirectory =
-        args.isSet("smoke-test") ? qEnvironmentVariable("CHOSCORDB_TEST_DATA_DIR") : QString{};
-    const auto dataDirectory =
-        testDataDirectory.isEmpty() ? choscordb::applicationDataDirectory() : testDataDirectory;
+    const bool unattended = args.isSet("smoke-test") || args.isSet("screenshot");
+    const auto data =
+        choscordb::EngineAdapter::applicationDataDirectory(choscordb::platformDataDirectory());
+    if (!data.error.isEmpty()) {
+        qCritical().noquote() << data.error;
+        if (!unattended) {
+            choscordb::ConfirmationDialog dialog(QMessageBox::Critical,
+                                                 QObject::tr("Could not start ChoscorDB"),
+                                                 data.error, QMessageBox::Close);
+            dialog.setObjectName("dataDirectoryErrorDialog");
+            dialog.exec();
+        }
+        return 2;
+    }
+    const auto& dataDirectory = data.path;
     choscordb::DiagnosticsService diagnostics(dataDirectory, app.applicationVersion());
     std::future<bool> diagnosticsStartup;
     try {
@@ -95,7 +108,7 @@ int main(int argc, char** argv) {
     });
     if (diagnosticsStartup.valid())
         startupPoll.start(choscordb::EngineAdapter::startupPollMs());
-    choscordb::installNativeUpdater(window, args.isSet("smoke-test") || args.isSet("screenshot"));
+    choscordb::installNativeUpdater(window, unattended || data.overridden);
 #ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
     const auto readyPath = qEnvironmentVariable("CHOSCORDB_UPDATE_READY_FILE");
     if (!readyPath.isEmpty() && !args.isSet("smoke-test") && !args.isSet("screenshot")) {

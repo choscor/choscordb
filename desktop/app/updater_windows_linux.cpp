@@ -119,7 +119,7 @@ class NativeUpdater final : public QObject {
         const auto key = updatePublicKey();
         session_ = std::make_shared<rust::Box<RustUpdateSession>>(update_session_new(
             utf8View(feedBase), byteView(key), platform, architecture, utf8View(repository)));
-        consentDirectory_ = applicationDataDirectory();
+        consentDirectory_ = platformDataDirectory();
 #ifdef CHOSCORDB_TEST_UPDATER_MENU
         const auto testDataDirectory = qEnvironmentVariable("CHOSCORDB_TEST_UPDATE_DATA_DIR");
         if (!testDataDirectory.isEmpty())

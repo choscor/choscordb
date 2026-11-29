@@ -664,6 +664,10 @@ int EngineAdapter::startupPollMs() {
     static const int milliseconds = int(startup_poll_milliseconds());
     return milliseconds;
 }
+ApplicationDataDirectory EngineAdapter::applicationDataDirectory(const QString& platformDefault) {
+    const auto dto = application_data_directory(toRust(platformDefault));
+    return {fromRust(dto.path), dto.overridden, fromRust(dto.error)};
+}
 quint32 EngineAdapter::historyPageRows() {
     static const quint32 rows = history_page_rows();
     return rows;

@@ -101,7 +101,7 @@ void WorkspaceTest::developmentUpdaterHasNoEnabledActions() {
 void WorkspaceTest::productionDataUsesOneIdentityDirectory() {
     const auto originalOrganization = QCoreApplication::organizationName();
     QCoreApplication::setOrganizationName("Unrelated Qt organization");
-    const auto actual = choscordb::applicationDataDirectory();
+    const auto actual = choscordb::platformDataDirectory();
     QCoreApplication::setOrganizationName(originalOrganization);
     QCOMPARE(actual, QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
                          .filePath("com.choscor.ChoscorDB"));
