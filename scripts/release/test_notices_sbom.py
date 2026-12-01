@@ -69,6 +69,8 @@ class NoticesTest(unittest.TestCase):
             "LICENSE-PHOSPHOR",
             "LICENSE-DEVICON",
             "SOURCE-PHOSPHOR.json",
+            "LICENSE-LUCIDE",
+            "SOURCE-LUCIDE.json",
             "SOURCE-DATABASE-LOGOS.json",
         ]:
             payload["choscordb.app/Contents/Resources/licenses/" + name] = (
@@ -285,6 +287,9 @@ class NoticesTest(unittest.TestCase):
             ("licenses/SOURCE-DATABASE-LOGOS.json", "Database logo"),
             ("licenses/SOURCE-PHOSPHOR.json", "Phosphor"),
             ("licenses/LICENSE-PHOSPHOR", "Phosphor"),
+            ("licenses/SOURCE-LUCIDE.json", "Lucide"),
+            ("licenses/LICENSE-LUCIDE", "Lucide"),
+            ("icons/app-mark.svg", "Icon"),
             ("licenses/LICENSE-DEVICON", "devicon"),
             ("licenses/SOURCE-INTER.json", "Inter"),
             ("licenses/OFL.txt", "Inter"),
@@ -488,6 +493,7 @@ class NoticesTest(unittest.TestCase):
                 "Qt",
                 "QScintilla",
                 "Phosphor Icons",
+                "Lucide Icons",
                 "Inter",
                 "devicon",
                 "dependency",
@@ -502,6 +508,10 @@ class NoticesTest(unittest.TestCase):
             "313332be6190b724da24107addd781799b48bf76b13963f24501112ffe1baadd",
             phosphor["sourceInfo"],
         )
+        lucide = next(p for p in document["packages"] if p["name"] == "Lucide Icons")
+        self.assertEqual(lucide["versionInfo"], "1.61.0")
+        self.assertEqual(lucide["licenseDeclared"], "ISC AND MIT")
+        self.assertIn("c29c276f16590cf017126671535ad8c792be64d8", lucide["sourceInfo"])
         devicon = next(p for p in document["packages"] if p["name"] == "devicon")
         self.assertEqual(devicon["licenseDeclared"], "MIT")
         self.assertEqual(

@@ -28,12 +28,13 @@ CONDITIONAL_CLOSE = re.compile(r"^\s*#\s*endif\b")
 PREVIEW_HEADER = re.compile(r'^\s*#\s*include\s*"tools/')
 INCLUDE = re.compile(r"^\s*#\s*include\b")
 REQUIRED_ICONS = {"app-mark.svg", "mysql.svg", "play.svg", "stop.svg", "plus.svg"}
-ICON_RECORDS = {
-    "LICENSE-PHOSPHOR",
-    "LICENSE-DEVICON",
-    "SOURCE-PHOSPHOR.json",
-    "SOURCE-DATABASE-LOGOS.json",
+ICON_NOTICES = {
+    "LICENSE-PHOSPHOR": "missing attribution",
+    "SOURCE-PHOSPHOR.json": "missing provenance",
+    "LICENSE-LUCIDE": "missing attribution",
+    "SOURCE-LUCIDE.json": "missing provenance",
 }
+ICON_RECORDS = {*ICON_NOTICES, "LICENSE-DEVICON", "SOURCE-DATABASE-LOGOS.json"}
 MARKER = re.compile(r"//\s*ui-ok:\s*\S")
 LITERAL = re.compile(r"^\s*[1-9][0-9]*\s*$")
 METRIC_ARGUMENTS = {
@@ -349,13 +350,16 @@ def icon_asset_rules(root, manifest):
         phosphor = json.loads(
             (icon_dir / "SOURCE-PHOSPHOR.json").read_text(encoding="utf-8")
         )
+        lucide = json.loads(
+            (icon_dir / "SOURCE-LUCIDE.json").read_text(encoding="utf-8")
+        )
         logos = json.loads(
             (icon_dir / "SOURCE-DATABASE-LOGOS.json").read_text(encoding="utf-8")
         )
         brands = {
             name: record["sha256"]
             for name, record in {
-                **phosphor.get("adaptations", {}),
+                **lucide["adaptations"],
                 **logos["icons"],
             }.items()
         }
@@ -559,13 +563,13 @@ def violations(root=ROOT):
     for name in sorted(REQUIRED_ICONS):
         if name not in manifest or not (icon_dir / name).is_file():
             problems.append(f"desktop/resources/icons/{name}: missing required icon")
-    if not (icon_dir / "LICENSE-PHOSPHOR").is_file():
-        problems.append("desktop/resources/icons/LICENSE-PHOSPHOR: missing attribution")
-    if not (icon_dir / "SOURCE-PHOSPHOR.json").is_file():
-        problems.append(
-            "desktop/resources/icons/SOURCE-PHOSPHOR.json: missing provenance"
-        )
-        return problems
+    missing = [
+        f"desktop/resources/icons/{name}: {problem}"
+        for name, problem in ICON_NOTICES.items()
+        if not (icon_dir / name).is_file()
+    ]
+    if missing:
+        return problems + missing
     problems.extend(icon_asset_rules(root, manifest))
     return problems
 

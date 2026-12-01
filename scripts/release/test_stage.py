@@ -61,6 +61,8 @@ class StageTest(unittest.TestCase):
                     "Phosphor license"
                 )
                 (app / "Resources/licenses/SOURCE-PHOSPHOR.json").write_text("{}")
+                (app / "Resources/licenses/LICENSE-LUCIDE").write_text("Lucide license")
+                (app / "Resources/licenses/SOURCE-LUCIDE.json").write_text("{}")
             icons = app / "Resources/icons"
             icons.mkdir(parents=True)
             for name in ["app-mark.svg", "play.svg", "stop.svg", "plus.svg"]:

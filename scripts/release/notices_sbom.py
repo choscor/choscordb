@@ -13,7 +13,10 @@ from prepare_qt_notices import SHA256 as QTBASE_SHA256, SVG_SHA256 as QTSVG_SHA2
 
 QT_SOURCE_HASHES = {"qtbase": QTBASE_SHA256, "qtsvg": QTSVG_SHA256}
 PHOSPHOR_SOURCE_SHA256 = (
-    "9aa344f7c7f81dafbb29eb24d90b5b37faef89c974a18cbde47fe83de0e59de3"
+    "53a126a248fa2c8ab69a77bbe4fad71830c4b3a0383397b5c366b2355f33b3d4"
+)
+LUCIDE_SOURCE_SHA256 = (
+    "f36531fbd833c56e8d591c33849502bb662ad8e5450f0efed4ce328bf23f86e4"
 )
 
 INTER_SOURCE_SHA256 = "2193ffad3edc5f1641a3c186dd72b396cdcd24495dd1ffeffae42e2855f9fd0b"
@@ -261,39 +264,50 @@ def generate(
     ]
     if len(app_licenses) != 1:
         raise ValueError("ChoscorDB license is missing or ambiguous")
-    phosphor_licenses = [
-        name
-        for name in payload
-        if name.endswith("/Resources/licenses/LICENSE-PHOSPHOR")
-    ]
-    if len(phosphor_licenses) != 1:
-        raise ValueError("Phosphor icon license is missing or ambiguous")
-    phosphor_sources = [
-        name
-        for name in payload
-        if name.endswith("/Resources/licenses/SOURCE-PHOSPHOR.json")
-    ]
-    if len(phosphor_sources) != 1:
-        raise ValueError("Phosphor icon provenance is missing or ambiguous")
-    if digest(payload[phosphor_sources[0]]) != PHOSPHOR_SOURCE_SHA256:
-        raise ValueError("Phosphor icon provenance does not match the reviewed source")
-    phosphor_record = json.loads(payload[phosphor_sources[0]])
-    if digest(payload[phosphor_licenses[0]]) != phosphor_record["licenseSha256"]:
-        raise ValueError("Phosphor icon license does not match reviewed source")
+    source_hashes = {entry["path"]: entry["sha256"] for entry in source["files"]}
+
+    def reviewed_icon_set(stem, pinned, label):
+        licenses = [
+            name
+            for name in payload
+            if name.endswith("/Resources/licenses/LICENSE-" + stem)
+        ]
+        if len(licenses) != 1:
+            raise ValueError(label + " icon license is missing or ambiguous")
+        sources = [
+            name
+            for name in payload
+            if name.endswith("/Resources/licenses/SOURCE-" + stem + ".json")
+        ]
+        if len(sources) != 1:
+            raise ValueError(label + " icon provenance is missing or ambiguous")
+        if digest(payload[sources[0]]) != pinned:
+            raise ValueError(
+                label + " icon provenance does not match the reviewed source"
+            )
+        record = json.loads(payload[sources[0]])
+        if digest(payload[licenses[0]]) != record["licenseSha256"]:
+            raise ValueError(label + " icon license does not match reviewed source")
+        for path, expected in [
+            ("desktop/resources/icons/SOURCE-" + stem + ".json", pinned),
+            ("desktop/resources/icons/LICENSE-" + stem, record["licenseSha256"]),
+        ]:
+            if source_hashes.get(path) != expected:
+                raise ValueError(
+                    label + " icon source snapshot does not match reviewed provenance"
+                )
+        return licenses[0], sources[0], record
+
+    phosphor_license, phosphor_source, phosphor_record = reviewed_icon_set(
+        "PHOSPHOR", PHOSPHOR_SOURCE_SHA256, "Phosphor"
+    )
+    lucide_license, lucide_source, lucide_record = reviewed_icon_set(
+        "LUCIDE", LUCIDE_SOURCE_SHA256, "Lucide"
+    )
     phosphor_icons = phosphor_record["icons"]
     local_icons = {
-        name: record["sha256"]
-        for name, record in phosphor_record["adaptations"].items()
+        name: record["sha256"] for name, record in lucide_record["adaptations"].items()
     }
-    source_hashes = {entry["path"]: entry["sha256"] for entry in source["files"]}
-    for path, expected in [
-        ("desktop/resources/icons/SOURCE-PHOSPHOR.json", PHOSPHOR_SOURCE_SHA256),
-        ("desktop/resources/icons/LICENSE-PHOSPHOR", phosphor_record["licenseSha256"]),
-    ]:
-        if source_hashes.get(path) != expected:
-            raise ValueError(
-                "Phosphor icon source snapshot does not match reviewed provenance"
-            )
     database_sources = [
         name
         for name in payload
@@ -437,7 +451,7 @@ def generate(
         "Phosphor Icons",
         phosphor_record["version"],
         phosphor_record["license"],
-        {"LICENSE": payload[phosphor_licenses[0]]},
+        {"LICENSE": payload[phosphor_license]},
         phosphor_record["source"],
     )
     packages[-1]["sourceInfo"] = (
@@ -446,6 +460,15 @@ def generate(
         + " SHA256 "
         + phosphor_record["tarballSha256"]
     )
+    lucide_id = package(
+        "lucide-icons",
+        "Lucide Icons",
+        lucide_record["version"],
+        lucide_record["license"],
+        {"LICENSE": payload[lucide_license]},
+        lucide_record["source"],
+    )
+    packages[-1]["sourceInfo"] = "Reviewed source commit " + lucide_record["commit"]
     inter_id = package(
         "inter",
         "Inter",
@@ -645,6 +668,7 @@ def generate(
         qt_id,
         qsci_id,
         phosphor_id,
+        lucide_id,
         inter_id,
         devicon_id,
         *([sparkle_id] if sparkle_id else []),
@@ -678,13 +702,12 @@ def generate(
         file_id = identifier("File", name)
         if "/PlugIns/" in name and name.split("/PlugIns/", 1)[1] not in QT_PLUGINS:
             raise ValueError("Unknown Qt plugin ownership: " + name)
-        if name.endswith(
-            (
-                "/Resources/licenses/LICENSE-PHOSPHOR",
-                "/Resources/licenses/SOURCE-PHOSPHOR.json",
-            )
-        ) or name in {staged_icons[icon] for icon in phosphor_icons}:
+        if name in {phosphor_license, phosphor_source} or name in {
+            staged_icons[icon] for icon in phosphor_icons
+        }:
             owner = phosphor_id
+        elif name in {lucide_license, lucide_source}:
+            owner = lucide_id
         elif name in {devicon_license, staged_icons["mysql.svg"]}:
             owner = devicon_id
         elif name in {inter_source, inter_license}:

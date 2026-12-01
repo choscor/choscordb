@@ -272,7 +272,7 @@ class IconsTest final : public QObject {
         QVERIFY(bottom.red() > 230 && bottom.green() > 140 && bottom.green() < 230);
         QVERIFY(bottom.green() > top.green() + 30);
 
-        const QList<QPoint> pawStrokeSamples{{63, 115}, {105, 73}, {150, 73}, {193, 115}};
+        const QList<QPoint> pawStrokeSamples{{120, 48}, {176, 80}, {192, 144}, {91, 112}};
         for (const auto& point : pawStrokeSamples) {
             const auto pixel = dark.pixelColor(point);
             QVERIFY2(
