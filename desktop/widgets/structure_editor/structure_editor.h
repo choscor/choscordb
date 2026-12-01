@@ -5,7 +5,9 @@
 #include <QWidget>
 #include <optional>
 
+class QGridLayout;
 class QLabel;
+class QLayout;
 class QPlainTextEdit;
 class QVBoxLayout;
 namespace choscordb {
@@ -39,15 +41,22 @@ class StructureEditor final : public QWidget {
     void applied(quint64 connection);
     void applyFailed(quint64 connection);
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private:
     struct FieldInput {
         QString key;
         QWidget* widget = nullptr;
+        QLayout* cell = nullptr;
+        bool flag = false;
     };
     struct ChangeEditor {
         QString kind;
         QWidget* frame = nullptr;
         design::Text* title = nullptr;
+        QGridLayout* grid = nullptr;
+        int columns = 0;
         QList<FieldInput> fields;
     };
     StructureTable table() const;
@@ -55,6 +64,7 @@ class StructureEditor final : public QWidget {
     QWidget* fieldWidget(const StructureField& field, QWidget* parent);
     void addChange(const StructureChangeKindInfo& kind);
     void removeChange(QWidget* frame);
+    void placeFields(ChangeEditor& editor, int width);
     void updateReview();
     void updateActions();
     void handleEvent(const BridgeEvent& event);

@@ -375,7 +375,9 @@ A type or a default cannot have a comma outside parentheses. A default also cann
 It also gives a reason when a column cannot change in place or keep a comment.
 The SQLite dialect needs a table rebuild for a primary key, a foreign key or a dropped key. The PostgreSQL and MySQL dialects change each item in place.
 The bridge finds the dialect of a driver in the same driver list that makes the engine. It makes this list one time. `plan_structure` gets the dialect and returns its reasons.
-The editor makes one form for each change from the field descriptors. It does not know the SQL rules.
+The editor makes one compact row for each change from the field descriptors. It does not know the SQL rules.
+A row puts a caption above each input and shows up to five fields on one line. If the inputs do not fit the width at their minimum size, the editor divides the fields across more lines.
+A field `hint` gives the full meaning of a short label. The editor shows the hint as the tooltip and the accessible description of the input.
 `plan_structure` makes the SQL for each driver. A new table gets one `CREATE TABLE` with its columns and constraints, then the comments and the indexes.
 The editor shows the SQL before Apply. The SQL comes from `structure_plan` in the bridge, and `apply_structure` makes the same plan again in Rust.
 In the mode, "Apply…" makes the plan again and shows the SQL in the review dialog of `desktop/widgets/sql_review_dialog/`. Grid edits use the same review dialog. "Apply changes" in the review dialog applies the changes.

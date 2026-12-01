@@ -379,6 +379,11 @@ class PreferencesTest : public QObject {
             auto* days = dialog.findChild<QDoubleSpinBox*>("preferencesHistoryDays");
             auto* records = dialog.findChild<QDoubleSpinBox*>("preferencesHistoryRecords");
             QVERIFY(rows && timeout && record && days && records);
+            for (const auto* name : {"preferencesSystemFont", "preferencesFormatUppercase",
+                                     "preferencesShowSystemSchemas", "preferencesRecordHistory"}) {
+                auto* control = dialog.findChild<QCheckBox*>(name);
+                QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+            }
             rows->setValue(137);
             timeout->setValue(17);
             record->setChecked(false);

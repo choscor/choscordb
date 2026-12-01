@@ -67,6 +67,7 @@ RGB_COLOR = re.compile(
 )
 RAW_MENU = re.compile(r"\b\w*[mM]enu\w*\s*(?:\.|->)\s*(?:popup|exec)\s*\(")
 STANDARD_ICON = re.compile(r"\bstandardIcon\s*\(")
+BARE_CHECK_BOX = re.compile(r"\bnew\s+QCheckBox\s*\(")
 STOCK_BUTTONS = re.compile(
     r"QDialogButtonBox\s*\(\s*QDialogButtonBox::(?:Ok|Cancel|Close|Save|Apply|"
     r"Yes|No|Discard|Reset)\b"
@@ -288,6 +289,10 @@ def audit_rules(path, root, text, known):
             )
         if STANDARD_ICON.search(stripped):
             problems.append(f"{location}: Qt standard icon (use design::Icon)")
+        if BARE_CHECK_BOX.search(stripped):
+            problems.append(
+                f"{location}: bare check box (use design::createSwitch for an on/off setting)"
+            )
         if STOCK_BUTTONS.search(stripped):
             problems.append(f"{location}: stock dialog buttons (use design::Button)")
         if AD_HOC_PANEL_STATE.search(stripped):

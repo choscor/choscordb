@@ -36,6 +36,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/spinner/spinner.cpp
   desktop/design_system/status_line/status_line.cpp
   desktop/design_system/style/stylesheet.cpp
+  desktop/design_system/switch/switch.cpp
   desktop/design_system/switch/switch_indicator.cpp
   desktop/design_system/table/table_style.cpp
   desktop/design_system/table/table_style.h

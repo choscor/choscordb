@@ -4,6 +4,7 @@
 #include "design_system/button_group/button_group.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -51,9 +52,9 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     navigation->setObjectName("searchNavigation");
     navigation->addButton(previous);
     navigation->addButton(next);
-    case_ = new QCheckBox(tr("Match case"), this);
+    case_ = design::createSwitch(tr("Match case"), this);
     case_->setObjectName("searchCase");
-    word_ = new QCheckBox(tr("Whole word"), this);
+    word_ = design::createSwitch(tr("Whole word"), this);
     word_->setObjectName("searchWord");
     auto* close = new design::Button(tr("Close"), this);
     close->setObjectName("searchClose");

@@ -5,6 +5,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
@@ -111,7 +112,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
 
     auto* editor = new QWidget(pages);
     auto* form = new QFormLayout(editor);
-    system_ = new QCheckBox(tr("Use system monospace font"), editor);
+    system_ = design::createSwitch(tr("Use system monospace font"), editor);
     system_->setObjectName("preferencesSystemFont");
     font_ = new QFontComboBox(editor);
     font_->setObjectName("preferencesFont");
@@ -126,7 +127,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     formatIndent_->setObjectName("preferencesFormatIndent");
     formatIndent_->setRange(limits.minFormatIndent, limits.maxFormatIndent);
     formatIndent_->setSuffix(tr(" spaces"));
-    formatUppercase_ = new QCheckBox(tr("Uppercase keywords"), editor);
+    formatUppercase_ = design::createSwitch(tr("Uppercase keywords"), editor);
     formatUppercase_->setObjectName("preferencesFormatUppercase");
     auto* formatRow = new QWidget(editor);
     auto* formatLayout = new QHBoxLayout(formatRow);
@@ -170,7 +171,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     sections->addFormRow(connectionForm, tr("Connection timeout (seconds)"), connectionTimeout_);
     connectionForm->addRow(createDescription(
         tr("Applies to new SSH tunnels and database logins through them."), connections));
-    showSystemSchemas_ = new QCheckBox(tr("Show system schemas"), connections);
+    showSystemSchemas_ = design::createSwitch(tr("Show system schemas"), connections);
     showSystemSchemas_->setObjectName("preferencesShowSystemSchemas");
     showSystemSchemas_->setAccessibleName(tr("Show system schemas"));
     connectionForm->addRow(showSystemSchemas_);
@@ -180,7 +181,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     addPage(connections, tr("Connections"));
     auto* history = new QWidget(pages);
     auto* historyForm = new QFormLayout(history);
-    recordHistory_ = new QCheckBox(tr("Record query history"), history);
+    recordHistory_ = design::createSwitch(tr("Record query history"), history);
     recordHistory_->setObjectName("preferencesRecordHistory");
     historyDays_ = new QDoubleSpinBox(history);
     historyDays_->setDecimals(0);

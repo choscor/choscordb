@@ -5,6 +5,7 @@
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
+#include "design_system/theme.h"
 #include "dialog_layout_guard.h"
 #include "models/navigator_model.h"
 #include "widgets/structure_editor/structure_editor.h"
@@ -19,6 +20,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
@@ -38,6 +40,7 @@ class ObjectStructureModeTest final : public QObject {
     void editModeKeepsThePaneLoadAlive();
     void loadFailureShowsTheError();
     void reviewShowsTheCurrentSql();
+    void changesStackAsCompactRows();
     void gridEditShortcutsReviewAndDiscard();
     void disconnectKeepsTheStagedChanges();
     void disconnectDuringApplyReportsTheUnknownOutcome();
@@ -300,6 +303,10 @@ void ObjectStructureModeTest::editStructureOnTheObjectTab() {
     QTRY_COMPARE(error->text(), QString("Change 1: The table already has a column email."));
     QVERIFY(!review->isEnabled());
     column->findChild<QLineEdit*>("structureField_name")->setText("code");
+    for (const auto* name : {"structureField_not_null"}) {
+        auto* control = column->findChild<QCheckBox*>(name);
+        QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+    }
     column->findChild<QCheckBox*>("structureField_not_null")->setChecked(true);
     QTRY_VERIFY(review->isEnabled() && error->isHidden());
     QSignalSpy reloaded(fixture.adapter, &EngineAdapter::objectInspectionReady);
@@ -484,6 +491,53 @@ void ObjectStructureModeTest::reviewShowsTheCurrentSql() {
     fixture.counts.clear();
     run(fixture, "SELECT count(*) FROM pragma_table_info('items') WHERE name = 'phone'");
     QTRY_COMPARE(fixture.counts, QList<qint64>{1});
+}
+
+void ObjectStructureModeTest::changesStackAsCompactRows() {
+    Fixture fixture;
+    open(fixture);
+    auto* explorer = editTable(fixture);
+    QVERIFY(explorer);
+    auto* editor = explorer->findChild<StructureEditor*>("objectStructureEditor");
+    const auto rowsOf = [](QWidget* change) {
+        QSet<int> rows;
+        for (auto* field : change->findChildren<QWidget*>(QRegularExpression("^structureField_"),
+                                                          Qt::FindChildrenRecursively))
+            rows.insert(field->mapTo(change, field->rect().center()).y());
+        return rows;
+    };
+    auto* column = addEmailColumn(editor);
+    QVERIFY(column);
+    auto* second = addChange(editor, "add_column");
+    QVERIFY(second);
+    auto* change = addChange(editor, "change_column");
+    QVERIFY(change);
+    QTRY_VERIFY(change->isVisible() && change->height() > 0);
+    QCOMPARE(column->findChildren<QWidget*>(QRegularExpression("^structureField_")).size(), 5);
+    QCOMPARE(rowsOf(column).size(), 1);
+    QCOMPARE(rowsOf(change).size(), 2);
+    const auto control = design::dimension(design::Dimension::Control);
+    QVERIFY2(column->height() < 3 * control, qPrintable(QString::number(column->height())));
+    QVERIFY(second->geometry().top() - column->geometry().bottom() < control);
+    auto* scroll = editor->findChild<QScrollArea*>("structureEditorScroll");
+    fixture.window->resize(fixture.window->minimumWidth(), fixture.window->height());
+    QTRY_COMPARE(fixture.window->width(), fixture.window->minimumWidth());
+    QVERIFY2(scroll->widget()->minimumSizeHint().width() <= scroll->viewport()->width(),
+             qPrintable(QStringLiteral("%1 > %2")
+                            .arg(scroll->widget()->minimumSizeHint().width())
+                            .arg(scroll->viewport()->width())));
+    QTRY_COMPARE(rowsOf(column).size(), 2);
+    for (auto* field : column->findChildren<QWidget*>(QRegularExpression("^structureField_")))
+        QVERIFY2(field->width() >= design::dimension(design::Dimension::TableColumnMin),
+                 qPrintable(field->objectName()));
+    auto* rule = change->findChild<QComboBox*>("structureField_nullability");
+    QVERIFY(rule->width() >= rule->sizeHint().width());
+    auto* notNull = column->findChild<QCheckBox*>("structureField_not_null");
+    QCOMPARE(notNull->accessibleName(), QString("Not null"));
+    QCOMPARE(notNull->toolTip(), QString("Require a value (NOT NULL)"));
+    column->findChild<QLineEdit*>("structureField_name")->clear();
+    auto* error = editor->findChild<QLabel*>("structureEditorError");
+    QTRY_COMPARE(error->text(), QString("Change 1: Enter a value for Name."));
 }
 
 void ObjectStructureModeTest::gridEditShortcutsReviewAndDiscard() {

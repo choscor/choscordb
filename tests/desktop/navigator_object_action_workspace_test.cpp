@@ -564,6 +564,11 @@ void NavigatorSqlWorkspaceTest::exportTablesFromTheNavigator() {
     auto* start = dialog->findChild<QPushButton*>("tableExportStart");
     auto* structure = dialog->findChild<QCheckBox*>("tableExportStructure");
     QVERIFY(format && delimiter && nullText && path && start && structure);
+    for (const auto* name :
+         {"tableExportHeader", "tableExportStructure", "tableExportDrop", "tableExportData"}) {
+        auto* control = dialog->findChild<QCheckBox*>(name);
+        QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+    }
     QCOMPARE(format->currentData().toString(), QString("csv"));
     QVERIFY(delimiter->isVisibleTo(dialog) && !structure->isVisibleTo(dialog));
     start->click();
@@ -766,6 +771,11 @@ void NavigatorSqlWorkspaceTest::importCsvIntoTablesFromTheNavigator() {
     dialog->findChild<QLineEdit*>("tableImportPath")->setText(valid);
     QCheckBox* includeId = nullptr;
     QTRY_VERIFY((includeId = dialog->findChild<QCheckBox*>("tableImportInclude_1")));
+    QVERIFY(includeId->property("designRole").toString().isEmpty());
+    for (const auto* name : {"tableImportHeader"}) {
+        auto* control = dialog->findChild<QCheckBox*>(name);
+        QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+    }
     includeId->setChecked(false);
     dialog->findChild<QLineEdit*>("tableImportColumnName_0")->setText("full_name");
     start = dialog->findChild<QPushButton*>("tableImportStart");

@@ -5,6 +5,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
@@ -36,7 +37,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
       format_(transferFormatChoices(EngineAdapter::tableImportFormats(), this)),
       encoding_(codeLabelChoices(EngineAdapter::tableImportEncodings(), this)),
       delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)), nullText_(new QLineEdit(this)),
-      header_(new QCheckBox(tr("Header row"), this)), tableName_(new QLineEdit(this)),
+      header_(design::createSwitch(tr("Header row"), this)), tableName_(new QLineEdit(this)),
       conflict_(codeLabelChoices(EngineAdapter::tableImportConflicts(base_.driver), this)),
       previewModel_(new QStandardItemModel(this)), preview_(new QTableView(this)),
       mappingFields_(new QWidget(this)), sqlPreview_(new QPlainTextEdit(this)) {
@@ -280,6 +281,7 @@ void TableImportDialog::rebuildMapping() {
     }
     for (qsizetype index = 0; index < fileColumns_.size(); ++index) {
         MappingRow row;
+        // ui-ok: a check box selects columns from a list, so it is not an on/off setting
         row.include = new QCheckBox(fileColumns_.at(index), mappingFields_);
         row.include->setObjectName(QStringLiteral("tableImportInclude_%1").arg(index));
         row.include->setChecked(true);

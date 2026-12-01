@@ -68,6 +68,7 @@ void PreviewTest::dialogSectionsPreviewUsesRealComponentInBothThemes() {
         QCOMPARE(password->echoMode(), QLineEdit::Password);
         auto* saveCredentials = dialog->findChild<QCheckBox*>("previewProfileSaveCredentials");
         QVERIFY(saveCredentials);
+        QCOMPARE(saveCredentials->property("designRole").toString(), QString("switch"));
         QVERIFY(!dialog->findChild<QCheckBox*>("previewProfileUseTls"));
         dialog->reject();
     }

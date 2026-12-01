@@ -12,6 +12,7 @@
 #include "design_system/panel_state/panel_state.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/tabs/tab_add_corner.h"
 #include "design_system/tabs/tabs_style.h"
 #include "design_system/text/text.h"
@@ -116,9 +117,8 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         layout->addWidget(validated);
     } else if (id == "switches") {
         for (const bool checked : {false, true}) {
-            auto* control = new QCheckBox(checked ? "Switch on" : "Switch off", host);
+            auto* control = createSwitch(checked ? "Switch on" : "Switch off", host);
             control->setObjectName(checked ? "previewSwitchOn" : "previewSwitchOff");
-            control->setProperty("designRole", "switch");
             control->setChecked(checked);
             layout->addWidget(control);
         }
@@ -136,8 +136,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         disabled->setChecked(true);
         disabled->setEnabled(false);
         layout->addWidget(disabled);
-        auto* lineNumbers = new QCheckBox("Line numbers", host);
-        lineNumbers->setProperty("designRole", "switch");
+        auto* lineNumbers = createSwitch("Line numbers", host);
         lineNumbers->setChecked(true);
         layout->addWidget(lineNumbers);
         auto* radio = new QRadioButton("Radio option", host);

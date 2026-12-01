@@ -7,6 +7,7 @@
 #include "design_system/field/field.h"
 #include "design_system/fonts/fonts.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
@@ -70,7 +71,7 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
             field->hide();
     }
     for (const auto& option : form_.options) {
-        auto* box = new QCheckBox(option.label, this);
+        auto* box = design::createSwitch(option.label, this);
         box->setObjectName(QStringLiteral("backupOption_%1").arg(option.code));
         box->setChecked(option.defaultOn);
         form->addRow(QString(), box);

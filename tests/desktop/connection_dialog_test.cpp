@@ -603,6 +603,10 @@ void WorkspaceTest::connectionManualPasswordIsOptionalAndUsesOneCredentialChoice
     QTRY_VERIFY(save->isEnabled());
     auto* credentials = dialog.findChild<QCheckBox*>("profileSaveCredentials");
     QVERIFY(credentials);
+    for (const auto* name : {"profileSaveCredentials", "profileSshEnabled", "profileReadOnly"}) {
+        auto* control = dialog.findChild<QCheckBox*>(name);
+        QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+    }
     QVERIFY(!credentials->isChecked());
     QVERIFY(!dialog.findChild<QComboBox*>("profileAuthentication"));
     for (const auto* name :

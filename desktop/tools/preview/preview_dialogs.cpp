@@ -6,6 +6,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include <QCheckBox>
@@ -70,7 +71,7 @@ void populateDialogSections(QWidget* host, QVBoxLayout* layout) {
     password->setObjectName("previewProfilePassword");
     password->setEchoMode(QLineEdit::Password);
     sections->addFormRow(form, "Password", password, FieldNeed::Optional);
-    auto* saveCredentials = new QCheckBox("Save credentials in OS credential store", sections);
+    auto* saveCredentials = createSwitch("Save credentials in OS credential store", sections);
     saveCredentials->setObjectName("previewProfileSaveCredentials");
     form->addRow(QString(), saveCredentials);
     sections->bodyLayout()->addStretch();

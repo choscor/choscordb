@@ -60,6 +60,7 @@ pub struct StructureField {
     pub label: &'static str,
     pub kind: StructureFieldKind,
     pub required: bool,
+    pub hint: &'static str,
 }
 
 const fn field(
@@ -73,6 +74,13 @@ const fn field(
         label,
         kind,
         required,
+        hint: "",
+    }
+}
+
+impl StructureField {
+    const fn with_hint(self, hint: &'static str) -> Self {
+        Self { hint, ..self }
     }
 }
 
@@ -81,8 +89,8 @@ use StructureFieldKind as F;
 const ADD_COLUMN: &[StructureField] = &[
     field("name", "Name", F::Text, true),
     field("type", "Type", F::Type, true),
-    field("not_null", "Require a value (NOT NULL)", F::Flag, false),
-    field("default", "Default expression", F::Text, false),
+    field("default", "Default", F::Text, false).with_hint("Default expression"),
+    field("not_null", "Not null", F::Flag, false).with_hint("Require a value (NOT NULL)"),
     field("comment", "Comment", F::Text, false),
 ];
 const CHANGE_COLUMN: &[StructureField] = &[
@@ -90,7 +98,7 @@ const CHANGE_COLUMN: &[StructureField] = &[
     field("name", "New name", F::Text, false),
     field("type", "New type", F::Type, false),
     field("nullability", "NULL rule", F::Nullability, false),
-    field("default", "New default expression", F::Text, false),
+    field("default", "New default", F::Text, false).with_hint("New default expression"),
     field("drop_default", "Remove the default", F::Flag, false),
     field("comment", "New comment", F::Text, false),
 ];
