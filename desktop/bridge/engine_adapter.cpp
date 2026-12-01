@@ -156,7 +156,8 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                             row.properties.append({tr("Type"),
                                                    fromRust(object.column.database_type),
                                                    MetadataAvailability::Available,
-                                                   {}});
+                                                   {},
+                                                   QStringLiteral("Type")});
                             row.properties.append(
                                 {tr("Nullable"),
                                  object.column.nullability < 0
@@ -166,7 +167,8 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                                                                : MetadataAvailability::Available,
                                  object.column.nullability < 0
                                      ? tr("The driver cannot determine nullability")
-                                     : QString()});
+                                     : QString(),
+                                 QStringLiteral("Nullable")});
                         }
                         for (const auto& property : object.properties) {
                             const auto availability = fromRust(property.availability);
@@ -175,7 +177,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                                  availability == "unsupported"   ? MetadataAvailability::Unsupported
                                  : availability == "unavailable" ? MetadataAvailability::Unavailable
                                                                  : MetadataAvailability::Available,
-                                 fromRust(property.reason)});
+                                 fromRust(property.reason), fromRust(property.name)});
                         }
                         result.rows.append(row);
                     }

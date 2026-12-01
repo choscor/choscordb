@@ -598,7 +598,7 @@ enum class MetadataAvailability { Available, Unsupported, Unavailable };
 struct ObjectProperty {
     QString name, value;
     MetadataAvailability availability = MetadataAvailability::Available;
-    QString reason;
+    QString reason, key;
 };
 struct ObjectInspectionRow {
     QString id, name, kind;
@@ -768,6 +768,11 @@ class EngineAdapter final : public QObject {
     static QStringList structureTypes(const QString& driver);
     static StructurePlan structurePlan(const StructureTable& table,
                                        const QList<StructureChange>& changes);
+    static StructureGrid structureGrid(const StructureTable& table,
+                                       const QList<StructureChange>& changes);
+    static std::optional<QList<StructureChange>>
+    editStructureGrid(const StructureTable& table, const QList<StructureChange>& changes,
+                      const StructureGridEdit& edit, QString* error);
     bool applyStructure(quint64 connection, const StructureTable& table,
                         const QList<StructureChange>& changes, quint64 requestToken,
                         QString* error);
