@@ -93,6 +93,10 @@ class BackupDialogTest : public QObject {
         QVERIFY(dialog.findChild<QLineEdit*>("backupToolFolder")->isVisibleTo(&dialog));
         auto* custom = dialog.findChild<QCheckBox*>("backupOption_custom_format");
         QVERIFY(custom && custom->isChecked());
+        for (const auto* name : {"backupOption_custom_format", "backupOption_schema_only"}) {
+            auto* control = dialog.findChild<QCheckBox*>(name);
+            QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+        }
         QVERIFY(!dialog.findChild<QCheckBox*>("backupOption_schema_only")->isChecked());
         dialog.findChild<QLineEdit*>("backupPath")->setText("shop.dump");
         dialog.findChild<QPushButton*>("backupStart")->click();

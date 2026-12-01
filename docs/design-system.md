@@ -375,6 +375,11 @@ Use `design::Icon` roles. Do not use Qt standard icons. Do not show icons in men
   The gallery specimen `panel-state` shows each kind in the Light and Dark themes.
   `QuickSearchDialog::setSearchState` shows the kind below the results, and the object explorer shows it above its pages.
   The `ui-policy` gate rejects a screen label that sets an empty, no-match or failed text or state itself.
+- **Switch:** `design::createSwitch` makes the control for each on/off setting. It is a `QCheckBox` with `designRole="switch"`.
+  It keeps the check box signals, focus and keys. The Space key toggles it.
+  The label is on the right of the track on all screens, `Two` from the track.
+  Use a check box only to select rows or items in a list, and for a tri-state value.
+  The `ui-policy` gate rejects `new QCheckBox` in a screen. A `// ui-ok:` marker with the reason permits a list selection.
 - **Badge:** A badge is the Kumo `badge`: `Badge` high with full round ends, `Two` padding and `Caption` text.
   The default is the Kumo `primary` badge: `kumo-badge-inverted` with `text-kumo-badge-inverted` text.
   `secondary` is `kumo-fill` with `text-kumo-badge-neutral-subtle`. `outline` is `kumo-base` with a `kumo-fill` border.

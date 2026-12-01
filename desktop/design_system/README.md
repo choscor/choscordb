@@ -19,7 +19,7 @@ preserved by the component extraction.
 | Select | `select/`: QComboBox rules and owner-contained Qt popup preparation |
 | Spin box | `spin_box/`: QSpinBox/QDoubleSpinBox rules |
 | Checkbox | `checkbox/`: checkbox painting and disabled-state handling |
-| Switch | `switch/`: existing `designRole="switch"` track and thumb painting |
+| Switch | `switch/`: `createSwitch` for each on/off setting, and the `designRole="switch"` track and thumb painting |
 | Tool button | `tool_button/`: QToolButton states and menu-indicator rules |
 | Toolbar | `toolbar/`: toolbar geometry, separators, and muted workspace variant |
 | Panel state | `panel_state/`: one centered placeholder `Text` for empty, no-match and failed panels; failed uses the `fieldError` role, the others the `description` role |

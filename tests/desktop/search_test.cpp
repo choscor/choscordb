@@ -21,6 +21,10 @@ class SearchTest : public QObject {
         choscordb::SearchPanel panel([&] { return &editor; }, &parent);
         parent.show();
         panel.showReplace();
+        for (const auto* name : {"searchCase", "searchWord"}) {
+            auto* control = panel.findChild<QCheckBox*>(name);
+            QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+        }
         editor.setText("cat cat cat");
         panel.findChild<QLineEdit*>("searchNeedle")->setText("cat");
         panel.findChild<QLineEdit*>("searchReplacement")->setText("dog");

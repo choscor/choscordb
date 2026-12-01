@@ -5,6 +5,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
@@ -137,8 +138,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     pathLayout->addWidget(browse, 0, Qt::AlignTop);
     sections->addFormRow(formLayout_, tr("Database file"), pathRow);
     pathRow->setFocusProxy(path_);
-    readOnly_ = new QCheckBox(tr("Open read-only"), form_);
-    readOnly_->setProperty("designRole", "switch");
+    readOnly_ = design::createSwitch(tr("Open read-only"), form_);
     readOnly_->setObjectName("profileReadOnly");
     formLayout_->addRow(QString(), readOnly_);
     auto* readOnlyHelp = createDescription(tr("Browse without changes to the file."), form_);
@@ -168,7 +168,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     formLayout_->addRow(QString(), databaseHelp_);
     sections->addFormRow(formLayout_, tr("Username"), userField);
     sections->addFormRow(formLayout_, tr("Password"), passwordField, design::FieldNeed::Optional);
-    saveCredentials_ = new QCheckBox(tr("Save credentials in OS credential store"), form_);
+    saveCredentials_ = design::createSwitch(tr("Save credentials in OS credential store"), form_);
     saveCredentials_->setObjectName("profileSaveCredentials");
     formLayout_->addRow(QString(), saveCredentials_);
     tlsSecret_ = line("profileTlsSecret");
@@ -183,9 +183,8 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
             ++revision_;
         }
     });
-    sshEnabled_ = new QCheckBox(tr("Connect through SSH tunnel"), form_);
+    sshEnabled_ = design::createSwitch(tr("Connect through SSH tunnel"), form_);
     sshEnabled_->setObjectName("profileSshEnabled");
-    sshEnabled_->setProperty("designRole", "switch");
     auto* sshEnabledField = validated(sshEnabled_);
     formLayout_->addRow(QString(), sshEnabledField);
     serverRows_ = {hostField, port_,         database_,        databaseHelp_,

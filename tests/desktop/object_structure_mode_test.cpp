@@ -303,6 +303,10 @@ void ObjectStructureModeTest::editStructureOnTheObjectTab() {
     QTRY_COMPARE(error->text(), QString("Change 1: The table already has a column email."));
     QVERIFY(!review->isEnabled());
     column->findChild<QLineEdit*>("structureField_name")->setText("code");
+    for (const auto* name : {"structureField_not_null"}) {
+        auto* control = column->findChild<QCheckBox*>(name);
+        QVERIFY2(control && control->property("designRole").toString() == "switch", name);
+    }
     column->findChild<QCheckBox*>("structureField_not_null")->setChecked(true);
     QTRY_VERIFY(review->isEnabled() && error->isHidden());
     QSignalSpy reloaded(fixture.adapter, &EngineAdapter::objectInspectionReady);

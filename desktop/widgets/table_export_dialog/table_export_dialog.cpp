@@ -4,6 +4,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
@@ -27,12 +28,13 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
       format_(transferFormatChoices(EngineAdapter::tableExportFormats(), this)),
       csvFields_(new QWidget(this)), delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)),
       lineBreak_(codeLabelChoices(EngineAdapter::tableExportLineBreaks(), this)),
-      nullText_(new QLineEdit(this)), header_(new QCheckBox(tr("Header row"), this)),
-      sqlFields_(new QWidget(this)), structure_(new QCheckBox(tr("Structure"), this)),
-      drop_(new QCheckBox(tr("DROP statement"), this)), data_(new QCheckBox(tr("Data"), this)),
-      target_(new QComboBox(this)), path_(new QLineEdit(this)),
-      browse_(new design::Button(tr("Browse…"), this)), patternRow_(new QWidget(this)),
-      pattern_(new QLineEdit(this)), tables_(new QListWidget(this)), validation_(nullptr) {
+      nullText_(new QLineEdit(this)), header_(design::createSwitch(tr("Header row"), this)),
+      sqlFields_(new QWidget(this)), structure_(design::createSwitch(tr("Structure"), this)),
+      drop_(design::createSwitch(tr("DROP statement"), this)),
+      data_(design::createSwitch(tr("Data"), this)), target_(new QComboBox(this)),
+      path_(new QLineEdit(this)), browse_(new design::Button(tr("Browse…"), this)),
+      patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)), tables_(new QListWidget(this)),
+      validation_(nullptr) {
     setObjectName("tableExportDialog");
     setWindowTitle(tr("Export tables"));
     setAppModal();

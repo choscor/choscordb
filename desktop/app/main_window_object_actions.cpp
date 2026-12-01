@@ -18,6 +18,7 @@
 #include "design_system/dialog_shell/dialog_shell.h"
 #include "design_system/field/field.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "models/navigator_model.h"
 #include <QCheckBox>
@@ -124,7 +125,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     QList<std::pair<QCheckBox*, bool ObjectActionRequest::*>> options;
     const auto addOption = [&](const QString& label, const char* objectName,
                                bool ObjectActionRequest::* field) {
-        auto* option = new QCheckBox(label, &dialog);
+        auto* option = design::createSwitch(label, &dialog);
         option->setObjectName(objectName);
         layout->addWidget(option);
         options.append({option, field});

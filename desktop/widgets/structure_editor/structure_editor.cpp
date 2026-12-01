@@ -2,6 +2,7 @@
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
@@ -188,7 +189,7 @@ QList<StructureChange> StructureEditor::changes() const {
 }
 QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* parent) {
     if (field.input == QStringLiteral("flag")) {
-        auto* check = new QCheckBox(field.label, parent);
+        auto* check = design::createSwitch(field.label, parent);
         connect(check, &QCheckBox::toggled, this, &StructureEditor::editChanges);
         return check;
     }
