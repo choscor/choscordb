@@ -95,6 +95,10 @@ int ControlStyle::styleHint(StyleHint hint, const QStyleOption* option, const QW
         return 0;
     if (hint == SH_DialogButtonLayout)
         return QDialogButtonBox::MacLayout;
+#if defined(Q_OS_MACOS)
+    if (hint == SH_UnderlineShortcut)
+        return 0;
+#endif
     return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 void ControlStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,

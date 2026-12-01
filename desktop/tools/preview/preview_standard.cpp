@@ -428,6 +428,12 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
             QString("Storage could not finish. Retry after checking permissions. ").repeated(20));
         layout->addWidget(detail);
     } else if (id == "panel-state") {
+        auto* welcome =
+            createPanelStateText("Welcome to the gallery\nChoose a specimen in the list.", host);
+        welcome->setObjectName("previewPanelIconText");
+        auto* withIcon = createIconPanelState(Icon::Database, welcome, host);
+        withIcon->setObjectName("previewPanelIcon");
+        layout->addWidget(withIcon);
         auto* empty = createPanelStateText("No saved queries yet.", host);
         empty->setObjectName("previewPanelEmpty");
         layout->addWidget(empty);

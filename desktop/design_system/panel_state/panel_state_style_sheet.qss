@@ -3,3 +3,13 @@ QLabel[panelState="true"] {
   border: 0;
   padding: @space-6 @space-4;
 }
+
+QLabel[panelStateIcon="true"] {
+  background: transparent;
+  border: 0;
+  padding: @space-6 @space-4 0;
+}
+
+QWidget[panelStateGroup="true"] > QLabel[panelState="true"] {
+  padding-top: 0;
+}

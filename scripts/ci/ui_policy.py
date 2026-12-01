@@ -53,6 +53,14 @@ CALL = re.compile(r"\b(" + "|".join(METRIC_ARGUMENTS) + r")\s*\(")
 ICON_SIZE_ARGUMENTS = {"themedIcon": (2,), "setIconSize": (0,), "pixmap": (0, 1)}
 ICON_SIZE_CALL = re.compile(r"\b(themedIcon|setIconSize|pixmap)\s*\(")
 QSIZE = re.compile(r"^\s*QSize\s*\(")
+ICON_DIMENSION_OWNERS = {
+    "IconLarge": "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp",
+    "Logo": "desktop/design_system/button/button.cpp",
+    "PanelStateIcon": "desktop/design_system/panel_state/panel_state.cpp",
+}
+OWNED_ICON_DIMENSION = re.compile(
+    r"\bDimension::(" + "|".join(ICON_DIMENSION_OWNERS) + r")\b"
+)
 RGB_COLOR = re.compile(
     r"\bQColor\s*\(\s*[0-9]|\bQt::(?:red|green|blue|black|white|gray|"
     r"darkGray|lightGray|yellow|cyan|magenta|darkRed|darkGreen|darkBlue)\b"
@@ -331,6 +339,15 @@ def icon_size_rules(path, root, text):
             problems.append(
                 f"{path.relative_to(root)}:{line}: literal icon size in "
                 f"{name}() (use Dimension::IconSmall or Dimension::Icon)"
+            )
+    relative = path.relative_to(root).as_posix()
+    for match in OWNED_ICON_DIMENSION.finditer(code):
+        owner = ICON_DIMENSION_OWNERS[match.group(1)]
+        if relative != owner:
+            line = code.count("\n", 0, match.start()) + 1
+            problems.append(
+                f"{relative}:{line}: Dimension::{match.group(1)} outside {owner} "
+                "(use Dimension::IconSmall or Dimension::Icon)"
             )
     return problems
 

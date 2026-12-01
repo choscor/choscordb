@@ -73,9 +73,9 @@ void ThemeManager::setReducedMotion(bool enabled) {
 void ThemeManager::applyTo(QApplication& application) const {
     application.setProperty("designTheme", QVariant::fromValue(resolvedTheme_));
     application.setProperty("forcedContrast", resolvedTheme_.forcedContrast);
-    application.setFont(resolveTypography(TextStyle::Body));
     application.setPalette(applicationPalette(resolvedTheme_));
     application.setStyleSheet(applicationStyleSheet(resolvedTheme_));
+    application.setFont(resolveTypography(TextStyle::Body));
 }
 
 void ThemeManager::applyTo(QWidget& topLevelWidget) const {

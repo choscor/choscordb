@@ -54,6 +54,7 @@ Write this file in ASD-STE100 Simplified Technical English, as `docs/style-guide
 - Show icons only at `Dimension::IconSmall` or `Dimension::Icon`. `ui_policy.py` enforces this.
   A database logo on a driver choice uses `Dimension::Logo`.
   The status icon of a confirmation uses `Dimension::IconLarge`.
+  The icon of a panel state uses `Dimension::PanelStateIcon`.
 
 ## Stylesheets
 

@@ -7,6 +7,7 @@ class ModernUiTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void profileFormCaptionsShowTheirWholeText();
     void queryToolbarShowsOnlyRequestedControls();
     void sidebarHeaderButtonHoverUsesHoverOverlay();
     void applicationMenusExposeHelpAndAbout();
