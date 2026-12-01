@@ -38,6 +38,7 @@ ChoscorDB is a native, cross-platform SQL client with a Qt 6 Widgets frontend an
 - Keep the original rows of each applied grid change in the query history.
 - Preview JSON values as a tree with pretty and minified text. Show images, the pages of PDF documents and geometry as WKT.
 - Put saved queries in folders and sort them by name or date. Give a saved query a keyword to insert it from completion.
+- Drag saved queries and folders into other folders. Drop `.sql` files from the file manager to add them.
 - Update the app from a signed update feed. Use the Light or Dark theme.
 
 ## Download

@@ -239,6 +239,17 @@ QString EngineAdapter::savedSqlCreateFolder(const QString& root, const QString& 
                                             const QString& name) {
     return fromRust(saved_sql_create_folder(toRust(root), toRust(parent), toRust(name)));
 }
+SavedSqlMove EngineAdapter::savedSqlMove(const QString& root, const QString& source,
+                                         const QString& targetFolder,
+                                         const QStringList& openPaths) {
+    const auto dto = saved_sql_move(toRust(root), toRust(source), toRust(targetFolder),
+                                    toRustStrings(openPaths));
+    return {fromRust(dto.path), fromRustStrings(dto.open_paths), fromRust(dto.error)};
+}
+QString EngineAdapter::savedSqlImport(const QString& root, const QString& targetFolder,
+                                      const QStringList& files) {
+    return fromRust(saved_sql_import(toRust(root), toRust(targetFolder), toRustStrings(files)));
+}
 std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QString& path,
                                                  const QString& driver, const QString& sqlMode,
                                                  const QString& mode, QString* error) {

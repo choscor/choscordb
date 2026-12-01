@@ -129,9 +129,9 @@ pub use preview_capture::write_preview_capture_file;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
-    saved_sql_create_folder, saved_sql_document_identity, saved_sql_list_directory,
-    saved_sql_prepare_directory, saved_sql_read_file, saved_sql_root, saved_sql_set_keyword,
-    saved_sql_sorts,
+    saved_sql_create_folder, saved_sql_document_identity, saved_sql_drag_expand_milliseconds,
+    saved_sql_import, saved_sql_list_directory, saved_sql_move, saved_sql_prepare_directory,
+    saved_sql_read_file, saved_sql_root, saved_sql_set_keyword, saved_sql_sorts,
 };
 mod update;
 use choscordb_core::{Engine, EngineConfig};
@@ -1832,6 +1832,12 @@ pub mod ffi {
         path: String,
         error: String,
     }
+    #[derive(Default)]
+    struct SavedSqlMoveDto {
+        path: String,
+        open_paths: Vec<String>,
+        error: String,
+    }
     struct DataDirectoryDto {
         path: String,
         overridden: bool,
@@ -2031,6 +2037,14 @@ pub mod ffi {
         fn saved_sql_list_directory(root: &str, sort: &str) -> SavedSqlListingDto;
         fn saved_sql_set_keyword(root: &str, path: &str, keyword: &str) -> String;
         fn saved_sql_create_folder(root: &str, parent: &str, name: &str) -> String;
+        fn saved_sql_move(
+            root: &str,
+            source: &str,
+            target_folder: &str,
+            open_paths: Vec<String>,
+        ) -> SavedSqlMoveDto;
+        fn saved_sql_import(root: &str, target_folder: &str, files: Vec<String>) -> String;
+        fn saved_sql_drag_expand_milliseconds() -> u32;
         fn saved_sql_prepare_directory(root: &str) -> String;
         fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String;
         fn application_data_directory(platform_default: &str) -> DataDirectoryDto;

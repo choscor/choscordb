@@ -15,6 +15,7 @@ class SqlEditor final : public QsciScintilla {
     void openSavedFile(const QString& root, const QString& path);
     void saveFile(const QString& path);
     QString filePath() const { return path_; }
+    void relocateFile(const QString& path) { path_ = path; }
     bool isIoBusy() const { return ioBusy_; }
     quint64 revision() const { return revision_; }
     std::optional<quint64> connectionTarget() const { return connectionTarget_; }

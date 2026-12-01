@@ -1,9 +1,10 @@
 use crate::code_label;
 use crate::ffi::{
-    self, DocumentIoResultDto, SavedSqlEntryDto, SavedSqlListingDto, SavedSqlPathDto,
+    self, DocumentIoResultDto, SavedSqlEntryDto, SavedSqlListingDto, SavedSqlMoveDto,
+    SavedSqlPathDto,
 };
 use choscordb_core::SavedSqlSort;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn saved_sql_sorts() -> Vec<ffi::CodeLabelDto> {
     SavedSqlSort::ALL
@@ -62,6 +63,46 @@ pub fn saved_sql_create_folder(root: &str, parent: &str, name: &str) -> String {
     choscordb_core::create_saved_sql_folder(Path::new(root), Path::new(parent), name)
         .err()
         .unwrap_or_default()
+}
+
+pub fn saved_sql_move(
+    root: &str,
+    source: &str,
+    target_folder: &str,
+    open_paths: Vec<String>,
+) -> SavedSqlMoveDto {
+    match choscordb_core::move_saved_sql_entry(
+        Path::new(root),
+        Path::new(source),
+        Path::new(target_folder),
+    ) {
+        Ok(moved) => SavedSqlMoveDto {
+            path: moved.to.to_string_lossy().into_owned(),
+            open_paths: open_paths
+                .into_iter()
+                .map(|path| match moved.relocate(Path::new(&path)) {
+                    Some(relocated) => relocated.to_string_lossy().into_owned(),
+                    None => path,
+                })
+                .collect(),
+            error: String::new(),
+        },
+        Err(error) => SavedSqlMoveDto {
+            error: error.to_string(),
+            ..SavedSqlMoveDto::default()
+        },
+    }
+}
+
+pub fn saved_sql_import(root: &str, target_folder: &str, files: Vec<String>) -> String {
+    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+    choscordb_core::import_saved_sql_files(Path::new(root), Path::new(target_folder), &files)
+        .err()
+        .map_or_else(String::new, |error| error.to_string())
+}
+
+pub fn saved_sql_drag_expand_milliseconds() -> u32 {
+    choscordb_core::SAVED_SQL_DRAG_EXPAND_MILLISECONDS
 }
 
 pub fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String {

@@ -627,6 +627,10 @@ int EngineAdapter::filterDelayMs() {
     static const int milliseconds = int(filter_delay_milliseconds());
     return milliseconds;
 }
+int EngineAdapter::savedSqlDragExpandMs() {
+    static const int milliseconds = int(saved_sql_drag_expand_milliseconds());
+    return milliseconds;
+}
 int EngineAdapter::layoutSaveDelayMs() {
     static const int milliseconds = int(layout_save_delay_milliseconds());
     return milliseconds;

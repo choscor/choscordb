@@ -15,11 +15,11 @@ class QStackedWidget;
 class QTableView;
 class QToolBar;
 class QTreeView;
-class QTreeWidget;
 class QWidget;
 class QComboBox;
 namespace choscordb {
 class FilterField;
+class SavedSqlTree;
 class SidebarSection;
 namespace main_window_detail {
 class WorkspaceTabs;
@@ -55,7 +55,7 @@ struct MainWindow::Ui {
     FilterField* savedSearch{};
     SidebarSection* savedSection{};
     design::Text* savedStatus{};
-    QTreeWidget* savedFiles{};
+    SavedSqlTree* savedFiles{};
     FilterField* historySearch{};
     SidebarSection* historySection{};
     design::Text* historyStatus{};

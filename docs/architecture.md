@@ -343,6 +343,19 @@ A keyword has 1 to 64 letters, digits or underscores. A keyword file is limited 
 The listing gives each snippet to SQL completion with the kind `snippet`. Its insert text is the file text after the keyword line.
 The panel shows the keyword errors of the listing.
 
+Drag a file or a folder onto a folder to move it there. Drop it on an empty area or on a top-level file to move it to the top level.
+`SavedSqlTree` in `desktop/widgets/saved_sql_tree/` collects the drop and shows a `brand` line around the target folder or the full tree.
+A collapsed folder opens after `SAVED_SQL_DRAG_EXPAND_MILLISECONDS` of hover.
+
+`move_saved_sql_entry` in `core` moves the entry with a rename that does not replace an entry.
+It refuses a folder that moves into itself or into a folder in it.
+It also refuses a name that is in the target folder, a missing source and a missing target.
+It gives a `SavedSqlMove`. `SavedSqlMove::relocate` gives the new path of each open editor file in the moved entry, and the editor tabs keep their documents.
+
+Drop `.sql` files from the file manager to copy them into a folder. `import_saved_sql_files` checks all files before it writes one.
+It refuses a file that is not `.sql`, that is larger than 16 MiB or that has a name in the target folder. It does not replace a file.
+The panel shows each `SavedSqlMoveError` in the shared error feedback.
+
 ### Structure editor
 
 The navigator "Edit structure…" item on a table opens the object tab of the table and starts the structure edit mode.

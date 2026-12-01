@@ -48,6 +48,7 @@ class NavigatorSqlWorkspaceTest : public QObject {
     void savedPanelFiltersFolderTreeAndReusesEditedTab();
     void savedPanelRapidDistinctFilesOpenBothAndFocusLatest();
     void savedPanelRejectsFileReplacedBySymlink();
+    void savedPanelDropMovesEntriesAndKeepsOpenTabs();
     void editorFileErrorsUseTheSharedErrorFeedback();
     void savedPanelUsesTheFolderBesideTheApplicationDatabase();
     void historySearchAppliesToRefreshedFullSql();
