@@ -1,5 +1,5 @@
 QPlainTextEdit, QTextEdit {
-  border: 1px solid @kumo-line;
+  border: 1px solid transparent;
   border-radius: @radius-lg;
   padding: @space-2 @space-3;
   background: @kumo-control;

@@ -177,6 +177,10 @@ An unselected segment has `text-kumo-subtle` icons and no hover fill.
 
 Fields, text areas, spin boxes and selects use the Kumo `input` look.
 The fill is `kumo-control` with a 1px `kumo-line` ring, `Large` corners, `Three` padding and `Body` text.
+The QSS gives the fill and a transparent 1px border. `ControlStyle` paints the ring as one anti-aliased rounded path (`field/field.cpp`).
+The QSS border painter draws each corner as two square-capped arcs. These arcs overlap and make the corners rough.
+The ring is `kumo-line`. Read-only is `kumo-hairline`. Focus is `kumo-focus/50`. Error is `kumo-danger`. Disabled is `kumo-line/50`.
+A field with a `border: none` rule has no ring.
 The placeholder is `text-kumo-placeholder`. A field has no hover change. A select changes to `kumo-tint` on hover.
 A select shows the Phosphor `caret-up-down` icon in `text-kumo-subtle`, `Three` from its end.
 Its popup has a `kumo-line` ring and `OneHalf` padding.

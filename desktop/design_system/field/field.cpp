@@ -1,4 +1,5 @@
 #include "design_system/field/field.h"
+#include "design_system/control_style.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/theme.h"
 #include <QAbstractItemView>
@@ -96,6 +97,38 @@ bool isField(const QWidget* widget) {
            qobject_cast<const QAbstractSpinBox*>(widget) ||
            qobject_cast<const QPlainTextEdit*>(widget) || qobject_cast<const QTextEdit*>(widget) ||
            qobject_cast<const QKeySequenceEdit*>(widget);
+}
+bool paintsFieldOutline(const QWidget* widget) {
+    if (!isField(widget) || qobject_cast<const QKeySequenceEdit*>(widget) ||
+        dynamic_cast<const ControlStyle*>(widget->style()))
+        return false;
+    const auto* parent = widget->parentWidget();
+    if (qobject_cast<const QComboBox*>(parent) || qobject_cast<const QAbstractSpinBox*>(parent))
+        return false;
+    return widget->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, widget) > 0;
+}
+QColor fieldOutlineColor(const QWidget& widget) {
+    const auto colors = resolvedThemeForWidget(widget).colors;
+    const auto* owner = isField(widget.parentWidget()) ? widget.parentWidget() : &widget;
+    const auto* line = qobject_cast<const QLineEdit*>(&widget);
+    if (!widget.isEnabled())
+        return withOpacity(colors.line, 0.5);
+    if (widget.property("invalid").toBool() || owner->property("invalid").toBool())
+        return colors.danger;
+    if (line && line->isReadOnly())
+        return colors.hairline;
+    if (widget.hasFocus())
+        return withOpacity(colors.focus, 0.5);
+    return colors.line;
+}
+void paintFieldOutline(QWidget& widget) {
+    QPainter painter(&widget);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(fieldOutlineColor(widget), 1));
+    painter.setBrush(Qt::NoBrush);
+    const qreal rounding = radius(Radius::Large) - 0.5;
+    painter.drawRoundedRect(QRectF(widget.rect()).adjusted(0.5, 0.5, -0.5, -0.5), rounding,
+                            rounding);
 }
 bool paintsOwnFocus(const QWidget* widget) {
     return widget->property("designButton").toBool() ||
