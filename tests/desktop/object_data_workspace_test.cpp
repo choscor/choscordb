@@ -370,7 +370,7 @@ class ObjectDataWorkspaceTest : public QObject {
         auto* grid = data.findChild<QTableView*>("objectDataResults");
         for (const char* name : {"objectDataAddRow", "objectDataDeleteRows",
                                  "objectDataRestoreRows", "objectDataSetNull"}) {
-            QVERIFY2(data.findChild<QPushButton*>(name)->isVisible(), name);
+            QVERIFY2(!data.findChild<QPushButton*>(name)->isVisible(), name);
             QVERIFY2(!data.findChild<QPushButton*>(name)->isEnabled(), name);
         }
         auto* editReason = data.findChild<QLabel*>("objectDataEditReason");
@@ -418,8 +418,9 @@ class ObjectDataWorkspaceTest : public QObject {
             QVERIFY(!button->icon().isNull());
             QVERIFY(!button->accessibleName().isEmpty());
             QVERIFY(!button->toolTip().isEmpty());
-            QVERIFY(button->isVisible());
-            QVERIFY(button->mapTo(&data, QPoint()).y() < grid->mapTo(&data, QPoint()).y());
+            QCOMPARE(button->isVisible(), button->objectName() == "objectDataExport");
+            QVERIFY(button->parentWidget()->mapTo(&data, QPoint()).y() <
+                    grid->mapTo(&data, QPoint()).y());
         }
     }
     void explorerHidesDataActionsOnOtherPanes() {
@@ -455,9 +456,8 @@ class ObjectDataWorkspaceTest : public QObject {
             QVERIFY2(!control || control->isHidden(), name);
         }
         int right = explorer.findChild<QPushButton*>("objectRefresh")->geometry().right();
-        for (const char* name : {"objectDataExport", "objectDataAddRow", "objectDataDeleteRows",
-                                 "objectDataRestoreRows", "objectDataSetNull",
-                                 "objectDataDiscardEdits", "objectDataApply"}) {
+        QVERIFY(explorer.findChild<QWidget*>("objectDataEditBar")->isHidden());
+        for (const char* name : {"objectDataExport"}) {
             auto* action = explorer.findChild<QPushButton*>(name);
             QVERIFY(header->isAncestorOf(action));
             QVERIFY(action->isVisible());
@@ -535,6 +535,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QTRY_VERIFY(messages->toPlainText().contains("Completed"));
         const auto connection = editor->connectionTarget().value_or(0);
         choscordb::ObjectDataWorkspace data(sql);
+        data.resize(1000, 600);
         data.show();
         data.openObject(connection, R"(["main","default_rows"])", "default_rows");
         auto* grid = data.findChild<QTableView*>("objectDataResults");

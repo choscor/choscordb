@@ -79,7 +79,7 @@ class MainWindow final : public QMainWindow {
     struct Ui;
     struct PendingObjectAction;
     Ui buildUi();
-    void addSqlTextActions(QMenu* editMenu, design::Button* switchDatabaseButton);
+    QAction* addSqlTextActions(QMenu* editMenu);
     void addRunSqlFileAction(QMenu* fileMenu);
     void addNavigationShortcuts(QMenu* viewMenu);
     static QKeySequence replaceShortcut();

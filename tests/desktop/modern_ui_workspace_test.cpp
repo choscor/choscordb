@@ -501,7 +501,7 @@ void ModernUiTest::minimumWorkspaceKeepsQueryControlsInsideTheWindow() {
     QVERIFY(select->isVisible());
     QVERIFY(!select->visibleRegion().isEmpty());
     QVERIFY(window.rect().contains(QRect(select->mapTo(&window, QPoint()), select->size())));
-    auto* settings = window.findChild<QPushButton*>("toolbarQuerySettings");
+    auto* settings = window.findChild<QPushButton*>("queryOptionsButton");
     QVERIFY(settings);
     QVERIFY(settings->isVisible());
     QVERIFY(!settings->visibleRegion().isEmpty());
@@ -677,8 +677,13 @@ void ModernUiTest::runControlsStayInToolbarAtBothWidths() {
     QVERIFY(!runButton->icon().isNull());
     QCOMPARE(modeButton->accessibleName(), QString("Run options"));
     QVERIFY(modeButton->menu());
-    QCOMPARE(modeButton->menu()->actions(),
-             (QList<QAction*>{runCurrent, runAll, window.findChild<QAction*>("stopOnFirstError")}));
+    auto* explain = window.findChild<QAction*>("explainStatement");
+    QCOMPARE(explain->shortcut(), QKeySequence("Ctrl+Alt+E"));
+    const auto runOptions = modeButton->menu()->actions();
+    QCOMPARE(runOptions.size(), 5);
+    QCOMPARE(runOptions.mid(0, 3), (QList<QAction*>{runCurrent, runAll, explain}));
+    QVERIFY(runOptions.at(3)->isSeparator());
+    QCOMPARE(runOptions.at(4), window.findChild<QAction*>("stopOnFirstError"));
     QVERIFY(!runButton->isEnabled() && !modeButton->isEnabled());
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     workspace->connectSqlite(":memory:");
@@ -687,7 +692,7 @@ void ModernUiTest::runControlsStayInToolbarAtBothWidths() {
     for (const int width : {960, 1280}) {
         window.resize(width, 640);
         for (auto* button :
-             {runButton, modeButton, toolbar->findChild<QPushButton*>("toolbarQuerySettings")}) {
+             {runButton, modeButton, toolbar->findChild<QPushButton*>("queryOptionsButton")}) {
             QTRY_VERIFY(button->isVisible());
             QVERIFY(!button->icon().isNull());
             QVERIFY(!button->accessibleName().isEmpty());
@@ -695,7 +700,11 @@ void ModernUiTest::runControlsStayInToolbarAtBothWidths() {
                 window.rect().contains(QRect(button->mapTo(&window, QPoint()), button->size())));
         }
     }
-    toolbar->findChild<QPushButton*>("toolbarQuerySettings")->click();
+    toolbar->findChild<QPushButton*>("queryOptionsButton")->click();
+    auto* options = window.findChild<QMenu*>("queryOptionsMenu");
+    QTRY_VERIFY(options->isVisible());
+    window.findChild<QAction*>("querySettings")->trigger();
+    options->close();
     QTRY_VERIFY(window.findChild<QDialog*>("preferencesDialog"));
 }
 

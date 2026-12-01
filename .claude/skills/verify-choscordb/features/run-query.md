@@ -41,3 +41,7 @@ Preconditions:
 - The invalid-SQL step text (`Failed`, `no such table`) is not yet confirmed by a run. Read the actual summary and record it here when you first run it.
 - The result grid AX rows exist only for visible rows. Assert on early rows or use `store` for counts.
 - `Query shape cannot be proven editable` beside the result tabs is expected for a view.
+- The SQL toolbar has only `runStatementButton`, `runModeButton`, `cancelQueryButton` (only while a query runs), `rowLimit` and `queryOptionsButton`.
+- Explain is in the Run options menu and in `Query > Explain` (Ctrl+Alt+E). Use `$V ax menu Query Explain`, then `$V wait --id queryPlanStatus --contains "did not run"`. An AX press on `runModeButton` opens a native menu that `shot` does not capture.
+- `queryOptionsButton` opens an embedded popup menu: Switch database…, Safety level, Query preferences…. Its items are not in the AX tree. Press the button, then use keys: `$V ax key down return` chooses Switch database… and opens `databasePicker`. `Edit > Switch database…` (Ctrl+K) is the menu bar entry.
+- The grid edit buttons (`queryResultAddRow` and the others) are in `queryResultEditBar` in the result pane header. The bar shows only for an editable result, for example `SELECT * FROM customers;`. It hides for a result that is not editable, for example `SELECT 1`.

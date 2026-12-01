@@ -3,6 +3,11 @@ QComboBox {
   padding-right: @space-3;
 }
 
+QToolBar QComboBox {
+  min-height: @tool-height;
+  max-height: @tool-height;
+}
+
 QComboBox::drop-down {
   subcontrol-origin: content;
   subcontrol-position: right;

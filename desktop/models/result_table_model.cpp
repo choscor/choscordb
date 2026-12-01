@@ -9,6 +9,7 @@
 #include <QRect>
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <new>
 #include <numeric>
@@ -482,6 +483,9 @@ void ResultTableModel::setEditableColumns(std::vector<bool> editable, bool canIn
     canDelete_ = canDelete;
     if (!rows_.empty() && !columns_.empty())
         emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
+}
+bool ResultTableModel::hasEditableColumn() const {
+    return std::ranges::any_of(editable_, std::identity{});
 }
 bool ResultTableModel::cellEditable(int row, int column) const {
     if (row < 0 || column < 0 || row >= rowCount() || column >= columnCount() || deleted_[row] ||

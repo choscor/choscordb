@@ -85,6 +85,7 @@ struct WorkspaceFixture {
                      nullptr,
                      nullptr,
                      nullptr,
+                     nullptr,
                      &statementResults}) {
         parent.resize(960, 640);
         parent.show();

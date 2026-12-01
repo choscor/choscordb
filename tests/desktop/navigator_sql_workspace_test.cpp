@@ -95,13 +95,10 @@ void NavigatorSqlWorkspaceTest::sqlRowActionsLiveInResultContextMenu() {
     for (const auto& name : names) {
         auto* button = window.findChild<QPushButton*>(name);
         QVERIFY(button);
-        QVERIFY(button->isVisible());
+        QVERIFY(!button->isVisible());
         QVERIFY(!button->isEnabled());
-        bool inToolbar = false;
-        for (auto* toolbar : window.findChildren<QToolBar*>())
-            for (auto* action : toolbar->actions())
-                inToolbar = inToolbar || toolbar->widgetForAction(action) == button;
-        QVERIFY2(inToolbar, qPrintable(name));
+        QVERIFY2(window.findChild<QWidget*>("queryResultEditBar")->isAncestorOf(button),
+                 qPrintable(name));
     }
     choscordb::ResultColumn column{};
     column.name = "value";

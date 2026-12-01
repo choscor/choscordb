@@ -179,6 +179,7 @@ class ResultTableModel final : public QAbstractTableModel {
     bool hasPendingEdits() const;
     bool canInsert() const { return canInsert_; }
     bool canDelete() const { return canDelete_; }
+    bool hasEditableColumn() const;
     bool hasInsertedRows() const { return insertedCount_ != 0; }
     bool hasDeletedRows() const { return deletedCount_ != 0; }
     const std::vector<ResultColumn>& columns() const { return columns_; }

@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -97,7 +98,7 @@ class SqlTextCommandsTest : public QObject {
         QCOMPARE(workspace->connectionSource(first)->path, folder.filePath("main.sqlite"));
         QVERIFY(workspace->switchDatabase(first, missing));
     }
-    void theToolbarDatabaseButtonOpensTheSwitcher() {
+    void theQueryOptionsMenuOpensTheSwitcher() {
         QTemporaryDir folder;
         for (const auto* name : {"main.sqlite", "archive.db"}) {
             QFile file(folder.filePath(name));
@@ -106,20 +107,20 @@ class SqlTextCommandsTest : public QObject {
         choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
         QVERIFY(openEditor(window));
         auto* toolbar = window.findChild<QToolBar*>("queryToolbar");
-        auto* button = toolbar->findChild<QPushButton*>("switchDatabaseButton");
-        QVERIFY(button && button->isVisible());
-        const auto position = [toolbar](const char* name) {
-            return toolbar->findChild<QWidget*>(name)->mapTo(toolbar, QPoint()).x();
-        };
-        QVERIFY(position("safetyLevel") < position("switchDatabaseButton"));
-        QVERIFY(position("switchDatabaseButton") < position("rowLimit"));
-        QVERIFY(button->toolTip().contains(
-            QKeySequence(Qt::CTRL | Qt::Key_K).toString(QKeySequence::NativeText)));
+        auto* button = toolbar->findChild<QPushButton*>("queryOptionsButton");
+        auto* menu = window.findChild<QMenu*>("queryOptionsMenu");
+        auto* switchDatabase = window.findChild<QAction*>("command_switch_database");
+        QVERIFY(button && button->isVisible() && menu && switchDatabase);
+        QCOMPARE(menu->actions().value(0), switchDatabase);
+        QCOMPARE(switchDatabase->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_K));
         auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
         QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
         workspace->connectSqlite(folder.filePath("main.sqlite"));
         QTRY_COMPARE(connected.count(), 1);
         button->click();
+        QTRY_VERIFY(menu->isVisible());
+        switchDatabase->trigger();
+        menu->close();
         auto* picker = window.findChild<choscordb::design::QuickSearchDialog*>("databasePicker");
         QVERIFY(picker);
         QTRY_VERIFY(picker->isVisible());

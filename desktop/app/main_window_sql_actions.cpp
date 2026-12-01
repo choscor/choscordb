@@ -1,13 +1,12 @@
 #include "app/editor_preferences.h"
 #include "app/main_window.h"
 #include "app/query_workspace.h"
-#include "design_system/button/button.h"
 #include <QAction>
 #include <QMenu>
 #include <QTabWidget>
 
 namespace choscordb {
-void MainWindow::addSqlTextActions(QMenu* editMenu, design::Button* switchDatabaseButton) {
+QAction* MainWindow::addSqlTextActions(QMenu* editMenu) {
     editMenu->addSeparator();
     const auto sqlTextAction = [this, editMenu](const QString& id, const QString& text,
                                                 const QKeySequence& shortcut, auto handler) {
@@ -41,14 +40,7 @@ void MainWindow::addSqlTextActions(QMenu* editMenu, design::Button* switchDataba
                       [this] { switchDatabase(); });
     sqlTextAction("manage_databases", tr("Manage databases…"),
                   QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), [this] { manageDatabases(); });
-    connect(switchDatabaseButton, &QPushButton::clicked, switchAction, &QAction::trigger);
-    const auto describeSwitch = [switchAction, switchDatabaseButton] {
-        switchDatabaseButton->setToolTip(
-            switchAction->text() + " · " +
-            switchAction->shortcut().toString(QKeySequence::NativeText));
-    };
-    describeSwitch();
-    connect(switchAction, &QAction::changed, switchDatabaseButton, describeSwitch);
+    return switchAction;
 }
 void MainWindow::addRunSqlFileAction(QMenu* fileMenu) {
     auto* action = fileMenu->addAction(tr("Run SQL file…"));

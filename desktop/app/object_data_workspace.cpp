@@ -4,7 +4,6 @@
 #include "app/result_pane_tabs.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
-#include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -146,17 +145,11 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     history_->hide();
     auto* exportButton =
         makeButton(toolbar, tr("Export…"), "objectDataExport", design::Icon::Export);
-    toolbar->addWidget(design::createToolbarSeparator(toolbar_));
-    auto* addRow = makeButton(toolbar, tr("Add row"), "objectDataAddRow", design::Icon::Add);
-    auto* deleteRows =
-        makeButton(toolbar, tr("Delete rows"), "objectDataDeleteRows", design::Icon::Trash);
-    auto* restoreRows =
-        makeButton(toolbar, tr("Restore rows"), "objectDataRestoreRows", design::Icon::Refresh);
-    auto* setNull =
-        makeButton(toolbar, tr("Set NULL"), "objectDataSetNull", design::Icon::Prohibit);
-    auto* discardEdits =
-        makeButton(toolbar, tr("Discard"), "objectDataDiscardEdits", design::Icon::Cancel);
-    auto* applyEdits = makeButton(toolbar, tr("Apply…"), "objectDataApply", design::Icon::Check);
+    const auto edits = createGridEditBar(toolbar_, {"objectDataEditBar", "objectDataAddRow",
+                                                    "objectDataDeleteRows", "objectDataRestoreRows",
+                                                    "objectDataSetNull", "objectDataDiscardEdits",
+                                                    "objectDataApply"});
+    toolbar->addWidget(edits.bar);
     auto* editReason = createEditReasonLabel("objectDataEditReason", this);
     toolbar->addWidget(editReason);
     auto* cancelButton =
@@ -184,19 +177,20 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
          {},
          sql_->adapter(),
          true,
-         addRow,
-         deleteRows,
-         setNull,
-         applyEdits,
-         discardEdits,
+         edits.addRow,
+         edits.deleteRows,
+         edits.setNull,
+         edits.applyEdits,
+         edits.discardEdits,
          [this](quint64 connection) { return sql_ && sql_->activeTransaction(connection); },
-         restoreRows,
+         edits.restoreRows,
          outcome,
          duration,
          page,
          rows,
          memory,
-         editReason},
+         editReason,
+         edits.bar},
         this);
     auto headerSizing = std::make_shared<HeaderSizingState>();
     connect(table->model(), &QAbstractItemModel::modelReset, table, [table, headerSizing] {

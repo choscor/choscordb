@@ -242,6 +242,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                             rowsMetric,
                             visibleSizeMetric,
                             resultEditReason,
+                            ui.resultEditBar,
                             ui.rowLimit,
                             ui.safetyLevel,
                             ui.connectionTag,

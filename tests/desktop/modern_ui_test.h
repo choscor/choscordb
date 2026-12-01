@@ -7,7 +7,9 @@ class ModernUiTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void queryToolbarShowsOnlyRequestedControls();
+    void queryToolbarShowsOnlyQueryControlsAtOneHeight();
+    void queryOptionsMenuReachesTheMovedActions();
+    void resultEditBarShowsOnlyForEditableResults();
     void sidebarHeaderButtonHoverUsesHoverOverlay();
     void applicationMenusExposeHelpAndAbout();
     void menuBarMenusShowNoIcons();
@@ -47,7 +49,7 @@ class ModernUiTest final : public QObject {
     void quickSearchActiveQueryGuardKeepsTheCurrentTab();
     void quickSearchUsesTheBrowsedConnectionWhenTwoAreVisible();
     void quickSearchDoesNotReuseAnObjectIdAfterMetadataRefresh();
-    void resultActionsUseIconsInToolbarAndFootersOnlyContainPagination();
+    void resultActionsUseIconsInPaneHeaderAndFootersOnlyContainPagination();
     void recoveryKeepsUnavailableToolbarActionsDisabled();
     void startUsesPanelAndMutedSupportingText();
     void emptyStatesUseOneTextWithOneLineBreak();

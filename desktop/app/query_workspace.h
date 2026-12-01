@@ -25,6 +25,7 @@ class QTabBar;
 class QTreeWidget;
 class QWidget;
 namespace choscordb::design {
+class Button;
 class RightSheet;
 class StatusLine;
 }
@@ -74,8 +75,9 @@ class QueryWorkspace final : public QObject {
         QLabel* rowsMetric = nullptr;
         QLabel* visibleSizeMetric = nullptr;
         QLabel* editReason = nullptr;
+        QWidget* editBar = nullptr;
         QComboBox* rowLimit = nullptr;
-        QPushButton* safetyLevel = nullptr;
+        QMenu* safetyLevel = nullptr;
         QLabel* connectionTag = nullptr;
         QTabBar* statementResults = nullptr;
         QAction* stopOnFirstError = nullptr;
@@ -433,7 +435,6 @@ class QueryWorkspace final : public QObject {
         QString profileSafety, safety, label, tone;
     };
     QHash<quint64, ConnectionTag> connectionTags_;
-    QMenu* safetyMenu_ = nullptr;
     void rememberProfile(quint64 connection, const SavedProfile& profile);
     void setupSafetyLevel();
     void syncConnectionTag();
@@ -474,4 +475,12 @@ class QueryWorkspace final : public QObject {
     std::optional<quint64> viewRefreshQuery_;
 };
 QLabel* createEditReasonLabel(const char* name, QWidget* parent);
+struct GridEditBarNames {
+    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *discardEdits, *applyEdits;
+};
+struct GridEditBar {
+    QWidget* bar;
+    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *discardEdits, *applyEdits;
+};
+GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names);
 }
