@@ -74,8 +74,10 @@ fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
         Some(GridEditDriver::Sqlite) => Err(unsupported(
             "SQLite keeps each database in its own file. Create, rename or delete the file instead.",
         )),
-        Some(driver) => Ok(driver),
-        None => Err(unsupported("This connection cannot manage databases.")),
+        Some(driver @ (GridEditDriver::Postgres | GridEditDriver::Mysql)) => Ok(driver),
+        Some(GridEditDriver::Oracle) | None => {
+            Err(unsupported("This connection cannot manage databases."))
+        }
     }
 }
 

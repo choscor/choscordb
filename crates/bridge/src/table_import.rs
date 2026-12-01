@@ -5,12 +5,15 @@ use choscordb_core::{
     table_import_mapping_error, table_import_unavailable,
 };
 use choscordb_driver_api::{
-    EditColumn, EditTarget, GridEditDriver, ImportConflict, ObjectId, quote_import_identifier,
+    EditColumn, EditTarget, GridEditDriver, ImportConflict, ObjectId, RowImportError,
+    quote_import_identifier, row_import_driver,
 };
 use choscordb_sql_language::create_template_parent;
 
 fn import_driver(name: &str) -> Result<GridEditDriver, String> {
-    crate::grid_edit::grid_driver(name).map_err(|_| "This connection cannot import files.".into())
+    let driver = crate::grid_edit::grid_driver(name)
+        .map_err(|_| RowImportError::UnsupportedDriver.to_string())?;
+    row_import_driver(driver).map_err(|error| error.to_string())
 }
 
 pub fn table_import_unavailable_reason(kind: &str, relation_subtype: &str) -> String {

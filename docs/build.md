@@ -1,7 +1,9 @@
 # Build and run
 
 This page tells you how to build ChoscorDB from source, run it and run its tests.
-ChoscorDB has drivers for SQLite, PostgreSQL and MySQL.
+ChoscorDB has drivers for SQLite, PostgreSQL, MySQL, MariaDB and Oracle.
+The Oracle driver needs Oracle Instant Client 19 or later at run time.
+Read the [Oracle driver page](../crates/driver-oracle/README.md) to install it.
 For the release procedures, read [macOS releases](release-macos.md) and [Windows and Linux releases](release-windows-linux.md).
 
 ## Prerequisites
@@ -125,7 +127,7 @@ ctest --preset dev
 
 The test preset uses the Qt `offscreen` platform.
 The tests use real SQLite through Rust, CXX and Qt.
-The live PostgreSQL and MySQL tests need a disposable server.
+The live PostgreSQL, MySQL and Oracle tests need a disposable server.
 Read [Tests and fixtures](testing.md) for these fixtures.
 
 Before you finish a change, run the quality gates:

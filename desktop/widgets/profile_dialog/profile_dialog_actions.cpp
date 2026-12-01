@@ -8,7 +8,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
+#include <algorithm>
 namespace choscordb {
 ProfileSecretDrafts ProfileDialog::secretDrafts() const {
     ProfileSecretDrafts secrets;
@@ -30,6 +32,8 @@ QWidget* ProfileDialog::fieldWidget(const QString& field) const {
         {"name", name_},
         {"path", path_},
         {"host", host_},
+        {"connect_by", connectBy_},
+        {"database", database_},
         {"user", user_},
         {"password", password_},
         {"ssh_enabled", sshEnabled_},
@@ -79,6 +83,7 @@ SavedProfile ProfileDialog::draft() const {
     value.host = host_->text();
     value.port = static_cast<quint16>(port_->value());
     value.database = database_->text();
+    value.connectBy = connectBy_->currentData().toString();
     value.user = user_->text();
     value.sshEnabled = sshEnabled_->isChecked();
     value.sshHost = sshHost_->text();
@@ -124,6 +129,8 @@ void ProfileDialog::setDraft(const SavedProfile& profile) {
     saveCredentials_->setChecked(EngineAdapter::profileHasSavedCredentials(value));
     setSecurityDraft(value);
     setTagDraft(value);
+    updateDriver();
+    connectBy_->setCurrentIndex(std::max(0, connectBy_->findData(value.connectBy)));
     filling_ = false;
     dirty_ = false;
     const auto title = value.id.isEmpty() ? tr("New connection") : tr("Edit connection");
@@ -137,6 +144,23 @@ void ProfileDialog::updateDriver() {
     sections_->relabelFormRow(formLayout_, validationFor(user_), tr("Username"),
                               form.userOptional ? design::FieldNeed::Optional
                                                 : design::FieldNeed::Required);
+    QStringList codes, shown;
+    for (const auto& choice : form.connectBy)
+        codes.append(choice.code);
+    for (int index = 0; index < connectBy_->count(); ++index)
+        shown.append(connectBy_->itemData(index).toString());
+    if (codes != shown) {
+        const QSignalBlocker blocker(connectBy_);
+        const auto previous = connectBy_->currentData();
+        connectBy_->clear();
+        for (const auto& choice : form.connectBy)
+            connectBy_->addItem(choice.label, choice.code);
+        connectBy_->setCurrentIndex(std::max(0, connectBy_->findData(previous)));
+    }
+    sections_->relabelFormRow(formLayout_, validationFor(database_),
+                              connectBy_->count() > 0 ? connectBy_->currentText() : tr("Database"),
+                              form.databaseRequired ? design::FieldNeed::Required
+                                                    : design::FieldNeed::Optional);
     databaseHelp_->setText(form.databaseSelectsServer
                                ? tr("If empty, the connection opens no database.")
                                : tr("If empty, the database name is the username."));

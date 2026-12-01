@@ -4,6 +4,7 @@ pub enum SqlDialect {
     Sqlite,
     Postgres,
     Mysql,
+    Oracle,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -12,6 +13,7 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Sqlite => Self::Sqlite,
             GridEditDriver::Postgres => Self::Postgres,
             GridEditDriver::Mysql => Self::Mysql,
+            GridEditDriver::Oracle => Self::Oracle,
         }
     }
 }
@@ -241,6 +243,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Binary(v) => match dialect {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
             SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
+            SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
         },
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { .. } | Value::DeferredFallback { .. } => {
@@ -262,7 +265,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
                 return Err(invalid("SQL text literal contains NUL"));
             }
             match dialect {
-                SqlDialect::Sqlite | SqlDialect::Mysql => {
+                SqlDialect::Sqlite | SqlDialect::Mysql | SqlDialect::Oracle => {
                     format!("'{}'", value.replace('\'', "''"))
                 }
                 SqlDialect::Postgres => {

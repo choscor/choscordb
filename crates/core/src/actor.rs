@@ -33,7 +33,7 @@ pub(crate) enum Command {
     },
     Explain {
         driver: GridEditDriver,
-        sql: String,
+        request: crate::ExplainRequest,
         request_token: u64,
     },
     EditQuery {
@@ -232,6 +232,7 @@ impl EventSink {
             "postgres" | "postgresql" => choscordb_diagnostics::Driver::PostgreSQL,
             "mysql" => choscordb_diagnostics::Driver::MySQL,
             "mariadb" => choscordb_diagnostics::Driver::MariaDB,
+            "oracle" => choscordb_diagnostics::Driver::Oracle,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -335,8 +336,19 @@ async fn send(events: &EventSink, event: Event) {
 async fn explain_plan(
     connection: &mut dyn Connection,
     driver: GridEditDriver,
-    sql: &str,
+    request: &crate::ExplainRequest,
 ) -> Result<Vec<crate::PlanNode>> {
+    let sql = match request {
+        crate::ExplainRequest::Query(sql) => sql,
+        crate::ExplainRequest::DriverPlan(statement) => {
+            let rows = connection
+                .explain_plan_rows(statement)
+                .await?
+                .ok_or_else(|| DriverError::new(ErrorKind::Unsupported, crate::PLAN_UNSUPPORTED))?;
+            return crate::parse_explain(driver, &rows)
+                .map_err(|message| DriverError::new(ErrorKind::Query, message));
+        }
+    };
     let mut cursor = connection.execute(sql, QueryOptions::default()).await?;
     let mut rows = Vec::new();
     let read = async {
@@ -1031,16 +1043,16 @@ pub(crate) async fn run(
             }
             Command::Explain {
                 driver: dialect,
-                sql,
+                request,
                 request_token,
             } => {
                 close_active(active, &events).await;
                 let plan = if driver.capabilities().explain_plans {
-                    explain_plan(connection.as_mut(), dialect, &sql).await
+                    explain_plan(connection.as_mut(), dialect, &request).await
                 } else {
                     Err(DriverError::new(
                         ErrorKind::Unsupported,
-                        "This database driver cannot show query plans.",
+                        crate::PLAN_UNSUPPORTED,
                     ))
                 };
                 let event = match plan {

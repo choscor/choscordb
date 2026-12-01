@@ -1,12 +1,19 @@
 use crate::ffi;
 use choscordb_sql_language as language;
 
-pub(crate) fn mysql_mode(driver: &str, sql_mode: &str) -> Option<language::MysqlSqlMode> {
+pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect {
     let mariadb = driver.eq_ignore_ascii_case("mariadb");
-    (mariadb || driver.eq_ignore_ascii_case("mysql")).then(|| language::MysqlSqlMode {
-        mariadb,
-        ..language::MysqlSqlMode::from_sql_mode(sql_mode)
-    })
+    if mariadb || driver.eq_ignore_ascii_case("mysql") {
+        return language::SqlDialect::Mysql(language::MysqlSqlMode {
+            mariadb,
+            ..language::MysqlSqlMode::from_sql_mode(sql_mode)
+        });
+    }
+    if driver.eq_ignore_ascii_case("oracle") {
+        language::SqlDialect::Oracle
+    } else {
+        language::SqlDialect::Standard
+    }
 }
 
 fn offset(value: u64) -> Result<usize, language::EditError> {
@@ -40,7 +47,7 @@ pub fn sql_format_edit(request: ffi::SqlFormatRequestDto) -> ffi::SqlTextEditDto
             &request.sql,
             offset(request.cursor)?,
             offset(request.selection_start)?..offset(request.selection_end)?,
-            mysql_mode(&request.driver, &request.sql_mode),
+            sql_dialect(&request.driver, &request.sql_mode),
             language::FormatOptions {
                 indent: request.indent,
                 uppercase_keywords: request.uppercase_keywords,
@@ -76,7 +83,7 @@ pub fn sql_apply_row_limit(
     driver: &str,
     sql_mode: &str,
 ) -> ffi::RowLimitDto {
-    let result = language::apply_row_limit(sql, limit, mysql_mode(driver, sql_mode));
+    let result = language::apply_row_limit(sql, limit, sql_dialect(driver, sql_mode));
     ffi::RowLimitDto {
         sql: result.sql,
         applied: result.applied.is_some(),

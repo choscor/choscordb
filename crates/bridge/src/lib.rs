@@ -569,6 +569,7 @@ pub mod ffi {
         host: String,
         port: u16,
         database: String,
+        connect_by: String,
         user: String,
         tls: String,
         root_certificate: String,
@@ -774,6 +775,8 @@ pub mod ffi {
         server: bool,
         user_optional: bool,
         database_selects_server: bool,
+        database_required: bool,
+        connect_by: Vec<ProfileChoiceDto>,
     }
     #[derive(Debug)]
     enum RowStatusCauseDto {
@@ -2729,6 +2732,7 @@ pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
         Arc::new(choscordb_driver_postgres::PostgresDriver),
         Arc::new(choscordb_driver_mysql::MysqlDriver::new()),
         Arc::new(choscordb_driver_mysql::MariadbDriver),
+        Arc::new(choscordb_driver_oracle::OracleDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -3101,7 +3105,7 @@ pub fn sql_execution_range(
             ffi::ExecutionScope::Current => language::ExecutionScope::Current,
             _ => return ffi::SqlRange::default(),
         };
-        let mysql = sql_edit::mysql_mode(driver, sql_mode);
+        let dialect = sql_edit::sql_dialect(driver, sql_mode);
         let Ok(cursor) = usize::try_from(cursor) else {
             return ffi::SqlRange::default();
         };
@@ -3116,25 +3120,16 @@ pub fn sql_execution_range(
             };
             Some(start..end)
         };
-        let range = match mysql {
-            Some(mode) => {
-                language::execution_range_mysql_with_mode(sql, cursor, selection, scope, mode)
-            }
-            None => language::execution_range(sql, cursor, selection, scope),
-        };
-        let Some(range) = range else {
+        let Some(range) = language::execution_range(sql, cursor, selection, scope, dialect) else {
             return ffi::SqlRange::default();
         };
-        let safety = match mysql {
-            Some(mode) => language::classify_mysql_with_mode(&sql[range.clone()], mode),
-            None => language::classify(&sql[range.clone()]),
-        };
+        let safety = language::classify(&sql[range.clone()], dialect);
         ffi::SqlRange {
             valid: true,
             start: range.start as u64,
             end: range.end as u64,
             confirmation_required: safety == language::Safety::ConfirmationRequired,
-            reads_only: language::reads_only(&sql[range.clone()], mysql),
+            reads_only: language::reads_only(&sql[range.clone()], dialect),
         }
     })
     .unwrap_or_default()
@@ -3154,11 +3149,7 @@ pub fn sql_statement_plan(
             ..Default::default()
         };
     };
-    let plan = match sql_edit::mysql_mode(driver, sql_mode) {
-        Some(mode) => language::statement_plan_mysql(sql, start..end, mode),
-        None => language::statement_plan(sql, start..end),
-    };
-    match plan {
+    match language::statement_plan(sql, start..end, sql_edit::sql_dialect(driver, sql_mode)) {
         Ok(statements) => ffi::StatementPlanDto {
             valid: true,
             error: String::new(),
@@ -3478,83 +3469,77 @@ fn profile_with_session_timeout(
         (!dto.environment_label.is_empty()).then(|| dto.environment_label.clone());
     use choscordb_core::{ConnectionProfile, PostgresTls, ProfileConfiguration};
     let dto = profile_draft::profile_draft_defaults(dto);
-    let ssh = if dto.driver == "sqlite" {
-        None
-    } else {
-        ssh_tunnel(&dto, session_timeout)?
-    };
-    let configuration = match dto.driver.as_str() {
-        "sqlite" => ProfileConfiguration::Sqlite {
+    let configuration = if dto.driver == "sqlite" {
+        ProfileConfiguration::Sqlite {
             path: dto.path,
             read_only: dto.read_only,
-        },
-        "mysql" | "mariadb" => {
-            let (proxy, host, port, database, user) = (
-                proxy_options(&dto.proxy_options)?,
-                dto.host,
-                dto.port,
-                dto.database,
-                dto.user,
-            );
-            let tls = PostgresTls {
-                client_identity_path: (!dto.tls_client_identity.is_empty())
-                    .then_some(dto.tls_client_identity),
-                mode: match dto.tls.as_str() {
-                    "disable" => TlsMode::Disable,
-                    "verify_full" => TlsMode::VerifyFull,
-                    "verify_ca" => TlsMode::VerifyCa,
-                    "require" => TlsMode::Require,
-                    "prefer" => TlsMode::Prefer,
-                    _ => return Err("Invalid TLS mode".into()),
-                },
-                root_certificate_path: (!dto.root_certificate.is_empty())
-                    .then_some(dto.root_certificate),
-            };
-            if dto.driver == "mariadb" {
-                ProfileConfiguration::Mariadb {
-                    proxy,
-                    ssh,
-                    host,
-                    port,
-                    database,
-                    user,
-                    tls,
+        }
+    } else {
+        let ssh = ssh_tunnel(&dto, session_timeout)?;
+        let mode = match dto.tls.as_str() {
+            "disable" => TlsMode::Disable,
+            "verify_full" => TlsMode::VerifyFull,
+            "verify_ca" => TlsMode::VerifyCa,
+            "require" => TlsMode::Require,
+            "prefer" => TlsMode::Prefer,
+            _ => return Err("Invalid TLS mode".into()),
+        };
+        let tls = PostgresTls {
+            client_identity_path: (!dto.tls_client_identity.is_empty())
+                .then(|| dto.tls_client_identity.clone()),
+            mode: mode.clone(),
+            root_certificate_path: (!dto.root_certificate.is_empty())
+                .then(|| dto.root_certificate.clone()),
+        };
+        let proxy = proxy_options(&dto.proxy_options)?;
+        match dto.driver.as_str() {
+            "mysql" => ProfileConfiguration::Mysql {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "mariadb" => ProfileConfiguration::Mariadb {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "postgres" => ProfileConfiguration::Postgres {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "oracle" => {
+                if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
+                    return Err(choscordb_core::profile_draft::CERTIFICATE_FILES_UNSUPPORTED.into());
                 }
-            } else {
-                ProfileConfiguration::Mysql {
+                ProfileConfiguration::Oracle {
                     proxy,
                     ssh,
-                    host,
-                    port,
-                    database,
-                    user,
-                    tls,
+                    host: dto.host,
+                    port: dto.port,
+                    service: choscordb_driver_api::OracleService::from_parts(
+                        &dto.connect_by,
+                        dto.database,
+                    )
+                    .map_err(|error| error.message)?,
+                    user: dto.user,
+                    tls: mode,
                 }
             }
+            _ => return Err("Unknown connection driver".into()),
         }
-        "postgres" => ProfileConfiguration::Postgres {
-            proxy: proxy_options(&dto.proxy_options)?,
-            host: dto.host,
-            port: dto.port,
-            database: dto.database,
-            user: dto.user,
-            ssh,
-            tls: PostgresTls {
-                client_identity_path: (!dto.tls_client_identity.is_empty())
-                    .then_some(dto.tls_client_identity),
-                mode: match dto.tls.as_str() {
-                    "disable" => TlsMode::Disable,
-                    "verify_full" => TlsMode::VerifyFull,
-                    "verify_ca" => TlsMode::VerifyCa,
-                    "require" => TlsMode::Require,
-                    "prefer" => TlsMode::Prefer,
-                    _ => return Err("Invalid TLS mode".into()),
-                },
-                root_certificate_path: (!dto.root_certificate.is_empty())
-                    .then_some(dto.root_certificate),
-            },
-        },
-        _ => return Err("Unknown connection driver".into()),
     };
     if !choscordb_sql_language::ROW_LIMIT_CHOICES.contains(&dto.row_limit) {
         return Err("The row limit is not one of the listed choices.".into());
@@ -3595,48 +3580,34 @@ fn profile_with_session_timeout(
                 .map_err(|_| "Invalid SSH inline key references".to_string())?
         },
     };
-    let active_hops = match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-            .options
-            .jump_hosts
-            .iter()
-            .filter(|hop| hop.authentication.uses_secret())
-            .filter_map(|hop| hop.id.as_deref())
-            .collect::<std::collections::BTreeSet<_>>(),
-        _ => std::collections::BTreeSet::new(),
-    };
+    let configured_ssh = profile.configuration.ssh();
+    let active_hops = configured_ssh
+        .into_iter()
+        .flat_map(|ssh| &ssh.options.jump_hosts)
+        .filter(|hop| hop.authentication.uses_secret())
+        .filter_map(|hop| hop.id.as_deref())
+        .map(str::to_owned)
+        .collect::<std::collections::BTreeSet<_>>();
     profile
         .ssh_jump_credential_refs
-        .retain(|id, _| active_hops.contains(id.as_str()));
-    let inline_hops = match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-            .options
-            .jump_hosts
-            .iter()
-            .filter(|hop| {
-                hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
-                    && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-            })
-            .filter_map(|hop| hop.id.as_deref())
-            .collect::<std::collections::BTreeSet<_>>(),
-        _ => std::collections::BTreeSet::new(),
-    };
+        .retain(|id, _| active_hops.contains(id));
+    let inline_hops = configured_ssh
+        .into_iter()
+        .flat_map(|ssh| &ssh.options.jump_hosts)
+        .filter(|hop| {
+            hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
+                && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+        })
+        .filter_map(|hop| hop.id.as_deref())
+        .map(str::to_owned)
+        .collect::<std::collections::BTreeSet<_>>();
     profile
         .ssh_jump_private_key_refs
-        .retain(|id, _| inline_hops.contains(id.as_str()));
-    let target_inline = match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => {
-            ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
-                && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-        }
-        _ => false,
-    };
+        .retain(|id, _| inline_hops.contains(id));
+    let target_inline = configured_ssh.is_some_and(|ssh| {
+        ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
+            && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+    });
     if !target_inline {
         profile.ssh_private_key_ref = None;
     }

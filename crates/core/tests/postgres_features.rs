@@ -14,7 +14,7 @@ use choscordb_driver_api::{
     grid_set_value, plan_grid_edits, plan_structure,
 };
 use choscordb_driver_postgres::PostgresDriver;
-use choscordb_sql_language::statement_ranges;
+use choscordb_sql_language::{SqlDialect, statement_ranges};
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -205,7 +205,7 @@ fn a_sql_file_stops_at_the_failed_line_or_rolls_back_the_transaction() {
                 connection,
                 SqlFileRun {
                     file: file.clone(),
-                    mysql: None,
+                    dialect: SqlDialect::Standard,
                     mode,
                 },
             )
@@ -365,7 +365,7 @@ fn trigger_scripts_create_list_and_drop_a_trigger() {
         definition: String::new(),
     };
     let create = trigger_script(TriggerScript::Create, &request("")).unwrap();
-    let statements: Vec<_> = statement_ranges(&create)
+    let statements: Vec<_> = statement_ranges(&create, SqlDialect::Standard)
         .into_iter()
         .map(|range| create[range].trim().to_owned())
         .collect();
@@ -897,7 +897,7 @@ fn whole_tables_export_as_csv_files_and_as_a_sql_script_that_runs_again() {
             connection,
             SqlFileRun {
                 file: script,
-                mysql: None,
+                dialect: SqlDialect::Standard,
                 mode: SqlFileMode::StopOnError,
             },
         )

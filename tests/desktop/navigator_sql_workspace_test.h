@@ -76,6 +76,7 @@ class NavigatorSqlWorkspaceTest : public QObject {
     void disconnectMenuKeepsOtherSessionsAndDrafts();
     void generationOpensDraftOnExistingSavedConnectionWithoutExecuting();
     void objectActionsRenameAndDropThroughNavigator();
+    void oracleTableActionsShowTheRustReasonWhenUnsupported();
     void objectActionKeepsOtherSessionTabWithSameProfile();
     void objectTruncateAndCopyScriptThroughNavigator();
 };

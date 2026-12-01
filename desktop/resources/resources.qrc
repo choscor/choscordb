@@ -3,6 +3,7 @@
     <file alias="postgresql.svg">icons/postgresql.svg</file>
     <file alias="mysql.svg">icons/mysql.svg</file>
     <file alias="mariadb.svg">icons/mariadb.svg</file>
+    <file alias="oracle.svg">icons/oracle.svg</file>
     <file alias="sqlite.svg">icons/sqlite.svg</file>
 
     <file alias="app-mark.svg">icons/app-mark.svg</file>

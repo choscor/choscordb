@@ -87,7 +87,12 @@ fn words(mut sql: &str) -> Option<Vec<String>> {
     if sql.trim_end().trim_end_matches(';').contains(';') {
         return None;
     }
-    if choscordb_sql_language::statement_ranges_mysql_with_mode(sql, Default::default()).len() != 1
+    if choscordb_sql_language::statement_ranges(
+        sql,
+        choscordb_sql_language::SqlDialect::Mysql(Default::default()),
+    )
+    .len()
+        != 1
     {
         return None;
     }

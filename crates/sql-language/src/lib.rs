@@ -6,7 +6,7 @@ pub use create_templates::{
 };
 pub use statement_plan::{
     MAX_RESULT_TAB_LABEL_CHARS, MAX_RESULT_TABS, PlannedStatement, StatementPlanError,
-    statement_plan, statement_plan_mysql,
+    statement_plan,
 };
 mod completion_context;
 pub use completion_context::{completion_context, completion_source_supported};
@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn splits_only_unquoted_semicolons() {
         let sql = "SELECT ';', $$a;b$$, \"semi;\"; /* ; */ SELECT 'é';";
-        let ranges = statement_ranges(sql);
+        let ranges = statement_ranges(sql, SqlDialect::Standard);
         assert_eq!(ranges.len(), 2);
         assert_eq!(&sql[ranges[0].clone()], "SELECT ';', $$a;b$$, \"semi;\";");
         assert_eq!(&sql[ranges[1].clone()], "/* ; */ SELECT 'é';");
@@ -73,14 +73,22 @@ mod safety_tests {
             "garbage ???",
             "SELECT 1; DELETE FROM users",
         ] {
-            assert_eq!(classify(sql), Safety::ConfirmationRequired, "{sql}");
+            assert_eq!(
+                classify(sql, SqlDialect::Standard),
+                Safety::ConfirmationRequired,
+                "{sql}"
+            );
         }
         for sql in [
             "SELECT 'DROP TABLE users'",
             "DELETE FROM users WHERE id = 1",
             "UPDATE users SET x = 1 WHERE id = 2",
         ] {
-            assert_eq!(classify(sql), Safety::Ordinary, "{sql}");
+            assert_eq!(
+                classify(sql, SqlDialect::Standard),
+                Safety::Ordinary,
+                "{sql}"
+            );
         }
     }
     #[test]
@@ -96,15 +104,27 @@ mod safety_tests {
             "rollback work",
             "END",
         ] {
-            assert_eq!(classify(sql), Safety::Ordinary, "{sql}");
-            assert_eq!(classify_mysql(sql), Safety::Ordinary, "{sql}");
+            assert_eq!(
+                classify(sql, SqlDialect::Standard),
+                Safety::Ordinary,
+                "{sql}"
+            );
+            assert_eq!(
+                classify(sql, SqlDialect::mysql()),
+                Safety::Ordinary,
+                "{sql}"
+            );
         }
         for sql in [
             "BEGIN; DROP TABLE users",
             "ROLLBACK TO SAVEPOINT x; DELETE FROM users",
             "COMMIT garbage ???",
         ] {
-            assert_eq!(classify(sql), Safety::ConfirmationRequired, "{sql}");
+            assert_eq!(
+                classify(sql, SqlDialect::Standard),
+                Safety::ConfirmationRequired,
+                "{sql}"
+            );
         }
     }
 }
@@ -116,48 +136,80 @@ mod editor_tests {
     fn selection_and_utf8_cursor() {
         let sql = "SELECT 'é'; SELECT 2;";
         let current = ExecutionScope::Current;
-        assert_eq!(execution_range(sql, 0, Some(13..21), current), Some(13..21));
-        assert_eq!(execution_range(sql, 9, None, current), None);
-        assert_eq!(execution_range(sql, 15, None, current), Some(13..22));
-        assert_eq!(execution_range(sql, 0, Some(500..600), current), None);
+        assert_eq!(
+            execution_range(sql, 0, Some(13..21), current, SqlDialect::Standard),
+            Some(13..21)
+        );
+        assert_eq!(
+            execution_range(sql, 9, None, current, SqlDialect::Standard),
+            None
+        );
+        assert_eq!(
+            execution_range(sql, 15, None, current, SqlDialect::Standard),
+            Some(13..22)
+        );
+        assert_eq!(
+            execution_range(sql, 0, Some(500..600), current, SqlDialect::Standard),
+            None
+        );
     }
     #[test]
     fn all_scope_runs_the_whole_document_without_a_selection() {
         let all = ExecutionScope::All;
         let sql = "-- lead\nSELECT 1;\n  SELECT 2;\n-- trail\n";
-        let range = execution_range(sql, 0, None, all).unwrap();
+        let range = execution_range(sql, 0, None, all, SqlDialect::Standard).unwrap();
         assert_eq!(&sql[range], "-- lead\nSELECT 1;\n  SELECT 2;");
         assert_eq!(
-            execution_range("SELECT 1; SELECT 2;", 0, None, ExecutionScope::Current),
+            execution_range(
+                "SELECT 1; SELECT 2;",
+                0,
+                None,
+                ExecutionScope::Current,
+                SqlDialect::Standard
+            ),
             Some(0..9)
         );
         assert_eq!(
-            execution_range("SELECT 1; SELECT 2;", 0, None, all),
+            execution_range("SELECT 1; SELECT 2;", 0, None, all, SqlDialect::Standard),
             Some(0..19)
         );
-        assert_eq!(execution_range("", 0, None, all), None);
-        assert_eq!(execution_range("  -- only a comment\n", 0, None, all), None);
+        assert_eq!(
+            execution_range("", 0, None, all, SqlDialect::Standard),
+            None
+        );
+        assert_eq!(
+            execution_range("  -- only a comment\n", 0, None, all, SqlDialect::Standard),
+            None
+        );
     }
     #[test]
     fn selection_overrides_both_scopes() {
         let sql = "SELECT 1; SELECT 2; SELECT 3;";
         for scope in [ExecutionScope::Current, ExecutionScope::All] {
-            assert_eq!(execution_range(sql, 0, Some(10..19), scope), Some(10..19));
+            assert_eq!(
+                execution_range(sql, 0, Some(10..19), scope, SqlDialect::Standard),
+                Some(10..19)
+            );
         }
     }
     #[test]
     fn nested_comments_and_dollar_tags() {
         assert_eq!(
-            statement_ranges("/* /* ; */ ; */ SELECT $tag$a;b$tag$; SELECT 2;").len(),
+            statement_ranges(
+                "/* /* ; */ ; */ SELECT $tag$a;b$tag$; SELECT 2;",
+                SqlDialect::Standard
+            )
+            .len(),
             2
         );
         assert_eq!(
-            classify("SELECT 'unterminated"),
+            classify("SELECT 'unterminated", SqlDialect::Standard),
             Safety::ConfirmationRequired
         );
         assert_eq!(
             classify(
-                "WITH a AS (DELETE FROM t RETURNING *), b AS (SELECT * FROM t WHERE id=1) SELECT * FROM b"
+                "WITH a AS (DELETE FROM t RETURNING *), b AS (SELECT * FROM t WHERE id=1) SELECT * FROM b",
+                SqlDialect::Standard
             ),
             Safety::ConfirmationRequired
         );
@@ -173,26 +225,15 @@ mod editor_tests {
             "-- Replace numbered placeholders with values before running.\nINSERT INTO \"t\" (\"a\", \"b\") VALUES ($1, $2);"
         );
         assert_eq!(
-            classify(&template(TemplateKind::Delete, &["t"], &[]).unwrap()),
+            classify(
+                &template(TemplateKind::Delete, &["t"], &[]).unwrap(),
+                SqlDialect::Standard
+            ),
             Safety::ConfirmationRequired
         );
         assert_eq!(completions("sel", &[], 5)[0].label, "SELECT");
         assert!(quote_identifier("a\0b").is_err());
     }
-}
-
-pub fn statement_ranges_mysql(sql: &str) -> Vec<std::ops::Range<usize>> {
-    scanner::statement_ranges_dialect(sql, true)
-}
-pub fn execution_range_mysql(
-    sql: &str,
-    cursor: usize,
-    selection: Option<std::ops::Range<usize>>,
-) -> Option<std::ops::Range<usize>> {
-    editor::execution_range_dialect(sql, cursor, selection, true)
-}
-pub fn classify_mysql(sql: &str) -> Safety {
-    safety::classify_dialect(sql, true)
 }
 
 #[cfg(test)]
@@ -201,14 +242,20 @@ mod mysql_tests {
     #[test]
     fn mysql_executable_comments_require_confirmation() {
         assert_eq!(
-            classify_mysql("/*!50000 DROP TABLE users */"),
+            classify("/*!50000 DROP TABLE users */", SqlDialect::mysql()),
             Safety::ConfirmationRequired
         );
         assert_eq!(
-            classify_mysql("SELECT 1 /*!50000 INTO OUTFILE '/tmp/data' */"),
+            classify(
+                "SELECT 1 /*!50000 INTO OUTFILE '/tmp/data' */",
+                SqlDialect::mysql()
+            ),
             Safety::ConfirmationRequired
         );
-        assert_eq!(classify_mysql("SELECT 1 /* harmless */"), Safety::Ordinary);
+        assert_eq!(
+            classify("SELECT 1 /* harmless */", SqlDialect::mysql()),
+            Safety::Ordinary
+        );
     }
     #[test]
     fn mariadb_executable_comments_require_confirmation_only_in_mariadb() {
@@ -218,36 +265,46 @@ mod mysql_tests {
         };
         let sql = "/*M!100000 DROP TABLE t */";
         assert_eq!(
-            classify_mysql_with_mode(sql, mariadb),
+            classify(sql, SqlDialect::Mysql(mariadb)),
             Safety::ConfirmationRequired
         );
         assert_eq!(
-            classify_mysql_with_mode("SELECT 1 /*M!100000 INTO OUTFILE '/tmp/data' */", mariadb),
+            classify(
+                "SELECT 1 /*M!100000 INTO OUTFILE '/tmp/data' */",
+                SqlDialect::Mysql(mariadb)
+            ),
             Safety::ConfirmationRequired
         );
         assert_eq!(
-            statement_ranges_mysql_with_mode(sql, mariadb),
+            statement_ranges(sql, SqlDialect::Mysql(mariadb)),
             vec![0..sql.len()]
         );
-        assert_eq!(classify_mysql(sql), Safety::Ordinary);
-        assert!(statement_ranges_mysql(sql).is_empty());
+        assert_eq!(classify(sql, SqlDialect::mysql()), Safety::Ordinary);
+        assert!(statement_ranges(sql, SqlDialect::mysql()).is_empty());
         assert_eq!(
-            classify_mysql_with_mode("SELECT 1 /* harmless */", mariadb),
+            classify("SELECT 1 /* harmless */", SqlDialect::Mysql(mariadb)),
             Safety::Ordinary
         );
     }
     #[test]
     fn mysql_statement_selection_understands_escaped_quotes_and_hash_comments() {
         let sql = "SELECT 'a\\';b'; # ignored ;\nSELECT 2;";
-        let ranges = statement_ranges_mysql(sql);
+        let ranges = statement_ranges(sql, SqlDialect::mysql());
         assert_eq!(ranges.len(), 2);
         assert_eq!(&sql[ranges[0].clone()], "SELECT 'a\\';b';");
         assert_eq!(
-            &sql[execution_range_mysql(sql, 12, None).unwrap()],
+            &sql[execution_range(sql, 12, None, ExecutionScope::Current, SqlDialect::mysql())
+                .unwrap()],
             "SELECT 'a\\';b';"
         );
-        assert_eq!(statement_ranges_mysql("SELECT 1--2; SELECT 3;").len(), 2);
-        assert_eq!(statement_ranges_mysql("SELECT '$tag$'; SELECT 2;").len(), 2);
+        assert_eq!(
+            statement_ranges("SELECT 1--2; SELECT 3;", SqlDialect::mysql()).len(),
+            2
+        );
+        assert_eq!(
+            statement_ranges("SELECT '$tag$'; SELECT 2;", SqlDialect::mysql()).len(),
+            2
+        );
     }
 }
 
@@ -271,21 +328,21 @@ impl MysqlSqlMode {
         }
     }
 }
-pub fn statement_ranges_mysql_with_mode(
-    sql: &str,
-    mode: MysqlSqlMode,
-) -> Vec<std::ops::Range<usize>> {
-    scanner::statement_ranges_with_mode(sql, Some(mode))
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SqlDialect {
+    #[default]
+    Standard,
+    Mysql(MysqlSqlMode),
+    Oracle,
 }
-pub fn execution_range_mysql_with_mode(
-    sql: &str,
-    cursor: usize,
-    selection: Option<std::ops::Range<usize>>,
-    scope: ExecutionScope,
-    mode: MysqlSqlMode,
-) -> Option<std::ops::Range<usize>> {
-    editor::execution_range_with_mode(sql, cursor, selection, scope, Some(mode))
-}
-pub fn classify_mysql_with_mode(sql: &str, mode: MysqlSqlMode) -> Safety {
-    safety::classify_with_mode(sql, Some(mode))
+impl SqlDialect {
+    pub fn mysql() -> Self {
+        Self::Mysql(MysqlSqlMode::default())
+    }
+    pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
+        match self {
+            Self::Mysql(mode) => Some(mode),
+            Self::Standard | Self::Oracle => None,
+        }
+    }
 }

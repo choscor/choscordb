@@ -19,7 +19,7 @@ PHOSPHOR_SOURCE_SHA256 = (
 INTER_SOURCE_SHA256 = "2193ffad3edc5f1641a3c186dd72b396cdcd24495dd1ffeffae42e2855f9fd0b"
 
 DATABASE_LOGOS_SOURCE_SHA256 = (
-    "c6e1f8bb033b0ae8baaa96e248f16c369ab54489c5ccaaab6d5b97dfb0ddbdb8"
+    "49d1e22fc5ed83e7d62e7e8a1415f8457a6ef2ce3be24c48b9a996e099ee684b"
 )
 
 DEVICON_LICENSE_SHA256 = (
@@ -365,6 +365,12 @@ def generate(
     ):
         raise ValueError("devicon license does not match reviewed source")
     devicon_record = database_record["icons"]["mysql.svg"]
+    devicon_icons = {
+        staged_icons[name]
+        for name, record in database_record["icons"].items()
+        if record.get("commit") == devicon_record["commit"]
+        and record["url"].startswith("https://github.com/devicons/devicon/")
+    }
 
     packages, package_ids, license_outputs = [], {}, {}
 
@@ -536,9 +542,11 @@ def generate(
             row["name"],
             row["version"],
             row.get("license"),
-            {}
-            if spdx_only and not record["files"]
-            else checked_texts(cargo_licenses / coordinate, record["files"]),
+            (
+                {}
+                if spdx_only and not record["files"]
+                else checked_texts(cargo_licenses / coordinate, record["files"])
+            ),
             row.get("repository") or row.get("homepage"),
             spdx_only,
         )
@@ -548,7 +556,7 @@ def generate(
         ):
             proc_macro_ids.append(package_id)
 
-    sqlite_relationships = []
+    native_relationships = []
     for row in selected:
         if row["name"] != "libsqlite3-sys":
             continue
@@ -617,7 +625,7 @@ def generate(
             + "; sqlite3.c SHA256 "
             + digest(amalgamation)
         )
-        sqlite_relationships += [
+        native_relationships += [
             {
                 "spdxElementId": app_id,
                 "relationshipType": "STATIC_LINK",
@@ -627,6 +635,60 @@ def generate(
                 "spdxElementId": package_ids["cargo:" + row["id"]],
                 "relationshipType": "DEPENDS_ON",
                 "relatedSpdxElement": sqlite_id,
+            },
+        ]
+
+    for row in selected:
+        if row["name"] != "odpic-sys":
+            continue
+        package_root = Path(row.get("manifest_path", "")).parent
+        odpi_header = read_local(package_root, "odpi/include/dpi.h")
+
+        def odpi_define(name):
+            values = set(
+                re.findall(
+                    rb"^#define\s+" + name + rb"\s+(\d+)\s*$",
+                    odpi_header,
+                    re.MULTILINE,
+                )
+            )
+            if len(values) != 1:
+                raise ValueError("ODPI-C native version provenance is invalid")
+            return values.pop().decode()
+
+        odpi_version = ".".join(
+            odpi_define(name)
+            for name in [b"DPI_MAJOR_VERSION", b"DPI_MINOR_VERSION", b"DPI_PATCH_LEVEL"]
+        )
+        odpi_license = read_local(package_root, "odpi/LICENSE.txt")
+        odpi_notice = read_local(package_root, "odpi/NOTICE.txt")
+        if (
+            b"Universal Permissive License" not in odpi_license
+            or b"Apache License" not in odpi_license
+            or b"Oracle and/or its affiliates" not in odpi_notice
+        ):
+            raise ValueError("ODPI-C license or notice is missing")
+        odpi_id = package(
+            "native:odpi-c:" + odpi_version,
+            "ODPI-C",
+            odpi_version,
+            "UPL-1.0 OR Apache-2.0",
+            {"LICENSE.txt": odpi_license, "NOTICE.txt": odpi_notice},
+            "https://github.com/oracle/odpi",
+        )
+        packages[-1]["sourceInfo"] = "Bundled odpic-sys source; dpi.h SHA256 " + digest(
+            odpi_header
+        )
+        native_relationships += [
+            {
+                "spdxElementId": app_id,
+                "relationshipType": "STATIC_LINK",
+                "relatedSpdxElement": odpi_id,
+            },
+            {
+                "spdxElementId": package_ids["cargo:" + row["id"]],
+                "relationshipType": "DEPENDS_ON",
+                "relatedSpdxElement": odpi_id,
             },
         ]
 
@@ -640,7 +702,7 @@ def generate(
             }
         ],
     )
-    relationships.extend(sqlite_relationships)
+    relationships.extend(native_relationships)
     for package_id in [
         qt_id,
         qsci_id,
@@ -685,7 +747,7 @@ def generate(
             )
         ) or name in {staged_icons[icon] for icon in phosphor_icons}:
             owner = phosphor_id
-        elif name in {devicon_license, staged_icons["mysql.svg"]}:
+        elif name == devicon_license or name in devicon_icons:
             owner = devicon_id
         elif name in {inter_source, inter_license}:
             owner = inter_id

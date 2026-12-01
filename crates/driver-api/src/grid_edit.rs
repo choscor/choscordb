@@ -5,6 +5,7 @@ pub enum GridEditDriver {
     Sqlite,
     Postgres,
     Mysql,
+    Oracle,
 }
 
 impl GridEditDriver {
@@ -13,6 +14,7 @@ impl GridEditDriver {
             "sqlite" => Some(Self::Sqlite),
             "postgres" => Some(Self::Postgres),
             "mysql" | "mariadb" => Some(Self::Mysql),
+            "oracle" => Some(Self::Oracle),
             _ => None,
         }
     }
@@ -84,11 +86,12 @@ pub enum GridEditError {
     DefaultUnsupported,
     BinaryReviewLimit,
     NoStatements,
+    DriverUnsupported,
 }
 
-impl std::fmt::Display for GridEditError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+impl GridEditError {
+    pub fn message(self) -> &'static str {
+        match self {
             Self::InvalidShape => "The grid edit rows do not match the result columns.",
             Self::UnsupportedTarget => "The selected result is not editable.",
             Self::InvalidIdentifier => "The edit target contains an invalid identifier.",
@@ -104,7 +107,14 @@ impl std::fmt::Display for GridEditError {
                 "Binary parameter exceeds the 64 KiB review limit; narrow the edit."
             }
             Self::NoStatements => "There are no applicable grid changes.",
-        })
+            Self::DriverUnsupported => "This connection does not support result edits.",
+        }
+    }
+}
+
+impl std::fmt::Display for GridEditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
     }
 }
 
@@ -164,9 +174,14 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         key_columns: request.columns.iter().map(|column| column.key).collect(),
         ..Default::default()
     };
+    if let Err(error) = null_safe_equal(request.driver) {
+        result.reason = Some(error.to_string());
+        return result;
+    }
     let valid_style = match request.driver {
         GridEditDriver::Postgres => request.parameter_style == "$",
         GridEditDriver::Sqlite | GridEditDriver::Mysql => request.parameter_style == "?",
+        GridEditDriver::Oracle => false,
     };
     let delimiter = identifier_delimiter(request.driver) as u8;
     if !valid_qualified(&request.qualified_name, delimiter)
@@ -351,7 +366,17 @@ pub(crate) fn placeholder(driver: GridEditDriver, position: usize) -> String {
     }
 }
 
+fn null_safe_equal(driver: GridEditDriver) -> Result<&'static str, GridEditError> {
+    match driver {
+        GridEditDriver::Sqlite => Ok(" IS "),
+        GridEditDriver::Postgres => Ok(" IS NOT DISTINCT FROM "),
+        GridEditDriver::Mysql => Ok(" <=> "),
+        GridEditDriver::Oracle => Err(GridEditError::DriverUnsupported),
+    }
+}
+
 pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEditError> {
+    let operator = null_safe_equal(request.driver)?;
     if !shaped(request) {
         return Err(GridEditError::InvalidShape);
     }
@@ -459,11 +484,6 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
             if assignments.is_empty() && !row.deleted {
                 continue;
             }
-            let operator = match request.driver {
-                GridEditDriver::Sqlite => " IS ",
-                GridEditDriver::Postgres => " IS NOT DISTINCT FROM ",
-                GridEditDriver::Mysql => " <=> ",
-            };
             let mut predicates = Vec::new();
             for (index, column) in request.columns.iter().enumerate() {
                 if column.name.is_empty() {

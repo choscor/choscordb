@@ -95,7 +95,7 @@ class ProfileDialog final : public DialogShell {
     QLabel* databaseHelp_ = nullptr;
     QList<QWidget*> sqliteRows_, serverRows_, sshRows_;
     QLineEdit *name_, *path_, *host_, *database_, *user_, *password_;
-    QComboBox *driver_, *sshAuthentication_;
+    QComboBox *driver_, *connectBy_, *sshAuthentication_;
     QCheckBox *readOnly_, *saveCredentials_;
     QSpinBox* port_;
     QCheckBox* sshEnabled_;

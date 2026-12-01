@@ -76,15 +76,15 @@ fn a_rejected_mariadb_save_leaves_the_schema_version_unchanged() {
 }
 
 #[test]
-fn schemas_newer_than_mariadb_profiles_are_rejected() {
+fn schemas_newer_than_oracle_profiles_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profiles.db");
     drop(Storage::open(&path).unwrap());
     let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute("INSERT INTO schema_migrations VALUES (4)", [])
+    db.execute("INSERT INTO schema_migrations VALUES (5)", [])
         .unwrap();
     assert!(Storage::open(&path).is_ok());
-    db.execute("INSERT INTO schema_migrations VALUES (5)", [])
+    db.execute("INSERT INTO schema_migrations VALUES (6)", [])
         .unwrap();
     assert!(matches!(
         Storage::open(&path),

@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, code_label, ffi, pack, sql_edit::mysql_mode, submit, unpack};
+use crate::{BridgeEngine, code_label, ffi, pack, sql_edit::sql_dialect, submit, unpack};
 use choscordb_core::{SqlFileMode, SqlFileRun};
 
 pub fn sql_file_modes() -> Vec<ffi::CodeLabelDto> {
@@ -21,7 +21,7 @@ pub fn run_sql_file(
         (_, None) => Err(format!("Unknown SQL file run mode: {mode}")),
         (path, Some(mode)) => Ok(SqlFileRun {
             file: path.into(),
-            mysql: mysql_mode(driver, sql_mode),
+            dialect: sql_dialect(driver, sql_mode),
             mode,
         }),
     };

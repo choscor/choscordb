@@ -273,7 +273,7 @@ Docs: none needed, <reason>
 All workflows have read-only permissions and do not keep checkout credentials.
 Each job has a timeout.
 `scripts/ci/test_workflows.py` finds each core test file with a live-server `#[ignore]` reason.
-The PostgreSQL, MySQL or MariaDB job of that server must run the file with `--test`.
+The PostgreSQL, MySQL, MariaDB or Oracle job of that server must run the file with `--test`.
 A new run cancels the older run for the same reference.
 Actions are pinned to full commits.
 
@@ -283,9 +283,11 @@ Actions are pinned to full commits.
 | `coverage.yml` | Pull requests, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
+| `oracle-integration.yml` | Pull requests, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `cross-platform-release.yml` | Pull requests that change build inputs, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 All macOS jobs run on `macos-15` (arm64).
+The Oracle job runs on `ubuntu-24.04`, because Oracle Database has no macOS server and service containers need Linux.
 The release workflow uses `windows-2022` with MSVC and `ubuntu-24.04` with GCC.
 Read [Windows and Linux releases](release-windows-linux.md) for that workflow.
 
@@ -319,6 +321,9 @@ The MySQL job starts a local MySQL 8.4 server on port 33306.
 It then runs the ignored driver and core suites.
 GitHub service containers need Linux runners, so these jobs start the servers directly.
 Each job keeps the server log when it fails.
+The Oracle job starts the `gvenzl/oracle-free:slim` service container.
+It installs Oracle Instant Client 23.9 and checks the SHA-256 of the archive.
+Then it runs the ignored Oracle driver and core suites.
 Read [Tests and fixtures](testing.md) to run the same fixtures on your computer.
 
 ### Coverage

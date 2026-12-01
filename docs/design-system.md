@@ -266,7 +266,7 @@ The SQL editor uses the font that the user saved in the preferences.
 
 The app mark and the database logos are the only adapted icons.
 `SOURCE-PHOSPHOR.json` records the app mark, adapted from the Phosphor `paw-print`, in its `adaptations` field.
-`SOURCE-DATABASE-LOGOS.json` records the PostgreSQL, SQLite and MySQL logos.
+`SOURCE-DATABASE-LOGOS.json` records the PostgreSQL, SQLite, MySQL, MariaDB and Oracle logos.
 Each adapted icon is an SVG with a square `viewBox` and no `width` or `height` attribute.
 These icons keep their brand colors.
 

@@ -1,4 +1,4 @@
-use choscordb_sql_language::{MysqlSqlMode, reads_only};
+use choscordb_sql_language::{SqlDialect, reads_only};
 
 #[test]
 fn queries_and_transaction_control_read_only() {
@@ -13,7 +13,7 @@ fn queries_and_transaction_control_read_only() {
         "-- note\nSELECT 'DELETE FROM t'",
         "SELECT \"update\" FROM t",
     ] {
-        assert!(reads_only(sql, None), "{sql}");
+        assert!(reads_only(sql, SqlDialect::Standard), "{sql}");
     }
 }
 
@@ -36,13 +36,13 @@ fn writes_and_unknown_statements_are_not_read_only() {
         "SELECT 'unterminated",
         "",
     ] {
-        assert!(!reads_only(sql, None), "{sql}");
+        assert!(!reads_only(sql, SqlDialect::Standard), "{sql}");
     }
 }
 
 #[test]
 fn mysql_comments_and_quotes_follow_the_mode() {
-    let mode = MysqlSqlMode::default();
-    assert!(reads_only("# note\nSELECT `delete` FROM t", Some(mode)));
-    assert!(!reads_only("# note\nDELETE FROM t", Some(mode)));
+    let mode = SqlDialect::mysql();
+    assert!(reads_only("# note\nSELECT `delete` FROM t", mode));
+    assert!(!reads_only("# note\nDELETE FROM t", mode));
 }

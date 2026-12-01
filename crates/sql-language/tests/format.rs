@@ -6,7 +6,7 @@ const OPTIONS: FormatOptions = FormatOptions {
 };
 
 fn pretty(sql: &str) -> String {
-    format_sql(sql, None, OPTIONS, FormatStyle::Pretty).unwrap()
+    format_sql(sql, SqlDialect::Standard, OPTIONS, FormatStyle::Pretty).unwrap()
 }
 
 #[test]
@@ -47,7 +47,13 @@ fn keyword_case_follows_the_option() {
         uppercase_keywords: false,
     };
     assert_eq!(
-        format_sql("select a from t", None, options, FormatStyle::Pretty).unwrap(),
+        format_sql(
+            "select a from t",
+            SqlDialect::Standard,
+            options,
+            FormatStyle::Pretty
+        )
+        .unwrap(),
         "select\n    a\nfrom\n    t"
     );
 }
@@ -57,7 +63,7 @@ fn minify_puts_a_statement_on_one_line_and_keeps_line_comments_safe() {
     assert_eq!(
         format_sql(
             "SELECT\n  a,\n  b\nFROM t -- c\nWHERE x = 1",
-            None,
+            SqlDialect::Standard,
             OPTIONS,
             FormatStyle::Minify
         )
@@ -68,7 +74,7 @@ fn minify_puts_a_statement_on_one_line_and_keeps_line_comments_safe() {
 
 #[test]
 fn mysql_dialect_uses_backticks_hash_comments_and_escapes() {
-    let mode = Some(MysqlSqlMode::default());
+    let mode = SqlDialect::mysql();
     assert_eq!(
         format_sql(
             "select `a b`, 'x\\'y' # c\nfrom t",
@@ -84,7 +90,12 @@ fn mysql_dialect_uses_backticks_hash_comments_and_escapes() {
 #[test]
 fn rejects_unterminated_text_instead_of_guessing() {
     assert_eq!(
-        format_sql("select 'open", None, OPTIONS, FormatStyle::Pretty),
+        format_sql(
+            "select 'open",
+            SqlDialect::Standard,
+            OPTIONS,
+            FormatStyle::Pretty
+        ),
         Err(EditError::Unterminated)
     );
 }
@@ -92,10 +103,26 @@ fn rejects_unterminated_text_instead_of_guessing() {
 #[test]
 fn format_edit_targets_the_selection_or_the_statement_at_the_cursor() {
     let sql = "select 1; select a from t;";
-    let edit = format_edit(sql, 12, 12..12, None, OPTIONS, FormatStyle::Pretty).unwrap();
+    let edit = format_edit(
+        sql,
+        12,
+        12..12,
+        SqlDialect::Standard,
+        OPTIONS,
+        FormatStyle::Pretty,
+    )
+    .unwrap();
     assert_eq!(edit.range, 10..26);
     assert_eq!(edit.text, "SELECT\n  a\nFROM\n  t;");
-    let edit = format_edit(sql, 0, 0..8, None, OPTIONS, FormatStyle::Pretty).unwrap();
+    let edit = format_edit(
+        sql,
+        0,
+        0..8,
+        SqlDialect::Standard,
+        OPTIONS,
+        FormatStyle::Pretty,
+    )
+    .unwrap();
     assert_eq!(
         edit,
         TextEdit {
@@ -104,11 +131,25 @@ fn format_edit_targets_the_selection_or_the_statement_at_the_cursor() {
         }
     );
     assert_eq!(
-        format_edit("", 0, 0..0, None, OPTIONS, FormatStyle::Pretty),
+        format_edit(
+            "",
+            0,
+            0..0,
+            SqlDialect::Standard,
+            OPTIONS,
+            FormatStyle::Pretty
+        ),
         Err(EditError::NoStatement)
     );
     assert_eq!(
-        format_edit("é", 1, 1..1, None, OPTIONS, FormatStyle::Pretty),
+        format_edit(
+            "é",
+            1,
+            1..1,
+            SqlDialect::Standard,
+            OPTIONS,
+            FormatStyle::Pretty
+        ),
         Err(EditError::InvalidRange)
     );
 }

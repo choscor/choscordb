@@ -379,6 +379,83 @@ fn mariadb_profiles_save_reload_as_mariadb_with_server_defaults() {
     assert!(validate_connection_profile(saved).is_empty());
 }
 
+fn oracle_draft() -> ffi::ProfileDto {
+    ffi::ProfileDto {
+        id: "ora".into(),
+        name: "Oracle server".into(),
+        driver: "oracle".into(),
+        host: "db.example".into(),
+        user: "scott".into(),
+        database: "FREEPDB1".into(),
+        connect_by: "service_name".into(),
+        tls: "require".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn oracle_profiles_save_reload_with_port_1521_and_their_connect_by_choice() {
+    let mut engine = new_engine();
+    for (token, connect_by, name) in [(76, "", "FREEPDB1"), (77, "sid", "FREE")] {
+        let profile = ffi::ProfileDto {
+            connect_by: connect_by.into(),
+            database: name.into(),
+            ..oracle_draft()
+        };
+        let submitted = profile_save(&mut engine, profile, token);
+        assert!(submitted.accepted, "{}", submitted.error);
+        let saved = event(&mut engine)
+            .profiles
+            .into_iter()
+            .find(|profile| profile.id == "ora")
+            .unwrap();
+        assert_eq!(saved.driver, "oracle");
+        assert_eq!(saved.port, 1521);
+        assert_eq!(saved.tls, "require");
+        assert_eq!(saved.user, "scott");
+        assert_eq!(saved.database, name);
+        assert_eq!(
+            saved.connect_by,
+            if connect_by.is_empty() {
+                "service_name"
+            } else {
+                connect_by
+            }
+        );
+        assert!(saved.root_certificate.is_empty() && saved.tls_client_identity.is_empty());
+        assert!(validate_connection_profile(saved).is_empty());
+    }
+}
+
+#[test]
+fn oracle_drafts_report_the_field_to_fix() {
+    let none = ffi::ProfileSecretDraftsDto::default();
+    assert_eq!(profile_draft_validate(oracle_draft(), &none).message, "");
+    let mut empty = oracle_draft();
+    empty.database.clear();
+    assert_eq!(profile_draft_validate(empty, &none).field, "database");
+    let mut unknown = oracle_draft();
+    unknown.connect_by = "tns".into();
+    assert_eq!(profile_draft_validate(unknown, &none).field, "connect_by");
+    let mut user = oracle_draft();
+    user.user.clear();
+    assert_eq!(profile_draft_validate(user, &none).field, "user");
+    for change in [
+        |profile: &mut ffi::ProfileDto| profile.root_certificate = "/ca.pem".into(),
+        |profile: &mut ffi::ProfileDto| profile.tls_client_identity = "/client.p12".into(),
+    ] {
+        let certificate = || {
+            let mut profile = oracle_draft();
+            change(&mut profile);
+            profile
+        };
+        let error = profile_draft_validate(certificate(), &none);
+        assert_eq!(error.field, "tls");
+        assert!(error.message.contains("Oracle Client"), "{}", error.message);
+        assert!(validate_connection_profile(certificate()).contains("Oracle Client"));
+    }
+}
+
 struct Events(std::collections::VecDeque<ffi::BridgeEvent>);
 impl Events {
     fn next(&mut self, engine: &mut BridgeEngine) -> ffi::BridgeEvent {

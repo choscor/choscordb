@@ -37,7 +37,11 @@ impl ImportConflict {
     }
 
     pub fn supported(self, driver: GridEditDriver) -> bool {
-        !(self == Self::Replace && driver == GridEditDriver::Postgres)
+        match driver {
+            GridEditDriver::Sqlite | GridEditDriver::Mysql => true,
+            GridEditDriver::Postgres => self != Self::Replace,
+            GridEditDriver::Oracle => false,
+        }
     }
 }
 
@@ -55,6 +59,7 @@ pub enum RowImportError {
     UnsupportedConflict,
     KeyNotMapped,
     RowShape,
+    UnsupportedDriver,
 }
 
 impl std::fmt::Display for RowImportError {
@@ -67,6 +72,7 @@ impl std::fmt::Display for RowImportError {
                 "Import all primary key columns to update rows with the same key."
             }
             Self::RowShape => "The import row does not match the import columns.",
+            Self::UnsupportedDriver => "This connection cannot import files.",
         })
     }
 }
@@ -80,7 +86,15 @@ pub fn quote_import_identifier(
     quoted(name, identifier_delimiter(driver)).map_err(|_| RowImportError::InvalidIdentifier)
 }
 
+pub fn row_import_driver(driver: GridEditDriver) -> Result<GridEditDriver, RowImportError> {
+    match driver {
+        GridEditDriver::Sqlite | GridEditDriver::Postgres | GridEditDriver::Mysql => Ok(driver),
+        GridEditDriver::Oracle => Err(RowImportError::UnsupportedDriver),
+    }
+}
+
 fn checked_target(driver: GridEditDriver, qualified_name: &str) -> Result<(), RowImportError> {
+    row_import_driver(driver)?;
     if valid_qualified(qualified_name, identifier_delimiter(driver) as u8) {
         Ok(())
     } else {

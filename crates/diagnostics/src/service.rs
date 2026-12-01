@@ -780,6 +780,7 @@ fn driver_name(driver: Driver) -> &'static str {
         Driver::PostgreSQL => "postgresql",
         Driver::MySQL => "mysql",
         Driver::MariaDB => "mariadb",
+        Driver::Oracle => "oracle",
     }
 }
 fn error_name(error: ErrorClass) -> &'static str {
@@ -1254,7 +1255,14 @@ const EVENT_NAMES: &[&str] = &[
     "error",
     "memory_sample",
 ];
-const DRIVER_NAMES: &[&str] = &["unknown", "sqlite", "postgresql", "mysql", "mariadb"];
+const DRIVER_NAMES: &[&str] = &[
+    "unknown",
+    "sqlite",
+    "postgresql",
+    "mysql",
+    "mariadb",
+    "oracle",
+];
 const ERROR_NAMES: &[&str] = &[
     "unknown",
     "connection",

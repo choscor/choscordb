@@ -1,4 +1,5 @@
-use crate::scanner::statement_ranges_with_mode;
+use crate::SqlDialect;
+use crate::scanner::statement_ranges;
 use std::ops::Range;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionScope {
@@ -10,29 +11,7 @@ pub fn execution_range(
     cursor: usize,
     selection: Option<Range<usize>>,
     scope: ExecutionScope,
-) -> Option<Range<usize>> {
-    execution_range_with_mode(sql, cursor, selection, scope, None)
-}
-pub(crate) fn execution_range_dialect(
-    sql: &str,
-    cursor: usize,
-    selection: Option<Range<usize>>,
-    mysql: bool,
-) -> Option<Range<usize>> {
-    execution_range_with_mode(
-        sql,
-        cursor,
-        selection,
-        ExecutionScope::Current,
-        mysql.then_some(crate::MysqlSqlMode::default()),
-    )
-}
-pub(crate) fn execution_range_with_mode(
-    sql: &str,
-    cursor: usize,
-    selection: Option<Range<usize>>,
-    scope: ExecutionScope,
-    mode: Option<crate::MysqlSqlMode>,
+    dialect: SqlDialect,
 ) -> Option<Range<usize>> {
     if let Some(range) = selection.filter(|r| !r.is_empty()) {
         return sql
@@ -43,7 +22,7 @@ pub(crate) fn execution_range_with_mode(
     if cursor > sql.len() || !sql.is_char_boundary(cursor) {
         return None;
     }
-    let ranges = statement_ranges_with_mode(sql, mode);
+    let ranges = statement_ranges(sql, dialect);
     if scope == ExecutionScope::All {
         let (first, last) = (ranges.first()?, ranges.last()?);
         return Some(first.start..last.end);

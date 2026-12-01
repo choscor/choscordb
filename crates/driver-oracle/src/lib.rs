@@ -134,7 +134,7 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
     if root_certificate.is_some() || tls_identity.is_some() {
         return Err(DriverError::new(
             ErrorKind::Unsupported,
-            "Oracle TLS uses the trust settings of the Oracle Client. A root certificate file or a client certificate file is unsupported.",
+            "Oracle TLS uses the trust configuration of the Oracle Client. A root certificate file or a client certificate file is unsupported.",
         ));
     }
     if user.is_empty() || user.contains('\0') {

@@ -243,7 +243,7 @@ fn insert_delete_and_default_values_respect_dialect() {
                 GridEditDriver::Mysql => {
                     "DELETE FROM `db`.`items` WHERE `id` <=> ? AND `title` <=> ?"
                 }
-                GridEditDriver::Postgres => unreachable!(),
+                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
             }
         );
         assert_eq!(plan.statements[0].statement.expected_rows, Some(1));
@@ -255,7 +255,7 @@ fn insert_delete_and_default_values_respect_dialect() {
                     "INSERT INTO \"main\".\"items\" (\"title\") VALUES (?)"
                 }
                 GridEditDriver::Mysql => "INSERT INTO `db`.`items` (`title`) VALUES (?)",
-                GridEditDriver::Postgres => unreachable!(),
+                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
             }
         );
         assert_eq!(
@@ -272,7 +272,7 @@ fn insert_delete_and_default_values_respect_dialect() {
             match driver {
                 GridEditDriver::Sqlite => "INSERT INTO \"main\".\"items\" DEFAULT VALUES",
                 GridEditDriver::Mysql => "INSERT INTO `db`.`items` () VALUES ()",
-                GridEditDriver::Postgres => unreachable!(),
+                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
             }
         );
     }
@@ -583,5 +583,30 @@ fn each_driver_id_names_one_sql_dialect() {
         GridEditDriver::from_id("mariadb"),
         Some(GridEditDriver::Mysql)
     );
-    assert_eq!(GridEditDriver::from_id("oracle"), None);
+    assert_eq!(
+        GridEditDriver::from_id("oracle"),
+        Some(GridEditDriver::Oracle)
+    );
+    assert_eq!(GridEditDriver::from_id("unknown"), None);
+}
+
+#[test]
+fn oracle_results_are_not_editable_and_plans_fail_typed() {
+    let mut input = request(GridEditDriver::Oracle);
+    let editability = grid_editability(&input);
+    assert_eq!(
+        editability.reason.as_deref(),
+        Some("This connection does not support result edits.")
+    );
+    assert!(editability.editable.iter().all(|editable| !editable));
+    assert!(!editability.can_insert && !editability.can_delete);
+    assert_eq!(
+        plan_grid_edits(&input).unwrap_err(),
+        GridEditError::DriverUnsupported
+    );
+    input.rows[0].deleted = true;
+    assert_eq!(
+        plan_grid_edits(&input).unwrap_err(),
+        GridEditError::DriverUnsupported
+    );
 }

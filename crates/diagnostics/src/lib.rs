@@ -62,6 +62,7 @@ pub enum Driver {
     PostgreSQL,
     MySQL,
     MariaDB,
+    Oracle,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ErrorClass {

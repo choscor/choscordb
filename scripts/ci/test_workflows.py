@@ -137,24 +137,50 @@ def validate_ci(ci):
 
 
 LIVE_SERVER_JOBS = {
-    "PostgreSQL": ("postgres-integration",),
-    "MySQL": ("mysql-integration", "mariadb-integration"),
-    "MariaDB": ("mariadb-integration",),
+    "PostgreSQL": (("ci.yml", "postgres-integration"),),
+    "MySQL": (("ci.yml", "mysql-integration"), ("ci.yml", "mariadb-integration")),
+    "MariaDB": (("ci.yml", "mariadb-integration"),),
+    "Oracle": (("oracle-integration.yml", "oracle-integration"),),
 }
 
+LINUX_SERVICE_WORKFLOWS = {"oracle-integration.yml"}
 
-def validate_live_core_suites(ci, suites):
+
+def validate_live_core_suites(workflows, suites):
     for stem, text in suites.items():
         for server, jobs in LIVE_SERVER_JOBS.items():
             if not re.search(
                 rf'#\[ignore = "requires [^"]*disposable {server}\b', text
             ):
                 continue
-            for job in jobs:
+            for workflow, job in jobs:
                 if not re.search(
-                    rf"--test {re.escape(stem)}\b", yaml_block(ci, job, 2)
+                    rf"--test {re.escape(stem)}\b",
+                    yaml_block(workflows[workflow], job, 2),
                 ):
                     raise AssertionError(f"{job} must run the live suite {stem}")
+
+
+def validate_oracle(workflow):
+    validate_change_triggers(workflow)
+    oracle = yaml_block(workflow, "oracle-integration", 2)
+    require_values(
+        oracle,
+        (
+            "runs-on: ubuntu-24.04",
+            "image: gvenzl/oracle-free:slim",
+            "--health-cmd healthcheck.sh",
+            "CHOSCORDB_TEST_ORACLE: ",
+            "@127.0.0.1:1521/FREEPDB1",
+            "INSTANT_CLIENT_SHA256: ",
+            "sha256sum --check --strict",
+            "LD_LIBRARY_PATH=",
+            "cargo test -p choscordb-driver-oracle --locked -- --include-ignored",
+            "--test oracle",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the Oracle job must not retry automatically")
 
 
 def validate_security(security):
@@ -196,7 +222,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             path.stem: path.read_text()
             for path in (ROOT / "crates" / "core" / "tests").glob("*.rs")
         }
-        validate_live_core_suites(self.files["ci.yml"], suites)
+        validate_live_core_suites(self.files, suites)
 
     def test_a_live_core_suite_missing_from_its_job_fails(self):
         ci = (
@@ -209,12 +235,24 @@ class WorkflowPolicyTests(unittest.TestCase):
             "    run: cargo test -p choscordb-core --test mariadb\n"
         )
         postgres = '#[ignore = "requires disposable PostgreSQL fixture environment"]'
+        workflows = {
+            "ci.yml": ci,
+            "oracle-integration.yml": (
+                "jobs:\n"
+                "  oracle-integration:\n"
+                "    run: cargo test -p choscordb-core --test oracle\n"
+            ),
+        }
         with self.assertRaisesRegex(AssertionError, "postgres_catalog"):
-            validate_live_core_suites(ci, {"postgres_catalog": postgres})
+            validate_live_core_suites(workflows, {"postgres_catalog": postgres})
         mysql = '#[ignore = "requires disposable MySQL server on localhost:33306"]'
         with self.assertRaisesRegex(AssertionError, "mariadb-integration"):
-            validate_live_core_suites(ci, {"mysql_features": mysql})
-        validate_live_core_suites(ci, {"postgres_disconnect": postgres})
+            validate_live_core_suites(workflows, {"mysql_features": mysql})
+        validate_live_core_suites(workflows, {"postgres_disconnect": postgres})
+        oracle = '#[ignore = "requires a disposable Oracle server"]'
+        validate_live_core_suites(workflows, {"oracle": oracle})
+        with self.assertRaisesRegex(AssertionError, "oracle-integration"):
+            validate_live_core_suites(workflows, {"oracle_catalog": oracle})
 
     def test_every_action_is_pinned_to_a_full_commit(self):
         for name, text in self.files.items():
@@ -235,7 +273,7 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_quality_keeps_arm_gates(self):
         for name, content in self.files.items():
-            if name == "cross-platform-release.yml":
+            if name == "cross-platform-release.yml" or name in LINUX_SERVICE_WORKFLOWS:
                 continue
             with self.subTest(workflow=name):
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
@@ -264,6 +302,22 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
+
+    def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
+        validate_oracle(self.files["oracle-integration.yml"])
+        self.assertEqual(
+            LINUX_SERVICE_WORKFLOWS,
+            {
+                name
+                for name, text in self.files.items()
+                if "services:" in text and name != "cross-platform-release.yml"
+            },
+        )
+        unpinned = self.files["oracle-integration.yml"].replace(
+            "sha256sum --check --strict", "true"
+        )
+        with self.assertRaisesRegex(AssertionError, "sha256sum"):
+            validate_oracle(unpinned)
 
     def test_security_keeps_dependency_review_without_codeql(self):
         validate_security(self.files["security.yml"])

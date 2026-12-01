@@ -4,7 +4,7 @@ ChoscorDB is a native, cross-platform SQL client with a Qt 6 Widgets frontend an
 
 ## Features
 
-- Connect to SQLite, PostgreSQL, MySQL and MariaDB.
+- Connect to SQLite, PostgreSQL, MySQL, MariaDB and Oracle. Oracle connections need Oracle Instant Client.
 - Keep passwords in the credential store of the operating system. Connect through an SSH tunnel or TLS.
 - Write SQL with completion, search and replace, and run options.
 - Format or minify SQL, and toggle line or block comments.

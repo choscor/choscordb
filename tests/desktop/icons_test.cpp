@@ -147,7 +147,7 @@ class IconsTest final : public QObject {
         for (const auto& definition : iconCatalog()) {
             const auto role = definition.role;
             if (role == Icon::AppMark || role == Icon::PostgreSQL || role == Icon::SQLite ||
-                role == Icon::MySQL || role == Icon::MariaDB) {
+                role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle) {
                 continue;
             }
             for (const auto& color : {QColor("#171717"), QColor("#fafafa")}) {
@@ -176,8 +176,8 @@ class IconsTest final : public QObject {
 
     void brandLogosKeepTheirColorsAndSquareViewBoxesAcrossThemes() {
         using namespace choscordb::design;
-        for (const auto role :
-             {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL, Icon::MariaDB}) {
+        for (const auto role : {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL,
+                                Icon::MariaDB, Icon::Oracle}) {
             QVERIFY(choscordb::test::iconResourceDecodes(role));
             const auto light = themedIcon(role, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
@@ -254,6 +254,29 @@ class IconsTest final : public QObject {
                 themedIcon(Icon::MySQL, Qt::black, 32).pixmap(QSize(32, 32), 2.0).toImage());
     }
 
+    void oracleUsesTheRedWordmarkAcrossThemes() {
+        using namespace choscordb::design;
+        QCOMPARE(driverIcon("oracle"), Icon::Oracle);
+        QCOMPARE(iconResourcePath(Icon::Oracle), QString(":/icons/oracle.svg"));
+        QVERIFY(choscordb::test::iconResourceDecodes(Icon::Oracle));
+        const auto light = themedIcon(Icon::Oracle, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
+        const auto dark = themedIcon(Icon::Oracle, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
+        QCOMPARE(light.toImage(), dark.toImage());
+        const auto image = light.toImage();
+        int red = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const auto pixel = image.pixelColor(x, y);
+                red += pixel.alpha() > 200 && qAbs(pixel.red() - 0xea) < 16 &&
+                       qAbs(pixel.green() - 0x1b) < 16 && qAbs(pixel.blue() - 0x22) < 16;
+            }
+        QVERIFY2(red > 20, qPrintable(QString::number(red)));
+        QFile artwork(iconResourcePath(Icon::Oracle));
+        QVERIFY(artwork.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
+                 QByteArray("6afd3872d2ecb9a619fc10048b6a18bc3b948dfd7c97d1a694af26c6a7153cbf"));
+    }
+
     void appIdentityKeepsWhitePawAndOrangeGradientAcrossThemes() {
         using namespace choscordb::design;
         QVERIFY(choscordb::test::iconResourceDecodes(Icon::AppMark));
@@ -304,7 +327,8 @@ class IconsTest final : public QObject {
         QCOMPARE(choscordb::design::driverIcon("sqlite"), choscordb::design::Icon::SQLite);
         QCOMPARE(choscordb::design::driverIcon("postgres"), choscordb::design::Icon::PostgreSQL);
         QCOMPARE(choscordb::design::driverIcon("mysql"), choscordb::design::Icon::MySQL);
-        QCOMPARE(choscordb::design::driverIcon("oracle"), choscordb::design::Icon::Database);
+        QCOMPARE(choscordb::design::driverIcon("oracle"), choscordb::design::Icon::Oracle);
+        QCOMPARE(choscordb::design::driverIcon("mssql"), choscordb::design::Icon::Database);
         QCOMPARE(choscordb::design::driverIcon({}), choscordb::design::Icon::Database);
     }
     void applicationIconAssetsAreAvailableOffline() {

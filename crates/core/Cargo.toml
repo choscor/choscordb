@@ -32,6 +32,7 @@ hayro = "0.9"
 
 [dev-dependencies]
 choscordb-driver-mysql = { path = "../driver-mysql" }
+choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
 

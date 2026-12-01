@@ -1,4 +1,4 @@
-use crate::{ConnectionProfile, Engine, Event, ProfileConfiguration, SubmitError};
+use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
     Connection, ConnectionId, ConnectionOptions, DatabaseDriver, DriverCapabilities,
@@ -547,17 +547,13 @@ impl Engine {
             validate_private_key(secret)?;
         }
         let inline_ids = inline_hop_ids(&profile);
-        let all_hop_ids: Vec<&str> = match &profile.configuration {
-            ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-                .options
-                .jump_hosts
-                .iter()
-                .filter_map(|hop| hop.id.as_deref())
-                .collect(),
-            _ => Vec::new(),
-        };
+        let all_hop_ids: Vec<&str> = profile
+            .configuration
+            .ssh()
+            .into_iter()
+            .flat_map(|ssh| &ssh.options.jump_hosts)
+            .filter_map(|hop| hop.id.as_deref())
+            .collect();
         if updates.ssh_jump_private_keys.len() > 5
             || updates.ssh_jump_private_keys.iter().any(|(id, update)| {
                 !all_hop_ids.contains(&id.as_str())
@@ -600,15 +596,7 @@ impl Engine {
             }
         }
         if let CredentialUpdate::Replace(secret) = &updates.proxy
-            && let ProfileConfiguration::Postgres {
-                proxy: Some(proxy), ..
-            }
-            | ProfileConfiguration::Mysql {
-                proxy: Some(proxy), ..
-            }
-            | ProfileConfiguration::Mariadb {
-                proxy: Some(proxy), ..
-            } = &profile.configuration
+            && let Some(proxy) = profile.configuration.proxy()
             && proxy.needs_password()
         {
             choscordb_driver_api::validate_socks_secret(proxy, Some(secret))
@@ -752,7 +740,8 @@ impl Engine {
                     let mut options = profile_options(&profile, secrets);
                     if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
                     | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Mariadb { ssh: Some(ssh), .. } = &mut options {
+                    | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
+                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. } = &mut options {
                         ssh.options.share_tunnels = false;
                     }
                     resolve_options(&commands, references, &mut options).await?;
@@ -771,46 +760,33 @@ impl Engine {
 }
 
 fn credential_hop_ids(profile: &ConnectionProfile) -> Vec<&str> {
-    match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-            .options
-            .jump_hosts
-            .iter()
-            .filter(|hop| hop.authentication.uses_secret())
-            .filter_map(|hop| hop.id.as_deref())
-            .collect(),
-        _ => Vec::new(),
-    }
+    profile
+        .configuration
+        .ssh()
+        .into_iter()
+        .flat_map(|ssh| &ssh.options.jump_hosts)
+        .filter(|hop| hop.authentication.uses_secret())
+        .filter_map(|hop| hop.id.as_deref())
+        .collect()
 }
 fn inline_target(profile: &ConnectionProfile) -> bool {
-    match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => {
-            ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
-                && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-        }
-        _ => false,
-    }
+    profile.configuration.ssh().is_some_and(|ssh| {
+        ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
+            && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+    })
 }
 fn inline_hop_ids(profile: &ConnectionProfile) -> Vec<&str> {
-    match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-            .options
-            .jump_hosts
-            .iter()
-            .filter(|hop| {
-                hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
-                    && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-            })
-            .filter_map(|hop| hop.id.as_deref())
-            .collect(),
-        _ => Vec::new(),
-    }
+    profile
+        .configuration
+        .ssh()
+        .into_iter()
+        .flat_map(|ssh| &ssh.options.jump_hosts)
+        .filter(|hop| {
+            hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
+                && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+        })
+        .filter_map(|hop| hop.id.as_deref())
+        .collect()
 }
 fn validate_private_key(key: &Secret) -> Result<(), SubmitError> {
     let value = key.expose();
@@ -847,11 +823,8 @@ fn validate_hop_secrets(
     if secrets.len() > 5 {
         return Err(SubmitError::InvalidInput);
     }
-    let ssh = match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh,
-        _ => return Ok(()),
+    let Some(ssh) = profile.configuration.ssh() else {
+        return Ok(());
     };
     for (id, secret) in secrets {
         let hop = ssh
@@ -883,11 +856,8 @@ fn validate_inline_secrets(
     {
         validate_private_key(key)?;
     }
-    let ssh = match &profile.configuration {
-        ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-        | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh,
-        _ => return Ok(()),
+    let Some(ssh) = profile.configuration.ssh() else {
+        return Ok(());
     };
     for (id, key) in &secrets.ssh_jump_private_keys {
         let Some(hop) = ssh
@@ -985,13 +955,18 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     | ConnectionOptions::Mariadb {
         tls_identity: Some(identity),
         ..
+    }
+    | ConnectionOptions::Oracle {
+        tls_identity: Some(identity),
+        ..
     } = &mut options
     {
         identity.password = secrets.tls;
     }
     if let ConnectionOptions::Postgres { proxy_secret, .. }
     | ConnectionOptions::Mysql { proxy_secret, .. }
-    | ConnectionOptions::Mariadb { proxy_secret, .. } = &mut options
+    | ConnectionOptions::Mariadb { proxy_secret, .. }
+    | ConnectionOptions::Oracle { proxy_secret, .. } = &mut options
     {
         *proxy_secret = secrets.proxy;
     }
@@ -1002,6 +977,9 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ssh_jump_secrets, ..
     }
     | ConnectionOptions::Mariadb {
+        ssh_jump_secrets, ..
+    }
+    | ConnectionOptions::Oracle {
         ssh_jump_secrets, ..
     } = &mut options
     {
@@ -1018,6 +996,11 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ..
     }
     | ConnectionOptions::Mariadb {
+        ssh_private_key,
+        ssh_jump_private_keys,
+        ..
+    }
+    | ConnectionOptions::Oracle {
         ssh_private_key,
         ssh_jump_private_keys,
         ..
@@ -1084,6 +1067,19 @@ async fn resolve_options(
         ..
     }
     | ConnectionOptions::Mariadb {
+        password,
+        ssh_secret,
+        ssh_private_key,
+        ssh_jump_secrets,
+        ssh_jump_private_keys,
+        ssh,
+        tls,
+        tls_identity,
+        proxy,
+        proxy_secret,
+        ..
+    }
+    | ConnectionOptions::Oracle {
         password,
         ssh_secret,
         ssh_private_key,
@@ -1193,7 +1189,8 @@ fn connection_budget(options: &ConnectionOptions) -> Duration {
     let connection = match options {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
-        | ConnectionOptions::Mariadb { ssh, .. } => {
+        | ConnectionOptions::Mariadb { ssh, .. }
+        | ConnectionOptions::Oracle { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })

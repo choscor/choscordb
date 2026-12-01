@@ -15,6 +15,7 @@
 #include "dialog_sections_checks.h"
 #include "models/navigator_model.h"
 #include "navigator_sql_workspace_test.h"
+#include "widgets/filter_field/filter_field.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/table_export_dialog/table_export_dialog.h"
 #include "widgets/table_import_dialog/table_import_dialog.h"
@@ -36,6 +37,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeView>
 #include <QtTest>
 
 void NavigatorSqlWorkspaceTest::objectActionsRenameAndDropThroughNavigator() {
@@ -780,4 +782,31 @@ void NavigatorSqlWorkspaceTest::importCsvIntoTablesFromTheNavigator() {
     counts.clear();
     run("SELECT count(full_name) FROM imported");
     QTRY_COMPARE(counts, QList<qint64>{2});
+}
+
+void NavigatorSqlWorkspaceTest::oracleTableActionsShowTheRustReasonWhenUnsupported() {
+    using namespace choscordb;
+    EngineAdapter engine;
+    QTreeView tree;
+    FilterField filter;
+    NavigatorController controller(&engine, &tree, &filter);
+    controller.setDriverResolver([](quint64) { return QStringLiteral("oracle"); });
+    auto* model = controller.model();
+    QObject::disconnect(model, &NavigatorModel::childrenRequested, &engine,
+                        &EngineAdapter::loadMetadata);
+    QSignalSpy requested(model, &NavigatorModel::childrenRequested);
+    QVERIFY(model->addConnection(9, "fixture"));
+    const auto root = model->index(0, 0);
+    model->fetchMore(root);
+    QTRY_COMPARE(requested.count(), 1);
+    QVERIFY(model->applyChildren(
+        9, {}, requested.last().at(2).toULongLong(),
+        {{"[\"HR\",\"EMPLOYEES\"]", "EMPLOYEES", "\"HR\".\"EMPLOYEES\"", "table", false}}));
+    QMenu menu;
+    controller.populateContextMenu(&menu, model->index(0, 0, root));
+    auto* drop = menu.findChild<QAction*>("dropObject");
+    QVERIFY(drop);
+    QVERIFY(!drop->isEnabled());
+    QVERIFY2(drop->toolTip().contains("This connection does not support this action."),
+             qPrintable(drop->toolTip()));
 }
