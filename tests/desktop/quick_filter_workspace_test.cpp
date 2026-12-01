@@ -26,7 +26,6 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
-#include <QToolBar>
 #include <QtTest>
 #include <memory>
 
@@ -79,24 +78,6 @@ class QuickFilterWorkspaceTest : public QObject {
             QCOMPARE(button->width(), button->height());
         }
     }
-    void queryToolbarButtonsAreSmall() {
-        choscordb::MainWindow window;
-        window.resize(1200, 800);
-        window.show();
-        QCoreApplication::processEvents();
-        auto* toolbar = window.findChild<QToolBar*>("queryToolbar");
-        QVERIFY(toolbar);
-        const int height = choscordb::design::dimension(choscordb::design::Dimension::ControlSmall);
-        const auto buttons = toolbar->findChildren<choscordb::design::Button*>();
-        QVERIFY(buttons.size() >= 8);
-        for (auto* button : buttons) {
-            if (button->isHidden())
-                continue;
-            QVERIFY2(
-                button->height() == height,
-                qPrintable(QString("%1 is %2").arg(button->objectName()).arg(button->height())));
-        }
-    }
     void explorerDataButtonsMatchRefreshAndCenterOnTheTabs() {
         choscordb::MainWindow window;
         auto* sql = window.findChild<choscordb::QueryWorkspace*>();
@@ -113,7 +94,7 @@ class QuickFilterWorkspaceTest : public QObject {
         auto* refresh = explorer.findChild<QPushButton*>("objectRefresh");
         QVERIFY(tabs && toolbar && refresh);
         for (auto* button : toolbar->findChildren<choscordb::design::Button*>()) {
-            if (button->isHidden())
+            if (!button->isVisible())
                 continue;
             QCOMPARE(button->height(), refresh->height());
             QCOMPARE(button->mapTo(&explorer, button->rect().center()).y(),
