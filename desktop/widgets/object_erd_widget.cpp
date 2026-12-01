@@ -3,7 +3,6 @@
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/colors/colors.h"
-#include "design_system/kbd/key_hints.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
@@ -119,16 +118,7 @@ ObjectErdWidget::ObjectErdWidget(QWidget* parent)
     controls->setContentsMargins(spacing(design::Spacing::Two), spacing(design::Spacing::One),
                                  spacing(design::Spacing::Two), spacing(design::Spacing::One));
     controls->setSpacing(spacing(design::Spacing::One));
-    const auto key = [](Qt::Key code) {
-        return QKeySequence(code).toString(QKeySequence::NativeText);
-    };
-    auto* hints = new design::KeyHints({{key(Qt::Key_Plus), tr("Zoom in")},
-                                        {key(Qt::Key_Minus), tr("Zoom out")},
-                                        {key(Qt::Key_0), tr("Fit")}},
-                                       this);
-    hints->setObjectName("objectErdKeyHints");
-    hints->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    controls->addWidget(hints, 1);
+    controls->addStretch(1);
     search_ = new FilterField(this);
     search_->setObjectName("objectErdSearch");
     search_->setPlaceholderText(tr("Find a table…"));

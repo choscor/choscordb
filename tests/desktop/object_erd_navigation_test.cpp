@@ -251,13 +251,7 @@ class ObjectErdNavigationTest final : public QObject {
         QVERIFY(erd.zoomFactor() < before);
         fit->click();
         QCOMPARE(level->text(), QString("%1%").arg(qRound(erd.zoomFactor() * 100)));
-        auto* hints = erd.findChild<QWidget*>("objectErdKeyHints");
-        QVERIFY(hints && hints->isVisible());
-        QStringList keys;
-        for (auto* label : hints->findChildren<QLabel*>())
-            if (label->property("designRole").toString() == "kbd")
-                keys << label->text();
-        QCOMPARE(keys, QStringList({"+", "-", "0"}));
+        QVERIFY(!erd.findChild<QWidget*>("objectErdKeyHints"));
     }
     void erdTrackpadGesturesPanOrZoom() {
         ObjectErdWidget erd;

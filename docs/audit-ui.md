@@ -651,7 +651,7 @@ Each decision row keeps a Kumo value or behavior. A code change for these rows w
 | W43 | Fixed | The layout keeps the sidebar tab and the column widths. |
 | W44 | Fixed | The `+` button moves in the same call. |
 | W45 | Fixed | The ERD has zoom controls and key hints. |
-| W46 | Fixed | Quick search and the ERD show key hints. |
+| W46 | Fixed | Quick search shows key hints. |
 | W47 | Fixed | The editor marks the current line and uses plain fold marks. |
 | W48 | Fixed | The update commands are in the Help menu. |
 | T1 | Fixed | Menus use sentence case. Gate: title case label. |
