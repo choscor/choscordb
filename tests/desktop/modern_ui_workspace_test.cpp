@@ -167,9 +167,6 @@ void ModernUiTest::startListsRealSavedProfilesAndConnectsWithoutExecuting() {
     QCOMPARE(rowHeight, choscordb::design::dimension(choscordb::design::Dimension::Row));
     QVERIFY(profiles->height() < 100);
     QVERIFY(!profiles->item(0)->icon().isNull());
-    auto* startIcon = window.findChild<QLabel*>("startDatabaseIcon");
-    QVERIFY(startIcon);
-    QCOMPARE(startIcon->pixmap().deviceIndependentSize(), QSizeF(16, 16));
     int queued = 0;
     connect(
         workspace->adapter(), &choscordb::EngineAdapter::eventReady, &window,
@@ -945,4 +942,47 @@ void ModernUiTest::viewMenuGroupsItsCommandsOnEveryPlatform() {
     };
     for (const auto& group : expected)
         QVERIFY2(groups.contains(group), qPrintable(groups.join('|')));
+}
+
+void ModernUiTest::profileFormCaptionsShowTheirWholeText() {
+    choscordb::MainWindow window;
+    window.show();
+    auto* appearance = window.findChild<choscordb::AppearanceController*>();
+    QTRY_VERIFY(appearance->isReady());
+    window.findChild<QPushButton*>("navigatorAddConnection")->click();
+    auto* profile = window.findChild<choscordb::ProfileDialog*>();
+    QVERIFY(profile);
+    QTRY_VERIFY(profile->findChild<QPushButton*>("profileSave")->isEnabled());
+    QCoreApplication::processEvents();
+    const auto inkRight = [](const QImage& image) {
+        const auto background = image.pixel(image.width() - 1, 0);
+        int right = -1;
+        for (int x = 0; x < image.width(); ++x)
+            for (int y = 0; y < image.height(); ++y)
+                if (image.pixel(x, y) != background)
+                    right = x;
+        return right / image.devicePixelRatio();
+    };
+    int captions = 0;
+    for (auto* caption : profile->findChildren<QLabel*>()) {
+        if (caption->property("designRole").toString() != "formLabel" || !caption->isVisible())
+            continue;
+        ++captions;
+        const auto text = caption->text();
+        QCOMPARE(caption->font().family(), QApplication::font().family());
+        const int width = caption->width();
+        caption->resize(width + caption->height(), caption->height());
+        const auto wide = caption->grab().toImage();
+        QVERIFY2(inkRight(wide) < width, qPrintable(text));
+#if defined(Q_OS_MACOS)
+        auto plain = text;
+        plain.remove('&');
+        caption->setText(plain);
+        const auto unmarked = caption->grab().toImage();
+        caption->setText(text);
+        QVERIFY2(wide == unmarked, qPrintable(text));
+#endif
+        caption->resize(width, caption->height());
+    }
+    QVERIFY(captions >= 4);
 }

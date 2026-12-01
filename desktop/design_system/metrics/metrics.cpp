@@ -62,6 +62,8 @@ int dimension(Dimension value) {
         return 20;
     case Dimension::Logo:
         return 28;
+    case Dimension::PanelStateIcon:
+        return 48;
     case Dimension::ModalWidth:
         return 700;
     case Dimension::QuickSearchWidth:

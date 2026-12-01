@@ -40,7 +40,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
-#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -881,22 +880,12 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* startLayout = new QVBoxLayout(start);
     startLayout->setContentsMargins(0, 0, 0, 0);
     startLayout->addStretch();
-    auto* startIcon = new QLabel(start);
-    startIcon->setObjectName("startDatabaseIcon");
-    startIcon->setAlignment(Qt::AlignCenter);
-    const auto colorStartIcon = [this, startIcon] {
-        const int size = design::dimension(design::Dimension::Icon);
-        startIcon->setPixmap(design::themedIcon(design::Icon::Database,
-                                                theme_->resolvedTheme().colors.textSubtle, size)
-                                 .pixmap(size, size));
-    };
-    colorStartIcon();
-    connect(theme_, &design::ThemeManager::themeChanged, startIcon, colorStartIcon);
-    startLayout->addWidget(startIcon);
     auto* startHint = design::createPanelStateText(
         EngineAdapter::panelPresentation(PanelKind::Welcome, PanelState::Empty).message, start);
     startHint->setObjectName("startHint");
-    startLayout->addWidget(startHint);
+    auto* startState = design::createIconPanelState(design::Icon::Database, startHint, start);
+    startState->setObjectName("startState");
+    startLayout->addWidget(startState);
     startLayout->addStretch();
     auto* startFooter = new design::StatusLine(start);
     startFooter->setObjectName("startFooter");

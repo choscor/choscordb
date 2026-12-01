@@ -170,6 +170,7 @@ For the vocabulary and the component map, read `docs/design-system.md` and `desk
   - Show icons only at `Dimension::IconSmall` or `Dimension::Icon` through `design::themedIcon`.
   - Exception: a database logo on a driver choice uses `Dimension::Logo`.
   - Exception: the status icon of a confirmation uses `Dimension::IconLarge`.
+  - Exception: the icon of a panel state uses `Dimension::PanelStateIcon`.
 
 ## Driver consistency
 

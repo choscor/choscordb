@@ -1,8 +1,10 @@
+#include "design_system/metrics/metrics.h"
 #include "design_system/text/text.h"
 #include "preview_test.h"
 #include "tools/preview/preview_window.h"
 
 #include <QCheckBox>
+#include <QLabel>
 #include <QSplitter>
 #include <QtTest>
 
@@ -64,6 +66,23 @@ void PreviewTest::panelStateSpecimenShowsEachPlaceholderInBothThemes() {
             QCOMPARE(image.pixelColor(QPoint(0, middle) * scale),
                      image.pixelColor(QPoint(6, middle) * scale));
         }
+        auto* group = host->findChild<QWidget*>("previewPanelIcon");
+        QVERIFY(group && group->isVisible());
+        auto* icon = group->findChild<QLabel*>("panelStateIcon");
+        auto* iconText = group->findChild<Text*>("previewPanelIconText");
+        QVERIFY(icon && iconText);
+        const int side = dimension(Dimension::PanelStateIcon);
+        QCOMPARE(icon->pixmap().deviceIndependentSize(), QSizeF(side, side));
+        QCOMPARE(iconText->y() - icon->geometry().bottom() - 1, spacing(Spacing::Three));
+        const auto textImage = iconText->grab().toImage();
+        const auto background = textImage.pixel(0, 0);
+        int inkTop = -1;
+        for (int y = 0; y < textImage.height() && inkTop < 0; ++y)
+            for (int x = 0; x < textImage.width() && inkTop < 0; ++x)
+                if (textImage.pixel(x, y) != background)
+                    inkTop = y;
+        QVERIFY(inkTop >= 0);
+        QVERIFY(inkTop / textImage.devicePixelRatio() < spacing(Spacing::Two));
         auto* failed = host->findChild<Text*>("previewPanelFailed");
         QVERIFY(failed && failed->isVisible());
         QCOMPARE(failed->property("designRole").toString(), QString("fieldError"));

@@ -220,6 +220,40 @@ class UiPolicyTest(unittest.TestCase):
         self.assertTrue(all("literal icon size" in item for item in found))
         self.assertTrue(all("design_system/dock.cpp" in item for item in found))
 
+    def test_limits_exception_icon_sizes_to_their_owners(self):
+        temporary, root = self.fixture(
+            "auto icon = themedIcon(role, color, dimension(Dimension::PanelStateIcon));\n"
+            "auto logo = dimension(Dimension::Logo);\n"
+        )
+        with temporary:
+            design = root / "desktop/design_system"
+            (design / "panel_state").mkdir()
+            (design / "panel_state/panel_state.cpp").write_text(
+                "const int size = dimension(Dimension::PanelStateIcon);\n"
+                "const int status = dimension(Dimension::IconLarge);\n",
+                encoding="utf-8",
+            )
+            (design / "button").mkdir()
+            (design / "button/button.cpp").write_text(
+                "const int side = dimension(Dimension::Logo);\n", encoding="utf-8"
+            )
+            found = ui_policy.violations(root)
+        self.assertEqual(
+            found,
+            [
+                "desktop/design_system/panel_state/panel_state.cpp:2: "
+                "Dimension::IconLarge outside "
+                "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp "
+                "(use Dimension::IconSmall or Dimension::Icon)",
+                "desktop/widgets/sample.cpp:1: Dimension::PanelStateIcon outside "
+                "desktop/design_system/panel_state/panel_state.cpp "
+                "(use Dimension::IconSmall or Dimension::Icon)",
+                "desktop/widgets/sample.cpp:2: Dimension::Logo outside "
+                "desktop/design_system/button/button.cpp "
+                "(use Dimension::IconSmall or Dimension::Icon)",
+            ],
+        )
+
     def test_rejects_literal_animation_durations_everywhere(self):
         temporary, root = self.fixture("timer->setDuration(250);\n")
         with temporary:

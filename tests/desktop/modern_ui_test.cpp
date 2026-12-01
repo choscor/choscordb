@@ -10,6 +10,7 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/menu.h"
+#include "design_system/metrics/metrics.h"
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
@@ -315,6 +316,35 @@ void ModernUiTest::startUsesPanelAndMutedSupportingText() {
         QVERIFY(hint);
         QCOMPARE(hint->palette().color(hint->foregroundRole()),
                  choscordb::design::resolvedThemeForWidget(*hint).colors.textSubtle);
+        auto* icon = start->findChild<QLabel*>("panelStateIcon");
+        QVERIFY(icon);
+        const int side = choscordb::design::dimension(choscordb::design::Dimension::PanelStateIcon);
+        QCOMPARE(icon->pixmap().deviceIndependentSize(), QSizeF(side, side));
+        const auto iconImage = icon->pixmap().toImage();
+        bool subtleInk = false;
+        for (int y = 0; y < iconImage.height() && !subtleInk; ++y)
+            for (int x = 0; x < iconImage.width() && !subtleInk; ++x) {
+                const auto pixel = iconImage.pixelColor(x, y);
+                subtleInk =
+                    pixel.alpha() == 255 &&
+                    pixel.rgb() ==
+                        choscordb::design::resolvedThemeForWidget(*icon).colors.textSubtle.rgb();
+            }
+        QVERIFY2(subtleInk, qPrintable(mode));
+        QCOMPARE(hint->mapTo(start, QPoint()).y() -
+                     icon->mapTo(start, QPoint(0, icon->height())).y(),
+                 choscordb::design::spacing(choscordb::design::Spacing::Three));
+        const auto hintImage = hint->grab().toImage();
+        const auto background = hintImage.pixel(0, 0);
+        int inkTop = -1;
+        for (int y = 0; y < hintImage.height() && inkTop < 0; ++y)
+            for (int x = 0; x < hintImage.width() && inkTop < 0; ++x)
+                if (hintImage.pixel(x, y) != background)
+                    inkTop = y;
+        QVERIFY(inkTop >= 0);
+        QVERIFY2(inkTop / hintImage.devicePixelRatio() <
+                     choscordb::design::spacing(choscordb::design::Spacing::Two),
+                 qPrintable(mode));
     }
 }
 

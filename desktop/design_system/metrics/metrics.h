@@ -20,6 +20,7 @@ enum class Dimension {
     Icon,
     IconLarge,
     Logo,
+    PanelStateIcon,
     ModalWidth,
     QuickSearchWidth,
     CompletionPopupWidth,

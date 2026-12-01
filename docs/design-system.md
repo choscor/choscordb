@@ -121,6 +121,7 @@ The values are logical pixels. They are the Kumo class values (`h-9` is 36 px).
 | `IconSmall` / `Icon` | 14 / 16 | `size-3.5` / `size-4` | Icons |
 | `IconLarge` | 20 | `size-5` | The status icon of a confirmation, `Three` from its text |
 | `Logo` | 28 | `size-7` | Database logos on the square driver choices of the connection dialog |
+| `PanelStateIcon` | 48 | `size-12` | The icon of a panel state with an icon, `Three` above its text |
 | `Checkbox` | 16 | `size-4` | Checkbox and radio indicators |
 | `Badge` | 20 | Badge line box | Badges |
 | `SwitchWidth` × `SwitchHeight`, `SwitchThumb`, `SwitchRadius` | 36 × 18, 18, 5 | Switch `base` (`h-4.5 w-9`, `w-4.5`, `rounded-[5px]`) | Switch track and thumb |
@@ -271,8 +272,9 @@ Each adapted icon is an SVG with a square `viewBox` and no `width` or `height` a
 These icons keep their brand colors.
 
 Icons render only at `Dimension::IconSmall` (14, Kumo `size-3.5`) or `Dimension::Icon` (16, Kumo `size-4`).
-There are two exceptions. A database logo on a driver choice is at `Dimension::Logo`.
+There are three exceptions. A database logo on a driver choice is at `Dimension::Logo`.
 The status icon of a confirmation is at `Dimension::IconLarge`.
+The icon of a panel state is at `Dimension::PanelStateIcon`.
 A driver choice is a square button with `Three` padding around the logo. Its tooltip and accessible name give the driver name.
 Sidebar rows show `Body` text and `Icon` icons.
 `scripts/ci/ui_policy.py` enforces the icon rules:
@@ -283,6 +285,8 @@ Sidebar rows show `Body` text and `Icon` icons.
 - Each record must have a file.
 - Each icon in the Qt resource file must have a provenance record.
 - Icon sizes in `themedIcon`, `setIconSize` and `pixmap` must be icon-size tokens.
+- Only the owner of an exception size can use it.
+  `button/` owns `Logo`, `confirmation_dialog/` owns `IconLarge` and `panel_state/` owns `PanelStateIcon`.
 
 These rules accept no `ui-ok` marker.
 Map object kinds to icons with `desktop/app/object_kind_icon.h`.
@@ -375,6 +379,8 @@ Use `design::Icon` roles. Do not use Qt standard icons. Do not show icons in men
   The gallery specimen `panel-state` shows each kind in the Light and Dark themes.
   `QuickSearchDialog::setSearchState` shows the kind below the results, and the object explorer shows it above its pages.
   The `ui-policy` gate rejects a screen label that sets an empty, no-match or failed text or state itself.
+  `design::createIconPanelState` puts a `PanelStateIcon` icon in `text-kumo-subtle` above the placeholder, with a `Three` gap.
+  The start screen uses it with the `Database` icon.
 - **Badge:** A badge is the Kumo `badge`: `Badge` high with full round ends, `Two` padding and `Caption` text.
   The default is the Kumo `primary` badge: `kumo-badge-inverted` with `text-kumo-badge-inverted` text.
   `secondary` is `kumo-fill` with `text-kumo-badge-neutral-subtle`. `outline` is `kumo-base` with a `kumo-fill` border.
@@ -393,6 +399,10 @@ Use `design::Icon` roles. Do not use Qt standard icons. Do not show icons in men
   It must not look like a field in a narrow pane.
   It has `Six` × `Four` padding. The text is `text-kumo-subtle`, or `text-kumo-danger` when it failed.
 - **Form label:** `addFormRow` gives the caption the `formLabel` role, the Kumo `label`: `Body` at weight 500 in `text-kumo-default`.
+  The caption keeps its mnemonic and buddy. On macOS, `ControlStyle` does not underline the mnemonic, because macOS has no mnemonic keys.
+  `ThemeManager` sets the application font after the style sheet.
+  The first style sheet loads the per-class platform fonts again.
+  This order makes each plain label use the bundled font.
 - **Kbd:** A key is Kumo inline code: monospaced `Callout` at weight 400 on `kumo-base`.
   It has a `kumo-hairline` border and `Small` corners.
   It shows next to the unmodified driver logo.
