@@ -1,5 +1,6 @@
 use crate::structure_edit::{
-    StructureChange, StructureChangeKind, StructureColumn, StructureDialect, StructureTable,
+    StructureChange, StructureChangeKind, StructureColumn, StructureDialect, StructureFieldKind,
+    StructureTable,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +42,15 @@ impl StructureGridField {
             Self::Default => "Default",
             Self::Comment => "Comment",
         }
+    }
+
+    pub fn input(self) -> &'static str {
+        match self {
+            Self::Type => StructureFieldKind::Type,
+            Self::Nullable => StructureFieldKind::Nullability,
+            Self::Name | Self::Default | Self::Comment => StructureFieldKind::Text,
+        }
+        .input()
     }
 
     pub fn choices(self) -> &'static [(&'static str, &'static str)] {

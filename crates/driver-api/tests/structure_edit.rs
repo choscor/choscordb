@@ -879,6 +879,14 @@ fn grid_fields_name_the_metadata_property_they_edit() {
         ]
     );
     assert_eq!(G::Nullable.choices(), [("null", "Yes"), ("not_null", "No")]);
+    let inputs: Vec<_> = StructureGridField::ALL
+        .into_iter()
+        .map(StructureGridField::input)
+        .collect();
+    assert_eq!(
+        inputs,
+        ["text", "editable_choice", "choice", "text", "text"]
+    );
 }
 
 #[test]
