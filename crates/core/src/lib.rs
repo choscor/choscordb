@@ -16,8 +16,10 @@ pub use document_io::{
 };
 pub use saved_sql::{
     MAX_SAVED_SQL_DOCUMENTS, MAX_SAVED_SQL_SCAN_ENTRIES, MAX_SNIPPET_FILE_BYTES,
-    MAX_SNIPPET_KEYWORD_CHARS, MAX_SNIPPET_TOTAL_BYTES, SavedSqlNode, SavedSqlSnippet,
-    SavedSqlSort, SavedSqlTree, create_saved_sql_folder, saved_sql_tree, set_saved_sql_keyword,
+    MAX_SNIPPET_KEYWORD_CHARS, MAX_SNIPPET_TOTAL_BYTES, SAVED_SQL_DRAG_EXPAND_MILLISECONDS,
+    SavedSqlMove, SavedSqlMoveError, SavedSqlNode, SavedSqlSnippet, SavedSqlSort, SavedSqlTree,
+    create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, saved_sql_tree,
+    set_saved_sql_keyword,
 };
 mod hot_cache;
 pub use hot_cache::CacheUsage;

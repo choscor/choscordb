@@ -1,12 +1,14 @@
 use crate::document_io::{
-    DocumentIoError, is_sql_path, open_saved_root, read_saved_sql_document, write_sql_document,
+    DocumentIoError, is_sql_path, open_saved_root, read_saved_sql_document, read_sql_document,
+    write_sql_document,
 };
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
 use cap_std::fs::Dir;
 use std::{
     cmp::Ordering,
-    collections::HashMap,
-    io::Read,
+    collections::{HashMap, HashSet},
+    ffi::OsStr,
+    io::{Read, Write},
     path::{Component, Path, PathBuf},
     time::SystemTime,
 };
@@ -16,6 +18,7 @@ pub const MAX_SAVED_SQL_SCAN_ENTRIES: usize = 100_000;
 pub const MAX_SNIPPET_FILE_BYTES: u64 = 64 * 1024;
 pub const MAX_SNIPPET_TOTAL_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_SNIPPET_KEYWORD_CHARS: usize = 64;
+pub const SAVED_SQL_DRAG_EXPAND_MILLISECONDS: u32 = 600;
 const KEYWORD_PREFIX: &str = "-- keyword:";
 const KEYWORD_RULE: &str = "A keyword has 1 to 64 letters, digits or underscores.";
 const FOLDER_NAME_RULE: &str = "Enter a folder name without slashes. It cannot start with a dot.";
@@ -303,18 +306,12 @@ pub fn create_saved_sql_folder(root: &Path, parent: &Path, name: &str) -> Result
     {
         return Err(FOLDER_NAME_RULE.into());
     }
-    if parent
-        .components()
-        .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err("The parent folder is not in the saved SQL folder.".into());
-    }
-    let mut directory = open_saved_root(root).map_err(|error| error.to_string())?;
-    for component in parent.components() {
-        directory = directory
-            .open_dir_nofollow(component.as_os_str())
-            .map_err(|_| "The parent folder is not in the saved SQL folder.".to_owned())?;
-    }
+    let directory = relative_entry(parent)
+        .and_then(|parent| {
+            let root = open_saved_root(root)?;
+            open_saved_folder(&root, parent).map_err(|_| SavedSqlMoveError::TargetMissing)
+        })
+        .map_err(|_| "The parent folder is not in the saved SQL folder.".to_owned())?;
     match directory.create_dir(name) {
         Ok(()) => Ok(root.join(parent).join(name)),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -322,4 +319,170 @@ pub fn create_saved_sql_folder(root: &Path, parent: &Path, name: &str) -> Result
         }
         Err(error) => Err(error.to_string()),
     }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SavedSqlMoveError {
+    #[error("The path is not in the saved SQL folder.")]
+    OutsideRoot,
+    #[error("{0} does not exist.")]
+    SourceMissing(String),
+    #[error("The target folder does not exist.")]
+    TargetMissing,
+    #[error("A folder cannot move into itself or into a folder in it.")]
+    IntoItself,
+    #[error("A file or folder with the name {0} is in the target folder.")]
+    NameConflict(String),
+    #[error("{0} is not a .sql file or a folder.")]
+    NotSavedEntry(String),
+    #[error("{0}")]
+    Document(#[from] DocumentIoError),
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedSqlMove {
+    pub from: PathBuf,
+    pub to: PathBuf,
+}
+
+impl SavedSqlMove {
+    pub fn relocate(&self, path: &Path) -> Option<PathBuf> {
+        let rest = path.strip_prefix(&self.from).ok()?;
+        Some(if rest.as_os_str().is_empty() {
+            self.to.clone()
+        } else {
+            self.to.join(rest)
+        })
+    }
+}
+
+fn relative_entry(path: &Path) -> Result<&Path, SavedSqlMoveError> {
+    if path
+        .components()
+        .all(|component| matches!(component, Component::Normal(_)))
+    {
+        Ok(path)
+    } else {
+        Err(SavedSqlMoveError::OutsideRoot)
+    }
+}
+
+fn open_saved_folder(root: &Dir, relative: &Path) -> std::io::Result<Dir> {
+    let mut directory = root.try_clone()?;
+    for component in relative.components() {
+        directory = directory.open_dir_nofollow(component.as_os_str())?;
+    }
+    Ok(directory)
+}
+
+fn shown_name(name: &OsStr) -> String {
+    name.to_string_lossy().into_owned()
+}
+
+fn ensure_free(directory: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
+    match directory.symlink_metadata(name) {
+        Ok(_) => Err(SavedSqlMoveError::NameConflict(shown_name(name))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn rename_without_replace(from: &Dir, to: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
+    use rustix::fs::{RenameFlags, renameat_with};
+    renameat_with(from, name, to, name, RenameFlags::NOREPLACE).map_err(|error| {
+        if error == rustix::io::Errno::EXIST {
+            SavedSqlMoveError::NameConflict(shown_name(name))
+        } else {
+            std::io::Error::from(error).into()
+        }
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn rename_without_replace(from: &Dir, to: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
+    ensure_free(to, name)?;
+    from.rename(name, to, name)?;
+    Ok(())
+}
+
+pub fn move_saved_sql_entry(
+    root: &Path,
+    source: &Path,
+    target_folder: &Path,
+) -> Result<SavedSqlMove, SavedSqlMoveError> {
+    let source = relative_entry(source)?;
+    let target_folder = relative_entry(target_folder)?;
+    let name = source.file_name().ok_or(SavedSqlMoveError::OutsideRoot)?;
+    if target_folder.starts_with(source) {
+        return Err(SavedSqlMoveError::IntoItself);
+    }
+    let missing = || SavedSqlMoveError::SourceMissing(source.to_string_lossy().into_owned());
+    let source_parent = source.parent().unwrap_or(Path::new(""));
+    let root_directory = open_saved_root(root)?;
+    let from = open_saved_folder(&root_directory, source_parent).map_err(|_| missing())?;
+    let metadata = match from.symlink_metadata(name) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(missing()),
+        Err(error) => return Err(error.into()),
+    };
+    if !metadata.is_dir() && !(metadata.is_file() && is_sql_path(source)) {
+        return Err(SavedSqlMoveError::NotSavedEntry(shown_name(name)));
+    }
+    let moved = SavedSqlMove {
+        from: root.join(source),
+        to: root.join(target_folder).join(name),
+    };
+    if source_parent == target_folder {
+        return Ok(moved);
+    }
+    let to = open_saved_folder(&root_directory, target_folder)
+        .map_err(|_| SavedSqlMoveError::TargetMissing)?;
+    rename_without_replace(&from, &to, name)?;
+    Ok(moved)
+}
+
+pub fn import_saved_sql_files(
+    root: &Path,
+    target_folder: &Path,
+    files: &[PathBuf],
+) -> Result<Vec<PathBuf>, SavedSqlMoveError> {
+    let target_folder = relative_entry(target_folder)?;
+    let root_directory = open_saved_root(root)?;
+    let to = open_saved_folder(&root_directory, target_folder)
+        .map_err(|_| SavedSqlMoveError::TargetMissing)?;
+    let mut names = HashSet::new();
+    let mut documents = Vec::with_capacity(files.len());
+    for file in files {
+        let name = file.file_name().ok_or(SavedSqlMoveError::OutsideRoot)?;
+        if !is_sql_path(file) {
+            return Err(SavedSqlMoveError::NotSavedEntry(shown_name(name)));
+        }
+        if !names.insert(name) {
+            return Err(SavedSqlMoveError::NameConflict(shown_name(name)));
+        }
+        ensure_free(&to, name)?;
+        documents.push((name, read_sql_document(file)?));
+    }
+    let mut imported = Vec::with_capacity(documents.len());
+    for (name, bytes) in documents {
+        let mut options = cap_std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        let mut file = to.open_with(name, &options).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                SavedSqlMoveError::NameConflict(shown_name(name))
+            } else {
+                error.into()
+            }
+        })?;
+        if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+            drop(file);
+            to.remove_file(name)?;
+            return Err(error.into());
+        }
+        imported.push(root.join(target_folder).join(name));
+    }
+    Ok(imported)
 }
