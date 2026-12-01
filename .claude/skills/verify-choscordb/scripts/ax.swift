@@ -165,7 +165,7 @@ func menu(_ app: AXUIElement, _ titles: [String]) throws {
 
 let keyCodes: [String: CGKeyCode] = [
     "return": 36, "enter": 76, "tab": 48, "space": 49, "delete": 51, "escape": 53,
-    "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119,
+    "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "f2": 120,
     "a": 0, "s": 1, "d": 2, "f": 3, "n": 45, "o": 31, "p": 35, "r": 15, "w": 13, "z": 6, "e": 14,
 ]
 
