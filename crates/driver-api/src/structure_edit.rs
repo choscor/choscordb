@@ -277,7 +277,7 @@ impl std::error::Error for StructureError {}
 type Checked<T> = Result<T, String>;
 
 impl StructureChange {
-    fn text(&self, key: &str) -> Option<String> {
+    pub(crate) fn text(&self, key: &str) -> Option<String> {
         self.values
             .get(key)
             .and_then(|values| values.first())

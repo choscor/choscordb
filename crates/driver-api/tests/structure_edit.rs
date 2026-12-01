@@ -1,6 +1,8 @@
 use choscordb_driver_api::{
     GridEditDriver, StructureChange, StructureChangeKind, StructureColumn, StructureDialect,
-    StructureKey, StructurePane, StructureTable, plan_structure, structure_change_summary,
+    StructureGridEdit, StructureGridField, StructureGridLine, StructureGridRow, StructureGridState,
+    StructureKey, StructurePane, StructureTable, edit_structure_grid, plan_structure,
+    structure_change_summary, structure_grid,
 };
 use std::collections::BTreeMap;
 
@@ -553,5 +555,345 @@ fn a_mysql_comment_with_a_backslash_is_refused_because_the_sql_mode_changes_its_
             "ALTER TABLE \"people\" ADD COLUMN \"path\" text",
             "COMMENT ON COLUMN \"people\".\"path\" IS 'C:\\temp'",
         ]
+    );
+}
+
+fn postgres() -> Case {
+    table(GridEditDriver::Postgres, "\"public\".\"people\"")
+}
+
+fn set(row: StructureGridRow, field: StructureGridField, value: &str) -> StructureGridEdit {
+    StructureGridEdit::Set {
+        row,
+        field,
+        value: value.into(),
+    }
+}
+
+fn column(name: &str) -> StructureGridRow {
+    StructureGridRow::Column(name.into())
+}
+
+fn edited(
+    case: &Case,
+    changes: &[StructureChange],
+    edits: &[StructureGridEdit],
+) -> Vec<StructureChange> {
+    edits.iter().fold(changes.to_vec(), |changes, edit| {
+        edit_structure_grid(&case.table, &case.rules, &changes, edit).unwrap()
+    })
+}
+
+fn grid_error(case: &Case, changes: &[StructureChange], edit: &StructureGridEdit) -> String {
+    edit_structure_grid(&case.table, &case.rules, changes, edit).unwrap_err()
+}
+
+fn line<'a>(lines: &'a [StructureGridLine], row: &StructureGridRow) -> &'a StructureGridLine {
+    lines.iter().find(|line| line.row == *row).unwrap()
+}
+
+fn pending(line: &StructureGridLine, field: StructureGridField) -> Option<&str> {
+    line.cells
+        .iter()
+        .find(|cell| cell.field == field)
+        .and_then(|cell| cell.pending.as_deref())
+}
+
+fn unavailable(line: &StructureGridLine, field: StructureGridField) -> Option<&'static str> {
+    line.cells
+        .iter()
+        .find(|cell| cell.field == field)
+        .and_then(|cell| cell.unavailable)
+}
+
+use StructureGridField as G;
+
+#[test]
+fn a_second_grid_edit_of_a_column_merges_into_its_change() {
+    let case = postgres();
+    let changes = edited(
+        &case,
+        &[],
+        &[
+            set(column("name"), G::Type, "text"),
+            set(column("name"), G::Type, "varchar(80)"),
+        ],
+    );
+    assert_eq!(
+        changes,
+        [change(
+            K::ChangeColumn,
+            &[("column", "name"), ("type", "varchar(80)")]
+        )]
+    );
+    assert_eq!(
+        plan(&case, &changes),
+        ["ALTER TABLE \"public\".\"people\" ALTER COLUMN \"name\" TYPE varchar(80)"]
+    );
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    let edited = line(&lines, &column("name"));
+    assert_eq!(edited.state, StructureGridState::Changed);
+    assert_eq!(pending(edited, G::Type), Some("varchar(80)"));
+    assert_eq!(pending(edited, G::Name), None);
+    assert_eq!(
+        line(&lines, &column("id")).state,
+        StructureGridState::Unchanged
+    );
+}
+
+#[test]
+fn a_rename_and_a_type_change_of_one_column_share_one_change() {
+    let case = postgres();
+    let changes = edited(
+        &case,
+        &[],
+        &[
+            set(column("name"), G::Name, "full_name"),
+            set(column("name"), G::Type, "text"),
+            set(column("name"), G::Nullable, "not_null"),
+        ],
+    );
+    assert_eq!(
+        changes,
+        [change(
+            K::ChangeColumn,
+            &[
+                ("column", "name"),
+                ("name", "full_name"),
+                ("nullability", "not_null"),
+                ("type", "text"),
+            ]
+        )]
+    );
+    assert_eq!(
+        plan(&case, &changes),
+        [
+            "ALTER TABLE \"public\".\"people\" ALTER COLUMN \"name\" TYPE text",
+            "ALTER TABLE \"public\".\"people\" ALTER COLUMN \"name\" SET NOT NULL",
+            "ALTER TABLE \"public\".\"people\" RENAME COLUMN \"name\" TO \"full_name\"",
+        ]
+    );
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    let renamed = line(&lines, &column("name"));
+    assert_eq!(pending(renamed, G::Name), Some("full_name"));
+    assert_eq!(pending(renamed, G::Nullable), Some("No"));
+}
+
+#[test]
+fn a_grid_edit_back_to_the_base_value_removes_the_change() {
+    let case = postgres();
+    let changes = edited(
+        &case,
+        &[],
+        &[
+            set(column("name"), G::Type, "text"),
+            set(column("name"), G::Type, "varchar(50)"),
+        ],
+    );
+    assert!(changes.is_empty());
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    assert_eq!(
+        line(&lines, &column("name")).state,
+        StructureGridState::Unchanged
+    );
+}
+
+#[test]
+fn an_empty_default_removes_the_default() {
+    let case = postgres();
+    let changes = edited(&case, &[], &[set(column("name"), G::Default, "")]);
+    assert_eq!(
+        plan(&case, &changes),
+        ["ALTER TABLE \"public\".\"people\" ALTER COLUMN \"name\" DROP DEFAULT"]
+    );
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    assert_eq!(pending(line(&lines, &column("name")), G::Default), Some(""));
+}
+
+#[test]
+fn the_new_row_adds_a_column_and_an_empty_name_removes_it() {
+    let case = postgres();
+    let changes = edited(&case, &[], &[set(StructureGridRow::New, G::Name, "email")]);
+    assert_eq!(changes, [change(K::AddColumn, &[("name", "email")])]);
+    let changes = edited(
+        &case,
+        &changes,
+        &[set(StructureGridRow::Added(0), G::Type, "text")],
+    );
+    assert_eq!(
+        plan(&case, &changes),
+        ["ALTER TABLE \"public\".\"people\" ADD COLUMN \"email\" text"]
+    );
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    let rows: Vec<_> = lines
+        .iter()
+        .map(|line| (line.row.clone(), line.state))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (column("id"), StructureGridState::Unchanged),
+            (column("name"), StructureGridState::Unchanged),
+            (StructureGridRow::Added(0), StructureGridState::Added),
+            (StructureGridRow::New, StructureGridState::Unchanged),
+        ]
+    );
+    assert_eq!(pending(&lines[2], G::Nullable), Some("Yes"));
+    let removed = edited(
+        &case,
+        &changes,
+        &[set(StructureGridRow::Added(0), G::Name, "")],
+    );
+    assert!(removed.is_empty());
+    let dropped = edited(
+        &case,
+        &changes,
+        &[StructureGridEdit::Drop(StructureGridRow::Added(0))],
+    );
+    assert!(dropped.is_empty());
+    assert!(edited(&case, &[], &[set(StructureGridRow::New, G::Name, " ")]).is_empty());
+}
+
+#[test]
+fn dropping_a_column_replaces_its_pending_change_and_blocks_edits() {
+    let case = postgres();
+    let changes = edited(
+        &case,
+        &[],
+        &[
+            set(column("name"), G::Type, "text"),
+            StructureGridEdit::Drop(column("name")),
+            StructureGridEdit::Drop(column("name")),
+        ],
+    );
+    assert_eq!(changes, [change(K::DropColumn, &[("column", "name")])]);
+    let lines = structure_grid(&case.table, &case.rules, &changes);
+    let gone = line(&lines, &column("name"));
+    assert_eq!(gone.state, StructureGridState::Dropped);
+    assert_eq!(
+        unavailable(gone, G::Type),
+        Some("Restore the column to edit it.")
+    );
+    assert_eq!(
+        grid_error(&case, &changes, &set(column("name"), G::Type, "text")),
+        "Restore the column to edit it."
+    );
+    let restored = edited(
+        &case,
+        &changes,
+        &[StructureGridEdit::Revert(column("name"))],
+    );
+    assert!(restored.is_empty());
+}
+
+#[test]
+fn a_grid_edit_keeps_the_other_changes_in_order() {
+    let case = postgres();
+    let index = change(K::AddIndex, &[("name", "people_id"), ("columns", "id")]);
+    let changes = edited(
+        &case,
+        std::slice::from_ref(&index),
+        &[
+            set(StructureGridRow::New, G::Name, "email"),
+            set(column("id"), G::Name, "person_id"),
+            set(StructureGridRow::Added(1), G::Type, "text"),
+        ],
+    );
+    assert_eq!(
+        changes,
+        [
+            index,
+            change(K::AddColumn, &[("name", "email"), ("type", "text")]),
+            change(K::ChangeColumn, &[("column", "id"), ("name", "person_id")]),
+        ]
+    );
+    assert_eq!(
+        grid_error(
+            &case,
+            &changes,
+            &set(StructureGridRow::Added(0), G::Name, "x")
+        ),
+        "Change 1 does not add a column."
+    );
+}
+
+#[test]
+fn a_limited_driver_allows_only_renames_drops_and_new_columns_without_comments() {
+    let case = table(GridEditDriver::Sqlite, "\"main\".\"people\"");
+    let lines = structure_grid(&case.table, &case.rules, &[]);
+    let existing = line(&lines, &column("name"));
+    assert_eq!(unavailable(existing, G::Name), None);
+    for field in [G::Type, G::Nullable, G::Default, G::Comment] {
+        assert_eq!(unavailable(existing, field), Some("Limited alter reason."));
+    }
+    assert_eq!(existing.drop_unavailable, None);
+    let new_row = line(&lines, &StructureGridRow::New);
+    assert_eq!(unavailable(new_row, G::Type), None);
+    assert_eq!(
+        unavailable(new_row, G::Comment),
+        Some("Limited comment reason.")
+    );
+    assert_eq!(
+        grid_error(&case, &[], &set(column("name"), G::Type, "TEXT")),
+        "Limited alter reason."
+    );
+    assert_eq!(
+        grid_error(&case, &[], &set(StructureGridRow::New, G::Comment, "note")),
+        "Limited comment reason."
+    );
+    let renamed = edited(&case, &[], &[set(column("name"), G::Name, "label")]);
+    assert_eq!(
+        plan(&case, &renamed),
+        ["ALTER TABLE \"main\".\"people\" RENAME COLUMN \"name\" TO \"label\""]
+    );
+    let open = postgres();
+    let lines = structure_grid(&open.table, &open.rules, &[]);
+    assert!(
+        line(&lines, &column("id"))
+            .cells
+            .iter()
+            .all(|cell| cell.unavailable.is_none())
+    );
+}
+
+#[test]
+fn grid_fields_name_the_metadata_property_they_edit() {
+    let fields: Vec<_> = StructureGridField::ALL
+        .into_iter()
+        .map(|field| {
+            (
+                field.code(),
+                field.property(),
+                StructureGridField::from_code(field.code()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("name", "Name", Some(G::Name)),
+            ("type", "Type", Some(G::Type)),
+            ("nullable", "Nullable", Some(G::Nullable)),
+            ("default", "Default", Some(G::Default)),
+            ("comment", "Comment", Some(G::Comment)),
+        ]
+    );
+    assert_eq!(G::Nullable.choices(), [("null", "Yes"), ("not_null", "No")]);
+}
+
+#[test]
+fn a_grid_edit_refuses_a_missing_column_an_empty_type_and_an_unknown_null_rule() {
+    let case = postgres();
+    assert_eq!(
+        grid_error(&case, &[], &set(column("ghost"), G::Name, "x")),
+        "The table has no column ghost."
+    );
+    assert_eq!(
+        grid_error(&case, &[], &set(column("name"), G::Type, " ")),
+        "Enter a value for Type."
+    );
+    assert_eq!(
+        grid_error(&case, &[], &set(column("name"), G::Nullable, "maybe")),
+        "The NULL rule \"maybe\" is not valid."
     );
 }
