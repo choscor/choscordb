@@ -1,7 +1,11 @@
 mod cursor;
+mod ddl;
 mod descriptor;
 mod error;
+mod explain;
+mod graph;
 mod metadata;
+mod object;
 mod session;
 mod statement;
 mod value;
@@ -9,8 +13,9 @@ mod value;
 use async_trait::async_trait;
 use choscordb_driver_api::{
     CancelHandle, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities, DriverError,
-    ErrorKind, ObjectId, QueryOptions, QuerySummary, Result, ResultCursor, SchemaObject, Secret,
-    SessionOpener, SocksRelay, SshForward, SshLocalForward, validate_socks_secret,
+    ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, QuerySummary,
+    Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, SocksRelay, SshForward,
+    SshLocalForward, validate_socks_secret,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
@@ -378,8 +383,39 @@ impl Connection for OracleConnection {
         };
         Ok(Box::new(cursor))
     }
+    async fn open_object(
+        &mut self,
+        object: &ObjectId,
+        time: &ObjectDataTime,
+        max_schema_bytes: usize,
+    ) -> Result<Box<dyn ResultCursor>> {
+        time.require_current()?;
+        let sql = object::browse_sql(object)?;
+        self.execute_bounded(&sql, QueryOptions::default(), max_schema_bytes)
+            .await
+    }
     async fn load_metadata(&mut self, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
         metadata::load(self.conn()?, parent.as_ref()).await
+    }
+    async fn load_metadata_page(
+        &mut self,
+        parent: Option<ObjectId>,
+        offset: u64,
+        limit: u32,
+    ) -> Result<MetadataPage> {
+        metadata::load_page(self.conn()?, parent.as_ref(), offset, limit).await
+    }
+    async fn object_ddl(&mut self, object: &ObjectId) -> Result<String> {
+        ddl::object_ddl(self.conn()?, object).await
+    }
+    async fn load_object_graph(&mut self, object: &ObjectId) -> Result<ObjectGraph> {
+        graph::load_object_graph(self.conn()?, object).await
+    }
+    async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
+        let cancel = std::mem::replace(&mut self.next, Cancellation::new());
+        explain::explain_plan_rows(self.conn()?, &cancel, statement)
+            .await
+            .map(Some)
     }
     async fn commit(&mut self) -> Result<()> {
         self.simple(|conn| conn.commit()).await
