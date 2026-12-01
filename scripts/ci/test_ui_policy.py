@@ -34,12 +34,11 @@ class UiPolicyTest(unittest.TestCase):
                 phosphor[name] = sha256(text)
         (icons / "LICENSE-PHOSPHOR").write_text("license", encoding="utf-8")
         (icons / "SOURCE-PHOSPHOR.json").write_text(
-            json.dumps(
-                {
-                    "icons": phosphor,
-                    "adaptations": {"app-mark.svg": {"sha256": sha256(BRAND)}},
-                }
-            ),
+            json.dumps({"icons": phosphor}), encoding="utf-8"
+        )
+        (icons / "LICENSE-LUCIDE").write_text("license", encoding="utf-8")
+        (icons / "SOURCE-LUCIDE.json").write_text(
+            json.dumps({"adaptations": {"app-mark.svg": {"sha256": sha256(BRAND)}}}),
             encoding="utf-8",
         )
         (icons / "SOURCE-DATABASE-LOGOS.json").write_text(
@@ -95,28 +94,47 @@ class UiPolicyTest(unittest.TestCase):
             "play.svg: differs from its SOURCE-PHOSPHOR.json record", found[0]
         )
 
-    def test_rejects_retired_lucide_provenance(self):
+    def test_rejects_unknown_icon_provenance(self):
         temporary, root = self.fixture("")
         with temporary:
             icons = root / "desktop/resources/icons"
-            (icons / "LICENSE-LUCIDE").write_text("license", encoding="utf-8")
-            (icons / "SOURCE-LUCIDE.json").write_text("{}", encoding="utf-8")
+            (icons / "LICENSE-RETIRED").write_text("license", encoding="utf-8")
+            (icons / "SOURCE-RETIRED.json").write_text("{}", encoding="utf-8")
             found = ui_policy.violations(root)
         self.assertEqual(
             found,
             [
-                "desktop/resources/icons/LICENSE-LUCIDE: unknown icon license or provenance",
-                "desktop/resources/icons/SOURCE-LUCIDE.json: unknown icon license or provenance",
+                "desktop/resources/icons/LICENSE-RETIRED: unknown icon license or provenance",
+                "desktop/resources/icons/SOURCE-RETIRED.json: unknown icon license or provenance",
             ],
         )
 
-    def test_requires_the_phosphor_license(self):
+    def test_requires_each_icon_license_and_provenance(self):
+        for name, problem in [
+            ("LICENSE-PHOSPHOR", "missing attribution"),
+            ("SOURCE-PHOSPHOR.json", "missing provenance"),
+            ("LICENSE-LUCIDE", "missing attribution"),
+            ("SOURCE-LUCIDE.json", "missing provenance"),
+        ]:
+            with self.subTest(name=name):
+                temporary, root = self.fixture("")
+                with temporary:
+                    (root / "desktop/resources/icons" / name).unlink()
+                    found = ui_policy.violations(root)
+                self.assertEqual(found, [f"desktop/resources/icons/{name}: {problem}"])
+
+    def test_app_mark_must_match_its_lucide_adaptation_record(self):
         temporary, root = self.fixture("")
         with temporary:
-            (root / "desktop/resources/icons/LICENSE-PHOSPHOR").unlink()
+            (root / "desktop/resources/icons/app-mark.svg").write_text(
+                BRAND.replace("M0", "M1"), encoding="utf-8"
+            )
             found = ui_policy.violations(root)
         self.assertEqual(
-            found, ["desktop/resources/icons/LICENSE-PHOSPHOR: missing attribution"]
+            found,
+            [
+                "desktop/resources/icons/app-mark.svg: differs from its provenance record"
+            ],
         )
 
     def test_rejects_unrecorded_icon_and_record_without_file(self):

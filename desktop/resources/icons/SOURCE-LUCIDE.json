@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/lucide-icons/lucide",
+  "version": "1.61.0",
+  "commit": "c29c276f16590cf017126671535ad8c792be64d8",
+  "license": "ISC AND MIT",
+  "licenseSha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+  "note": "ChoscorDB uses no unmodified Lucide icon. Only the app mark adapts a Lucide icon.",
+  "adaptations": {
+    "app-mark.svg": {
+      "source": "https://github.com/lucide-icons/lucide/blob/c29c276f16590cf017126671535ad8c792be64d8/icons/paw-print.svg",
+      "sourceSha256": "578001404e63e57af3da69c739f247f20d4ccc8a40882123c352d4160fe63996",
+      "sha256": "5d288b5fb2843f991e65cf94e7283244ac1330a58f057bfb60a5e91b7c232cda",
+      "changes": "Scaled the upstream paw-print, made its stroke white, and placed it over the existing rounded orange-to-gold gradient."
+    }
+  }
+}

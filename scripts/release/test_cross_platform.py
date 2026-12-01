@@ -45,6 +45,8 @@ class PackagingSafetyTests(unittest.TestCase):
             "SOURCE-INTER.json",
             "LICENSE-PHOSPHOR",
             "SOURCE-PHOSPHOR.json",
+            "LICENSE-LUCIDE",
+            "SOURCE-LUCIDE.json",
             "LICENSE-DEVICON",
             "SOURCE-DATABASE-LOGOS.json",
         ]

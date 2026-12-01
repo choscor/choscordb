@@ -141,10 +141,12 @@ class MacOSAdapter:
         notices = app / "Contents/Resources/licenses"
         if not (notices / "LICENSE").is_file():
             raise ValueError("Installed ChoscorDB license is missing")
-        if not (notices / "LICENSE-PHOSPHOR").is_file():
-            raise ValueError("Installed Phosphor icon license is missing")
-        if not (notices / "SOURCE-PHOSPHOR.json").is_file():
-            raise ValueError("Installed Phosphor icon provenance is missing")
+        for icon_set in ["Phosphor", "Lucide"]:
+            stem = icon_set.upper()
+            if not (notices / f"LICENSE-{stem}").is_file():
+                raise ValueError(f"Installed {icon_set} icon license is missing")
+            if not (notices / f"SOURCE-{stem}.json").is_file():
+                raise ValueError(f"Installed {icon_set} icon provenance is missing")
         icons = app / "Contents/Resources/icons"
         for name in ["app-mark.svg", "play.svg", "stop.svg", "plus.svg"]:
             if not (icons / name).is_file():

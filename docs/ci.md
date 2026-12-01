@@ -96,8 +96,8 @@ It rejects these items:
 - Qt standard icons.
 - `designRole`, `variant`, `state` or `designSurface` values that the design system does not style.
 - Literal icon sizes. Icons use `Dimension::IconSmall` or `Dimension::Icon` only.
-- Icon files that are not recorded upstream Phosphor files or recorded brand logos.
-- Icon license or provenance files other than the Phosphor and database logo records.
+- Icon files that are not recorded upstream Phosphor files, the recorded Lucide app mark or recorded brand logos.
+- Icon license or provenance files other than the Phosphor, Lucide and database logo records.
 
 These rules apply to all desktop C++ code, the design system included:
 
