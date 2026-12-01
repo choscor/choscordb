@@ -64,9 +64,9 @@ class ConnectionSafetyTest : public QObject {
         QVERIFY(tag && tag->isVisible());
         QCOMPARE(tag->text(), QString("Production"));
         QCOMPARE(tag->property("variant").toString(), QString("error"));
-        auto* safety = window.findChild<QPushButton*>("safetyLevel");
-        QVERIFY(safety && !safety->isEnabled());
-        QCOMPARE(safety->text(), QString("Read-only"));
+        auto* safety = window.findChild<QMenu*>("safetyLevelMenu");
+        QVERIFY(safety && !safety->menuAction()->isEnabled());
+        QCOMPARE(safety->title(), QString("Safety level: Read-only"));
         auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
         editor->setText("CREATE TABLE t (a int)");
         window.findChild<QAction*>("runStatement")->trigger();
@@ -182,11 +182,10 @@ class ConnectionSafetyTest : public QObject {
         }
         auto* grid = window.findChild<QTableView*>("queryResults");
         QTRY_COMPARE(grid->model()->rowCount(), 1);
-        auto* safety = window.findChild<QPushButton*>("safetyLevel");
-        QVERIFY(safety->isEnabled());
         auto* menu = window.findChild<QMenu*>("safetyLevelMenu");
-        safety->click();
-        QTRY_VERIFY(menu->isVisible());
+        QVERIFY(menu->menuAction()->isEnabled());
+        QVERIFY(
+            window.findChild<QMenu*>("queryOptionsMenu")->actions().contains(menu->menuAction()));
         for (auto* level : menu->actions())
             if (level->data() == "read_only")
                 QVERIFY2(!level->isEnabled(),
@@ -194,8 +193,7 @@ class ConnectionSafetyTest : public QObject {
         for (auto* level : menu->actions())
             if (level->data() == "silent")
                 level->trigger();
-        menu->close();
-        QCOMPARE(safety->text(), QString("Silent"));
+        QCOMPARE(menu->title(), QString("Safety level: Silent"));
         editor->setText("DROP TABLE IF EXISTS missing");
         window.findChild<QAction*>("runStatement")->trigger();
         QTRY_VERIFY(window.findChild<QPlainTextEdit*>("queryMessages")

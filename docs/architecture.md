@@ -74,7 +74,7 @@ SQLite uses `PRAGMA query_only`. PostgreSQL and MySQL make each transaction read
 If a driver has no lock statement, the connection fails with an `Unsupported` error.
 Before a statement runs, `sql_execution_gate` applies the safety level.
 The gate can run the statement, ask for confirmation, or reject a statement that can change data.
-The toolbar safety button shows the short name of the level from `SafetyLevel::name`. Its menu changes the level for the session.
+The "Safety level" submenu of the Query options menu shows the short name of the level from `SafetyLevel::name` in its title. Its items change the level for the session.
 The menu cannot select Read-only for an open session. Only the profile can select it, because Read-only needs the locked session.
 `SafetyLevel::session_unavailable` gives this rule and its reason. `profile_tag_options` sends the reason of each level in `session_safety`, and the menu disables a level that has a reason.
 `SafetyLevel::locks_session` tells if a profile level locks the session button. The flag goes in `locks_session` of each `session_safety` row.
@@ -109,7 +109,7 @@ The save holds one page lease of the result memory budget until its worker stops
 
 ### Query plan
 
-The Explain toolbar button (Ctrl+Alt+E) shows the plan of the statement at the cursor in the Query plan sheet.
+Explain (Ctrl+Alt+E), in the Run options menu and the Query menu, shows the plan of the statement at the cursor in the Query plan sheet.
 `explain_sql` in `core` adds the plan syntax of the driver: `EXPLAIN (FORMAT JSON)` for PostgreSQL, `EXPLAIN FORMAT=JSON` for MySQL and MariaDB, and `EXPLAIN QUERY PLAN` for SQLite.
 These forms do not run the statement. `explain_sql` refuses an empty statement and a statement that is already an `EXPLAIN`.
 `Engine::explain` sends one `Explain` command. The actor reads the plan rows, and `parse_explain` makes a list of `PlanNode` values.
@@ -435,6 +435,18 @@ It does not contain credentials or row values.
 The PostgreSQL driver uses a copy of `tokio-postgres` with a small local delta.
 The delta sends some protocol messages together, to save network round trips.
 `crates/driver-postgres/third_party/tokio-postgres/CHOSCORDB_PATCH.md` gives the full delta.
+
+### SQL toolbar
+
+The SQL toolbar shows only the controls for each query.
+These are Run with its Run options menu, Cancel while a query runs, the row limit and the Query options menu.
+All toolbar controls are `ControlSmall` (26) high.
+The Run options menu has Run, Run all, Explain and Stop on first error.
+The Query options menu has Switch database (Ctrl+K), the Safety level submenu and Query preferences.
+The Edit menu and the Query menu also give these actions.
+The result pane header has Export and the grid edit bar.
+The grid edit bar shows only when the result has an editable column, can insert or delete rows, or has staged edits.
+The object Data page uses the same grid edit bar (`createGridEditBar`) and the same rule.
 
 ## Rust and C++ ownership
 

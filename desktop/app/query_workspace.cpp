@@ -5,10 +5,13 @@
 #include "bridge/engine_adapter.h"
 #include "bridge/result_column_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/menu/menu.h"
+#include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
 #include "design_system/right_sheet/right_sheet.h"
+#include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -22,6 +25,7 @@
 #include <QDialogButtonBox>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLayout>
@@ -45,6 +49,37 @@ QLabel* createEditReasonLabel(const char* name, QWidget* parent) {
     label->setAccessibleName(QueryWorkspace::tr("Edit status"));
     label->hide();
     return label;
+}
+GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names) {
+    auto* bar = new QWidget(parent);
+    bar->setObjectName(names.bar);
+    auto* layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(design::spacing(design::Spacing::One));
+    layout->addWidget(design::createToolbarSeparator(bar));
+    const auto button = [bar, layout](const QString& label, const char* name, design::Icon icon) {
+        auto* button = new design::Button({}, bar);
+        button->setObjectName(name);
+        button->setAccessibleName(label);
+        button->setToolTip(label);
+        button->setDesignIcon(icon);
+        button->setVariant(design::ButtonVariant::Outline);
+        button->setButtonSize(design::ButtonSize::IconSmall);
+        button->setEnabled(false);
+        layout->addWidget(button);
+        return button;
+    };
+    auto* addRow = button(QueryWorkspace::tr("Add row"), names.addRow, design::Icon::Add);
+    auto* deleteRows =
+        button(QueryWorkspace::tr("Delete rows"), names.deleteRows, design::Icon::Trash);
+    auto* restoreRows =
+        button(QueryWorkspace::tr("Restore rows"), names.restoreRows, design::Icon::Refresh);
+    auto* setNull = button(QueryWorkspace::tr("Set NULL"), names.setNull, design::Icon::Prohibit);
+    auto* discardEdits =
+        button(QueryWorkspace::tr("Discard"), names.discardEdits, design::Icon::Cancel);
+    auto* applyEdits = button(QueryWorkspace::tr("Apply…"), names.applyEdits, design::Icon::Check);
+    bar->hide();
+    return {bar, addRow, deleteRows, restoreRows, setNull, discardEdits, applyEdits};
 }
 using query_workspace_detail::nextEditRequestToken;
 using query_workspace_detail::text;
@@ -768,6 +803,10 @@ void QueryWorkspace::updateActions() {
         widgets_.editReason->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
                                         !model_->canInsert());
     }
+    if (widgets_.editBar)
+        widgets_.editBar->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
+                                     (model_->canInsert() || model_->canDelete() ||
+                                      model_->hasEditableColumn() || model_->hasPendingEdits()));
     if (widgets_.addRow)
         widgets_.addRow->setEnabled(model_->canInsert() && !inFlight && !editabilityPlanning_);
     if (widgets_.addRow)

@@ -43,8 +43,8 @@ void QueryWorkspace::setupRowLimit() {
     if (!widgets_.rowLimit)
         return;
     for (const auto choice : EngineAdapter::rowLimitChoices())
-        widgets_.rowLimit->addItem(
-            choice == 0 ? tr("No row limit") : tr("Limit %L1 rows").arg(choice), choice);
+        widgets_.rowLimit->addItem(choice == 0 ? tr("No row limit") : tr("%L1 rows").arg(choice),
+                                   choice);
     connect(widgets_.rowLimit, &QComboBox::activated, this, [this](int index) {
         const auto connection = selectedConnection();
         if (!connection)

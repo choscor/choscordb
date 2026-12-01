@@ -186,6 +186,7 @@ A field with a `border: none` rule has no ring.
 The placeholder is `text-kumo-placeholder`. A field has no hover change. A select changes to `kumo-tint` on hover.
 A select shows the Phosphor `caret-up-down` icon in `text-kumo-subtle`, `Three` from its end.
 Its popup has a `kumo-line` ring and `OneHalf` padding.
+A select in a `QToolBar` is `ControlSmall` (26) high, the same height as the toolbar buttons.
 
 A checkbox is `kumo-base` with a `kumo-hairline` ring. When it is on, it is `kumo-contrast` with a `text-kumo-inverse` bold check.
 A radio is `kumo-base` with a `kumo-line` ring. When it is on, it is `kumo-contrast` with an 8px `kumo-base` dot.

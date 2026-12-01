@@ -449,6 +449,10 @@ MainWindow::Ui MainWindow::buildUi() {
     runAll->setObjectName("runAll");
     runAll->setShortcut(QKeySequence("Ctrl+Shift+Return"));
     runAll->setEnabled(false);
+    auto* explain = queryMenu->addAction(tr("Explain"));
+    explain->setObjectName("explainStatement");
+    explain->setShortcut(QKeySequence("Ctrl+Alt+E"));
+    explain->setEnabled(false);
     auto* runGroup = new design::ButtonGroup(Qt::Horizontal, toolbar);
     auto* runButton = new design::Button(tr("Run"), runGroup);
     runButton->setDesignIcon(design::Icon::Run);
@@ -469,6 +473,8 @@ MainWindow::Ui MainWindow::buildUi() {
     runMenu->setObjectName("runModeMenu");
     runMenu->addAction(run);
     runMenu->addAction(runAll);
+    runMenu->addAction(explain);
+    runMenu->addSeparator();
     auto* stopOnFirstError = runMenu->addAction(tr("Stop on first error"));
     stopOnFirstError->setObjectName("stopOnFirstError");
     stopOnFirstError->setCheckable(true);
@@ -496,7 +502,7 @@ MainWindow::Ui MainWindow::buildUi() {
     cancelButton->setVariant(design::ButtonVariant::Outline);
     cancelButton->setEnabled(false);
     auto* cancelSlot = toolbar->addWidget(cancelButton);
-    const auto connectionToolbar = buildConnectionToolbar(toolbar, queryMenu);
+    const auto connectionToolbar = buildConnectionToolbar(toolbar);
     cancelSlot->setVisible(false);
     connect(cancelButton, &QPushButton::clicked, cancel, &QAction::trigger);
     connect(cancel, &QAction::changed, cancelButton, [cancel, cancelButton, cancelSlot] {
@@ -505,27 +511,12 @@ MainWindow::Ui MainWindow::buildUi() {
         cancelButton->setAccessibleName(cancel->text());
         cancelButton->setToolTip(cancel->text());
     });
-    const auto addToolbarAction = [toolbar](QAction* action, const char* name, design::Icon icon) {
-        auto* button = new design::Button({}, toolbar);
-        button->setObjectName(name);
-        button->setAccessibleName(action->text());
-        button->setToolTip(action->text());
-        button->setDesignIcon(icon);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setEnabled(action->isEnabled());
-        toolbar->addWidget(button);
-        connect(button, &QPushButton::clicked, action, &QAction::trigger);
-        connect(action, &QAction::changed, button,
-                [button, action] { button->setEnabled(action->isEnabled()); });
-    };
     auto* querySettings = queryMenu->addAction(tr("Query preferences…"));
     querySettings->setObjectName("querySettings");
-    addToolbarAction(querySettings, "toolbarQuerySettings", design::Icon::Settings);
     preferences_->addAction("run_statement", run);
     preferences_->addAction("run_all", runAll);
     preferences_->addAction("cancel_query", cancel);
-    preferences_->addAction("explain_statement", connectionToolbar.explain);
+    preferences_->addAction("explain_statement", explain);
     const auto refreshIcons = [this, addConnection, refreshNavigator, toolbar] {
         const auto resolved = theme_->resolvedTheme();
         toolbar->setIconSize(QSize(design::dimension(design::Dimension::Icon),
@@ -752,32 +743,6 @@ MainWindow::Ui MainWindow::buildUi() {
                              rowsMetric, previousPage, nextPage});
     resultFooter->setContent({{}, tr("Disconnected"), {}, {}, {}, {}},
                              design::StatusLine::State::Neutral);
-    toolbar->addWidget(design::createToolbarSeparator(toolbar));
-    const auto addGridAction = [toolbar](const QString& label, const char* name,
-                                         design::Icon icon) {
-        auto* button = new design::Button({}, toolbar);
-        button->setAccessibleName(label);
-        button->setToolTip(label);
-        button->setDesignIcon(icon);
-        button->setObjectName(name);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setEnabled(false);
-        toolbar->addWidget(button);
-        return button;
-    };
-    auto* addResultRow = addGridAction(tr("Add row"), "queryResultAddRow", design::Icon::Add);
-    auto* deleteResultRows =
-        addGridAction(tr("Delete rows"), "queryResultDeleteRows", design::Icon::Trash);
-    auto* restoreResultRows =
-        addGridAction(tr("Restore rows"), "queryResultRestoreRows", design::Icon::Refresh);
-    auto* nullResultCell =
-        addGridAction(tr("Set NULL"), "queryResultSetNull", design::Icon::Prohibit);
-    auto* discardResultEdits =
-        addGridAction(tr("Discard"), "queryResultDiscardEdits", design::Icon::Cancel);
-    auto* applyResultEdits =
-        addGridAction(tr("Apply…"), "queryResultApplyEdits", design::Icon::Check);
-    toolbar->addWidget(exportResult);
     auto* messages = new QPlainTextEdit;
     messages->setObjectName("queryMessages");
     messages->setReadOnly(true);
@@ -800,6 +765,12 @@ MainWindow::Ui MainWindow::buildUi() {
     statementResults->setExpanding(false);
     paneHeaderLayout->addWidget(statementResults);
     paneHeaderLayout->addStretch(1);
+    paneHeaderLayout->addWidget(exportResult);
+    const auto resultEdits = createGridEditBar(
+        paneHeader, {"queryResultEditBar", "queryResultAddRow", "queryResultDeleteRows",
+                     "queryResultRestoreRows", "queryResultSetNull", "queryResultDiscardEdits",
+                     "queryResultApplyEdits"});
+    paneHeaderLayout->addWidget(resultEdits.bar);
     auto* resultEditReason = createEditReasonLabel("queryResultEditReason", paneHeader);
     paneHeaderLayout->addWidget(resultEditReason);
     resultAreaLayout->addWidget(paneHeader);
@@ -859,7 +830,10 @@ MainWindow::Ui MainWindow::buildUi() {
         if (editors_->isEnabled() && editors_->currentWidget() && showScreen(Screen::Sql))
             completion_->requestCompletion();
     });
-    addSqlTextActions(editMenu, connectionToolbar.switchDatabase);
+    connectionToolbar.queryOptions->addAction(addSqlTextActions(editMenu));
+    connectionToolbar.queryOptions->addMenu(connectionToolbar.safetyLevel);
+    connectionToolbar.queryOptions->addSeparator();
+    connectionToolbar.queryOptions->addAction(querySettings);
     editMenu->addSeparator();
     auto* preferencesAction = editMenu->addAction(tr("Preferences…"));
     preferencesAction->setObjectName("preferences");
@@ -967,18 +941,19 @@ MainWindow::Ui MainWindow::buildUi() {
         .previousPage = previousPage,
         .nextPage = nextPage,
         .exportResult = exportResult,
-        .addResultRow = addResultRow,
-        .deleteResultRows = deleteResultRows,
-        .restoreResultRows = restoreResultRows,
-        .nullResultCell = nullResultCell,
-        .discardResultEdits = discardResultEdits,
-        .applyResultEdits = applyResultEdits,
+        .addResultRow = resultEdits.addRow,
+        .deleteResultRows = resultEdits.deleteRows,
+        .restoreResultRows = resultEdits.restoreRows,
+        .nullResultCell = resultEdits.setNull,
+        .discardResultEdits = resultEdits.discardEdits,
+        .applyResultEdits = resultEdits.applyEdits,
+        .resultEditBar = resultEdits.bar,
         .resultEditReason = resultEditReason,
         .statementResults = statementResults,
         .stopOnFirstError = stopOnFirstError,
         .rowLimit = connectionToolbar.rowLimit,
         .safetyLevel = connectionToolbar.safetyLevel,
-        .explain = connectionToolbar.explain,
+        .explain = explain,
         .connectionTag = footerRow.connectionTag,
         .connectionToneLine = footerRow.connectionToneLine,
         .messages = messages,

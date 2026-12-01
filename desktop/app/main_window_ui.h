@@ -88,11 +88,12 @@ struct MainWindow::Ui {
     design::Button* nullResultCell{};
     design::Button* discardResultEdits{};
     design::Button* applyResultEdits{};
+    QWidget* resultEditBar{};
     QLabel* resultEditReason{};
     QTabBar* statementResults{};
     QAction* stopOnFirstError{};
     QComboBox* rowLimit{};
-    design::Button* safetyLevel{};
+    QMenu* safetyLevel{};
     QAction* explain{};
     QLabel* connectionTag{};
     QFrame* connectionToneLine{};

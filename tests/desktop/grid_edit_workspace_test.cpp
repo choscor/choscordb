@@ -223,23 +223,19 @@ class GridEditWorkspaceTest : public QObject {
         QCOMPARE(cancel->accessibleName(), QString("Cancel query"));
         QCOMPARE(data.findChild<QPushButton*>("objectDataCancel")->accessibleName(),
                  cancel->accessibleName());
-        auto* addRow = data.findChild<QPushButton*>("objectDataAddRow");
-        auto* row = qobject_cast<QBoxLayout*>(addRow->parentWidget()->layout());
-        QVERIFY(row);
-        const int at = row->indexOf(addRow);
-        QVERIFY(at > 0);
-        auto* separator = qobject_cast<QFrame*>(row->itemAt(at - 1)->widget());
-        QVERIFY(separator && separator->objectName() == "toolbarSeparator");
-        auto* queryToolbar = window.findChild<QToolBar*>("queryToolbar");
-        const auto queryActions = queryToolbar->actions();
-        const auto addRowAt = std::find_if(
-            queryActions.cbegin(), queryActions.cend(), [queryToolbar](QAction* action) {
-                auto* widget = queryToolbar->widgetForAction(action);
-                return widget && widget->objectName() == "queryResultAddRow";
-            });
-        QVERIFY(addRowAt != queryActions.cbegin() && addRowAt != queryActions.cend());
-        auto* querySeparator = queryToolbar->widgetForAction(*std::prev(addRowAt));
-        QVERIFY(querySeparator && querySeparator->objectName() == "toolbarSeparator");
+        for (auto* addRow : {data.findChild<QPushButton*>("objectDataAddRow"),
+                             window.findChild<QPushButton*>("queryResultAddRow")}) {
+            auto* row = qobject_cast<QBoxLayout*>(addRow->parentWidget()->layout());
+            QVERIFY(row);
+            const int at = row->indexOf(addRow);
+            QCOMPARE(at, 1);
+            auto* separator = qobject_cast<QFrame*>(row->itemAt(0)->widget());
+            QVERIFY(separator && separator->objectName() == "toolbarSeparator");
+        }
+        QVERIFY(window.findChild<QWidget*>("queryResultEditBar")
+                    ->isAncestorOf(window.findChild<QPushButton*>("queryResultApplyEdits")));
+        QVERIFY(data.findChild<QWidget*>("objectDataEditBar")
+                    ->isAncestorOf(data.findChild<QPushButton*>("objectDataApply")));
         choscordb::ObjectExplorer explorer(sql->adapter());
         for (auto* button : explorer.findChildren<choscordb::design::Button*>()) {
             if (button->objectName().startsWith("objectGenerate") ||

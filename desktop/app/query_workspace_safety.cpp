@@ -1,12 +1,10 @@
 #include "app/connection_tone.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
-#include "design_system/menu/menu.h"
 #include "design_system/separator/separator.h"
 #include <QActionGroup>
 #include <QLabel>
 #include <QMenu>
-#include <QPushButton>
 #include <QStyle>
 #include <algorithm>
 
@@ -37,12 +35,9 @@ std::optional<SavedProfile> QueryWorkspace::connectionSource(quint64 connection)
 }
 
 void QueryWorkspace::setupSafetyLevel() {
-    if (!widgets_.safetyLevel)
+    auto* menu = widgets_.safetyLevel;
+    if (!menu)
         return;
-    auto* menu = new QMenu(widgets_.safetyLevel);
-    safetyMenu_ = menu;
-    menu->setObjectName("safetyLevelMenu");
-    menu->setToolTipsVisible(true);
     auto* levels = new QActionGroup(menu);
     for (const auto& level : EngineAdapter::profileTagOptions().safetyLevels) {
         auto* action = menu->addAction(level.label);
@@ -55,22 +50,18 @@ void QueryWorkspace::setupSafetyLevel() {
             connectionTags_[*connection].safety = action->data().toString();
         syncConnectionTag();
     });
-    connect(widgets_.safetyLevel, &QPushButton::clicked, menu, [this, menu] {
-        design::popupContextMenu(
-            *menu, widgets_.safetyLevel->mapToGlobal(widgets_.safetyLevel->rect().bottomLeft()));
-    });
     syncConnectionTag();
 }
 
 void QueryWorkspace::syncConnectionTag() {
     const auto connection = selectedConnection();
     const auto tag = connection ? connectionTags_.value(*connection) : ConnectionTag{};
-    if (widgets_.safetyLevel && safetyMenu_) {
+    if (auto* menu = widgets_.safetyLevel) {
         const auto& options = EngineAdapter::profileTagOptions();
         const auto& unavailable = options.sessionSafetyUnavailable;
         const auto locked = options.sessionLockingSafety.contains(tag.profileSafety);
-        widgets_.safetyLevel->setEnabled(connection.has_value() && !locked);
-        const auto actions = safetyMenu_->actions();
+        menu->menuAction()->setEnabled(connection.has_value() && !locked);
+        const auto actions = menu->actions();
         for (auto* action : actions) {
             const auto reason = unavailable.value(action->data().toString());
             action->setEnabled(reason.isEmpty());
@@ -87,7 +78,8 @@ void QueryWorkspace::syncConnectionTag() {
                 std::find_if(names.cbegin(), names.cend(), [shown](const CodeLabel& choice) {
                     return choice.code == shown->data().toString();
                 });
-            widgets_.safetyLevel->setText(name != names.cend() ? name->label : shown->text());
+            menu->setTitle(
+                tr("Safety level: %1").arg(name != names.cend() ? name->label : shown->text()));
         }
     }
     const auto tone = connectionTone(tag.tone);

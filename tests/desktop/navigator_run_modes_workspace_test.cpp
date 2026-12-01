@@ -262,18 +262,14 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
     auto* grid = window.findChild<QTableView*>("queryResults");
     auto* runButton = window.findChild<QPushButton*>("runStatementButton");
-    auto* explainButton = window.findChild<QPushButton*>("explainStatementButton");
     auto* explain = window.findChild<QAction*>("explainStatement");
-    QVERIFY(editor && grid && runButton && explainButton && explain);
+    QVERIFY(editor && grid && runButton && explain);
+    QVERIFY(!window.findChild<QWidget*>("explainStatementButton"));
     QCOMPARE(explain->shortcut(), QKeySequence("Ctrl+Alt+E"));
-    auto* toolbar = window.findChild<QToolBar*>("queryToolbar");
-    const auto position = [toolbar](const char* name) {
-        return toolbar->findChild<QWidget*>(name)->mapTo(toolbar, QPoint()).x();
-    };
-    QVERIFY(!explainButton->isEnabled());
+    QVERIFY(window.findChild<QPushButton*>("runModeButton")->menu()->actions().contains(explain));
+    QVERIFY(!explain->isEnabled());
     workspace->connectSqlite(":memory:");
-    QTRY_VERIFY(runButton->isEnabled() && explainButton->isEnabled());
-    QVERIFY(position("rowLimit") < position("explainStatementButton"));
+    QTRY_VERIFY(runButton->isEnabled() && explain->isEnabled());
     editor->setText("CREATE TABLE t (a INTEGER); CREATE INDEX t_a ON t (a);");
     window.findChild<QAction*>("runAll")->trigger();
     QTRY_VERIFY(runButton->isEnabled());
@@ -283,7 +279,7 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     editor->setText("SELECT 1;\nDELETE FROM t WHERE a = 1;");
     editor->SendScintilla(QsciScintilla::SCI_GOTOPOS,
                           static_cast<unsigned long>(editor->text().size() - 2));
-    explainButton->click();
+    explain->trigger();
     auto* sheet = window.findChild<QDialog*>("queryPlanSheet");
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->isVisible());

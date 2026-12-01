@@ -1,5 +1,6 @@
 #include "app/main_window_ui_connection.h"
 #include "design_system/button/button.h"
+#include "design_system/menu/menu.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
@@ -27,40 +28,27 @@ QString tr(const char* text) {
 }
 }
 
-ConnectionToolbar buildConnectionToolbar(QToolBar* toolbar, QMenu* queryMenu) {
-    auto* safety = new design::Button({}, toolbar);
-    safety->setObjectName("safetyLevel");
-    safety->setAccessibleName(tr("Safety level"));
-    safety->setToolTip(tr("Safety level for this connection"));
-    safety->setVariant(design::ButtonVariant::Outline);
-    safety->setButtonSize(design::ButtonSize::Small);
-    toolbar->addWidget(safety);
-    auto* database = new design::Button({}, toolbar);
-    database->setObjectName("switchDatabaseButton");
-    database->setAccessibleName(tr("Switch database…"));
-    database->setDesignIcon(design::Icon::Database);
-    database->setVariant(design::ButtonVariant::Outline);
-    database->setButtonSize(design::ButtonSize::IconSmall);
-    toolbar->addWidget(database);
+ConnectionToolbar buildConnectionToolbar(QToolBar* toolbar) {
     auto* rowLimit =
         addSelect(toolbar, "rowLimit", tr("Row limit for SELECT"), tr("Row limit for SELECT"));
-    auto* explain = queryMenu->addAction(tr("Explain"));
-    explain->setObjectName("explainStatement");
-    explain->setShortcut(QKeySequence("Ctrl+Alt+E"));
-    explain->setEnabled(false);
-    auto* button = new design::Button(explain->text(), toolbar);
-    button->setObjectName("explainStatementButton");
-    button->setVariant(design::ButtonVariant::Outline);
-    button->setButtonSize(design::ButtonSize::Small);
-    button->setEnabled(false);
-    toolbar->addWidget(button);
-    QObject::connect(button, &QPushButton::clicked, explain, &QAction::trigger);
-    QObject::connect(explain, &QAction::changed, button, [explain, button] {
-        button->setEnabled(explain->isEnabled());
-        button->setToolTip(tr("Show the query plan of the statement at the cursor") + " · " +
-                           explain->shortcut().toString(QKeySequence::NativeText));
+    rowLimit->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    auto* options = new design::Button({}, toolbar);
+    options->setObjectName("queryOptionsButton");
+    options->setAccessibleName(tr("Query options"));
+    options->setToolTip(tr("Query options"));
+    options->setDesignIcon(design::Icon::Settings);
+    options->setVariant(design::ButtonVariant::Outline);
+    options->setButtonSize(design::ButtonSize::IconSmall);
+    toolbar->addWidget(options);
+    auto* menu = new QMenu(options);
+    menu->setObjectName("queryOptionsMenu");
+    auto* safety = new QMenu(tr("Safety level"), menu);
+    safety->setObjectName("safetyLevelMenu");
+    safety->setToolTipsVisible(true);
+    QObject::connect(options, &QPushButton::clicked, menu, [options, menu] {
+        design::popupContextMenu(*menu, options->mapToGlobal(options->rect().bottomLeft()));
     });
-    return {safety, database, rowLimit, explain};
+    return {rowLimit, menu, safety};
 }
 
 ResultFooterRow buildResultFooterRow(design::StatusLine* footer) {
