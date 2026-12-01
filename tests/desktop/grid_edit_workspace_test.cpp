@@ -109,6 +109,15 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(model->hasDeletedRows());
         QCOMPARE(model->index(0, 1).data(choscordb::design::CellChangeRole).toInt(),
                  int(choscordb::design::CellChange::Deleted));
+        grid->clearSelection();
+        const auto deletedCell = grid->visualRect(model->index(0, 1));
+        const auto deletedPixel = grid->viewport()->grab().toImage().pixelColor(
+            deletedCell.right() - 2, deletedCell.top() + 2);
+        QVERIFY2(deletedPixel.red() > deletedPixel.green() &&
+                     deletedPixel.red() > deletedPixel.blue(),
+                 qPrintable(deletedPixel.name()));
+        grid->selectionModel()->select(model->index(0, 0),
+                                       QItemSelectionModel::Select | QItemSelectionModel::Rows);
         QTest::keyClick(grid, Qt::Key_Equal, Qt::ControlModifier | Qt::AltModifier);
         QVERIFY(!model->hasDeletedRows());
         QCOMPARE(model->index(0, 1).data(choscordb::design::CellChangeRole).toInt(),
