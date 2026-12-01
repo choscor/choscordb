@@ -9,6 +9,7 @@
 #include "design_system/menu/menu.h"
 #include "models/navigator_model.h"
 #include "widgets/filter_field/filter_field.h"
+#include "widgets/saved_sql_tree/saved_sql_tree.h"
 #include "widgets/screen_state/screen_state.h"
 #include "widgets/sidebar_section/sidebar_section.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -24,7 +25,6 @@
 #include <QSet>
 #include <QStackedWidget>
 #include <QTabWidget>
-#include <QTreeWidget>
 #include <QtConcurrentRun>
 #include <memory>
 
@@ -33,7 +33,8 @@ namespace {
 using bridge_detail::fromRust;
 using bridge_detail::utf8View;
 
-constexpr int RelativePathRole = Qt::UserRole + 1;
+constexpr int PathRole = SavedSqlTree::PathRole;
+constexpr int RelativePathRole = SavedSqlTree::RelativePathRole;
 
 struct SavedSqlEntry {
     QString path;
@@ -159,7 +160,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                             item->setData(0, NavigatorModel::KindRole, "folder");
                             folders.insert(relative, item);
                         } else {
-                            item->setData(0, Qt::UserRole, entry.path);
+                            item->setData(0, PathRole, entry.path);
                             item->setData(0, NavigatorModel::KindRole, "file");
                         }
                     }
@@ -189,7 +190,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     const auto savedOpenGeneration = std::make_shared<quint64>(0);
     auto openSavedItem = [this, savedDirectory, pendingSavedOpens,
                           savedOpenGeneration](QTreeWidgetItem* item) {
-        const auto path = item->data(0, Qt::UserRole).toString();
+        const auto path = item->data(0, PathRole).toString();
         if (path.isEmpty() || pendingSavedOpens->contains(path))
             return;
         if (!allowDocumentChange() || databaseClosePending_ ||
@@ -295,7 +296,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
         [this, savedFiles, openSavedItem, savedDirectory, savedSort, sorts, refreshSavedFiles,
          prompt](const QPoint& point) {
             auto* item = savedFiles->itemAt(point);
-            const auto path = item ? item->data(0, Qt::UserRole).toString() : QString();
+            const auto path = item ? item->data(0, PathRole).toString() : QString();
             const auto relative = item ? item->data(0, RelativePathRole).toString() : QString();
             QMenu menu(savedFiles);
             menu.setObjectName("sidebarSavedMenu");
@@ -356,6 +357,67 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
             }
             design::execContextMenu(menu, savedFiles->viewport()->mapToGlobal(point));
         });
+    connect(
+        savedFiles, &SavedSqlTree::moveRequested, this,
+        [this, savedDirectory, refreshSavedFiles](const QString& source,
+                                                  const QString& targetFolder) {
+            QList<QPointer<SqlEditor>> openEditors;
+            QStringList openPaths;
+            for (int i = 0; i < editors_->count(); ++i) {
+                auto* editor = qobject_cast<SqlEditor*>(editors_->widget(i));
+                if (!editor || editor->filePath().isEmpty())
+                    continue;
+                if (editor->isIoBusy()) {
+                    reportError(tr("Could not move %1: Another file operation is active.")
+                                    .arg(QFileInfo(source).fileName()));
+                    return;
+                }
+                openEditors.append(editor);
+                openPaths.append(editor->filePath());
+            }
+            auto* watcher = new QFutureWatcher<SavedSqlMove>(this);
+            connect(watcher, &QFutureWatcher<SavedSqlMove>::finished, this,
+                    [this, watcher, source, openEditors, openPaths, refreshSavedFiles] {
+                        const auto moved = watcher->result();
+                        watcher->deleteLater();
+                        if (!moved.error.isEmpty()) {
+                            reportError(tr("Could not move %1: %2")
+                                            .arg(QFileInfo(source).fileName(), moved.error));
+                            return;
+                        }
+                        bool relocated = false;
+                        for (int i = 0; i < openEditors.size(); ++i) {
+                            auto* editor = openEditors.at(i).data();
+                            if (!editor || editor->filePath() != openPaths.at(i) ||
+                                moved.openPaths.value(i) == openPaths.at(i))
+                                continue;
+                            editor->relocateFile(moved.openPaths.at(i));
+                            relocated = true;
+                        }
+                        if (relocated && recovery_)
+                            recovery_->changed();
+                        refreshSavedFiles();
+                    });
+            watcher->setFuture(QtConcurrent::run([savedDirectory, source, targetFolder, openPaths] {
+                return EngineAdapter::savedSqlMove(savedDirectory, source, targetFolder, openPaths);
+            }));
+        });
+    connect(savedFiles, &SavedSqlTree::importRequested, this,
+            [this, savedDirectory, refreshSavedFiles](const QStringList& files,
+                                                      const QString& targetFolder) {
+                auto* watcher = new QFutureWatcher<QString>(this);
+                connect(watcher, &QFutureWatcher<QString>::finished, this,
+                        [this, watcher, refreshSavedFiles] {
+                            const auto error = watcher->result();
+                            watcher->deleteLater();
+                            if (!error.isEmpty())
+                                reportError(tr("Could not import the files: %1").arg(error));
+                            refreshSavedFiles();
+                        });
+                watcher->setFuture(QtConcurrent::run([savedDirectory, files, targetFolder] {
+                    return EngineAdapter::savedSqlImport(savedDirectory, targetFolder, files);
+                }));
+            });
     refreshSavedFiles();
     return savedDirectory;
 }

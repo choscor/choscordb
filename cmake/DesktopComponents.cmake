@@ -104,6 +104,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/preferences_dialog/preferences_dialog.cpp
   desktop/widgets/search_panel/search_panel.cpp
   desktop/widgets/filter_field/filter_field.cpp
+  desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
   desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/document_io/document_io.cpp

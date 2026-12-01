@@ -28,6 +28,7 @@
 #include "design_system/tree/navigation_tree_view.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/filter_field/filter_field.h"
+#include "widgets/saved_sql_tree/saved_sql_tree.h"
 #include "widgets/search_panel/search_panel.h"
 #include "widgets/sidebar_section/sidebar_section.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -59,7 +60,6 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
-#include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -377,7 +377,7 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* savedStatus = design::createPanelStateText({}, savedSection);
     savedStatus->setObjectName("sidebarSavedStatus");
     savedSection->contentLayout()->addWidget(savedStatus);
-    auto* savedFiles = new QTreeWidget(savedSection);
+    auto* savedFiles = new SavedSqlTree(savedSection);
     savedFiles->setObjectName("sidebarSavedFiles");
     savedFiles->setAccessibleName(tr("Saved queries"));
     savedFiles->setHeaderHidden(true);

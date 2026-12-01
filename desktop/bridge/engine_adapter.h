@@ -138,6 +138,11 @@ struct SavedHistoryEntry {
     QString status;
     bool hasRowCount = false;
 };
+struct SavedSqlMove {
+    QString path;
+    QStringList openPaths;
+    QString error;
+};
 struct ApplicationDataDirectory {
     QString path;
     bool overridden = false;
@@ -756,6 +761,10 @@ class EngineAdapter final : public QObject {
                                       const QString& keyword);
     static QString savedSqlCreateFolder(const QString& root, const QString& parent,
                                         const QString& name);
+    static SavedSqlMove savedSqlMove(const QString& root, const QString& source,
+                                     const QString& targetFolder, const QStringList& openPaths);
+    static QString savedSqlImport(const QString& root, const QString& targetFolder,
+                                  const QStringList& files);
     std::optional<quint64> runSqlFile(quint64 connection, const QString& path,
                                       const QString& driver, const QString& sqlMode,
                                       const QString& mode, QString* error);
@@ -855,6 +864,7 @@ class EngineAdapter final : public QObject {
                                                      const QString& detail = {});
     static int panelNoticeMs();
     static int filterDelayMs();
+    static int savedSqlDragExpandMs();
     static int layoutSaveDelayMs();
     static int tabCountSampleMs();
     static int pinRevealRetryMs();

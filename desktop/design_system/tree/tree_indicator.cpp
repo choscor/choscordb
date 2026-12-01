@@ -1,6 +1,7 @@
 #include "design_system/tree/tree_indicator.h"
 #include "design_system/control_glyphs/arrow_indicator.h"
 #include "design_system/theme.h"
+#include <QPainter>
 #include <QStyleOption>
 #include <QWidget>
 
@@ -20,6 +21,16 @@ bool drawTreeIndicator(QStyle::PrimitiveElement element, const QStyleOption* opt
                                         resolvedThemeForWidget(*widget).colors.textSubtle);
             drawArrowIndicator(arrow, &branch, painter, widget);
         }
+        return true;
+    }
+    if (element == QStyle::PE_IndicatorItemViewItemDrop) {
+        if (!widget || option->rect.isEmpty())
+            return true;
+        painter->save();
+        painter->setPen(QPen(resolvedThemeForWidget(*widget).colors.brand));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
         return true;
     }
     return false;

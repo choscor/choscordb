@@ -6,6 +6,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "navigator_sql_workspace_test.h"
 #include "widgets/editor_completion/editor_completion.h"
+#include "widgets/saved_sql_tree/saved_sql_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemView>
 #include <QAction>
@@ -17,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
 #include <QPushButton>
 #include <QSet>
 #include <QStandardPaths>
@@ -24,6 +26,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
+#include <QUrl>
 #include <Qsci/qsciscintilla.h>
 #include <QtTest>
 
@@ -207,6 +211,130 @@ void NavigatorSqlWorkspaceTest::savedPanelRejectsFileReplacedBySymlink() {
     QCOMPARE(tabs->count(), before);
     QVERIFY(QFile::remove(path));
 #endif
+}
+
+void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
+    using choscordb::SavedSqlTree;
+    QStandardPaths::setTestModeEnabled(true);
+    const QDir root(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
+                        .filePath("com.choscor.ChoscorDB/sql"));
+    const auto pid = QCoreApplication::applicationPid();
+    const auto folder = QStringLiteral("dnd-%1").arg(pid);
+    const auto archive = folder + "-archive";
+    const auto name = folder + ".sql";
+    const auto clash = folder + "-clash.sql";
+    QVERIFY(QDir().mkpath(root.filePath(folder + "/" + archive + "/inner")));
+    const auto write = [](const QString& path, const QByteArray& text) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    };
+    QVERIFY(write(root.filePath(name), "SELECT 'moved';"));
+    QVERIFY(write(root.filePath(clash), "SELECT 'root';"));
+    QVERIFY(write(root.filePath(folder + "/" + clash), "SELECT 'folder';"));
+    QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    const auto imported = folder + "-imported.sql";
+    QVERIFY(write(outside.filePath(imported), "SELECT 'imported';"));
+
+    choscordb::MainWindow window;
+    window.show();
+    if (auto* recovery = window.findChild<choscordb::WorkspaceRecoveryController*>())
+        QTRY_VERIFY(recovery->isReady());
+    window.findChild<QPushButton*>("sidebarSaved")->click();
+    auto* list = window.findChild<SavedSqlTree*>("sidebarSavedFiles");
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    QVERIFY(list && tabs);
+    const auto find = [list](const QString& relative) -> QTreeWidgetItem* {
+        for (QTreeWidgetItemIterator it(list); *it; ++it)
+            if ((*it)->data(0, SavedSqlTree::RelativePathRole).toString() == relative)
+                return *it;
+        return nullptr;
+    };
+    const auto itemMime = [list](QTreeWidgetItem* item) {
+        const auto matches =
+            list->model()->match(list->model()->index(0, 0), SavedSqlTree::RelativePathRole,
+                                 item->data(0, SavedSqlTree::RelativePathRole), 1,
+                                 Qt::MatchExactly | Qt::MatchRecursive);
+        return std::unique_ptr<QMimeData>(list->model()->mimeData(matches));
+    };
+    const auto pointOf = [list](QTreeWidgetItem* item) {
+        for (auto* parent = item->parent(); parent; parent = parent->parent())
+            parent->setExpanded(true);
+        list->scrollToItem(item);
+        return list->visualItemRect(item).center();
+    };
+    const auto emptyPoint = [list] {
+        return QPoint(list->viewport()->width() / 2, list->viewport()->height() - 2);
+    };
+    const auto drop = [list](const QMimeData& data, const QPoint& point) {
+        const auto actions = Qt::MoveAction | Qt::CopyAction;
+        QDragEnterEvent enter(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(list->viewport(), &enter);
+        QDragMoveEvent move(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(list->viewport(), &move);
+        if (!move.isAccepted())
+            return false;
+        QDropEvent dropped(QPointF(point), actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(list->viewport(), &dropped);
+        return dropped.isAccepted();
+    };
+    const auto expectError = [&window](const QString& text) {
+        choscordb::ConfirmationDialog* error = nullptr;
+        QTRY_VERIFY(
+            (error = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
+            error->isVisible());
+        QVERIFY2(error->text().contains(text), qPrintable(error->text()));
+        error->reject();
+        QTRY_VERIFY(!window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog"));
+    };
+
+    QTRY_VERIFY(find(name) && find(folder + "/" + archive + "/inner"));
+    emit list->itemClicked(find(name), 0);
+    QTRY_COMPARE(tabs->count(), 1);
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
+    QVERIFY(editor);
+    QTRY_COMPARE(editor->text(), QString("SELECT 'moved';"));
+    editor->setText("SELECT 'unsaved';");
+
+    QVERIFY(drop(*itemMime(find(name)), pointOf(find(folder))));
+    QTRY_VERIFY(find(folder + "/" + name));
+    QVERIFY(!QFile::exists(root.filePath(name)));
+    QCOMPARE(QDir::fromNativeSeparators(editor->filePath()),
+             QDir::fromNativeSeparators(root.filePath(folder + "/" + name)));
+    QCOMPARE(editor->text(), QString("SELECT 'unsaved';"));
+    QCOMPARE(tabs->count(), 1);
+
+    QVERIFY(!drop(*itemMime(find(folder)), pointOf(find(folder))));
+    QVERIFY(drop(*itemMime(find(folder)), pointOf(find(folder + "/" + archive + "/inner"))));
+    expectError("cannot move into itself");
+    QVERIFY(QFileInfo(root.filePath(folder + "/" + archive + "/inner")).isDir());
+
+    QVERIFY(drop(*itemMime(find(clash)), pointOf(find(folder))));
+    expectError("is in the target folder");
+    QCOMPARE(QFileInfo(root.filePath(clash)).size(), qint64(14));
+    QCOMPARE(QFileInfo(root.filePath(folder + "/" + clash)).size(), qint64(16));
+
+    QVERIFY(!list->itemAt(emptyPoint()));
+    QVERIFY(drop(*itemMime(find(folder + "/" + archive)), emptyPoint()));
+    QTRY_VERIFY(find(archive));
+    QVERIFY(QFileInfo(root.filePath(archive + "/inner")).isDir());
+
+    QVERIFY(drop(*itemMime(find(folder)), pointOf(find(archive))));
+    QTRY_VERIFY(find(archive + "/" + folder + "/" + name));
+    QCOMPARE(QDir::fromNativeSeparators(editor->filePath()),
+             QDir::fromNativeSeparators(root.filePath(archive + "/" + folder + "/" + name)));
+
+    QMimeData files;
+    files.setUrls({QUrl::fromLocalFile(outside.filePath(imported))});
+    QVERIFY(drop(files, pointOf(find(archive + "/inner"))));
+    QTRY_VERIFY(find(archive + "/inner/" + imported));
+    QVERIFY(QFile::exists(outside.filePath(imported)));
+    QVERIFY(drop(files, pointOf(find(archive + "/inner"))));
+    expectError("Could not import");
+
+    editor->setModified(false);
+    QVERIFY(QDir(root.filePath(archive)).removeRecursively());
+    QVERIFY(QFile::remove(root.filePath(clash)));
 }
 
 void NavigatorSqlWorkspaceTest::editorFileErrorsUseTheSharedErrorFeedback() {
