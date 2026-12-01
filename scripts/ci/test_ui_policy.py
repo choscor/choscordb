@@ -73,6 +73,32 @@ class UiPolicyTest(unittest.TestCase):
             [f"desktop/widgets/sample.cpp:{line}: {rule}" for line in (1, 2, 3)],
         )
 
+    def test_rejects_bare_check_boxes(self):
+        source = (
+            'auto* option = new QCheckBox(tr("Header row"), this);\n'
+            'header_(new QCheckBox(tr("Header row"), this)),\n'
+            "auto* line = new QCheckBoxLike(this);\n"
+        )
+        temporary, root = self.fixture(source)
+        with temporary:
+            found = ui_policy.violations(root)
+        rule = "bare check box (use design::createSwitch for an on/off setting)"
+        self.assertEqual(
+            found,
+            [f"desktop/widgets/sample.cpp:{line}: {rule}" for line in (1, 2)],
+        )
+
+    def test_accepts_switches_and_reviewed_check_boxes(self):
+        source = (
+            'auto* option = design::createSwitch(tr("Header row"), this);\n'
+            "// ui-ok: a check box selects columns from a list\n"
+            "row.include = new QCheckBox(column, this);\n"
+        )
+        temporary, root = self.fixture(source)
+        with temporary:
+            found = ui_policy.violations(root)
+        self.assertEqual(found, [])
+
     def test_accepts_panel_state_component(self):
         source = (
             "auto* empty = design::createPanelStateText({}, this);\n"

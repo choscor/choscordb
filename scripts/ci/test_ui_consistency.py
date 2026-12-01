@@ -448,6 +448,20 @@ class UiConsistencyTest(unittest.TestCase):
         self.assertEqual(report["screens"]["app/main_window"]["unclassified"], 0)
         self.assertEqual(report["violations"], [])
 
+    def test_census_counts_a_switch_as_a_design_control(self):
+        temporary, root = self.fixture()
+        with temporary:
+            (root / "desktop/app/main_window_ui.cpp").write_text(
+                'auto* option = design::createSwitch(tr("Copy rows"), dialog);\n',
+                encoding="utf-8",
+            )
+            report = ui_consistency.audit(root)
+        counts = report["screens"]["app/main_window"]
+        self.assertEqual(
+            (counts["explicit"], counts["stock"], counts["composite"]), (1, 0, 0)
+        )
+        self.assertEqual(report["violations"], [])
+
     def test_census_counts_column_row_delegate_and_feature_subclass(self):
         temporary, root = self.fixture()
         with temporary:
