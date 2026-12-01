@@ -215,7 +215,11 @@ class PreferencesTest : public QObject {
             sections->setCurrentIndex(index);
             auto* scroll = qobject_cast<QScrollArea*>(sections->currentWidget());
             QVERIFY(scroll);
-            QTRY_VERIFY(scroll->widget()->height() <= scroll->viewport()->height());
+            QTRY_VERIFY2(scroll->widget()->height() <= scroll->viewport()->height(),
+                         qPrintable(QString("%1 needs %2 of %3")
+                                        .arg(sections->tabText(index))
+                                        .arg(scroll->widget()->height())
+                                        .arg(scroll->viewport()->height())));
             QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
         }
         auto* preview = dialog.findChild<choscordb::SqlEditor*>("preferencesPreview");
@@ -290,7 +294,7 @@ class PreferencesTest : public QObject {
             qobject_cast<QScrollArea*>(sections->widget(index))->widget()->setStyle(nullptr);
     }
 
-    void preferenceSectionTabsFitWithoutScrollingAndAlignWithTheHeader() {
+    void preferenceSectionTabsFitWithoutScrollingAndCenterBelowTheHeader() {
         choscordb::EngineAdapter adapter;
         choscordb::PreferencesDialog dialog(&adapter, {});
         choscordb::design::ThemeManager theme;
@@ -314,7 +318,17 @@ class PreferencesTest : public QObject {
                                     .arg(bar->tabRect(index).right())
                                     .arg(bar->width())));
         auto* heading = dialog.findChildren<choscordb::design::Text*>().constFirst();
-        QCOMPARE(bar->mapTo(&dialog, QPoint()).x(), heading->mapTo(&dialog, QPoint()).x());
+        auto* header = heading->parentWidget();
+        const double headerCenter = header->mapTo(&dialog, QPointF(header->width() / 2.0, 0)).x();
+        const double barCenter = bar->mapTo(&dialog, QPointF(bar->width() / 2.0, 0)).x();
+        QVERIFY2(qAbs(barCenter - headerCenter) <= 2,
+                 qPrintable(
+                     QString("tabs center at %1, header at %2").arg(barCenter).arg(headerCenter)));
+        auto* body = sections->parentWidget();
+        QCOMPARE(bar->mapTo(body, QPoint()).y(),
+                 choscordb::design::spacing(choscordb::design::Spacing::Four));
+        QVERIFY(body->mapTo(&dialog, QPoint()).y() >
+                header->mapTo(&dialog, QPoint(0, header->height())).y());
     }
     void preferencesExposeSixSectionsAndCloseOnlyAfterSave() {
         choscordb::EngineAdapter adapter;

@@ -11,7 +11,7 @@ QSize dialogInitialSize(DialogSize size) {
     case DialogSize::Form:
         return {700, 400};
     case DialogSize::Preferences:
-        return {860, 452};
+        return {860, 468};
     case DialogSize::Profiles:
         return {860, 600};
     case DialogSize::Detail:

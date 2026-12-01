@@ -170,6 +170,7 @@ When the tabs overflow, the scroll buttons are squares of `DocumentTab` size on 
 A hovered scroll button is `kumo-tint`. The scroll buttons hide the tab text below them.
 Pane tabs are a Kumo `segmented` control, with `Body` text at weight 500.
 The track is `kumo-recessed` at `Large`, and it has the size of its tabs.
+A `QTabWidget` puts the pane track at the horizontal center of its pages.
 The selected tab is a `kumo-base` segment at `Medium` with a `kumo-line` ring and an inset of `Half`.
 Qt cannot draw the Kumo `shadow-sm` of the segment or the `kumo-hairline/70` ring of the track.
 `design::SegmentedControl` gives the same look to a row of icon `design::Button` segments.
