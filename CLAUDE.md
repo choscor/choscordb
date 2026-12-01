@@ -162,6 +162,7 @@ For the vocabulary and the component map, read `docs/design-system.md` and `desk
 - For icons, obey these rules:
   - Use `design::Icon` roles. Do not use Qt standard icons. Do not show icons in menu bar menus.
   - Use unchanged Phosphor files from the release that `SOURCE-PHOSPHOR.json` pins.
+  - The app mark adapts the Lucide `paw-print`. `SOURCE-LUCIDE.json` records it.
   - Record the sha256 of each icon file.
   - Do not edit or draw an icon. Do not add raster icons.
   - Only the app mark and the database logos can be other files.

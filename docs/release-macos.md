@@ -201,7 +201,7 @@ The release signature metadata contains no private key.
 
 ### Licenses and notices
 
-The bundle contains the license and source files for the Inter font, the Phosphor icons and the database logos.
+The bundle contains the license and source files for the Inter font, the Phosphor icons, the Lucide app mark and the database logos.
 `LICENSE-DEVICON` covers the MySQL logo from devicon under the MIT license.
 It is installed next to `LICENSE-PHOSPHOR`.
 The icons ship as SVG files only.

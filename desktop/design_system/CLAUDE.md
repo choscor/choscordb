@@ -49,6 +49,7 @@ Write this file in ASD-STE100 Simplified Technical English, as `docs/style-guide
 - Use unchanged upstream Phosphor files of the regular weight.
   `desktop/resources/icons/SOURCE-PHOSPHOR.json` pins the release.
 - If Kumo uses a specific Phosphor icon for a role, use that icon.
+- The app mark adapts the Lucide `paw-print`. `SOURCE-LUCIDE.json` records it.
 - A brand logo is a square SVG with no size.
 - Show icons only at `Dimension::IconSmall` or `Dimension::Icon`. `ui_policy.py` enforces this.
   A database logo on a driver choice uses `Dimension::Logo`.
