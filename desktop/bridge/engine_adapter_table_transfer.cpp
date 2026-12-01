@@ -316,6 +316,63 @@ StructurePlan EngineAdapter::structurePlan(const StructureTable& table,
     return {dto.valid, fromRust(dto.error), fromRustStrings(dto.summaries),
             fromRustStrings(dto.statements)};
 }
+namespace {
+StructureGridRow gridRow(StructureGridRowDto row, const rust::String& column, std::size_t change) {
+    return {row == StructureGridRowDto::Column  ? StructureGridRowKind::Column
+            : row == StructureGridRowDto::Added ? StructureGridRowKind::Added
+                                                : StructureGridRowKind::New,
+            fromRust(column), static_cast<qsizetype>(change)};
+}
+std::optional<QString> present(bool has, const rust::String& value) {
+    return has ? std::optional<QString>(fromRust(value)) : std::nullopt;
+}
+}
+StructureGrid EngineAdapter::structureGrid(const StructureTable& table,
+                                           const QList<StructureChange>& changes) {
+    const auto dto = structure_grid(structureDto(table), structureChangeDtos(changes));
+    StructureGrid grid;
+    grid.error = fromRust(dto.error);
+    for (const auto& field : dto.fields)
+        grid.fields.push_back({fromRust(field.code), fromRust(field.property),
+                               fromRust(field.input), codeLabels(field.choices)});
+    for (const auto& line : dto.lines) {
+        StructureGridLine entry;
+        entry.row = gridRow(line.row, line.column, line.change);
+        entry.state = static_cast<StructureGridState>(line.state);
+        entry.dropUnavailable = fromRust(line.drop_unavailable);
+        for (const auto& cell : line.cells)
+            entry.cells.push_back({present(cell.has_pending, cell.pending),
+                                   present(cell.has_value, cell.value),
+                                   fromRust(cell.unavailable)});
+        grid.lines.push_back(std::move(entry));
+    }
+    return grid;
+}
+std::optional<QList<StructureChange>>
+EngineAdapter::editStructureGrid(const StructureTable& table, const QList<StructureChange>& changes,
+                                 const StructureGridEdit& edit, QString* error) {
+    StructureGridEditDto dto;
+    dto.action = static_cast<StructureGridActionDto>(edit.action);
+    dto.row = static_cast<StructureGridRowDto>(edit.row.kind);
+    dto.column = toRust(edit.row.column);
+    dto.change = static_cast<std::size_t>(edit.row.change);
+    dto.field = toRust(edit.field);
+    dto.value = toRust(edit.value);
+    const auto result = edit_structure_grid(structureDto(table), structureChangeDtos(changes), dto);
+    if (!result.error.empty()) {
+        if (error)
+            *error = fromRust(result.error);
+        return std::nullopt;
+    }
+    QList<StructureChange> edited;
+    for (const auto& change : result.changes) {
+        StructureChange entry{fromRust(change.kind), {}};
+        for (std::size_t index = 0; index < change.keys.size(); ++index)
+            entry.values.push_back({fromRust(change.keys[index]), fromRust(change.values[index])});
+        edited.push_back(std::move(entry));
+    }
+    return edited;
+}
 bool EngineAdapter::applyStructure(quint64 connection, const StructureTable& table,
                                    const QList<StructureChange>& changes, quint64 requestToken,
                                    QString* error) {

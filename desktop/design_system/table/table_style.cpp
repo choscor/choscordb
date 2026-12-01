@@ -146,21 +146,35 @@ bool ResultTableDelegate::eventFilter(QObject* watched, QEvent* event) {
     return QStyledItemDelegate::eventFilter(watched, event);
 }
 
+void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const QModelIndex& index,
+                         const Colors& colors) {
+    const auto change = index.data(CellChangeRole).toInt();
+    if (change == int(CellChange::None))
+        return;
+    const auto tint = change == int(CellChange::Deleted)    ? colors.dangerTint
+                      : change == int(CellChange::Inserted) ? colors.successTint
+                                                            : colors.warningTint;
+    const bool hovered = option.state & QStyle::State_MouseOver;
+    option.state &= ~QStyle::State_MouseOver;
+    painter.fillRect(option.rect, hovered ? composite(colors.tint, tint) : tint);
+}
+
+void paintCellChangeEdge(QPainter& painter, const QRect& cell, const QModelIndex& index,
+                         const Colors& colors) {
+    if (index.data(CellChangeRole).toInt() != int(CellChange::Changed))
+        return;
+    auto edge = cell;
+    edge.setWidth(focusSpec().ringWidth);
+    painter.fillRect(edge, colors.textWarning);
+}
+
 void ResultTableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                                 const QModelIndex& index) const {
     QStyleOptionViewItem rowOption(option);
     initStyleOption(&rowOption, index);
     auto* style = rowOption.widget ? rowOption.widget->style() : QApplication::style();
-    if (const auto change = index.data(CellChangeRole).toInt();
-        change != int(CellChange::None) && option.widget) {
-        const auto& colors = theme(*option.widget).colors;
-        const auto tint = change == int(CellChange::Deleted)    ? colors.dangerTint
-                          : change == int(CellChange::Inserted) ? colors.successTint
-                                                                : colors.warningTint;
-        const bool hovered = rowOption.state & QStyle::State_MouseOver;
-        rowOption.state &= ~QStyle::State_MouseOver;
-        rowOption.backgroundBrush = hovered ? composite(colors.tint, tint) : tint;
-    }
+    if (option.widget)
+        paintCellChangeTint(*painter, rowOption, index, theme(*option.widget).colors);
     const bool link = hasLink(index);
     if (link) {
         auto strip = rowOption;
@@ -169,11 +183,8 @@ void ResultTableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
         rowOption.rect.setRight(strip.rect.left() - 1);
     }
     style->drawControl(QStyle::CE_ItemViewItem, &rowOption, painter, rowOption.widget);
-    if (index.data(CellChangeRole).toInt() == int(CellChange::Changed) && option.widget) {
-        auto edge = option.rect;
-        edge.setWidth(focusSpec().ringWidth);
-        painter->fillRect(edge, theme(*option.widget).colors.textWarning);
-    }
+    if (option.widget)
+        paintCellChangeEdge(*painter, option.rect, index, theme(*option.widget).colors);
     if (!link || !option.widget)
         return;
     const QRect hit = linkRect(option.rect);

@@ -158,6 +158,7 @@ Header cells have no separators and no hover fill, as in Kumo.
 The SQL results, the object `Data` page and the object metadata use this one look.
 A changed cell has a focus-ring-width bar at its start in `text-kumo-warning`. A new row has only the `kumo-success-tint` fill.
 A row to delete has struck-through text. A `NULL` value uses italic `Callout` text.
+The delegate paints the status tint before the item. The `QTableView::item` rule stops the style from painting `backgroundBrush`.
 The sorted column shows the `ArrowUp` or `ArrowDown` icon at `IconSmall` at its end.
 When the sort has more than one column, each sorted column also shows its sort position as `Callout` text before the icon.
 The header menu and the `Choose columns…` command (Ctrl+Alt+F) show a checkable menu of the columns. The engine refuses to hide the last visible column.

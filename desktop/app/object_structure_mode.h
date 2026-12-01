@@ -8,17 +8,24 @@
 #include <optional>
 
 class QAction;
+class QMenu;
+class QModelIndex;
+class QStandardItemModel;
 class QTabBar;
+class QTableView;
 namespace choscordb {
 namespace design {
 class Button;
 }
 class EngineAdapter;
 class StructureEditor;
+class StructureGridEditing;
 class ObjectStructureMode final : public QWidget {
     Q_OBJECT
   public:
-    ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QWidget* parent);
+    ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QTableView* grid,
+                        QStandardItemModel* model, QWidget* parent);
+    StructureGridEditing* grid() const { return grid_; }
     QWidget* headerActions() const;
     void setDriverResolver(std::function<QString(quint64)> resolver);
     void setShortcuts(const QList<QKeySequence>& review, const QList<QKeySequence>& discard);
@@ -44,6 +51,7 @@ class ObjectStructureMode final : public QWidget {
     bool blocked_ = false;
     bool relation_ = false;
     StructureEditor* editor_ = nullptr;
+    StructureGridEditing* grid_ = nullptr;
     design::Button* edit_ = nullptr;
     design::Button* review_ = nullptr;
     design::Button* discard_ = nullptr;

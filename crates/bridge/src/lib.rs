@@ -49,8 +49,8 @@ mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
-    apply_structure, structure_change_kinds, structure_plan, structure_types,
-    structure_unavailable_reason,
+    apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
+    structure_types, structure_unavailable_reason,
 };
 pub use table_export::{
     export_tables, table_export_defaults, table_export_error, table_export_formats,
@@ -1604,6 +1604,63 @@ pub mod ffi {
         summaries: Vec<String>,
         statements: Vec<String>,
     }
+    #[derive(Debug)]
+    enum StructureGridRowDto {
+        Column,
+        Added,
+        New,
+    }
+    #[derive(Debug)]
+    enum StructureGridStateDto {
+        Unchanged,
+        Changed,
+        Added,
+        Dropped,
+    }
+    #[derive(Debug)]
+    enum StructureGridActionDto {
+        Set,
+        Drop,
+        Revert,
+    }
+    struct StructureGridFieldDto {
+        code: String,
+        property: String,
+        input: String,
+        choices: Vec<CodeLabelDto>,
+    }
+    struct StructureGridCellDto {
+        has_pending: bool,
+        pending: String,
+        has_value: bool,
+        value: String,
+        unavailable: String,
+    }
+    struct StructureGridLineDto {
+        row: StructureGridRowDto,
+        column: String,
+        change: usize,
+        state: StructureGridStateDto,
+        cells: Vec<StructureGridCellDto>,
+        drop_unavailable: String,
+    }
+    struct StructureGridDto {
+        error: String,
+        fields: Vec<StructureGridFieldDto>,
+        lines: Vec<StructureGridLineDto>,
+    }
+    struct StructureGridEditDto {
+        action: StructureGridActionDto,
+        row: StructureGridRowDto,
+        column: String,
+        change: usize,
+        field: String,
+        value: String,
+    }
+    struct StructureGridEditResultDto {
+        error: String,
+        changes: Vec<StructureChangeDto>,
+    }
     #[derive(Default)]
     struct TableImportMappingDto {
         target: String,
@@ -2606,6 +2663,15 @@ pub mod ffi {
             table: &StructureTableDto,
             changes: Vec<StructureChangeDto>,
         ) -> StructurePlanDto;
+        fn structure_grid(
+            table: &StructureTableDto,
+            changes: Vec<StructureChangeDto>,
+        ) -> StructureGridDto;
+        fn edit_structure_grid(
+            table: &StructureTableDto,
+            changes: Vec<StructureChangeDto>,
+            edit: &StructureGridEditDto,
+        ) -> StructureGridEditResultDto;
         fn explain(
             engine: &mut BridgeEngine,
             connection: u64,

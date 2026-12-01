@@ -81,7 +81,7 @@ $V ax find  --name "<accessible name>" [--role AXRole]
 $V ax press --id <objectName>              # AXPress: QPushButton, QToolButton, menu buttons
 $V ax focus --id <objectName>              # set keyboard focus on a widget
 $V ax type  "<text>"                       # unicode key events posted to the app pid
-$V ax key   cmd+a delete return escape space tab cmd+return
+$V ax key   cmd+a delete return escape space tab f2 cmd+return
 $V ax menu  View "Quick search…"           # menu bar path by title
 $V ax set   --id <objectName> --value "<text>"
 $V ax activate

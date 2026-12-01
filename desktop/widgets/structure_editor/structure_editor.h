@@ -34,6 +34,9 @@ class StructureEditor final : public QWidget {
     [[nodiscard]] QString shownSql() const;
     [[nodiscard]] QString plannedSql();
     bool apply(const QString& reviewedSql);
+    [[nodiscard]] StructureTable table() const;
+    [[nodiscard]] QList<StructureChange> changes() const;
+    void setChanges(const QList<StructureChange>& changes);
 
   signals:
     void stateChanged();
@@ -59,10 +62,9 @@ class StructureEditor final : public QWidget {
         int columns = 0;
         QList<FieldInput> fields;
     };
-    StructureTable table() const;
-    QList<StructureChange> changes() const;
     QWidget* fieldWidget(const StructureField& field, QWidget* parent);
     void addChange(const StructureChangeKindInfo& kind);
+    ChangeEditor& addEditor(const StructureChangeKindInfo& kind);
     void removeChange(QWidget* frame);
     void placeFields(ChangeEditor& editor, int width);
     void updateReview();

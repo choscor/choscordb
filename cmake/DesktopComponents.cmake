@@ -118,6 +118,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/text_prompt_dialog/text_prompt_dialog.cpp
   desktop/widgets/sql_review_dialog/sql_review_dialog.cpp
   desktop/widgets/structure_editor/structure_editor.cpp
+  desktop/widgets/structure_editor/structure_grid_editing.cpp
   desktop/widgets/structure_editor_dialog/structure_editor_dialog.cpp
   desktop/widgets/database_action_dialog/database_action_dialog.cpp
   desktop/widgets/value_preview_dialog/value_preview_dialog.cpp
