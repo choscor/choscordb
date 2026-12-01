@@ -291,7 +291,7 @@ QList<StructureChangeKindInfo> EngineAdapter::structureChangeKinds(const QString
         for (const auto& field : kind.fields)
             info.fields.push_back({fromRust(field.key), fromRust(field.label),
                                    fromRust(field.input), fromRust(field.names), field.required,
-                                   codeLabels(field.choices)});
+                                   fromRust(field.hint), codeLabels(field.choices)});
         result.push_back(std::move(info));
     }
     return result;

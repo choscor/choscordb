@@ -13,6 +13,7 @@ struct CodeLabel {
 struct StructureField {
     QString key, label, input, names;
     bool required = false;
+    QString hint;
     QList<CodeLabel> choices;
 };
 struct StructureChangeKindInfo {

@@ -1486,6 +1486,7 @@ pub mod ffi {
         input: String,
         names: String,
         required: bool,
+        hint: String,
         choices: Vec<CodeLabelDto>,
     }
     #[derive(Debug)]

@@ -495,6 +495,25 @@ fn each_field_names_its_input_and_the_table_names_it_offers() {
 }
 
 #[test]
+fn add_column_fields_have_short_labels_and_keep_the_full_meaning_in_hints() {
+    let fields: Vec<_> = K::AddColumn
+        .fields()
+        .iter()
+        .map(|field| (field.key, field.label, field.hint))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("name", "Name", ""),
+            ("type", "Type", ""),
+            ("default", "Default", "Default expression"),
+            ("not_null", "Not null", "Require a value (NOT NULL)"),
+            ("comment", "Comment", ""),
+        ]
+    );
+}
+
+#[test]
 fn each_change_kind_belongs_to_one_structure_pane() {
     let panes: Vec<_> = StructureChangeKind::ALL
         .into_iter()

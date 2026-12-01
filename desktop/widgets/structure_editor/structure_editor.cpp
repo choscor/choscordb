@@ -2,12 +2,12 @@
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
-#include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
+#include <QEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -21,6 +21,7 @@
 namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
+constexpr int kFieldsPerRow = 5;
 QLabel* description(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
     label->setProperty("designRole", "description");
@@ -75,6 +76,7 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     scroll->setWidgetResizable(true);
     scroll->viewport()->setAutoFillBackground(false);
     scroll->setWidget(changeList_);
+    scroll->viewport()->installEventFilter(this);
     auto* split = new QHBoxLayout();
     split->setSpacing(design::spacing(design::Spacing::Four));
     split->addWidget(scroll, 3);
@@ -210,6 +212,12 @@ QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* pare
     }
     auto* box =
         field.choices.isEmpty() ? new QComboBox(parent) : codeLabelChoices(field.choices, parent);
+    if (field.choices.isEmpty()) {
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    } else {
+        box->ensurePolished();
+        box->setMinimumWidth(box->sizeHint().width());
+    }
     box->addItems(names);
     if (field.input == QStringLiteral("editable_choice")) {
         box->setEditable(true);
@@ -247,19 +255,33 @@ void StructureEditor::addChange(const StructureChangeKindInfo& kind) {
     remove->setToolTip(tr("Remove change"));
     header->addWidget(remove);
     layout->addLayout(header);
-    auto* form = new QFormLayout();
-    design::DialogSections::configureForm(form);
+    editor.grid = new QGridLayout();
+    editor.grid->setHorizontalSpacing(design::spacing(design::Spacing::Three));
+    editor.grid->setVerticalSpacing(design::spacing(design::Spacing::Two));
     for (const auto& field : kind.fields) {
         auto* widget = fieldWidget(field, editor.frame);
         widget->setObjectName(QStringLiteral("structureField_") + field.key);
         widget->setAccessibleName(field.label);
-        editor.fields.push_back({field.key, widget});
-        if (field.input == QStringLiteral("flag"))
-            form->addRow(QString(), widget);
+        widget->setToolTip(field.hint);
+        widget->setAccessibleDescription(field.hint);
+        const bool flag = field.input == QStringLiteral("flag");
+        auto* cell = new QVBoxLayout();
+        cell->setSpacing(design::spacing(design::Spacing::One));
+        auto* caption = new design::Text(flag ? QString() : field.label, editor.frame);
+        caption->setTextStyle(design::TextStyle::Caption);
+        caption->setProperty("designRole", "description");
+        caption->setBuddy(widget);
+        cell->addWidget(caption);
+        if (flag)
+            widget->setMinimumHeight(design::dimension(design::Dimension::Control));
         else
-            form->addRow(field.label, widget);
+            widget->setMinimumWidth(
+                qMax(widget->minimumWidth(), design::dimension(design::Dimension::TableColumnMin)));
+        cell->addWidget(widget);
+        editor.fields.push_back({field.key, widget, cell, flag});
     }
-    layout->addLayout(form);
+    placeFields(editor, changeList_->parentWidget()->width());
+    layout->addLayout(editor.grid);
     connect(remove, &QPushButton::clicked, this,
             [this, frame = editor.frame] { removeChange(frame); });
     changeLayout_->insertWidget(changeLayout_->count() - 1, editor.frame);
@@ -267,6 +289,52 @@ void StructureEditor::addChange(const StructureChangeKindInfo& kind) {
     if (!editor.fields.isEmpty())
         editor.fields.first().widget->setFocus();
     editChanges();
+}
+void StructureEditor::placeFields(ChangeEditor& editor, int width) {
+    const auto count = static_cast<int>(editor.fields.size());
+    const auto gap = editor.grid->horizontalSpacing();
+    const auto fieldWidth = [&editor](int index) {
+        auto* widget = editor.fields.at(index).widget;
+        widget->ensurePolished();
+        return qMax(widget->minimumWidth(), widget->minimumSizeHint().width());
+    };
+    int columns = qMin(count, kFieldsPerRow);
+    for (; columns > 1; --columns) {
+        const auto rows = (count + columns - 1) / columns;
+        const auto balanced = (count + rows - 1) / rows;
+        int needed = gap * (balanced - 1);
+        for (int column = 0; column < balanced; ++column) {
+            int widest = 0;
+            for (int index = column; index < count; index += balanced)
+                widest = qMax(widest, fieldWidth(index));
+            needed += widest;
+        }
+        if (needed <= width) {
+            columns = balanced;
+            break;
+        }
+    }
+    if (columns == editor.columns)
+        return;
+    editor.columns = columns;
+    for (int column = 0; column < editor.grid->columnCount(); ++column)
+        editor.grid->setColumnStretch(column, 0);
+    for (const auto& field : editor.fields)
+        editor.grid->removeItem(field.cell);
+    for (int index = 0; index < count; ++index) {
+        const auto& field = editor.fields.at(index);
+        editor.grid->addLayout(field.cell, index / columns, index % columns);
+        if (!field.flag)
+            editor.grid->setColumnStretch(index % columns, 1);
+    }
+}
+bool StructureEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Resize && watched == changeList_->parentWidget()) {
+        const auto width = static_cast<QWidget*>(watched)->width();
+        for (auto& editor : editors_)
+            placeFields(editor, width);
+    }
+    return QWidget::eventFilter(watched, event);
 }
 void StructureEditor::removeChange(QWidget* frame) {
     if (isApplying())

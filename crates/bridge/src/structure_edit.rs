@@ -55,6 +55,7 @@ pub fn structure_change_kinds(driver: &str, new_table: bool) -> Vec<ffi::Structu
                     input: field.kind.input().into(),
                     names: field.kind.names().into(),
                     required: field.required,
+                    hint: field.hint.into(),
                     choices: field
                         .kind
                         .choices()
