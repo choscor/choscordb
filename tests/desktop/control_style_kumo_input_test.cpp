@@ -9,9 +9,11 @@
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QKeySequenceEdit>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QSpinBox>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <QtTest>
@@ -190,4 +192,121 @@ void ControlStyleTest::tooltipPointsTheKumoArrowAtItsOwner() {
     QVERIFY(lowestOpaqueRow(tip) - body <= 5);
     QCOMPARE(image.pixelColor(tip, body + 3), resolvedThemeForWidget(root).colors.base);
     QVERIFY(field->y() - tooltip->y() - lowestOpaqueRow(tip) >= 3);
+}
+
+void ControlStyleTest::fieldCornersAreOneContinuousRing_data() {
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<bool>("dark");
+    QTest::addColumn<int>("scale");
+    for (const auto* kind : {"line", "keys", "select", "spin", "area"})
+        for (const bool dark : {false, true})
+            for (const int scale : {1, 2})
+                QTest::addRow("%s-%s-%dx", kind, dark ? "dark" : "light", scale)
+                    << QString::fromLatin1(kind) << dark << scale;
+}
+
+void ControlStyleTest::fieldCornersAreOneContinuousRing() {
+    using namespace choscordb::design;
+    QFETCH(QString, kind);
+    QFETCH(bool, dark);
+    QFETCH(int, scale);
+    QWidget root;
+    ThemeManager theme;
+    theme.setMode(dark ? ThemeMode::Dark : ThemeMode::Light);
+    theme.applyTo(root);
+    auto* layout = new QVBoxLayout(&root);
+    QWidget* field = nullptr;
+    if (kind == QLatin1String("line"))
+        field = new QLineEdit(&root);
+    else if (kind == QLatin1String("keys"))
+        field = new QKeySequenceEdit(QKeySequence("Shift+Ctrl+L"), &root);
+    else if (kind == QLatin1String("select"))
+        field = new QComboBox(&root);
+    else if (kind == QLatin1String("spin"))
+        field = new QSpinBox(&root);
+    else
+        field = new QPlainTextEdit(&root);
+    field->setFocusPolicy(Qt::NoFocus);
+    for (auto* child : field->findChildren<QWidget*>())
+        child->setFocusPolicy(Qt::NoFocus);
+    layout->addWidget(field);
+    root.resize(200, 120);
+    root.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&root));
+    QImage image(root.size() * scale, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(scale);
+    root.render(&image);
+    const QPoint origin = field->geometry().topLeft() * scale;
+    const auto ink = [&](int x, int y) {
+        const int lightness = image.pixelColor(origin + QPoint(x, y)).lightness();
+        return dark ? lightness : 255 - lightness;
+    };
+    const int middle = field->width() * scale / 2;
+    int edge = 0;
+    for (int y = 0; y < scale; ++y)
+        edge = std::max(edge, ink(middle, y));
+    const int corner = radius(Radius::Large) * scale;
+    for (int y = 0; y < corner; ++y)
+        for (int x = 0; x < corner; ++x)
+            QVERIFY2(ink(x, y) <= edge + 2,
+                     qPrintable(QStringLiteral("(%1,%2) ink %3 is above the edge ink %4")
+                                    .arg(x)
+                                    .arg(y)
+                                    .arg(ink(x, y))
+                                    .arg(edge)));
+}
+
+void ControlStyleTest::fieldRingKeepsTheStateColor_data() {
+    QTest::addColumn<QString>("state");
+    QTest::addColumn<bool>("dark");
+    for (const auto* state : {"rest", "readOnly", "focus", "invalid", "disabled"})
+        for (const bool dark : {false, true})
+            QTest::addRow("%s-%s", state, dark ? "dark" : "light")
+                << QString::fromLatin1(state) << dark;
+}
+
+void ControlStyleTest::fieldRingKeepsTheStateColor() {
+    using namespace choscordb::design;
+    QFETCH(QString, state);
+    QFETCH(bool, dark);
+    QWidget root;
+    ThemeManager theme;
+    theme.setMode(dark ? ThemeMode::Dark : ThemeMode::Light);
+    theme.applyTo(root);
+    auto* layout = new QVBoxLayout(&root);
+    auto* field = new QLineEdit(&root);
+    auto* other = new QLineEdit(&root);
+    layout->addWidget(field);
+    layout->addWidget(other);
+    root.resize(200, 120);
+    root.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&root));
+    other->setFocus();
+    QTRY_VERIFY(other->hasFocus());
+    const auto colors = resolvedThemeForWidget(root).colors;
+    QColor ring = colors.line;
+    if (state == QLatin1String("readOnly")) {
+        field->setReadOnly(true);
+        ring = colors.hairline;
+    } else if (state == QLatin1String("focus")) {
+        field->setFocus();
+        QTRY_VERIFY(field->hasFocus());
+        ring = withOpacity(colors.focus, 0.5);
+    } else if (state == QLatin1String("invalid")) {
+        field->setProperty("invalid", true);
+        ring = colors.danger;
+    } else if (state == QLatin1String("disabled")) {
+        field->setEnabled(false);
+        ring = withOpacity(colors.line, 0.5);
+    }
+    QImage image(root.size() * 2, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(2);
+    root.render(&image);
+    const QPoint top = field->geometry().topLeft() * 2 + QPoint(field->width(), 0);
+    const auto expected = composite(ring, image.pixelColor(top - QPoint(0, 2)));
+    const auto actual = image.pixelColor(top);
+    const auto near = [](int a, int b) { return std::abs(a - b) <= 2; };
+    QVERIFY2(near(actual.red(), expected.red()) && near(actual.green(), expected.green()) &&
+                 near(actual.blue(), expected.blue()),
+             qPrintable(actual.name() + QStringLiteral(" != ") + expected.name()));
 }

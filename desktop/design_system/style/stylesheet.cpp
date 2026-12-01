@@ -88,11 +88,9 @@ QHash<QString, QString> styleTokens(const ResolvedTheme& theme) {
                       cssColor(composite(withOpacity(ring, 0.3), fill)));
     }
     tokens.insert(QStringLiteral("banner-secondary-text"), cssColor(secondaryBanner(colors).text));
-    tokens.insert(QStringLiteral("field-focus-ring"), cssColor(withOpacity(colors.focus, 0.5)));
     tokens.insert(QStringLiteral("field-error-ring"), cssColor(withOpacity(colors.danger, 0.5)));
     tokens.insert(QStringLiteral("field-disabled-fill"),
                   cssColor(withOpacity(colors.control, 0.5)));
-    tokens.insert(QStringLiteral("field-disabled-ring"), cssColor(withOpacity(colors.line, 0.5)));
     tokens.insert(QStringLiteral("shadow-margin"), pixels(detail::menuShadowMargin()));
 
     tokens.insert(QStringLiteral("radius-sm"), pixels(radius(Radius::Small)));

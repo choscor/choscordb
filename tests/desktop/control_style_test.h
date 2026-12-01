@@ -28,6 +28,10 @@ class ControlStyleTest final : public QObject {
     void closableDocumentTabsUseCompactHeight();
     void inputUsesKumoTrackedBodyFontAndRemainsEditable();
     void fieldsUseTheKumoInputSurface();
+    void fieldCornersAreOneContinuousRing_data();
+    void fieldCornersAreOneContinuousRing();
+    void fieldRingKeepsTheStateColor_data();
+    void fieldRingKeepsTheStateColor();
     void menusUseTheKumoDropdownPopup();
     void tooltipPointsTheKumoArrowAtItsOwner();
     void paneTabsUseTheKumoSegmentedTrack();

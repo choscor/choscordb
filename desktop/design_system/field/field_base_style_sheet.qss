@@ -5,7 +5,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QKeySequenceEdit {
 
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QKeySequenceEdit {
   padding: 0 @space-3;
-  border: 1px solid @kumo-line;
+  border: 1px solid transparent;
   border-radius: @radius-lg;
   color: @text-kumo-default;
   background: @kumo-control;

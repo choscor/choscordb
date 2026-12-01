@@ -22,5 +22,7 @@ class FieldValidation final : public QWidget {
 }
 
 namespace choscordb::design::detail {
+bool paintsFieldOutline(const QWidget* widget);
+void paintFieldOutline(QWidget& widget);
 void handleFieldFocusEvent(QWidget* widget, QEvent* event, QPointer<QFocusFrame>& focusFrame);
 }
