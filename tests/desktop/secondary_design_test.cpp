@@ -141,11 +141,17 @@ class SecondaryDesignTest final : public QObject {
                      QPoint(preferences.width() / 2, preferences.height() - 5) *
                      footerCapture.devicePixelRatio()),
                  QColor("#f8f8f8"));
-        QCOMPARE(preferences.height(), 452);
+        QCOMPARE(preferences.height(),
+                 design::dialogInitialSize(design::DialogSize::Preferences).height());
         auto* tabs = preferences.findChild<QTabWidget*>("preferencesSections");
-        const int inset = design::spacing(design::Spacing::Six);
-        QCOMPARE(tabs->tabBar()->mapTo(&preferences, QPoint{}).x(), inset);
-        QCOMPARE(tabs->tabBar()->x(), design::spacing(design::Spacing::Two));
+        const auto bar =
+            QRectF(tabs->tabBar()->mapTo(&preferences, QPointF{}), tabs->tabBar()->size());
+        QVERIFY2(
+            qAbs(bar.center().x() - preferences.width() / 2.0) <= 2,
+            qPrintable(
+                QString("tabs center at %1 of %2").arg(bar.center().x()).arg(preferences.width())));
+        QCOMPARE(tabs->tabBar()->mapTo(tabs->parentWidget(), QPoint{}).y(),
+                 design::spacing(design::Spacing::Four));
         for (const auto mode : {design::ThemeMode::Light, design::ThemeMode::Dark}) {
             theme.setMode(mode);
             theme.applyTo(preferences);
@@ -171,7 +177,8 @@ class SecondaryDesignTest final : public QObject {
         theme.applyTo(preferences);
         preferences.show();
         QCoreApplication::processEvents();
-        QCOMPARE(preferences.height(), 452);
+        QCOMPARE(preferences.height(),
+                 design::dialogInitialSize(design::DialogSize::Preferences).height());
         auto* tabs = preferences.findChild<QTabWidget*>("preferencesSections");
         QVERIFY(tabs);
         tabs->setCurrentIndex(5);

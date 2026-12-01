@@ -3,8 +3,7 @@ QTabWidget::pane {
 }
 
 QTabWidget[designTabVariant="pane"]::tab-bar {
-  alignment: left;
-  left: @space-2;
+  alignment: center;
 }
 
 QTabBar {

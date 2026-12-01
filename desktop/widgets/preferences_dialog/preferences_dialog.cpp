@@ -56,7 +56,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     pages_ = pages;
     auto* body = sections->bodyLayout();
     const int paneInset = body->contentsMargins().left() - design::spacing(design::Spacing::Two);
-    body->setContentsMargins(paneInset, 0, paneInset, 0);
+    body->setContentsMargins(paneInset, body->contentsMargins().top(), paneInset, 0);
     body->addWidget(pages, 1);
     statusLine_ = sections->addStatusLine();
     statusLine_->setObjectName("preferencesStatusLine");
