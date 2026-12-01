@@ -365,6 +365,15 @@ The bridge finds the dialect of a driver in the same driver list that makes the 
 The editor makes one compact row for each change from the field descriptors. It does not know the SQL rules.
 A row puts a caption above each input and shows up to five fields on one line. If the inputs do not fit the width at their minimum size, the editor divides the fields across more lines.
 A field `hint` gives the full meaning of a short label. The editor shows the hint as the tooltip and the accessible description of the input.
+In the mode, you can also edit the columns in the Columns grid. The grid and the change list show the same staged changes.
+`edit_structure_grid` in `driver-api` changes the list for one grid edit. A second edit of a column changes its one CHANGE COLUMN. An edit back to the original value removes that field, and a change with no fields goes away.
+The last grid row adds a column. An empty name removes an added column. Delete or "Drop column" replaces the staged change of the column with DROP COLUMN. "Revert column changes" removes all changes of the column.
+`structure_grid` in `driver-api` gives one line for each column, each added column and the new row.
+A cell has its staged text and its editor value. It also has the reason when the driver cannot edit it.
+The reasons come from the `unavailable`, `column_alter_reason` and `column_comment_reason` rules of the plan.
+`StructureGridEditing` in `desktop/widgets/structure_editor/` calls `structure_grid` one time for each change of the list. It writes a role of a grid item only when the value changes, because each write resets an open cell editor.
+A grid field names the metadata property that it edits. The object tab puts the property key on each column header. A grid without a property, for example a driver without a comment property, has no cell for that field.
+The grid marks a changed cell with the warning tint and edge. An added row gets the success tint. A dropped row gets the danger tint and a line through the text. The result grid uses the same `paintCellChangeTint` and `paintCellChangeEdge` helpers.
 `plan_structure` makes the SQL for each driver. A new table gets one `CREATE TABLE` with its columns and constraints, then the comments and the indexes.
 The editor shows the SQL before Apply. The SQL comes from `structure_plan` in the bridge, and `apply_structure` makes the same plan again in Rust.
 In the mode, "Apply…" makes the plan again and shows the SQL in the review dialog of `desktop/widgets/sql_review_dialog/`. Grid edits use the same review dialog. "Apply changes" in the review dialog applies the changes.

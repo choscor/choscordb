@@ -1,14 +1,18 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
+#include "app/object_structure_mode.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
+#include "design_system/table/table_style.h"
 #include "design_system/theme.h"
+#include "design_system/theme_manager.h"
 #include "dialog_layout_guard.h"
 #include "models/navigator_model.h"
 #include "widgets/structure_editor/structure_editor.h"
+#include "widgets/structure_editor/structure_grid_editing.h"
 #include "widgets/structure_editor_dialog/structure_editor_dialog.h"
 #include <QAction>
 #include <QCheckBox>
@@ -22,8 +26,10 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSignalSpy>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
@@ -41,6 +47,8 @@ class ObjectStructureModeTest final : public QObject {
     void loadFailureShowsTheError();
     void reviewShowsTheCurrentSql();
     void changesStackAsCompactRows();
+    void gridEditsStageChangesInTheList();
+    void gridEditsApplyThroughTheReview();
     void gridEditShortcutsReviewAndDiscard();
     void disconnectKeepsTheStagedChanges();
     void disconnectDuringApplyReportsTheUnknownOutcome();
@@ -63,7 +71,25 @@ class ObjectStructureModeTest final : public QObject {
     static ObjectExplorer* editTable(Fixture& fixture);
     static QWidget* addChange(StructureEditor* editor, const QString& code);
     static QWidget* addEmailColumn(StructureEditor* editor);
+    static int gridRow(QTableView* grid, const QString& name);
+    static QWidget* editCell(QTableView* grid, int row, int column);
 };
+
+int ObjectStructureModeTest::gridRow(QTableView* grid, const QString& name) {
+    for (int row = 0; row < grid->model()->rowCount(); ++row)
+        if (grid->model()->index(row, 0).data().toString() == name)
+            return row;
+    return -1;
+}
+
+QWidget* ObjectStructureModeTest::editCell(QTableView* grid, int row, int column) {
+    grid->setFocus();
+    grid->setCurrentIndex(grid->model()->index(row, column));
+    QTest::keyClick(grid, Qt::Key_F2);
+    const auto editors = grid->viewport()->findChildren<QWidget*>(
+        QRegularExpression("^structureGridEditor_"), Qt::FindDirectChildrenOnly);
+    return editors.isEmpty() ? nullptr : editors.last();
+}
 
 ObjectExplorer* ObjectStructureModeTest::editTable(Fixture& fixture) {
     QMenu menu;
@@ -615,4 +641,184 @@ void ObjectStructureModeTest::disconnectDuringApplyReportsTheUnknownOutcome() {
 }
 
 QTEST_MAIN(ObjectStructureModeTest)
+
+void ObjectStructureModeTest::gridEditsStageChangesInTheList() {
+    Fixture fixture;
+    open(fixture);
+    auto* explorer = editTable(fixture);
+    QVERIFY(explorer);
+    auto* editor = explorer->findChild<StructureEditor*>("objectStructureEditor");
+    auto* grid = explorer->findChild<QTableView*>("objectMetadata");
+    auto* sql = editor->findChild<QPlainTextEdit*>("structureEditorSql");
+    QTRY_COMPARE(grid->model()->rowCount(), 3);
+    QCOMPARE(grid->model()->index(2, 0).data().toString(), QString("New column"));
+    QVERIFY(grid->columnWidth(0) >= static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(0));
+    design::ThemeManager theme;
+    theme.setMode(design::ThemeMode::Light);
+    theme.applyTo(*grid->window());
+    const auto lightPlaceholder = design::resolvedThemeForWidget(*grid).colors.textSubtle;
+    QTRY_COMPARE(grid->model()->index(2, 0).data(Qt::ForegroundRole).value<QColor>(),
+                 lightPlaceholder);
+    theme.setMode(design::ThemeMode::Dark);
+    theme.applyTo(*grid->window());
+    const auto darkPlaceholder = design::resolvedThemeForWidget(*grid).colors.textSubtle;
+    QVERIFY(darkPlaceholder != lightPlaceholder);
+    QTRY_COMPARE(grid->model()->index(2, 0).data(Qt::ForegroundRole).value<QColor>(),
+                 darkPlaceholder);
+    QVERIFY(grid->columnWidth(0) >= static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(0));
+    const auto name = gridRow(grid, "name");
+    QVERIFY(name >= 0);
+
+    auto* rename = qobject_cast<QLineEdit*>(editCell(grid, name, 0));
+    QVERIFY(rename);
+    QCOMPARE(rename->text(), QString("name"));
+    rename->setText("label");
+    QTest::keyClick(rename, Qt::Key_Return);
+    QTRY_COMPARE(editor->changeCount(), 1);
+    QTRY_COMPARE(sql->toPlainText(),
+                 QString("ALTER TABLE \"main\".\"items\" RENAME COLUMN \"name\" TO \"label\";"));
+    QCOMPARE(grid->model()->index(name, 0).data().toString(), QString("label"));
+    QCOMPARE(grid->model()->index(name, 0).data(design::CellChangeRole).toInt(),
+             int(design::CellChange::Changed));
+
+    int type = -1;
+    for (int column = 0; column < grid->model()->columnCount(); ++column)
+        if (grid->model()->headerData(column, Qt::Horizontal, StructurePropertyRole) == "Type")
+            type = column;
+    QVERIFY(type > 0);
+    const auto typeCell = grid->model()->index(name, type);
+    QVERIFY(!(typeCell.flags() & Qt::ItemIsEditable));
+    QCOMPARE(typeCell.data(Qt::ToolTipRole).toString(),
+             QString("SQLite needs a table rebuild to change a column type, NULL rule, default "
+                     "or comment."));
+    auto* status = explorer->findChild<QLabel*>("objectStatus");
+    const auto paneStatus = status->text();
+    grid->setCurrentIndex(typeCell);
+    QTest::keyClick(grid, Qt::Key_F2);
+    QCOMPARE(status->text(), typeCell.data(Qt::ToolTipRole).toString());
+
+    QSignalSpy layouts(grid->model(), &QAbstractItemModel::layoutChanged);
+    auto* added = qobject_cast<QLineEdit*>(editCell(grid, 2, 0));
+    QVERIFY(added);
+    QCOMPARE(added->text(), QString());
+    added->setText("email");
+    QTest::keyClick(added, Qt::Key_Return);
+    QTRY_COMPARE(editor->changeCount(), 2);
+    QCOMPARE(layouts.count(), 0);
+    QCOMPARE(status->text(), paneStatus);
+    QTRY_COMPARE(grid->model()->rowCount(), 4);
+    QCOMPARE(grid->model()->index(2, 0).data().toString(), QString("email"));
+    QCOMPARE(grid->model()->index(2, type).data().toString(), QString("INTEGER"));
+    QCOMPARE(grid->model()->index(2, type).data(Qt::FontRole),
+             grid->model()->index(0, type).data(Qt::FontRole));
+    QCOMPARE(grid->model()->index(2, 0).data(design::CellChangeRole).toInt(),
+             int(design::CellChange::Inserted));
+    grid->clearSelection();
+    grid->setCurrentIndex({});
+    const auto insertedCell = grid->visualRect(grid->model()->index(2, type));
+    const auto insertedPixel = grid->viewport()->grab().toImage().pixelColor(
+        insertedCell.right() - 2, insertedCell.top() + 2);
+    QVERIFY2(insertedPixel.green() > insertedPixel.red() &&
+                 insertedPixel.green() > insertedPixel.blue(),
+             qPrintable(insertedPixel.name()));
+    QVERIFY(sql->toPlainText().contains("ADD COLUMN \"email\" INTEGER"));
+
+    auto* cleared = qobject_cast<QLineEdit*>(editCell(grid, 2, 0));
+    QVERIFY(cleared);
+    QCOMPARE(cleared->text(), QString("email"));
+    cleared->clear();
+    QTest::keyClick(cleared, Qt::Key_Return);
+    QTRY_COMPARE(editor->changeCount(), 1);
+    QCOMPARE(grid->model()->rowCount(), 3);
+    added = qobject_cast<QLineEdit*>(editCell(grid, 2, 0));
+    QVERIFY(added);
+    added->setText("email");
+    QTest::keyClick(added, Qt::Key_Return);
+    QTRY_COMPARE(editor->changeCount(), 2);
+
+    auto* listed = editor->findChild<QWidget*>("structureChange_1");
+    QVERIFY(listed);
+    listed->findChild<QLineEdit*>("structureField_name")->setText("mail");
+    QTRY_COMPARE(grid->model()->index(2, 0).data().toString(), QString("mail"));
+
+    editor->findChild<QWidget*>("structureChange_0")
+        ->findChild<QPushButton*>("structureChangeRemove")
+        ->click();
+    QTRY_COMPARE(grid->model()->index(name, 0).data().toString(), QString("name"));
+    QCOMPARE(grid->model()->index(name, 0).data(design::CellChangeRole).toInt(),
+             int(design::CellChange::None));
+
+    const auto id = gridRow(grid, "id");
+    grid->setCurrentIndex(grid->model()->index(id, 0));
+    QTest::keyClick(grid, Qt::Key_Delete);
+    QTRY_COMPARE(grid->model()->index(id, 0).data(design::CellChangeRole).toInt(),
+                 int(design::CellChange::Deleted));
+    QVERIFY(grid->model()->index(id, 0).data(Qt::FontRole).value<QFont>().strikeOut());
+    QVERIFY(!(grid->model()->index(id, 0).flags() & Qt::ItemIsEditable));
+    QVERIFY(sql->toPlainText().contains("DROP COLUMN \"id\""));
+    QMenu menu;
+    QVERIFY(explorer->structureMode()->grid()->fillMenu(menu, grid->model()->index(id, 0)));
+    auto* revert = menu.findChild<QAction*>("structureGridRevert");
+    QVERIFY(revert && revert->isEnabled());
+    QVERIFY(!menu.findChild<QAction*>("structureGridDrop")->isEnabled());
+    revert->trigger();
+    QTRY_COMPARE(grid->model()->index(id, 0).data(design::CellChangeRole).toInt(),
+                 int(design::CellChange::None));
+    QVERIFY(!grid->model()->index(id, 0).data(Qt::FontRole).value<QFont>().strikeOut());
+
+    auto* discard = explorer->findChild<QPushButton*>("objectStructureDiscard");
+    QCOMPARE(answerDialog([&] { discard->click(); }, "Discard changes"),
+             QString("The staged structure changes are not applied."));
+    QTRY_VERIFY(!explorer->findChild<StructureEditor*>("objectStructureEditor"));
+    QCOMPARE(grid->model()->rowCount(), 2);
+    QCOMPARE(grid->model()->index(name, 0).data().toString(), QString("name"));
+    QVERIFY(!(grid->model()->index(name, 0).flags() & Qt::ItemIsEditable));
+    QCOMPARE(grid->editTriggers(), QAbstractItemView::NoEditTriggers);
+}
+
+void ObjectStructureModeTest::gridEditsApplyThroughTheReview() {
+    Fixture fixture;
+    open(fixture);
+    auto* explorer = editTable(fixture);
+    QVERIFY(explorer);
+    auto* grid = explorer->findChild<QTableView*>("objectMetadata");
+    QTRY_COMPARE(grid->model()->rowCount(), 3);
+    auto* added = qobject_cast<QLineEdit*>(editCell(grid, 2, 0));
+    QVERIFY(added);
+    added->setText("email");
+    QTest::keyClick(added, Qt::Key_Return);
+    auto* editor = explorer->findChild<StructureEditor*>("objectStructureEditor");
+    QTRY_COMPARE(editor->changeCount(), 1);
+    auto* rename = qobject_cast<QLineEdit*>(editCell(grid, gridRow(grid, "name"), 0));
+    QVERIFY(rename);
+    QCOMPARE(rename->text(), QString("name"));
+    rename->setText("label");
+    int defaults = -1;
+    for (int column = 0; column < grid->model()->columnCount(); ++column)
+        if (grid->model()->headerData(column, Qt::Horizontal, StructurePropertyRole) == "Default")
+            defaults = column;
+    QVERIFY(defaults > 0);
+    editor->findChild<QWidget*>("structureChange_0")
+        ->findChild<QLineEdit*>("structureField_default")
+        ->setText("1");
+    QTRY_COMPARE(grid->model()->index(2, defaults).data().toString(), QString("1"));
+    QCOMPARE(rename->text(), QString("label"));
+    QTest::keyClick(rename, Qt::Key_Return);
+    QTRY_COMPARE(editor->changeCount(), 2);
+    auto* review = explorer->findChild<QPushButton*>("objectStructureReview");
+    QTRY_VERIFY(review->isEnabled());
+    QString reviewed;
+    QCOMPARE(answerDialog([&] { review->click(); }, "Apply changes", &reviewed),
+             QString("Review structure changes"));
+    QCOMPARE(reviewed,
+             QString("ALTER TABLE \"main\".\"items\" ADD COLUMN \"email\" INTEGER DEFAULT 1;\n\n"
+                     "ALTER TABLE \"main\".\"items\" RENAME COLUMN \"name\" TO \"label\";"));
+    QTRY_VERIFY(!explorer->findChild<StructureEditor*>("objectStructureEditor"));
+    fixture.counts.clear();
+    run(fixture,
+        "SELECT count(*) FROM pragma_table_info('items') WHERE name IN ('email', 'label')");
+    QTRY_COMPARE(fixture.counts, QList<qint64>{2});
+    QTRY_VERIFY(gridRow(grid, "label") >= 0 && gridRow(grid, "email") >= 0);
+}
+
 #include "object_structure_mode_test.moc"

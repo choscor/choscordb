@@ -15,7 +15,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <utility>
 
 namespace choscordb {
@@ -186,6 +188,40 @@ QList<StructureChange> StructureEditor::changes() const {
     }
     return result;
 }
+void StructureEditor::setChanges(const QList<StructureChange>& changes) {
+    if (isApplying())
+        return;
+    for (const auto& editor : std::as_const(editors_)) {
+        editor.frame->hide();
+        editor.frame->deleteLater();
+    }
+    editors_.clear();
+    for (const auto& change : changes) {
+        const auto kind = std::find_if(kinds_.cbegin(), kinds_.cend(), [&change](const auto& info) {
+            return info.code == change.kind;
+        });
+        if (kind == kinds_.cend())
+            continue;
+        for (const auto& field : addEditor(*kind).fields) {
+            const auto value =
+                std::find_if(change.values.cbegin(), change.values.cend(),
+                             [&field](const auto& entry) { return entry.first == field.key; });
+            if (value == change.values.cend())
+                continue;
+            const QSignalBlocker blocker(field.widget);
+            if (auto* line = qobject_cast<QLineEdit*>(field.widget))
+                line->setText(value->second);
+            else if (auto* check = qobject_cast<QCheckBox*>(field.widget))
+                check->setChecked(value->second == QStringLiteral("true"));
+            else if (auto* box = qobject_cast<QComboBox*>(field.widget); box && box->isEditable())
+                box->setCurrentText(value->second);
+            else if (box)
+                box->setCurrentIndex(
+                    qMax(box->findData(value->second), box->findText(value->second)));
+        }
+    }
+    editChanges();
+}
 QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* parent) {
     if (field.input == QStringLiteral("flag")) {
         auto* check = new QCheckBox(field.label, parent);
@@ -234,6 +270,12 @@ QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* pare
 void StructureEditor::addChange(const StructureChangeKindInfo& kind) {
     if (isApplying() || !kind.unavailable.isEmpty())
         return;
+    const auto& editor = addEditor(kind);
+    if (!editor.fields.isEmpty())
+        editor.fields.first().widget->setFocus();
+    editChanges();
+}
+StructureEditor::ChangeEditor& StructureEditor::addEditor(const StructureChangeKindInfo& kind) {
     ChangeEditor editor;
     editor.kind = kind.code;
     editor.frame = new QWidget(changeList_);
@@ -286,9 +328,7 @@ void StructureEditor::addChange(const StructureChangeKindInfo& kind) {
             [this, frame = editor.frame] { removeChange(frame); });
     changeLayout_->insertWidget(changeLayout_->count() - 1, editor.frame);
     editors_.push_back(editor);
-    if (!editor.fields.isEmpty())
-        editor.fields.first().widget->setFocus();
-    editChanges();
+    return editors_.last();
 }
 void StructureEditor::placeFields(ChangeEditor& editor, int width) {
     const auto count = static_cast<int>(editor.fields.size());

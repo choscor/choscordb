@@ -20,6 +20,7 @@
 #include "models/navigator_model.h"
 #include "widgets/object_erd_widget.h"
 #include "widgets/screen_state/screen_state.h"
+#include "widgets/structure_editor/structure_grid_editing.h"
 #include <QAction>
 #include <QEvent>
 #include <QHash>
@@ -190,9 +191,9 @@ class DdlHighlighter final : public QSyntaxHighlighter {
     std::vector<SqlHighlightSpan> spans_;
     bool updating_ = false;
 };
-class ObjectColumnDelegate final : public QStyledItemDelegate {
+class ObjectColumnDelegate final : public StructureGridDelegate {
   public:
-    using QStyledItemDelegate::QStyledItemDelegate;
+    using StructureGridDelegate::StructureGridDelegate;
     void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
         QStyledItemDelegate::initStyleOption(option, index);
         const auto role = index.data(objectIconRole);
@@ -226,7 +227,6 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     table_->setAccessibleName(tr("Object metadata"));
     model_ = new QStandardItemModel(this);
     table_->setModel(model_);
-    table_->setItemDelegate(new ObjectColumnDelegate(table_));
     table_->verticalHeader()->hide();
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     design::configureDataTable(*table_);
@@ -239,10 +239,11 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     pages_->addWidget(table_);
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
-        if (tabs_->currentIndex() != int(ObjectInspectionPane::Triggers))
-            return;
         QMenu menu(table_);
-        fillTriggerMenu(menu, table_->indexAt(position).row());
+        if (tabs_->currentIndex() == int(ObjectInspectionPane::Triggers))
+            fillTriggerMenu(menu, table_->indexAt(position).row());
+        else if (!structure_->grid()->fillMenu(menu, table_->indexAt(position)))
+            return;
         design::execContextMenu(menu, table_->viewport()->mapToGlobal(position));
     });
     ddl_ = new DdlEditor(pages_);
@@ -267,7 +268,8 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     placeholder_->setObjectName("objectPlaceholder");
     layout->addWidget(placeholder_);
     layout->addWidget(pages_, 1);
-    structure_ = new ObjectStructureMode(adapter_, tabs_, this);
+    structure_ = new ObjectStructureMode(adapter_, tabs_, table_, model_, this);
+    table_->setItemDelegate(new ObjectColumnDelegate(structure_->grid(), table_));
     layout->addWidget(structure_, 1);
     auto* headerBody = new QWidget(this);
     headerBody->setObjectName("objectHeader");
@@ -721,8 +723,11 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
         updateActions();
     }
     QStringList headers{tr("Name")};
-    if (inspection.pane == ObjectInspectionPane::Keys)
+    QStringList keys{QStringLiteral("Name")};
+    if (inspection.pane == ObjectInspectionPane::Keys) {
         headers.append(tr("Kind"));
+        keys.append(QString());
+    }
     QHash<QString, int> columnFor;
     for (int column = 0; column < headers.size(); ++column)
         columnFor.insert(headers.at(column), column);
@@ -731,8 +736,11 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
             if (!columnFor.contains(property.name)) {
                 columnFor.insert(property.name, int(headers.size()));
                 headers.append(property.name);
+                keys.append(property.key);
             }
     model_->setHorizontalHeaderLabels(headers);
+    for (int column = 0; column < keys.size(); ++column)
+        model_->setHeaderData(column, Qt::Horizontal, keys.at(column), StructurePropertyRole);
     const auto mutedText = design::resolvedThemeForWidget(*this).colors.textSubtle;
     const QIcon keyIcon = design::themedIcon(design::Icon::Key, mutedText, objectIconSize());
     const QIcon fileIcon = design::themedIcon(design::Icon::File, mutedText, objectIconSize());
@@ -775,6 +783,8 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
             model_->setItem(modelRow, column, items[column]);
         ++modelRow;
     }
+    if (inspection.pane == ObjectInspectionPane::Columns)
+        structure_->grid()->columnsRendered();
     design::fitColumnsToContents(*table_);
     for (int column = 0; column < model_->columnCount(); ++column)
         model_->horizontalHeaderItem(column)->setToolTip(headers.at(column));

@@ -7,6 +7,7 @@
 #include "models/navigator_model.h"
 #include "widgets/sql_review_dialog/sql_review_dialog.h"
 #include "widgets/structure_editor/structure_editor.h"
+#include "widgets/structure_editor/structure_grid_editing.h"
 #include <QAction>
 #include <QHBoxLayout>
 #include <QTabBar>
@@ -22,9 +23,15 @@ std::optional<ObjectInspectionPane> structurePane(int index) {
     return std::nullopt;
 }
 }
-ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QWidget* parent)
-    : QWidget(parent), adapter_(adapter), panes_(panes) {
+ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QTableView* grid,
+                                         QStandardItemModel* model, QWidget* parent)
+    : QWidget(parent), adapter_(adapter), panes_(panes),
+      grid_(new StructureGridEditing(grid, model, this)) {
     setObjectName("objectStructureMode");
+    connect(grid_, &StructureGridEditing::failed, this,
+            [this](const QString& message) { emit statusChanged(message, true, false); });
+    connect(grid_, &StructureGridEditing::edited, this,
+            [this] { emit statusChanged({}, false, false); });
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Two),
@@ -126,6 +133,7 @@ QString ObjectStructureMode::begin() {
                                  ToastVariant::Success);
         });
         editor_->load();
+        grid_->setEditor(editor_);
     }
     if (!structurePane(panes_->currentIndex()))
         panes_->setCurrentIndex(int(ObjectInspectionPane::Columns));
@@ -151,6 +159,7 @@ bool ObjectStructureMode::resolvePendingChanges() {
 void ObjectStructureMode::end() {
     if (!editor_)
         return;
+    grid_->setEditor(nullptr);
     editor_->disconnect(this);
     editor_->hide();
     editor_->deleteLater();
