@@ -645,7 +645,8 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
     match options {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
-        | ConnectionOptions::Mariadb { ssh, .. } => {
+        | ConnectionOptions::Mariadb { ssh, .. }
+        | ConnectionOptions::Oracle { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })

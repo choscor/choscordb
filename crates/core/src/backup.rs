@@ -331,6 +331,11 @@ impl BackupTarget {
             ssh,
         ) = match options {
             ConnectionOptions::Sqlite { .. } => return Self::Sqlite,
+            ConnectionOptions::Oracle { .. } => {
+                return Self::Unavailable(
+                    "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.",
+                );
+            }
             ConnectionOptions::Postgres {
                 proxy,
                 host,
