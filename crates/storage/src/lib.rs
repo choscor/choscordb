@@ -10,7 +10,7 @@ pub use appearance::{
     ThemeMode, WindowGeometry, WorkspaceLayout,
 };
 use choscordb_driver_api::{ConnectionOptions, Secret};
-pub use choscordb_driver_api::{SshTunnel, TlsMode};
+pub use choscordb_driver_api::{OracleService, SshTunnel, TlsMode};
 pub use metadata_cache::{CachedChild, METADATA_CACHE_SECONDS};
 pub use preferences::{
     DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT, EDITOR_PREFERENCES_VERSION, EditorPreferences,
@@ -310,6 +310,17 @@ pub enum ProfileConfiguration {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ssh: Option<SshTunnel>,
     },
+    Oracle {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proxy: Option<choscordb_driver_api::SocksProxy>,
+        host: String,
+        port: u16,
+        service: OracleService,
+        user: String,
+        tls: TlsMode,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ssh: Option<SshTunnel>,
+    },
     Postgres {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         proxy: Option<choscordb_driver_api::SocksProxy>,
@@ -428,6 +439,7 @@ impl Default for HistoryPolicy {
 }
 
 const MARIADB_PROFILES_SCHEMA: i64 = 4;
+const ORACLE_PROFILES_SCHEMA: i64 = 5;
 
 pub struct Storage {
     db: Connection,
@@ -451,7 +463,7 @@ impl Storage {
             [],
             |r| r.get(0),
         )?;
-        if version > MARIADB_PROFILES_SCHEMA {
+        if version > ORACLE_PROFILES_SCHEMA {
             return Err(StorageError::NewerSchema);
         }
         if version == 0 {
@@ -516,10 +528,10 @@ impl Storage {
             Some(_) => {}
         }
         tx.execute("INSERT INTO connection_profiles(id, data) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data", params![profile.id, data])?;
-        if matches!(profile.configuration, ProfileConfiguration::Mariadb { .. }) {
+        if let Some(version) = profile.configuration.required_schema() {
             tx.execute(
                 "INSERT OR IGNORE INTO schema_migrations(version) VALUES (?1)",
-                [MARIADB_PROFILES_SCHEMA],
+                [version],
             )?;
         }
         for reference in previous.into_iter().flatten().filter(|reference| {
@@ -971,7 +983,33 @@ impl ProfileConfiguration {
             Self::Sqlite { .. } => "sqlite",
             Self::Mysql { .. } => "mysql",
             Self::Mariadb { .. } => "mariadb",
+            Self::Oracle { .. } => "oracle",
             Self::Postgres { .. } => "postgres",
+        }
+    }
+    fn required_schema(&self) -> Option<i64> {
+        match self {
+            Self::Mariadb { .. } => Some(MARIADB_PROFILES_SCHEMA),
+            Self::Oracle { .. } => Some(ORACLE_PROFILES_SCHEMA),
+            Self::Sqlite { .. } | Self::Mysql { .. } | Self::Postgres { .. } => None,
+        }
+    }
+    pub fn ssh(&self) -> Option<&SshTunnel> {
+        match self {
+            Self::Sqlite { .. } => None,
+            Self::Mysql { ssh, .. }
+            | Self::Mariadb { ssh, .. }
+            | Self::Oracle { ssh, .. }
+            | Self::Postgres { ssh, .. } => ssh.as_ref(),
+        }
+    }
+    pub fn proxy(&self) -> Option<&choscordb_driver_api::SocksProxy> {
+        match self {
+            Self::Sqlite { .. } => None,
+            Self::Mysql { proxy, .. }
+            | Self::Mariadb { proxy, .. }
+            | Self::Oracle { proxy, .. }
+            | Self::Postgres { proxy, .. } => proxy.as_ref(),
         }
     }
     pub fn connection_options(
@@ -1043,6 +1081,31 @@ impl ProfileConfiguration {
                         password: None,
                     }
                 }),
+            },
+            Self::Oracle {
+                proxy,
+                host,
+                port,
+                service,
+                user,
+                tls,
+                ssh,
+            } => ConnectionOptions::Oracle {
+                proxy: proxy.clone(),
+                proxy_secret: None,
+                host: host.clone(),
+                port: *port,
+                service: service.clone(),
+                user: user.clone(),
+                password,
+                ssh_secret,
+                ssh_private_key: None,
+                ssh_jump_secrets: Default::default(),
+                ssh_jump_private_keys: Default::default(),
+                ssh: ssh.clone(),
+                tls: tls.clone(),
+                root_certificate: None,
+                tls_identity: None,
             },
             Self::Postgres {
                 proxy,
@@ -1199,18 +1262,13 @@ impl ConnectionProfile {
             }
             validate_field(reference, 256)?;
         }
-        let credential_hops = match &self.configuration {
-            ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-                .options
-                .jump_hosts
-                .iter()
-                .filter(|hop| hop.authentication.uses_secret())
-                .filter_map(|hop| hop.id.as_deref())
-                .collect::<std::collections::BTreeSet<_>>(),
-            _ => std::collections::BTreeSet::new(),
-        };
+        let ssh = self.configuration.ssh();
+        let credential_hops = ssh
+            .into_iter()
+            .flat_map(|ssh| &ssh.options.jump_hosts)
+            .filter(|hop| hop.authentication.uses_secret())
+            .filter_map(|hop| hop.id.as_deref())
+            .collect::<std::collections::BTreeSet<_>>();
         if self
             .ssh_jump_credential_refs
             .keys()
@@ -1218,33 +1276,22 @@ impl ConnectionProfile {
         {
             return Err(StorageError::InvalidProfile);
         }
-        let inline_target = match &self.configuration {
-            ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => {
-                ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
-                    && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-            }
-            _ => false,
-        };
+        let inline_target = ssh.is_some_and(|ssh| {
+            ssh.authentication == choscordb_driver_api::SshAuthentication::PublicKey
+                && ssh.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+        });
         if self.ssh_private_key_ref.is_some() && !inline_target {
             return Err(StorageError::InvalidProfile);
         }
-        let inline_hops = match &self.configuration {
-            ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh
-                .options
-                .jump_hosts
-                .iter()
-                .filter(|hop| {
-                    hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
-                        && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
-                })
-                .filter_map(|hop| hop.id.as_deref())
-                .collect::<std::collections::BTreeSet<_>>(),
-            _ => std::collections::BTreeSet::new(),
-        };
+        let inline_hops = ssh
+            .into_iter()
+            .flat_map(|ssh| &ssh.options.jump_hosts)
+            .filter(|hop| {
+                hop.authentication == choscordb_driver_api::SshJumpAuthentication::PublicKey
+                    && hop.identity_source == choscordb_driver_api::SshIdentitySource::Inline
+            })
+            .filter_map(|hop| hop.id.as_deref())
+            .collect::<std::collections::BTreeSet<_>>();
         if self
             .ssh_jump_private_key_refs
             .keys()
@@ -1316,6 +1363,32 @@ impl ConnectionProfile {
                 if let Some(path) = &tls.root_certificate_path {
                     validate_field(path, 16 * 1024)?;
                 }
+            }
+            ProfileConfiguration::Oracle {
+                proxy,
+                host,
+                port,
+                service,
+                user,
+                tls: _,
+                ssh,
+            } => {
+                if let Some(ssh) = ssh {
+                    ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
+                }
+                choscordb_driver_api::tcp_host(host).map_err(|_| StorageError::InvalidProfile)?;
+                if let Some(proxy) = proxy {
+                    proxy
+                        .validate_transport(host, *port, ssh.is_some())
+                        .map_err(|_| StorageError::InvalidProfile)?;
+                }
+                if *port == 0 {
+                    return Err(StorageError::InvalidProfile);
+                }
+                validate_field(user, 16 * 1024)?;
+                service
+                    .validate()
+                    .map_err(|_| StorageError::InvalidProfile)?;
             }
             ProfileConfiguration::Postgres {
                 proxy,

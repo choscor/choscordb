@@ -241,8 +241,9 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         list->setProperty("designSurface", "sidebar");
         list->setMouseTracking(true);
         list->setSelectionMode(QAbstractItemView::MultiSelection);
-        for (const auto& driver : {QStringLiteral("sqlite"), QStringLiteral("postgres"),
-                                   QStringLiteral("mysql"), QStringLiteral("mariadb")}) {
+        for (const auto& driver :
+             {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
+              QStringLiteral("mariadb"), QStringLiteral("oracle")}) {
             auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
             item->setData(NavigationProfileDelegate::DriverRole, driver);
             if (driver == "mysql")
@@ -251,10 +252,12 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
                 item->setToolTip("MariaDB · Seal icon");
                 item->setData(NavigationProfileDelegate::ToneRole, int(StatusTone::Danger));
             }
+            if (driver == "oracle")
+                item->setToolTip("Oracle · Wordmark icon");
         }
         list->setCurrentRow(1);
         list->item(0)->setSelected(true);
-        list->setFixedHeight(4 * dimension(Dimension::Row) + spacing(Spacing::One));
+        list->setFixedHeight(5 * dimension(Dimension::Row) + spacing(Spacing::One));
         layout->addWidget(list);
         layout->addStretch();
     } else if (id == "dock") {

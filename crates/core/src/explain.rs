@@ -15,8 +15,28 @@ pub struct PlanNode {
 }
 
 const UNREADABLE: &str = "The database returned a plan that ChoscorDB cannot read.";
+pub const PLAN_UNSUPPORTED: &str = "This database driver cannot show query plans.";
 
-pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<String, String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExplainRequest {
+    Query(String),
+    DriverPlan(String),
+}
+
+impl ExplainRequest {
+    pub fn sql(&self) -> &str {
+        match self {
+            Self::Query(sql) | Self::DriverPlan(sql) => sql,
+        }
+    }
+}
+
+pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainRequest, String> {
+    let statement = statement.trim();
+    let statement = match statement.strip_suffix('/') {
+        Some(rest) if driver == GridEditDriver::Oracle => rest,
+        _ => statement,
+    };
     let statement = statement.trim().trim_end_matches(';').trim();
     if statement.is_empty() {
         return Err("Place the cursor in a statement to explain.".into());
@@ -32,8 +52,9 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<String, St
         GridEditDriver::Postgres => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
         GridEditDriver::Sqlite => "EXPLAIN QUERY PLAN",
+        GridEditDriver::Oracle => return Ok(ExplainRequest::DriverPlan(statement.to_owned())),
     };
-    Ok(format!("{prefix} {statement}"))
+    Ok(ExplainRequest::Query(format!("{prefix} {statement}")))
 }
 
 pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNode>, String> {
@@ -56,6 +77,7 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
                 mysql_node(key, value, 0, &mut nodes)?;
             }
         }
+        GridEditDriver::Oracle => oracle_plan(rows, &mut nodes)?,
     }
     if nodes.is_empty() {
         return Err(UNREADABLE.into());
@@ -112,6 +134,47 @@ fn sqlite_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
                 depth,
                 operation: detail.to_owned(),
                 ..PlanNode::default()
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn oracle_count(value: &Value) -> Result<String, String> {
+    match value {
+        Value::Integer(count) => Ok(count.to_string()),
+        Value::Null => Ok(String::new()),
+        _ => Err(UNREADABLE.into()),
+    }
+}
+
+fn oracle_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+    for row in rows {
+        let [
+            Value::Integer(depth),
+            Value::Text(operation),
+            Value::Text(target),
+            cost,
+            cardinality,
+            detail,
+        ] = row.as_slice()
+        else {
+            return Err(UNREADABLE.into());
+        };
+        let detail = match detail {
+            Value::Text(detail) => detail.clone(),
+            Value::Null => String::new(),
+            _ => return Err(UNREADABLE.into()),
+        };
+        push(
+            nodes,
+            PlanNode {
+                depth: u32::try_from(*depth).map_err(|_| UNREADABLE)?,
+                operation: operation.clone(),
+                target: target.clone(),
+                cost: oracle_count(cost)?,
+                rows: oracle_count(cardinality)?,
+                detail,
             },
         )?;
     }

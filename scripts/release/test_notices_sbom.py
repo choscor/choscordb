@@ -355,6 +355,7 @@ class NoticesTest(unittest.TestCase):
         self.assertIn("MySQL is a trademark of Oracle", notices)
         self.assertIn("https://www.mysql.com/about/legal/logos.html", notices)
         self.assertIn("MariaDB is a trademark of MariaDB Corporation Ab", notices)
+        self.assertIn("Oracle is a registered trademark of Oracle", notices)
 
     def test_current_icon_inventory_uses_reviewed_assets(self):
         document = json.loads((self.generate() / "sbom.spdx.json").read_text())
@@ -368,7 +369,7 @@ class NoticesTest(unittest.TestCase):
             if r["relationshipType"] == "CONTAINS"
             and "/icons/" in files[r["relatedSpdxElement"]]
         }
-        self.assertEqual(len(icons), 38)
+        self.assertEqual(len(icons), 39)
         self.assertEqual(icons["caret-up-down.svg"], "Phosphor Icons")
         self.assertEqual(icons["grid-four.svg"], "Phosphor Icons")
         self.assertEqual(icons["arrow-up.svg"], "Phosphor Icons")
@@ -382,6 +383,7 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(icons["sqlite.svg"], "ChoscorDB")
         self.assertEqual(icons["mysql.svg"], "devicon")
         self.assertEqual(icons["mariadb.svg"], "ChoscorDB")
+        self.assertEqual(icons["oracle.svg"], "devicon")
         unknown = self.stage / "choscordb.app/Contents/Resources/icons/mystery.svg"
         unknown.write_bytes(b"unreviewed")
         self.refresh_manifest()
@@ -635,6 +637,76 @@ class NoticesTest(unittest.TestCase):
         header.write_text(defines.replace("3.50.2", "3.49.0"))
         with self.assertRaisesRegex(ValueError, "mismatch"):
             self.generate("bad-sqlite")
+
+    def test_bundled_odpi_c_native_identity_license_and_notice(self):
+        package = self.root / "odpic-package"
+        (package / "odpi/include").mkdir(parents=True)
+        (package / "Cargo.toml").write_text("fixture")
+        header = package / "odpi/include/dpi.h"
+        header.write_text(
+            "#define DPI_MAJOR_VERSION   5\n"
+            "#define DPI_MINOR_VERSION   4\n"
+            "#define DPI_PATCH_LEVEL     1\n"
+        )
+        license_text = (
+            b"the Universal Permissive License v 1.0; and/or the Apache License v 2.0\n"
+        )
+        notice_text = b"Copyright (c) 2016, 2023, Oracle and/or its affiliates.\n"
+        (package / "odpi/LICENSE.txt").write_bytes(license_text)
+        notice = package / "odpi/NOTICE.txt"
+        notice.write_bytes(notice_text)
+        self.cargo["packages"].append(
+            {
+                "id": "odpic",
+                "name": "odpic-sys",
+                "version": "0.1.1",
+                "license": "UPL-1.0/Apache-2.0",
+                "repository": "https://github.com/kubo/odpic-sys",
+                "manifest_path": str(package / "Cargo.toml"),
+            }
+        )
+        self.cargo["resolve"]["nodes"][0]["deps"].append(
+            {"pkg": "odpic", "dep_kinds": [{"kind": None}]}
+        )
+        self.cargo["resolve"]["nodes"].append({"id": "odpic", "deps": []})
+        self.metadata.write_text(json.dumps(self.cargo))
+        index = json.loads((self.licenses / "index.json").read_text())
+        index["packages"].append(
+            {
+                "name": "odpic-sys",
+                "version": "0.1.1",
+                "license": "UPL-1.0/Apache-2.0",
+                "source": None,
+                "repository": "https://github.com/kubo/odpic-sys",
+                "origin": "spdx-only",
+                "files": [],
+            }
+        )
+        (self.licenses / "index.json").write_text(json.dumps(index))
+        output = self.generate()
+        document = json.loads((output / "sbom.spdx.json").read_text())
+        native = next(p for p in document["packages"] if p["name"] == "ODPI-C")
+        self.assertEqual(native["versionInfo"], "5.4.1")
+        self.assertEqual(native["licenseDeclared"], "UPL-1.0 OR Apache-2.0")
+        self.assertIn(
+            hashlib.sha256(header.read_bytes()).hexdigest(), native["sourceInfo"]
+        )
+        names = {p["SPDXID"]: p["name"] for p in document["packages"]}
+        links = {
+            (names[r["spdxElementId"]], r["relationshipType"])
+            for r in document["relationships"]
+            if r["relatedSpdxElement"] == native["SPDXID"]
+        }
+        self.assertEqual(
+            links, {("ChoscorDB", "STATIC_LINK"), ("odpic-sys", "DEPENDS_ON")}
+        )
+        packaged = sorted(
+            path.name for path in (output / "licenses" / native["SPDXID"]).iterdir()
+        )
+        self.assertEqual(packaged, ["LICENSE.txt", "NOTICE.txt"])
+        notice.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "ODPI-C"):
+            self.generate("bad-odpi")
 
     def test_svg_requires_verified_module_and_qt_copies_match_hashes(self):
         plugin = (

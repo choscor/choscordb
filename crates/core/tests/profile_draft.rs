@@ -1,7 +1,7 @@
 use choscordb_core::profile_draft::{
-    DraftAction, DraftField, DraftSecrets, ProfileDraft, SecretDraft, SecretUse, default_port,
-    duplicate_identity, field_error, has_saved_credentials, normalize, port_for_driver,
-    private_key_text_error, saved_action, secret_use, with_defaults,
+    DraftAction, DraftField, DraftSecrets, ORACLE_CONNECT_BY, ProfileDraft, SecretDraft, SecretUse,
+    default_port, duplicate_identity, field_error, has_saved_credentials, normalize,
+    port_for_driver, private_key_text_error, saved_action, secret_use, with_defaults,
 };
 
 fn server(driver: &str) -> ProfileDraft {
@@ -385,6 +385,9 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             server: true,
             user_optional: false,
             database_selects_server: false,
+            database_required: false,
+            certificate_files: true,
+            connect_by: &[],
         }
     );
     assert_eq!(
@@ -393,7 +396,174 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             server: true,
             user_optional: true,
             database_selects_server: true,
+            database_required: false,
+            certificate_files: true,
+            connect_by: &[],
         }
     );
     assert_eq!(driver_form("mariadb"), driver_form("mysql"));
+    assert_eq!(
+        driver_form("oracle"),
+        DriverForm {
+            server: true,
+            user_optional: false,
+            database_selects_server: false,
+            database_required: true,
+            certificate_files: false,
+            connect_by: &ORACLE_CONNECT_BY,
+        }
+    );
+    let codes: Vec<_> = ORACLE_CONNECT_BY.iter().map(|choice| choice.code).collect();
+    assert_eq!(codes, ["service_name", "sid"]);
+}
+
+fn oracle() -> ProfileDraft {
+    ProfileDraft {
+        port: 1521,
+        database: "FREEPDB1".into(),
+        connect_by: "service_name".into(),
+        ..server("oracle")
+    }
+}
+
+#[test]
+fn oracle_uses_port_1521_and_connects_by_service_name_by_default() {
+    assert_eq!(default_port("oracle"), 1521);
+    assert_eq!(port_for_driver(5432, "oracle"), 1521);
+    assert_eq!(port_for_driver(3306, "oracle"), 1521);
+    assert_eq!(port_for_driver(1521, "postgres"), 5432);
+    assert_eq!(port_for_driver(1521, "mysql"), 3306);
+    assert_eq!(port_for_driver(1522, "oracle"), 1522);
+
+    let filled = with_defaults(ProfileDraft {
+        driver: "oracle".into(),
+        ..Default::default()
+    });
+    assert_eq!(filled.port, 1521);
+    assert_eq!(filled.connect_by, "service_name");
+    let sid = with_defaults(ProfileDraft {
+        connect_by: "sid".into(),
+        ..oracle()
+    });
+    assert_eq!(sid.connect_by, "sid");
+    assert!(with_defaults(server("postgres")).connect_by.is_empty());
+}
+
+#[test]
+fn only_oracle_keeps_a_connect_by_choice() {
+    let original = oracle();
+    let kept = normalize(&original, original.clone(), &DraftSecrets::default());
+    assert_eq!(kept.connect_by, "service_name");
+    let switched = normalize(
+        &original,
+        ProfileDraft {
+            driver: "postgres".into(),
+            ..original.clone()
+        },
+        &DraftSecrets::default(),
+    );
+    assert!(switched.connect_by.is_empty());
+    let back = normalize(
+        &switched,
+        ProfileDraft {
+            driver: "oracle".into(),
+            ..switched.clone()
+        },
+        &DraftSecrets::default(),
+    );
+    assert_eq!(back.connect_by, "service_name");
+}
+
+#[test]
+fn oracle_drafts_need_a_user_and_a_valid_service_name_or_sid() {
+    let secrets = DraftSecrets::default();
+    assert_eq!(field(&oracle(), &secrets), None);
+    assert_eq!(
+        field(
+            &ProfileDraft {
+                connect_by: "sid".into(),
+                database: "FREE".into(),
+                ..oracle()
+            },
+            &secrets
+        ),
+        None
+    );
+    assert_eq!(
+        field(
+            &ProfileDraft {
+                user: String::new(),
+                ..oracle()
+            },
+            &secrets
+        ),
+        Some(DraftField::User)
+    );
+    for database in ["", "two words", ".leading"] {
+        let error = field_error(
+            &ProfileDraft {
+                database: database.into(),
+                ..oracle()
+            },
+            &secrets,
+        )
+        .unwrap();
+        assert_eq!(error.field, DraftField::Database);
+        assert!(error.message.contains("service name"), "{}", error.message);
+    }
+    let sid = field_error(
+        &ProfileDraft {
+            connect_by: "sid".into(),
+            database: String::new(),
+            ..oracle()
+        },
+        &secrets,
+    )
+    .unwrap();
+    assert!(sid.message.contains("SID"), "{}", sid.message);
+    assert_eq!(
+        field(
+            &ProfileDraft {
+                connect_by: "tns".into(),
+                ..oracle()
+            },
+            &secrets
+        ),
+        Some(DraftField::ConnectBy)
+    );
+    assert_eq!(DraftField::ConnectBy.key(), "connect_by");
+    assert_eq!(DraftField::Database.key(), "database");
+}
+
+#[test]
+fn oracle_drafts_reject_certificate_files() {
+    let secrets = DraftSecrets::default();
+    for draft in [
+        ProfileDraft {
+            root_certificate: "/ca.pem".into(),
+            ..oracle()
+        },
+        ProfileDraft {
+            tls_client_identity: "/client.p12".into(),
+            ..oracle()
+        },
+    ] {
+        let error = field_error(&draft, &secrets).unwrap();
+        assert_eq!(error.field, DraftField::Tls);
+        assert_eq!(DraftField::Tls.key(), "tls");
+        assert!(error.message.contains("Oracle Client"), "{}", error.message);
+    }
+    let postgres = ProfileDraft {
+        root_certificate: "/ca.pem".into(),
+        ..server("postgres")
+    };
+    assert_eq!(field(&postgres, &secrets), None);
+}
+
+#[test]
+fn oracle_drafts_use_ssh_and_the_database_password() {
+    let used = secret_use(&ssh(oracle(), "password"));
+    assert!(used.database && used.ssh);
+    let normalized = normalize(&oracle(), ssh(oracle(), "agent"), &DraftSecrets::default());
+    assert!(normalized.ssh_enabled);
 }

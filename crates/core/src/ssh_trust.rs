@@ -1,4 +1,4 @@
-use crate::{ConnectionProfile, Engine, Event, ProfileConfiguration, ProfileSecrets, SubmitError};
+use crate::{ConnectionProfile, Engine, Event, ProfileSecrets, SubmitError};
 use choscordb_driver_api::{
     DriverError, ErrorKind, SshHostKeyCandidate, SshHostKeyTarget, SshIdentitySource,
 };
@@ -14,12 +14,11 @@ impl Engine {
     ) -> Result<(), SubmitError> {
         self.ensure_running()?;
         profile.validate().map_err(|_| SubmitError::InvalidInput)?;
-        let ssh = match &profile.configuration {
-            ProfileConfiguration::Postgres { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mysql { ssh: Some(ssh), .. }
-            | ProfileConfiguration::Mariadb { ssh: Some(ssh), .. } => ssh.clone(),
-            _ => return Err(SubmitError::InvalidInput),
-        };
+        let ssh = profile
+            .configuration
+            .ssh()
+            .cloned()
+            .ok_or(SubmitError::InvalidInput)?;
         let count = match &target {
             SshHostKeyTarget::Target => ssh.options.jump_hosts.len(),
             SshHostKeyTarget::Jump(id) => ssh

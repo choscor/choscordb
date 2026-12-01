@@ -15,6 +15,7 @@ choscordb-diagnostics = { path = "../diagnostics" }
 choscordb-driver-api = { path = "../driver-api" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
 choscordb-driver-mysql = { path = "../driver-mysql" }
+choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-pins = { path = "../pins" }
 choscordb-result-store = { path = "../result-store" }

@@ -1,4 +1,4 @@
-use crate::MysqlSqlMode;
+use crate::SqlDialect;
 use crate::format::{Kind, Token, lex};
 
 const READ_STARTS: &[&str] = &[
@@ -13,12 +13,13 @@ const WRITE_WORDS: &[&str] = &[
     "CLUSTER", "REFRESH", "IMPORT", "HANDLER", "OPTIMIZE", "REPAIR", "FLUSH", "KILL",
 ];
 
-fn statement_reads_only(tokens: &[&Token<'_>]) -> bool {
+const ORACLE_READ_STARTS: &[&str] = &["SELECT", "WITH", "COMMIT", "ROLLBACK"];
+
+fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str]) -> bool {
     let Some(first) = tokens.first() else {
         return true;
     };
-    if first.kind != Kind::Word || !READ_STARTS.contains(&first.text.to_ascii_uppercase().as_str())
-    {
+    if first.kind != Kind::Word || !starts.contains(&first.text.to_ascii_uppercase().as_str()) {
         return false;
     }
     !tokens.iter().enumerate().any(|(index, token)| {
@@ -30,8 +31,12 @@ fn statement_reads_only(tokens: &[&Token<'_>]) -> bool {
     })
 }
 
-pub fn reads_only(sql: &str, mode: Option<MysqlSqlMode>) -> bool {
-    let Ok(tokens) = lex(sql, mode) else {
+pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
+    let starts = match dialect {
+        SqlDialect::Oracle => ORACLE_READ_STARTS,
+        SqlDialect::Standard | SqlDialect::Mysql(_) => READ_STARTS,
+    };
+    let Ok(tokens) = lex(sql, dialect) else {
         return false;
     };
     let code: Vec<&Token<'_>> = tokens
@@ -42,5 +47,5 @@ pub fn reads_only(sql: &str, mode: Option<MysqlSqlMode>) -> bool {
         return false;
     }
     code.split(|token| token.kind == Kind::Semicolon)
-        .all(statement_reads_only)
+        .all(|statement| statement_reads_only(statement, starts))
 }

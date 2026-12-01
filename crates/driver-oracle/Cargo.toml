@@ -1,0 +1,14 @@
+[package]
+name = "choscordb-driver-oracle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lints]
+workspace = true
+[dependencies]
+choscordb-driver-api = { path = "../driver-api" }
+async-trait = "0.1"
+oracle = "0.6.3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }

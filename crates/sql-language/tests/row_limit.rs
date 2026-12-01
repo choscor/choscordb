@@ -1,7 +1,7 @@
 use choscordb_sql_language::*;
 
 fn limited(sql: &str, limit: u32) -> (String, Option<u32>) {
-    let result = apply_row_limit(sql, limit, None);
+    let result = apply_row_limit(sql, limit, SqlDialect::Standard);
     (result.sql, result.applied)
 }
 
@@ -34,11 +34,7 @@ fn caps_a_larger_literal_limit_and_keeps_a_smaller_one() {
         limited("select * from t limit 50", 1000),
         ("select * from t limit 50".into(), None)
     );
-    let mysql = apply_row_limit(
-        "select * from t limit 10, 900",
-        100,
-        Some(MysqlSqlMode::default()),
-    );
+    let mysql = apply_row_limit("select * from t limit 10, 900", 100, SqlDialect::mysql());
     assert_eq!(
         (mysql.sql.as_str(), mysql.applied),
         ("select * from t limit 10, 100", Some(100))

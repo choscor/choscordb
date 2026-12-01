@@ -1,6 +1,6 @@
 # Connections
 
-A user creates a saved connection profile for a SQLite file, PostgreSQL, MySQL or MariaDB server, saves it, sees it in the sidebar Connections list, and selects it to show it in the object navigator and use it in the SQL workspace.
+A user creates a saved connection profile for a SQLite file, PostgreSQL, MySQL, MariaDB or Oracle server, saves it, sees it in the sidebar Connections list, and selects it to show it in the object navigator and use it in the SQL workspace.
 
 ## Sub-features
 
@@ -24,7 +24,7 @@ Preconditions:
 - `$V doctor` is all `ok`. The run has no connection (`$V store "select count(*) n from connection_profiles"` gives `0`).
 - `SEED` holds the `seed` path that `launch` printed.
 
-- **Open dialog (sidebar).** Choose `+`. Run `$V ax press --id navigatorAddConnection`, then `$V wait --id profileSaveConnect --contains "Save & connect"`. The dialog shows; the Type row has `profileDriverPostgres`, `profileDriverMysql`, `profileDriverMariadb`, `profileDriverSqlite`.
+- **Open dialog (sidebar).** Choose `+`. Run `$V ax press --id navigatorAddConnection`, then `$V wait --id profileSaveConnect --contains "Save & connect"`. The dialog shows; the Type row has `profileDriverPostgres`, `profileDriverMysql`, `profileDriverMariadb`, `profileDriverOracle`, `profileDriverSqlite`.
 - **Open dialog (menu).** Alternative entry: `$V ax menu File "New connection…"`, then the same `wait`.
 - **Choose SQLite.** Run `$V ax focus --id profileDriverSqlite` and `$V ax key space`. The `profilePath` field (`Database file`) and `profileReadOnly` show; the host rows hide.
 - **Enter name and file.** Run `$V ax focus --id profileName`, `$V ax key cmd+a delete`, `$V ax type "Verify demo"`, then `$V ax focus --id profilePath`, `$V ax key cmd+a delete`, `$V ax type "$SEED"`. `$V ax find --id profilePath` shows the path as `value`.

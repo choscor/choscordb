@@ -10,8 +10,11 @@ fn draft(dto: &ffi::ProfileDto) -> ProfileDraft {
         read_only: dto.read_only,
         host: dto.host.clone(),
         port: dto.port,
+        database: dto.database.clone(),
+        connect_by: dto.connect_by.clone(),
         user: dto.user.clone(),
         tls: dto.tls.clone(),
+        root_certificate: dto.root_certificate.clone(),
         tls_client_identity: dto.tls_client_identity.clone(),
         credential_ref: dto.credential_ref.clone(),
         tls_credential_ref: dto.tls_credential_ref.clone(),
@@ -44,8 +47,11 @@ fn apply(mut dto: ffi::ProfileDto, value: ProfileDraft) -> ffi::ProfileDto {
     dto.read_only = value.read_only;
     dto.host = value.host;
     dto.port = value.port;
+    dto.database = value.database;
+    dto.connect_by = value.connect_by;
     dto.user = value.user;
     dto.tls = value.tls;
+    dto.root_certificate = value.root_certificate;
     dto.tls_client_identity = value.tls_client_identity;
     dto.credential_ref = value.credential_ref;
     dto.tls_credential_ref = value.tls_credential_ref;
@@ -192,6 +198,15 @@ pub fn profile_driver_form(driver: &str) -> ffi::ProfileDriverFormDto {
         server: form.server,
         user_optional: form.user_optional,
         database_selects_server: form.database_selects_server,
+        database_required: form.database_required,
+        connect_by: form
+            .connect_by
+            .iter()
+            .map(|choice| ffi::ProfileChoiceDto {
+                code: choice.code.into(),
+                label: choice.label.into(),
+            })
+            .collect(),
     }
 }
 

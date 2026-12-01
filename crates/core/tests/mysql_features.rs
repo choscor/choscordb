@@ -13,7 +13,7 @@ use choscordb_driver_api::{
     StructureChange, StructureChangeKind, StructureColumn, StructureTable, TlsMode, Value,
     grid_set_value, plan_grid_edits, plan_structure,
 };
-use choscordb_sql_language::{MysqlSqlMode, statement_ranges_mysql};
+use choscordb_sql_language::{MysqlSqlMode, SqlDialect, statement_ranges};
 #[path = "../../driver-mysql/tests/support/server.rs"]
 mod server;
 use std::collections::BTreeMap;
@@ -155,10 +155,7 @@ fn a_sql_file_stops_at_the_failed_line_or_rolls_back_the_transaction() {
                 connection,
                 SqlFileRun {
                     file: file.clone(),
-                    mysql: Some(MysqlSqlMode {
-                        mariadb: server::mariadb(),
-                        ..MysqlSqlMode::default()
-                    }),
+                    dialect: sql_mode(),
                     mode,
                 },
             )
@@ -691,8 +688,8 @@ fn a_csv_import_reports_the_failed_row_and_follows_the_conflict_policy() {
     applied(&mut engine, connection, "DROP TABLE import_live", 54);
 }
 
-fn sql_mode() -> Option<MysqlSqlMode> {
-    Some(MysqlSqlMode {
+fn sql_mode() -> SqlDialect {
+    SqlDialect::Mysql(MysqlSqlMode {
         mariadb: server::mariadb(),
         ..MysqlSqlMode::default()
     })
@@ -830,7 +827,7 @@ fn whole_tables_export_as_csv_files_and_as_a_sql_script_that_runs_again() {
             connection,
             SqlFileRun {
                 file: script,
-                mysql: sql_mode(),
+                dialect: sql_mode(),
                 mode: SqlFileMode::StopOnError,
             },
         )
@@ -1112,7 +1109,7 @@ fn trigger_names(
 }
 
 fn run_script(engine: &mut Engine, connection: ConnectionId, script: &str, token: u64) {
-    let statements: Vec<String> = statement_ranges_mysql(script)
+    let statements: Vec<String> = statement_ranges(script, SqlDialect::mysql())
         .into_iter()
         .map(|range| script[range].trim().to_owned())
         .collect();
@@ -1414,7 +1411,7 @@ fn a_sql_table_export_restores_its_own_database_from_another_database() {
             connection,
             SqlFileRun {
                 file: script.clone(),
-                mysql: sql_mode(),
+                dialect: sql_mode(),
                 mode: SqlFileMode::StopOnError,
             },
         )

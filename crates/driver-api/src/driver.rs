@@ -433,6 +433,9 @@ pub trait Connection: Send {
             "ER diagram metadata is unsupported",
         ))
     }
+    async fn explain_plan_rows(&mut self, _statement: &str) -> Result<Option<Vec<Row>>> {
+        Ok(None)
+    }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
         Ok(None)
     }

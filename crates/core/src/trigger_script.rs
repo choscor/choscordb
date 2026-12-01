@@ -45,29 +45,39 @@ pub struct TriggerScriptRequest {
     pub definition: String,
 }
 
-fn dialect(driver: &str) -> Result<GridEditDriver, DriverError> {
-    GridEditDriver::from_id(driver).ok_or_else(|| {
-        DriverError::new(
-            ErrorKind::Unsupported,
-            "This connection cannot manage triggers.",
-        )
-    })
+#[derive(Clone, Copy)]
+enum TriggerDialect {
+    Postgres,
+    Mysql,
+    Sqlite,
 }
 
-fn drop_statement(dialect: &GridEditDriver, schema: &str, table: &str, trigger: &str) -> String {
+fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
+    match GridEditDriver::from_id(driver) {
+        Some(GridEditDriver::Postgres) => Ok(TriggerDialect::Postgres),
+        Some(GridEditDriver::Mysql) => Ok(TriggerDialect::Mysql),
+        Some(GridEditDriver::Sqlite) => Ok(TriggerDialect::Sqlite),
+        Some(GridEditDriver::Oracle) | None => Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "This connection cannot manage triggers.",
+        )),
+    }
+}
+
+fn drop_statement(dialect: TriggerDialect, schema: &str, table: &str, trigger: &str) -> String {
     match dialect {
-        GridEditDriver::Postgres => format!(
+        TriggerDialect::Postgres => format!(
             "DROP TRIGGER {} ON {}.{};",
             quoted(trigger, '"'),
             quoted(schema, '"'),
             quoted(table, '"')
         ),
-        GridEditDriver::Mysql => format!(
+        TriggerDialect::Mysql => format!(
             "DROP TRIGGER {}.{};",
             quoted(schema, '`'),
             quoted(trigger, '`')
         ),
-        GridEditDriver::Sqlite => format!(
+        TriggerDialect::Sqlite => format!(
             "DROP TRIGGER {}.{};",
             quoted(schema, '"'),
             quoted(trigger, '"')
@@ -75,10 +85,10 @@ fn drop_statement(dialect: &GridEditDriver, schema: &str, table: &str, trigger: 
     }
 }
 
-fn create_template(dialect: &GridEditDriver, schema: &str, table: &str) -> String {
+fn create_template(dialect: TriggerDialect, schema: &str, table: &str) -> String {
     let trigger = format!("{table}_trigger");
     match dialect {
-        GridEditDriver::Postgres => {
+        TriggerDialect::Postgres => {
             let function = format!("{}.{}", quoted(schema, '"'), quoted(&trigger, '"'));
             format!(
                 "CREATE OR REPLACE FUNCTION {function}() RETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NEW;\nEND;\n$$;\n\nCREATE TRIGGER {} BEFORE INSERT OR UPDATE ON {}.{}\nFOR EACH ROW EXECUTE FUNCTION {function}();",
@@ -87,14 +97,14 @@ fn create_template(dialect: &GridEditDriver, schema: &str, table: &str) -> Strin
                 quoted(table, '"')
             )
         }
-        GridEditDriver::Mysql => format!(
+        TriggerDialect::Mysql => format!(
             "CREATE TRIGGER {}.{} BEFORE INSERT ON {}.{}\nFOR EACH ROW\nBEGIN\n  SET @changed_at = NOW();\nEND;",
             quoted(schema, '`'),
             quoted(&trigger, '`'),
             quoted(schema, '`'),
             quoted(table, '`')
         ),
-        GridEditDriver::Sqlite => format!(
+        TriggerDialect::Sqlite => format!(
             "CREATE TRIGGER {}.{} AFTER INSERT ON {}\nFOR EACH ROW\nBEGIN\n  SELECT NEW.rowid;\nEND;",
             quoted(schema, '"'),
             quoted(&trigger, '"'),
@@ -111,12 +121,12 @@ pub fn trigger_script(
     let (schema, table) = identity(&request.driver, &request.table_id, &request.table_name)
         .ok_or_else(|| invalid("The selected table has an invalid identity."))?;
     if script == TriggerScript::Create {
-        return Ok(create_template(&dialect, &schema, &table));
+        return Ok(create_template(dialect, &schema, &table));
     }
     if request.trigger.is_empty() {
         return Err(invalid("Choose a trigger."));
     }
-    let drop = drop_statement(&dialect, &schema, &table, &request.trigger);
+    let drop = drop_statement(dialect, &schema, &table, &request.trigger);
     if script == TriggerScript::Drop {
         return Ok(drop);
     }
@@ -125,9 +135,9 @@ pub fn trigger_script(
         return Err(invalid("The trigger definition is unavailable."));
     }
     let delimiter = match dialect {
-        GridEditDriver::Postgres => None,
-        GridEditDriver::Mysql => Some('`'),
-        GridEditDriver::Sqlite => Some('"'),
+        TriggerDialect::Postgres => None,
+        TriggerDialect::Mysql => Some('`'),
+        TriggerDialect::Sqlite => Some('"'),
     };
     if let Some(delimiter) = delimiter
         && !definition.starts_with(&format!("CREATE TRIGGER {}.", quoted(&schema, delimiter)))

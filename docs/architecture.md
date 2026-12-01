@@ -17,6 +17,7 @@ Each crate name starts with `choscordb-`.
 | `driver-sqlite` | SQLite driver. All SQLite I/O runs on one dedicated worker. | `driver-api` |
 | `driver-postgres` | PostgreSQL driver with server portals and bounded pages. | `driver-api`, `postgres-values`, `sql-language` |
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. | `driver-api`, `sql-language` |
+| `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. | `driver-api` |
 | `postgres-values` | Decodes PostgreSQL binary values. | `driver-api` |
 | `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. | None |
 | `storage` | Local metadata and migrations. It never stores database credentials. | `driver-api` |
@@ -112,6 +113,10 @@ The save holds one page lease of the result memory budget until its worker stops
 Explain (Ctrl+Alt+E), in the Run options menu and the Query menu, shows the plan of the statement at the cursor in the Query plan sheet.
 `explain_sql` in `core` adds the plan syntax of the driver: `EXPLAIN (FORMAT JSON)` for PostgreSQL, `EXPLAIN FORMAT=JSON` for MySQL and MariaDB, and `EXPLAIN QUERY PLAN` for SQLite.
 These forms do not run the statement. `explain_sql` refuses an empty statement and a statement that is already an `EXPLAIN`.
+For Oracle, `explain_sql` removes the `;` or `/` terminator and gives `ExplainRequest::DriverPlan` with the statement.
+The actor then calls `Connection::explain_plan_rows`. It does not run the statement.
+If the driver returns no plan rows, the result is an `Unsupported` error.
+Each Oracle plan row has a depth, an operation, an object, a cost or `NULL`, a row estimate or `NULL`, and a detail or `NULL`.
 `Engine::explain` sends one `Explain` command. The actor reads the plan rows, and `parse_explain` makes a list of `PlanNode` values.
 Each node has a depth, an operation, an object, a cost, a row estimate and a detail.
 A plan has at most `MAX_PLAN_NODES` (10,000) steps. A plan that the parser cannot read is an error.
@@ -300,6 +305,17 @@ The connection safety level applies to the whole file. A read-only session rejec
 `Engine::run_sql_file` sends one `RunSqlFile` command to the connection actor.
 The actor reads the file in parts of 1 MiB. `SqlFileSplitter` gives the complete statements of each part with their line numbers.
 `split_script` in `sql-language` splits the text. For MySQL and MariaDB, it obeys `DELIMITER` lines from `mysqldump` files.
+`SqlDialect` selects the split rules: `Standard`, `Mysql` with its SQL mode, or `Oracle`.
+For Oracle, the splitter obeys the SQL*Plus rules:
+
+- A PL/SQL unit does not stop at `;`. It stops at a line that has only `/`, or at the end of the file.
+- A PL/SQL unit starts with `BEGIN` or `DECLARE`.
+- `CREATE [OR REPLACE] [EDITIONABLE | NONEDITIONABLE]` starts a PL/SQL unit for a stored program unit.
+  These units are `PROCEDURE`, `FUNCTION`, `PACKAGE`, `TRIGGER`, `TYPE` and `LIBRARY`.
+- Other statements stop at `;` or at a `/` line.
+- Text in `'…'`, `q'[…]'` quotes (all delimiters), `"…"` names, `--` comments and `/* */` comments does not split a statement.
+- If a part of the file stops on a `/` line, the splitter waits for the next part.
+
 The splitter rejects text that is not UTF-8 and a statement that is larger than 64 MiB.
 Each error message starts with `Line N:`. "Continue after errors" keeps the first 100 errors, and the dialog shows them.
 A run with failed statements does not show a success message.
@@ -407,6 +423,7 @@ After Apply, the navigator loads the children of the table or the parent again. 
 `Run all` runs each statement as a separate query.
 Rust (`statement_plan` in `crates/sql-language`) splits the selection or the document into statements and gives each statement its label.
 The label is `Query N`, or the text of a `-- name:` comment line above the statement.
+For Oracle, a PL/SQL block with its `/` line is one statement. The Oracle driver removes the terminator before it runs the statement.
 A plan has a maximum of 64 statements. If the plan is empty or too large, Rust returns the error that the frontend shows.
 The query workspace keeps one result tab for each finished statement.
 A statement can return more than one result set, for example a MySQL `CALL`.

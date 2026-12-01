@@ -192,6 +192,7 @@ fn driver(value: u16) -> Option<Driver> {
         2 => Driver::PostgreSQL,
         3 => Driver::MySQL,
         4 => Driver::MariaDB,
+        5 => Driver::Oracle,
         _ => return None,
     })
 }

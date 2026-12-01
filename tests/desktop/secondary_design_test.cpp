@@ -343,6 +343,64 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY2(brown, "The MariaDB choice shows the MariaDB seal");
     }
 
+    void oracleProfileChoiceConnectsByServiceNameOrSid() {
+        using namespace choscordb;
+        EngineAdapter adapter;
+        ProfileDialog dialog(&adapter);
+        dialog.show();
+        auto* driver = dialog.findChild<QComboBox*>("profileDriver");
+        QTRY_VERIFY(driver->isEnabled());
+        dialog.findChild<QPushButton*>("profileDriverPostgres")->click();
+        auto* connectBy = dialog.findChild<QComboBox*>("profileConnectBy");
+        auto* database = dialog.findChild<QLineEdit*>("profileDatabase");
+        auto* databaseHelp = dialog.findChild<QLabel*>("profileDatabaseHelp");
+        QVERIFY(connectBy && database && databaseHelp);
+        QVERIFY(!connectBy->isVisibleTo(&dialog));
+        const auto caption = [&dialog](QWidget* field) {
+            for (auto* label : dialog.findChildren<QLabel*>())
+                if (label->buddy() &&
+                    (label->buddy() == field || label->buddy()->isAncestorOf(field)))
+                    return label->text().remove(QLatin1Char('&'));
+            return QString();
+        };
+        QCOMPARE(caption(database), QString("Database (optional)"));
+        auto* oracle = dialog.findChild<QPushButton*>("profileDriverOracle");
+        QVERIFY(oracle);
+        oracle->click();
+        QCOMPARE(driver->currentData().toString(), QString("oracle"));
+        QVERIFY(oracle->isChecked());
+        QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 1521);
+        QVERIFY(dialog.findChild<QCheckBox*>("profileSshEnabled")->isVisible());
+        QVERIFY(connectBy->isVisibleTo(&dialog));
+        QVERIFY(!databaseHelp->isVisibleTo(&dialog));
+        QCOMPARE(connectBy->count(), 2);
+        QCOMPARE(connectBy->currentData().toString(), QString("service_name"));
+        QCOMPARE(caption(database), QString("Service name"));
+        QCOMPARE(caption(dialog.findChild<QLineEdit*>("profileUser")), QString("Username"));
+        connectBy->setCurrentIndex(connectBy->findData("sid"));
+        QCOMPARE(caption(database), QString("SID"));
+        database->setText("FREE");
+        dialog.findChild<QLineEdit*>("profileName")->setText("Oracle server");
+        dialog.findChild<QLineEdit*>("profileUser")->setText("scott");
+        dialog.findChild<QLineEdit*>("profileHost")->setText("db.example");
+        database->setText("two words");
+        dialog.findChild<QPushButton*>("profileTest")->click();
+        QTRY_VERIFY(database->hasFocus());
+        const auto icon = oracle->icon().pixmap(QSize(32, 32), 2.0).toImage();
+        bool red = false;
+        for (int y = 0; y < icon.height(); ++y)
+            for (int x = 0; x < icon.width(); ++x) {
+                const auto pixel = icon.pixelColor(x, y);
+                red |= pixel.alpha() > 200 && qAbs(pixel.red() - 0xea) < 16 &&
+                       qAbs(pixel.green() - 0x1b) < 16 && qAbs(pixel.blue() - 0x22) < 16;
+            }
+        QVERIFY2(red, "The Oracle choice shows the red Oracle wordmark");
+        dialog.findChild<QPushButton*>("profileDriverPostgres")->click();
+        QVERIFY(!connectBy->isVisibleTo(&dialog));
+        QCOMPARE(caption(database), QString("Database (optional)"));
+        QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 5432);
+    }
+
     void mysqlProfileChoiceUsesServerFieldsAndDefaultPortWithSsh() {
         using namespace choscordb;
         EngineAdapter adapter;

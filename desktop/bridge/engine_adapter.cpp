@@ -30,6 +30,7 @@ SavedProfile savedProfile(const ProfileDto& dto) {
     value.host = fromRust(dto.host);
     value.port = dto.port;
     value.database = fromRust(dto.database);
+    value.connectBy = fromRust(dto.connect_by);
     value.user = fromRust(dto.user);
     value.tls = fromRust(dto.tls);
     value.rootCertificate = fromRust(dto.root_certificate);
@@ -613,7 +614,11 @@ quint16 EngineAdapter::profilePortForDriver(quint16 port, const QString& driver)
 ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
     const auto bytes = driver.toUtf8();
     const auto form = profile_driver_form(utf8View(bytes));
-    return {form.server, form.user_optional, form.database_selects_server};
+    ProfileDriverForm value{
+        form.server, form.user_optional, form.database_selects_server, form.database_required, {}};
+    for (const auto& choice : form.connect_by)
+        value.connectBy.append({fromRust(choice.code), fromRust(choice.label)});
+    return value;
 }
 bool EngineAdapter::profileHasSavedCredentials(const SavedProfile& profile) {
     return profile_has_saved_credentials(profileDto(profile));

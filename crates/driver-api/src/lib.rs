@@ -15,12 +15,15 @@ mod grid_set_value;
 mod ids;
 mod metadata_policy;
 mod options;
+mod oracle_service;
 mod presentation;
 mod row_import;
 mod row_status;
 mod schema_graph;
 pub use schema_graph::{MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES, SchemaGraphBuilder};
 mod socks;
+mod socks_relay;
+pub use socks_relay::SocksRelay;
 mod sqlite_uri;
 mod ssh_askpass;
 mod ssh_command;
@@ -79,6 +82,7 @@ pub use object_kind::{
     sidebar_child_visible,
 };
 pub use options::*;
+pub use oracle_service::*;
 pub use socks::*;
 pub use sqlite_uri::*;
 pub use ssh_askpass::*;

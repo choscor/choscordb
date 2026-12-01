@@ -60,7 +60,7 @@ fn unsupported_objects_and_parents_return_reasons() {
     assert_eq!(sqlite.kind, ErrorKind::Unsupported);
     assert_eq!(sqlite.message, "SQLite does not support this object type.");
     assert_eq!(
-        create_template(CreateTemplate::Table, "oracle", "connection", "")
+        create_template(CreateTemplate::Table, "unknown", "connection", "")
             .unwrap_err()
             .kind,
         ErrorKind::Unsupported
@@ -70,5 +70,40 @@ fn unsupported_objects_and_parents_return_reasons() {
     assert_eq!(
         CreateTemplate::from_code("procedure"),
         Some(CreateTemplate::Procedure)
+    );
+}
+
+#[test]
+fn oracle_templates_use_oracle_syntax_and_slash_terminated_program_units() {
+    let oracle = |template| create_template(template, "oracle", "schema", "\"HR\"");
+    assert_eq!(
+        oracle(CreateTemplate::Table).unwrap(),
+        "CREATE TABLE \"HR\".new_table (\n  id NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY\n);"
+    );
+    assert_eq!(
+        oracle(CreateTemplate::View).unwrap(),
+        "CREATE OR REPLACE VIEW \"HR\".new_view AS\nSELECT 1 AS id FROM dual;"
+    );
+    let function = oracle(CreateTemplate::Function).unwrap();
+    assert_eq!(
+        function,
+        "CREATE OR REPLACE FUNCTION \"HR\".new_function\nRETURN NUMBER\nIS\nBEGIN\n  RETURN 1;\nEND;\n/"
+    );
+    let procedure = oracle(CreateTemplate::Procedure).unwrap();
+    assert!(procedure.starts_with("CREATE OR REPLACE PROCEDURE \"HR\".new_procedure\n"));
+    for unit in [&function, &procedure] {
+        assert_eq!(
+            choscordb_sql_language::statement_ranges(
+                unit,
+                choscordb_sql_language::SqlDialect::Oracle
+            ),
+            vec![0..unit.len()]
+        );
+    }
+    let schema = oracle(CreateTemplate::Schema).unwrap_err();
+    assert_eq!(schema.kind, ErrorKind::Unsupported);
+    assert_eq!(
+        create_template_unavailable(CreateTemplate::Schema, "oracle"),
+        Some("Oracle makes a schema for each user. Create a user to get a new schema.")
     );
 }

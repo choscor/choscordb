@@ -76,6 +76,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     driver_->addItem(tr("PostgreSQL"), "postgres");
     driver_->addItem(tr("MySQL"), "mysql");
     driver_->addItem(tr("MariaDB"), "mariadb");
+    driver_->addItem(tr("Oracle"), "oracle");
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
@@ -100,6 +101,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("PostgreSQL"), "profileDriverPostgres", 1);
     choice(tr("MySQL"), "profileDriverMysql", 2);
     choice(tr("MariaDB"), "profileDriverMariadb", 3);
+    choice(tr("Oracle"), "profileDriverOracle", 4);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
     drivers->addStretch(1);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
@@ -157,12 +159,24 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     password_ = line("profilePassword");
     password_->setEchoMode(QLineEdit::Password);
     password_->setMaxLength(EngineAdapter::profileSecretMaxBytes());
+    connectBy_ = new QComboBox(form_);
+    connectBy_->setObjectName("profileConnectBy");
     auto* hostField = validated(host_);
+    auto* connectByField = validated(connectBy_);
+    auto* databaseField = validated(database_);
     auto* userField = validated(user_);
     auto* passwordField = validated(password_);
     sections->addFormRow(formLayout_, tr("Host"), hostField);
     sections->addFormRow(formLayout_, tr("Port"), port_);
-    sections->addFormRow(formLayout_, tr("Database"), database_, design::FieldNeed::Optional);
+    sections->addFormRow(formLayout_, tr("Connect by"), connectByField);
+    sections->addFormRow(formLayout_, tr("Database"), databaseField, design::FieldNeed::Optional);
+    connect(connectBy_, &QComboBox::currentIndexChanged, this, [this] {
+        updateDriver();
+        if (!filling_) {
+            dirty_ = true;
+            ++revision_;
+        }
+    });
     databaseHelp_ = createDescription({}, form_);
     databaseHelp_->setObjectName("profileDatabaseHelp");
     formLayout_->addRow(QString(), databaseHelp_);
@@ -187,8 +201,8 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     sshEnabled_->setObjectName("profileSshEnabled");
     auto* sshEnabledField = validated(sshEnabled_);
     formLayout_->addRow(QString(), sshEnabledField);
-    serverRows_ = {hostField, port_,         database_,        databaseHelp_,
-                   userField, passwordField, saveCredentials_, sshEnabledField};
+    serverRows_ = {hostField,        port_,          databaseField, userField, passwordField,
+                   saveCredentials_, sshEnabledField};
     connect(host_, &QLineEdit::textChanged, this,
             [this] { validationFor(sshEnabled_)->setError({}); });
     sshHost_ = line("profileSshHost");
@@ -546,6 +560,8 @@ void ProfileDialog::updateRowVisibility() {
         formLayout_->setRowVisible(row, !form.server);
     for (auto* row : serverRows_)
         formLayout_->setRowVisible(row, form.server);
+    formLayout_->setRowVisible(validationFor(connectBy_), form.server && !form.connectBy.isEmpty());
+    formLayout_->setRowVisible(databaseHelp_, form.server && !form.databaseRequired);
     formLayout_->setRowVisible(tlsSecretField_, form.server && current_.tls != "disable" &&
                                                     !current_.tlsClientIdentity.isEmpty());
     for (auto* row : sshRows_)

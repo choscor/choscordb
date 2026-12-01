@@ -83,7 +83,7 @@ async fn run_statements(
         .await
         .map_err(file_error)?;
     tally.total_bytes = file.metadata().await.map_err(file_error)?.len();
-    let mut splitter = SqlFileSplitter::new(request.mysql);
+    let mut splitter = SqlFileSplitter::new(request.dialect);
     let mut read_size = SQL_FILE_READ_BYTES;
     let mut buffer = Vec::new();
     loop {

@@ -1100,6 +1100,22 @@ pub fn event(
     e
 }
 
+fn proxy_options(proxy: Option<choscordb_driver_api::SocksProxy>) -> String {
+    proxy
+        .map(|proxy| serde_json::to_string(&proxy).expect("proxy settings serialize"))
+        .unwrap_or_default()
+}
+
+fn tls_code(mode: &TlsMode) -> &'static str {
+    match mode {
+        TlsMode::Disable => "disable",
+        TlsMode::VerifyFull => "verify_full",
+        TlsMode::VerifyCa => "verify_ca",
+        TlsMode::Require => "require",
+        TlsMode::Prefer => "prefer",
+    }
+}
+
 pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileDto {
     let mut tags = ffi::ProfileDto::default();
     crate::profile_tags::fill(&mut tags, &value);
@@ -1126,12 +1142,12 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             .unwrap_or_default(),
         ..Default::default()
     };
-    let driver = value.configuration.driver_id();
-    match value.configuration {
+    dto.driver = value.configuration.driver_id().into();
+    let ssh = match value.configuration {
         choscordb_core::ProfileConfiguration::Sqlite { path, read_only } => {
-            dto.driver = driver.into();
             dto.path = path;
             dto.read_only = read_only;
+            None
         }
         choscordb_core::ProfileConfiguration::Mysql {
             proxy,
@@ -1150,47 +1166,8 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             user,
             tls,
             ssh,
-        } => {
-            dto.driver = driver.into();
-            dto.proxy_options = proxy
-                .map(|proxy| serde_json::to_string(&proxy).expect("proxy settings serialize"))
-                .unwrap_or_default();
-            dto.host = host;
-            dto.port = port;
-            dto.database = database;
-            dto.user = user;
-            dto.tls = match tls.mode {
-                TlsMode::Disable => "disable",
-                TlsMode::VerifyFull => "verify_full",
-                TlsMode::VerifyCa => "verify_ca",
-                TlsMode::Require => "require",
-                TlsMode::Prefer => "prefer",
-            }
-            .into();
-            dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
-            dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
-            if let Some(ssh) = ssh {
-                dto.ssh_enabled = true;
-                dto.ssh_options =
-                    serde_json::to_string(&ssh.options).expect("SSH options serialize");
-                dto.ssh_host = ssh.host;
-                dto.ssh_port = ssh.port;
-                dto.ssh_user = ssh.user;
-                dto.ssh_authentication = match ssh.authentication {
-                    SshAuthentication::Agent => "agent",
-                    SshAuthentication::PublicKey => "public_key",
-                    SshAuthentication::Password => "password",
-                }
-                .into();
-                dto.ssh_identity_source = match ssh.identity_source {
-                    choscordb_driver_api::SshIdentitySource::File => "file",
-                    choscordb_driver_api::SshIdentitySource::Inline => "inline",
-                }
-                .into();
-                dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
-            }
         }
-        choscordb_core::ProfileConfiguration::Postgres {
+        | choscordb_core::ProfileConfiguration::Postgres {
             proxy,
             host,
             port,
@@ -1199,45 +1176,53 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.driver = driver.into();
-            dto.proxy_options = proxy
-                .map(|proxy| serde_json::to_string(&proxy).expect("proxy settings serialize"))
-                .unwrap_or_default();
+            dto.proxy_options = proxy_options(proxy);
             dto.host = host;
             dto.port = port;
             dto.database = database;
             dto.user = user;
-            dto.tls = match tls.mode {
-                TlsMode::Disable => "disable",
-                TlsMode::VerifyFull => "verify_full",
-                TlsMode::VerifyCa => "verify_ca",
-                TlsMode::Require => "require",
-                TlsMode::Prefer => "prefer",
-            }
-            .into();
+            dto.tls = tls_code(&tls.mode).into();
             dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
             dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
-            if let Some(ssh) = ssh {
-                dto.ssh_enabled = true;
-                dto.ssh_options =
-                    serde_json::to_string(&ssh.options).expect("SSH options serialize");
-                dto.ssh_host = ssh.host;
-                dto.ssh_port = ssh.port;
-                dto.ssh_user = ssh.user;
-                dto.ssh_authentication = match ssh.authentication {
-                    SshAuthentication::Agent => "agent",
-                    SshAuthentication::PublicKey => "public_key",
-                    SshAuthentication::Password => "password",
-                }
-                .into();
-                dto.ssh_identity_source = match ssh.identity_source {
-                    choscordb_driver_api::SshIdentitySource::File => "file",
-                    choscordb_driver_api::SshIdentitySource::Inline => "inline",
-                }
-                .into();
-                dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
-            }
+            ssh
         }
+        choscordb_core::ProfileConfiguration::Oracle {
+            proxy,
+            host,
+            port,
+            service,
+            user,
+            tls,
+            ssh,
+        } => {
+            dto.proxy_options = proxy_options(proxy);
+            dto.host = host;
+            dto.port = port;
+            dto.connect_by = service.connect_by().into();
+            dto.database = service.name().into();
+            dto.user = user;
+            dto.tls = tls_code(&tls).into();
+            ssh
+        }
+    };
+    if let Some(ssh) = ssh {
+        dto.ssh_enabled = true;
+        dto.ssh_options = serde_json::to_string(&ssh.options).expect("SSH options serialize");
+        dto.ssh_host = ssh.host;
+        dto.ssh_port = ssh.port;
+        dto.ssh_user = ssh.user;
+        dto.ssh_authentication = match ssh.authentication {
+            SshAuthentication::Agent => "agent",
+            SshAuthentication::PublicKey => "public_key",
+            SshAuthentication::Password => "password",
+        }
+        .into();
+        dto.ssh_identity_source = match ssh.identity_source {
+            choscordb_driver_api::SshIdentitySource::File => "file",
+            choscordb_driver_api::SshIdentitySource::Inline => "inline",
+        }
+        .into();
+        dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
     }
     dto
 }

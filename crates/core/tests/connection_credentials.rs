@@ -40,7 +40,8 @@ impl DatabaseDriver for Driver {
         match options {
             ConnectionOptions::Mysql { ssh_secret, .. }
             | ConnectionOptions::Mariadb { ssh_secret, .. }
-            | ConnectionOptions::Postgres { ssh_secret, .. } => assert!(ssh_secret.is_none()),
+            | ConnectionOptions::Postgres { ssh_secret, .. }
+            | ConnectionOptions::Oracle { ssh_secret, .. } => assert!(ssh_secret.is_none()),
             ConnectionOptions::Sqlite { .. } => (),
         }
         choscordb_driver_sqlite::SqliteDriver

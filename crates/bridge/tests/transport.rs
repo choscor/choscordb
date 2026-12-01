@@ -1401,6 +1401,18 @@ fn profile_forms_follow_the_driver() {
     assert!(mysql.server && mysql.user_optional && mysql.database_selects_server);
     let sqlite = profile_driver_form("sqlite");
     assert!(!sqlite.server && !sqlite.user_optional);
+    assert!(mysql.connect_by.is_empty() && !mysql.database_required);
+    let oracle = profile_driver_form("oracle");
+    assert!(oracle.server && !oracle.user_optional && oracle.database_required);
+    assert!(!oracle.database_selects_server);
+    let choices: Vec<_> = oracle
+        .connect_by
+        .iter()
+        .map(|choice| (choice.code.as_str(), choice.label.as_str()))
+        .collect();
+    assert_eq!(choices, [("service_name", "Service name"), ("sid", "SID")]);
+    assert_eq!(profile_port_for_driver(5432, "oracle"), 1521);
+    assert_eq!(profile_port_for_driver(1521, "mariadb"), 3306);
 }
 
 #[test]

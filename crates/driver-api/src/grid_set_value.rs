@@ -80,6 +80,7 @@ pub enum SetValueError {
     DefaultUnsupported,
     NotText,
     NotTemporal,
+    DriverUnsupported,
 }
 
 impl std::fmt::Display for SetValueError {
@@ -89,6 +90,7 @@ impl std::fmt::Display for SetValueError {
             Self::DefaultUnsupported => DEFAULT_UNSUPPORTED,
             Self::NotText => "Only a text column accepts an empty value.",
             Self::NotTemporal => "Now() applies only to date and time columns.",
+            Self::DriverUnsupported => crate::GridEditError::DriverUnsupported.message(),
         })
     }
 }
@@ -171,6 +173,9 @@ pub fn grid_set_value(
     inserted: bool,
     nullable: Option<bool>,
 ) -> Result<SetValueOutcome, SetValueError> {
+    if driver == GridEditDriver::Oracle {
+        return Err(SetValueError::DriverUnsupported);
+    }
     match kind {
         SetValueKind::Null if nullable == Some(false) => Err(SetValueError::NotNullable),
         SetValueKind::Null => Ok(SetValueOutcome::Null),

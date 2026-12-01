@@ -371,8 +371,10 @@ async fn produce(
                     .await
                     .map_err(normalize)?;
                 let mode = sql_mode(shared.flavor, mode.as_deref());
-                let ranges =
-                    choscordb_sql_language::statement_ranges_mysql_with_mode(remaining, mode);
+                let ranges = choscordb_sql_language::statement_ranges(
+                    remaining,
+                    choscordb_sql_language::SqlDialect::Mysql(mode),
+                );
                 let Some(range) = ranges.first() else {
                     break;
                 };
@@ -413,9 +415,9 @@ async fn produce(
                 .query_first("SELECT @@SESSION.sql_mode")
                 .await
                 .map_err(normalize)?;
-            let ranges = choscordb_sql_language::statement_ranges_mysql_with_mode(
+            let ranges = choscordb_sql_language::statement_ranges(
                 sql,
-                sql_mode(shared.flavor, mode.as_deref()),
+                choscordb_sql_language::SqlDialect::Mysql(sql_mode(shared.flavor, mode.as_deref())),
             );
             if ranges.len() != 1 {
                 return Err(error(

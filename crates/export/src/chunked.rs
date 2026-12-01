@@ -267,7 +267,14 @@ async fn deferred(
                     ) => "decode('",
                     (
                         ExportFormat::SqlInsert {
-                            dialect: SqlDialect::Sqlite,
+                            dialect: SqlDialect::Oracle,
+                            ..
+                        },
+                        DeferredKind::Binary,
+                    ) => "HEXTORAW('",
+                    (
+                        ExportFormat::SqlInsert {
+                            dialect: SqlDialect::Sqlite | SqlDialect::Oracle,
                             ..
                         },
                         DeferredKind::Text,
@@ -336,7 +343,7 @@ async fn deferred(
                         return Err(invalid());
                     }
                     match dialect {
-                        SqlDialect::Sqlite => valid.replace('\'', "''"),
+                        SqlDialect::Sqlite | SqlDialect::Oracle => valid.replace('\'', "''"),
                         SqlDialect::Mysql => hex(valid.as_bytes()),
                         SqlDialect::Postgres => valid.replace('\\', "\\\\").replace('\'', "''"),
                     }
@@ -377,6 +384,13 @@ async fn deferred(
             },
             DeferredKind::Binary,
         ) => "', 'hex')",
+        (
+            ExportFormat::SqlInsert {
+                dialect: SqlDialect::Oracle,
+                ..
+            },
+            DeferredKind::Binary,
+        ) => "')",
         (
             ExportFormat::SqlInsert {
                 dialect: SqlDialect::Mysql,

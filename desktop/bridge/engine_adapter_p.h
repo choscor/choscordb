@@ -27,6 +27,7 @@ inline ProfileDto profileDto(const SavedProfile& value) {
     dto.host = toRust(value.host);
     dto.port = value.port;
     dto.database = toRust(value.database);
+    dto.connect_by = toRust(value.connectBy);
     dto.user = toRust(value.user);
     dto.tls = toRust(value.tls);
     dto.root_certificate = toRust(value.rootCertificate);

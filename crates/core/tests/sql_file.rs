@@ -1,6 +1,7 @@
 use choscordb_core::{
     MAX_SQL_FILE_STATEMENT_BYTES, SqlFileMode, SqlFileSplitter, SqlFileStatement,
 };
+use choscordb_sql_language::SqlDialect;
 
 fn statement(line: u64, sql: &str) -> SqlFileStatement {
     SqlFileStatement {
@@ -15,7 +16,7 @@ fn chunks_split_anywhere_give_whole_statements_with_their_lines() {
         "\u{feff}-- dump\nCREATE TABLE t (a text);\nINSERT INTO t VALUES ('é;\n');\nSELECT 1";
     let bytes = file.as_bytes();
     for cut in 1..bytes.len() {
-        let mut splitter = SqlFileSplitter::new(None);
+        let mut splitter = SqlFileSplitter::new(SqlDialect::Standard);
         let mut statements = splitter.push(&bytes[..cut], false).unwrap();
         statements.extend(splitter.push(&bytes[cut..], true).unwrap());
         assert_eq!(
@@ -33,7 +34,7 @@ fn chunks_split_anywhere_give_whole_statements_with_their_lines() {
 #[test]
 fn mysql_dumps_keep_the_delimiter_across_chunks() {
     let file = "DELIMITER ;;\nCREATE TRIGGER x BEFORE INSERT ON t FOR EACH ROW BEGIN SET NEW.a = 1; END ;;\nDELIMITER ;\nSELECT 2;\n";
-    let mut splitter = SqlFileSplitter::new(Some(Default::default()));
+    let mut splitter = SqlFileSplitter::new(SqlDialect::mysql());
     let mut statements = splitter.push(&file.as_bytes()[..40], false).unwrap();
     statements.extend(splitter.push(&file.as_bytes()[40..], true).unwrap());
     assert_eq!(
@@ -49,14 +50,38 @@ fn mysql_dumps_keep_the_delimiter_across_chunks() {
 }
 
 #[test]
+fn oracle_scripts_split_at_slash_lines_with_their_lines_at_any_chunk_cut() {
+    let file = "CREATE TABLE t (id NUMBER);\nCREATE OR REPLACE PROCEDURE p AS\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;\n/\n/* next */ SELECT q'[;]' FROM dual\n/\nBEGIN NULL; END;";
+    let bytes = file.as_bytes();
+    for cut in 1..bytes.len() {
+        let mut splitter = SqlFileSplitter::new(SqlDialect::Oracle);
+        let mut statements = splitter.push(&bytes[..cut], false).unwrap();
+        statements.extend(splitter.push(&bytes[cut..], true).unwrap());
+        assert_eq!(
+            statements,
+            [
+                statement(1, "CREATE TABLE t (id NUMBER)"),
+                statement(
+                    2,
+                    "CREATE OR REPLACE PROCEDURE p AS\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;"
+                ),
+                statement(7, "SELECT q'[;]' FROM dual"),
+                statement(9, "BEGIN NULL; END;"),
+            ],
+            "cut at byte {cut}"
+        );
+    }
+}
+
+#[test]
 fn bad_text_and_huge_statements_fail_with_a_line() {
-    let mut splitter = SqlFileSplitter::new(None);
+    let mut splitter = SqlFileSplitter::new(SqlDialect::Standard);
     let error = splitter
         .push(b"SELECT 1;\nSELECT '\xff';", true)
         .unwrap_err();
     assert_eq!(error.line, 2);
     assert_eq!(error.message, "The file is not UTF-8 text.");
-    let mut splitter = SqlFileSplitter::new(None);
+    let mut splitter = SqlFileSplitter::new(SqlDialect::Standard);
     let error = splitter
         .push(&vec![b'x'; MAX_SQL_FILE_STATEMENT_BYTES + 1], false)
         .unwrap_err();
@@ -154,7 +179,7 @@ fn the_engine_runs_a_file_in_each_mode() {
                 connection,
                 SqlFileRun {
                     file: file.clone(),
-                    mysql: None,
+                    dialect: SqlDialect::Standard,
                     mode,
                 },
             )

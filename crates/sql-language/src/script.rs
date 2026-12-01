@@ -1,4 +1,5 @@
-use crate::scanner::scan_script;
+use crate::SqlDialect;
+use crate::scanner::{scan_script, slash_line};
 use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +22,7 @@ fn trimmed(sql: &str, range: Range<usize>) -> Range<usize> {
 
 pub fn split_script(
     sql: &str,
-    mode: Option<crate::MysqlSqlMode>,
+    dialect: SqlDialect,
     delimiter: &str,
     at_end: bool,
 ) -> Result<ScriptChunk, ScriptError> {
@@ -30,7 +31,13 @@ pub fn split_script(
     let mut position = 0;
     loop {
         let rest = &sql[position..];
-        let scan = scan_script(rest, mode, delimiter.as_bytes(), true);
+        let scan = scan_script(rest, dialect, delimiter.as_bytes(), true);
+        let held = |end: usize| {
+            !at_end
+                && dialect == SqlDialect::Oracle
+                && slash_line(rest.as_bytes(), end - 1)
+                && !rest[end..].contains('\n')
+        };
         let mut tokens = scan.tokens.iter().peekable();
         let mut start = 0;
         let mut push = |start: usize, end: usize, statements: &mut Vec<Range<usize>>| {
@@ -44,7 +51,7 @@ pub fn split_script(
                 statements.push(trimmed(sql, position + first..position + end));
             }
         };
-        for &end in &scan.ends {
+        for &end in scan.ends.iter().filter(|end| !held(**end)) {
             push(start, end - delimiter.len(), &mut statements);
             start = end;
         }

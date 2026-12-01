@@ -1,4 +1,4 @@
-use choscordb_sql_language::{MysqlSqlMode, split_script};
+use choscordb_sql_language::{SqlDialect, split_script};
 use std::path::PathBuf;
 
 pub const SQL_FILE_READ_BYTES: usize = 1 << 20;
@@ -37,7 +37,7 @@ impl SqlFileMode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SqlFileRun {
     pub file: PathBuf,
-    pub mysql: Option<MysqlSqlMode>,
+    pub dialect: SqlDialect,
     pub mode: SqlFileMode,
 }
 
@@ -54,7 +54,7 @@ pub struct SqlFileError {
 }
 
 pub struct SqlFileSplitter {
-    mysql: Option<MysqlSqlMode>,
+    dialect: SqlDialect,
     pending: Vec<u8>,
     delimiter: String,
     line: u64,
@@ -66,9 +66,9 @@ fn lines(text: &str) -> u64 {
 }
 
 impl SqlFileSplitter {
-    pub fn new(mysql: Option<MysqlSqlMode>) -> Self {
+    pub fn new(dialect: SqlDialect) -> Self {
         Self {
-            mysql,
+            dialect,
             pending: Vec::new(),
             delimiter: ";".into(),
             line: 1,
@@ -107,12 +107,13 @@ impl SqlFileSplitter {
             }
         };
         let complete = at_end && text.len() == self.pending.len();
-        let chunk = split_script(text, self.mysql, &self.delimiter, complete).map_err(|error| {
-            SqlFileError {
-                line: self.line + lines(&text[..error.offset]),
-                message: error.message,
-            }
-        })?;
+        let chunk =
+            split_script(text, self.dialect, &self.delimiter, complete).map_err(|error| {
+                SqlFileError {
+                    line: self.line + lines(&text[..error.offset]),
+                    message: error.message,
+                }
+            })?;
         let mut statements = Vec::with_capacity(chunk.statements.len());
         let (mut counted, mut line) = (0, self.line);
         for range in chunk.statements {

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Added Oracle Database connections with their own profile choice and logo. A connection profile connects by service name or by SID, through TCP or TCPS, an SSH tunnel or a SOCKS proxy. Oracle connections need Oracle Instant Client 19 or later.
+- Saving the first Oracle connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+
 ## [0.2.0]
 
 - ChoscorDB now uses the Cloudflare Kumo design: blue brand controls, the Inter font, Phosphor icons and larger controls, rows and table cells, in Light and Dark.

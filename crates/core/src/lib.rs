@@ -60,7 +60,9 @@ pub use value_preview::{
     ValuePreviewKind, pdf_page_image, value_preview, value_preview_too_large,
 };
 mod explain;
-pub use explain::{MAX_PLAN_NODES, PlanNode, explain_sql, parse_explain};
+pub use explain::{
+    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, explain_sql, parse_explain,
+};
 mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
@@ -923,15 +925,15 @@ impl Engine {
         statement: &str,
         request_token: u64,
     ) -> std::result::Result<(), String> {
-        let sql = explain_sql(driver, statement)?;
-        if sql.len() > MAX_SQL_BYTES {
+        let request = explain_sql(driver, statement)?;
+        if request.sql().len() > MAX_SQL_BYTES {
             return Err(SubmitError::InvalidInput.to_string());
         }
         self.submit(
             connection,
             actor::Command::Explain {
                 driver,
-                sql,
+                request,
                 request_token,
             },
         )

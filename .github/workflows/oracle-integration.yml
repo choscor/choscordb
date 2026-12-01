@@ -1,0 +1,51 @@
+name: Oracle integration
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: oracle-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  oracle-integration:
+    name: Oracle 23ai Free integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      oracle:
+        image: gvenzl/oracle-free:slim
+        env:
+          ORACLE_RANDOM_PASSWORD: "true"
+          APP_USER: choscordb_test
+          APP_USER_PASSWORD: choscordb_test_password
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 60
+    env:
+      CHOSCORDB_TEST_ORACLE: choscordb_test/choscordb_test_password@127.0.0.1:1521/FREEPDB1
+      INSTANT_CLIENT_URL: https://download.oracle.com/otn_software/linux/instantclient/2390000/instantclient-basiclite-linux.x64-23.9.0.25.07.zip
+      INSTANT_CLIENT_SHA256: 664a88e52f04ca787184a78b90ce09d34b1af919830be6973688219550e079b3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install Oracle Instant Client 23.9
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libaio1t64 libdbus-1-dev pkg-config
+          sudo ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/instantclient.zip" "$INSTANT_CLIENT_URL"
+          echo "$INSTANT_CLIENT_SHA256  $RUNNER_TEMP/instantclient.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/instantclient.zip" -d "$RUNNER_TEMP"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/instantclient_23_9" >> "$GITHUB_ENV"
+      - name: Run Oracle driver integration tests
+        run: cargo test -p choscordb-driver-oracle --locked -- --include-ignored --test-threads=1
+      - name: Run Oracle core integration tests
+        run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1

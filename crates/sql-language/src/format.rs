@@ -1,4 +1,5 @@
-use crate::{ExecutionScope, MysqlSqlMode, editor::execution_range_with_mode};
+use crate::scanner::{q_quote_end, q_quote_open, slash_line};
+use crate::{ExecutionScope, SqlDialect, execution_range};
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,8 +183,10 @@ fn word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$' || byte >= 0x80
 }
 
-pub(crate) fn lex(sql: &str, mode: Option<MysqlSqlMode>) -> Result<Vec<Token<'_>>, EditError> {
-    let mysql = mode.is_some();
+pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, EditError> {
+    let mysql = dialect.mysql_mode().is_some();
+    let oracle = dialect == SqlDialect::Oracle;
+    let standard = dialect == SqlDialect::Standard;
     let b = sql.as_bytes();
     let mut tokens = Vec::new();
     let mut i = 0;
@@ -207,7 +210,7 @@ pub(crate) fn lex(sql: &str, mode: Option<MysqlSqlMode>) -> Result<Vec<Token<'_>
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if !mysql && b[i..].starts_with(b"/*") {
+                if standard && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -221,10 +224,16 @@ pub(crate) fn lex(sql: &str, mode: Option<MysqlSqlMode>) -> Result<Vec<Token<'_>
                 return Err(EditError::Unterminated);
             }
             Kind::BlockComment
-        } else if matches!(byte, b'\'' | b'"' | b'`') || (!mysql && byte == b'[') {
-            i = quoted_end(sql, i, mode)?;
+        } else if let Some(open) = oracle.then(|| q_quote_open(b, i)).flatten() {
+            i = q_quote_end(sql, open).ok_or(EditError::Unterminated)?;
             Kind::Literal
-        } else if !mysql && byte == b'$' && dollar_tag(b, i).is_some() {
+        } else if matches!(byte, b'\'' | b'"')
+            || (!oracle && byte == b'`')
+            || (standard && byte == b'[')
+        {
+            i = quoted_end(sql, i, dialect)?;
+            Kind::Literal
+        } else if standard && byte == b'$' && dollar_tag(b, i).is_some() {
             let tag_end = dollar_tag(b, i).unwrap_or(i);
             let delimiter = &sql[i..=tag_end];
             let Some(offset) = sql[tag_end + 1..].find(delimiter) else {
@@ -244,11 +253,13 @@ pub(crate) fn lex(sql: &str, mode: Option<MysqlSqlMode>) -> Result<Vec<Token<'_>
             Kind::Number
         } else if word_byte(byte) || matches!(byte, b'@' | b':' | b'?') && word_follows(b, i) {
             i += 1;
-            while i < b.len() && (word_byte(b[i]) || (b[i] == b'@' && i == start + 1)) {
+            while i < b.len()
+                && (word_byte(b[i]) || (b[i] == b'@' && i == start + 1) || (oracle && b[i] == b'#'))
+            {
                 i += 1;
             }
             if i < b.len() && b[i] == b'\'' && i > start {
-                i = quoted_end(sql, i, mode)?;
+                i = quoted_end(sql, i, dialect)?;
                 Kind::Literal
             } else {
                 Kind::Word
@@ -305,12 +316,12 @@ fn dollar_tag(b: &[u8], i: usize) -> Option<usize> {
     (j < b.len() && b[j] == b'$').then_some(j)
 }
 
-fn quoted_end(sql: &str, open: usize, mode: Option<MysqlSqlMode>) -> Result<usize, EditError> {
+fn quoted_end(sql: &str, open: usize, dialect: SqlDialect) -> Result<usize, EditError> {
     let b = sql.as_bytes();
     let close = if b[open] == b'[' { b']' } else { b[open] };
-    let escape = mode.is_some_and(|mode| {
+    let escape = dialect.mysql_mode().is_some_and(|mode| {
         !mode.no_backslash_escapes && (b[open] == b'\'' || (b[open] == b'"' && !mode.ansi_quotes))
-    }) || (mode.is_none()
+    }) || (dialect == SqlDialect::Standard
         && b[open] == b'\''
         && open > 0
         && matches!(b[open - 1], b'e' | b'E')
@@ -545,11 +556,11 @@ fn render(tokens: &[Token<'_>], options: FormatOptions, style: FormatStyle) -> S
 
 pub fn format_sql(
     sql: &str,
-    mode: Option<MysqlSqlMode>,
+    dialect: SqlDialect,
     options: FormatOptions,
     style: FormatStyle,
 ) -> Result<String, EditError> {
-    let tokens = lex(sql, mode)?;
+    let tokens = lex(sql, dialect)?;
     Ok(render(&tokens, options, style))
 }
 
@@ -565,21 +576,27 @@ pub fn format_edit(
     sql: &str,
     cursor: usize,
     selection: Range<usize>,
-    mode: Option<MysqlSqlMode>,
+    dialect: SqlDialect,
     options: FormatOptions,
     style: FormatStyle,
 ) -> Result<TextEdit, EditError> {
     let selection = checked_range(sql, selection.start, selection.end)?;
     checked_range(sql, cursor, cursor)?;
-    let range = execution_range_with_mode(
+    let range = execution_range(
         sql,
         cursor,
         Some(selection).filter(|range| !range.is_empty()),
         ExecutionScope::Current,
-        mode,
+        dialect,
     )
     .ok_or(EditError::NoStatement)?;
-    let text = format_sql(&sql[range.clone()], mode, options, style)?;
+    let range = match sql[range.clone()].strip_suffix('/') {
+        Some(statement) if dialect == SqlDialect::Oracle => {
+            range.start..range.start + statement.trim_end().len()
+        }
+        _ => range,
+    };
+    let text = format_sql(&sql[range.clone()], dialect, options, style)?;
     Ok(TextEdit { range, text })
 }
 
@@ -680,7 +697,7 @@ fn significant(token: &Token<'_>) -> bool {
     !matches!(token.kind, Kind::LineComment | Kind::BlockComment)
 }
 
-pub fn apply_row_limit(sql: &str, limit: u32, mode: Option<MysqlSqlMode>) -> RowLimit {
+pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     let unchanged = || RowLimit {
         sql: sql.to_string(),
         applied: None,
@@ -688,7 +705,7 @@ pub fn apply_row_limit(sql: &str, limit: u32, mode: Option<MysqlSqlMode>) -> Row
     if limit == 0 {
         return unchanged();
     }
-    let Ok(tokens) = lex(sql, mode) else {
+    let Ok(tokens) = lex(sql, dialect) else {
         return unchanged();
     };
     let mut depth = 0usize;
@@ -732,6 +749,31 @@ pub fn apply_row_limit(sql: &str, limit: u32, mode: Option<MysqlSqlMode>) -> Row
             .any(|(_, word)| matches!(word.as_str(), "INTO" | "FETCH"))
     {
         return unchanged();
+    }
+    if dialect == SqlDialect::Oracle {
+        let body = match statement.split_last() {
+            Some(((index, word), rest))
+                if word == "/" && slash_line(sql.as_bytes(), tokens[*index].start) =>
+            {
+                rest
+            }
+            _ => statement,
+        };
+        if body.iter().any(|(_, word)| word == "FOR") {
+            return unchanged();
+        }
+        let Some((last, _)) = body.last() else {
+            return unchanged();
+        };
+        let end = tokens[*last].start + tokens[*last].text.len();
+        return RowLimit {
+            sql: format!(
+                "{} FETCH FIRST {limit} ROWS ONLY{}",
+                &sql[..end],
+                &sql[end..]
+            ),
+            applied: Some(limit),
+        };
     }
     if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
         let mut count = statement.get(position + 1).map(|(index, _)| *index);
@@ -801,8 +843,8 @@ mod tests {
         "select @v := 1, @@global.x, ? , :name from dual",
     ];
 
-    fn texts(sql: &str, mode: Option<MysqlSqlMode>) -> Vec<String> {
-        lex(sql, mode)
+    fn texts(sql: &str, dialect: SqlDialect) -> Vec<String> {
+        lex(sql, dialect)
             .unwrap()
             .into_iter()
             .map(|token| match token.kind {
@@ -814,7 +856,7 @@ mod tests {
 
     #[test]
     fn formatting_changes_only_whitespace_and_keyword_case() {
-        for mode in [None, Some(MysqlSqlMode::default())] {
+        for mode in [SqlDialect::Standard, SqlDialect::mysql()] {
             for sql in SAMPLES {
                 for style in [FormatStyle::Pretty, FormatStyle::Minify] {
                     let formatted = format_sql(sql, mode, OPTIONS, style).unwrap();

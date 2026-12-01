@@ -11,11 +11,11 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL and MySQL tests that need a running server. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL and Oracle tests that need a running server. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL and MySQL tests.
+The usual test runs skip the live PostgreSQL, MySQL and Oracle tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 ## Dialog layout guard
@@ -211,6 +211,27 @@ The fixture has these properties:
 
 If your server uses a different local port, set `CHOSCORDB_MYSQL_PORT`.
 The tests create and drop objects, so use only a test database.
+
+## Oracle fixture
+
+The Oracle tests need a disposable Oracle Database 23ai Free server and Oracle Instant Client.
+`CHOSCORDB_TEST_ORACLE` names the server as `user/password@host:port/service`.
+If this variable is not set, the live Oracle tests do not run.
+
+1. Install Oracle Instant Client 19 or later and add its directory to the library search path.
+2. Start the `gvenzl/oracle-free:slim` container, with the command in the [Oracle driver page](../crates/driver-oracle/README.md).
+3. Set `CHOSCORDB_TEST_ORACLE`.
+4. Run the driver tests:
+
+   ```sh
+   cargo test -p choscordb-driver-oracle --locked -- --include-ignored --test-threads=1
+   ```
+
+5. Run the core tests:
+
+   ```sh
+   cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
+   ```
 
 ### MySQL fixtures in Docker
 

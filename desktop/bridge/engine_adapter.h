@@ -115,7 +115,7 @@ struct SshHostKeyCandidate {
     quint16 port = 22;
 };
 struct SavedProfile {
-    QString id, name, groupId, driver, path, host, database, user;
+    QString id, name, groupId, driver, path, host, database, connectBy, user;
     QString tls, rootCertificate, credentialRef, sshCredentialRef;
     QString tlsClientIdentity, tlsCredentialRef, sshOptions;
     QString proxyOptions, proxyCredentialRef;
@@ -297,6 +297,8 @@ struct DriverWorkflow {
 };
 struct ProfileDriverForm {
     bool server = false, userOptional = false, databaseSelectsServer = false;
+    bool databaseRequired = false;
+    QList<CodeLabel> connectBy;
 };
 struct TransactionGuard {
     QString applyEdits;

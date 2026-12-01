@@ -7,8 +7,11 @@ pub struct ProfileDraft {
     pub read_only: bool,
     pub host: String,
     pub port: u16,
+    pub database: String,
+    pub connect_by: String,
     pub user: String,
     pub tls: String,
+    pub root_certificate: String,
     pub tls_client_identity: String,
     pub credential_ref: String,
     pub tls_credential_ref: String,
@@ -60,8 +63,11 @@ pub enum DraftField {
     Name,
     Path,
     Host,
+    ConnectBy,
+    Database,
     User,
     Password,
+    Tls,
     SshEnabled,
     SshHost,
     SshUser,
@@ -77,8 +83,11 @@ impl DraftField {
             Self::Name => "name",
             Self::Path => "path",
             Self::Host => "host",
+            Self::ConnectBy => "connect_by",
+            Self::Database => "database",
             Self::User => "user",
             Self::Password => "password",
+            Self::Tls => "tls",
             Self::SshEnabled => "ssh_enabled",
             Self::SshHost => "ssh_host",
             Self::SshUser => "ssh_user",
@@ -104,23 +113,51 @@ pub fn private_key_text_error(text: &str) -> Option<&'static str> {
 const MAX_NAME_BYTES: usize = 1024;
 const MAX_PATH_BYTES: usize = 16 * 1024;
 
+pub const CERTIFICATE_FILES_UNSUPPORTED: &str = "Oracle TLS uses the trust configuration of the Oracle Client. Remove the root certificate file and the client certificate file.";
+
+const SERVER_DRIVERS: [&str; 4] = ["postgres", "mysql", "mariadb", "oracle"];
+
 fn server(driver: &str) -> bool {
-    matches!(driver, "postgres" | "mysql" | "mariadb")
+    SERVER_DRIVERS.contains(&driver)
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectByChoice {
+    pub code: &'static str,
+    pub label: &'static str,
+}
+
+pub const ORACLE_CONNECT_BY: [ConnectByChoice; 2] = [
+    ConnectByChoice {
+        code: "service_name",
+        label: "Service name",
+    },
+    ConnectByChoice {
+        code: "sid",
+        label: "SID",
+    },
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DriverForm {
     pub server: bool,
     pub user_optional: bool,
     pub database_selects_server: bool,
+    pub database_required: bool,
+    pub certificate_files: bool,
+    pub connect_by: &'static [ConnectByChoice],
 }
 
 pub fn driver_form(driver: &str) -> DriverForm {
     let mysql = matches!(driver, "mysql" | "mariadb");
+    let oracle = driver == "oracle";
     DriverForm {
         server: server(driver),
         user_optional: mysql,
         database_selects_server: mysql,
+        database_required: oracle,
+        certificate_files: server(driver) && !oracle,
+        connect_by: if oracle { &ORACLE_CONNECT_BY } else { &[] },
     }
 }
 
@@ -128,16 +165,29 @@ pub fn default_port(driver: &str) -> u16 {
     match driver {
         "postgres" => 5432,
         "mysql" | "mariadb" => 3306,
+        "oracle" => 1521,
         _ => 0,
     }
 }
 
 pub fn port_for_driver(port: u16, driver: &str) -> u16 {
     let standard = default_port(driver);
-    if standard != 0 && (port == 5432 || port == 3306) {
+    let default_elsewhere = SERVER_DRIVERS
+        .iter()
+        .any(|other| default_port(other) == port);
+    if standard != 0 && default_elsewhere {
         standard
     } else {
         port
+    }
+}
+
+fn connect_by_for(driver: &str, connect_by: String) -> String {
+    let choices = driver_form(driver).connect_by;
+    match choices.first() {
+        None => String::new(),
+        Some(first) if connect_by.is_empty() => first.code.into(),
+        Some(_) => connect_by,
     }
 }
 
@@ -157,6 +207,7 @@ pub fn with_defaults(mut draft: ProfileDraft) -> ProfileDraft {
             port => port,
         };
     }
+    draft.connect_by = connect_by_for(&draft.driver, draft.connect_by);
     if draft.tls.is_empty() {
         draft.tls = "prefer".into();
     }
@@ -185,6 +236,7 @@ pub fn normalize(
         edited.id = uuid::Uuid::new_v4().to_string();
     }
     edited.ssh_enabled = server(&edited.driver) && edited.ssh_enabled;
+    edited.connect_by = connect_by_for(&edited.driver, edited.connect_by);
     if secrets.database.modified && secrets.database.text.is_empty() {
         edited.credential_ref.clear();
     }
@@ -324,8 +376,32 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
         );
     }
     let form = driver_form(&draft.driver);
+    if !form.connect_by.is_empty() {
+        if !form
+            .connect_by
+            .iter()
+            .any(|choice| choice.code == draft.connect_by)
+        {
+            return error(
+                DraftField::ConnectBy,
+                "Choose to connect by service name or by SID.",
+            );
+        }
+        if let Err(invalid) = choscordb_driver_api::OracleService::from_parts(
+            &draft.connect_by,
+            draft.database.clone(),
+        ) {
+            return error(DraftField::Database, &invalid.message);
+        }
+    }
     if form.server && !form.user_optional && draft.user.is_empty() {
         return error(DraftField::User, "Enter the database username.");
+    }
+    if form.server
+        && !form.certificate_files
+        && (!draft.root_certificate.is_empty() || !draft.tls_client_identity.is_empty())
+    {
+        return error(DraftField::Tls, CERTIFICATE_FILES_UNSUPPORTED);
     }
     if !draft.ssh_enabled {
         return None;

@@ -1,3 +1,4 @@
+use crate::SqlDialect;
 use std::ops::Range;
 #[derive(Debug)]
 pub(crate) struct Token {
@@ -6,11 +7,8 @@ pub(crate) struct Token {
     pub(crate) depth: usize,
 }
 
-pub(crate) fn scan_with_mode(
-    sql: &str,
-    mode: Option<crate::MysqlSqlMode>,
-) -> (Vec<Token>, Vec<usize>, bool) {
-    let scan = scan_script(sql, mode, b";", false);
+pub(crate) fn scan(sql: &str, dialect: SqlDialect) -> (Vec<Token>, Vec<usize>, bool) {
+    let scan = scan_script(sql, dialect, b";", false);
     (scan.tokens, scan.ends, scan.valid)
 }
 
@@ -23,17 +21,21 @@ pub(crate) struct Scan {
 
 pub(crate) fn scan_script(
     sql: &str,
-    mode: Option<crate::MysqlSqlMode>,
+    dialect: SqlDialect,
     delimiter: &[u8],
     stop_at_directive: bool,
 ) -> Scan {
+    let mode = dialect.mysql_mode();
     let mysql = mode.is_some();
+    let oracle = dialect == SqlDialect::Oracle;
+    let standard = dialect == SqlDialect::Standard;
     let custom = delimiter != b";";
     let b = sql.as_bytes();
     let (mut i, mut depth) = (0, 0usize);
     let (mut tokens, mut ends): (Vec<Token>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut valid = true;
     let mut trigger = TriggerBlock::default();
+    let mut plsql = PlsqlUnit::default();
     while i < b.len() {
         let start = i;
         if custom && b[i..].starts_with(delimiter) {
@@ -61,7 +63,7 @@ pub(crate) fn scan_script(
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if !mysql && b[i..].starts_with(b"/*") {
+                if standard && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -72,11 +74,22 @@ pub(crate) fn scan_script(
                 }
             }
             valid &= nesting == 0;
-        } else if matches!(b[i], b'\'' | b'"' | b'`') || (!mysql && b[i] == b'[') {
+        } else if let Some(open) = oracle.then(|| q_quote_open(b, i)).flatten() {
+            match q_quote_end(sql, open) {
+                Some(end) => i = end,
+                None => {
+                    valid = false;
+                    i = b.len();
+                }
+            }
+        } else if matches!(b[i], b'\'' | b'"')
+            || (!oracle && b[i] == b'`')
+            || (standard && b[i] == b'[')
+        {
             let close = if b[i] == b'[' { b']' } else { b[i] };
             let escape = mode.is_some_and(|mode| {
                 !mode.no_backslash_escapes && (b[i] == b'\'' || (b[i] == b'"' && !mode.ansi_quotes))
-            }) || (!mysql
+            }) || (standard
                 && b[i] == b'\''
                 && start > 0
                 && matches!(b[start - 1], b'e' | b'E')
@@ -99,7 +112,7 @@ pub(crate) fn scan_script(
                 }
             }
             valid &= closed;
-        } else if !mysql && b[i] == b'$' && {
+        } else if standard && b[i] == b'$' && {
             let mut j = i + 1;
             if j < b.len() && (b[j].is_ascii_alphabetic() || b[j] == b'_') {
                 while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
@@ -122,7 +135,11 @@ pub(crate) fn scan_script(
         } else if b[i].is_ascii_alphabetic() || b[i] == b'_' {
             i += 1;
             while i < b.len()
-                && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'$' || b[i] >= 128)
+                && (b[i].is_ascii_alphanumeric()
+                    || b[i] == b'_'
+                    || b[i] == b'$'
+                    || b[i] >= 128
+                    || (oracle && b[i] == b'#'))
             {
                 i += 1;
             }
@@ -138,7 +155,11 @@ pub(crate) fn scan_script(
                     directive: Some(start),
                 };
             }
-            trigger.word(&word, first, depth);
+            if oracle {
+                plsql.word(&word, first);
+            } else {
+                trigger.word(&word, first, depth);
+            }
             tokens.push(Token { word, start, depth });
         } else {
             match b[i] {
@@ -152,7 +173,18 @@ pub(crate) fn scan_script(
                     valid &= depth > 0;
                     depth = depth.saturating_sub(1);
                 }
+                b';' if oracle => {
+                    if depth == 0 && !plsql.active {
+                        ends.push(i + 1);
+                    }
+                }
                 b';' if depth == 0 && !custom && trigger.statement_end() => ends.push(i + 1),
+                b'/' if oracle && slash_line(b, i) => {
+                    ends.push(i + 1);
+                    valid &= depth == 0;
+                    depth = 0;
+                    plsql = PlsqlUnit::default();
+                }
                 _ => {}
             }
             i += 1;
@@ -219,17 +251,85 @@ impl TriggerBlock {
     }
 }
 
-pub fn statement_ranges(sql: &str) -> Vec<Range<usize>> {
-    statement_ranges_dialect(sql, false)
+pub(crate) fn q_quote_open(b: &[u8], i: usize) -> Option<usize> {
+    if i > 0 && (b[i - 1].is_ascii_alphanumeric() || matches!(b[i - 1], b'_' | b'$' | b'#')) {
+        return None;
+    }
+    let q = if matches!(b[i], b'n' | b'N') {
+        i + 1
+    } else {
+        i
+    };
+    (matches!(b.get(q), Some(b'q' | b'Q')) && b.get(q + 1) == Some(&b'\'')).then_some(q + 2)
 }
-pub(crate) fn statement_ranges_dialect(sql: &str, mysql: bool) -> Vec<Range<usize>> {
-    statement_ranges_with_mode(sql, mysql.then_some(crate::MysqlSqlMode::default()))
+
+pub(crate) fn q_quote_end(sql: &str, open: usize) -> Option<usize> {
+    let opening = sql.get(open..)?.chars().next()?;
+    if opening.is_whitespace() {
+        return None;
+    }
+    let closing = match opening {
+        '[' => ']',
+        '{' => '}',
+        '(' => ')',
+        '<' => '>',
+        other => other,
+    };
+    let body = open + opening.len_utf8();
+    let mut terminator = [0u8; 5];
+    let length = closing.encode_utf8(&mut terminator).len();
+    terminator[length] = b'\'';
+    let terminator = &terminator[..=length];
+    let found = sql.as_bytes()[body..]
+        .windows(terminator.len())
+        .position(|window| window == terminator)?;
+    Some(body + found + terminator.len())
 }
-pub(crate) fn statement_ranges_with_mode(
-    sql: &str,
-    mode: Option<crate::MysqlSqlMode>,
-) -> Vec<Range<usize>> {
-    let (tokens, mut ends, _) = scan_with_mode(sql, mode);
+
+pub(crate) fn slash_line(b: &[u8], i: usize) -> bool {
+    let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r');
+    b[..i]
+        .iter()
+        .rev()
+        .take_while(|byte| **byte != b'\n')
+        .all(blank)
+        && b[i + 1..]
+            .iter()
+            .take_while(|byte| **byte != b'\n')
+            .all(blank)
+}
+
+#[derive(Default)]
+pub(crate) struct PlsqlUnit {
+    create: bool,
+    pub(crate) active: bool,
+}
+
+impl PlsqlUnit {
+    pub(crate) fn word(&mut self, word: &str, first: bool) {
+        if first {
+            *self = Self {
+                create: word == "CREATE",
+                active: matches!(word, "BEGIN" | "DECLARE"),
+            };
+            return;
+        }
+        if !self.create {
+            return;
+        }
+        match word {
+            "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE" => {}
+            "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TRIGGER" | "TYPE" | "LIBRARY" => {
+                self.create = false;
+                self.active = true;
+            }
+            _ => self.create = false,
+        }
+    }
+}
+
+pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
+    let (tokens, mut ends, _) = scan(sql, dialect);
     if ends.last().copied() != Some(sql.len()) {
         ends.push(sql.len());
     }

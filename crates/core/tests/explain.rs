@@ -1,4 +1,4 @@
-use choscordb_core::{PlanNode, explain_sql, parse_explain};
+use choscordb_core::{ExplainRequest, PlanNode, explain_sql, parse_explain};
 use choscordb_driver_api::{GridEditDriver, Value};
 
 fn node(
@@ -23,15 +23,15 @@ fn node(
 fn each_driver_wraps_the_statement_in_its_plan_syntax() {
     assert_eq!(
         explain_sql(GridEditDriver::Postgres, " SELECT 1; ").unwrap(),
-        "EXPLAIN (FORMAT JSON) SELECT 1"
+        ExplainRequest::Query("EXPLAIN (FORMAT JSON) SELECT 1".into())
     );
     assert_eq!(
         explain_sql(GridEditDriver::Mysql, "SELECT 1").unwrap(),
-        "EXPLAIN FORMAT=JSON SELECT 1"
+        ExplainRequest::Query("EXPLAIN FORMAT=JSON SELECT 1".into())
     );
     assert_eq!(
         explain_sql(GridEditDriver::Sqlite, "select 1").unwrap(),
-        "EXPLAIN QUERY PLAN select 1"
+        ExplainRequest::Query("EXPLAIN QUERY PLAN select 1".into())
     );
     assert_eq!(
         explain_sql(GridEditDriver::Sqlite, " ;").unwrap_err(),
@@ -40,6 +40,114 @@ fn each_driver_wraps_the_statement_in_its_plan_syntax() {
     assert_eq!(
         explain_sql(GridEditDriver::Postgres, "explain select 1").unwrap_err(),
         "The statement is already an EXPLAIN statement."
+    );
+}
+
+#[test]
+fn oracle_sends_the_bare_statement_to_the_driver_plan_and_keeps_the_refusals() {
+    for statement in [
+        "SELECT 1 FROM dual",
+        " SELECT 1 FROM dual; ",
+        "SELECT 1 FROM dual\n/\n",
+    ] {
+        assert_eq!(
+            explain_sql(GridEditDriver::Oracle, statement).unwrap(),
+            ExplainRequest::DriverPlan("SELECT 1 FROM dual".into()),
+            "{statement:?}"
+        );
+    }
+    for empty in ["", " ;", "\n/\n"] {
+        assert_eq!(
+            explain_sql(GridEditDriver::Oracle, empty).unwrap_err(),
+            "Place the cursor in a statement to explain.",
+            "{empty:?}"
+        );
+    }
+    assert_eq!(
+        explain_sql(
+            GridEditDriver::Oracle,
+            "EXPLAIN PLAN FOR SELECT 1 FROM dual"
+        )
+        .unwrap_err(),
+        "The statement is already an EXPLAIN statement."
+    );
+    assert_eq!(
+        explain_sql(GridEditDriver::Postgres, "SELECT 1\n/").unwrap(),
+        ExplainRequest::Query("EXPLAIN (FORMAT JSON) SELECT 1\n/".into())
+    );
+}
+
+#[test]
+fn oracle_plan_rows_map_to_plan_nodes_in_order() {
+    let rows = vec![
+        vec![
+            Value::Integer(0),
+            Value::Text("SELECT STATEMENT".into()),
+            Value::Text(String::new()),
+            Value::Integer(3),
+            Value::Integer(1),
+            Value::Null,
+        ],
+        vec![
+            Value::Integer(1),
+            Value::Text("TABLE ACCESS FULL".into()),
+            Value::Text("HR.EMPLOYEES".into()),
+            Value::Null,
+            Value::Null,
+            Value::Text("filter(\"SALARY\">1000)".into()),
+        ],
+    ];
+    assert_eq!(
+        parse_explain(GridEditDriver::Oracle, &rows).unwrap(),
+        [
+            node(0, "SELECT STATEMENT", "", "3", "1", ""),
+            node(
+                1,
+                "TABLE ACCESS FULL",
+                "HR.EMPLOYEES",
+                "",
+                "",
+                "filter(\"SALARY\">1000)"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn oracle_plan_rows_outside_the_contract_are_unreadable() {
+    let good = vec![
+        Value::Integer(0),
+        Value::Text("SELECT STATEMENT".into()),
+        Value::Text(String::new()),
+        Value::Null,
+        Value::Null,
+        Value::Null,
+    ];
+    let unreadable = "The database returned a plan that ChoscorDB cannot read.";
+    let mut negative = good.clone();
+    negative[0] = Value::Integer(-1);
+    let mut text_cost = good.clone();
+    text_cost[3] = Value::Text("3".into());
+    let mut null_operation = good.clone();
+    null_operation[1] = Value::Null;
+    let mut integer_detail = good.clone();
+    integer_detail[5] = Value::Integer(1);
+    for row in [
+        negative,
+        text_cost,
+        null_operation,
+        integer_detail,
+        good[..5].to_vec(),
+    ] {
+        assert_eq!(
+            parse_explain(GridEditDriver::Oracle, std::slice::from_ref(&row)).unwrap_err(),
+            unreadable,
+            "{row:?}"
+        );
+    }
+    assert_eq!(
+        parse_explain(GridEditDriver::Oracle, &[]).unwrap_err(),
+        unreadable
     );
 }
 
@@ -300,4 +408,150 @@ fn a_driver_without_query_plans_reports_a_typed_unsupported_error() {
                 && error.message == "This database driver cannot show query plans."),
         "{event:?}"
     );
+}
+
+mod driver_plan {
+    use super::wait;
+    use async_trait::async_trait;
+    use choscordb_core::{Event, PLAN_UNSUPPORTED, PlanNode};
+    use choscordb_driver_api::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Clone)]
+    struct PlanDriver {
+        rows: Option<Vec<Row>>,
+        executed: Arc<AtomicUsize>,
+    }
+    struct PlanConnection(PlanDriver);
+    struct NoopCancel;
+
+    #[async_trait]
+    impl DatabaseDriver for PlanDriver {
+        fn id(&self) -> &'static str {
+            "driver-plan"
+        }
+        fn capabilities(&self) -> DriverCapabilities {
+            DriverCapabilities {
+                explain_plans: true,
+                ..DriverCapabilities::default()
+            }
+        }
+        async fn connect(&self, _: ConnectionOptions) -> Result<Box<dyn Connection>> {
+            Ok(Box::new(PlanConnection(self.clone())))
+        }
+    }
+
+    #[async_trait]
+    impl CancelHandle for NoopCancel {
+        async fn cancel(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[async_trait]
+    impl Connection for PlanConnection {
+        fn cancellation_handle(&self) -> Arc<dyn CancelHandle> {
+            Arc::new(NoopCancel)
+        }
+        async fn execute_bounded(
+            &mut self,
+            _: &str,
+            _: QueryOptions,
+            _: usize,
+        ) -> Result<Box<dyn ResultCursor>> {
+            self.0.executed.fetch_add(1, Ordering::SeqCst);
+            Err(DriverError::new(ErrorKind::Query, "executed"))
+        }
+        async fn explain_plan_rows(&mut self, _: &str) -> Result<Option<Vec<Row>>> {
+            Ok(self.0.rows.clone())
+        }
+        async fn load_metadata(&mut self, _: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
+            Ok(vec![])
+        }
+        async fn commit(&mut self) -> Result<()> {
+            Ok(())
+        }
+        async fn rollback(&mut self) -> Result<()> {
+            Ok(())
+        }
+        async fn close(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn explain(rows: Option<Vec<Row>>, statement: &str) -> (Event, usize) {
+        let executed = Arc::new(AtomicUsize::new(0));
+        let driver = PlanDriver {
+            rows,
+            executed: Arc::clone(&executed),
+        };
+        let mut engine =
+            choscordb_core::Engine::new(Default::default(), vec![Arc::new(driver)]).unwrap();
+        let connection = engine
+            .connect(
+                "driver-plan",
+                ConnectionOptions::Sqlite {
+                    path: ":memory:".into(),
+                    read_only: false,
+                },
+            )
+            .unwrap();
+        wait(&mut engine, |event| {
+            matches!(event, Event::Connected { .. })
+        });
+        engine
+            .explain(connection, GridEditDriver::Oracle, statement, 7)
+            .unwrap();
+        let event = wait(&mut engine, |event| {
+            matches!(
+                event,
+                Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+            )
+        });
+        (event, executed.load(Ordering::SeqCst))
+    }
+
+    #[test]
+    fn a_driver_plan_comes_from_the_driver_hook_without_running_the_statement() {
+        let rows = vec![vec![
+            Value::Integer(0),
+            Value::Text("DELETE STATEMENT".into()),
+            Value::Text(String::new()),
+            Value::Integer(2),
+            Value::Integer(5),
+            Value::Null,
+        ]];
+        let (event, executed) = explain(Some(rows), "DELETE FROM t;");
+        assert_eq!(executed, 0);
+        let Event::ExplainReady {
+            request_token: 7,
+            nodes,
+            ..
+        } = event
+        else {
+            panic!("{event:?}");
+        };
+        assert_eq!(
+            nodes,
+            [PlanNode {
+                depth: 0,
+                operation: "DELETE STATEMENT".into(),
+                cost: "2".into(),
+                rows: "5".into(),
+                ..PlanNode::default()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_driver_without_the_hook_fails_typed_and_never_runs_the_statement() {
+        let (event, executed) = explain(None, "DELETE FROM t");
+        assert_eq!(executed, 0);
+        let Event::ExplainFailed { error, .. } = event else {
+            panic!("{event:?}");
+        };
+        assert_eq!(error.kind, ErrorKind::Unsupported);
+        assert_eq!(error.message, PLAN_UNSUPPORTED);
+    }
 }

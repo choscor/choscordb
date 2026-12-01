@@ -1,4 +1,5 @@
-use crate::scanner::scan_with_mode;
+use crate::SqlDialect;
+use crate::scanner::{PlsqlUnit, scan};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Safety {
     Ordinary,
@@ -13,14 +14,19 @@ pub fn parse(sql: &str) -> Option<tree_sitter::Tree> {
     parser.parse(sql, None)
 }
 
-pub fn classify(sql: &str) -> Safety {
-    classify_dialect(sql, false)
-}
-pub(crate) fn classify_dialect(sql: &str, mysql: bool) -> Safety {
-    classify_with_mode(sql, mysql.then_some(crate::MysqlSqlMode::default()))
-}
-pub(crate) fn classify_with_mode(sql: &str, mode: Option<crate::MysqlSqlMode>) -> Safety {
-    let (tokens, mut ends, valid) = scan_with_mode(sql, mode);
+const ORACLE_CONFIRMED_STARTS: &[&str] = &[
+    "MERGE",
+    "TRUNCATE",
+    "ALTER",
+    "GRANT",
+    "REVOKE",
+    "FLASHBACK",
+    "PURGE",
+];
+
+pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
+    let oracle = dialect == SqlDialect::Oracle;
+    let (tokens, mut ends, valid) = scan(sql, dialect);
     if !valid {
         return Safety::ConfirmationRequired;
     }
@@ -30,13 +36,20 @@ pub(crate) fn classify_with_mode(sql: &str, mode: Option<crate::MysqlSqlMode>) -
         let range = start..end;
         start = end;
         let source = &sql[range.clone()];
+        let source = match source.trim_end().strip_suffix('/') {
+            Some(statement) if oracle => statement,
+            _ => source,
+        };
         if parse(source).is_none_or(|tree| tree.root_node().has_error())
-            && !(mode.is_some() && mysql_metadata_statement(source))
+            && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
             && !transaction_control_statement(source)
         {
             return Safety::ConfirmationRequired;
         }
         let statement: Vec<_> = tokens.iter().filter(|t| range.contains(&t.start)).collect();
+        if oracle && oracle_confirmation_required(&statement) {
+            return Safety::ConfirmationRequired;
+        }
         for (i, token) in statement.iter().enumerate() {
             if matches!(token.word.as_str(), "DROP" | "TRUNCATE") {
                 return Safety::ConfirmationRequired;
@@ -56,6 +69,20 @@ pub(crate) fn classify_with_mode(sql: &str, mode: Option<crate::MysqlSqlMode>) -
         }
     }
     Safety::Ordinary
+}
+
+fn oracle_confirmation_required(statement: &[&crate::scanner::Token]) -> bool {
+    let mut unit = PlsqlUnit::default();
+    for (index, token) in statement.iter().enumerate() {
+        unit.word(&token.word, index == 0);
+    }
+    unit.active
+        || statement
+            .first()
+            .is_some_and(|first| ORACLE_CONFIRMED_STARTS.contains(&first.word.as_str()))
+        || statement
+            .windows(2)
+            .any(|pair| pair[0].depth == 0 && pair[0].word == "FOR" && pair[1].word == "UPDATE")
 }
 
 fn transaction_control_statement(sql: &str) -> bool {
