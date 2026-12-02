@@ -983,14 +983,12 @@ void ModernUiTest::profileFormCaptionsShowTheirWholeText() {
         caption->resize(width + caption->height(), caption->height());
         const auto wide = caption->grab().toImage();
         QVERIFY2(inkRight(wide) < width, qPrintable(text));
-#if defined(Q_OS_MACOS)
         auto plain = text;
         plain.remove('&');
         caption->setText(plain);
         const auto unmarked = caption->grab().toImage();
         caption->setText(text);
         QVERIFY2(wide == unmarked, qPrintable(text));
-#endif
         caption->resize(width, caption->height());
     }
     QVERIFY(captions >= 4);
