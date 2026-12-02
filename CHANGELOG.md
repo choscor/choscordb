@@ -2,8 +2,21 @@
 
 ## [Unreleased]
 
+## [0.2.1]
+
 - Added Oracle Database connections with their own profile choice and logo. A connection profile connects by service name or by SID, through TCP or TCPS, an SSH tunnel or a SOCKS proxy. Oracle connections need Oracle Instant Client 19 or later.
 - Saving the first Oracle connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- Edit a table structure on its object tab: change columns directly in the Columns grid or as compact rows of fields, design new tables, and review the SQL before it runs.
+- The navigator can create, rename and drop databases, list and edit triggers, truncate and clone tables, copy object scripts, start new objects from templates, and show an ER diagram of a full schema.
+- Import CSV and JSON files into tables, export tables, views and results to CSV, JSON, SQL or Excel workbooks, and back up and restore databases with the client tools.
+- The result grid can sort by several columns, hide and choose columns, paste cell blocks, set one value in many rows, copy rows as CSV, Markdown, HTML, SQL INSERT or JSON, and preview JSON, image, PDF and geometry values.
+- The SQL editor can format and minify SQL, toggle comments, limit SELECT rows, show a query plan without running the statement, run a SQL file with stop, continue or transaction modes, and show one result tab for each statement.
+- Tag connections by environment and color, set a safety level, see the tags on tabs, and switch the database of a SQL tab with Ctrl+K.
+- Saved queries can be grouped in folders, sorted, dragged between folders and imported by dropping .sql files. A move never replaces an existing file.
+- The SQL toolbar now keeps only Run, the row limit and query options; the other commands are in the menus with their shortcuts.
+- On/off settings now use switches, the app icon uses the Lucide paw print, and input fields have smooth rounded borders.
+- Fixed a restored window that could open taller than the screen, clipped form captions, and a new tab on a live connection that showed as disconnected.
+- Updated url to 2.5.9 to address the RUSTSEC-2026-0592 advisory.
 
 ## [0.2.0]
 
