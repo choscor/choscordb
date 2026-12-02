@@ -5,6 +5,13 @@ use choscordb_driver_api::*;
 use choscordb_driver_oracle::OracleDriver;
 use server::{BUDGET, options, rows, unique_table};
 
+fn fixture_schema() -> String {
+    match options() {
+        ConnectionOptions::Oracle { user, .. } => user.to_uppercase(),
+        _ => unreachable!("the fixture is an Oracle connection"),
+    }
+}
+
 fn fixture(prefix: &str) -> Vec<String> {
     vec![
         format!(
@@ -129,9 +136,10 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
             rows(connection, &statement, true).await;
         }
         let schemas = connection.load_metadata(None).await.unwrap();
-        let schema = named(&schemas, "CHOSCOR").clone();
+        let owner = fixture_schema();
+        let schema = named(&schemas, &owner).clone();
         assert_eq!(schema.kind, ObjectKind::Schema);
-        assert_eq!(schema.qualified_name, "\"CHOSCOR\"");
+        assert_eq!(schema.qualified_name, format!("\"{owner}\""));
         assert_eq!(property(&schema, "Oracle maintained"), "No");
         assert_eq!(property(named(&schemas, "SYS"), "Oracle maintained"), "Yes");
         let first_maintained = schemas
@@ -201,7 +209,7 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
         let child = named(tables, &child_name).clone();
         assert_eq!(
             child.qualified_name,
-            format!("\"CHOSCOR\".\"{child_name}\"")
+            format!("\"{owner}\".\"{child_name}\"")
         );
         assert!(child.has_children);
         let view = named(&members[1], &format!("{prefix}_V")).clone();
@@ -237,7 +245,7 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
         assert_eq!(column.nullable, Some(true));
         assert_eq!(
             parent_id.qualified_name,
-            format!("\"CHOSCOR\".\"{child_name}\".\"PARENT_ID\"")
+            format!("\"{owner}\".\"{child_name}\".\"PARENT_ID\"")
         );
         let stamp = named(&child_nodes, "STAMP").column_metadata().unwrap();
         assert_eq!(stamp.timezone.as_deref(), Some("with time zone"));
@@ -248,7 +256,7 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
         assert_eq!(
             property(foreign, "Definition"),
             format!(
-                "FOREIGN KEY (\"PARENT_ID\") REFERENCES \"CHOSCOR\".\"{parent_name}\" (\"ID\")"
+                "FOREIGN KEY (\"PARENT_ID\") REFERENCES \"{owner}\".\"{parent_name}\" (\"ID\")"
             )
         );
         let child_index = named(&child_nodes, &format!("{prefix}_IX"));
@@ -328,7 +336,7 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
         }
         let package_ddl = ddl(connection, &package).await;
         let (spec, body) = package_ddl.split_once("\n/\n").unwrap();
-        let qualified = format!("\"CHOSCOR\".\"{prefix}_PKG\"");
+        let qualified = format!("\"{owner}\".\"{prefix}_PKG\"");
         assert!(
             spec.contains("PACKAGE") && spec.contains(&qualified),
             "{package_ddl}"
@@ -482,7 +490,7 @@ async fn explain_plans_a_join_and_keeps_the_transaction_state() {
         }
         assert!(
             plan.iter()
-                .any(|row| row[2] == Value::Text(format!("CHOSCOR.{prefix}_CHILD"))),
+                .any(|row| row[2] == Value::Text(format!("{}.{prefix}_CHILD", fixture_schema()))),
             "{}",
             plan_text(&plan)
         );
