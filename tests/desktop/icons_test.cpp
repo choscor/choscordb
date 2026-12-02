@@ -274,7 +274,7 @@ class IconsTest final : public QObject {
         QFile artwork(iconResourcePath(Icon::Oracle));
         QVERIFY(artwork.open(QIODevice::ReadOnly));
         QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
-                 QByteArray("6afd3872d2ecb9a619fc10048b6a18bc3b948dfd7c97d1a694af26c6a7153cbf"));
+                 QByteArray("d67e4ad18ad639abd3a89bf65a92a67c020719137bdf6f003da865fe4a8a4ea8"));
     }
 
     void appIdentityKeepsWhitePawAndOrangeGradientAcrossThemes() {
