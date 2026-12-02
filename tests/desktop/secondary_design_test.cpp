@@ -391,10 +391,10 @@ class SecondaryDesignTest final : public QObject {
         for (int y = 0; y < icon.height(); ++y)
             for (int x = 0; x < icon.width(); ++x) {
                 const auto pixel = icon.pixelColor(x, y);
-                red |= pixel.alpha() > 200 && qAbs(pixel.red() - 0xea) < 16 &&
-                       qAbs(pixel.green() - 0x1b) < 16 && qAbs(pixel.blue() - 0x22) < 16;
+                red |= pixel.alpha() > 200 && qAbs(pixel.red() - 0xf8) < 16 &&
+                       qAbs(pixel.green() - 0x00) < 16 && qAbs(pixel.blue() - 0x00) < 16;
             }
-        QVERIFY2(red, "The Oracle choice shows the red Oracle wordmark");
+        QVERIFY2(red, "The Oracle choice shows the red Oracle mark");
         dialog.findChild<QPushButton*>("profileDriverPostgres")->click();
         QVERIFY(!connectBy->isVisibleTo(&dialog));
         QCOMPARE(caption(database), QString("Database (optional)"));
