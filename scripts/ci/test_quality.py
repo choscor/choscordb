@@ -38,6 +38,7 @@ class QualityCommandTest(unittest.TestCase):
             [
                 [quality.PYTHON, "scripts/ci/cpp_size.py"],
                 [quality.PYTHON, "scripts/ci/qt_test_policy.py"],
+                [quality.PYTHON, "scripts/ci/cpp_portability.py"],
                 [quality.PYTHON, "scripts/ci/cpp_ownership.py"],
                 [quality.PYTHON, "scripts/ci/qss_policy.py"],
                 [quality.PYTHON, "scripts/ci/ui_policy.py"],

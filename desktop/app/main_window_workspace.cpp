@@ -517,8 +517,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     reconnectProfile_ = [this, savedConnections, selectProfile](const QString& id) {
         for (int i = 0; i < savedConnections->count(); ++i) {
             auto* item = savedConnections->item(i);
-            const auto data = item->data(Qt::UserRole);
-            if (data.value<SavedProfile>().id != id)
+            const auto profileValue = item->data(Qt::UserRole);
+            if (profileValue.value<SavedProfile>().id != id)
                 continue;
             savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
             if (!selectedProfileIds_.contains(id))

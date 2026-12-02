@@ -111,6 +111,10 @@ def qt_test_policy():
     run_command([PYTHON, "scripts/ci/qt_test_policy.py"])
 
 
+def cpp_portability():
+    run_command([PYTHON, "scripts/ci/cpp_portability.py"])
+
+
 def cpp_ownership():
     run_command([PYTHON, "scripts/ci/cpp_ownership.py"])
 
@@ -314,6 +318,7 @@ STAGES = {
     "cpp-format": cpp_format,
     "cpp-size": cpp_size,
     "qt-test-policy": qt_test_policy,
+    "cpp-portability": cpp_portability,
     "cpp-ownership": cpp_ownership,
     "qss-lint": qss_lint,
     "ui-policy": ui_policy,
@@ -342,6 +347,7 @@ FAST_STAGES = (
     "cpp-format",
     "cpp-size",
     "qt-test-policy",
+    "cpp-portability",
     "cpp-ownership",
     "qss-lint",
     "ui-policy",

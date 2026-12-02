@@ -45,20 +45,20 @@ int main(int argc, char** argv) {
                     "1280x900"});
     args.process(app);
     const bool unattended = args.isSet("smoke-test") || args.isSet("screenshot");
-    const auto data =
+    const auto applicationData =
         choscordb::EngineAdapter::applicationDataDirectory(choscordb::platformDataDirectory());
-    if (!data.error.isEmpty()) {
-        qCritical().noquote() << data.error;
+    if (!applicationData.error.isEmpty()) {
+        qCritical().noquote() << applicationData.error;
         if (!unattended) {
             choscordb::ConfirmationDialog dialog(QMessageBox::Critical,
                                                  QObject::tr("Could not start ChoscorDB"),
-                                                 data.error, QMessageBox::Close);
+                                                 applicationData.error, QMessageBox::Close);
             dialog.setObjectName("dataDirectoryErrorDialog");
             dialog.exec();
         }
         return 2;
     }
-    const auto& dataDirectory = data.path;
+    const auto& dataDirectory = applicationData.path;
     choscordb::DiagnosticsService diagnostics(dataDirectory, app.applicationVersion());
     std::future<bool> diagnosticsStartup;
     try {
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
     });
     if (diagnosticsStartup.valid())
         startupPoll.start(choscordb::EngineAdapter::startupPollMs());
-    choscordb::installNativeUpdater(window, unattended || data.overridden);
+    choscordb::installNativeUpdater(window, unattended || applicationData.overridden);
 #ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
     const auto readyPath = qEnvironmentVariable("CHOSCORDB_UPDATE_READY_FILE");
     if (!readyPath.isEmpty() && !args.isSet("smoke-test") && !args.isSet("screenshot")) {

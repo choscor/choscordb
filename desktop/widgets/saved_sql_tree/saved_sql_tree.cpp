@@ -13,9 +13,9 @@ namespace choscordb {
 namespace {
 const QString SavedSqlMimeType = QStringLiteral("application/x-choscordb-saved-sql");
 
-QStringList localFiles(const QMimeData& data) {
+QStringList localFiles(const QMimeData& mime) {
     QStringList files;
-    for (const auto& url : data.urls())
+    for (const auto& url : mime.urls())
         if (url.isLocalFile())
             files.append(url.toLocalFile());
     return files;
@@ -38,9 +38,9 @@ QStringList SavedSqlTree::mimeTypes() const {
 QMimeData* SavedSqlTree::mimeData(const QList<QTreeWidgetItem*>& items) const {
     if (items.size() != 1)
         return nullptr;
-    auto* data = new QMimeData;
-    data->setData(SavedSqlMimeType, items.front()->data(0, RelativePathRole).toString().toUtf8());
-    return data;
+    auto* mime = new QMimeData;
+    mime->setData(SavedSqlMimeType, items.front()->data(0, RelativePathRole).toString().toUtf8());
+    return mime;
 }
 
 Qt::DropActions SavedSqlTree::supportedDropActions() const {
@@ -60,16 +60,16 @@ void SavedSqlTree::startDrag(Qt::DropActions) {
 }
 
 std::optional<SavedSqlTree::DropTarget> SavedSqlTree::dropTargetAt(const QPoint& position,
-                                                                   const QMimeData& data) const {
-    const bool internal = data.hasFormat(SavedSqlMimeType);
-    if (!internal && localFiles(data).isEmpty())
+                                                                   const QMimeData& mime) const {
+    const bool internal = mime.hasFormat(SavedSqlMimeType);
+    if (!internal && localFiles(mime).isEmpty())
         return std::nullopt;
     auto* item = itemAt(position);
     if (item && !item->data(0, PathRole).toString().isEmpty())
         item = item->parent();
     DropTarget target{item ? QPersistentModelIndex(indexFromItem(item)) : QPersistentModelIndex(),
                       item ? item->data(0, RelativePathRole).toString() : QString()};
-    if (internal && QString::fromUtf8(data.data(SavedSqlMimeType)) == target.relativePath && item)
+    if (internal && QString::fromUtf8(mime.data(SavedSqlMimeType)) == target.relativePath && item)
         return std::nullopt;
     return target;
 }
@@ -123,16 +123,16 @@ void SavedSqlTree::dropEvent(QDropEvent* event) {
         event->ignore();
         return;
     }
-    const auto& data = *event->mimeData();
-    if (data.hasFormat(SavedSqlMimeType)) {
+    const auto& mime = *event->mimeData();
+    if (mime.hasFormat(SavedSqlMimeType)) {
         event->setDropAction(Qt::MoveAction);
         event->accept();
-        emit moveRequested(QString::fromUtf8(data.data(SavedSqlMimeType)), target->relativePath);
+        emit moveRequested(QString::fromUtf8(mime.data(SavedSqlMimeType)), target->relativePath);
         return;
     }
     event->setDropAction(Qt::CopyAction);
     event->accept();
-    emit importRequested(localFiles(data), target->relativePath);
+    emit importRequested(localFiles(mime), target->relativePath);
 }
 
 void SavedSqlTree::paintEvent(QPaintEvent* event) {

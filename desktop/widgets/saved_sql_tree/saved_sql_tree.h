@@ -34,7 +34,7 @@ class SavedSqlTree final : public QTreeWidget {
         QPersistentModelIndex folder;
         QString relativePath;
     };
-    std::optional<DropTarget> dropTargetAt(const QPoint& position, const QMimeData& data) const;
+    std::optional<DropTarget> dropTargetAt(const QPoint& position, const QMimeData& mime) const;
     QRect dropTargetRect() const;
     void setDropTarget(std::optional<DropTarget> target);
     std::optional<DropTarget> dropTarget_;
