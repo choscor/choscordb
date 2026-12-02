@@ -506,11 +506,11 @@ void PreviewTest::navigationProfileRowsShowRegularAndSelectedStates() {
         QVERIFY(list);
         QCOMPARE(list->count(), 5);
         QCOMPARE(list->item(4)->text(), QString("test oracle"));
-        QCOMPARE(list->item(4)->toolTip(), QString("Oracle · Wordmark icon"));
+        QCOMPARE(list->item(4)->toolTip(), QString("Oracle · O mark icon"));
         const auto oracleRow = list->visualItemRect(list->item(4));
-        const auto wordmark = list->viewport()->grab(oracleRow).toImage();
+        const auto mark = list->viewport()->grab(oracleRow).toImage();
         list->item(4)->setData(choscordb::design::NavigationProfileDelegate::DriverRole, "unknown");
-        QVERIFY(wordmark != list->viewport()->grab(oracleRow).toImage());
+        QVERIFY(mark != list->viewport()->grab(oracleRow).toImage());
         list->item(4)->setData(choscordb::design::NavigationProfileDelegate::DriverRole, "oracle");
         QCOMPARE(list->item(3)->text(), QString("test mariadb"));
         QCOMPARE(list->item(3)->toolTip(), QString("MariaDB · Seal icon"));

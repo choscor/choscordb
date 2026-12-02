@@ -254,7 +254,7 @@ class IconsTest final : public QObject {
                 themedIcon(Icon::MySQL, Qt::black, 32).pixmap(QSize(32, 32), 2.0).toImage());
     }
 
-    void oracleUsesTheRedWordmarkAcrossThemes() {
+    void oracleUsesTheRedMarkAcrossThemes() {
         using namespace choscordb::design;
         QCOMPARE(driverIcon("oracle"), Icon::Oracle);
         QCOMPARE(iconResourcePath(Icon::Oracle), QString(":/icons/oracle.svg"));
@@ -267,8 +267,8 @@ class IconsTest final : public QObject {
         for (int y = 0; y < image.height(); ++y)
             for (int x = 0; x < image.width(); ++x) {
                 const auto pixel = image.pixelColor(x, y);
-                red += pixel.alpha() > 200 && qAbs(pixel.red() - 0xea) < 16 &&
-                       qAbs(pixel.green() - 0x1b) < 16 && qAbs(pixel.blue() - 0x22) < 16;
+                red += pixel.alpha() > 200 && qAbs(pixel.red() - 0xf8) < 16 &&
+                       qAbs(pixel.green() - 0x00) < 16 && qAbs(pixel.blue() - 0x00) < 16;
             }
         QVERIFY2(red > 20, qPrintable(QString::number(red)));
         QFile artwork(iconResourcePath(Icon::Oracle));

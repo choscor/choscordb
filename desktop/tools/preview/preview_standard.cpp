@@ -254,7 +254,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
                 item->setData(NavigationProfileDelegate::ToneRole, int(StatusTone::Danger));
             }
             if (driver == "oracle")
-                item->setToolTip("Oracle · Wordmark icon");
+                item->setToolTip("Oracle · O mark icon");
         }
         list->setCurrentRow(1);
         list->item(0)->setSelected(true);
