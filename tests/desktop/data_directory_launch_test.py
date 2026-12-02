@@ -11,6 +11,7 @@ OVERRIDE = "CHOSCORDB_TEST_DATA_DIR"
 def isolated_environment(home: Path) -> dict[str, str]:
     environment = os.environ.copy()
     environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_FORCE_STDERR_LOGGING"] = "1"
     environment["CFFIXED_USER_HOME"] = str(home)
     environment["HOME"] = str(home)
     environment["XDG_DATA_HOME"] = str(home / "share")
