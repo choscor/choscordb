@@ -24,5 +24,6 @@ QLabel[designRole="description"] {
 QLabel[designRole="formLabel"] {
   font-size: @font-body;
   font-weight: 500;
+  padding-right: 1px;
   color: @text-kumo-default;
 }
