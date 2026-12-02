@@ -28,12 +28,11 @@
       "upstreamSha256": "a813eec16b9f31e0746f048ccf3a0226c6762f59292b818f5b53f9056724b44e"
     },
     "oracle.svg": {
-      "sha256": "6afd3872d2ecb9a619fc10048b6a18bc3b948dfd7c97d1a694af26c6a7153cbf",
-      "url": "https://github.com/devicons/devicon/blob/ff435a0fff0391aefbf70d63a3fe7cfe64f82df0/icons/oracle/oracle-original.svg",
-      "commit": "ff435a0fff0391aefbf70d63a3fe7cfe64f82df0",
-      "license": "MIT",
-      "adaptation": "Unmodified devicon v2.18.0 Oracle wordmark (single #EA1B22 path, square 128 viewBox); downloaded 2026-12-01; license in LICENSE-DEVICON. Oracle is a registered trademark of Oracle and/or its affiliates. This provenance record does not grant trademark or logo-use permission.",
-      "upstreamSha256": "6afd3872d2ecb9a619fc10048b6a18bc3b948dfd7c97d1a694af26c6a7153cbf"
+      "sha256": "d67e4ad18ad639abd3a89bf65a92a67c020719137bdf6f003da865fe4a8a4ea8",
+      "url": "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/oracle.svg",
+      "license": "CC0-1.0",
+      "adaptation": "Simple Icons 13.21.0 Oracle mark; removed the role attribute and the title element, and added the brand color fill #F80000 from the Simple Icons data; path and square 24 viewBox unchanged. Downloaded 2026-12-02. Oracle is a registered trademark of Oracle and/or its affiliates. Logo usage policy: https://www.oracle.com/legal/logos.html. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "d355bd1561de9aea08928e662bdce5b4834f0dcb6096aa0b04b4eed23fc1fcb9"
     }
   }
 }

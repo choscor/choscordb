@@ -378,7 +378,7 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(icons["sqlite.svg"], "ChoscorDB")
         self.assertEqual(icons["mysql.svg"], "devicon")
         self.assertEqual(icons["mariadb.svg"], "ChoscorDB")
-        self.assertEqual(icons["oracle.svg"], "devicon")
+        self.assertEqual(icons["oracle.svg"], "ChoscorDB")
         unknown = self.stage / "choscordb.app/Contents/Resources/icons/mystery.svg"
         unknown.write_bytes(b"unreviewed")
         self.refresh_manifest()
