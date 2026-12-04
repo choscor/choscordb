@@ -1,0 +1,163 @@
+{
+  "crates/core/src/actor.rs": {
+    "suppressions": 8
+  },
+  "crates/core/src/actor/export.rs": {
+    "suppressions": 1
+  },
+  "crates/core/src/catalog.rs": {
+    "suppressions": 2
+  },
+  "crates/core/src/deferred.rs": {
+    "bindings": 1
+  },
+  "crates/core/src/hot_cache.rs": {
+    "suppressions": 1
+  },
+  "crates/core/src/lib.rs": {
+    "bindings": 2,
+    "suppressions": 1
+  },
+  "crates/core/src/memory.rs": {
+    "bindings": 1
+  },
+  "crates/core/src/profiles.rs": {
+    "bindings": 1,
+    "suppressions": 7
+  },
+  "crates/core/src/query_history.rs": {
+    "suppressions": 2
+  },
+  "crates/core/src/ssh_trust.rs": {
+    "bindings": 1
+  },
+  "crates/core/src/store.rs": {
+    "suppressions": 1
+  },
+  "crates/core/tests/connection_credentials.rs": {
+    "suppressions": 1
+  },
+  "crates/core/tests/metadata_disconnect.rs": {
+    "bindings": 2
+  },
+  "crates/core/tests/preview_capture.rs": {
+    "bindings": 1
+  },
+  "crates/credentials/src/lib.rs": {
+    "bindings": 3
+  },
+  "crates/credentials/tests/native.rs": {
+    "bindings": 1,
+    "suppressions": 1
+  },
+  "crates/diagnostics/src/service.rs": {
+    "bindings": 6,
+    "suppressions": 11
+  },
+  "crates/driver-api/src/reply.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-api/src/socks_relay.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-api/src/ssh_askpass.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-api/src/ssh_process.rs": {
+    "suppressions": 3
+  },
+  "crates/driver-api/src/ssh_proxy.rs": {
+    "suppressions": 5
+  },
+  "crates/driver-api/src/ssh_trust.rs": {
+    "bindings": 1
+  },
+  "crates/driver-api/src/ssh_trust_store.rs": {
+    "bindings": 1
+  },
+  "crates/driver-api/tests/ssh_askpass.rs": {
+    "bindings": 2
+  },
+  "crates/driver-api/tests/support/round_trip_proxy.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-api/tests/support/socks_proxy.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-api/tests/support/ssh_hop_profile.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-mysql/src/connection.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-mysql/src/runtime.rs": {
+    "bindings": 5
+  },
+  "crates/driver-mysql/tests/connection_deadline.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-mysql/tests/tls_modes.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/src/lib.rs": {
+    "suppressions": 3
+  },
+  "crates/driver-postgres/src/object_data.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/src/transaction_control.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/src/worker.rs": {
+    "suppressions": 2
+  },
+  "crates/driver-postgres/tests/auxiliary_close.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/tests/cancellation_deadline.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/tests/connection_deadline.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/tests/socks.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/tests/ssh.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-postgres/tests/tls_modes.rs": {
+    "suppressions": 1
+  },
+  "crates/driver-sqlite/src/lib.rs": {
+    "suppressions": 2
+  },
+  "crates/driver-sqlite/src/worker.rs": {
+    "suppressions": 2
+  },
+  "crates/export/src/chunked.rs": {
+    "suppressions": 1
+  },
+  "crates/export/src/service.rs": {
+    "suppressions": 3
+  },
+  "crates/result-cache/tests/cache.rs": {
+    "suppressions": 1
+  },
+  "crates/storage/tests/storage.rs": {
+    "bindings": 1
+  },
+  "crates/update/src/install.rs": {
+    "bindings": 1,
+    "suppressions": 3
+  },
+  "crates/update/src/linux_helper.rs": {
+    "suppressions": 4
+  },
+  "crates/update/src/readiness.rs": {
+    "suppressions": 1
+  },
+  "crates/update/tests/preferences.rs": {
+    "suppressions": 1
+  }
+}

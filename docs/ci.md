@@ -39,6 +39,7 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `ui-consistency` | The census of UI control construction sites. |
 | `perf-policy` | Code patterns that become slow with large data. |
 | `layer-policy` | The layer order of desktop includes and crate dependencies. |
+| `drop-policy` | Rust code that drops an error through a lint suppression or an underscore binding. |
 | `source-inventory` | Dead and copied native code. |
 | `docs-policy` | Documentation links, the code map and sentence length. |
 | `comment-policy` | No comments in first-party code. |
@@ -73,6 +74,7 @@ A marker without a reason does not count.
 | `ui-policy` | `// ui-ok: <reason>` | None |
 | `perf-policy` | `// perf-ok: <reason>` | None |
 | `layer-policy` | None | `INCLUDE_EXCEPTIONS` in `scripts/ci/layer_policy.py` |
+| `drop-policy` | None | `scripts/ci/drop_policy_baseline.json` |
 | `cpp-ownership` | `// ui-budget: <reason>` for a UI number that is equal to a Rust limit | `scripts/ci/cpp_ownership_exceptions.json` |
 | `source-inventory` | None | `EXCEPTIONS` in `scripts/ci/source_inventory.py` |
 | `docs-policy` | `<!-- docs-ok: <reason> -->` | None |
@@ -86,7 +88,7 @@ Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smal
 ## Gates
 
 Each gate prints one line for each finding.
-To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `source_inventory.py` or `docs_policy.py`.
+To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `source_inventory.py` or `docs_policy.py`.
 `ui-policy` also makes sure that the design system builds each style sheet in `style/stylesheet.cpp`.
 
 ### cpp-size
@@ -138,6 +140,14 @@ Run `python3 scripts/ci/layer_policy.py --json`.
 `DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` can depend on a `driver-*` crate.
 The crate checks do not read `[dev-dependencies]`, because tests can create drivers.
 If two layers need the same type, move the type down.
+
+### drop-policy
+
+Run `python3 scripts/ci/drop_policy.py --json`.
+The gate counts two sites in each Rust file under `crates/`: a suppression of `let_underscore_must_use`, `unused_result_ok` or `let_underscore_future`, and a `let _name =` binding.
+Clippy does not examine a `let _name =` binding, so it can drop a `Result` silently.
+A file must not have more sites than `scripts/ci/drop_policy_baseline.json` permits. When you remove a site, lower the baseline.
+Propagate the error with `?`. If a rollback fails after a first error, return the first error and keep the rollback error in it.
 
 ### source-inventory
 
