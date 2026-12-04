@@ -6,258 +6,72 @@ description: Release ChoscorDB with three verified platform packages from one ta
 
 # Release ChoscorDB
 
-Work from the repository root. Read [the release guide](../../../docs/release-macos.md),
-[the Windows/Linux guide](../../../docs/release-windows-linux.md),
-[the contribution checks](../../../CONTRIBUTING.md), and the current changelog.
-Use this repository's Python release tools; packaging does not create tags.
+The procedure, the commands and the publication rules are in these pages. Follow them in order:
 
-## Scope and local configuration
+1. [macOS release](../../../docs/release-macos.md): version, package, verify, tag, notes and publisher.
+2. [Windows and Linux release](../../../docs/release-windows-linux.md): candidates, clean-machine checks, update key and feed deployment.
+3. [Release rules and lessons](../../../docs/release-lessons.md): checks before the tag, tag replacement and rollout report.
 
-Determine the requested version and whether the user wants preparation only,
-upload of an existing build, or the full release. A request to release end to end
-authorizes the release-specific commit, upload, tag push, and GitHub release;
-carry it through without repeatedly requesting the same permission. An upload-only
-request does not authorize tags or a GitHub release. If scope is missing, prepare
-the notes and verified artifacts before asking for the remaining publication
-decision.
+The scripts refuse most unsafe steps. Do not work around a refusal; find its cause.
 
-Use the checked-out repository and its configured Git remote; never embed a
-maintainer's checkout path, username, email, account ID, or private repository URL
-in this skill. Resolve tools through PATH and existing local authentication.
-Credentials belong in Keychain, tool-managed user configuration, or environment
-variables, outside Git. Do not copy configuration from another application.
-Use the dedicated `com.choscor.ChoscorDB` Sparkle key account.
+## Scope and authorization
 
-## Prepare a new release or resume an existing one
+Find the requested version and the scope: preparation only, upload of an existing build, or the full release.
+A request to release end to end authorizes the release commit, the upload, the tag push and the GitHub Release.
+Carry it through without asking again for the same permission.
+An upload-only request does not authorize a tag or a GitHub Release.
+If the scope is missing, prepare the notes and the verified packages, then ask for the publication decision.
 
-For a new release, require stable `X.Y.Z` with no leading zeros. If no version was
-provided, use an unambiguous version from the selected manifest or workspace;
-otherwise ask. Inspect Git status and the selected remote branch. Fetch that remote
-and check for divergence before release mutations; do not reset, stash, discard,
-or commit unrelated work. Resolve a genuinely ambiguous destination with the user.
+- Use the checked-out repository and its configured remote. Never write a maintainer path, account or private URL into this skill or into public files.
+- Keep credentials in Keychain, tool configuration or environment variables, outside Git.
+- Fetch the remote and check for divergence before a release change. Do not reset, stash, discard or commit unrelated work.
+- Treat a network or authentication failure as an error, not as a missing tag or Release.
+- Replace an unpublished tag only with explicit user approval. [Tags and assets](../../../docs/release-lessons.md#tags-and-assets) gives the procedure.
 
-Inspect both local and remote `vX.Y.Z` tags and any existing GitHub release.
-Treat network/authentication failures as errors, not missing tags or releases.
-An existing tag is reusable only when its peeled commit equals the selected source
-commit. Never force-push or move a conflicting tag, unless the user explicitly
-authorizes the replacement of an unpublished tag; then follow
-[the tag rules](../../../docs/release-lessons.md#tags-and-assets).
+## New build or existing build
 
-For a new build, update `workspace.package.version` in Cargo.toml and run
-`cargo check --workspace` to refresh Cargo.lock. Draft the matching `## [X.Y.Z]`
-CHANGELOG.md section from actual changes since the previous applicable release
-tag. Use concise user-facing descriptions; verify claims against the diff. Do not
-paste raw commit bodies, private issues, database examples, or internal notes.
-Show the draft while continuing checks, incorporating any edits the user provides.
+For a new build, draft the `## [X.Y.Z]` changelog section from the actual changes since the previous release tag.
+Verify each claim against the diff. Do not paste raw commit bodies, private issues, database examples or internal notes.
+Show the draft while the checks run, and apply the edits that the user gives.
+Stage only the version, the lockfile, the changelog and release fixes, with explicit paths.
 
-Run `python scripts/ci/quality.py full` with the dependencies from the release
-guide. Resolve failures before packaging; do not weaken checks. Review the diff
-and stage only the intended version, lockfile, changelog, and release fixes using
-explicit paths. For an authorized full release, commit those changes so packaging
-captures a clean commit. Otherwise prepare the changes for the user's decision.
+For an existing build, select its manifest explicitly.
+Do not change its version, build it again or tag the current HEAD.
+Use its `source_commit` and get quality evidence for that exact commit.
 
-For an existing build, select its manifest explicitly. Do not change its version,
-rebuild it, or tag current HEAD by assumption. Use its `source_commit`, inspect
-that commit's changelog, and establish quality evidence for that exact commit.
-Newer uncommitted tooling changes must not become the release's source identity.
+## Public content
 
-## Package, verify, and inspect public content
+`verify` checks only for local build paths. It is not a secret scanner.
+Also inspect the tracked changes, the notes, the appcast and the bundled content for credentials, local paths, private endpoints and real connection data.
+If you find a leak, fix the source and build again. Do not edit a signed package. Do not print a suspected secret.
 
-Use `python scripts/release/macos.py prepare` when dependencies are not prepared,
-then `preflight`, then `package --output build/releases/X.Y.Z` for a new build.
-Use a fresh ignored output directory for an interrupted build. Never bypass
-signing or notarization. Verify both new and existing builds with:
+## Release notes layout
 
-```sh
-python scripts/release/macos.py verify --manifest "$CHOSCORDB_RELEASE_MANIFEST"
-```
+Write the notes in an ignored file under `build/`, from the changelog at the manifest `source_commit`.
+Do not change the format of `CHANGELOG.md`.
 
-Set `CHOSCORDB_RELEASE_MANIFEST` locally to the selected manifest. Pass
-`--sparkle-tools` only if the default dependency directory is not appropriate.
-Do not write local tool paths into public metadata.
+1. Start with `# X.Y.Z` alone, then `Released: YYYY-MM-DD` with the intended publication date.
+2. Put user-facing changes under `## Features`, `## Improvements` and `## Fixes`, in that order.
+3. Then add `## Security`, `## Upgrade notes` and `## Known issues`, in that order, only with verified content.
+4. End with `## Downloads and requirements`: the platform requirements and the three versioned package links from the manifest release base URL.
 
-The public asset allowlist is exactly `ChoscorDB-X.Y.Z.dmg`,
-`ChoscorDB-X.Y.Z-windows-x64-setup.exe`, and
-`ChoscorDB-X.Y.Z-linux-x86_64.AppImage`. Keep the local appcast, source
-archives, license archives, manifests, SBOMs, and other metadata local. Do not
-recursively upload the output directory or use a release-directory wildcard.
-Build directories, staged app trees,
-notarization submissions, logs, Cargo metadata, and tool configuration are not
-release attachments. Keep full local verification and the source/license
-materials generated by packaging; changing the upload set does not remove
-bundled notices or substitute for checking dependency redistribution terms.
+- Features are new capabilities. Improvements change existing behavior or usability. Fixes correct unexpected behavior.
+- Write short bullets about the user effect. Merge related changes. Give the platform or scope where it applies.
+- Put each user action in Upgrade notes, also when a change above lists it.
+- State that the Windows installer is unsigned, that Windows can warn about it or block it, and that the update signature gives no SmartScreen reputation.
+- Add a DMG SHA-256 only when you verified it. Do not link to local or unpublished files.
+- Do not publish an empty heading, a placeholder bullet, an unverified condition or a raw log.
 
-The verifier checks embedded local build paths; it is not a general secret
-scanner. Also inspect proposed tracked changes, notes, the appcast, and bundled
-content for credentials, personal local paths, private
-endpoints, real connection data, and copied maintainer configuration. If a leak is
-found, fix the source and rebuild/reverify rather than editing signed artifacts
-or silently changing their checksums. Do not print suspected secret values.
-Retain legitimate upstream license attribution and public signing metadata;
-Developer ID signatures necessarily identify their signer. Do not promise an
-anonymous signed app or claim that a pattern scan proves absence of every secret.
-
-Check the rollout evidence required by the release guide, including clean macOS
-26.0 installation and the signed update rehearsal. Record pending evidence
-honestly; do not invent a pass or silently waive a required release check.
-
-Prepare GitHub release notes in an ignored file under `build/`, using the
-changelog at the manifest's `source_commit` as reviewed source material. Keep
-the changelog's existing format; apply this layout only to future GitHub release
-notes. Verify each change claim against the release diff and changelog at that commit.
-Begin the notes body with `# X.Y.Z` alone, matching the verified manifest and
-source changelog, then `Released: YYYY-MM-DD` with the intended publication date
-in ISO form.
-
-Group notable user-facing changes under `## Features`, `## Improvements`, and
-`## Fixes`, in that order. Use Features for new user capabilities, Improvements
-for notable changes to existing behavior or usability, and Fixes for corrected
-unexpected behavior. Omit categories without entries. Write concise bullets
-about the user effect, qualifying platform or scope where relevant, and merge
-related changes. Do not paste raw commits, implementation trivia, or unsupported
-claims.
-
-After those categories, add `## Security`, `## Upgrade notes`, and
-`## Known issues`, in that order and only when substantiated content applies.
-Security covers verified user-relevant security fixes. Upgrade notes cover breaking
-changes, migrations, changed requirements, deprecations, and user actions;
-surface a prominent action there even if its change is already listed above.
-Known issues identify current limitations and any workaround or next action.
-Do not state an unverified condition as fact. Do not publish placeholder bullets
-or empty headings.
-
-Finish with `## Downloads and requirements`. Include applicable platform
-requirements and the three versioned GitHub package links derived from the
-verified manifest's release base URL. The Windows per-user installer is unsigned;
-state that Windows may warn about or block it and that the update signature does
-not grant SmartScreen reputation. Before publication, do not imply candidate
-artifacts are already public downloads. Include a DMG SHA-256 as text only when
-verified; do not link to unpublished local files or checksum files. Never use
-raw local logs as notes.
-
-## Tag the verified source commit
-
-After local verification, use the manifest's full `source_commit` as
-`CHOSCORDB_RELEASE_COMMIT` and `vX.Y.Z` as `CHOSCORDB_RELEASE_TAG`. Check local
-and remote tags again immediately before mutation. Create an annotated tag only
-if absent, targeting that exact commit:
-
-```sh
-git tag -a "$CHOSCORDB_RELEASE_TAG" "$CHOSCORDB_RELEASE_COMMIT" -m "ChoscorDB $CHOSCORDB_RELEASE_TAG"
-git push "$CHOSCORDB_RELEASE_REMOTE" "refs/tags/$CHOSCORDB_RELEASE_TAG:refs/tags/$CHOSCORDB_RELEASE_TAG"
-```
-
-Reuse an identical existing tag. Do not push unrelated branches or all tags.
-Verify the remote tag's peeled commit before publishing. Resolve the repository
-from the manifest's GitHub releases base URL and require it to match the selected
-Git remote; do not expose credentials embedded in a remote URL. The publisher
-requires the remote tag to resolve to `source_commit` and never creates tags.
-
-## Windows and Linux candidate run
-
-After the exact tag is pushed, dispatch `cross-platform-release.yml` on the
-repository's default branch with `tag=vX.Y.Z`. Inspect the
-specific workflow run and require both native build/test/package jobs to pass.
-Review its Windows installer, Linux AppImage, inventories, checksums, candidate
-source commit provenance, and smoke-test
-evidence, plus the clean-machine checks in the [platform release
-guide](../../../docs/release-windows-linux.md). Do not infer Windows/Linux
-readiness from macOS CTest. Candidate Actions artifacts expire and are not
-public release downloads. Download the two selected packages to an ignored
-local directory. Their provenance must equal the macOS manifest's exact
-`source_commit` and remote tag.
-
-## Publish on GitHub
-
-Use `gh` with existing local authentication and `curl` for public verification.
-GitHub Releases hosts the three packages; GitHub Pages hosts stable feeds. The
-manifest's `base_url` is `https://github.com/OWNER/REPO/releases`. The app
-embeds `https://OWNER.github.io/REPO/updates/choscordb-appcast.xml`; its
-enclosure uses `BASE/download/vX.Y.Z/ChoscorDB-X.Y.Z.dmg`. Forks select their
-repository at packaging time with `--base-url`; never rewrite a signed app.
-Before packaging, publicly verify that Pages serves the current signed feeds.
-Only a repository without Pages needs the one-time bootstrap from the signed
-`v0.1.7` appcast in the platform guide. Abort if the URL does not serve the
-expected bytes or Pages cache is stale.
-
-Run the checked-in publisher rather than assembling independent upload commands:
-
-```sh
-python scripts/release/publish.py --manifest "$CHOSCORDB_RELEASE_MANIFEST" \
-  --windows "$CHOSCORDB_WINDOWS_CANDIDATE" --linux "$CHOSCORDB_LINUX_CANDIDATE" \
-  --notes-file "$CHOSCORDB_RELEASE_NOTES" --dry-run
-python scripts/release/publish.py --manifest "$CHOSCORDB_RELEASE_MANIFEST" \
-  --windows "$CHOSCORDB_WINDOWS_CANDIDATE" --linux "$CHOSCORDB_LINUX_CANDIDATE" \
-  --notes-file "$CHOSCORDB_RELEASE_NOTES"
-```
-
-Set the candidate variables to the selected local packages and
-`CHOSCORDB_RELEASE_NOTES` to the reviewed ignored notes file. The dry-run reads
-remote state and validates the selected release without publishing. The publisher
-does not validate the prose format. Immediately before the non-dry-run call,
-check the notes version against the manifest and source changelog, verify the
-intended publication date, and review platform requirements and package links.
-If publication slips, correct the date before creating a draft; if a remote
-draft already exists, review any notes conflict deliberately under the
-publisher's retry rules rather than silently replacing its body. The publisher
-creates or resumes a draft, uploads exactly the versioned DMG, per-user installer,
-and AppImage, verifies remote bytes and the exact tag/commit identity, then
-publishes the complete stable Release. Check all three public immutable URLs.
-Never publish an empty or partial draft, use a wildcard attachment path, or use
-`--clobber`.
-
-Each release has its own locally generated signed single-release appcast;
-historical packages remain under their tags. Do not merge old feeds. Refuse a
-stale version that would replace a newer stable release as latest. Authentication
-or network failures are errors, not evidence of absence. Assume one maintainer
-publishes at a time across machines; the command also prevents overlapping
-local publication.
-
-On retry, reuse matching draft assets and upload only missing files. Conflicting
-bytes, notes, or tag targets require a deliberate decision; never overwrite or
-move them implicitly. If verification fails after publication, report that the
-release is already public and retry verification without rebuilding or deleting
-it. A faulty shipped version should normally be fixed with a higher version.
-
-## Advance Pages after public verification
-
-Keep the dedicated Ed25519 Windows/Linux private PEM in restricted maintainer
-storage with an encrypted offline backup. It must never enter Git, GitHub
-Actions, app packages, Pages, or Release attachments. Verify the derived public
-key matches the one embedded in the packages with
-`python scripts/release/update_feeds.py inspect-key --private-key "$CHOSCORDB_UPDATE_KEY"`.
-The platform guide has the one-time key creation and Pages bootstrap commands.
-Then run:
-
-```sh
-python scripts/release/update_feeds.py deploy --manifest "$CHOSCORDB_RELEASE_MANIFEST" \
-  --windows "$CHOSCORDB_WINDOWS_CANDIDATE" --linux "$CHOSCORDB_LINUX_CANDIDATE" \
-  --notes-file "$CHOSCORDB_RELEASE_NOTES" --private-key "$CHOSCORDB_UPDATE_KEY" --dry-run
-python scripts/release/update_feeds.py deploy --manifest "$CHOSCORDB_RELEASE_MANIFEST" \
-  --windows "$CHOSCORDB_WINDOWS_CANDIDATE" --linux "$CHOSCORDB_LINUX_CANDIDATE" \
-  --notes-file "$CHOSCORDB_RELEASE_NOTES" --private-key "$CHOSCORDB_UPDATE_KEY"
-```
-
-The deployer verifies the three public package URLs and signatures/hashes,
-signs metadata locally, advances all three Pages feeds in one `gh-pages`
-commit, then checks fetched bytes and cache behavior. Never offer a missing
-package. A failed Pages step leaves the previous feed in place; diagnose and
-retry with the same verified inputs. A public Release cannot be atomically
-rolled back by this process. Do not move tags or silently overwrite assets.
-If the key is lost or compromised, clients cannot silently trust a new key;
-manual reinstall is the fallback unless an authenticated rotation exists.
-
-Leave `v0.1.7` and older Releases intact. Existing macOS apps embed the old
-latest-Release appcast URL, which stops working when the three-asset Release
-becomes latest. State the one-time manual DMG reinstall to enter Pages in
-the release notes. Existing Windows ZIP and Linux AppImage builds likewise
-need a manual first install. Preserve normal app data and credentials; do not
-silently move or remove portable packages.
+The publisher does not check the text. Before the real publisher run, check the version, the date, the requirements and the links again.
 
 ## Report
 
-Report the version and exact source commit, checks and pending rollout evidence,
-Windows installer, Linux AppImage, macOS DMG and Pages feed links, tag push result, and
-GitHub release link or draft status. Distinguish published steps from incomplete
-steps. Never include local
-credential identifiers, private paths, or raw provider diagnostics in release notes.
+Report these items:
+
+- The version and the exact source commit.
+- The checks, and the rollout evidence that is still pending.
+- The links of the DMG, the Windows installer, the AppImage and the Pages feeds.
+- The tag push result, and the GitHub Release link or its draft status.
+
+Keep the completed steps separate from the incomplete steps.
+Do not put credential names, private paths or raw provider diagnostics in the notes.
