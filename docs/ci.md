@@ -277,6 +277,20 @@ If no page needs a change, add this line to the pull request body or to a commit
 Docs: none needed, <reason>
 ```
 
+### commit-policy
+
+The CI workflow also checks the commit subjects of each pull request:
+
+```sh
+python3 scripts/ci/commit_policy.py --base origin/<base>
+```
+
+Each subject in `<base>..HEAD` must use Conventional Commits: `<type>(<scope>): <subject>` or `<type>: <subject>`.
+The scope is optional. A `!` before the colon is permitted.
+The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `style` and `test`.
+A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
+This check needs a base ref, so it is not a `fast` stage.
+
 ## Workflows
 
 All workflows have read-only permissions and do not keep checkout credentials.
@@ -303,7 +317,7 @@ Read [Windows and Linux releases](release-windows-linux.md) for that workflow.
 ### Deterministic quality
 
 This job runs `python scripts/ci/quality.py fast`.
-On a pull request, it then runs `docs_policy.py --changed` against the base branch.
+On a pull request, it then runs `docs_policy.py --changed` and `commit_policy.py` against the base branch.
 
 ### Rust and native
 
