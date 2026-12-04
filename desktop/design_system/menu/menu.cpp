@@ -127,7 +127,8 @@ class MenuShadowEffect final : public QGraphicsEffect {
             shadowImage.fill(Qt::transparent);
             const qreal scale = source.devicePixelRatio();
             for (const auto& layer : elevation(Elevation::Popover)) {
-                std::vector<int> alpha(width * height);
+                std::vector<int> alpha(static_cast<std::size_t>(width) *
+                                       static_cast<std::size_t>(height));
                 const int dx = qRound(layer.x * scale);
                 const int dy = qRound(layer.y * scale);
                 for (int y = 0; y < height; ++y)
