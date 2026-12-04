@@ -13,6 +13,7 @@ fn connection_deadline_includes_queued_tls_preparation() {
     let (started, ready) = mpsc::channel();
     runtime.spawn_blocking(move || {
         started.send(()).unwrap();
+        #[expect(clippy::let_underscore_must_use, reason = "the task only holds the blocking thread until the test releases or drops the sender")]
         let _ = held.recv();
     });
     ready.recv_timeout(Duration::from_secs(2)).unwrap();

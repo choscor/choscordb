@@ -1,4 +1,4 @@
-use choscordb_driver_api::{DriverError, ErrorKind, ObjectId, SchemaObject};
+use choscordb_driver_api::{DriverError, ErrorKind, ObjectId, SchemaObject, send_reply};
 use choscordb_storage::{CachedChild, Storage};
 use tokio::sync::{mpsc, oneshot};
 
@@ -30,7 +30,7 @@ impl Command {
                 Some(storage) => work(storage).map_err(|_| failed(failure)),
                 None => Err(failed("Could not open local metadata storage")),
             };
-            let _ = reply.send(result);
+            send_reply(reply, result);
         }
         let now = crate::query_history::now();
         match self {

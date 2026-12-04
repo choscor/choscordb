@@ -95,7 +95,7 @@ pub(super) async fn open(
                         },
                     ))
                 })();
-                let _ = reply.send(result);
+                send_reply(reply, result);
             }))
         })
         .await?;
@@ -150,7 +150,7 @@ impl ResultCursor for ObjectCursor {
                     hooks.interrupt_when(Some(Box::new(move || requested.load(Ordering::Acquire))));
                     let result = read(db, &sql, width, size, max, index, &mut spool, &stop);
                     hooks.interrupt_when(None);
-                    let _ = reply.send(result.map(|page| (page, !db.is_autocommit())));
+                    send_reply(reply, result.map(|page| (page, !db.is_autocommit())));
                 }))
             })
             .await?;
@@ -167,7 +167,10 @@ impl ResultCursor for ObjectCursor {
         Ok(())
     }
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the worker passes each piece of connection state separately"
+)]
 fn read(
     db: &Db,
     sql: &str,

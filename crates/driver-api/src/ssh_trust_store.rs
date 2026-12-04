@@ -228,10 +228,10 @@ mod tests {
         let task = tokio::spawn(async move {
             let _guard = ApprovalGuard(copy.clone());
             blocking(copy, move |state| {
-                let _ = started_tx.send(());
+                started_tx.send(()).unwrap();
                 release_rx.recv().unwrap();
                 let permitted = state.begin_append().is_ok();
-                let _ = completed_tx.send(permitted);
+                completed_tx.send(permitted).unwrap();
                 Ok(())
             })
             .await

@@ -223,6 +223,10 @@ async fn prefer_retries_tls_for_later_object_transport() {
     .await
     .unwrap()
     .unwrap();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the TLS attempt on the server side; the client result can be either"
+    )]
     let _ = tokio::time::timeout(
         std::time::Duration::from_secs(3),
         connection.open_object(

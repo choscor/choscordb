@@ -13,7 +13,15 @@ class RustPolicyTests(unittest.TestCase):
         self.assertNotIn("rust-version", workspace["workspace"]["package"])
         self.assertEqual(workspace["workspace"]["lints"]["rust"]["unsafe_code"], "deny")
         self.assertEqual(workspace["workspace"]["lints"]["rust"]["warnings"], "deny")
-        for lint in ("dbg_macro", "todo", "unimplemented"):
+        for lint in (
+            "dbg_macro",
+            "todo",
+            "unimplemented",
+            "allow_attributes_without_reason",
+            "undocumented_unsafe_blocks",
+            "unused_result_ok",
+            "let_underscore_must_use",
+        ):
             self.assertEqual(workspace["workspace"]["lints"]["clippy"][lint], "deny")
 
     def test_every_first_party_crate_inherits_workspace_lints(self):

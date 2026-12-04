@@ -20,6 +20,10 @@ impl Drop for PendingConnection {
         };
         if let Some(connection) = self.0.take() {
             let mut disconnect = Box::pin(connection.disconnect());
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "drop cannot await; one poll starts the disconnect"
+            )]
             let _ = disconnect
                 .as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()));

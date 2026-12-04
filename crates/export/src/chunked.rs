@@ -21,6 +21,10 @@ async fn write(sink: &mut dyn ExportSink, bytes: &str, count: &mut Counter<'_>) 
     if count.bytes.saturating_sub(count.reported) >= 64 * 1024 {
         count.reported = count.bytes;
         if let Some(sender) = count.sender {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "progress is lossy; a full or closed channel skips one update"
+            )]
             let _ = sender.try_send(crate::Progress {
                 rows: count.base.rows,
                 bytes: count

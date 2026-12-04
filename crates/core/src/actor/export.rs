@@ -103,7 +103,7 @@ impl ExportSource for Source {
                         }
                         failure(&events, query, error.clone()).await;
                         if let Some(mut active) = state.active.take() {
-                            let _ = active.cursor.close().await;
+                            super::close_failed_cursor(active.cursor.as_mut()).await;
                         }
                         return Err(error);
                     }
@@ -147,7 +147,10 @@ impl ExportSource for Source {
         Ok(chunk)
     }
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the actor passes each piece of connection state separately"
+)]
 pub(super) async fn run(
     export: crate::ExportId,
     query: QueryId,
@@ -233,6 +236,10 @@ pub(super) async fn run(
         let notify = events.clone();
         let progress_task = tokio::spawn(async move {
             while let Some(progress) = progress_rx.recv().await {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "progress is lossy; a full or closed channel skips one update"
+                )]
                 let _ = notify.sender.try_send(Event::ExportProgress {
                     export,
                     query,

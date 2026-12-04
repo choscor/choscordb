@@ -20,7 +20,7 @@ pub(super) async fn execute(
         .unwrap_or(connection.cancel.endpoint.connect_timeout);
     let result = tokio::time::timeout(timeout, async {
         worker::begin_generation(&connection.cancel).await?;
-        worker::running(&connection.cancel, true).await?;
+        worker::start_running(&connection.cancel).await?;
         let outcome = async {
             match control {
                 PostgresTransactionControl::Begin(characteristics) => {
@@ -39,7 +39,7 @@ pub(super) async fn execute(
             connection.transaction_state().await
         }
         .await;
-        let _ = worker::running(&connection.cancel, false).await;
+        worker::stop_running(&connection.cancel).await;
         let state = connection.cancel.state.lock().await;
         if state.cancelled == Some(state.current) {
             return Err(DriverError::new(
@@ -54,6 +54,10 @@ pub(super) async fn execute(
         Ok(result) => result?,
         Err(_) => {
             connection.cancel.closing.request();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the control already timed out; the Timeout error goes to the caller"
+            )]
             let _ = tokio::time::timeout(
                 std::time::Duration::from_millis(100),
                 connection.client.request(Command::Close),

@@ -47,12 +47,24 @@ impl Drop for OwnedChild {
     fn drop(&mut self) {
         #[cfg(unix)]
         if let Some(group) = self.group.take() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "drop cannot report; the group can already be gone"
+            )]
             let _ = nix::sys::signal::killpg(group, nix::sys::signal::Signal::SIGKILL);
         }
         if let Some(mut child) = self.child.take() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "drop cannot report; the child can already be gone"
+            )]
             let _ = child.start_kill();
             if let Ok(runtime) = tokio::runtime::Handle::try_current() {
                 runtime.spawn(async move {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the wait only reaps the killed child"
+                    )]
                     let _ = child.wait().await;
                 });
             }

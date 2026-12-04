@@ -114,7 +114,7 @@ impl FileSink {
                 {
                     Ok(f) => f,
                     Err(_) => {
-                        let _ = ready_tx.send(Err(io_error()));
+                        send_reply(ready_tx, Err(io_error()));
                         return;
                     }
                 };
@@ -124,7 +124,7 @@ impl FileSink {
                 while let Some(command) = rx.blocking_recv() {
                     match command {
                         FileCommand::Write(bytes, reply) => {
-                            let _ = reply.send(temporary.write_all(&bytes).map_err(|_| io_error()));
+                            send_reply(reply, temporary.write_all(&bytes).map_err(|_| io_error()));
                         }
                         FileCommand::Finish(reply) => {
                             let result = temporary
@@ -137,12 +137,12 @@ impl FileSink {
                                         .map(|_| ())
                                         .map_err(|_| io_error())
                                 });
-                            let _ = reply.send(result);
+                            send_reply(reply, result);
                             return;
                         }
                         FileCommand::Abort(reply) => {
                             drop(temporary);
-                            let _ = reply.send(());
+                            send_reply(reply, ());
                             return;
                         }
                     }
@@ -177,6 +177,10 @@ impl ExportSink for FileSink {
     async fn abort(&mut self) {
         let (tx, rx) = oneshot::channel();
         if self.commands.send(FileCommand::Abort(tx)).await.is_ok() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "abort reports nothing; a gone writer thread already dropped the temporary file"
+            )]
             let _ = rx.await;
         }
     }
@@ -281,6 +285,10 @@ async fn stream(
             state.bytes += bytes;
         }
         if let Some(sender) = &progress {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "progress is lossy; a full or closed channel skips one update"
+            )]
             let _ = sender.try_send(state);
         }
     }
@@ -288,6 +296,10 @@ async fn stream(
     sink.write(footer.as_bytes()).await?;
     state.bytes += footer.len() as u64;
     if let Some(sender) = &progress {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "progress is lossy; the caller gets the final state as the return value"
+        )]
         let _ = sender.try_send(state);
     }
     Ok(state)

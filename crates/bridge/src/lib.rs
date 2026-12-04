@@ -2886,7 +2886,10 @@ pub fn connect_sqlite(engine: &mut BridgeEngine, path: &str, read_only: bool) ->
         .map_err(|e| e.to_string())
     })
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the CXX bridge passes each connection field as a separate argument"
+)]
 pub fn connect_postgres(
     engine: &mut BridgeEngine,
     host: &str,

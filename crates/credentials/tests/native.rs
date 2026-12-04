@@ -10,6 +10,10 @@ fn isolated_native_round_trip() {
     struct Cleanup<'a>(&'a NativeCredentialStore, &'a str);
     impl Drop for Cleanup<'_> {
         fn drop(&mut self) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test cleanup; the test already asserts the delete it needs"
+            )]
             let _ = self.0.delete(self.1);
         }
     }

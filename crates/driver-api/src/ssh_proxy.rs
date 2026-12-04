@@ -61,6 +61,10 @@ impl Relay {
             };
             drop(listener);
             drop(attempts);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the relay ends when a peer closes or resets; ssh sees the closed socket"
+            )]
             let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
         });
         Ok(Arc::new(Self {
@@ -148,6 +152,10 @@ pub(crate) fn run_if_requested() -> Option<i32> {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "exec returns only on failure; exit status 1 reports it to ssh"
+            )]
             let _ = command.exec();
             Some(1)
         }
@@ -182,6 +190,10 @@ pub(crate) fn run_if_requested() -> Option<i32> {
                 .arg(STREAM_MODE)
                 .env_remove(TOKEN)
                 .stderr(std::process::Stdio::from(OwnedFd::from(socket)));
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "exec returns only on failure; exit status 1 reports it to ssh"
+            )]
             let _ = command.exec();
             Some(1)
         }
@@ -233,7 +245,15 @@ fn relay(mut socket: std::net::TcpStream) -> std::io::Result<()> {
     }
     let mut writer = socket.try_clone()?;
     std::thread::spawn(move || {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the stdin pump has no joiner; the write shutdown below ends the stream for the peer"
+        )]
         let _ = std::io::copy(&mut std::io::stdin().lock(), &mut writer);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the peer also sees the end of the stream when this process exits"
+        )]
         let _ = writer.shutdown(std::net::Shutdown::Write);
     });
     let mut output = std::io::stdout().lock();

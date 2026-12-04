@@ -271,6 +271,10 @@ impl EventSink {
             return;
         };
         drop(slot);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "diagnostics are best-effort; a panic in them must not stop the connection actor"
+        )]
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match action {
             DiagnosticAction::Connection(succeeded) => {
                 service.observe_connection(self.diagnostic_driver, succeeded, service.open_tabs())
@@ -285,6 +289,13 @@ impl EventSink {
 enum DiagnosticAction {
     Connection(bool),
     Engine(choscordb_diagnostics::EngineBoundaryEvent),
+}
+async fn close_failed_cursor(cursor: &mut dyn ResultCursor) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the query already failed and the actor reports that failure; close only frees driver state"
+    )]
+    let _ = cursor.close().await;
 }
 fn diagnostic_action(event: &Event) -> Option<DiagnosticAction> {
     use choscordb_diagnostics::EngineBoundaryEvent as Outcome;
@@ -324,6 +335,7 @@ async fn send(events: &EventSink, event: Event) {
     tokio::select! {
         biased;
         _ = crate::operation::signalled(&mut shutdown) => {
+            #[expect(clippy::let_underscore_must_use, reason = "shutdown is in progress; the receiver can already be gone")]
             let _ = events.sender.try_send(event);
         }
         permit = events.sender.reserve() => {
@@ -570,7 +582,10 @@ async fn close_active(active: &mut Option<Active>, events: &EventSink) {
         }
     }
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the actor passes each piece of connection state separately"
+)]
 async fn fetch_stored<T: Send + 'static>(
     current: &mut Active,
     store: &mut crate::store::Store,
@@ -713,7 +728,10 @@ async fn open_session(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the actor passes each piece of connection state separately"
+)]
 pub(crate) async fn run(
     id: ConnectionId,
     driver: Arc<dyn DatabaseDriver>,
@@ -740,6 +758,10 @@ pub(crate) async fn run(
     store_config.max_schema_bytes = store_config.max_schema_bytes.min(raw_limit as u64);
     let stopped = async {
         if !*shutdown.borrow() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a dropped shutdown sender also means shutdown"
+            )]
             let _ = shutdown.changed().await;
         }
     };
@@ -865,7 +887,7 @@ pub(crate) async fn run(
             _ = idle_cancel => {
                 if let Some(mut old) = sql_active.take() {
                     let settled = tokio::time::timeout(grace, old.cancel.cancel()).await;
-                    let _ = old.cursor.close().await;
+                    close_failed_cursor(old.cursor.as_mut()).await;
                     if let Some(history) = &mut old.history { history.fail(ErrorKind::Cancelled).await; }
                     failure(&events, old.id, DriverError::new(ErrorKind::Cancelled, "Query cancelled")).await;
                     if !matches!(settled, Ok(Ok(()))) { break; }
@@ -875,7 +897,7 @@ pub(crate) async fn run(
             _ = idle_timeout => {
                 if let Some(mut old) = sql_active.take() {
                     let settled = tokio::time::timeout(grace, old.cancel.cancel()).await;
-                    let _ = old.cursor.close().await;
+                    close_failed_cursor(old.cursor.as_mut()).await;
                     if let Some(history) = &mut old.history { history.fail(ErrorKind::Timeout).await; }
                     failure(&events, old.id, DriverError::new(ErrorKind::Timeout, "Query timed out")).await;
                     if !matches!(settled, Ok(Ok(()))) { break; }
@@ -884,14 +906,18 @@ pub(crate) async fn run(
             }
             _ = object_cancelled => {
                 if let Some(mut old)=object_active.take() {
-                    let _=old.cancel.cancel().await;let _=old.cursor.close().await;
+                    #[expect(clippy::let_underscore_must_use, reason = "the read is reported as stopped either way; close frees the cursor next")]
+                    let _ = old.cancel.cancel().await;
+                    close_failed_cursor(old.cursor.as_mut()).await;
                     failure(&events,old.id,DriverError::new(ErrorKind::Cancelled,"Object read cancelled")).await;
                 }
                 continue;
             }
             _ = object_timed_out => {
                 if let Some(mut old)=object_active.take() {
-                    let _=old.cancel.cancel().await;let _=old.cursor.close().await;
+                    #[expect(clippy::let_underscore_must_use, reason = "the read is reported as stopped either way; close frees the cursor next")]
+                    let _ = old.cancel.cancel().await;
+                    close_failed_cursor(old.cursor.as_mut()).await;
                     failure(&events,old.id,DriverError::new(ErrorKind::Timeout,"Object read timed out")).await;
                 }
                 continue;
@@ -973,7 +999,7 @@ pub(crate) async fn run(
                             if let Some(history) = &mut old.history {
                                 history.fail(error.kind).await;
                             }
-                            let _ = old.cursor.close().await;
+                            close_failed_cursor(old.cursor.as_mut()).await;
                             failure(&events, old.id, error.clone()).await;
                         }
                         send(
@@ -1235,7 +1261,7 @@ pub(crate) async fn run(
                             if let Some(history) = &mut history {
                                 history.fail(ErrorKind::ResourceLimit).await;
                             }
-                            let _ = cursor.close().await;
+                            close_failed_cursor(cursor.as_mut()).await;
                             failure(
                                 &events,
                                 query,
@@ -1260,7 +1286,7 @@ pub(crate) async fn run(
                                 source_lease
                             }
                             Err(error) => {
-                                let _ = cursor.close().await;
+                                close_failed_cursor(cursor.as_mut()).await;
                                 if let Some(history) = &mut history {
                                     history.fail(error.kind).await;
                                 }
@@ -1279,7 +1305,7 @@ pub(crate) async fn run(
                         {
                             Ok(lease) => lease,
                             Err(error) => {
-                                let _ = cursor.close().await;
+                                close_failed_cursor(cursor.as_mut()).await;
                                 if let Some(history) = &mut history {
                                     history.fail(error.kind).await;
                                 }
@@ -1493,7 +1519,7 @@ pub(crate) async fn run(
                     Err(error) => {
                         if let Some(mut old) = active.take_if(|a| a.id == query && !a.completed) {
                             let settled = tokio::time::timeout(grace, old.cancel.cancel()).await;
-                            let _ = old.cursor.close().await;
+                            close_failed_cursor(old.cursor.as_mut()).await;
                             failure(&events, query, error).await;
                             if !matches!(settled, Ok(Ok(()))) {
                                 break;
@@ -1631,7 +1657,7 @@ pub(crate) async fn run(
                         }
                         failure(&events, query, error).await;
                         if let Some(mut old) = active.take() {
-                            let _ = old.cursor.close().await;
+                            close_failed_cursor(old.cursor.as_mut()).await;
                         }
                     }
                 }
@@ -2382,8 +2408,16 @@ pub(crate) async fn run(
     }
     commands.close();
     if let Some(old) = sql_active.as_ref() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "actor shutdown; the connection closes next and no caller is left to report to"
+        )]
         let _ = tokio::time::timeout(grace, old.cancel.cancel()).await;
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "actor shutdown; no caller is left to report a close failure to"
+    )]
     let _ = tokio::time::timeout(grace, connection.close()).await;
     drop(connection);
     if let Some(mut old) = sql_active.take() {

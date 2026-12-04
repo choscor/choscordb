@@ -97,6 +97,10 @@ impl Ticket {
             if let Some(events) = &self.actor_events {
                 events.send(event).await;
             } else {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the receiver closes only at engine shutdown; no caller is left to report to"
+                )]
                 let _ = self.events.send(event).await;
             }
         }
@@ -153,6 +157,10 @@ impl Ticket {
 impl Drop for Ticket {
     fn drop(&mut self) {
         if let Some(error) = self.prepare_write(HistoryStatus::Disconnected, None) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "drop cannot report; the receiver can already be gone at shutdown"
+            )]
             let _ = self.events.try_send(Event::HistoryWriteFailed {
                 query: self.query,
                 error,

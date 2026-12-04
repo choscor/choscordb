@@ -104,6 +104,10 @@ async fn prefer_falls_back_when_server_declines_tls_but_require_does_not() {
                 .await
                 .unwrap();
             let mut terminate = [0; 5];
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the fake server only waits for the client to finish; the test asserts the client result"
+            )]
             let _ = socket.read_exact(&mut terminate).await;
             true
         });

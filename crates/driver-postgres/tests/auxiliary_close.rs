@@ -72,6 +72,10 @@ async fn close_interrupts_pending_auxiliary_requests_and_rolls_back() {
     config.ssl_mode(tokio_postgres::config::SslMode::Disable);
     let (admin, transport) = config.connect(tokio_postgres::NoTls).await.unwrap();
     let transport = tokio::spawn(async move {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the admin transport ends with an error when the test drops the client"
+        )]
         let _ = transport.await;
     });
     let table = format!("choscordb_aux_close_{}", std::process::id());

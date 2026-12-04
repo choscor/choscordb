@@ -60,6 +60,7 @@ proptest::proptest! {
     fn arbitrary_paging_never_exceeds_budgets(operations in proptest::collection::vec((0u8..5, 0u8..20, 0usize..200, proptest::bool::ANY), 1..200)) {
         let mut cache = PageCache::new(400, 1000);
         for (result, page, bytes, pin) in operations {
+            #[expect(clippy::let_underscore_must_use, reason = "the budget property holds whether the cache accepts or rejects the page")]
             let _ = cache.insert(result, page.into(), vec![0; bytes], pin);
             proptest::prop_assert!(cache.resident_bytes() <= 1000);
             for id in 0..5 { proptest::prop_assert!(cache.result_bytes(id) <= 400); }

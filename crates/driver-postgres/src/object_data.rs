@@ -190,6 +190,10 @@ pub(super) async fn read<C: GenericClient + Sync>(
         Err(cancelled())
     };
     if ready && result.is_err() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the read already failed; that error goes to the caller"
+        )]
         let _ = request.stop.cancel().await;
     }
     request.stop.running.lock().await.active = false;

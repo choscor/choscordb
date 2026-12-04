@@ -17,6 +17,8 @@ mod metadata_policy;
 mod options;
 mod oracle_service;
 mod presentation;
+mod reply;
+pub use reply::send_reply;
 mod row_import;
 mod row_status;
 mod schema_graph;

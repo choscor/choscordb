@@ -3,7 +3,7 @@ use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
     Connection, ConnectionId, ConnectionOptions, DatabaseDriver, DriverCapabilities,
 };
-use choscordb_driver_api::{DriverError, ErrorKind, Secret};
+use choscordb_driver_api::{DriverError, ErrorKind, Secret, send_reply};
 use choscordb_storage::{Storage, StorageError};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::oneshot;
@@ -88,6 +88,7 @@ pub(crate) fn start(
             if let Ok((storage, lock)) = storage.as_mut()
                 && let Ok(_guard) = acquire_lock(lock.as_ref(), &shutdown)
             {
+                #[expect(clippy::let_underscore_must_use, reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning")]
                 let _ = cleanup(storage, credentials.as_ref());
             }
             loop {
@@ -103,6 +104,7 @@ pub(crate) fn start(
                     if let Ok((storage, lock)) = storage.as_mut()
                         && let Ok(_guard) = acquire_lock(lock.as_ref(), &shutdown)
                     {
+                        #[expect(clippy::let_underscore_must_use, reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning")]
                         let _ = cleanup(storage, credentials.as_ref());
                     }
                 }
@@ -145,7 +147,7 @@ pub(crate) fn start(
                                 let result = guard.and_then(|_guard| {
                                     credentials.get(&reference).map_err(credential_error)
                                 });
-                                let _ = reply.send(result);
+                                send_reply(reply, result);
                             }
                             continue;
                         }
@@ -161,7 +163,7 @@ pub(crate) fn start(
                             },
                         );
                         if let Command::Resolve(_, reply) = command {
-                            let _ = reply.send(Err(error));
+                            send_reply(reply, Err(error));
                             continue;
                         }
                         Err(error)
@@ -260,6 +262,10 @@ fn execute(
 ) -> Result<Event, DriverError> {
     match command {
         Command::List(request_token) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning"
+            )]
             let _ = cleanup(storage, credentials);
             Ok(Event::Profiles {
                 request_token,
@@ -411,6 +417,10 @@ fn execute(
                 return Err(storage_error(error));
             }
             for reference in created {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a failed acknowledge only leaves the entry queued; cleanup retries it"
+                )]
                 let _ = storage.acknowledge_credential_cleanup(&reference);
             }
             let warning = cleanup(storage, credentials)
@@ -488,6 +498,10 @@ fn prepare_credential_update(
                 .queue_credential_cleanup(&reference)
                 .map_err(storage_error)?;
             if let Err(error) = credentials.put(&reference, &secret) {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a failed acknowledge only leaves the entry queued; cleanup retries it"
+                )]
                 let _ = storage.acknowledge_credential_cleanup(&reference);
                 return Err(credential_error(error));
             }
@@ -503,6 +517,10 @@ fn discard_created_credentials(
 ) {
     for reference in references {
         if credentials.delete(reference).is_ok() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a failed acknowledge only leaves the entry queued; cleanup retries it"
+            )]
             let _ = storage.acknowledge_credential_cleanup(reference);
         }
     }
@@ -1399,6 +1417,10 @@ fn open_storage(path: Option<PathBuf>) -> Result<(Storage, Option<std::fs::File>
 struct LockGuard<'a>(&'a std::fs::File);
 impl Drop for LockGuard<'_> {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; closing the file releases the lock"
+        )]
         let _ = fs2::FileExt::unlock(self.0);
     }
 }

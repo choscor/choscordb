@@ -112,5 +112,9 @@ async fn relay(
             break;
         }
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the proxy ends the stream either way; the round-trip asserts check the bytes"
+    )]
     let _ = to.shutdown().await;
 }
