@@ -1,6 +1,7 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -263,6 +264,14 @@ class QualityCommandTest(unittest.TestCase):
             (qsci / "lib").mkdir()
             (qsci / "lib/libqscintilla2.a").touch()
             quality.require_native_dependencies()
+
+
+class StageTableTest(unittest.TestCase):
+    def test_ci_page_lists_the_fast_stages_in_run_order(self):
+        text = (quality.ROOT / "docs/ci.md").read_text(encoding="utf-8")
+        section = text.split("\n## Fast stages\n", 1)[1].split("\n## ", 1)[0]
+        documented = re.findall(r"(?m)^\| `([a-z-]+)` \|", section)
+        self.assertEqual(tuple(documented), quality.FAST_STAGES)
 
 
 class RequirementsTest(unittest.TestCase):
