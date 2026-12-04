@@ -770,6 +770,36 @@ class UiPolicyTest(unittest.TestCase):
             found = ui_policy.violations(root)
         self.assertEqual(len(found), 2)
 
+    def test_design_system_style_sheets_come_from_the_assembly(self):
+        temporary, root = self.fixture("")
+        with temporary:
+            (root / "desktop/design_system/popup.cpp").write_text(
+                "app.setStyleSheet(applicationStyleSheet(theme));\n"
+                "dock.setStyleSheet(\n"
+                '    themedStyleSheet(u"dock/dock.qss", theme));\n'
+                "const auto sheet = applicationStyleSheet(theme);\n"
+                "surface->setStyleSheet(sheet);\n"
+                'label.setStyleSheet("color: red");\n'
+                'raw.setStyleSheet(resolveStyleTokens(QStringLiteral("a {}"), theme));\n'
+                "other.setStyleSheet(local);\n",
+                encoding="utf-8",
+            )
+            (root / "desktop/design_system/style").mkdir()
+            (root / "desktop/design_system/style/stylesheet.cpp").write_text(
+                "return resolveStyleTokens(loadStyleSheet(path), theme);\n",
+                encoding="utf-8",
+            )
+            found = ui_policy.violations(root)
+        self.assertEqual(
+            sorted(item.split(": ", 1)[0] for item in found),
+            [
+                "desktop/design_system/popup.cpp:6",
+                "desktop/design_system/popup.cpp:7",
+                "desktop/design_system/popup.cpp:7",
+                "desktop/design_system/popup.cpp:8",
+            ],
+        )
+
     def test_rejects_literal_metrics_in_any_argument_position(self):
         temporary, root = self.fixture(
             "layout->setContentsMargins(0, 8, 0, 0);\n"

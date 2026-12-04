@@ -109,6 +109,14 @@ These rules apply to all desktop C++ code, the design system included:
   A label has no sentence punctuation.
   A proper name such as `JSON Lines` is permitted.
 
+These rules apply to the design system:
+
+- A `setStyleSheet` argument must come from `applicationStyleSheet` or `themedStyleSheet`.
+  A local variable that the same file sets from one of these calls is permitted.
+- Only `style/stylesheet.cpp` and `style/stylesheet.h` can use `resolveStyleTokens`.
+
+These rules make sure that all QSS goes through the one assembly in `style/stylesheet.cpp`.
+
 The icon rules accept no marker.
 Read [Design system](design-system.md) for the icon rules.
 CTest also runs this gate as the `ui-source-policy` test.
