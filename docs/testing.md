@@ -22,15 +22,7 @@ These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 Each native test that links `choscordb-desktop` also links the dialog layout guard.
 The guard is in `tests/desktop/dialog_layout_guard.cpp`.
-It examines each dialog when the dialog shows and after each change to its layout.
-The test fails when the guard finds one of these problems:
-
-- A button or a label is smaller than its size hint. Thus the text is cut.
-- A field is smaller than its minimum size hint.
-- A label with word wrap is shorter than the height of its text.
-- A scroll area cannot show the full first row of its content.
-- A widget extends outside the dialog.
-- The dialog shows more than one primary button.
+It fails a test when a dialog cuts text, clips a field or a scroll area, overflows, or shows more than one primary button.
 
 To see each dialog, set `CHOSCORDB_DIALOG_CAPTURE_DIR` to a folder and run `ctest`.
 The guard writes a PNG file for each dialog to that folder.
@@ -152,15 +144,6 @@ The `tls_modes` test uses the fixture CA and the client identity:
 ```sh
 cargo test -p choscordb-driver-postgres --test tls_modes --locked -- --include-ignored
 ```
-
-It tests these cases:
-
-- `Require` with a server certificate that is not trusted.
-- CA verification without hostname verification.
-- Full hostname verification.
-- A PEM trust bundle with more than one certificate.
-- Client identities that are absent, incorrect or valid.
-- `Prefer` falls back to plaintext when the server declines TLS, and `Require` refuses.
 
 ## MySQL fixture
 
@@ -328,21 +311,8 @@ Use `--timeout` to change this limit.
 
 ### What the probe measures
 
-The probe does these steps in sequence:
-
-1. Records the time to the first window paint and to a ready workspace.
-2. Samples memory after one second of idle time.
-3. Opens an in-memory SQLite connection and samples memory again.
-4. Types 200 keys in the SQL editor and records the key-to-paint p95 latency.
-5. Runs a recursive query of one million rows and moves through 1,000 pages of 1,000 rows.
-6. Checks the first and last values of each page and the number of query submissions.
-7. Goes back to an archived page to check navigation after eviction.
-8. Runs a query of 10,000 rows and 30 columns with mixed types, with a page size of 10,000.
-9. Sorts that result by the first column and then filters it.
-10. Closes the window and records the shutdown time.
-
-The probe records peak RSS, the macOS physical footprint, core reservations and hot-cache peaks.
-It also records the longest event dispatch in each phase.
+`tests/performance/desktop_probe.cpp` gives the measured steps: startup, idle memory, typing latency, one million paged rows and a wide 10,000-row page.
+The report records memory peaks and the longest event dispatch of each phase.
 For the wide result, the report has `wide_page_ready_ms`, `wide_sort_ms` and `wide_filter_ms`.
 Each of these has a `_notify_max_ms` key with the longest dispatch of the step.
 `wide_page_rows` gives the rows on the first page.

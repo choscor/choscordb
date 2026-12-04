@@ -1,31 +1,12 @@
 # ChoscorDB verification map
 
-This directory is the maintained source for verifying the user-facing behavior of the ChoscorDB desktop app. Read this index, then use the matching feature file as the recipe. The harness is `verify.py` in `../scripts/`; `../SKILL.md` explains each command.
+This directory is the maintained source for what to drive in the ChoscorDB desktop app. Keep it current when the UI changes. `../SKILL.md` gives the commands, the input rules and the proof rules.
 
-## Baseline preconditions
+## Baseline
 
-- `build/dev/choscordb.app` is built from the checkout under test (`$V build`).
-- `V=.claude/skills/verify-choscordb/scripts/verify.py`, run from the repository root.
-- `$V launch` started the instance for this run. It keeps its data in `build/verify/runs/<run>/data` and has no connection yet.
-- `$V doctor` reports all checks `ok`.
-- The seed database is the path that `launch` printed as `seed` (`build/verify/runs/<run>/choscordb-demo.sqlite`): tables `customers`, `products`, `orders`, `order_items`, view `order_summary`, eight orders.
-- Never drive an instance that this run did not start.
-
-## Driving conventions
-
-- Start each recipe from the state that its `Preconditions:` names. Most recipes need the `Verify demo` connection from [connections](./connections.md) first.
-- Prefer `--id <objectName>`. Use `--name` only where a widget has no object name (for example the SQL editor).
-- Text fields: `ax focus`, `ax key cmd+a delete`, `ax type`. Checkable buttons and list rows: `ax focus`, `ax key space`.
-- Wait with `$V wait --id <name> --contains <text>`, not `sleep`.
-- Keep commands literal. The ellipsis in menu titles is the single character `…`.
-
-## Proof and skip reporting
-
-- Capture the user action and the resulting state: a `shot` before the final action and a `shot` after it.
-- Prove stored side effects with `$V store --save <name> "<SQL>"` on the isolated `choscordb.sqlite`.
-- Name each artifact `<feature-id>-<entry-point>-<nn>-<state>`.
-- Report an entry point that you did not drive as not verified, with the reason. Do not count a different entry point.
-- Evidence lives in `build/verify/evidence/<run>/` and survives `$V cleanup`.
+- `$V build`, `$V launch` and `$V doctor` ran for this checkout. The run has no connection yet.
+- `SEED` holds the `seed` path that `launch` printed: tables `customers`, `products`, `orders`, `order_items`, view `order_summary`, eight orders.
+- Start each recipe from the state that its `Preconditions:` names. Most recipes need the `Verify demo` connection from [connections](./connections.md).
 
 ## Feature entry contract
 

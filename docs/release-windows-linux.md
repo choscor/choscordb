@@ -71,7 +71,7 @@ The feed directory contains these files:
 
 A tagged workflow run runs `python scripts/release/update_feeds.py verify-site --repo OWNER/REPO`.
 If the Pages URL is not available, the run stops before it builds.
-Run the same command before each macOS package.
+`macos.py package` also refuses to build when the Pages feed is not live.
 A local file or the Pages configuration screen does not show that clients can get the feed.
 
 ### Bootstrap Pages for a fork
@@ -273,11 +273,9 @@ On Linux:
 
 ## Publish and deploy the feeds
 
-1. Make sure that the remote tag still points to the manifest `source_commit`.
-2. Run `publish.py` as described in [macOS release](release-macos.md#run-the-publisher).
-3. Fetch the three public versioned package URLs.
-4. Run the `deploy` dry run, then `deploy`.
-5. Fetch the three live feeds and make sure that each one shows version `X.Y.Z`.
+1. Run `publish.py` as described in [macOS release](release-macos.md#run-the-publisher).
+2. Run the `deploy` dry run, then `deploy`.
+3. Fetch the three live feeds and make sure that each one shows version `X.Y.Z`.
 
 The private key never goes into GitHub Actions.
 Run `deploy` on the maintainer machine:
@@ -291,14 +289,9 @@ python scripts/release/update_feeds.py deploy --manifest "$CHOSCORDB_RELEASE_MAN
   --notes-file "$CHOSCORDB_RELEASE_NOTES" --private-key "$CHOSCORDB_UPDATE_KEY"
 ```
 
-`deploy` does these steps:
-
-1. Verifies that the remote tag points to the manifest `source_commit`.
-2. Verifies that the stable Release has exactly the three package assets.
-3. Verifies the public package bytes, hashes and signatures.
-4. Signs the Windows and Linux metadata with the pinned key.
-5. Advances all three feeds in one `gh-pages` commit.
-6. Fetches the feeds and checks the bytes and the cache behavior.
+`deploy` refuses a remote tag that is not the manifest `source_commit`.
+It also refuses a Release without exactly the three verified package assets.
+Then it signs the metadata, advances all three feeds in one `gh-pages` commit and checks the fetched bytes and the cache.
 
 A feed must never offer a missing package.
 If `deploy` fails, the previous feeds stay in place.

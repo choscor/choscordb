@@ -28,6 +28,5 @@ Preconditions:
 
 ## Gotchas
 
-- Rows of the `savedConnections` and `databaseNavigator` AX subtrees can be dead (empty role, frame `[0,0,0,0]`) after a model change. This is the Qt Cocoa bug in `SKILL.md` Known traps. Use `wait` or the screenshot.
 - `navigator-open` needs keyboard navigation in the tree (focus, arrows, `return`). It is not yet confirmed by a run; there is no click command.
 - In run `proof-1` the select and filter steps were driven and captured, but the clear step was not.

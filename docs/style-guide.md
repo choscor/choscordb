@@ -6,7 +6,7 @@ This page gives the STE rules that the project applies and the project term list
 
 The full STE dictionary is licensed by ASD.
 No tool in this repository checks words against that dictionary.
-`scripts/ci/docs_policy.py` checks sentence length and links only.
+`scripts/ci/docs_policy.py` checks links, the code map and sentence length. `ui_policy.py` checks some UI text rules.
 
 ## Rules
 

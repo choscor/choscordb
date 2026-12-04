@@ -126,16 +126,8 @@ The verified macOS manifest, both candidate receipts and the remote tag must nam
 - Never change the bytes of a published asset.
 - Fix a problem in a published release with a new version.
 
-GitHub's release-by-tag endpoint does not return drafts.
-Use the authenticated, paginated release list.
-If the creation of a draft is not confirmed, inspect the remote state before you retry.
-A new draft can take some time to appear.
-Continue only when its tag, notes, draft state and asset bytes match.
-Do not make a duplicate draft, and do not overwrite assets.
-
-Publish exactly the DMG, the Windows installer and the AppImage.
-Keep local manifests, inventories, the appcast, logs, source archives, license archives and signature configuration out of the Release.
-Keep the bundled notices and the local evidence.
+`publish.py` owns the draft, asset and retry rules. Do not publish with manual `gh` commands.
+[Release scope](release-macos.md#release-scope) names the only three public assets.
 
 ## Complete the feed rollout
 

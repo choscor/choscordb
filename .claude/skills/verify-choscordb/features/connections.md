@@ -22,7 +22,6 @@ A user creates a saved connection profile for a SQLite file, PostgreSQL, MySQL, 
 Preconditions:
 
 - `$V doctor` is all `ok`. The run has no connection (`$V store "select count(*) n from connection_profiles"` gives `0`).
-- `SEED` holds the `seed` path that `launch` printed.
 
 - **Open dialog (sidebar).** Choose `+`. Run `$V ax press --id navigatorAddConnection`, then `$V wait --id profileSaveConnect --contains "Save & connect"`. The dialog shows; the Type row has `profileDriverPostgres`, `profileDriverMysql`, `profileDriverMariadb`, `profileDriverOracle`, `profileDriverSqlite`.
 - **Open dialog (menu).** Alternative entry: `$V ax menu File "New connection…"`, then the same `wait`.
@@ -35,9 +34,6 @@ Preconditions:
 
 ## Gotchas
 
-- AXPress on `profileDriverSqlite` only toggles the button; use focus plus `space` so `clicked` changes the driver.
-- `ax set` on `profileName` skips `textEdited`, so the dialog does not mark itself dirty. Type instead.
 - After `Save & connect` the status line reads `Run a query to see results.` If it reads `Disconnected`, the connection did not complete.
-- The `savedConnections` AX subtree can have dead rows (empty role) after the list changes. This is the Qt Cocoa bug in `SKILL.md` Known traps. Use `wait` or the screenshot.
-- Server profiles need `scripts/integration/postgres_fixture.py`, `mysql_ci_fixture.py` or `examples/databases/compose.yaml`. Do not tick `Save credentials in OS credential store`: the keychain is not isolated.
+- Server profiles need `scripts/integration/postgres_fixture.py`, `mysql_ci_fixture.py` or `examples/databases/compose.yaml`. Do not save credentials; `SKILL.md` gives the keychain rule.
 - `Test connection` (`profileTest`) and `Save connection` (`profileSave`) are not yet in this recipe.

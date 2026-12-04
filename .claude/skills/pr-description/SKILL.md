@@ -5,12 +5,13 @@ description: Draft or revise a ChoscorDB pull request title and body from the ac
 
 # Pull request description
 
-Write for an open source reviewer who has not followed the implementation. Follow [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the repository's [PR template](../../../.github/pull_request_template.md).
+[CONTRIBUTING.md](../../../CONTRIBUTING.md) gives the title form. The [PR template](../../../.github/pull_request_template.md) gives the body sections.
+Write for a reviewer who did not follow the work.
 
-1. Inspect the PR's actual base and diff, changed tests and docs, and any relevant issue or design discussion. Do not describe unrelated working-tree changes or infer results from code alone. If the base is unknown, identify the intended base or say what range was inspected.
-2. Give the title a specific outcome in the project's Conventional Commit style: `<type>(<scope>): <imperative summary>`. Choose a scope a contributor can recognize, such as `desktop`, `core`, `ci`, or `docs`; do not use a generic title such as `fix bug`. The PR title is one line.
-3. In the body, state the problem and why it matters, then summarize the meaningful behavior or design changes. Highlight reviewer-relevant tradeoffs, compatibility or migration effects, and where to focus review when applicable. Avoid a file-by-file changelog or claims broader than the diff.
-4. Report exact verification commands and outcomes that are known. Distinguish local results from CI, and name unrun or blocked relevant checks with the reason. For desktop UI, say what was visually inspected and in which themes if that happened; offscreen CTest is not visual or accessibility evidence. Include screenshots or recordings only when they help review a visible change and are actually available.
-5. Link related issues or design context when available. Use `Closes #N` only when merging this PR fully resolves that issue; otherwise use `Refs #N` or a normal link. Remove empty sections and template instructions from the final body. Recheck the description when the diff changes during review.
+1. Read the actual base and diff, the changed tests and docs, and the related issue. If the base is unknown, name the range that you read. Do not describe unrelated working-tree changes.
+2. Give the title one specific outcome. Use a scope that a contributor knows, such as `desktop`, `core`, `ci` or `docs`.
+3. In the body, give the problem, then the behavior and design changes. Name tradeoffs, compatibility effects and where to focus review. Do not claim more than the diff does.
+4. Give only verification that you know happened. Keep local results separate from CI. For desktop UI, say what you inspected visually and in which themes.
+5. Remove the template prompts and the empty sections. Check the description again when the diff changes.
 
-Return a ready-to-paste title and Markdown body when asked to draft. Creating or editing a remote PR is a separate action and requires that the user has asked for it.
+Return a title and a Markdown body that the user can paste. Create or edit a remote PR only when the user asks.

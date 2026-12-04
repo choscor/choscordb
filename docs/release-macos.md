@@ -38,9 +38,8 @@ Packaging does not change versions, tags, branches, feed history or remote objec
 5. Run `python scripts/ci/quality.py full`.
 6. Commit the version, the lockfile and the changelog.
 
-The release commands use `--locked`.
-They do not repair a stale lockfile.
-`preflight` refuses tracked or untracked changes, a version mismatch and a missing changelog heading.
+The release commands use `--locked` and do not repair a stale lockfile.
+`preflight` refuses a dirty tree, a version mismatch and a missing changelog heading.
 
 ## Tools and dependencies
 
@@ -139,30 +138,15 @@ No automatic key rotation is available.
 3. Set `CHOSCORDB_RELEASE_MANIFEST` to `build/releases/X.Y.Z/ChoscorDB-X.Y.Z-manifest.json`.
 4. Run `python scripts/release/macos.py verify --manifest "$CHOSCORDB_RELEASE_MANIFEST"`.
 
-The `--version X.Y.Z` option is optional.
-If you set it, it must match `Cargo.toml`.
-The output must be a new directory under `build/`, which Git ignores.
+The output must be a new directory under `build/`.
+`--version X.Y.Z` is optional and must match `Cargo.toml`.
 No production mode skips the code signature or notarization.
-`preflight` checks the source, the version and the changelog.
-`package` also checks the tools, the SDK, the dependency hashes, the certificate, the notary profile and the Sparkle key before it compiles.
-
-`package` does these steps:
-
-1. Builds the Release configuration without tests.
-2. Installs and verifies the relocatable stage.
-3. Signs nested code with the hardened runtime.
-4. Notarizes and staples the app.
-5. Makes a DMG with an `Applications` link.
-6. Signs, notarizes and staples the DMG.
-7. Writes the notices and an SPDX inventory from the final signed app.
-
-`verify` checks signatures, notarization tickets, Gatekeeper, architecture, minimum OS, feed metadata and final hashes.
-It mounts the DMG read-only and compares its app with the inventoried staged app.
-Keep the staged app and the dependency tools for local verification and publication.
+`package` refuses missing tools, a bad dependency hash, a missing certificate, notary profile or Sparkle key, and a Pages feed that is not live.
+`verify` checks the signatures, notarization, Gatekeeper, architecture, minimum OS, feed metadata and hashes.
+Keep the staged app and the dependency tools for verification and publication.
 
 If a package run stops, the output directory keeps `INCOMPLETE.json` and sanitized logs.
 Use a new output directory for the next attempt.
-A failed notarization is never accepted.
 To read a notarization result, run `xcrun notarytool log ID --keychain-profile agents-notary`.
 
 ### Sparkle tools for verification
@@ -237,13 +221,10 @@ See also the [GitHub releases API](https://docs.github.com/en/rest/releases/rele
 
 ### Tag the source commit
 
-1. Read the full `source_commit` from the verified manifest.
-2. Set `CHOSCORDB_RELEASE_COMMIT` to that commit.
-3. Set `CHOSCORDB_RELEASE_TAG` to `vX.Y.Z`.
-4. Set `CHOSCORDB_RELEASE_REMOTE` to the configured Git remote.
-5. Look for local and remote `vX.Y.Z` tags immediately before you create one.
-6. If no tag exists, create and push only that tag.
-7. Verify that the peeled remote tag is the same as `source_commit`.
+1. Set `CHOSCORDB_RELEASE_COMMIT` to the full `source_commit` of the verified manifest.
+2. Set `CHOSCORDB_RELEASE_TAG` to `vX.Y.Z` and `CHOSCORDB_RELEASE_REMOTE` to the configured remote.
+3. Look for local and remote `vX.Y.Z` tags immediately before you create one.
+4. If no tag exists, create and push only that tag.
 
 ```sh
 git tag -a "$CHOSCORDB_RELEASE_TAG" "$CHOSCORDB_RELEASE_COMMIT" -m "ChoscorDB $CHOSCORDB_RELEASE_TAG"
@@ -251,23 +232,14 @@ git push "$CHOSCORDB_RELEASE_REMOTE" "refs/tags/$CHOSCORDB_RELEASE_TAG:refs/tags
 ```
 
 If an existing tag points to the same commit, use it again.
-If an existing tag points to a different commit, stop.
+If it points to a different commit, stop.
 For a replacement of an unpublished tag, read [Release rules and lessons](release-lessons.md#tags-and-assets).
-Packaging does not create tags.
-`publish.py` never creates a tag.
+Packaging and `publish.py` never create a tag.
 
 ### Release notes
 
-Write the release notes in an ignored file under `build/`.
-Use the changelog at the manifest `source_commit` as the source.
-The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) gives the layout of the notes.
+The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) gives the layout and the source of the notes.
 `publish.py` does not check the text of the notes.
-
-- Start the notes with `# X.Y.Z` and `Released: YYYY-MM-DD`.
-- State that the Windows installer is unsigned and that Windows can warn about it or block it.
-- State that users of 0.1.7 or older must install the new DMG manually once.
-- Do not link to local files or to unpublished downloads.
-- Do not put logs, credentials or local paths in the notes.
 
 ### Run the publisher
 
@@ -284,33 +256,24 @@ python scripts/release/publish.py --manifest "$CHOSCORDB_RELEASE_MANIFEST" \
   --notes-file "$CHOSCORDB_RELEASE_NOTES"
 ```
 
-The publisher does these steps:
+The publisher uploads exactly the three assets that [Release scope](#release-scope) names, verifies the remote bytes and the tag, then publishes the Release.
+It refuses these conditions:
 
-1. Creates a draft Release or continues an existing draft.
-2. Uploads exactly the DMG, the Windows installer and the AppImage.
-3. Verifies the remote bytes and the tag and commit identity.
-4. Publishes the complete stable Release.
+- A remote tag that is not the manifest `source_commit`.
+- A candidate without its checksum or source receipt, or with a different commit.
+- An unexpected or conflicting remote asset, or conflicting notes.
+- A version older than the latest stable Release.
+- A second local publication at the same time.
+
+The lock covers one machine only. Publish from one maintainer machine at a time.
+
+To retry, use the same manifest, notes and packages. The publisher uploads only the missing files.
+If a check fails after publication, the Release is already public. Retry the check without a new build, and do not delete the Release.
+To fix a faulty public release, publish a higher version.
+Do not upload files with `gh release upload` or `attach_platforms.py`.
 
 After the publisher completes, fetch the three public versioned URLs.
-Then deploy the Pages feeds with `scripts/release/update_feeds.py deploy`.
-Read [Windows and Linux release](release-windows-linux.md#publish-and-deploy-the-feeds) for that step.
-
-### Rules for publication
-
-- Do not upload the output directory or use a wildcard path.
-- Do not use `gh release upload --clobber`.
-- Keep source archives, license archives, checksums, SBOMs, manifests and the appcast local.
-- Keep build logs, credential configuration and local paths out of notes and assets.
-- Use one maintainer machine at a time; a local lock stops overlapping runs on one machine.
-- Do not use `scripts/release/attach_platforms.py` to publish; it cannot attach files.
-
-The publisher also refuses a version that is older than the latest stable Release.
-To retry, use the same manifest, notes and package bytes.
-The publisher uses matching assets again and uploads only missing files.
-It does not overwrite a conflicting asset, tag or Release.
-If a check fails after publication, the Release is already public.
-Retry the check without a new build, and do not delete the Release.
-To fix a faulty public release, publish a higher version.
+Then deploy the feeds as [Publish and deploy the feeds](release-windows-linux.md#publish-and-deploy-the-feeds) tells you.
 
 ## Installations of 0.1.7 and older
 
@@ -321,7 +284,7 @@ A change to the source cannot change an installed bundle.
 
 - Keep all older Releases unchanged.
 - Do not attach a fourth compatibility asset.
-- Tell users of 0.1.7 or older to install the new versioned DMG manually once.
+- In the release notes, tell users of 0.1.7 or older to install the new DMG manually once.
 
 The same app identifier keeps connection profiles, history, recovery, preferences and credentials.
 

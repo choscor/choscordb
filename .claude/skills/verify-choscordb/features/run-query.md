@@ -35,7 +35,6 @@ Preconditions:
 
 ## Gotchas
 
-- `ax set` on the editor is not a user path and may not reach QScintilla; type.
 - Cmd+Return goes to the focused widget. Focus the editor first.
 - In run `proof-1` only the `Run` button entry was driven. The shortcut and menu entries are not yet confirmed.
 - The invalid-SQL step text (`Failed`, `no such table`) is not yet confirmed by a run. Read the actual summary and record it here when you first run it.
