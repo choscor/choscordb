@@ -33,6 +33,10 @@ async fn postgres_connects_through_proxy_without_resolving_database_host_locally
             .await
             .unwrap();
         let mut terminate = [0; 5];
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the fake server only waits for the client to finish; the test asserts the client result"
+        )]
         let _ = socket.read_exact(&mut terminate).await;
     });
     let result = PostgresDriver

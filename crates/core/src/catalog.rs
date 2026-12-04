@@ -141,10 +141,18 @@ async fn run(
             matches!(error.kind, ErrorKind::Disconnected | ErrorKind::Connection)
         }) && let Some(mut lost) = session.take()
         {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the session is already lost; close only frees it"
+            )]
             let _ = tokio::time::timeout(task.grace, lost.close()).await;
         }
     }
     if let Some(mut current) = session {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the catalog task ends; close only frees the session"
+        )]
         let _ = tokio::time::timeout(task.grace, current.close()).await;
     }
 }

@@ -62,6 +62,10 @@ async fn direct_cancel_bounds_stalled_tls_negotiation_and_closes_socket() {
         .unwrap();
     let cancel = connection.cancellation_handle();
     let query = tokio::spawn(async move {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test aborts this query; only the cancel result is asserted"
+        )]
         let _ = connection
             .execute("SELECT 1", QueryOptions::default())
             .await;

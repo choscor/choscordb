@@ -780,10 +780,18 @@ impl Drop for PostgresConnection {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let cancel = self.cancel.clone();
             runtime.spawn(async move {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "drop cannot report; the close command below ends the session"
+                )]
                 let _ = cancel.interrupt_current().await;
             });
         }
         let (tx, _) = oneshot::channel();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; the worker also stops when the last sender drops"
+        )]
         let _ = self.client.0.try_send(Command::Close(tx));
     }
 }
@@ -870,6 +878,10 @@ impl ResultCursor for Cursor {
 impl Drop for Cursor {
     fn drop(&mut self) {
         let (tx, _) = oneshot::channel();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; the worker frees the cursor when the connection closes"
+        )]
         let _ = self.client.0.try_send(Command::Finish(self.id, tx));
     }
 }
@@ -885,7 +897,10 @@ mod auxiliary_close_tests {
         let result = closing
             .auxiliary(&pump, async {
                 panic!("closed operation was polled");
-                #[allow(unreachable_code)]
+                #[allow(
+                    unreachable_code,
+                    reason = "the panic above makes the typed Ok unreachable"
+                )]
                 Ok::<_, DriverError>(())
             })
             .await;
@@ -901,7 +916,7 @@ mod auxiliary_close_tests {
             let pump = tokio::spawn(std::future::pending::<()>());
             let result = copy
                 .auxiliary(&pump, async {
-                    let _ = started.send(());
+                    started.send(()).unwrap();
                     std::future::pending::<Result<()>>().await
                 })
                 .await;

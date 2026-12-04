@@ -51,6 +51,7 @@ impl SocksRelay {
                                 };
                                 let Ok(remote)=result else {return};remote
                             };
+                            #[expect(clippy::let_underscore_must_use, reason = "the relay ends when a peer closes or resets; the client sees the closed socket")]
                             let _=tokio::io::copy_bidirectional(&mut socket,&mut remote).await;
                         });
                     },

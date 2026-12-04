@@ -204,6 +204,10 @@ fn native_registry_fallbacks_migrate_real_values_without_rewriting_them() {
     struct RegistryFixture(String);
     impl Drop for RegistryFixture {
         fn drop(&mut self) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test cleanup in drop; the key can already be gone"
+            )]
             let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0);
         }
     }

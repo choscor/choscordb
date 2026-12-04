@@ -215,14 +215,16 @@ pub(super) async fn begin_generation(cancel: &Cancellation) -> Result<u32> {
     }
     u32::try_from(state.current).map_err(|_| resource())
 }
-pub(super) async fn running(cancel: &Cancellation, value: bool) -> Result<()> {
+pub(super) async fn start_running(cancel: &Cancellation) -> Result<()> {
     let mut state = cancel.state.lock().await;
-    state.running = value;
-    if value && state.cancelled == Some(state.current) {
-        state.running = false;
+    state.running = state.cancelled != Some(state.current);
+    if !state.running {
         return Err(DriverError::new(ErrorKind::Cancelled, "Query cancelled"));
     }
     Ok(())
+}
+pub(super) async fn stop_running(cancel: &Cancellation) {
+    cancel.state.lock().await.running = false;
 }
 fn clear_notices(notices: &Mutex<Vec<String>>) {
     if let Ok(mut notices) = notices.lock() {
@@ -260,7 +262,7 @@ fn deadline(options: &QueryOptions) -> Option<std::time::Instant> {
 async fn begin_statement(cancel: &Cancellation, notices: &Mutex<Vec<String>>) -> Result<u32> {
     clear_notices(notices);
     let id = begin_generation(cancel).await?;
-    running(cancel, true).await?;
+    start_running(cancel).await?;
     Ok(id)
 }
 #[allow(
@@ -427,7 +429,7 @@ async fn start(
         ))
     }
     .await;
-    let _ = running(cancel, false).await;
+    stop_running(cancel).await;
     match result {
         Err(error)
             if error.kind == ErrorKind::Cancelled
@@ -456,7 +458,7 @@ async fn start_implicit(
     let deadline = options
         .timeout
         .and_then(|duration| std::time::Instant::now().checked_add(duration));
-    running(cancel, true).await?;
+    start_running(cancel).await?;
     let timeout = options.timeout.map_or(0, |duration| {
         duration.as_millis().clamp(1, i32::MAX as u128)
     });
@@ -511,7 +513,7 @@ async fn start_implicit(
         .await
         .map(|_| ())
         .map_err(normalize);
-    let _ = running(cancel, false).await;
+    stop_running(cancel).await;
     let result = match result {
         Err(error)
             if error.kind == ErrorKind::Cancelled
@@ -676,7 +678,7 @@ async fn execute(
         return Err(DriverError::new(ErrorKind::Timeout, "Query timed out"));
     }
     let limit = i32::try_from(max_rows).map_err(|_| resource())?;
-    running(cancel, true).await?;
+    start_running(cancel).await?;
     let result = async {
         let stream = match sent {
             Some(stream) => stream,
@@ -715,7 +717,7 @@ async fn execute(
         Ok(())
     }
     .await;
-    let _ = running(cancel, false).await;
+    stop_running(cancel).await;
     match result {
         Err(error)
             if error.kind == ErrorKind::Cancelled
@@ -946,7 +948,7 @@ pub(super) async fn run(
                             .closing
                             .auxiliary(&pump, object_data::prepare(&client, &object, max, false))
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::ObjectRead(request, reply) => {
                         let result = cancel
@@ -956,7 +958,7 @@ pub(super) async fn run(
                                 object_data::read(&client, request, false, &mut overrides),
                             )
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Metadata(parent, reply) => {
                         clear_notices(&notices);
@@ -965,7 +967,7 @@ pub(super) async fn run(
                             .auxiliary(&pump, metadata::load_metadata(&client, parent))
                             .await;
                         clear_notices(&notices);
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Graph(object, reply) => {
                         clear_notices(&notices);
@@ -974,7 +976,7 @@ pub(super) async fn run(
                             .auxiliary(&pump, graph::load_object_graph(&client, &object))
                             .await;
                         clear_notices(&notices);
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Ddl(object, reply) => {
                         clear_notices(&notices);
@@ -983,7 +985,7 @@ pub(super) async fn run(
                             .auxiliary(&pump, metadata::object_ddl(&client, &object))
                             .await;
                         clear_notices(&notices);
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Databases(reply) => {
                         clear_notices(&notices);
@@ -992,28 +994,28 @@ pub(super) async fn run(
                             .auxiliary(&pump, metadata::list_databases(&client))
                             .await;
                         clear_notices(&notices);
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Edit(stream, reply) => {
                         let result = cancel
                             .closing
                             .auxiliary(&pump, apply_edit_stream(&mut client, stream))
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::EditTarget(object, reply) => {
                         let result = cancel
                             .closing
                             .auxiliary(&pump, metadata::edit_target(&client, &object))
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::EditQuery(sql, columns, reply) => {
                         let result = cancel
                             .closing
                             .auxiliary(&pump, metadata::edit_query(&client, &sql, columns))
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::ResultCells(object, sql, columns, reply) => {
                         let result = cancel
@@ -1023,16 +1025,16 @@ pub(super) async fn run(
                                 metadata::result_cells(&client, object.as_ref(), &sql, columns),
                             )
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::TransactionState(reply) => {
-                        let _ = reply.send(Ok(Some(false)));
+                        send_reply(reply, Ok(Some(false)));
                     }
                     Command::IdleTransactionState(reply) => {
-                        let _ = reply.send(Ok(Some(IdleTransactionState::default())));
+                        send_reply(reply, Ok(Some(IdleTransactionState::default())));
                     }
                     Command::Transaction(_, reply) | Command::Finish(_, reply) => {
-                        let _ = reply.send(Ok(()));
+                        send_reply(reply, Ok(()));
                     }
                     Command::Fetch(id, _, max, reply) => {
                         let result = match completed.as_mut().filter(|(query, _, _)| *query == id) {
@@ -1052,10 +1054,10 @@ pub(super) async fn run(
                             }
                             _ => Err(stale()),
                         };
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Close(reply) => {
-                        let _ = reply.send(Ok(()));
+                        send_reply(reply, Ok(()));
                         break;
                     }
                     Command::ChainTransaction(commit, reply) => {
@@ -1070,7 +1072,7 @@ pub(super) async fn run(
                                 client.batch_execute(sql).await.map_err(normalize)
                             })
                             .await;
-                        let _ = reply.send(result);
+                        send_reply(reply, result);
                     }
                     Command::Execute(..) | Command::BeginTransaction(..) => unreachable!(),
                 }
@@ -1092,10 +1094,10 @@ pub(super) async fn run(
             {
                 Ok((started, finished)) => {
                     completed = Some(finished);
-                    let _ = reply.send(Ok(started));
+                    send_reply(reply, Ok(started));
                 }
                 Err(error) => {
-                    let _ = reply.send(Err(error));
+                    send_reply(reply, Err(error));
                 }
             }
             continue;
@@ -1107,7 +1109,7 @@ pub(super) async fn run(
                 Ok(id) => Some((id, deadline(&options))),
                 Err(error) => {
                     if let Some(reply) = reply.take() {
-                        let _ = reply.send(Err(error));
+                        send_reply(reply, Err(error));
                     }
                     continue;
                 }
@@ -1155,12 +1157,12 @@ pub(super) async fn run(
             Ok(begun) => begun,
             Err(error) => {
                 if generation.is_some() {
-                    let _ = running(&cancel, false).await;
+                    stop_running(&cancel).await;
                 }
                 if let Some(reply) = begin_reply.take() {
-                    let _ = reply.send(Err(error));
+                    send_reply(reply, Err(error));
                 } else if let Some(reply) = reply.take() {
-                    let _ = reply.send(Err(error));
+                    send_reply(reply, Err(error));
                 }
                 continue;
             }
@@ -1182,7 +1184,7 @@ pub(super) async fn run(
         };
         let initial_write = idle_transaction::is_write(&sql);
         let mut active = if let Some(reply) = begin_reply.take() {
-            let _ = reply.send(Ok(()));
+            send_reply(reply, Ok(()));
             None
         } else {
             let reply = reply.take().expect("query reply");
@@ -1217,19 +1219,23 @@ pub(super) async fn run(
                         {
                             Ok(()) => {
                                 completed = Some(finished);
-                                let _ = reply.send(Ok(started));
+                                send_reply(reply, Ok(started));
                             }
                             Err(error) => {
-                                let _ = reply.send(Err(error));
+                                send_reply(reply, Err(error));
                             }
                         }
                         continue;
                     }
-                    let _ = reply.send(Ok(started));
+                    send_reply(reply, Ok(started));
                     Some(active)
                 }
                 Err(error) => {
-                    let _ = reply.send(Err(error));
+                    send_reply(reply, Err(error));
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "begin already failed and that error went to the requester; the rollback only cleans up"
+                    )]
                     let _ = cancel
                         .closing
                         .auxiliary(&pump, async {
@@ -1243,6 +1249,10 @@ pub(super) async fn run(
         loop {
             let Some(command) = rx.recv().await else {
                 dispose(active.take());
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the requester closed the channel; no caller is left to report the rollback to"
+                )]
                 let _ = cancel
                     .closing
                     .auxiliary(&pump, async {
@@ -1276,7 +1286,7 @@ pub(super) async fn run(
                                 .await
                         };
                         if let Err(error) = result {
-                            let _ = reply.send(Err(error));
+                            send_reply(reply, Err(error));
                         } else {
                             pending = Some(Command::Execute(sql, options, max, reply));
                         }
@@ -1303,16 +1313,16 @@ pub(super) async fn run(
                         Ok((next, started)) => {
                             idle.write_pending |= write;
                             active = Some(next);
-                            let _ = reply.send(Ok(started));
+                            send_reply(reply, Ok(started));
                         }
                         Err(error) => {
-                            let _ = reply.send(Err(error));
+                            send_reply(reply, Err(error));
                         }
                     }
                 }
                 Command::Fetch(id, size, max, reply) => {
                     if active.as_ref().is_none_or(|active| active.id != id) {
-                        let _ = reply.send(Err(stale()));
+                        send_reply(reply, Err(stale()));
                         continue;
                     }
                     let result = match active.as_mut().filter(|a| a.id == id) {
@@ -1346,13 +1356,16 @@ pub(super) async fn run(
                                 })
                                 .await
                         };
-                        let _ = reply.send(match finish {
-                            Ok(()) => result,
-                            Err(error) => Err(error),
-                        });
+                        send_reply(
+                            reply,
+                            match finish {
+                                Ok(()) => result,
+                                Err(error) => Err(error),
+                            },
+                        );
                         break;
                     }
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Finish(id, reply) => {
                     if active.as_ref().is_some_and(|a| a.id == id) {
@@ -1374,11 +1387,11 @@ pub(super) async fn run(
                                     })
                                     .await
                             };
-                            let _ = reply.send(result);
+                            send_reply(reply, result);
                             break;
                         }
                     }
-                    let _ = reply.send(Ok(()));
+                    send_reply(reply, Ok(()));
                 }
                 Command::ObjectOpen(object, max, reply) => {
                     let result = cancel
@@ -1388,7 +1401,7 @@ pub(super) async fn run(
                             object_data::prepare(&transaction, &object, max, true),
                         )
                         .await;
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::ObjectRead(request, reply) => {
                     let result = cancel
@@ -1398,7 +1411,7 @@ pub(super) async fn run(
                             object_data::read(&transaction, request, true, &mut overrides),
                         )
                         .await;
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Metadata(parent, reply) => {
                     clear_notices(&notices);
@@ -1407,7 +1420,7 @@ pub(super) async fn run(
                         .auxiliary(&pump, metadata::load_metadata(&transaction, parent))
                         .await;
                     clear_notices(&notices);
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Graph(object, reply) => {
                     clear_notices(&notices);
@@ -1416,7 +1429,7 @@ pub(super) async fn run(
                         .auxiliary(&pump, graph::load_object_graph(&transaction, &object))
                         .await;
                     clear_notices(&notices);
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Ddl(object, reply) => {
                     clear_notices(&notices);
@@ -1425,7 +1438,7 @@ pub(super) async fn run(
                         .auxiliary(&pump, metadata::object_ddl(&transaction, &object))
                         .await;
                     clear_notices(&notices);
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Databases(reply) => {
                     clear_notices(&notices);
@@ -1434,27 +1447,30 @@ pub(super) async fn run(
                         .auxiliary(&pump, metadata::list_databases(&transaction))
                         .await;
                     clear_notices(&notices);
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Edit(_, reply) => {
-                    let _ = reply.send(Err(DriverError::new(
-                        ErrorKind::InvalidInput,
-                        choscordb_driver_api::EDITS_NEED_NO_TRANSACTION,
-                    )));
+                    send_reply(
+                        reply,
+                        Err(DriverError::new(
+                            ErrorKind::InvalidInput,
+                            choscordb_driver_api::EDITS_NEED_NO_TRANSACTION,
+                        )),
+                    );
                 }
                 Command::EditTarget(object, reply) => {
                     let result = cancel
                         .closing
                         .auxiliary(&pump, metadata::edit_target(&transaction, &object))
                         .await;
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::EditQuery(sql, columns, reply) => {
                     let result = cancel
                         .closing
                         .auxiliary(&pump, metadata::edit_query(&transaction, &sql, columns))
                         .await;
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::ResultCells(object, sql, columns, reply) => {
                     let result = cancel
@@ -1464,13 +1480,13 @@ pub(super) async fn run(
                             metadata::result_cells(&transaction, object.as_ref(), &sql, columns),
                         )
                         .await;
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::TransactionState(reply) => {
-                    let _ = reply.send(Ok(Some(true)));
+                    send_reply(reply, Ok(Some(true)));
                 }
                 Command::IdleTransactionState(reply) => {
-                    let _ = reply.send(Ok(Some(idle)));
+                    send_reply(reply, Ok(Some(idle)));
                 }
                 Command::BeginTransaction(_, reply) => {
                     dispose(active.take());
@@ -1484,7 +1500,7 @@ pub(super) async fn run(
                         auto = false;
                         idle.manual = true;
                     }
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::ChainTransaction(commit, reply) => {
                     dispose(active.take());
@@ -1508,7 +1524,7 @@ pub(super) async fn run(
                             started_at: Some(std::time::Instant::now()),
                         };
                     }
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                 }
                 Command::Transaction(commit, reply) => {
                     dispose(active.take());
@@ -1527,13 +1543,13 @@ pub(super) async fn run(
                             })
                             .await
                     };
-                    let _ = reply.send(result);
+                    send_reply(reply, result);
                     break;
                 }
                 Command::Close(reply) => {
                     dispose(active.take());
                     drop(transaction);
-                    let _ = reply.send(Ok(()));
+                    send_reply(reply, Ok(()));
                     break 'connection;
                 }
             }

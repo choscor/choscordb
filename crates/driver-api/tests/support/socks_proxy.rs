@@ -33,6 +33,7 @@ pub async fn start_for_host(
                         assert_eq!(client.read_u16().await.unwrap(),target_port);
                         let mut remote=TcpStream::connect((std::net::Ipv4Addr::LOCALHOST,target_port)).await.unwrap();
                         client.write_all(&[5,0,0,1,127,0,0,1,0,0]).await.unwrap();counted.fetch_add(1,Ordering::SeqCst);
+                        #[expect(clippy::let_underscore_must_use, reason = "the test relay ends when either side closes or resets")]
                         let _=tokio::io::copy_bidirectional(&mut client,&mut remote).await;
                     });
                 },

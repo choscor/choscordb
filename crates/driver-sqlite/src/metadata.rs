@@ -994,7 +994,10 @@ impl Budget {
             .ok_or_else(limit)?;
         Ok(())
     }
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the worker passes each piece of connection state separately"
+    )]
     fn object(
         &mut self,
         parts: &[&str],

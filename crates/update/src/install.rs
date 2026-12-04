@@ -171,7 +171,10 @@ pub fn prepare_windows_install(
 }
 
 #[cfg(target_os = "linux")]
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Linux install takes each path and process field as a separate argument"
+)]
 pub fn prepare_linux_install(
     update: &CheckedUpdate,
     staged: &Path,
@@ -253,6 +256,10 @@ pub fn launch_prepared_install(
                 Some(handle)
             }
             _ => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the installer is already rejected; the invalid error is what the caller sees"
+                )]
                 let _ = std::fs::remove_file(&persisted);
                 return Err(invalid);
             }
@@ -263,6 +270,10 @@ pub fn launch_prepared_install(
     #[cfg(windows)]
     if verify_update_file(&persisted, &command.record).is_err() {
         drop(_installer_lock);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the installer is already rejected; the invalid error is what the caller sees"
+        )]
         let _ = std::fs::remove_file(&persisted);
         return Err(invalid);
     }
@@ -287,6 +298,10 @@ pub fn launch_prepared_install(
         Err(_) => {
             #[cfg(windows)]
             drop(_installer_lock);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the launch already failed; LaunchFailed is the error the caller sees"
+            )]
             let _ = std::fs::remove_file(persisted);
             Err(InstallError::LaunchFailed)
         }
@@ -313,7 +328,10 @@ impl LinuxHelperRequest {
 }
 
 #[cfg(target_os = "linux")]
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Linux install takes each path and process field as a separate argument"
+)]
 pub fn prepare_linux_helper(
     envelope: &[u8],
     public_key: &[u8],

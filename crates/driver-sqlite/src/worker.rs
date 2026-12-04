@@ -75,7 +75,7 @@ pub(super) fn run(
         match validate_sqlite_uri(uri, read_only) {
             Ok(read_only) => read_only,
             Err(error) => {
-                let _ = ready.send(Err(error));
+                send_reply(ready, Err(error));
                 return;
             }
         }
@@ -93,21 +93,21 @@ pub(super) fn run(
     let mut db = match Db::open_with_flags(path, flags) {
         Ok(db) => db,
         Err(e) => {
-            let _ = ready.send(Err(normalize(e)));
+            send_reply(ready, Err(normalize(e)));
             return;
         }
     };
     if let Err(error) = db.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0)) {
         let error = normalize(error);
         drop(db);
-        let _ = ready.send(Err(error));
+        send_reply(ready, Err(error));
         return;
     }
     let hooks = match Hooks::install(&mut db) {
         Ok(hooks) => hooks,
         Err(error) => {
             drop(db);
-            let _ = ready.send(Err(error));
+            send_reply(ready, Err(error));
             return;
         }
     };
@@ -130,14 +130,17 @@ pub(super) fn run(
         sync_idle(&db, &mut idle, false);
         match command {
             Command::IdleState(reply) => {
-                let _ = reply.send(Ok(Some(idle)));
+                send_reply(reply, Ok(Some(idle)));
             }
             Command::Execute(sql, options, max_schema_bytes, reply) => {
                 let Some(next) = generation.checked_add(1) else {
-                    let _ = reply.send(Err(DriverError::new(
-                        ErrorKind::ResourceLimit,
-                        "Cursor generation exhausted",
-                    )));
+                    send_reply(
+                        reply,
+                        Err(DriverError::new(
+                            ErrorKind::ResourceLimit,
+                            "Cursor generation exhausted",
+                        )),
+                    );
                     continue;
                 };
                 generation = next;
@@ -173,25 +176,28 @@ pub(super) fn run(
             }
             Command::Object(operation) => operation(&db, &hooks),
             Command::Metadata(parent, r) => {
-                let _ = r.send(metadata::load(&db, parent));
+                send_reply(r, metadata::load(&db, parent));
             }
             Command::ObjectGraph(object, r) => {
-                let _ = r.send(metadata::object_graph(&db, &object));
+                send_reply(r, metadata::object_graph(&db, &object));
             }
             Command::Ddl(id, r) => {
-                let _ = r.send(metadata::ddl(&db, id));
+                send_reply(r, metadata::ddl(&db, id));
             }
             Command::Edit(stream, r) => {
-                let _ = r.send(apply_edit_stream(&db, stream));
+                send_reply(r, apply_edit_stream(&db, stream));
             }
             Command::EditTarget(object, r) => {
-                let _ = r.send(metadata::edit_target(&db, &object));
+                send_reply(r, metadata::edit_target(&db, &object));
             }
             Command::EditQuery(sql, columns, r) => {
-                let _ = r.send(metadata::edit_query(&db, &sql, columns));
+                send_reply(r, metadata::edit_query(&db, &sql, columns));
             }
             Command::ResultCells(object, sql, columns, r) => {
-                let _ = r.send(metadata::result_cells(&db, object.as_ref(), &sql, columns));
+                send_reply(
+                    r,
+                    metadata::result_cells(&db, object.as_ref(), &sql, columns),
+                );
             }
             Command::Transaction(commit, r) => {
                 let result = if db.is_autocommit() {
@@ -200,20 +206,20 @@ pub(super) fn run(
                     db.execute_batch(if commit { "COMMIT" } else { "ROLLBACK" })
                         .map_err(normalize)
                 };
-                let _ = r.send(result);
+                send_reply(r, result);
             }
             Command::Close(r) => {
-                let _ = r.send(Ok(()));
+                send_reply(r, Ok(()));
                 break;
             }
             Command::Fetch(_, _, _, r) => {
-                let _ = r.send(Err(stale()));
+                send_reply(r, Err(stale()));
             }
             Command::Load(_, _, r) => {
-                let _ = r.send(Err(stale()));
+                send_reply(r, Err(stale()));
             }
             Command::Finish(_, r) => {
-                let _ = r.send(Ok(()));
+                send_reply(r, Ok(()));
             }
         }
     }
@@ -294,6 +300,10 @@ fn apply_edit_stream(db: &Db, mut stream: EditStream) -> Result<EditBatchSummary
         }
     }
     if let Err(error) = outcome {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "SQLite can already have rolled back on the original error, which goes to the caller"
+        )]
         let _ = db.execute_batch("ROLLBACK");
         return Err(error);
     }
@@ -303,7 +313,10 @@ fn apply_edit_stream(db: &Db, mut stream: EditStream) -> Result<EditBatchSummary
 fn stale() -> DriverError {
     DriverError::new(ErrorKind::StaleHandle, "Cursor is no longer active")
 }
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the worker passes each piece of connection state separately"
+)]
 fn execute(
     db: &Db,
     hooks: &Hooks,
@@ -376,24 +389,27 @@ fn execute(
             if e.kind == ErrorKind::Cancelled && deadline.is_some_and(|d| Instant::now() >= d) {
                 e.kind = ErrorKind::Timeout;
             }
-            let _ = reply.send(Err(e));
+            send_reply(reply, Err(e));
             return None;
         }
     };
     sync_idle(db, idle, affected.is_some() && write);
     let width = columns.len();
-    let _ = reply.send(Ok(Started {
-        reader: spool.reader(),
-        id,
-        columns,
-        summary: QuerySummary {
-            transaction_active: Some(!db.is_autocommit()),
-            affected_rows: affected,
-            warnings: vec![],
-            has_more_results: false,
-            sql_mode: None,
-        },
-    }));
+    send_reply(
+        reply,
+        Ok(Started {
+            reader: spool.reader(),
+            id,
+            columns,
+            summary: QuerySummary {
+                transaction_active: Some(!db.is_autocommit()),
+                affected_rows: affected,
+                warnings: vec![],
+                has_more_results: false,
+                sql_mode: None,
+            },
+        }),
+    );
     let mut rows = match statement.query([]) {
         Ok(r) => r,
         Err(_) => return None,
@@ -406,7 +422,7 @@ fn execute(
         sync_idle(db, idle, false);
         match command {
             Command::IdleState(reply) => {
-                let _ = reply.send(Ok(Some(*idle)));
+                send_reply(reply, Ok(Some(*idle)));
             }
             Command::Fetch(cursor, size, max_bytes, r) if cursor == id => {
                 let page = (|| -> Result<ResultPage> {
@@ -480,43 +496,46 @@ fn execute(
                     e
                 });
                 sync_idle(db, idle, write && page.is_ok());
-                let _ = r.send(page);
+                send_reply(r, page);
             }
             Command::Object(operation) => {
                 hooks.paused(|| operation(db, hooks));
             }
             Command::Metadata(parent, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::load(db, parent));
+                    send_reply(reply, metadata::load(db, parent));
                 });
             }
             Command::ObjectGraph(object, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::object_graph(db, &object));
+                    send_reply(reply, metadata::object_graph(db, &object));
                 });
             }
             Command::Ddl(object, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::ddl(db, object));
+                    send_reply(reply, metadata::ddl(db, object));
                 });
             }
             Command::EditTarget(object, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::edit_target(db, &object));
+                    send_reply(reply, metadata::edit_target(db, &object));
                 });
             }
             Command::EditQuery(sql, columns, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::edit_query(db, &sql, columns));
+                    send_reply(reply, metadata::edit_query(db, &sql, columns));
                 });
             }
             Command::ResultCells(object, sql, columns, reply) => {
                 hooks.paused(|| {
-                    let _ = reply.send(metadata::result_cells(db, object.as_ref(), &sql, columns));
+                    send_reply(
+                        reply,
+                        metadata::result_cells(db, object.as_ref(), &sql, columns),
+                    );
                 });
             }
             Command::Load(cursor, handle, r) if cursor == id => {
-                let _ = r.send(spool.load(handle));
+                send_reply(r, spool.load(handle));
             }
             Command::Close(reply) => {
                 if stepped && !exhausted {
@@ -532,17 +551,17 @@ fn execute(
                 {
                     abort_suspended_rows(db, hooks, &mut rows);
                 }
-                let _ = r.send(Ok(()));
+                send_reply(r, Ok(()));
                 return None;
             }
             Command::Finish(_, r) => {
-                let _ = r.send(Ok(()));
+                send_reply(r, Ok(()));
             }
             Command::Fetch(_, _, _, r) => {
-                let _ = r.send(Err(stale()));
+                send_reply(r, Err(stale()));
             }
             Command::Load(_, _, r) => {
-                let _ = r.send(Err(stale()));
+                send_reply(r, Err(stale()));
             }
             other => return Some(other),
         }
@@ -552,6 +571,10 @@ fn execute(
 fn abort_suspended_rows(db: &Db, hooks: &Hooks, rows: &mut rusqlite::Rows<'_>) {
     hooks.interrupt_when(Some(Box::new(|| true)));
     db.get_interrupt_handle().interrupt();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the step only drives the interrupted statement to its end; an interrupt error is expected"
+    )]
     let _ = rows.next();
 }
 pub(super) fn next_row(

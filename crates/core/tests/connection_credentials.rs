@@ -238,6 +238,10 @@ struct WaitingVault {
 impl CredentialStore for WaitingVault {
     fn get(&self, _: &str) -> choscordb_credentials::Result<Secret> {
         self.started.send(()).unwrap();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the vault only blocks until the test releases or drops the sender"
+        )]
         let _ = self.release.lock().unwrap().recv();
         Ok(Secret::new("resolved after deadline"))
     }

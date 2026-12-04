@@ -146,6 +146,10 @@ impl Store {
     }
     pub async fn dispose(mut self) {
         if let Some(store) = self.0.take() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "dispose only frees the store; a runtime shutdown can cancel the drop"
+            )]
             let _ = tokio::task::spawn_blocking(move || drop(store)).await;
         }
     }

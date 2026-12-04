@@ -234,14 +234,30 @@ pub fn run_linux_helper(request: &LinuxHelperRequest) -> Result<u32, InstallErro
             || child.as_ref().is_some_and(|handle| {
                 handle.state() == ProcessState::Exited || identified && stop_process(handle)
             });
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the update already failed; the returned error tells the caller"
+        )]
         let _ = fs::remove_file(&ready_path);
         if stopped && rollback_exchange(request) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the update already failed; the returned error tells the caller"
+            )]
             let _ = fs::remove_file(&request.staged);
             return Err(InstallError::PreviousRestored);
         }
         return Err(InstallError::ManualRestoreNeeded);
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the new version already runs; a leftover marker does not change the outcome"
+    )]
     let _ = fs::remove_file(&ready_path);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the new version already runs; a leftover staged file does not change the outcome"
+    )]
     let _ = fs::remove_file(&request.staged);
     Ok(child_pid.expect("identified child has pid"))
 }

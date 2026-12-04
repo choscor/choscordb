@@ -19,6 +19,10 @@ warnings = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+unused_result_ok = "deny"
+let_underscore_must_use = "deny"
 
 [profile.dev]
 debug = "line-tables-only"

@@ -85,6 +85,10 @@ impl HotCache {
             }
         };
         entry._lease = Some(lease);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the hot cache is optional; a rejected page is read from the store"
+        )]
         let _ = state.pages.insert(query, page.index, entry, false);
         drop(state);
         memory.cache_changed();

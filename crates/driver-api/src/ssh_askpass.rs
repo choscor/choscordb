@@ -46,6 +46,7 @@ impl SshAskpass {
                 let expected = expected.clone();
                 let secret = secret.clone();
                 requests.spawn(async move {
+                    #[expect(clippy::let_underscore_must_use, reason = "a failed request closes the socket; the askpass child fails and ssh reports the auth error")]
                     let _ = tokio::time::timeout(
                         REQUEST_TIMEOUT,
                         serve_request(socket, &expected, &secret),

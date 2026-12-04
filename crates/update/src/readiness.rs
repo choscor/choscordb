@@ -46,6 +46,10 @@ pub fn write_update_readiness_file(path: &Path) -> bool {
     let written = file.write_all(b"ready\n").is_ok() && file.flush().is_ok();
     drop(file);
     if !written {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the signal already failed and returns false; a partial file never reads as ready"
+        )]
         let _ = std::fs::remove_file(path);
     }
     written

@@ -192,7 +192,7 @@ impl Connection for SqliteConnection {
         self.client
             .request(|reply| {
                 Command::Object(Box::new(move |db, _| {
-                    let _ = reply.send(Ok(Some(!db.is_autocommit())));
+                    send_reply(reply, Ok(Some(!db.is_autocommit())));
                 }))
             })
             .await
@@ -331,6 +331,10 @@ impl ResultCursor for Cursor {
 impl Drop for Cursor {
     fn drop(&mut self) {
         let (tx, _) = oneshot::channel();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; the worker frees the cursor when the connection closes"
+        )]
         let _ = self.client.0.try_send(Command::Finish(self.id, tx));
     }
 }
@@ -340,6 +344,10 @@ impl Drop for SqliteConnection {
         self.cancel.requested.store(true, Ordering::Release);
         self.cancel.interrupt.interrupt();
         let (reply, _) = oneshot::channel();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; the worker also stops when the last sender drops"
+        )]
         let _ = self.client.0.try_send(Command::Close(reply));
     }
 }

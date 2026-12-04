@@ -349,6 +349,10 @@ pub async fn abort_preflight(driver: &dyn DatabaseDriver, options: ConnectionOpt
 
 pub async fn trust(driver: &dyn DatabaseDriver, make_options: impl Fn() -> ConnectionOptions) {
     let path = std::path::PathBuf::from(value("CHOSCORDB_SSH_TRUST_PATH"));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the trust file can be absent; the write below creates it"
+    )]
     let _ = std::fs::remove_file(&path);
     std::fs::write(&path, "").unwrap();
     let options = || {

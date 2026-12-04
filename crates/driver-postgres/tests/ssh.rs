@@ -16,6 +16,10 @@ async fn ssh_connection_never_falls_back_to_direct_database() {
             .await
             .unwrap();
         let mut buffer = [0; 1024];
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the fake server only waits for the client to finish; the test asserts the client result"
+        )]
         let _ = socket.read(&mut buffer).await;
     });
     let unavailable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

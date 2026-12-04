@@ -808,7 +808,10 @@ impl Connection for MysqlConnection {
         if let Some(cancel) = &self.active {
             cancel.cancel().await?;
         }
-        let _ = self.connection().await;
+        let reclaimed = match self.connection().await {
+            Err(error) if error.kind != ErrorKind::Disconnected => Err(error),
+            _ => Ok(()),
+        };
         if let Some(conn) = self.conn.take() {
             drop(connection::PendingConnection::new(conn));
         }
@@ -816,7 +819,7 @@ impl Connection for MysqlConnection {
         self.transport.take();
         self._tunnel.take();
         self._proxy.take();
-        Ok(())
+        reclaimed
     }
 }
 async fn describe_object(

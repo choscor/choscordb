@@ -136,10 +136,10 @@ impl Service {
         if self.state.folder.is_symlink()
             || fs::create_dir_all(&self.state.folder).is_err()
             || self.state.folder.is_symlink()
+            || private_permissions(&self.state.folder, true).is_err()
         {
             return fail("Diagnostics storage unavailable.");
         }
-        private_permissions(&self.state.folder, true);
         let stale;
         let prior;
         let marker;
@@ -205,6 +205,10 @@ impl Service {
                 queue.running = false;
                 let marker = std::mem::take(&mut queue.marker);
                 drop(queue);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "start already failed; the next start removes a leftover marker as stale"
+                )]
                 let _ = fs::remove_file(marker);
                 return fail("Diagnostics writer unavailable.");
             }
@@ -253,6 +257,10 @@ impl Service {
                 queue.accepting_prestart = false;
                 queue.pending.clear();
                 if !queue.marker.as_os_str().is_empty() {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "shutdown teardown; the next start removes a leftover marker as stale"
+                    )]
                     let _ = fs::remove_file(std::mem::take(&mut queue.marker));
                 }
                 return;
@@ -273,8 +281,9 @@ impl Service {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
+            && worker.join().is_err()
         {
-            let _ = worker.join();
+            self.warn("Diagnostics writer stopped unexpectedly.");
         }
         let marker = self
             .state
@@ -297,6 +306,10 @@ impl Service {
                 self.warn("Some diagnostics could not be saved.");
             }
         }
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "shutdown teardown; the next start removes a leftover marker as stale"
+        )]
         let _ = fs::remove_file(marker);
         let mut queue = self
             .state
@@ -566,7 +579,11 @@ impl Service {
         let Ok(mut temp) = NamedTempFile::new_in(parent) else {
             return self.failed("Could not open the selected destination.");
         };
-        private_permissions(temp.path(), false);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the user picks the destination; a file system without Unix modes must not block the export"
+        )]
+        let _ = private_permissions(temp.path(), false);
         for chunk in archive.chunks(64 * 1024) {
             if is_cancelled(cancel) {
                 return self.cancelled();
@@ -724,7 +741,15 @@ fn command_output(
             Ok(Some(_)) => return child.wait_with_output().ok(),
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
             _ => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the probe already timed out or failed; kill only reaps the child"
+                )]
                 let _ = child.kill();
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the probe already timed out or failed; wait only reaps the child"
+                )]
                 let _ = child.wait();
                 return None;
             }
@@ -962,23 +987,28 @@ fn writer(state: Arc<State>) {
     state.idle.notify_all();
 }
 
-fn private_permissions(path: &Path, directory: bool) {
+fn private_permissions(path: &Path, directory: bool) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(
+        fs::set_permissions(
             path,
             fs::Permissions::from_mode(if directory { 0o700 } else { 0o600 }),
-        );
+        )
     }
     #[cfg(not(unix))]
     {
         let _ = (path, directory);
+        Ok(())
     }
 }
 struct FolderLock(File);
 impl Drop for FolderLock {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "drop cannot report; closing the file releases the lock"
+        )]
         let _ = FileExt::unlock(&self.0);
     }
 }
@@ -1010,12 +1040,16 @@ fn folder_lock(folder: &Path, timeout: Duration) -> Option<FolderLock> {
             return None;
         }
     }
-    private_permissions(&path, false);
+    private_permissions(&path, false).ok()?;
     let deadline = Instant::now() + timeout;
     loop {
         match FileExt::try_lock_exclusive(&file) {
             Ok(()) => {
                 if file.set_len(0).is_err() {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "lock setup already failed; dropping the file releases the lock"
+                    )]
                     let _ = FileExt::unlock(&file);
                     return None;
                 }
@@ -1035,7 +1069,7 @@ fn folder_lock(folder: &Path, timeout: Duration) -> Option<FolderLock> {
 fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
     let mut file = NamedTempFile::new_in(parent)?;
-    private_permissions(file.path(), false);
+    private_permissions(file.path(), false)?;
     file.write_all(bytes)?;
     file.flush()?;
     file.persist(path).map_err(|error| error.error)?;
@@ -1055,6 +1089,10 @@ fn prune(folder: &Path) {
             continue;
         };
         if day < today + 1 - RETENTION_DAYS || day > today || entry.path().is_symlink() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "retention prune; each write prunes again"
+            )]
             let _ = fs::remove_file(entry.path());
         }
     }
@@ -1114,6 +1152,10 @@ fn dropped_total(state: &State) -> u64 {
 }
 fn touch_marker(path: &Path) {
     if !path.as_os_str().is_empty() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "heartbeat only; the live pid keeps the marker valid"
+        )]
         let _ = OpenOptions::new()
             .write(true)
             .open(path)
@@ -1154,6 +1196,10 @@ fn remove_stale_markers(folder: &Path) -> u64 {
             .and_then(|time| SystemTime::now().duration_since(time).ok())
             .is_some_and(|age| age > Duration::from_secs(RETENTION_DAYS as u64 * 86_400))
         {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "expired marker cleanup; the next start tries again"
+            )]
             let _ = fs::remove_file(entry.path());
         } else if !process_alive(pid) && fs::remove_file(entry.path()).is_ok() {
             stale += 1;
@@ -1354,7 +1400,9 @@ fn append_bounded(path: &Path, line: &[u8], priority: bool, dropped: &AtomicU64)
     let Ok(mut output) = OpenOptions::new().append(true).create(true).open(path) else {
         return false;
     };
-    private_permissions(path, false);
+    if private_permissions(path, false).is_err() {
+        return false;
+    }
     output.write_all(line).is_ok() && output.flush().is_ok()
 }
 

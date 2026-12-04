@@ -1,5 +1,9 @@
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, deprecated)]
+#[allow(
+    unsafe_code,
+    deprecated,
+    reason = "task_info is a Mach FFI call and libc deprecates its mach bindings for the mach2 crate"
+)]
 pub(crate) fn footprint_bytes() -> Option<u64> {
     use std::mem::size_of;
 

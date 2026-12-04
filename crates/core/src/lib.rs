@@ -419,6 +419,10 @@ impl Engine {
             .ok()
             .and_then(|slot| slot.clone())
         {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "diagnostics are best-effort; a panic in them must not stop the engine"
+            )]
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 service.observe_engine_event(
                     EngineBoundaryEvent::QueryQueued(
