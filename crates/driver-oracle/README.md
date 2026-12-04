@@ -1,8 +1,6 @@
 # Oracle driver
 
-This crate implements `DatabaseDriver`, `Connection`, `ResultCursor` and `CancelHandle` from `choscordb-driver-api` for Oracle Database.
-The driver id is `oracle`.
-The crate owns the Oracle connection setup, statement execution, value conversion, transactions, metadata and error translation.
+This crate implements the `choscordb-driver-api` contracts for Oracle Database.
 
 ## Client library
 
@@ -35,26 +33,10 @@ The error has the ODPI-C code `DPI-1047` and tells you which library is missing.
 
 ## Connection settings
 
-A connection profile has a host, a port, a user and a password.
-The default port is 1521.
-The profile connects by a service name or by an SID.
-`OracleService` in `choscordb-driver-api` holds this choice and validates the name.
-
-The driver supports SSH tunnels and SOCKS proxies.
-For the TLS modes `Disable` and `Prefer`, the driver uses TCP.
-For the TLS modes `Require`, `VerifyCa` and `VerifyFull`, the driver uses TCPS.
 TLS uses the trust configuration of the Oracle Client.
-The driver rejects a root certificate file and a client certificate file with an `Unsupported` error.
-The profile form rejects these files before it saves the profile.
+Thus the driver rejects a root certificate file and a client certificate file with an `Unsupported` error.
 
-## Features that ChoscorDB does not support for Oracle
-
-These features return a typed `Unsupported` error or have no Oracle form:
-
-- Backup and restore. Use Oracle Data Pump.
-- Database create, rename and drop.
-- The database switch.
-- Rename, clone, truncate and drop actions on tables and views.
+ChoscorDB has no Oracle backup and restore. Use Oracle Data Pump.
 
 ## Tests
 

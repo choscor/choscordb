@@ -2,7 +2,7 @@
 
 Commands are nonblocking submissions. IDs include a slot and generation; zero is valid. Check `Submit.accepted`, never `id != 0`. The bridge contains type conversion and lifecycle forwarding; database policy lives in the core.
 
-`drain_events` returns at most one event. Schema and result-page events carry `has_lease`, `lease_id`, and `reserved_bytes`. These are memory reservations, distinct from query IDs. Dropping a CXX DTO does not release its reservation, because a native model may still own the copied values.
+`drain_events` returns the converted events that are ready, up to `EVENT_DRAIN_BUDGET`. Schema and result-page events carry `has_lease`, `lease_id`, and `reserved_bytes`. These are memory reservations, distinct from query IDs. Dropping a CXX DTO does not release its reservation, because a native model may still own the copied values.
 
 A consumer must:
 

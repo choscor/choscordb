@@ -28,8 +28,10 @@ before its row completes. The returned `Progress` is authoritative.
 
 Formats:
 
-- CSV always quotes non-NULL fields and doubles quotes. NULL is an unquoted empty
-  field; empty text is `""`. Binary uses a `\x` hexadecimal representation.
+- CSV takes its delimiter, quote, line break, NULL text and header row from
+  `CsvOptions`. It quotes non-NULL fields and doubles the quote. `validate` rejects
+  options that make the file ambiguous. Binary uses a `\x` hexadecimal
+  representation.
 - JSON uses `{"columns":[column metadata],"rows":[[values],...]}`. Columns are
   positional, so duplicate names never overwrite values. Exact decimals use
   `{"decimal":"digits"}`, binary uses `{"binary_hex":"hex"}`, and native JSON
@@ -43,8 +45,8 @@ Formats:
   safe SQL literal, so SQL INSERT export rejects it. Unavailable cells reject
   every format with the database type and conversion reason; the existing
   destination remains untouched.
-- SQL INSERT quotes each table-name component and column independently. Select
-  SQLite or PostgreSQL literal rules; PostgreSQL strings use explicit E literals.
+- SQL INSERT quotes each table-name component and column independently.
+  `SqlDialect` selects the SQLite, PostgreSQL, MySQL or Oracle literal rules.
   Decimals must satisfy strict JSON numeric grammar before becoming raw numeric
   literals. NUL text and nonfinite floats are explicitly rejected instead of
   emitting invalid or unsafe SQL.
@@ -71,8 +73,6 @@ than decoded or labeled as server text.
 These conservative allowances are not a process RSS guarantee. The caller must
 account for source pages, schema, encoding buffers, and sink transfer copies in
 its shared memory policy. Partial output remains temporary on every error.
+- XLSX writes one worksheet. `docs/architecture.md` gives its design notes.
 
-`ExportSink` is the public failure-injection seam. Tests cover disk-full write
-failure without commit, real destination preservation and temporary cleanup,
-exact decimals/duplicate columns, cancellation, JSONL records, SQL injection
-attempts, deferred-row bounds, and property-based Unicode CSV round trips.
+`ExportSink` is the public failure-injection seam for tests.

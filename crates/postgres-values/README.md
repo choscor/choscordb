@@ -4,12 +4,10 @@ This adapter-independent crate decodes PostgreSQL binary field payloads into the
 shared `choscordb-driver-api::Value` contract. It contains no connection, runtime,
 UI, SQL execution, or driver registration code.
 
-`decode_bounded(oid, bytes, max_bytes)` checks a conservative owned payload
-capacity before allocating. The caller accounts for the fixed `Value` structure
-and the input wire buffer separately. Temporal output reserves 48 bytes; NUMERIC
-reserves its maximum formatted width from the protocol header. A small budget may
-therefore reject a value whose eventual text is shorter. `decode` is the explicitly
-unbounded convenience entry point. SQL NULL has no owned payload.
+`decode_bounded` checks a conservative owned payload capacity before it
+allocates. Thus a small budget may reject a value whose eventual text is shorter.
+The caller accounts for the fixed `Value` structure and the input wire buffer
+separately.
 
 NUMERIC is rendered directly from base-10000 digits with its declared decimal
 scale, including NaN and infinities, without any floating point conversion.

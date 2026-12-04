@@ -1,11 +1,8 @@
 # SQLite adapter
 
-This crate implements the shared contracts in `choscordb-driver-api`. It owns
-SQLite session behavior and conversion from `rusqlite` types to application
-types. Bounded execution and page fetching are required implementations; shared
-convenience methods use `DEFAULT_RESULT_MEMORY_BUDGET`. `rusqlite` remains a
-registry dependency with bundled SQLite. Application storage and result processing
-may use SQLite independently of this user-database adapter.
+This crate implements the `choscordb-driver-api` contracts for SQLite. Application
+storage and result processing may use SQLite independently of this user-database
+adapter.
 
 A dedicated thread owns each SQLite connection, prepared statement, live row cursor,
 and temporary large-value file. Async requests use a bounded 32-command queue;

@@ -1,15 +1,8 @@
 # MySQL and MariaDB adapter
 
-This crate implements `DatabaseDriver`, `Connection`, `ResultCursor`,
-`CancelHandle`, and `DeferredReader` from `choscordb-driver-api`. It owns MySQL
-connection setup, protocol result consumption, value conversion, transaction
-state, metadata, editing, and error translation. `mysql_async` remains a registry
-dependency; client-specific types stay inside the adapter.
-
-Bounded execution and page fetching are required implementations. The shared
-`execute` and `fetch_page` convenience methods use `DEFAULT_RESULT_MEMORY_BUDGET`.
-MySQL result streaming and multiple result sets remain database-specific details;
-the common contracts do not require PostgreSQL-style portals.
+This crate implements the `choscordb-driver-api` contracts for MySQL. The
+`mysql_async` client types stay inside the adapter. The common contracts do not
+require PostgreSQL-style portals.
 
 `MariadbDriver` (id `mariadb`) shares this implementation through `Flavor`. The
 MariaDB flavor maps sequences and system-versioned tables in the catalog, edits
