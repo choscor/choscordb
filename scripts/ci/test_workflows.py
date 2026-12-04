@@ -191,7 +191,27 @@ def validate_security(security):
         dependency, ("github.event_name == 'pull_request'", "fail-on-severity: high")
     )
     if "codeql" in security.lower():
-        raise AssertionError("CodeQL is disabled by the repository CI policy")
+        raise AssertionError("CodeQL runs only in codeql.yml")
+
+
+def validate_codeql(codeql):
+    validate_change_triggers(codeql)
+    require_values(yaml_block(codeql, "on"), ("schedule:",))
+    analyze = yaml_block(codeql, "analyze", 2)
+    require_values(
+        analyze,
+        (
+            "security-events: write",
+            "fail-fast: false",
+            "language: [actions, c-cpp, python, rust]",
+            "build-mode: none",
+            "github/codeql-action/init@",
+            "github/codeql-action/analyze@",
+            "category: /language:${{ matrix.language }}",
+        ),
+    )
+    if re.search(r"build-mode: (manual|autobuild)|swift", codeql):
+        raise AssertionError("CodeQL must not build the app or scan Swift")
 
 
 def validate_coverage(coverage):
@@ -322,6 +342,20 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_security_keeps_dependency_review_without_codeql(self):
         validate_security(self.files["security.yml"])
+
+    def test_codeql_scans_four_languages_without_a_build(self):
+        validate_codeql(self.files["codeql.yml"])
+
+    def test_codeql_mutations_are_rejected(self):
+        codeql = self.files["codeql.yml"]
+        for old, new in (
+            ("build-mode: none", "build-mode: manual"),
+            ("[actions, c-cpp, python, rust]", "[actions, c-cpp, python, rust, swift]"),
+            ("security-events: write", "security-events: read"),
+            ("  schedule:\n", "  "),
+        ):
+            with self.subTest(old=old), self.assertRaises(AssertionError):
+                validate_codeql(codeql.replace(old, new))
 
     def test_coverage_is_parser_validated_and_separate(self):
         validate_coverage(self.files["coverage.yml"])

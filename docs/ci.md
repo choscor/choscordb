@@ -218,6 +218,7 @@ This check needs a base ref, so it is not a `fast` stage.
 | `ci.yml` | Pull requests, pushes to `main` or `master`, manual | Deterministic quality, Rust and native, native static analysis, PostgreSQL 17 integration, MySQL 8.4 integration |
 | `coverage.yml` | Pull requests, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests |
+| `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `cross-platform-release.yml` | Pull requests that change build inputs, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
@@ -229,6 +230,7 @@ This check needs a base ref, so it is not a `fast` stage.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
 - On a pull request, CI also runs `commit_policy.py` against the base branch. It rejects a subject that is not a Conventional Commit.
+- CodeQL uses `build-mode: none`, so it does not build the app. Swift is out of scope, because the only Swift file is a verify helper script.
 
 ## Tool versions
 
