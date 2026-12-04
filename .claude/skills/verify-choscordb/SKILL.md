@@ -1,11 +1,11 @@
 ---
 name: verify-choscordb
-description: Launch and drive the real ChoscorDB desktop app (Qt 6 Widgets over the Rust engine) on macOS the way a user does, through the macOS Accessibility tree, with an isolated data directory, then capture screenshots, accessibility dumps and stored-data proof. Use to prove a UI or engine change works in the running app (connections, SQL workspace, history, navigator, quick search), not just in ctest.
+description: Launch and drive the real ChoscorDB desktop app (Qt 6 Widgets over the Rust engine) on macOS the way a user does. It drives the macOS Accessibility tree with an isolated data directory. It captures screenshots, accessibility dumps and stored-data proof. Use to prove a UI or engine change works in the running app (connections, SQL workspace, history, navigator, quick search), not just in ctest.
 ---
 
 # Verify ChoscorDB
 
-This skill starts the real `build/dev/choscordb.app` with isolated data, drives it through the macOS Accessibility (AX) API with Qt object names as handles, and records evidence.
+This skill starts the real `build/dev/choscordb.app` with isolated data. It drives the app through the macOS Accessibility (AX) API with Qt object names as handles, and records evidence.
 Read `features/README.md` and the matching feature file before you drive anything.
 Run all commands from the repository root with `V=.claude/skills/verify-choscordb/scripts/verify.py`.
 

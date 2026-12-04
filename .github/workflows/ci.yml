@@ -45,6 +45,11 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_REF: ${{ github.base_ref }}
         run: python scripts/ci/docs_policy.py --changed --base "origin/$BASE_REF"
+      - name: Check Conventional Commits subjects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/ci/commit_policy.py --base "origin/$BASE_REF"
   platform:
     name: Rust and native (macos-15)
     runs-on: macos-15

@@ -85,6 +85,7 @@ Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smal
 
 Each gate prints one line for each finding.
 To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `source_inventory.py` or `docs_policy.py`.
+`ui-policy` also makes sure that the design system builds each style sheet in `style/stylesheet.cpp`.
 
 ### cpp-size
 
@@ -139,6 +140,7 @@ Delete the dead code, or merge the copies into one shared helper.
 Run `python3 scripts/ci/docs_policy.py`.
 On a pull request, CI also runs `docs_policy.py --changed --base origin/<base>`.
 [Keep documentation current](README.md#keep-documentation-current) gives that rule and its escape line.
+It checks the pages in `docs/`, the root pages, each `CLAUDE.md` and each skill page in `.claude/skills/`.
 Read the [style guide](style-guide.md) for the rules of the text.
 
 ### comment-policy
@@ -174,6 +176,20 @@ Each error that you find during work must have a deterministic check.
 A check gives the same result each time for the same files.
 It does not use the network, the clock or random values.
 
+### commit-policy
+
+The CI workflow also checks the commit subjects of each pull request:
+
+```sh
+python3 scripts/ci/commit_policy.py --base origin/<base>
+```
+
+Each subject in `<base>..HEAD` must use Conventional Commits: `<type>(<scope>): <subject>` or `<type>: <subject>`.
+The scope is optional. A `!` before the colon is permitted.
+The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `style` and `test`.
+A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
+This check needs a base ref, so it is not a `fast` stage.
+
 ## Workflows
 
 `scripts/ci/test_workflows.py` checks the permissions, timeouts, pins, runners and live-server jobs of the workflows.
@@ -193,6 +209,7 @@ It does not use the network, the clock or random values.
 - Sanitizers instrument first-party C++ only.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
+- On a pull request, CI also runs `commit_policy.py` against the base branch. It rejects a subject that is not a Conventional Commit.
 
 ## Tool versions
 

@@ -32,7 +32,7 @@ Write this file in ASD-STE100 Simplified Technical English, as `docs/style-guide
   Document tabs are Kumo underline tabs with a `kumo-brand` bottom indicator.
 - Pane tabs are a segmented control: a `kumo-recessed` `Large` track with `Medium` segments.
 - Use the Kumo class values for sizes. `docs/design-system.md` gives the table.
-  Controls are 20, 26 or 36. Navigator rows are 34. Table rows and headers are 45.
+  Controls are 20, 26 or 36. Navigator rows are 34. Table rows are 32. Table headers are 36.
 
 ## States
 

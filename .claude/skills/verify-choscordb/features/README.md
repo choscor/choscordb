@@ -15,7 +15,8 @@ Each feature file has an H1 title and one paragraph on the user-visible behavior
 ## Features
 
 - [Connections](./connections.md): create a SQLite connection from the sidebar or the File menu, save it, and select it. Proven end to end in run `proof-1`.
-- [Run a query](./run-query.md): type SQL, run it from the button, the shortcut or the Query menu, read the result grid and status, and check the stored history row. Proven in run `proof-1`.
+- [Run a query](./run-query.md): type SQL and run it from the button, the shortcut or the Query menu.
+  Read the result grid and status, and check the stored history row. Proven in run `proof-1`.
 - [Query history](./query-history.md): see executed statements in the sidebar history tab and filter them.
 - [Object navigator](./object-navigator.md): show a connection's schema tree and filter objects.
 - [Structure grid editing](./structure-grid.md): edit, add and drop columns in the Columns grid, then review and apply the SQL. Proven in runs `inline-3` and `inline-5`.

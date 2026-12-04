@@ -11,6 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 CPP_SUFFIXES = {".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
 COLOR = re.compile(r"QColor\s*\(\s*(?:QStringLiteral\s*\()?\s*\"#[0-9A-Fa-f]{3,8}")
 STYLE = re.compile(r"\bsetStyleSheet\s*\(")
+STYLE_ARGUMENT = re.compile(r"\s*([A-Za-z_]\w*)\s*([()])")
+STYLE_ASSEMBLY = ("applicationStyleSheet", "themedStyleSheet")
+STYLE_ASSEMBLY_SOURCE = "desktop/design_system/style/stylesheet.cpp"
+STYLE_ASSEMBLY_FILES = (
+    STYLE_ASSEMBLY_SOURCE,
+    "desktop/design_system/style/stylesheet.h",
+)
+RAW_STYLE_TOKENS = re.compile(r"\bresolveStyleTokens\s*\(")
 METRIC = re.compile(
     r"\b(?:resize|setIconSize|setContentsMargins|"
     r"set(?:Minimum|Maximum|Fixed)(?:Width|Height|Size)|setSpacing)"
@@ -442,6 +450,35 @@ def rust_text_rules(root):
     return problems
 
 
+def assembled_style_sheet(text, start):
+    argument = STYLE_ARGUMENT.match(text, start)
+    if not argument:
+        return False
+    name, follower = argument.groups()
+    if follower == "(":
+        return name in STYLE_ASSEMBLY
+    binding = rf"\b{name}\s*=\s*(?:{'|'.join(STYLE_ASSEMBLY)})\s*\("
+    return re.search(binding, text) is not None
+
+
+def design_style_sheet_rules(path, root, text):
+    relative = path.relative_to(root).as_posix()
+    if relative in STYLE_ASSEMBLY_FILES:
+        return []
+    problems = [
+        f"{relative}:{text.count(chr(10), 0, match.start()) + 1}: style sheet "
+        f"outside the assembly (pass {' or '.join(STYLE_ASSEMBLY)} to setStyleSheet)"
+        for match in STYLE.finditer(text)
+        if not assembled_style_sheet(text, match.end())
+    ]
+    problems += [
+        f"{relative}:{text.count(chr(10), 0, match.start()) + 1}: resolveStyleTokens "
+        f"outside {STYLE_ASSEMBLY_SOURCE} (load the sheet from a .qss file)"
+        for match in RAW_STYLE_TOKENS.finditer(text)
+    ]
+    return problems
+
+
 def preview_block_rules(path, root, lines):
     problems = []
     depth = 0
@@ -487,6 +524,8 @@ def violations(root=ROOT):
             problems.extend(icon_size_rules(path, root, text))
         if allowed not in path.parents and preview not in path.parents:
             problems.extend(audit_rules(path, root, text, known))
+        if allowed in path.parents:
+            problems.extend(design_style_sheet_rules(path, root, text))
         if preview in path.parents:
             problems.extend(gallery_rules(path, root, text))
         problems.extend(placeholder_rules(path, root, text))

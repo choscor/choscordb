@@ -1,13 +1,14 @@
 ---
 name: verify-state-machines
-description: Model-check the ChoscorDB state machines with TLA+ and prove that the Rust code conforms. Use when a change touches a `*_machine.rs` file, `specs/`, the connection actor (`crates/core/src/actor.rs`), the catalog route (`crates/core/src/catalog.rs`) or the connection trace tests, or when you must show that a query always ends, a timeout or cancel never shows as success, or navigator reads stay on the query session during an open transaction.
+description: Model-check the ChoscorDB state machines with TLA+ and prove that the Rust code conforms. Use when a change touches a `*_machine.rs` file, `specs/`, the connection actor (`crates/core/src/actor.rs`), the catalog route (`crates/core/src/catalog.rs`) or the connection trace tests. Also use it when you must show that a query always ends, or that a timeout or cancel never shows as success. Also use it when you must show that navigator reads stay on the query session during an open transaction.
 ---
 
 # Verify the state machines
 
 ChoscorDB keeps the state machines of its screens in Rust (`crates/core/src/*_machine.rs`).
 Each machine has a TLA+ spec in `specs/<family>/` and a `transitions.json` table.
-This skill tells you if your change touches verified code, how to run the full check, how to read a failure and how to change the verification.
+This skill tells you if your change touches verified code and how to run the full check.
+It also tells you how to read a failure and how to change the verification.
 
 ## The promises
 
@@ -123,18 +124,20 @@ Change the Rust code, the table and the spec in one commit.
 2. Run `cargo test -p choscordb-core --locked --test state_machines`. Read which rows differ.
 3. Change `specs/<family>/transitions.json` to the new rows. Keep the rows sorted as they are.
 4. Change the `Step` operator (or `Presentation`, or `ReadSession`) in the spec to agree with the table.
-5. If the change adds a state or an event, add it to `States` or `Events` in the spec, to the table and to `ALL` in Rust.
-6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`, add an action to `Connection.tla`, and add a trace test.
+5. If the change adds a state or an event, add it to `States` or `Events` in the spec. Also add it to the table and to `ALL` in Rust.
+6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`. Add an action to `Connection.tla`, and add a trace test.
 7. Run the full check.
 8. If a property fails, stop. Report the path to the user. Do not change the property to make it pass.
 9. Update `docs/architecture.md` (section "State machines") if a machine, a property or a rule changes.
 10. Run `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked`.
 
-To add a property, add it to the spec, add an `INVARIANT` or `PROPERTY` line to the `.cfg` and show it fail on a broken variant of the code. A property that you never saw fail proves nothing.
+To add a property, add it to the spec and add an `INVARIANT` or `PROPERTY` line to the `.cfg`.
+Then show it fail on a broken variant of the code. A property that you never saw fail proves nothing.
 
 ## Move the sync commit
 
-Move the sync commit only after you read the covered code at the new commit and confirm that the specs and the coverage record describe it.
+Move the sync commit only after you read the covered code at the new commit.
+Also confirm that the specs and the coverage record describe it.
 A green check alone is not sufficient: code can get behavior that no trace exercises.
 Write the new full commit hash in the two places above, in the same commit as the confirmation or in the next commit.
 
@@ -153,7 +156,7 @@ Write the new full commit hash in the two places above, in the same commit as th
 - The model has one label for object reads. A new object read that replaces an open object read is not in a trace.
 - `close_active` on a completed result whose cursor close fails sends `Failed` after `Completed`. The model frees the slot at `Completed`, so it does not have this step.
 - The model treats an unknown transaction state (`Ok(None)`) as an open transaction, as `CatalogRoute::follow` does. The `SwitchDatabase` arm blocks only `Ok(Some(true))`. Thus the model refuses a switch that the actor does when the driver reports an unknown state. The fake driver always reports a known state.
-- After a switch, the old catalog task can still run the reads that are in its queue on the old session. The model does not have the old catalog task.
+- After a switch, the old catalog task can still run the reads in its queue on the old session. The model does not have the old catalog task.
 - TLC runs with `-deadlock`, so it does not report deadlocks. The liveness properties report a run that cannot end.
 
 ## Last proof
@@ -163,7 +166,7 @@ At the sync commit, this procedure caught these scratch breaks. Each revert made
 1. The `Execute` arm did not call `close_active`. The old cursor was dropped, and the replaced query did not end.
    - Link 3 failed: `a_new_run_ends_the_open_result_before_it_starts`.
    - Link 4 failed: TLC rejected `run_replaced.ndjson`, where `sql2` is `Running` while `sql` is `Running`.
-   - With the `Start` guard on the other label removed from the spec, link 2 failed: `Invariant OneRunPerSession is violated` after Connected, `sql` Queued and Running, `sql2` Queued and Running.
+   - The `Start` guard on the other label was removed from the spec. Then link 2 failed: `Invariant OneRunPerSession is violated` after Connected, `sql` Queued and Running, `sql2` Queued and Running.
 2. The `SwitchDatabase` arm did not block `Ok(Some(true))`.
    - Link 3 failed: `an_open_transaction_refuses_the_database_switch`.
    - Link 4 failed: TLC rejected `switch_database_in_transaction.ndjson` (Connected in a transaction, then `DatabaseSwitched`).

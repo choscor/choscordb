@@ -1,6 +1,8 @@
 # Connections
 
-A user creates a saved connection profile for a SQLite file, PostgreSQL, MySQL, MariaDB or Oracle server, saves it, sees it in the sidebar Connections list, and selects it to show it in the object navigator and use it in the SQL workspace.
+A user creates a saved connection profile for a SQLite file, PostgreSQL, MySQL, MariaDB or Oracle server, and saves it.
+The user sees it in the sidebar Connections list.
+The user selects it to show it in the object navigator and use it in the SQL workspace.
 
 ## Sub-features
 

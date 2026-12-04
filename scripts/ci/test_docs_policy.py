@@ -179,6 +179,44 @@ class DocsPolicyTest(unittest.TestCase):
             ["long sentence", "long sentence"],
         )
 
+    def test_scans_nested_agent_guides_and_skill_pages(self):
+        long = " ".join(["word"] * 26) + "."
+        found = docs_policy.violations(
+            self.tree(
+                {
+                    "desktop/design_system/CLAUDE.md": f"{long}\n",
+                    ".claude/skills/release/SKILL.md": f"# Release\n\n{long}\n",
+                    ".claude/skills/release/features/run.md": f"{long}\n",
+                    ".claude/notes.md": f"{long}\n",
+                }
+            )
+        )
+        self.assertEqual(
+            [(item["path"], item["rule"]) for item in found],
+            [
+                (".claude/skills/release/SKILL.md", "long sentence"),
+                (".claude/skills/release/features/run.md", "long sentence"),
+                ("desktop/design_system/CLAUDE.md", "long sentence"),
+            ],
+        )
+
+    def test_skill_front_matter_values_are_separate_sentences(self):
+        at_limit = " ".join(["word"] * 25) + "."
+        found = docs_policy.violations(
+            self.tree(
+                {
+                    ".claude/skills/a/SKILL.md": "---\nname: a-skill\n"
+                    f"description: {at_limit}\n---\n\n# A\n",
+                    ".claude/skills/b/SKILL.md": "---\nname: b\n"
+                    f"description: word {at_limit}\n---\n",
+                }
+            )
+        )
+        self.assertEqual(
+            [(item["path"], item["line"]) for item in found],
+            [(".claude/skills/b/SKILL.md", 3)],
+        )
+
     def test_map_globs_must_match_files_and_name_existing_docs(self):
         found = docs_policy.violations(
             self.tree(

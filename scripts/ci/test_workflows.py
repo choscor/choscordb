@@ -64,6 +64,7 @@ def validate_ci(ci):
             "fetch-depth: 0",
             "if: github.event_name == 'pull_request'",
             'docs_policy.py --changed --base "origin/$BASE_REF"',
+            'commit_policy.py --base "origin/$BASE_REF"',
             "PR_BODY: ${{ github.event.pull_request.body }}",
             "BASE_REF: ${{ github.base_ref }}",
         ),

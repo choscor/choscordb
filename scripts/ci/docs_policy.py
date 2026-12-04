@@ -12,6 +12,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 ROOT_PAGES = ("README.md", "CONTRIBUTING.md", "CLAUDE.md")
 PAGE_TREES = ("docs",)
+AGENT_GUIDE = "CLAUDE.md"
+SKILL_TREE = ".claude/skills/"
 MAP_PAGE = "docs/README.md"
 STEP_LIMIT = 20
 SENTENCE_LIMIT = 25
@@ -19,6 +21,7 @@ SENTENCE_LIMIT = 25
 MARKER = re.compile(r"<!--\s*docs-ok:(.*?)-->")
 REVIEWED = re.compile(r"<!--\s*docs-ok:\s*\S.*?-->")
 FENCE = re.compile(r"^\s*(```|~~~)")
+FRONT_MATTER_KEY = re.compile(r"^[\w-]+:\s*")
 MAP_FENCE = re.compile(r"^\s*```docs-map\s*$")
 LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -33,11 +36,22 @@ COLOR_ROW = re.compile(r"^\|\s*((?:`[a-z-]+`\s*/?\s*)+)\|")
 ESCAPE = re.compile(r"^Docs: none needed, *(\S.*)$", re.MULTILINE)
 
 
+def agent_page(name):
+    return name.rpartition("/")[2] == AGENT_GUIDE or (
+        name.startswith(SKILL_TREE) and name.endswith(".md")
+    )
+
+
 def pages(root):
     found = [root / name for name in ROOT_PAGES if (root / name).is_file()]
     for tree in PAGE_TREES:
         if (root / tree).is_dir():
             found.extend(sorted((root / tree).rglob("*.md")))
+    found.extend(
+        root / name
+        for name in sorted(tracked(root))
+        if "/" in name and agent_page(name) and (root / name).is_file()
+    )
     return found
 
 
@@ -120,9 +134,24 @@ def link_findings(root, path, relative, lines):
     return found
 
 
+def front_matter_end(lines):
+    if not lines or lines[0].strip() != "---":
+        return -1
+    return next(
+        (index for index in range(1, len(lines)) if lines[index].strip() == "---"),
+        -1,
+    )
+
+
 def prose_blocks(lines):
     block, is_item, fenced = [], False, False
+    front_end = front_matter_end(lines)
     for index, line in enumerate(lines):
+        if index <= front_end:
+            value = FRONT_MATTER_KEY.sub("", line, count=1).strip()
+            if value and value != "---":
+                yield index, False, [(index, value)]
+            continue
         if FENCE.match(line):
             fenced = not fenced
             if block:

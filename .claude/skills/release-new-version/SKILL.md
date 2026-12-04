@@ -58,7 +58,8 @@ Do not change the format of `CHANGELOG.md`.
 - Features are new capabilities. Improvements change existing behavior or usability. Fixes correct unexpected behavior.
 - Write short bullets about the user effect. Merge related changes. Give the platform or scope where it applies.
 - Put each user action in Upgrade notes, also when a change above lists it.
-- State that the Windows installer is unsigned, that Windows can warn about it or block it, and that the update signature gives no SmartScreen reputation.
+- State that the Windows installer is unsigned and that Windows can warn about it or block it.
+  State that the update signature gives no SmartScreen reputation.
 - Add a DMG SHA-256 only when you verified it. Do not link to local or unpublished files.
 - Do not publish an empty heading, a placeholder bullet, an unverified condition or a raw log.
 
