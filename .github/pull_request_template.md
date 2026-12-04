@@ -1,23 +1,23 @@
-<!-- Keep the useful sections and delete prompts or empty sections. See CONTRIBUTING.md for title and testing guidance. -->
+<!-- Delete the prompts and the empty optional sections. -->
 
 ## Why
 
-<!-- What problem or need prompted this change? Give enough context to review it without a private discussion. -->
+<!-- The problem or the need. Give enough context to review without a private discussion. -->
 
 ## What changed
 
-<!-- Summarize the behavior and important design choices, not every modified file. -->
+<!-- The behavior and the important design choices, not each changed file. -->
 
 ## Verification
 
-<!-- List commands or manual checks you actually ran and their results. Name relevant checks not run and why. Do not call offscreen CTest a visual, accessibility, or installer check. -->
+<!-- The commands and manual checks that you ran, with their results. Name the checks that you did not run and why. Offscreen CTest is not a visual, accessibility or installer check. -->
 
-Docs: <!-- Name the updated docs/ page or README.md, or write "none needed, <reason>". -->
+Docs: <!-- Name the updated page, or write "none needed, <reason>". -->
 
 ## Review notes
 
-<!-- Optional: point reviewers to a non-obvious decision, risk, migration step, or useful before/after screenshot. Remove this section if none. -->
+<!-- Optional: a decision, a risk, a migration step or a screenshot that the diff does not show. -->
 
 ## Related issues
 
-<!-- Optional: use Closes #N only if merging fully resolves the issue; otherwise use Refs #N or a link. Remove this section if none. -->
+<!-- Optional: use Closes #N only when the change fully resolves the issue. Otherwise use Refs #N. -->
