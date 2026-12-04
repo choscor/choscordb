@@ -13,7 +13,6 @@ Write all pages in Simplified Technical English, as the [style guide](style-guid
 | [ci.md](ci.md) | Quality gates and how to run them. |
 | [architecture.md](architecture.md) | Crate map, Rust and C++ ownership, the ownership gate. |
 | [design-system.md](design-system.md) | Visual tokens, components and icon rules. |
-| [audit-ui.md](audit-ui.md) | UI audit of 2026-11-13: inventory, state matrix and findings. |
 | [testing.md](testing.md) | Database fixtures and the performance harness. |
 | [release-macos.md](release-macos.md) | macOS package, signature, notarization and update feed. |
 | [release-windows-linux.md](release-windows-linux.md) | Windows and Linux packages and update feeds. |
