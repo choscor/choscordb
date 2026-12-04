@@ -27,12 +27,12 @@ LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 INLINE_CODE = re.compile(r"`[^`]*`")
 BARE_PATH = re.compile(r"(?<![\w./-])(docs/[\w./-]*[\w/])")
-HTML_COMMENT = re.compile(r"<!--.*?-->")
+HTML_COMMENT = re.compile(r"<!--.*?--!?>", re.DOTALL)
 SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 COLOR_SOURCE = "desktop/design_system/colors/colors.cpp"
 COLOR_PAGE = "docs/design-system.md"
 COLOR_TOKEN = re.compile(r'\{QStringLiteral\("([a-z-]+)"\),\s*colors\.')
-COLOR_ROW = re.compile(r"^\|\s*((?:`[a-z-]+`\s*/?\s*)+)\|")
+COLOR_ROW = re.compile(r"^\|\s*((?:`[a-z-]+`\s*(?:/\s*)?)+)\|")
 ESCAPE = re.compile(r"^Docs: none needed, *(\S.*)$", re.MULTILINE)
 
 

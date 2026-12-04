@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -316,6 +317,28 @@ class ChangedDocsTest(unittest.TestCase):
         self.assertEqual(
             len(self.changed("Docs: none needed, <!-- Name the updated page. -->\n")), 1
         )
+
+    def test_escape_inside_a_multiline_comment_does_not_count(self):
+        self.write("crates/driver-sqlite/src/lib.rs", "changed\n")
+        self.commit("refactor(sqlite): rename a local")
+        self.assertEqual(
+            len(self.changed("<!--\nDocs: none needed, template text\n-->\n")), 1
+        )
+
+    def test_color_rows_with_many_tokens_and_no_closing_bar_end_quickly(self):
+        probe = (
+            "import docs_policy\n"
+            "row = '| ' + '`code-keyword` ' * 40 + '/'\n"
+            "assert docs_policy.COLOR_ROW.match(row) is None\n"
+        )
+        subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=Path(docs_policy.__file__).parent,
+            check=True,
+            timeout=5,
+        )
+        row = docs_policy.COLOR_ROW.match("| `a-b` / `c-d` | x |")
+        self.assertEqual(row.group(1).split("`")[1::2], ["a-b", "c-d"])
 
     def test_commit_trailer_escape(self):
         self.write("crates/driver-sqlite/src/lib.rs", "changed\n")
