@@ -1,6 +1,7 @@
 # Query history
 
-A user sees each executed statement, with its connection, time and status, in the sidebar Query history tab, filters the list, and finds the same entries after a restart.
+A user sees each executed statement, with its connection, time and status, in the sidebar Query history tab.
+The user filters the list, and finds the same entries after a restart.
 
 ## Sub-features
 

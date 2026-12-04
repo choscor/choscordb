@@ -1,6 +1,7 @@
 # Run a query
 
-A user types SQL in the SQL workspace editor, runs it against the connection of the current tab, and reads the rows in the result grid with an execution summary. The engine records each execution in query history.
+A user types SQL in the SQL workspace editor and runs it against the connection of the current tab.
+The user reads the rows in the result grid with an execution summary. The engine records each execution in query history.
 
 ## Sub-features
 

@@ -252,7 +252,14 @@ Exit code 1 means that TLC found a violation or rejected a trace.
 
 ### docs-policy
 
-`docs-policy` checks the Markdown pages in `docs/` and the root `README.md`, `CONTRIBUTING.md` and `CLAUDE.md`:
+`docs-policy` checks these Markdown pages:
+
+- The pages in `docs/`.
+- The root `README.md` and `CONTRIBUTING.md`.
+- Each tracked `CLAUDE.md`, in the root and in subdirectories.
+- Each tracked Markdown file in `.claude/skills/`.
+
+It applies these rules:
 
 - Relative links, `#anchor` targets and `docs/` paths must resolve.
 - Each glob in the map of `docs/README.md` must match a file.
@@ -260,6 +267,7 @@ Exit code 1 means that TLC found a violation or rejected a trace.
 - Other sentences have 25 words or fewer.
 
 Code, tables, headings and link targets do not count.
+Each value in the front matter of a skill file is a separate block. Its key does not count.
 Read the [style guide](style-guide.md) for the rules of the text.
 
 The CI workflow also runs a second check on each pull request:
