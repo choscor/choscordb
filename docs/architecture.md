@@ -19,7 +19,7 @@ Each crate name starts with `choscordb-`.
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. | `driver-api`, `sql-language` |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. | `driver-api` |
 | `postgres-values` | Decodes PostgreSQL binary values. | `driver-api` |
-| `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. | None |
+| `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. | `driver-api` |
 | `storage` | Local metadata and migrations. It never stores database credentials. | `driver-api` |
 | `credentials` | Access to the credential store of the operating system. | `driver-api` |
 | `result-store` | Temporary disk storage for result pages. | `driver-api` |

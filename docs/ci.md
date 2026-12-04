@@ -37,6 +37,7 @@ To run one stage, give its name, for example `python3 scripts/ci/quality.py ui-p
 | `ui-policy` | Visual constants, stylesheets, icons and ad-hoc empty or failed labels in screen code. Also mnemonics outside menu bar titles, em dash separators, generic `Success` toast titles, error text that starts with `Failed to`, that has `Unable to`, or that has `failed.` or `failed:`, the terms that `docs/style-guide.md` does not permit, placeholders that give an instruction, search placeholders without a final `…`, `metrics.h` and `fonts.h` enum values with no caller outside their definition files, a member read from `value<T>()` of a temporary `QVariant`, a header other than a `tools/` header in a `CHOSCORDB_DEVELOPMENT_PREVIEW` block, a `new QCheckBox` in a screen without a `ui-ok` reason (use `design::createSwitch`), and stock buttons or literal sizes in the gallery (`scripts/ci/ui_policy.py`). |
 | `ui-consistency` | The census of UI control construction sites (`scripts/ci/ui_consistency.py`). |
 | `perf-policy` | Code patterns that become slow with large data (`scripts/ci/perf_policy.py`). |
+| `layer-policy` | Includes and crate dependencies that break the layer order (`scripts/ci/layer_policy.py`). |
 | `source-inventory` | Dead or copied native code (`scripts/ci/source_inventory.py`). |
 | `docs-policy` | Documentation links and sentence length (`scripts/ci/docs_policy.py`). |
 | `comment-policy` | No comments in first-party code (`scripts/ci/comment_policy.py`). |
@@ -79,12 +80,13 @@ Fix the finding before you add a marker.
 | --- | --- | --- |
 | `ui-policy` | `// ui-ok: <reason>` | None |
 | `perf-policy` | `// perf-ok: <reason>` | None |
+| `layer-policy` | None | `INCLUDE_EXCEPTIONS` in `scripts/ci/layer_policy.py` |
 | `cpp-ownership` | `// ui-budget: <reason>` for a UI number that is equal to a Rust limit | `scripts/ci/cpp_ownership_exceptions.json` |
 | `source-inventory` | None | `EXCEPTIONS` in `scripts/ci/source_inventory.py` |
 | `docs-policy` | `<!-- docs-ok: <reason> -->` | None |
 | `comment-policy` | The directives in [comment-policy](#comment-policy) | None |
 
-Use `--json` with `ui_consistency.py`, `perf_policy.py`, `source_inventory.py`, `cpp_ownership.py` or `docs_policy.py` to get the findings as JSON.
+Use `--json` with `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `source_inventory.py`, `cpp_ownership.py` or `docs_policy.py` to get the findings as JSON.
 
 ### ui-policy
 
@@ -145,6 +147,23 @@ If the component uses a new construction pattern, extend the checker and add a r
 - One zero-delay timer for each model signal.
 - Bridge calls, SVG parsers, image loads, regex compilation and linear searches in paint, size-hint, `data()` or `parent()` paths.
 - Helper functions that a hot path calls and that call `EngineAdapter`. The gate follows the helper calls.
+
+### layer-policy
+
+`layer-policy` enforces the layer order of [Architecture](architecture.md).
+`DESKTOP_LAYERS` gives the desktop order, from the bottom to the top:
+`design_system`, `bridge`, `models`, `widgets`, `tools` and `app`.
+The gate rejects these items:
+
+- An include in `desktop/` of a file in a higher layer.
+- A C++ file in a `desktop/` directory that is not in `DESKTOP_LAYERS`.
+- An `INCLUDE_EXCEPTIONS` entry for an include that is gone.
+- A crate dependency on a higher layer. `CRATE_LAYERS` gives the order: `driver-api`, the drivers and services, `core` and `bridge`.
+- A dependency on a `driver-*` crate from a crate other than `bridge`.
+- A cycle between workspace crates. This check includes the development dependencies.
+
+The crate checks read `[dependencies]` and `[build-dependencies]`. They do not read `[dev-dependencies]`, because tests can create drivers.
+The gate reads the `Cargo.toml` files with `tomllib`. It does not run `cargo`.
 
 ### source-inventory
 
