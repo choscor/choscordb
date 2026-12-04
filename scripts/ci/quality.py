@@ -135,6 +135,10 @@ def perf_policy():
     run_command([PYTHON, "scripts/ci/perf_policy.py"])
 
 
+def layer_policy():
+    run_command([PYTHON, "scripts/ci/layer_policy.py"])
+
+
 def docs_policy():
     run_command([PYTHON, "scripts/ci/docs_policy.py"])
 
@@ -324,6 +328,7 @@ STAGES = {
     "ui-policy": ui_policy,
     "ui-consistency": ui_consistency,
     "perf-policy": perf_policy,
+    "layer-policy": layer_policy,
     "source-inventory": source_inventory,
     "docs-policy": docs_policy,
     "comment-policy": comment_policy,
@@ -353,6 +358,7 @@ FAST_STAGES = (
     "ui-policy",
     "ui-consistency",
     "perf-policy",
+    "layer-policy",
     "source-inventory",
     "docs-policy",
     "comment-policy",

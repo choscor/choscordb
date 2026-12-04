@@ -1,5 +1,5 @@
 #pragma once
-#include "models/result_table_model.h"
+#include "bridge/result_cell.h"
 #include <QList>
 #include <QString>
 #include <QStringList>

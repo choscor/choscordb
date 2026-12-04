@@ -1,6 +1,6 @@
 #pragma once
 
-#include "models/result_table_model.h"
+#include "bridge/result_cell.h"
 
 namespace choscordb {
 struct ColumnDto;

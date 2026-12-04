@@ -2,11 +2,11 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/result_cell.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
 #include "bridge/trigger_script.h"
 #include "bridge/value_preview.h"
-#include "models/result_table_model.h"
 #include <QDateTime>
 #include <QHash>
 #include <QList>

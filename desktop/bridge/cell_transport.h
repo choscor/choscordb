@@ -1,7 +1,7 @@
 #pragma once
 
+#include "bridge/result_cell.h"
 #include "bridge/rust_text.h"
-#include "models/result_table_model.h"
 
 namespace choscordb::bridge_detail {
 inline CellDto cellDto(const Cell& value, bool eligibilityOnly = false,
