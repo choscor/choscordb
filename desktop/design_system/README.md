@@ -1,9 +1,7 @@
 # Design-system component map
 
-This library owns reusable presentation and Qt control customization. It has no
-application, feature-widget, database, QScintilla or Rust dependency. Existing Qt
-classes, dynamic properties, signals, input handling and visual output are
-preserved by the component extraction.
+This library owns reusable presentation and Qt control customization.
+`scripts/ci/ui_policy.py` rejects an include of a higher layer.
 
 ## Ownership
 
@@ -36,6 +34,7 @@ preserved by the component extraction.
 | Scrollbar | `scrollbar/`: scrollbar dimensions and states |
 | Splitter, separator | `splitter/`, `separator/`: handles and horizontal/vertical rules |
 | Progress | `progress/`: progress track/chunk styles |
+| Spinner | `spinner/`: the Kumo loader for busy states; it stays still with reduced motion |
 | Menu | `menu/`: owner-contained menus and shared popup presentation, shadow, submenu placement and check painting |
 | Tooltip | `tooltip/`: owner-contained painted surface and event lifecycle |
 | Dock | `dock/`: existing dock-title styles |
@@ -59,113 +58,30 @@ uses semantic theme colors and metrics in the feature widget.
 
 ## Foundations and integration
 
-The token vocabulary, scales, typography roles and state model are documented in
-`docs/design-system.md`.
+`docs/design-system.md` gives the Kumo provenance and the decisions.
+The non-component files (`colors/`, `metrics/`, `fonts/`, `tokens/`, `style/`, `icons`, `theme*`, `control_style`) are the foundations.
 
-- `colors/`: `design::Colors` (the Kumo named colors in `colorTokens`), contrast and forced-contrast
-  resolution. Literal palette colors live only here.
-- `metrics/`: the Kumo `Dimension`, `Spacing` and `Radius` scales, elevation,
-  motion, and `LayoutMetrics` for window defaults and initial pane sizes.
-- `fonts/`: font registration and the macOS built-in `TextStyle` text styles.
-- `tokens/`: discoverable token catalog used by the developer gallery.
-- `icons.h/.cpp`: icon roles, resource lookup and themed rendering of upstream
-  Phosphor icons and brand logos.
-- `theme.h/.cpp`: resolved-theme value, widget-scope lookup and Qt palette.
-- `theme_manager.h/.cpp`: application/root theme lifecycle.
-- `platform_accessibility.h/.cpp`: platform preference integration.
-- `control_style.h/.cpp`: Qt style coordinator; dispatches to component helpers,
-  preserves event order and delegates unhandled primitives to the base style.
-- `style/`: the one stylesheet assembly. `stylesheet.cpp` concatenates the
-  component QSS files in its `sharedCascade` order and expands named `@token`
-  placeholders; `themedStyleSheet` resolves a single file for a scoped widget.
-  It does not own component selectors or widget implementations.
-
-Use `ThemeManager` for a complete themed root. The existing property API
-(`variant`, `designRole`, `invalid`, etc.) stays unchanged. Cascade order is
-deliberate: a later file wins over an earlier rule of equal specificity, and each
-selector and property pair is defined in one file.
+Use `ThemeManager` for a complete themed root. Cascade order is deliberate: a
+later file wins over an earlier rule of equal specificity, and each selector and
+property pair is defined in one file.
 
 Keep a component's presentation and private behavior together, put workflow state
 in `desktop/widgets/` or application controllers, and register new source files
 in `cmake/DesktopComponents.cmake`. Public headers must compile independently.
-Internal consumers include the owning component header directly. The temporary
-compatibility headers from the first split have been removed after verifying
-that no source, test or tool uses them. `theme.h` remains the used aggregate API
-for resolved themes and their foundation types.
 
-The gallery host is `desktop/tools/preview/`. It exposes Tokens, Typography,
-Icons, and Components. Every user-visible component family in the Ownership
-table must have a rendered control in the gallery. Several related modules may
-share one specimen; internal style, painting, and presentation helpers are
-exercised through the controls that use them. The specimens use real design
-system controls and styles with synthetic content. Source labels point to the
-owning modules.
-
-| Preview specimen | Component families shown |
-| --- | --- |
-| Typography | Text, label, keyboard hint |
-| Icons | Shared icons |
-| Buttons, Button groups | Button, button group |
-| Tool buttons and dropdowns | Tool button |
-| Text and password fields, Shortcut entry | Field, focus indicator |
-| Numeric fields | Spin box, shared control glyphs |
-| Text areas and diagnostics | Text area |
-| Selects and popup rows | Select, shared control glyphs |
-| Checks and toggles | Checkbox, switch, radio button |
-| Switches | Switch thumb and track in both states |
-| Hover, pressed, selected and focus states | Field, item view rows and cells, pane tabs, tool button, check box, focus indicator |
-| Lists and navigation | List, tree, shared item view styles |
-| Columns with database types | Column row |
-| Saved connection rows | Navigation profile row |
-| Recent query history rows | Recent history row |
-| Dock panel | Dock |
-| Tabs with close and overflow | Tabs |
-| Workspace toolbar | Toolbar |
-| Result, object, and history status lines | Status line |
-| Empty, no-match and failed panel states | Panel state |
-| Scroll areas and scrollbars | Scrollbar |
-| Separators and splitters | Separator, splitter |
-| Table headers, cells and selection | Table, header, shared item view styles |
-| Tooltips and popovers | Tooltip |
-| Dialog header, body and footer | Dialog sections |
-| Modal dialog, Nonmodal content, Destructive confirmations | Modal dialog, dialog shell, confirmation dialog, shared dialog presentation |
-| Right sheet | Right sheet, JSON text view, and shared dialog presentation |
-| Quick search overlay | Quick search and shared dialog presentation |
-| Menus and submenus | Menu |
-| Feedback and toast states | Badge (including the driver variant), progress, toast region |
+The gallery host is `desktop/tools/preview/`. Every user-visible component
+family in the Ownership table must have a rendered control in the gallery.
+Several related modules may share one specimen; internal style, painting, and
+presentation helpers are exercised through the controls that use them. The
+specimens use real design system controls and styles with synthetic content.
 
 Whenever adding or changing code in a design-system component, add or update its
 visible Light/Dark specimen in `preview_window.cpp` and the matching check in
-`tests/desktop/preview_test.cpp`. Use the real control with synthetic content.
-When introducing a component family, update the specimen table above in the
-same change. Tokens, fonts, colors, metrics,
-theme, accessibility, and stylesheet assembly are foundations used by the
-gallery; they are not separate controls.
+`tests/desktop/preview_test.cpp`.
 
 ## Verification
 
-Run the development build, `ctest --preset dev`, the `choscordb-header-check`
-target and `scripts/ci/ui_policy.py`. For appearance changes, also compare gallery
-specimens under both themes. A source refactor should preserve the assembled QSS
-and rendering; platform-specific visual/accessibility behavior still needs native
-platform verification.
-
-Extraction verification on 2026-09-13: both assembled raw stylesheet cascades
-matched their pre-extraction contents exactly (8,740 control bytes and 2,238
-application bytes). Of 42 offscreen Light/Dark comparison captures, 41 were
-pixel-identical; the token page differed only in the source-column header
-position after its source paths changed. All 33 desktop tests and four source
-policy tests passed, as did standalone-header and development/release builds.
-The release linker reported cached Rust objects targeting a newer macOS version;
-older macOS compatibility and Windows/Linux/native accessibility were not
-validated by this extraction check.
-
-Compact design system, 2026-10-10: the phase 1 consolidation (one stylesheet
-assembly, named tokens, removed density and accent) rendered every offscreen
-Light/Dark gallery capture byte-identical except the token catalog, whose names
-changed. Phase 2 changed values deliberately (orange brand, compact sizes,
-unified states, seven type roles).
-
-Kumo design system, 2026-11-14: the tokens, sizes, type scale, icons and
-components now copy Cloudflare Kumo exactly, with Light and Dark only. The
-brand is Kumo blue, the font is Inter and the icons are Phosphor regular.
+For appearance changes, also compare gallery specimens under both themes. A
+source refactor should preserve the assembled QSS and rendering;
+platform-specific visual and accessibility behavior still needs native platform
+verification.
