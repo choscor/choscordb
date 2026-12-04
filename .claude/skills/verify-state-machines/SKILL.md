@@ -40,7 +40,7 @@ The check has four links. Each link stops a different kind of drift.
 4. `python3 scripts/ci/tla.py traces` makes TLC accept each trace as a behavior of `Connection.tla`.
 
 Links 1 and 2 bind the pure Rust functions to the spec. Links 3 and 4 bind the concurrent actor to the spec.
-`docs/architecture.md` (section "State machines") and `docs/ci.md` (section "tla-check and tla-traces") describe the same gates.
+`quality.py` runs links 2 and 4 as the `tla-check` and `tla-traces` stages.
 
 ## Does your change touch verified code?
 
@@ -84,12 +84,7 @@ These model steps map to code:
 
 ## Run the check
 
-Install the tools one time. You need Java 17 or later on `PATH`.
-
-```sh
-python3 scripts/ci/tla.py install
-```
-
+`docs/ci.md` (section "tla-check and tla-traces") gives the TLC install command and the exit codes of `tla.py`.
 Run the full check from the repository root. It takes about one minute after a build.
 
 ```sh
@@ -98,14 +93,6 @@ rm -rf target/tla-traces && cargo test -p choscordb-core --locked --test state_m
 
 Remove `target/tla-traces` first. Otherwise a trace from a deleted test stays and TLC checks it.
 Do not put the command in a pipeline. A pipeline can hide the exit code.
-
-The exit codes of `tla.py` are these:
-
-- `0`: no violations, and TLC accepted each trace.
-- `1`: TLC found a violation, a table differs from its spec, or TLC rejected a trace.
-- `2`: Java or the pinned TLC jar is missing. This is not a finding. Install the tools.
-
-`quality.py` runs links 2 and 4 as the `tla-check` and `tla-traces` stages.
 
 ## Read a failure
 
