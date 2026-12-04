@@ -85,8 +85,7 @@ Read [Continuous integration and quality gates](ci.md) for these commands.
 | `coverage` | `build/coverage` | `strict` with C++ coverage. Needs LLVM 23. |
 | `iwyu` | `build/iwyu` | `strict` with the Include-What-You-Use target. |
 
-`CHOSCORDB_ENABLE_STRICT_WARNINGS` is on by default.
-Thus all builds treat first-party C++ warnings as errors.
+`CHOSCORDB_ENABLE_STRICT_WARNINGS` is on by default, so all builds treat first-party C++ warnings as errors.
 
 ## Version
 
@@ -110,31 +109,10 @@ Passwords and other secrets go to the credential store of the operating system.
 
 ## Verify a change
 
-Run the Rust checks:
-
-```sh
-cargo test --workspace --locked
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-```
-
-Run the native build and tests:
-
-```sh
-cmake --build --preset dev
-ctest --preset dev
-```
-
-The test preset uses the Qt `offscreen` platform.
-The tests use real SQLite through Rust, CXX and Qt.
-The live PostgreSQL, MySQL and Oracle tests need a disposable server.
-Read [Tests and fixtures](testing.md) for these fixtures.
-
-Before you finish a change, run the quality gates:
-
-```sh
-python3 scripts/ci/quality.py fast
-```
+Run `python3 scripts/ci/quality.py fast`.
+[Continuous integration and quality gates](ci.md) gives the stages and the focused commands.
+The test preset uses the Qt `offscreen` platform and real SQLite through Rust, CXX and Qt.
+The live PostgreSQL, MySQL and Oracle tests need a fixture from [Tests and fixtures](testing.md).
 
 ## Headless smoke test on macOS
 
