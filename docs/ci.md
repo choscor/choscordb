@@ -154,7 +154,7 @@ Do not put `#` or `--` lines in these constructs.
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
 Exit code 2 means that Java or the jar is missing. The message gives the install command.
-Exit code 1 means that TLC found a violation or rejected a trace.
+Exit code 1 means that TLC found a violation, a table differs from its spec, or TLC rejected a trace.
 [Architecture](architecture.md#state-machines) gives the machines and the checks.
 
 ## Add a check for each new error
