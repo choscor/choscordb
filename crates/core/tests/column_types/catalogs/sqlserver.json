@@ -1,0 +1,351 @@
+{
+  "driver": "mssql",
+  "table_id": "SELECT 'mssql:table:dbo:{table}'",
+  "same": "{a} IS NOT DISTINCT FROM {b}",
+  "offered": "SELECT name FROM sys.types WHERE is_user_defined = 0 ORDER BY name",
+  "not_a_column_type": {
+    "timestamp": "The server writes this value itself, and it has a test in the driver crate."
+  },
+  "types": [
+    {
+      "type": "tinyint",
+      "header": "tinyint",
+      "values": [
+        ["0", "integer", "0"],
+        ["255", "integer", "255"]
+      ]
+    },
+    {
+      "type": "smallint",
+      "header": "smallint",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "int",
+      "header": "int",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "bigint",
+      "header": "bigint",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "bit",
+      "header": "bit",
+      "values": [
+        ["1", "boolean", "true"],
+        ["0", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "decimal(38,10)",
+      "covers": ["decimal"],
+      "header": "decimal(38,10)",
+      "values": [
+        ["-9999999999999999999999999999.9999999999", "decimal", "-9999999999999999999999999999.9999999999"],
+        ["0.1", "decimal", "0.1000000000"]
+      ]
+    },
+    {
+      "type": "numeric(5,2)",
+      "covers": ["numeric"],
+      "header": "numeric(5,2)",
+      "values": [
+        ["-0.05", "decimal", "-0.05"],
+        ["999.99", "decimal", "999.99"]
+      ]
+    },
+    {
+      "type": "money",
+      "header": "money",
+      "values": [
+        ["-922337203685477.5808", "decimal", "-922337203685477.5808"],
+        ["0.0500", "decimal", "0.0500"]
+      ]
+    },
+    {
+      "type": "smallmoney",
+      "header": "smallmoney",
+      "values": [
+        ["-214748.3648", "decimal", "-214748.3648"],
+        ["214748.3647", "decimal", "214748.3647"]
+      ]
+    },
+    {
+      "type": "real",
+      "header": "real",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["-3.4028235e38", "real", "-3.4028235e+38"],
+        ["16777216", "real", "16777216"],
+        ["1.18e-38", "real", "1.18e-38"]
+      ]
+    },
+    {
+      "type": "float",
+      "header": "float",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["1.7976931348623157e308", "real", "1.7976931348623157e+308"],
+        ["2.2250738585072014e-308", "real", "2.2250738585072014e-308"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "date",
+      "values": [
+        ["'0001-01-01'", "date", "0001-01-01"],
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'9999-12-31'", "date", "9999-12-31"]
+      ]
+    },
+    {
+      "type": "time(7)",
+      "covers": ["time"],
+      "header": "time(7)",
+      "values": [
+        ["'00:00:00.0000000'", "time", "00:00:00.0000000"],
+        ["'23:59:59.9999999'", "time", "23:59:59.9999999"]
+      ]
+    },
+    {
+      "type": "time(0)",
+      "header": "time(0)",
+      "values": [
+        ["'12:34:56'", "time", "12:34:56"]
+      ]
+    },
+    {
+      "type": "smalldatetime",
+      "header": "smalldatetime",
+      "values": [
+        ["'19000101'", "timestamp", "1900-01-01 00:00:00"],
+        ["'2079-06-06T23:59:00'", "timestamp", "2079-06-06 23:59:00"]
+      ]
+    },
+    {
+      "type": "datetime",
+      "header": "datetime",
+      "values": [
+        ["'17530101'", "timestamp", "1753-01-01 00:00:00.000"],
+        ["'9999-12-31T23:59:59.997'", "timestamp", "9999-12-31 23:59:59.997"],
+        ["'2024-02-29T12:34:56.123'", "timestamp", "2024-02-29 12:34:56.123"]
+      ]
+    },
+    {
+      "type": "datetime2(7)",
+      "covers": ["datetime2"],
+      "header": "datetime2(7)",
+      "values": [
+        ["'0001-01-01 00:00:00.0000000'", "timestamp", "0001-01-01 00:00:00.0000000"],
+        ["'9999-12-31 23:59:59.9999999'", "timestamp", "9999-12-31 23:59:59.9999999"]
+      ]
+    },
+    {
+      "type": "datetimeoffset(7)",
+      "covers": ["datetimeoffset"],
+      "header": "datetimeoffset(7)",
+      "values": [
+        ["'2024-02-29 12:34:56.1234567 +05:30'", "timestamp", "2024-02-29 12:34:56.1234567 +05:30"],
+        ["'0001-01-01 00:00:00.0000000 +00:00'", "timestamp", "0001-01-01 00:00:00.0000000 +00:00"],
+        ["'9999-12-31 23:59:59.9999999 +14:00'", "timestamp", "9999-12-31 23:59:59.9999999 +14:00"]
+      ]
+    },
+    {
+      "type": "char(5)",
+      "covers": ["char"],
+      "header": "char(5)",
+      "values": [
+        ["'ab'", "text", "ab   "]
+      ]
+    },
+    {
+      "type": "nchar(5)",
+      "covers": ["nchar"],
+      "header": "nchar(5)",
+      "values": [
+        ["N'漢字'", "text", "漢字   "]
+      ]
+    },
+    {
+      "type": "varchar(200)",
+      "covers": ["varchar"],
+      "header": "varchar(200)",
+      "values": [
+        ["N''", "text", ""],
+        ["N'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["N'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["N'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["N'NULL'", "text", "NULL"],
+        ["N' padded '", "text", " padded "],
+        ["N'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "varchar(max)",
+      "header": "varchar(max)",
+      "values": [
+        ["N''", "text", ""],
+        ["N'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["N'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["N'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["N'NULL'", "text", "NULL"],
+        ["N' padded '", "text", " padded "],
+        ["N'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "nvarchar(200)",
+      "covers": ["nvarchar"],
+      "header": "nvarchar(200)",
+      "values": [
+        ["N''", "text", ""],
+        ["N'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["N'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["N'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["N'NULL'", "text", "NULL"],
+        ["N' padded '", "text", " padded "],
+        ["N'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "nvarchar(max)",
+      "header": "nvarchar(max)",
+      "values": [
+        ["N''", "text", ""],
+        ["N'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["N'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["N'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["N'NULL'", "text", "NULL"],
+        ["N' padded '", "text", " padded "],
+        ["N'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "text COLLATE Latin1_General_CI_AS",
+      "covers": ["text"],
+      "header": "text",
+      "same": "CONVERT(varchar(max), {a}) IS NOT DISTINCT FROM CONVERT(varchar(max), {b})",
+      "values": [
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"]
+      ]
+    },
+    {
+      "type": "ntext COLLATE Latin1_General_CI_AS",
+      "covers": ["ntext"],
+      "header": "ntext",
+      "same": "CONVERT(nvarchar(max), {a}) IS NOT DISTINCT FROM CONVERT(nvarchar(max), {b})",
+      "values": [
+        ["N''", "text", ""],
+        ["N'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["N'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["N'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["N'NULL'", "text", "NULL"],
+        ["N' padded '", "text", " padded "],
+        ["N'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "sysname",
+      "header": "nvarchar(128)",
+      "values": [
+        ["N'漢字'", "text", "漢字"]
+      ]
+    },
+    {
+      "type": "binary(4)",
+      "covers": ["binary"],
+      "header": "binary(4)",
+      "values": [
+        ["0x00FF", "binary", "00ff0000"]
+      ]
+    },
+    {
+      "type": "varbinary(10)",
+      "covers": ["varbinary"],
+      "header": "varbinary(10)",
+      "values": [
+        ["0x", "binary", ""],
+        ["0x00FF10", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "varbinary(max)",
+      "header": "varbinary(max)",
+      "values": [
+        ["0x", "binary", ""],
+        ["0x00FF10", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "image",
+      "header": "image",
+      "same": "CONVERT(varbinary(max), {a}) IS NOT DISTINCT FROM CONVERT(varbinary(max), {b})",
+      "values": [
+        ["0x", "binary", ""],
+        ["0x00FF10", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "uniqueidentifier",
+      "header": "uniqueidentifier",
+      "values": [
+        ["'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'", "uuid", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"]
+      ]
+    },
+    {
+      "type": "xml",
+      "header": "xml",
+      "same": "CONVERT(nvarchar(max), {a}) IS NOT DISTINCT FROM CONVERT(nvarchar(max), {b})",
+      "values": [
+        ["'<a b=\"1\">é</a>'", "text", "<a b=\"1\">é</a>"]
+      ]
+    },
+    {
+      "type": "sql_variant",
+      "header": "sql_variant",
+      "not_editable": "A typed text would lose the base type of the value.",
+      "not_exportable": "A literal would lose the base type of the value.",
+      "values": [
+        ["CAST(1.50 AS decimal(5,2))", "fallback", "1.50"],
+        ["N'x'", "fallback", "x"]
+      ]
+    },
+    {
+      "type": "hierarchyid",
+      "header": "hierarchyid",
+      "values": [
+        ["'/1/2/'", "binary", "5b40"]
+      ]
+    },
+    {
+      "type": "geometry",
+      "header": "geometry",
+      "same": "CONVERT(varbinary(max), {a}) IS NOT DISTINCT FROM CONVERT(varbinary(max), {b})",
+      "values": [
+        ["geometry::STGeomFromText('POINT(1 2)',0)", "binary", "00000000010c000000000000f03f0000000000000040"]
+      ]
+    },
+    {
+      "type": "geography",
+      "header": "geography",
+      "same": "CONVERT(varbinary(max), {a}) IS NOT DISTINCT FROM CONVERT(varbinary(max), {b})",
+      "values": [
+        ["geography::STGeomFromText('POINT(1 2)',4326)", "binary", "e6100000010c0000000000000040000000000000f03f"]
+      ]
+    }
+  ]
+}

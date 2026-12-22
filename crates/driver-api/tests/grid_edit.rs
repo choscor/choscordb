@@ -118,10 +118,10 @@ fn keyed_plain_columns_allow_updates_in_all_dialects() {
 fn editability_blocks_unsafe_comparisons_but_keeps_safe_inserts() {
     let mut input = request(GridEditDriver::Postgres);
     input.columns[1].database_type = "custom_enum".into();
-    let unsupported = grid_editability(&input);
-    assert_eq!(unsupported.editable, [false, false]);
-    assert!(!unsupported.can_delete);
-    assert!(unsupported.can_insert);
+    let compared_as_text = grid_editability(&input);
+    assert_eq!(compared_as_text.editable, [false, true]);
+    assert!(compared_as_text.can_delete);
+    assert!(compared_as_text.can_insert);
 
     input.columns[1].enum_source_column = "title".into();
     input.columns[1].enum_choices = vec!["new".into(), "old".into()];

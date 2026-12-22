@@ -136,9 +136,9 @@ fn value_text(value: &Value) -> Result<String> {
         Value::Null => "NULL".into(),
         Value::Bool(value) => value.to_string(),
         Value::Integer(value) => value.to_string(),
-        Value::Real(value) if value.is_finite() => real_text(*value),
-        Value::Real(_) | Value::Deferred { .. } => {
-            return Err(invalid("Deferred or nonfinite values cannot be edited"));
+        Value::Real(value) => real_text(*value),
+        Value::Deferred { .. } => {
+            return Err(invalid("Deferred values cannot be edited"));
         }
         Value::DeferredFallback { .. } | Value::FallbackText { .. } | Value::Unavailable { .. } => {
             return Err(invalid("Fallback or unavailable values cannot be edited"));
@@ -316,6 +316,9 @@ mod tests {
         );
         assert!(insert_row("(?)", &[]).is_err());
         assert!(insert_row("()", &[Value::Null]).is_err());
-        assert!(insert_row("(?)", &[Value::Real(f64::NAN)]).is_err());
+        assert_eq!(
+            insert_row("(?)", &[Value::Real(f64::NEG_INFINITY)]).unwrap(),
+            "(-inf)"
+        );
     }
 }

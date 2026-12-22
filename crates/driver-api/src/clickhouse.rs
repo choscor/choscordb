@@ -59,6 +59,13 @@ pub(crate) fn integer_fits(database_type: &str, text: &str) -> bool {
     }
 }
 
+pub fn interval(database_type: &str) -> bool {
+    let value = value_type(database_type).to_ascii_lowercase();
+    value
+        .strip_prefix("interval")
+        .is_some_and(|unit| unit.starts_with(|first: char| first.is_ascii_alphabetic()))
+}
+
 pub fn literal(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "''"))
 }

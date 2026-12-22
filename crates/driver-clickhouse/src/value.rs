@@ -1,6 +1,8 @@
 use crate::error::{schema_limit, unreadable};
 use bytes::Bytes;
-use choscordb_driver_api::{Column, Result, Row, Value, clickhouse_value_type};
+use choscordb_driver_api::{
+    Column, Result, Row, Value, clickhouse_interval, clickhouse_value_type,
+};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +16,7 @@ pub(crate) enum Kind {
     Timestamp,
     Uuid,
     Json,
+    Binary,
     Text,
 }
 
@@ -29,8 +32,8 @@ pub(crate) fn kind(database_type: &str) -> Kind {
     let stored = stored_type(database_type);
     let head = stored.split('(').next().unwrap_or_default();
     match head {
-        "Int8" | "Int16" | "Int32" | "Int64" | "Int128" | "Int256" | "UInt8" | "UInt16"
-        | "UInt32" | "UInt64" | "UInt128" | "UInt256" => Kind::Integer,
+        "Int8" | "Int16" | "Int32" | "Int64" | "Int128" | "Int256" | "Int512" | "UInt8"
+        | "UInt16" | "UInt32" | "UInt64" | "UInt128" | "UInt256" | "UInt512" => Kind::Integer,
         "Float32" | "Float64" | "BFloat16" => Kind::Real,
         "Decimal" => Kind::Decimal,
         "Bool" => Kind::Bool,
@@ -39,6 +42,8 @@ pub(crate) fn kind(database_type: &str) -> Kind {
         "DateTime" | "DateTime64" => Kind::Timestamp,
         "UUID" => Kind::Uuid,
         "JSON" => Kind::Json,
+        "AggregateFunction" => Kind::Binary,
+        _ if clickhouse_interval(stored) => Kind::Integer,
         _ => Kind::Text,
     }
 }
@@ -119,8 +124,22 @@ pub(crate) fn columns(names: &[u8], types: &[u8], max_bytes: usize) -> Result<Ve
         .collect())
 }
 
+fn has_quoted_parts(field: &[u8]) -> bool {
+    let mut bytes = field.iter();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'\\' => {
+                bytes.next();
+            }
+            b'\'' => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 fn unescaped(field: &[u8]) -> Cow<'_, [u8]> {
-    if !field.contains(&b'\\') {
+    if !field.contains(&b'\\') || has_quoted_parts(field) {
         return Cow::Borrowed(field);
     }
     let mut output = Vec::with_capacity(field.len());
@@ -150,6 +169,9 @@ pub(crate) fn fields(line: &[u8]) -> impl Iterator<Item = Option<Cow<'_, [u8]>>>
 }
 
 fn cell(kind: Kind, bytes: Cow<'_, [u8]>) -> Value {
+    if kind == Kind::Binary {
+        return Value::Binary(bytes.into_owned());
+    }
     let text = match String::from_utf8(bytes.into_owned()) {
         Ok(text) => text,
         Err(error) => return Value::Binary(error.into_bytes()),
@@ -173,7 +195,7 @@ fn cell(kind: Kind, bytes: Cow<'_, [u8]>) -> Value {
         Kind::Timestamp => Value::Timestamp(text),
         Kind::Uuid => Value::Uuid(text),
         Kind::Json => Value::Json(text),
-        Kind::Text => Value::Text(text),
+        Kind::Text | Kind::Binary => Value::Text(text),
     }
 }
 
@@ -290,6 +312,21 @@ mod tests {
             ]
         );
         assert!(shape.row(&Bytes::from_static(b"one")).is_err());
+    }
+
+    #[test]
+    fn a_composite_value_keeps_the_escapes_of_its_strings() {
+        let shape = RowShape::Cells([Kind::Text].into());
+        for (line, shown) in [
+            (r"['a',NULL,'it\'s \\ x']", r"['a',NULL,'it\'s \\ x']"),
+            (r"it\'s [\\]", r"it's [\]"),
+        ] {
+            assert!(
+                shape.row(&Bytes::from_static(line.as_bytes())).unwrap()
+                    == [Value::Text(shown.into())],
+                "{line}"
+            );
+        }
     }
 
     #[test]

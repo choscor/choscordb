@@ -1,10 +1,10 @@
-use choscordb_driver_api::real_text;
+use choscordb_driver_api::{real_text, single_as_double};
 
 #[test]
 fn a_real_has_one_short_text_that_reads_back_as_the_same_value() {
     for (value, text) in [
         (0.0, "0"),
-        (-0.0, "0"),
+        (-0.0, "-0"),
         (0.1, "0.1"),
         (-2.5, "-2.5"),
         (42.0, "42"),
@@ -21,6 +21,23 @@ fn a_real_has_one_short_text_that_reads_back_as_the_same_value() {
         assert_eq!(text.parse::<f64>().unwrap(), value);
     }
     assert_eq!(real_text(f64::NAN), "nan");
+}
+
+#[test]
+fn a_single_precision_real_shows_only_its_own_digits() {
+    for (value, text) in [
+        (0.1_f32, "0.1"),
+        (-0.0, "-0"),
+        (16_777_216.0, "16777216"),
+        (f32::MAX, "3.4028235e+38"),
+        (1e-45, "1e-45"),
+        (f32::INFINITY, "inf"),
+        (f32::NAN, "nan"),
+    ] {
+        assert_eq!(real_text(single_as_double(value)), text);
+        let back = single_as_double(value) as f32;
+        assert!(back.to_bits() == value.to_bits() || value.is_nan());
+    }
 }
 
 #[test]

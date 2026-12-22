@@ -43,6 +43,17 @@ class FuzzTests(unittest.TestCase):
             ["pin_file"],
         )
 
+    def test_a_private_run_names_only_the_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(fuzz, "WORK", Path(folder)):
+                (Path(folder) / "sql_text.log").write_text(
+                    "panicked\nTest unit written to /secret/crash-1\n"
+                )
+                self.assertIn("/secret/crash-1", fuzz.summary("sql_text", 1))
+                private = fuzz.summary("sql_text", 1, private=True)
+        self.assertRegex(private, r"^sql_text: FAULT")
+        self.assertNotRegex(private, "panicked|/secret")
+
     def test_a_failed_run_returns_an_error(self):
         with (
             mock.patch.object(fuzz, "build"),

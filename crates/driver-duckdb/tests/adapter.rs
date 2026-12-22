@@ -186,7 +186,7 @@ async fn each_type_keeps_its_exact_value() {
         .await
         .unwrap();
     assert!(matches!(&fallback[0][0], Value::FallbackText { text, .. } if text == "5"));
-    let unavailable = query(&mut *db, "SELECT 5::BIGNUM AS v").await.unwrap();
+    let unavailable = query(&mut *db, "SELECT 5::VARIANT AS v").await.unwrap();
     assert!(matches!(&unavailable[0][0], Value::Unavailable { .. }));
     db.close().await.unwrap();
 }

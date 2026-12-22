@@ -46,3 +46,11 @@ jobs:
         run: cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
       - name: Run DuckDB core integration tests
         run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
+      - name: Show every DuckDB column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored duckdb_shows
+      - name: Check the memory use of the DuckDB driver with AddressSanitizer
+        if: runner.os == 'Linux'
+        env:
+          RUSTC_BOOTSTRAP: '1'
+          RUSTFLAGS: -Zsanitizer=address
+        run: cargo test -p choscordb-driver-duckdb --target x86_64-unknown-linux-gnu --target-dir target/asan --locked -- --include-ignored

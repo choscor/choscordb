@@ -41,3 +41,5 @@ jobs:
         run: cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
       - name: Run ClickHouse core integration tests
         run: cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1
+      - name: Show each ClickHouse column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored clickhouse_shows

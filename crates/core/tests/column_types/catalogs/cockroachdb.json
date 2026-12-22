@@ -1,0 +1,434 @@
+{
+  "driver": "postgres",
+  "setup": [
+    "SET TIME ZONE 'UTC'",
+    "DROP TABLE IF EXISTS column_type_source, column_type_copy",
+    "DROP TYPE IF EXISTS column_type_mood",
+    "DROP TYPE IF EXISTS column_type_pair",
+    "CREATE TYPE column_type_mood AS ENUM ('happy', 'it''s 漢字')",
+    "CREATE TYPE column_type_pair AS (a integer, b text)"
+  ],
+  "table_id": "SELECT 'pg:relation:' || '{table}'::regclass::oid::text",
+  "same": "{a}::text IS NOT DISTINCT FROM {b}::text",
+  "offered": "SELECT typname::text FROM pg_catalog.pg_type WHERE typtype = 'b' AND typelem = 0 ORDER BY 1",
+  "not_a_column_type": {
+    "jsonpath": "The server accepts no column of this type.",
+    "unknown": "The server gives this type to untyped literals only.",
+    "aclitem": "The server accepts no column of this type."
+  },
+  "types": [
+    {
+      "type": "smallint",
+      "covers": ["int2"],
+      "header": "smallint",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["0", "integer", "0"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "INT4",
+      "covers": ["int4"],
+      "header": "integer",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "bigint",
+      "covers": ["int8"],
+      "header": "bigint",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9007199254740993", "integer", "9007199254740993"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "numeric",
+      "header": "numeric",
+      "values": [
+        ["0", "decimal", "0"],
+        ["1.10", "decimal", "1.10"],
+        ["-0.00000000000000000000000000000001", "decimal", "-0.00000000000000000000000000000001"],
+        ["'123456789012345678901234567890.123456789012345678901234567890'", "decimal", "123456789012345678901234567890.123456789012345678901234567890"],
+        ["'NaN'", "decimal", "NaN"],
+        ["'Infinity'", "decimal", "Infinity"],
+        ["'-Infinity'", "decimal", "-Infinity"]
+      ]
+    },
+    {
+      "type": "numeric(40,10)",
+      "header": "numeric(40,10)",
+      "values": [
+        ["999999999999999999999999999999.9999999999", "decimal", "999999999999999999999999999999.9999999999"],
+        ["-1.5", "decimal", "-1.5000000000"]
+      ]
+    },
+    {
+      "type": "real",
+      "covers": ["float4"],
+      "header": "real",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'-3.4028235e38'", "real", "-3.4028235e+38"],
+        ["'1e-45'", "real", "1e-45"],
+        ["'16777216'", "real", "16777216"],
+        ["'3.1415927'", "real", "3.1415927"],
+        ["'-0'", "real", "-0"],
+        ["'NaN'", "real", "nan"],
+        ["'Infinity'", "real", "inf"],
+        ["'-Infinity'", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "double precision",
+      "covers": ["float8"],
+      "header": "double precision",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'1.7976931348623157e308'", "real", "1.7976931348623157e+308"],
+        ["'5e-324'", "real", "5e-324"],
+        ["'-0'", "real", "-0"],
+        ["'NaN'", "real", "nan"],
+        ["'Infinity'", "real", "inf"],
+        ["'-Infinity'", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "covers": ["bool"],
+      "header": "boolean",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "text",
+      "header": "text",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "varchar(40)",
+      "covers": ["varchar"],
+      "header": "character varying(40)",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "char(5)",
+      "covers": ["bpchar"],
+      "header": "character(5)",
+      "values": [
+        ["'漢字'", "text", "漢字"]
+      ]
+    },
+    {
+      "type": "\"char\"",
+      "covers": ["char"],
+      "header": "\"char\"",
+      "values": [
+        ["'a'", "text", "a"]
+      ]
+    },
+    {
+      "type": "name",
+      "header": "name",
+      "values": [
+        ["'pg_class'", "text", "pg_class"]
+      ]
+    },
+    {
+      "type": "bytea",
+      "header": "bytea",
+      "values": [
+        ["''", "binary", ""],
+        ["'\\x00ff10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "date",
+      "values": [
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'0001-01-01'", "date", "0001-01-01"],
+        ["'4713-01-01 BC'", "date", "4713-01-01 BC"],
+        ["'9999-12-31'", "date", "9999-12-31"],
+        ["'5874897-12-31'", "date", "5874897-12-31"],
+        ["'infinity'", "date", "infinity"],
+        ["'-infinity'", "date", "-infinity"]
+      ]
+    },
+    {
+      "type": "time",
+      "header": "time without time zone",
+      "values": [
+        ["'00:00:00'", "time", "00:00:00"],
+        ["'23:59:59.999999'", "time", "23:59:59.999999"],
+        ["'24:00:00'", "time", "24:00:00"]
+      ]
+    },
+    {
+      "type": "time with time zone",
+      "covers": ["timetz"],
+      "header": "time with time zone",
+      "values": [
+        ["'12:34:56.7+05:30'", "time", "12:34:56.7+05:30"],
+        ["'00:00:00-15:59'", "time", "00:00:00-15:59"]
+      ]
+    },
+    {
+      "type": "timestamp",
+      "header": "timestamp without time zone",
+      "values": [
+        ["'2024-02-29 12:34:56.789012'", "timestamp", "2024-02-29 12:34:56.789012"],
+        ["'0001-01-01 00:00:00'", "timestamp", "0001-01-01 00:00:00"],
+        ["'4713-01-01 00:00:00 BC'", "timestamp", "4713-01-01 00:00:00 BC"],
+        ["'294276-12-31 23:59:59.999999'", "timestamp", "294276-12-31 23:59:59.999999"],
+        ["'infinity'", "timestamp", "infinity"],
+        ["'-infinity'", "timestamp", "-infinity"]
+      ]
+    },
+    {
+      "type": "timestamp with time zone",
+      "covers": ["timestamptz"],
+      "header": "timestamp with time zone",
+      "values": [
+        ["'2024-03-10 02:30:00-08'", "timestamp", "2024-03-10 10:30:00+00:00"],
+        ["'2024-02-29 12:00:00.5+05:45'", "timestamp", "2024-02-29 06:15:00.5+00:00"]
+      ]
+    },
+    {
+      "type": "interval",
+      "header": "interval",
+      "values": [
+        ["'1 year 2 mons -3 days +04:05:06.789'", "text", "1 year 2 mons -3 days +04:05:06.789"],
+        ["'-00:00:00.000001'", "text", "-00:00:00.000001"],
+        ["'00:00:00'", "text", "00:00:00"],
+        ["'178000000 years'", "text", "178000000 years"]
+      ]
+    },
+    {
+      "type": "uuid",
+      "header": "uuid",
+      "values": [
+        ["'00000000-0000-0000-0000-000000000000'", "uuid", "00000000-0000-0000-0000-000000000000"],
+        ["'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'", "uuid", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"]
+      ]
+    },
+    {
+      "type": "jsonb",
+      "header": "jsonb",
+      "values": [
+        ["'{\"a\": [1, null, \"漢字\"], \"b\": 1.10}'", "json", "{\"a\": [1, null, \"漢字\"], \"b\": 1.10}"],
+        ["'null'", "json", "null"],
+        ["'12345678901234567890.123456789'", "json", "12345678901234567890.123456789"]
+      ]
+    },
+    {
+      "type": "bit(5)",
+      "covers": ["bit"],
+      "header": "bit(5)",
+      "values": [
+        ["'10101'", "text", "10101"]
+      ]
+    },
+    {
+      "type": "bit varying(10)",
+      "covers": ["varbit"],
+      "header": "bit varying(10)",
+      "values": [
+        ["''", "text", ""],
+        ["'0101'", "text", "0101"]
+      ]
+    },
+    {
+      "type": "inet",
+      "header": "inet",
+      "values": [
+        ["'192.168.0.1'", "text", "192.168.0.1"],
+        ["'10.0.0.1/8'", "text", "10.0.0.1/8"],
+        ["'2001:db8::1/64'", "text", "2001:db8::1/64"]
+      ]
+    },
+    {
+      "type": "tsvector",
+      "header": "tsvector",
+      "values": [
+        ["'''cat'':3 ''fat'':2A ''it''''s'''", "text", "'cat':3 'fat':2A 'it''s'"]
+      ]
+    },
+    {
+      "type": "tsquery",
+      "header": "tsquery",
+      "values": [
+        ["'''fat'' & ( ''rat'' | ''cat'' )'", "text", "'fat' & ( 'rat' | 'cat' )"]
+      ]
+    },
+    {
+      "type": "INT4[]",
+      "header": "integer[]",
+      "values": [
+        ["'{}'", "text", "{}"],
+        ["'{1,NULL,-3}'", "text", "{1,NULL,-3}"]
+      ]
+    },
+    {
+      "type": "text[]",
+      "header": "text[]",
+      "values": [
+        ["'{\"a,b\",\"quote \\\" and \\\\\",NULL,\"NULL\",\"\",漢字}'", "text", "{\"a,b\",\"quote \\\" and \\\\\",NULL,\"NULL\",\"\",漢字}"]
+      ]
+    },
+    {
+      "type": "column_type_mood",
+      "header": "column_type_mood",
+      "values": [
+        ["'happy'", "text", "happy"],
+        ["'it''s 漢字'", "text", "it's 漢字"]
+      ]
+    },
+    {
+      "type": "column_type_mood[]",
+      "header": "column_type_mood[]",
+      "values": [
+        ["'{happy}'", "text", "{happy}"]
+      ]
+    },
+    {
+      "type": "column_type_pair",
+      "header": "column_type_pair",
+      "not_editable": "The server cannot read a composite parameter from text.",
+      "values": [
+        ["'(1,\"a b\")'", "text", "(1,\"a b\")"],
+        ["'(,)'", "text", "(,)"]
+      ]
+    },
+    {
+      "type": "oid",
+      "header": "oid",
+      "values": [
+        ["4294967295", "text", "4294967295"]
+      ]
+    },
+    {
+      "type": "pg_lsn",
+      "header": "pg_lsn",
+      "values": [
+        ["'16/B374D848'", "text", "16/B374D848"]
+      ]
+    },
+    {
+      "type": "regclass",
+      "header": "regclass",
+      "values": [
+        ["42::regclass", "text", "42"]
+      ]
+    },
+    {
+      "type": "regnamespace",
+      "header": "regnamespace",
+      "values": [
+        ["42::regnamespace", "text", "42"]
+      ]
+    },
+    {
+      "type": "regproc",
+      "header": "regproc",
+      "values": [
+        ["42::regproc", "text", "42"]
+      ]
+    },
+    {
+      "type": "regprocedure",
+      "header": "regprocedure",
+      "values": [
+        ["42::regprocedure", "text", "42"]
+      ]
+    },
+    {
+      "type": "regrole",
+      "header": "regrole",
+      "values": [
+        ["42::regrole", "text", "42"]
+      ]
+    },
+    {
+      "type": "regtype",
+      "header": "regtype",
+      "values": [
+        ["42::regtype", "text", "42"]
+      ]
+    },
+    {
+      "type": "refcursor",
+      "header": "refcursor",
+      "values": [
+        ["'cursor name'", "text", "cursor name"]
+      ]
+    },
+    {
+      "type": "citext",
+      "header": "citext",
+      "values": [
+        ["'MiXed'", "text", "MiXed"]
+      ]
+    },
+    {
+      "type": "ltree",
+      "header": "ltree",
+      "values": [
+        ["'Top.Science'", "text", "Top.Science"]
+      ]
+    },
+    {
+      "type": "vector(3)",
+      "covers": ["vector"],
+      "header": "vector",
+      "table_header": "vector(3)",
+      "values": [
+        ["'[1,2.5,-3]'", "text", "[1,2.5,-3]"]
+      ]
+    },
+    {
+      "type": "geometry",
+      "header": "geometry",
+      "values": [
+        ["'POINT(1 2)'", "text", "0101000000000000000000F03F0000000000000040"]
+      ]
+    },
+    {
+      "type": "geography",
+      "header": "geography",
+      "values": [
+        ["'POINT(1 2)'", "text", "0101000020E6100000000000000000F03F0000000000000040"]
+      ]
+    },
+    {
+      "type": "box2d",
+      "header": "box2d",
+      "values": [
+        ["'BOX(1 2,3 4)'", "text", "BOX(1 2,3 4)"]
+      ]
+    }
+  ]
+}

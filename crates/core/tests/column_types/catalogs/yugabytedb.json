@@ -1,0 +1,708 @@
+{
+  "driver": "postgres",
+  "setup": [
+    "SET TIME ZONE 'UTC'",
+    "DROP TABLE IF EXISTS column_type_source, column_type_copy",
+    "DROP TYPE IF EXISTS column_type_mood, column_type_pair",
+    "DROP DOMAIN IF EXISTS column_type_positive",
+    "CREATE TYPE column_type_mood AS ENUM ('happy', 'it''s 漢字')",
+    "CREATE TYPE column_type_pair AS (a integer, b text)",
+    "CREATE DOMAIN column_type_positive AS integer CHECK (VALUE > 0)"
+  ],
+  "table_id": "SELECT 'pg:relation:' || '{table}'::regclass::oid::text",
+  "same": "{a}::text IS NOT DISTINCT FROM {b}::text",
+  "offered": "SELECT typname::text FROM pg_catalog.pg_type WHERE typnamespace = 'pg_catalog'::regnamespace AND typtype IN ('b','r','m') AND typname NOT LIKE '\\_%' ORDER BY 1",
+  "not_a_column_type": {
+    "pg_node_tree": "PostgreSQL refuses input for this internal type.",
+    "pg_ndistinct": "PostgreSQL refuses input for this internal type.",
+    "pg_dependencies": "PostgreSQL refuses input for this internal type.",
+    "pg_mcv_list": "PostgreSQL refuses input for this internal type.",
+    "pg_brin_bloom_summary": "PostgreSQL refuses input for this internal type.",
+    "pg_brin_minmax_multi_summary": "PostgreSQL refuses input for this internal type.",
+    "gtsvector": "PostgreSQL refuses input for this internal type.",
+    "xid8": "The server stores an address instead of the value in a table."
+  },
+  "types": [
+    {
+      "type": "smallint",
+      "covers": ["int2"],
+      "header": "smallint",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["0", "integer", "0"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "integer",
+      "covers": ["int4"],
+      "header": "integer",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "bigint",
+      "covers": ["int8"],
+      "header": "bigint",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9007199254740993", "integer", "9007199254740993"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "numeric",
+      "header": "numeric",
+      "values": [
+        ["0", "decimal", "0"],
+        ["1.10", "decimal", "1.1"],
+        ["-0.00000000000000000000000000000001", "decimal", "-0.00000000000000000000000000000001"],
+        ["'123456789012345678901234567890.123456789012345678901234567890'", "decimal", "123456789012345678901234567890.12345678901234567890123456789"]
+      ]
+    },
+    {
+      "type": "numeric(40,10)",
+      "header": "numeric(40,10)",
+      "values": [
+        ["999999999999999999999999999999.9999999999", "decimal", "999999999999999999999999999999.9999999999"],
+        ["-1.5", "decimal", "-1.5000000000"]
+      ]
+    },
+    {
+      "type": "real",
+      "covers": ["float4"],
+      "header": "real",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'-3.4028235e38'", "real", "-3.4028235e+38"],
+        ["'1e-45'", "real", "1e-45"],
+        ["'16777216'", "real", "16777216"],
+        ["'3.1415927'", "real", "3.1415927"],
+        ["'-0'", "real", "-0"],
+        ["'NaN'", "real", "nan"],
+        ["'Infinity'", "real", "inf"],
+        ["'-Infinity'", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "double precision",
+      "covers": ["float8"],
+      "header": "double precision",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'1.7976931348623157e308'", "real", "1.7976931348623157e+308"],
+        ["'5e-324'", "real", "5e-324"],
+        ["'-0'", "real", "-0"],
+        ["'NaN'", "real", "nan"],
+        ["'Infinity'", "real", "inf"],
+        ["'-Infinity'", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "money",
+      "header": "money",
+      "values": [
+        ["'-$92,233,720,368,547,758.08'", "text", "-$92,233,720,368,547,758.08"],
+        ["'$0.05'", "text", "$0.05"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "covers": ["bool"],
+      "header": "boolean",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "text",
+      "header": "text",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "varchar(40)",
+      "covers": ["varchar"],
+      "header": "character varying(40)",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "char(5)",
+      "covers": ["bpchar"],
+      "header": "character(5)",
+      "values": [
+        ["'ab'", "text", "ab   "],
+        ["'漢字'", "text", "漢字   "]
+      ]
+    },
+    {
+      "type": "\"char\"",
+      "covers": ["char"],
+      "header": "\"char\"",
+      "values": [
+        ["'a'", "text", "a"]
+      ]
+    },
+    {
+      "type": "name",
+      "header": "name",
+      "values": [
+        ["'pg_class'", "text", "pg_class"]
+      ]
+    },
+    {
+      "type": "bytea",
+      "header": "bytea",
+      "values": [
+        ["''", "binary", ""],
+        ["'\\x00ff10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "date",
+      "values": [
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'0001-01-01'", "date", "0001-01-01"],
+        ["'4713-01-01 BC'", "date", "4713-01-01 BC"],
+        ["'9999-12-31'", "date", "9999-12-31"],
+        ["'5874897-12-31'", "date", "5874897-12-31"],
+        ["'infinity'", "date", "infinity"],
+        ["'-infinity'", "date", "-infinity"]
+      ]
+    },
+    {
+      "type": "time",
+      "header": "time without time zone",
+      "values": [
+        ["'00:00:00'", "time", "00:00:00"],
+        ["'23:59:59.999999'", "time", "23:59:59.999999"],
+        ["'24:00:00'", "time", "24:00:00"]
+      ]
+    },
+    {
+      "type": "time with time zone",
+      "covers": ["timetz"],
+      "header": "time with time zone",
+      "values": [
+        ["'12:34:56.7+05:30'", "time", "12:34:56.7+05:30"],
+        ["'00:00:00-15:59'", "time", "00:00:00-15:59"]
+      ]
+    },
+    {
+      "type": "timestamp",
+      "header": "timestamp without time zone",
+      "values": [
+        ["'2024-02-29 12:34:56.789012'", "timestamp", "2024-02-29 12:34:56.789012"],
+        ["'0001-01-01 00:00:00'", "timestamp", "0001-01-01 00:00:00"],
+        ["'4713-01-01 00:00:00 BC'", "timestamp", "4713-01-01 00:00:00 BC"],
+        ["'294276-12-31 23:59:59.999999'", "timestamp", "294276-12-31 23:59:59.999999"],
+        ["'infinity'", "timestamp", "infinity"],
+        ["'-infinity'", "timestamp", "-infinity"]
+      ]
+    },
+    {
+      "type": "timestamp with time zone",
+      "covers": ["timestamptz"],
+      "header": "timestamp with time zone",
+      "values": [
+        ["'2024-03-10 02:30:00-08'", "timestamp", "2024-03-10 10:30:00+00:00"],
+        ["'2024-02-29 12:00:00.5+05:45'", "timestamp", "2024-02-29 06:15:00.5+00:00"],
+        ["'infinity'", "timestamp", "infinity"],
+        ["'-infinity'", "timestamp", "-infinity"]
+      ]
+    },
+    {
+      "type": "interval",
+      "header": "interval",
+      "values": [
+        ["'1 year 2 mons -3 days +04:05:06.789'", "text", "1 year 2 mons -3 days +04:05:06.789"],
+        ["'-00:00:00.000001'", "text", "-00:00:00.000001"],
+        ["'00:00:00'", "text", "00:00:00"],
+        ["'178000000 years'", "text", "178000000 years"]
+      ]
+    },
+    {
+      "type": "uuid",
+      "header": "uuid",
+      "values": [
+        ["'00000000-0000-0000-0000-000000000000'", "uuid", "00000000-0000-0000-0000-000000000000"],
+        ["'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'", "uuid", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"]
+      ]
+    },
+    {
+      "type": "json",
+      "header": "json",
+      "values": [
+        ["'{\"b\": 1.10,  \"a\": [1, null, \"é\"]}'", "json", "{\"b\": 1.10,  \"a\": [1, null, \"é\"]}"],
+        ["'\"text\"'", "json", "\"text\""],
+        ["'null'", "json", "null"],
+        ["'12345678901234567890.123456789'", "json", "12345678901234567890.123456789"]
+      ]
+    },
+    {
+      "type": "jsonb",
+      "header": "jsonb",
+      "values": [
+        ["'{\"a\": [1, null, \"漢字\"], \"b\": 1.10}'", "json", "{\"a\": [1, null, \"漢字\"], \"b\": 1.10}"],
+        ["'null'", "json", "null"],
+        ["'12345678901234567890.123456789'", "json", "12345678901234567890.123456789"]
+      ]
+    },
+    {
+      "type": "jsonpath",
+      "header": "jsonpath",
+      "values": [
+        ["'$.\"a\"[*]?(@ > 1)'", "text", "$.\"a\"[*]?(@ > 1)"]
+      ]
+    },
+    {
+      "type": "xml",
+      "header": "xml",
+      "values": [
+        ["'<a b=\"1\">é &amp; it''s</a>'", "text", "<a b=\"1\">é &amp; it's</a>"]
+      ]
+    },
+    {
+      "type": "bit(5)",
+      "covers": ["bit"],
+      "header": "bit(5)",
+      "values": [
+        ["'10101'", "text", "10101"]
+      ]
+    },
+    {
+      "type": "bit varying(10)",
+      "covers": ["varbit"],
+      "header": "bit varying(10)",
+      "values": [
+        ["''", "text", ""],
+        ["'0101'", "text", "0101"]
+      ]
+    },
+    {
+      "type": "inet",
+      "header": "inet",
+      "values": [
+        ["'192.168.0.1'", "text", "192.168.0.1"],
+        ["'10.0.0.1/8'", "text", "10.0.0.1/8"],
+        ["'2001:db8::1/64'", "text", "2001:db8::1/64"]
+      ]
+    },
+    {
+      "type": "cidr",
+      "header": "cidr",
+      "values": [
+        ["'10.0.0.0/8'", "text", "10.0.0.0/8"],
+        ["'2001:db8::/32'", "text", "2001:db8::/32"]
+      ]
+    },
+    {
+      "type": "macaddr",
+      "header": "macaddr",
+      "values": [
+        ["'08:00:2b:01:02:03'", "text", "08:00:2b:01:02:03"]
+      ]
+    },
+    {
+      "type": "macaddr8",
+      "header": "macaddr8",
+      "values": [
+        ["'08:00:2b:01:02:03:04:05'", "text", "08:00:2b:01:02:03:04:05"]
+      ]
+    },
+    {
+      "type": "point",
+      "header": "point",
+      "values": [
+        ["'(1.5,-2)'", "text", "(1.5,-2)"]
+      ]
+    },
+    {
+      "type": "line",
+      "header": "line",
+      "values": [
+        ["'{1,-1,0}'", "text", "{1,-1,0}"]
+      ]
+    },
+    {
+      "type": "lseg",
+      "header": "lseg",
+      "values": [
+        ["'[(0,0),(1,1)]'", "text", "[(0,0),(1,1)]"]
+      ]
+    },
+    {
+      "type": "box",
+      "header": "box",
+      "values": [
+        ["'(2,2),(0,0)'", "text", "(2,2),(0,0)"],
+        ["'(4,1),(0,0)'", "text", "(4,1),(0,0)"]
+      ]
+    },
+    {
+      "type": "path",
+      "header": "path",
+      "values": [
+        ["'((0,0),(1,1),(2,0))'", "text", "((0,0),(1,1),(2,0))"],
+        ["'[(0,0),(1,1)]'", "text", "[(0,0),(1,1)]"]
+      ]
+    },
+    {
+      "type": "polygon",
+      "header": "polygon",
+      "values": [
+        ["'((0,0),(1,1),(2,0))'", "text", "((0,0),(1,1),(2,0))"]
+      ]
+    },
+    {
+      "type": "circle",
+      "header": "circle",
+      "values": [
+        ["'<(1,2),3>'", "text", "<(1,2),3>"]
+      ]
+    },
+    {
+      "type": "tsvector",
+      "header": "tsvector",
+      "values": [
+        ["'''cat'':3 ''fat'':2A ''it''''s'''", "text", "'cat':3 'fat':2A 'it''s'"]
+      ]
+    },
+    {
+      "type": "tsquery",
+      "header": "tsquery",
+      "values": [
+        ["'''fat'' & ( ''rat'' | ''cat'' )'", "text", "'fat' & ( 'rat' | 'cat' )"]
+      ]
+    },
+    {
+      "type": "int4range",
+      "header": "int4range",
+      "values": [
+        ["'empty'", "text", "empty"],
+        ["'[1,10)'", "text", "[1,10)"],
+        ["'(,)'", "text", "(,)"]
+      ]
+    },
+    {
+      "type": "int8range",
+      "header": "int8range",
+      "values": [
+        ["'[1,9223372036854775807)'", "text", "[1,9223372036854775807)"]
+      ]
+    },
+    {
+      "type": "numrange",
+      "header": "numrange",
+      "values": [
+        ["'(1.50,2.5]'", "text", "(1.50,2.5]"]
+      ]
+    },
+    {
+      "type": "daterange",
+      "header": "daterange",
+      "values": [
+        ["'[2024-01-01,2024-02-01)'", "text", "[2024-01-01,2024-02-01)"]
+      ]
+    },
+    {
+      "type": "tsrange",
+      "header": "tsrange",
+      "values": [
+        ["'[\"2024-01-01 00:00:00\",\"2024-02-01 00:00:00\")'", "text", "[\"2024-01-01 00:00:00\",\"2024-02-01 00:00:00\")"]
+      ]
+    },
+    {
+      "type": "tstzrange",
+      "header": "tstzrange",
+      "values": [
+        ["'[\"2024-01-01 00:00:00+00\",)'", "text", "[\"2024-01-01 00:00:00+00\",)"]
+      ]
+    },
+    {
+      "type": "int4multirange",
+      "header": "int4multirange",
+      "values": [
+        ["'{}'", "text", "{}"],
+        ["'{[1,3),[5,8)}'", "text", "{[1,3),[5,8)}"]
+      ]
+    },
+    {
+      "type": "int8multirange",
+      "header": "int8multirange",
+      "values": [
+        ["'{[1,3)}'", "text", "{[1,3)}"]
+      ]
+    },
+    {
+      "type": "nummultirange",
+      "header": "nummultirange",
+      "values": [
+        ["'{[1.5,3)}'", "text", "{[1.5,3)}"]
+      ]
+    },
+    {
+      "type": "datemultirange",
+      "header": "datemultirange",
+      "values": [
+        ["'{[2024-01-01,2024-01-05)}'", "text", "{[2024-01-01,2024-01-05)}"]
+      ]
+    },
+    {
+      "type": "tsmultirange",
+      "header": "tsmultirange",
+      "values": [
+        ["'{[\"2024-01-01 00:00:00\",\"2024-01-05 00:00:00\")}'", "text", "{[\"2024-01-01 00:00:00\",\"2024-01-05 00:00:00\")}"]
+      ]
+    },
+    {
+      "type": "tstzmultirange",
+      "header": "tstzmultirange",
+      "values": [
+        ["'{[\"2024-01-01 00:00:00+00\",\"2024-01-05 00:00:00+00\")}'", "text", "{[\"2024-01-01 00:00:00+00\",\"2024-01-05 00:00:00+00\")}"]
+      ]
+    },
+    {
+      "type": "integer[]",
+      "header": "integer[]",
+      "values": [
+        ["'{}'", "text", "{}"],
+        ["'{1,NULL,-3}'", "text", "{1,NULL,-3}"],
+        ["'{{1,2},{3,4}}'", "text", "{{1,2},{3,4}}"],
+        ["'[0:1]={7,8}'", "text", "[0:1]={7,8}"]
+      ]
+    },
+    {
+      "type": "text[]",
+      "header": "text[]",
+      "values": [
+        ["'{\"a,b\",\"quote \\\" and \\\\\",NULL,\"NULL\",\"\",漢字}'", "text", "{\"a,b\",\"quote \\\" and \\\\\",NULL,\"NULL\",\"\",漢字}"]
+      ]
+    },
+    {
+      "type": "numeric(6,2)[]",
+      "header": "numeric(6,2)[]",
+      "values": [
+        ["'{1.50,NaN}'", "text", "{1.50,NaN}"]
+      ]
+    },
+    {
+      "type": "timestamptz[]",
+      "header": "timestamp with time zone[]",
+      "values": [
+        ["'{\"2024-01-01 00:00:00+00\"}'", "text", "{\"2024-01-01 00:00:00+00\"}"]
+      ]
+    },
+    {
+      "type": "jsonb[]",
+      "header": "jsonb[]",
+      "values": [
+        ["'{\"{\\\"a\\\": 1}\"}'", "text", "{\"{\\\"a\\\": 1}\"}"]
+      ]
+    },
+    {
+      "type": "column_type_mood",
+      "header": "column_type_mood",
+      "values": [
+        ["'happy'", "text", "happy"],
+        ["'it''s 漢字'", "text", "it's 漢字"]
+      ]
+    },
+    {
+      "type": "column_type_mood[]",
+      "header": "column_type_mood[]",
+      "values": [
+        ["'{happy}'", "text", "{happy}"]
+      ]
+    },
+    {
+      "type": "column_type_pair",
+      "header": "column_type_pair",
+      "values": [
+        ["'(1,\"a b\")'", "text", "(1,\"a b\")"],
+        ["'(,)'", "text", "(,)"]
+      ]
+    },
+    {
+      "type": "column_type_positive",
+      "header": "column_type_positive",
+      "values": [
+        ["5", "integer", "5"]
+      ]
+    },
+    {
+      "type": "oid",
+      "header": "oid",
+      "values": [
+        ["4294967295", "text", "4294967295"]
+      ]
+    },
+    {
+      "type": "xid",
+      "header": "xid",
+      "values": [
+        ["'4294967295'", "text", "4294967295"]
+      ]
+    },
+    {
+      "type": "cid",
+      "header": "cid",
+      "values": [
+        ["'7'", "text", "7"]
+      ]
+    },
+    {
+      "type": "tid",
+      "header": "tid",
+      "values": [
+        ["'(0,1)'", "text", "(0,1)"]
+      ]
+    },
+    {
+      "type": "pg_lsn",
+      "header": "pg_lsn",
+      "values": [
+        ["'16/B374D848'", "text", "16/B374D848"]
+      ]
+    },
+    {
+      "type": "pg_snapshot",
+      "header": "pg_snapshot",
+      "values": [
+        ["'10:20:10,14,15'", "text", "10:20:10,14,15"]
+      ]
+    },
+    {
+      "type": "txid_snapshot",
+      "header": "txid_snapshot",
+      "values": [
+        ["'10:20:10,14,15'", "text", "10:20:10,14,15"]
+      ]
+    },
+    {
+      "type": "int2vector",
+      "header": "int2vector",
+      "values": [
+        ["'1 2 3'", "text", "1 2 3"]
+      ]
+    },
+    {
+      "type": "oidvector",
+      "header": "oidvector",
+      "values": [
+        ["'1 2 3'", "text", "1 2 3"]
+      ]
+    },
+    {
+      "type": "regclass",
+      "header": "regclass",
+      "values": [
+        ["'pg_class'", "text", "pg_class"]
+      ]
+    },
+    {
+      "type": "regcollation",
+      "header": "regcollation",
+      "values": [
+        ["'\"C\"'", "text", "\"C\""]
+      ]
+    },
+    {
+      "type": "regconfig",
+      "header": "regconfig",
+      "values": [
+        ["'english'", "text", "english"]
+      ]
+    },
+    {
+      "type": "regdictionary",
+      "header": "regdictionary",
+      "values": [
+        ["'simple'", "text", "simple"]
+      ]
+    },
+    {
+      "type": "regnamespace",
+      "header": "regnamespace",
+      "values": [
+        ["'pg_catalog'", "text", "pg_catalog"]
+      ]
+    },
+    {
+      "type": "regoper",
+      "header": "regoper",
+      "values": [
+        ["'||/'", "text", "||/"]
+      ]
+    },
+    {
+      "type": "regoperator",
+      "header": "regoperator",
+      "values": [
+        ["'+(integer,integer)'", "text", "+(integer,integer)"]
+      ]
+    },
+    {
+      "type": "regproc",
+      "header": "regproc",
+      "values": [
+        ["'now'", "text", "now"]
+      ]
+    },
+    {
+      "type": "regprocedure",
+      "header": "regprocedure",
+      "values": [
+        ["'sum(integer)'", "text", "sum(integer)"]
+      ]
+    },
+    {
+      "type": "regrole",
+      "header": "regrole",
+      "values": [
+        ["'pg_monitor'", "text", "pg_monitor"]
+      ]
+    },
+    {
+      "type": "regtype",
+      "header": "regtype",
+      "values": [
+        ["'integer'", "text", "integer"]
+      ]
+    },
+    {
+      "type": "refcursor",
+      "header": "refcursor",
+      "values": [
+        ["'cursor name'", "text", "cursor name"]
+      ]
+    },
+    {
+      "type": "aclitem",
+      "header": "aclitem",
+      "values": [
+        ["'pg_monitor=r/pg_monitor'", "text", "pg_monitor=r/pg_monitor"]
+      ]
+    }
+  ]
+}
