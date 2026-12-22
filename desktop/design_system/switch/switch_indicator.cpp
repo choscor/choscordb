@@ -1,4 +1,5 @@
 #include "design_system/switch/switch_indicator.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 
 #include <QPainter>
@@ -18,9 +19,11 @@ bool drawSwitchIndicator(const QStyleOption* option, QPainter* painter, const QW
     if (!enabled)
         painter->setOpacity(0.5);
     const QRectF track(option->rect);
-    painter->setPen(QPen(fill.ring, 1));
+    const auto trackFrame = pixelFrame(*painter, track);
+    const qreal lineRounding = rounding - trackFrame.line / 2;
+    painter->setPen(QPen(fill.ring, trackFrame.line));
     painter->setBrush(fill.track);
-    painter->drawRoundedRect(track.adjusted(0.5, 0.5, -0.5, -0.5), rounding - 0.5, rounding - 0.5);
+    painter->drawRoundedRect(trackFrame.center(), lineRounding, lineRounding);
     const auto thumbWidth = dimension(Dimension::SwitchThumb);
     const bool right = checked != (option->direction == Qt::RightToLeft);
     const QRectF thumb(right ? track.right() + 1 - thumbWidth : track.left(), track.top(),
@@ -28,9 +31,9 @@ bool drawSwitchIndicator(const QStyleOption* option, QPainter* painter, const QW
     painter->setPen(Qt::NoPen);
     painter->setBrush(colors.shadowDrop);
     painter->drawRoundedRect(thumb.translated(0, 1), rounding, rounding);
-    painter->setPen(QPen(colors.shadowEdge, 1));
+    painter->setPen(QPen(colors.shadowEdge, trackFrame.line));
     painter->setBrush(fill.thumb);
-    painter->drawRoundedRect(thumb.adjusted(0.5, 0.5, -0.5, -0.5), rounding - 0.5, rounding - 0.5);
+    painter->drawRoundedRect(pixelFrame(*painter, thumb).center(), lineRounding, lineRounding);
     if (option->state.testFlag(QStyle::State_HasFocus) &&
         option->state.testFlag(QStyle::State_KeyboardFocusChange)) {
         const qreal width = focusSpec().ringWidth;

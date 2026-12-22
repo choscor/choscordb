@@ -329,6 +329,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     CHOSCORDB_APPROVED_PICTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/approved"
     CHOSCORDB_SCREEN_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/fonts/fonts.conf")
   choscordb_add_sharded_test(screen-pictures 4)
+  choscordb_add_executable(choscordb-screen-scaling-tests tests/desktop/screens/screen_scaling_test.cpp tests/desktop/screens/line_sharpness.cpp)
+  target_link_libraries(choscordb-screen-scaling-tests PRIVATE choscordb-desktop choscordb-screens Qt6::Test)
+  target_compile_definitions(choscordb-screen-scaling-tests PRIVATE
+    CHOSCORDB_SCREEN_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/fonts/fonts.conf")
+  foreach(scale 1.25 1.5)
+    foreach(shard 1 2)
+      add_test(NAME screen-scaling-${scale}-${shard}-of-2 COMMAND choscordb-screen-scaling-tests)
+      set_tests_properties(screen-scaling-${scale}-${shard}-of-2 PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/large_screen.json;QT_SCALE_FACTOR=${scale};CHOSCORDB_TEST_SHARD=${shard}/2")
+    endforeach()
+  endforeach()
 endif()
 choscordb_add_executable(choscordb-connection-safety-tests tests/desktop/connection_safety_test.cpp)
 target_link_libraries(choscordb-connection-safety-tests PRIVATE choscordb-desktop Qt6::Test)

@@ -40,7 +40,6 @@ QTabBar::tab:last, QTabBar::tab:only-one {
 
 QTabBar::tab:selected {
   background: @segment-selected;
-  border-color: @kumo-line;
   color: @text-kumo-default;
 }
 

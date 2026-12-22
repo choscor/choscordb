@@ -28,6 +28,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/menu/menu.cpp
   desktop/design_system/menu/menu_indicator.cpp
   desktop/design_system/metrics/metrics.cpp
+  desktop/design_system/metrics/pixel_frame.cpp
   desktop/design_system/modal_panel/modal_panel.cpp
   desktop/design_system/platform_accessibility.cpp
   desktop/design_system/quick_search/quick_search_dialog.cpp
