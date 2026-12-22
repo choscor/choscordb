@@ -2,6 +2,7 @@
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "design_system/quick_search/quick_search_dialog.h"
+#include "toast_checks.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -92,9 +93,7 @@ class SqlTextCommandsTest : public QObject {
         missing.path = folder.filePath("missing/other.sqlite");
         QVERIFY(workspace->switchDatabase(first, missing));
         QVERIFY(!workspace->switchDatabase(first, missing));
-        QTRY_VERIFY(window.findChild<QPlainTextEdit*>("queryMessages")
-                        ->toPlainText()
-                        .contains("Could not switch the database"));
+        QTRY_VERIFY(toastMessage(&window).contains("Could not switch the database"));
         QCOMPARE(workspace->connectionSource(first)->path, folder.filePath("main.sqlite"));
         QVERIFY(workspace->switchDatabase(first, missing));
     }
@@ -269,16 +268,14 @@ class SqlTextCommandsTest : public QObject {
         QCOMPARE(stored.id, QString("limited"));
         QCOMPARE(stored.rowLimit, 1000u);
     }
-    void formatErrorsReachTheMessagesAndKeepTheText() {
+    void formatErrorsShowOneToastAndKeepTheText() {
         choscordb::MainWindow window;
         auto* editor = openEditor(window);
         QVERIFY(editor);
         editor->setText("select 'open");
         window.findChild<QAction*>("command_format_sql")->trigger();
         QCOMPARE(editor->text(), QString("select 'open"));
-        QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")
-                    ->toPlainText()
-                    .contains("unterminated"));
+        QVERIFY(toastMessage(&window).contains("unterminated"));
     }
 };
 

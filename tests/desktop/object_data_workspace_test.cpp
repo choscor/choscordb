@@ -12,6 +12,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
+#include "toast_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
@@ -403,6 +404,8 @@ class ObjectDataWorkspaceTest : public QObject {
                                           "Delete rows",
                                           "Restore rows",
                                           "Set NULL",
+                                          "Undo",
+                                          "Redo",
                                           "Apply…",
                                           "Discard",
                                           "Cancel query"}));
@@ -665,7 +668,7 @@ class ObjectDataWorkspaceTest : public QObject {
             QVERIFY(reviewed);
         };
         acceptReview();
-        QTRY_VERIFY(messages->toPlainText().contains("Could not apply the grid changes: "));
+        QTRY_VERIFY(toastMessage(&data).contains("Could not apply the grid changes: "));
         QCOMPARE(model->rowCount(), 2);
         QVERIFY(model->hasPendingEdits());
         QVERIFY(model->setData(model->index(1, 1), QString("copy")));

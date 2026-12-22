@@ -14,6 +14,7 @@
 #include "main_window_ready.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
+#include "toast_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
@@ -149,8 +150,15 @@ class ResultViewWorkspaceTest : public QObject {
             auto* button = data.findChild<QPushButton*>(name);
             QVERIFY(button);
             QCOMPARE(button->height(), field->height());
-            QCOMPARE(button->geometry().center().y(), field->geometry().center().y());
+            QCOMPARE(button->mapToGlobal(button->rect().center()).y(),
+                     field->mapToGlobal(field->rect().center()).y());
         }
+        auto* panes = data.findChild<QTabBar*>("objectDataPaneTabs");
+        QVERIFY(panes);
+        panes->setCurrentIndex(1);
+        QVERIFY(!field->isVisible());
+        panes->setCurrentIndex(0);
+        QVERIFY(field->isVisible());
     }
     void readOnlyMessagesAreAPlainLogWithoutAFieldFrame() {
         choscordb::MainWindow window;
@@ -457,6 +465,10 @@ class ResultViewWorkspaceTest : public QObject {
         apply->click();
         QCOMPARE(requested.count(), 0);
         QVERIFY(error->isVisible());
+        QVERIFY(sql->property("invalid").toBool());
+        sql->setText("n");
+        QVERIFY(!error->isVisible());
+        QVERIFY(!sql->property("invalid").toBool());
         sql->setText("name LIKE 'B%' OR name = 'Alice'");
         apply->click();
         QCOMPARE(requested.count(), 1);
@@ -605,15 +617,14 @@ class ResultViewWorkspaceTest : public QObject {
         sqlFilter->setText("missing_backend_column = 1");
         apply->click();
         auto* summary = data.findChild<QLabel*>("objectDataSummary");
-        QTRY_COMPARE(summaryState(summary), choscordb::QueryState::Failed);
-        QVERIFY(!summary->toolTip().contains("missing_backend_column"));
-        QTRY_VERIFY(data.findChild<QPlainTextEdit*>("objectDataMessages")
-                        ->toPlainText()
-                        .contains("missing_backend_column"));
-        QCOMPARE(data.footerWidget()->palette().color(QPalette::Window),
-                 choscordb::design::composite(
-                     choscordb::design::resolvedThemeForWidget(data).colors.dangerTint,
-                     choscordb::design::resolvedThemeForWidget(data).colors.base));
+        QTRY_VERIFY(
+            error->isVisible() &&
+            error->text().startsWith("No column has the name \"missing_backend_column\". Use "));
+        QVERIFY(queryCompleted(summaryState(summary)));
+        QVERIFY(!data.findChild<QPlainTextEdit*>("objectDataMessages")
+                     ->toPlainText()
+                     .contains("missing_backend_column"));
+        QVERIFY(toastMessage(&data).isEmpty());
         QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("2"));
         sqlFilter->setText("id = 1");
         apply->click();

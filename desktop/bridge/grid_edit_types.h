@@ -27,6 +27,16 @@ enum class CellKind : uint8_t {
     Deferred,
     InvalidUnicode
 };
+enum class GridHistoryAction : uint8_t {
+    EditCell,
+    SetNull,
+    Paste,
+    AddRow,
+    DuplicateRow,
+    DeleteRows,
+    RestoreRows,
+    Discard
+};
 struct ReviewedEditStatement {
     QString sql;
     std::vector<Cell> params;

@@ -8,6 +8,7 @@
 #include "design_system/table/table_style.h"
 #include "main_window_ready.h"
 #include "models/result_table_model.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
 #include "widgets/value_preview_dialog/value_preview_dialog.h"
@@ -86,8 +87,8 @@ class ResultCopyWorkspaceTest : public QObject {
         model.markDeleted({model.index(0, 0), model.index(1, 1)}, true);
         QVERIFY(model.hasPendingEdits());
         QVERIFY(model.deleted()[0] && model.deleted()[1]);
-        QVERIFY(model.index(0, 0).data(Qt::FontRole).value<QFont>().strikeOut());
-        QVERIFY(model.index(1, 1).data(Qt::FontRole).value<QFont>().strikeOut());
+        QCOMPARE(model.index(0, 0).data(choscordb::design::CellChangeRole).toInt(),
+                 int(choscordb::design::CellChange::Deleted));
         QVERIFY(model.index(1, 1).data(Qt::FontRole).value<QFont>().italic());
         model.markDeleted({model.index(0, 0), model.index(1, 0)}, false);
         QVERIFY(!model.deleted()[0] && !model.deleted()[1]);
@@ -213,7 +214,7 @@ class ResultCopyWorkspaceTest : public QObject {
             menu->close();
         });
         emit grid.customContextMenuRequested(QPoint(0, 0));
-        QTRY_VERIFY(messages.toPlainText().contains("one table"));
+        QTRY_VERIFY(toastMessage(&window).contains("one table"));
         QCOMPARE(QApplication::clipboard()->text(),
                  QString("| a | b |\n| --- | --- |\n| 2 | second |\n"));
         QTimer::singleShot(0, &window, [&] {
@@ -240,8 +241,8 @@ class ResultCopyWorkspaceTest : public QObject {
             menu->close();
         });
         emit grid.customContextMenuRequested(QPoint());
-        QTRY_VERIFY(messages.toPlainText().contains("result changed before copying completed",
-                                                    Qt::CaseInsensitive));
+        QTRY_VERIFY(toastMessage(&window).contains("result changed before copying completed",
+                                                   Qt::CaseInsensitive));
         QCOMPARE(QApplication::clipboard()->text(), QString("keep after stale render"));
         QApplication::clipboard()->setText("keep on stale selection");
         QTimer::singleShot(0, &window, [&] {
@@ -273,7 +274,7 @@ class ResultCopyWorkspaceTest : public QObject {
         });
         emit grid.customContextMenuRequested(QPoint());
         QCOMPARE(QApplication::clipboard()->text(), QString("keep on stale selection"));
-        QVERIFY(messages.toPlainText().contains("no longer available"));
+        QVERIFY(toastMessage(&window).contains("no longer available"));
         QVERIFY(model->setPage({column("unreadable")},
                                {{choscordb::UnavailableValue{"odd_type", "text output failed"}}},
                                0));
@@ -287,7 +288,7 @@ class ResultCopyWorkspaceTest : public QObject {
         });
         emit grid.customContextMenuRequested(QPoint());
         QCOMPARE(QApplication::clipboard()->text(), QString("keep on stale selection"));
-        QTRY_VERIFY(messages.toPlainText().contains("odd_type"));
+        QTRY_VERIFY(toastMessage(&window).contains("odd_type"));
         QVERIFY2(queryEvents.isEmpty(), qPrintable(queryEvents.join(", ")));
         QCOMPARE(failures.count(), 0);
     }
@@ -346,10 +347,7 @@ class ResultCopyWorkspaceTest : public QObject {
         grid->setFocus();
         QApplication::clipboard()->setText("preserve oversized copy");
         QTest::keySequence(grid, QKeySequence::Copy);
-        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
-        QVERIFY(messages);
-        QTRY_VERIFY2(messages->toPlainText().contains("8 MiB"),
-                     qPrintable(messages->toPlainText()));
+        QTRY_VERIFY2(toastMessage(&window).contains("8 MiB"), qPrintable(toastMessage(&window)));
         QCOMPARE(QApplication::clipboard()->text(), QString("preserve oversized copy"));
     }
     void valuePreviewLoadsTheWholeDeferredValueAsAJsonTree() {

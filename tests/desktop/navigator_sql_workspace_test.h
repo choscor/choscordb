@@ -57,7 +57,7 @@ class NavigatorSqlWorkspaceTest : public QObject {
     void historyNavigationStaysInSidebar();
     void startNavigationPreservesDocumentsAndIndependentFeedback();
     void recoveryActionsRemainInMenuWithoutToolButtons();
-    void userActionErrorsShareOneModalWithACount();
+    void sameFailureOnTwoPinsShowsOneToast();
     void recoveryFailuresUsePersistentWindowToast();
     void recoveryToastDismissalKeepsActionsAndLaterFailure();
     void startNewWhileRestorePendingKeepsRecoveryBlocked();

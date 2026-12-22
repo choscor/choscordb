@@ -409,6 +409,16 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         neutral->setContent({{}, "Choose a connection to get started", {}, {}, {}, {}},
                             StatusLine::State::Neutral);
         layout->addWidget(neutral);
+        auto* tagged = new StatusLine(host);
+        tagged->setObjectName("previewStatusTagged");
+        auto* taggedText = new Text({}, tagged);
+        tagged->configure({nullptr, taggedText});
+        auto* tag = new QLabel("Production", tagged);
+        tag->setProperty("designRole", "badge");
+        tag->setProperty("variant", "error");
+        tagged->setLeadingWidget(tag);
+        tagged->setContent({{}, "Completed", {}, {}, {}, {}}, StatusLine::State::Success);
+        layout->addWidget(tagged);
         auto* loading = new StatusLine(host);
         loading->setObjectName("previewStatusLoading");
         loading->setNeutral();

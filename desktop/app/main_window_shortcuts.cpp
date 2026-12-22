@@ -10,6 +10,14 @@
 #include <QTabWidget>
 
 namespace choscordb {
+bool MainWindow::replayFocusedGridEdit(bool redo) {
+    const auto command =
+        redo ? QueryWorkspace::GridCommand::Redo : QueryWorkspace::GridCommand::Undo;
+    for (auto* results : {workspace_, objectResults_.data()})
+        if (results && results->runFocusedGridCommand(command))
+            return true;
+    return false;
+}
 void MainWindow::addNavigationShortcuts(QMenu* viewMenu) {
     viewMenu->addSeparator();
     const auto add = [this, viewMenu](const QString& id, const QString& text,

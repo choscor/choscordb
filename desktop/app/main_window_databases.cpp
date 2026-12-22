@@ -62,7 +62,8 @@ void MainWindow::requestDatabases(bool forActions) {
                     if (token != databaseListToken_ || connection != databaseListConnection_)
                         return;
                     databaseListToken_ = 0;
-                    reportError(tr("Could not list the databases: %1").arg(error));
+                    reportFailure(tr("Could not list the databases"), error,
+                                  RecoveryHint::CheckConnection);
                 });
     }
     const auto connection = workspace_->selectedConnection();
@@ -108,14 +109,15 @@ void MainWindow::openDatabase(const QString& target) {
     databasePicker_->close();
     const auto source = workspace_->connectionSource(databaseListConnection_);
     if (!source) {
-        reportError(tr("The connection closed before the database switch."));
+        reportFailure(tr("Could not switch the database"), tr("The connection closed."),
+                      RecoveryHint::ReconnectManually);
         return;
     }
     if (target == databaseChoices_.current)
         return;
     const auto switched = EngineAdapter::profileWithDatabase(*source, target);
     if (!switched.valid) {
-        reportError(switched.error);
+        reportFailure(tr("Could not switch the database"), switched.error, RecoveryHint::Retry);
         return;
     }
     workspace_->switchDatabase(databaseListConnection_, switched.profile);

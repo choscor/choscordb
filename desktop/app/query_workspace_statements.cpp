@@ -77,8 +77,10 @@ void QueryWorkspace::submitStatement() {
     executedSql_ = limited.sql;
     appliedRowLimit_ = limited.applied;
     commandError_.clear();
-    query_ = adapter_->execute(connection, executedSql_, connectionProfiles_.value(connection),
-                               querySettings_->preferences());
+    query_ = submitOwned([&] {
+        return adapter_->execute(connection, executedSql_, connectionProfiles_.value(connection),
+                                 querySettings_->preferences());
+    });
     if (query_ && statementEditor_)
         statementEditor_->setProfileId(connectionProfiles_.value(connection));
     runningStatementLabel_ = query_ ? next.label : QString{};
@@ -91,13 +93,10 @@ void QueryWorkspace::submitStatement() {
     busy_ = query_.has_value();
     executionFinished_ = !query_.has_value();
     cancellationPending_ = false;
-    applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail,
-                        busy_ ? QString{}
-                              : tr("Could not submit the query: %1").arg(commandError_));
+    applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail, QString{});
     if (!busy_) {
         statementQueue_.clear();
-        if (!commandError_.isEmpty())
-            message(commandError_);
+        message(tr("Could not submit the query: %1").arg(commandError_));
     }
     updateActions();
 }
@@ -189,7 +188,7 @@ void QueryWorkspace::showStatementResult(int index) {
         if (filterBar_)
             filterBar_->setColumns(columns_);
         fetching_ = true;
-        adapter_->fetchPageAt(*query_, 0);
+        fetchPage(0);
         setExecutionState(QueryState::CompletedRows, result.outcome);
         inspectResultEdit();
         requestCellMetadata();
