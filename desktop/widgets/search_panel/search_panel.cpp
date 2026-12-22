@@ -100,6 +100,7 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     statusLine_->setNeutral();
     status_ = statusLine_->findChild<QLabel*>("statusMessage");
     status_->setObjectName("searchStatus");
+    statusLine_->hide();
     layout->addWidget(statusLine_);
     connect(next, &QPushButton::clicked, this, &SearchPanel::findNext);
     connect(previous, &QPushButton::clicked, this, &SearchPanel::findPrevious);
@@ -352,5 +353,6 @@ void SearchPanel::showError(SearchInput field, const QString& message) {
 }
 void SearchPanel::setStatus(const QString& message) {
     statusLine_->setMessage(message);
+    statusLine_->setVisible(!message.isEmpty());
 }
 }

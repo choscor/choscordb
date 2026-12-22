@@ -3,8 +3,10 @@
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -66,21 +68,14 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     sections->addFormRow(form_, tr("Collation"), collation_, design::FieldNeed::Optional);
     sections->addFormRow(form_, tr("Type the name"), confirmation_);
 
-    error_ = new QLabel(body);
+    error_ = design::createFieldError(body);
     error_->setObjectName("databaseActionError");
-    error_->setProperty("designRole", "fieldError");
-    error_->setWordWrap(true);
-    error_->hide();
     bodyLayout->addWidget(error_);
     bodyLayout->addWidget(createDescription(tr("SQL to execute"), body));
     sqlPreview_ = new QPlainTextEdit(body);
     sqlPreview_->setObjectName("databaseActionSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
-    sqlPreview_->setReadOnly(true);
-    sqlPreview_->setProperty("designRole", "codePreview");
-    sqlPreview_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    sqlPreview_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*sqlPreview_);
     bodyLayout->addWidget(sqlPreview_);
 
     statusLine_ = sections->addStatusLine();
@@ -124,8 +119,7 @@ void DatabaseActionDialog::updateFields() {
 void DatabaseActionDialog::updateReview() {
     const auto plan = EngineAdapter::databaseActionPlan(action());
     sqlPreview_->setPlainText(plan.sql);
-    error_->setText(plan.error);
-    error_->setVisible(!plan.error.isEmpty());
+    design::showFieldError(*error_, plan.error);
     apply_->setEnabled(!isApplying() && !plan.sql.isEmpty());
     cancel_->setEnabled(!isApplying());
 }

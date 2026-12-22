@@ -1,7 +1,8 @@
 use crate::{BridgeEngine, code_label, ffi, pack, submit, unpack};
 use choscordb_core::{
     CsvOptions, DEFAULT_TABLE_EXPORT_PATTERN, LineBreak, TableExportDestination, TableExportError,
-    TableExportField, TableExportFormat, TableExportObject, TableExportRequest, plan_table_export,
+    TableExportField, TableExportFormat, TableExportObject, TableExportRequest, plan_result_export,
+    plan_table_export,
 };
 
 pub fn table_export_formats() -> Vec<ffi::TableExportFormatDto> {
@@ -18,6 +19,69 @@ pub fn table_export_formats() -> Vec<ffi::TableExportFormatDto> {
         format("xlsx", "Excel"),
         format("sql", "SQL"),
     ]
+}
+
+pub fn result_export_formats() -> Vec<ffi::TableExportFormatDto> {
+    let mut formats = table_export_formats();
+    for format in &mut formats {
+        if format.sql_options {
+            format.label = "SQL INSERT".into();
+        }
+    }
+    formats
+}
+
+pub fn result_export_dialects() -> Vec<ffi::CodeLabelDto> {
+    choscordb_core::result_export_dialects()
+        .iter()
+        .map(|(code, label)| code_label(code, label))
+        .collect()
+}
+
+pub fn result_export_dialect(engine: &BridgeEngine, query: u64) -> String {
+    engine
+        .engine
+        .as_ref()
+        .and_then(|engine| engine.query_driver(unpack(query)).ok())
+        .and_then(choscordb_core::result_export_dialect)
+        .unwrap_or_default()
+        .into()
+}
+
+pub fn result_export_errors(
+    destination: &str,
+    format: &str,
+    table: Vec<String>,
+    dialect: &str,
+) -> ffi::ResultExportErrorsDto {
+    let errors = plan_result_export(destination, format, table, dialect)
+        .err()
+        .unwrap_or_default();
+    let text = |value: Option<&str>| value.unwrap_or_default().to_owned();
+    ffi::ResultExportErrorsDto {
+        found: errors.first().is_some(),
+        destination: text(errors.destination),
+        format: text(errors.format),
+        dialect: text(errors.dialect),
+        table: text(errors.table),
+    }
+}
+
+pub fn start_result_export(
+    engine: &mut BridgeEngine,
+    query: u64,
+    destination: &str,
+    format: &str,
+    table: Vec<String>,
+    dialect: &str,
+) -> ffi::Submit {
+    submit(engine, |e| {
+        let format = plan_result_export(destination, format, table, dialect)
+            .map_err(|errors| errors.to_string())?;
+        e.start_export(unpack(query), destination.into(), format)
+            .map(pack)
+            .map_err(|e| e.to_string())
+    })
 }
 
 pub fn table_export_line_breaks() -> Vec<ffi::CodeLabelDto> {

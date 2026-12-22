@@ -7,7 +7,9 @@
 #include <QHash>
 
 #include <array>
+#include <optional>
 #include <tuple>
+#include <utility>
 
 namespace choscordb::design {
 namespace {
@@ -190,9 +192,13 @@ QString themedStyleSheet(QStringView relativePath, const ResolvedTheme& theme) {
 }
 
 QString applicationStyleSheet(const ResolvedTheme& theme) {
-    QString sheet;
-    for (const auto path : sharedCascade)
-        sheet += loadStyleSheet(path);
-    return resolveStyleTokens(std::move(sheet), theme);
+    static std::optional<std::pair<ResolvedTheme, QString>> latest;
+    if (!latest || latest->first != theme) {
+        QString sheet;
+        for (const auto path : sharedCascade)
+            sheet += loadStyleSheet(path);
+        latest.emplace(theme, resolveStyleTokens(std::move(sheet), theme));
+    }
+    return latest->second;
 }
 }

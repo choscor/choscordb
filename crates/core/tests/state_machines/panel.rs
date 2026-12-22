@@ -140,6 +140,41 @@ fn each_panel_names_what_it_loads() {
 }
 
 #[test]
+fn settle_matches_the_spec_table_for_every_combination_of_facts() {
+    use choscordb_core::panel_machine::{PanelFacts, PanelWork, settle};
+    let bit = |mask: u8, index: u8| mask & (1 << index) != 0;
+    let expected = crate::table::load("panel").rows("settlements");
+    for work in [PanelWork::Loading, PanelWork::Clearing, PanelWork::Saving] {
+        for paged in [false, true] {
+            let actual = (0..64)
+                .map(|mask| {
+                    let facts = PanelFacts {
+                        failed: bit(mask, 0),
+                        work: bit(mask, 1).then_some(work),
+                        loaded: bit(mask, 2),
+                        has_rows: bit(mask, 3),
+                        filtered: bit(mask, 4),
+                        disconnected: bit(mask, 5),
+                        paged,
+                    };
+                    serde_json::json!([
+                        facts.failed,
+                        facts.work.is_some(),
+                        facts.loaded,
+                        facts.has_rows,
+                        facts.filtered,
+                        facts.disconnected,
+                        format!("{:?}", settle(&facts)),
+                    ])
+                    .to_string()
+                })
+                .collect();
+            assert_eq!(expected, actual);
+        }
+    }
+}
+
+#[test]
 fn panel_facts_settle_in_one_order() {
     use choscordb_core::panel_machine::{PanelFacts, PanelWork, settle};
     let ready = PanelFacts {

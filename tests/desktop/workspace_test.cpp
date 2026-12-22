@@ -326,31 +326,30 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped_data() {
 
 void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     QFETCH(bool, cancel);
-    WorkspaceFixture f;
-    QTRY_VERIFY(f.run.isEnabled());
     QStringList shown;
     bool invalidated = false;
+    QList<choscordb::QueryState> states;
+    WorkspaceFixture f;
+    QTRY_VERIFY(f.run.isEnabled());
     auto* pool = QThreadPool::globalInstance();
-    const int threads = pool->maxThreadCount();
-    QSemaphore pageBuildAllowed;
-    bool pageBuildHeld = false;
-    const auto restorePool = qScopeGuard([&] {
-        pageBuildAllowed.release();
+    const int workers = pool->maxThreadCount();
+    QSemaphore started, release;
+    const auto unblock = qScopeGuard([&] {
+        release.release(workers);
         pool->waitForDone();
-        pool->setMaxThreadCount(threads);
     });
-    pool->setMaxThreadCount(1);
+    for (int worker = 0; worker < workers; ++worker)
+        pool->start([&] {
+            started.release();
+            release.acquire();
+        });
+    QTRY_VERIFY(started.available() == workers);
     auto* adapter = f.workspace.adapter();
     connect(adapter, &choscordb::EngineAdapter::eventReady, &f.parent,
             [&](const choscordb::BridgeEvent& event) {
-                if (event.kind == "schema" && !pageBuildHeld) {
-                    pageBuildHeld = true;
-                    pool->start([&pageBuildAllowed] { pageBuildAllowed.acquire(); });
-                }
                 if (event.kind != "stored_page" || invalidated)
                     return;
                 invalidated = true;
-                const auto buildPage = qScopeGuard([&] { pageBuildAllowed.release(); });
                 if (!cancel) {
                     f.workspace.invalidateResult();
                     return;
@@ -362,7 +361,6 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
         if (invalidated && f.grid.model()->rowCount() > 0)
             shown << f.grid.model()->index(0, 0).data().toString();
     });
-    QList<choscordb::QueryState> states;
     connect(&f.workspace, &choscordb::QueryWorkspace::executionStateChanged, &f.parent,
             [&](choscordb::QueryState state) {
                 if (invalidated)
@@ -371,7 +369,9 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     f.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE "
               "x < 100000000) SELECT x FROM n;");
     QTRY_VERIFY(invalidated);
+    release.release(workers);
     QTRY_VERIFY(f.run.isEnabled());
+    QVERIFY(pool->waitForDone(5000));
     QTest::qWait(100);
     QCOMPARE(shown, QStringList{});
     QVERIFY2(!states.contains(choscordb::QueryState::Failed), qPrintable(f.messages.toPlainText()));
@@ -438,9 +438,9 @@ void WorkspaceTest::connectionPanelRetainsFailedSaveConnectDraftAndRetries() {
     auto* completion =
         f.parent.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly);
     QVERIFY(completion && completion->isVisible());
-    QVERIFY(completion->text().contains("Connection saved."));
+    QVERIFY(completion->text().contains("Connection saved"));
     completion->findChild<QAbstractButton*>("toastDismiss")->click();
-    QTRY_VERIFY(completion->text().contains("Connected."));
+    QTRY_VERIFY(completion->text().contains("Connected"));
 }
 
 void WorkspaceTest::saveAndConnectPersistsProfileBeforeOpeningSession() {

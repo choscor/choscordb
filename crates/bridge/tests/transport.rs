@@ -353,7 +353,7 @@ fn export_transport_publishes_original_rows_and_retires_handle() {
     assert!(fetch_page_at(&mut engine, q.id, 0).accepted);
     let page = await_event(&mut engine, "stored_page");
     assert!(release_page_lease(&mut engine, page.lease_id).accepted);
-    let job = start_export_dialect(
+    let job = start_result_export(
         &mut engine,
         q.id,
         destination.to_str().unwrap(),
@@ -496,6 +496,7 @@ fn recovery_transport_preserves_typed_documents_and_policy_without_connecting() 
         id: "tab-1".into(),
         title: "Recovered SQL".into(),
         sql: "SELECT '🦀é';".into(),
+        sql_stored: false,
         has_profile: true,
         profile_id: "saved-profile".into(),
         has_file: true,
@@ -1008,7 +1009,7 @@ fn execution_ranges_follow_the_connection_dialect() {
 #[test]
 fn export_dialect_rejects_unknown_names() {
     let mut engine = new_engine();
-    let result = start_export_dialect(
+    let result = start_result_export(
         &mut engine,
         0,
         "/unused",
@@ -1017,7 +1018,7 @@ fn export_dialect_rejects_unknown_names() {
         "unknown",
     );
     assert!(!result.accepted);
-    assert_eq!(result.error, "Unknown SQL dialect");
+    assert_eq!(result.error, "Choose a supported SQL dialect.");
 }
 
 #[test]
@@ -1537,6 +1538,8 @@ fn grid_shortcut_ids_round_trip_with_their_snake_case_names() {
         "grid_edit_cell",
         "grid_apply_edits",
         "grid_discard_edits",
+        "grid_undo",
+        "grid_redo",
     ];
     let preferences = ffi::EditorPreferencesDto {
         version: 2,

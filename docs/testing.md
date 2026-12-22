@@ -27,6 +27,15 @@ It fails a test when a dialog cuts text, clips a field or a scroll area, overflo
 To see each dialog, set `CHOSCORDB_DIALOG_CAPTURE_DIR` to a folder and run `ctest`.
 The guard writes a PNG file for each dialog to that folder.
 
+## Sharded native tests
+
+A large native test runs as more than one CTest entry, for example `modern-ui-1-of-6`.
+`choscordb_add_sharded_test` in `tests/Tests.cmake` makes the entries, and `tests/desktop/sharded_test_main.h` selects the test functions.
+The shards together run each test function one time.
+When a shard comes near the 120-second limit under the sanitizers, increase its shard count. Do not increase the limit.
+
+To run all the test functions in one process, start the test program without `CHOSCORDB_TEST_SHARD`.
+
 ## Rules for fixtures
 
 - Each fixture uses disposable credentials.
@@ -303,6 +312,7 @@ It adds no controls to the UI.
    ```
 
 `CHOSCORDB_BUILD_PERFORMANCE_PROBE` is off by default.
+The native CI build turns it on, so a bridge change that breaks the probe fails CI. CI does not run the probe.
 The probe is a plain executable, not an app bundle, on all platforms.
 The probe takes one argument, the path of the JSON report.
 A Debug build writes a report with the status `unverified` and stops.

@@ -17,6 +17,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/dock/dock_style.cpp
   desktop/design_system/field/field.cpp
   desktop/design_system/field/focus_indicator.cpp
+  desktop/design_system/field/path_row.cpp
   desktop/design_system/fonts/fonts.cpp
   desktop/design_system/history_row/history_row.cpp
   desktop/design_system/icons.cpp
@@ -91,6 +92,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/models/result_table_model.cpp
   desktop/models/result_table_model_copy_bridge.cpp
   desktop/models/result_table_model_set_value.cpp
+  desktop/models/result_table_model_history.cpp
   desktop/models/result_table_model_json_bridge.cpp
   desktop/models/navigator_model.cpp
   desktop/models/value_preview_model.cpp
@@ -111,6 +113,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/document_io/document_io.cpp
   desktop/widgets/value_detail_dialog/value_detail_dialog.cpp
+  desktop/widgets/transfer_dialog/transfer_dialog.cpp
   desktop/widgets/export_dialog/export_dialog.cpp
   desktop/widgets/table_export_dialog/table_export_dialog.cpp
   desktop/widgets/table_import_dialog/table_import_dialog.cpp
@@ -145,6 +148,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/editor_preferences.cpp
   desktop/app/main_window.cpp
   desktop/app/error_feedback.cpp
+  desktop/app/query_workspace_feedback.cpp
   desktop/app/main_window_feedback.cpp
   desktop/app/main_window_diagnostics.cpp
   desktop/app/main_window_databases.cpp

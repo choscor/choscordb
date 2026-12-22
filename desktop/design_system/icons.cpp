@@ -112,6 +112,10 @@ QList<IconDefinition> iconCatalog() {
          QStringLiteral("desktop/resources/icons/arrow-up.svg")},
         {Icon::ArrowDown, QStringLiteral("arrow-down"),
          QStringLiteral("desktop/resources/icons/arrow-down.svg")},
+        {Icon::Undo, QStringLiteral("arrow-u-up-left"),
+         QStringLiteral("desktop/resources/icons/arrow-u-up-left.svg")},
+        {Icon::Redo, QStringLiteral("arrow-u-up-right"),
+         QStringLiteral("desktop/resources/icons/arrow-u-up-right.svg")},
         {Icon::AppMark, QStringLiteral("app-mark"),
          QStringLiteral("desktop/resources/icons/app-mark.svg")},
         {Icon::Run, QStringLiteral("play"), QStringLiteral("desktop/resources/icons/play.svg")},
@@ -188,6 +192,10 @@ QString iconResourcePath(Icon icon) {
         return QStringLiteral(":/icons/arrow-up.svg");
     case Icon::ArrowDown:
         return QStringLiteral(":/icons/arrow-down.svg");
+    case Icon::Undo:
+        return QStringLiteral(":/icons/arrow-u-up-left.svg");
+    case Icon::Redo:
+        return QStringLiteral(":/icons/arrow-u-up-right.svg");
     case Icon::AppMark:
         return QStringLiteral(":/icons/app-mark.svg");
     case Icon::Run:

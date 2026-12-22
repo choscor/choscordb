@@ -16,6 +16,7 @@
 #include <QDialogButtonBox>
 #include <QDynamicPropertyChangeEvent>
 #include <QKeySequenceEdit>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
@@ -28,6 +29,8 @@ void ControlStyle::polish(QWidget* widget) {
     QProxyStyle::polish(widget);
     if (auto* tabs = qobject_cast<QTabBar*>(widget))
         tabs->setDrawBase(false);
+    if (auto* label = qobject_cast<QLabel*>(widget); label && label->textFormat() == Qt::AutoText)
+        label->setTextFormat(Qt::PlainText);
     if (qobject_cast<QLineEdit*>(widget) || qobject_cast<QComboBox*>(widget) ||
         qobject_cast<QAbstractSpinBox*>(widget) || qobject_cast<QKeySequenceEdit*>(widget)) {
         widget->setFont(resolveTypography(TextStyle::Body));
@@ -95,6 +98,8 @@ int ControlStyle::styleHint(StyleHint hint, const QStyleOption* option, const QW
         return 0;
     if (hint == SH_DialogButtonLayout)
         return QDialogButtonBox::MacLayout;
+    if (hint == SH_DialogButtonBox_ButtonsHaveIcons)
+        return 0;
     if (hint == SH_UnderlineShortcut)
         return 0;
     return QProxyStyle::styleHint(hint, option, widget, returnData);

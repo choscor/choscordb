@@ -33,7 +33,6 @@ class SqlEditor;
 class TextFinder;
 class QueryWorkspace;
 class ObjectExplorer;
-class ErrorFeedback;
 class SidebarSection;
 class NavigatorController;
 class PinnedTreeModel;
@@ -53,6 +52,7 @@ class MainWindow final : public QMainWindow {
     void requestUpdateRestart(std::function<void()> install);
     void openConnectionQuery(quint64 connection);
     void reportError(const QString& message);
+    void reportFailure(const QString& failure, const QString& detail, RecoveryHint hint);
     void reportNotice(const QString& message, ToastVariant variant = ToastVariant::Warning);
     void clearNotice(const QString& message);
     void disableDiagnostics();
@@ -193,7 +193,6 @@ class MainWindow final : public QMainWindow {
     quint64 pinGeneration_ = 0;
     QStackedWidget* screens_ = nullptr;
     ToastRegion* toast_ = nullptr;
-    ErrorFeedback* errorFeedback_ = nullptr;
     bool constructing_ = true;
     std::function<void()> updateInstall_;
     void finishClose(QCloseEvent* event);
@@ -295,6 +294,8 @@ class MainWindow final : public QMainWindow {
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
     design::ThemeManager* theme_ = nullptr;
     QueryWorkspace* workspace_ = nullptr;
+    QPointer<QueryWorkspace> objectResults_;
+    bool replayFocusedGridEdit(bool redo);
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

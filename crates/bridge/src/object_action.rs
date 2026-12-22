@@ -223,10 +223,12 @@ pub fn row_status_policy(cause: ffi::RowStatusCauseDto, detail: &str) -> ffi::Ro
     }
 }
 
-pub fn recovery_hint_text(hint: ffi::RecoveryHintDto) -> String {
+fn recovery_hint_value(
+    hint: ffi::RecoveryHintDto,
+) -> Result<choscordb_driver_api::RecoveryHint, String> {
     use choscordb_driver_api::RecoveryHint as Hint;
     use ffi::RecoveryHintDto as Dto;
-    let hint = match hint {
+    Ok(match hint {
         Dto::Retry => Hint::Retry,
         Dto::RetryQuery => Hint::RetryQuery,
         Dto::RefineOrRetry => Hint::RefineOrRetry,
@@ -248,9 +250,24 @@ pub fn recovery_hint_text(hint: ffi::RecoveryHintDto) -> String {
         Dto::RetryApproval => Hint::RetryApproval,
         Dto::ReconnectManually => Hint::ReconnectManually,
         Dto::ReconnectAndRefreshNavigator => Hint::ReconnectAndRefreshNavigator,
-        _ => return format!("Unknown recovery hint {}.", hint.repr),
-    };
-    choscordb_driver_api::recovery_hint(hint).to_owned()
+        Dto::CheckFile => Hint::CheckFile,
+        Dto::CheckValue => Hint::CheckValue,
+        _ => return Err(format!("Unknown recovery hint {}.", hint.repr)),
+    })
+}
+
+pub fn recovery_hint_text(hint: ffi::RecoveryHintDto) -> String {
+    match recovery_hint_value(hint) {
+        Ok(hint) => choscordb_driver_api::recovery_hint(hint).to_owned(),
+        Err(error) => error,
+    }
+}
+
+pub fn failure_text(failure: &str, detail: &str, hint: ffi::RecoveryHintDto) -> String {
+    match recovery_hint_value(hint) {
+        Ok(hint) => choscordb_driver_api::failure_message(failure, detail, hint),
+        Err(error) => format!("{failure}: {detail}. {error}"),
+    }
 }
 
 pub fn panel_notice_milliseconds() -> u32 {

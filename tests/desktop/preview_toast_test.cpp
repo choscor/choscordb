@@ -95,6 +95,43 @@ void PreviewTest::replacingToastShowsLatestNoticeAndCountWithoutQueueing() {
     QVERIFY(!toast.accessibleDescription().contains("notices"));
 }
 
+void PreviewTest::dismissedErrorRevealsTheEarlierErrorAndCoversSuccess() {
+    using choscordb::ToastVariant;
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    auto* dismiss = toast.findChild<QAbstractButton*>("toastDismiss");
+    toast.showToast("Saved", "The file was saved.", ToastVariant::Success, 0);
+    toast.showReplacingToast("Error", "First failure.", ToastVariant::Danger);
+    QVERIFY(toast.accessibleDescription().contains("First failure."));
+    toast.showReplacingToast("Warning", "Passing notice.", ToastVariant::Warning);
+    toast.showReplacingToast("Error", "Second failure.", ToastVariant::Danger);
+    QVERIFY(toast.accessibleDescription().contains("3 notices"));
+    QTest::mouseClick(dismiss, Qt::LeftButton);
+    QVERIFY(toast.accessibleDescription().contains("First failure."));
+    QVERIFY(!toast.accessibleDescription().contains("notices"));
+    QTest::mouseClick(dismiss, Qt::LeftButton);
+    QTRY_VERIFY(toast.isHidden());
+}
+
+void PreviewTest::dismissedToastStaysEmptyWhenTheHostResizes() {
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showReplacingToast("Warning", "Background failure.", choscordb::ToastVariant::Warning);
+    QTRY_VERIFY(toast.isVisible());
+    toast.findChild<QPushButton*>("toastDismiss")->click();
+    QTRY_VERIFY(toast.isHidden());
+    QCOMPARE(toast.text(), QString());
+    host.resize(640, 400);
+    QTRY_COMPARE(host.size(), QSize(640, 400));
+    QCOMPARE(toast.text(), QString());
+}
+
 void PreviewTest::pinnedToastKeepsPriorityAndRestoresLatestNotice() {
     QWidget host;
     host.resize(480, 320);
@@ -189,6 +226,9 @@ void PreviewTest::pinnedToastSpecimenIsPresentInBothThemes() {
         QTRY_VERIFY(toast->isVisible());
         QVERIFY(toast->text().contains("Pin rebind failed"));
         QVERIFY(toast->text().contains("2 notices"));
+        toast->clearNotice();
+        QVERIFY(toast->text().contains("Pin rebind failed"));
+        QVERIFY(!toast->text().contains("notices"));
         toast->clearNotice();
         QTRY_VERIFY(toast->isHidden());
     }

@@ -105,6 +105,21 @@ fn pin_step_and_presentation_match_the_spec() {
 }
 
 #[test]
+fn a_toast_body_does_not_repeat_its_title() {
+    use profile_test_machine::{ProfileOperation, ProfileTestState, present, present_operation};
+    let body = |shown: choscordb_driver_api::Presentation| shown.toast.unwrap().text;
+    assert_eq!(body(present(&ProfileTestState::Succeeded, "")), "");
+    assert_eq!(body(present_operation(ProfileOperation::Connected, "")), "");
+    assert_eq!(
+        body(present_operation(
+            ProfileOperation::Saved,
+            "The keychain is locked."
+        )),
+        "The keychain is locked."
+    );
+}
+
+#[test]
 fn profile_test_step_and_presentation_match_the_spec() {
     use profile_test_machine::{ProfileTestEvent, ProfileTestState, present, step};
     let table = crate::table::load("profile_test");

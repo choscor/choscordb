@@ -15,6 +15,7 @@
 #include "dialog_sections_checks.h"
 #include "models/navigator_model.h"
 #include "navigator_sql_workspace_test.h"
+#include "toast_checks.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/table_export_dialog/table_export_dialog.h"
@@ -233,15 +234,12 @@ void NavigatorSqlWorkspaceTest::objectActionsRenameAndDropThroughNavigator() {
     });
     collisionRename->trigger();
     QVERIFY(collisionSubmitted);
-    ConfirmationDialog* failure = nullptr;
-    QTRY_VERIFY((failure = window.findChild<ConfirmationDialog*>("errorFeedbackDialog")) &&
-                failure->isVisible());
-    QVERIFY2(failure->text().contains("Could not rename"), qPrintable(failure->text()));
+    QTRY_VERIFY(toastMessage(&window).contains("Could not rename"));
     QCOMPARE(tabs->count(), 3);
     QCOMPARE(object->property("objectId").toString(),
              model->index(0, 0, group).data(NavigatorModel::ObjectIdRole).toString());
-    failure->reject();
-    QTRY_VERIFY(!window.findChild<ConfirmationDialog*>("errorFeedbackDialog"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).isEmpty());
 
     const auto renamed = model->index(0, 0, group);
     QMenu dropMenu;

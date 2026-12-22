@@ -94,7 +94,11 @@ void QueryWorkspace::handleExplainEvent(const BridgeEvent& event) {
             parents.last()->setExpanded(true);
         parents.push_back(item);
     }
-    planStatus_->showInfo(
-        tr("%n step(s). The statement did not run.", nullptr, static_cast<int>(event.plan.size())));
+    for (int column = 0; column + 1 < planTree_->columnCount(); ++column)
+        // perf-ok: a plan holds one row for each step of one statement.
+        planTree_->resizeColumnToContents(column);
+    const auto steps =
+        event.plan.size() == 1 ? tr("1 step.") : tr("%1 steps.").arg(event.plan.size());
+    planStatus_->showInfo(tr("%1 The statement did not run.").arg(steps));
 }
 }

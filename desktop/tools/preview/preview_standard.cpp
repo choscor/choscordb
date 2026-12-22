@@ -156,11 +156,8 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         layout->addWidget(text, 1);
         auto* code = new QPlainTextEdit(host);
         code->setObjectName("previewCodePreview");
-        code->setProperty("designRole", "codePreview");
+        configureCodePreview(*code);
         code->setPlainText("CREATE TABLE example (id INTEGER PRIMARY KEY);");
-        code->setReadOnly(true);
-        code->setFrameShape(QFrame::NoFrame);
-        code->setFont(resolveTypography(TextStyle::Body, FontDesign::Monospaced));
         layout->addWidget(code, 1);
         auto* richText = new QTextEdit(host);
         configureRichTextArea(*richText);
@@ -412,6 +409,16 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         neutral->setContent({{}, "Choose a connection to get started", {}, {}, {}, {}},
                             StatusLine::State::Neutral);
         layout->addWidget(neutral);
+        auto* tagged = new StatusLine(host);
+        tagged->setObjectName("previewStatusTagged");
+        auto* taggedText = new Text({}, tagged);
+        tagged->configure({nullptr, taggedText});
+        auto* tag = new QLabel("Production", tagged);
+        tag->setProperty("designRole", "badge");
+        tag->setProperty("variant", "error");
+        tagged->setLeadingWidget(tag);
+        tagged->setContent({{}, "Completed", {}, {}, {}, {}}, StatusLine::State::Success);
+        layout->addWidget(tagged);
         auto* loading = new StatusLine(host);
         loading->setObjectName("previewStatusLoading");
         loading->setNeutral();

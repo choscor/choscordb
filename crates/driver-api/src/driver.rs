@@ -52,6 +52,12 @@ pub struct MetadataProperty {
     pub reason: String,
 }
 impl MetadataProperty {
+    pub fn flag_text(value: bool) -> &'static str {
+        if value { "Yes" } else { "No" }
+    }
+    pub fn flag(name: &str, value: bool) -> Self {
+        Self::available(name, Self::flag_text(value))
+    }
     pub fn available(name: &str, value: impl ToString) -> Self {
         Self {
             name: name.into(),

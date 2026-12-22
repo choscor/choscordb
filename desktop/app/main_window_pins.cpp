@@ -262,7 +262,7 @@ void MainWindow::initializePins(const Ui& ui) {
                 auto updated =
                     PinStore::toggled(pins_, recordFor(index, profileId, profileName), unpin);
                 if (updated)
-                    savePinsAsync(std::move(*updated), tr("Could not save pins: %1"));
+                    savePinsAsync(std::move(*updated), tr("Could not save pins"));
             });
     const auto openPinnedRow = [this](const QModelIndex& index) {
         if (!index.isValid())
@@ -320,7 +320,7 @@ void MainWindow::initializePins(const Ui& ui) {
         unpin->setObjectName("unpinPinnedObject");
         connect(unpin, &QAction::triggered, this, [this, key] {
             if (auto updated = PinStore::withoutPin(pins_, key))
-                savePinsAsync(std::move(*updated), tr("Could not save pins: %1"));
+                savePinsAsync(std::move(*updated), tr("Could not save pins"));
         });
         if (resolved.isValid()) {
             menu->addSeparator();
@@ -339,7 +339,7 @@ void MainWindow::initializePins(const Ui& ui) {
             [this](quint64, const QString& profileId, const QString&) {
                 if (auto updated = PinStore::withoutProfile(pins_, profileId))
                     savePinsAsync(std::move(*updated),
-                                  tr("Could not remove the pins of the deleted connection: %1"));
+                                  tr("Could not remove the pins of the deleted connection"));
             });
     connect(workspace_, &QueryWorkspace::connectionReady, this, [this](quint64) {
         QTimer::singleShot(0, this, [this] {
@@ -376,10 +376,6 @@ void MainWindow::initializePins(const Ui& ui) {
                         continue;
                     pinExpansions_.remove(key);
                     const auto status = EngineAdapter::rowStatus(RowStatusCause::ConnectionFailed);
-                    if (flow.rebinding) {
-                        failPinExpansion(key, status, true);
-                        continue;
-                    }
                     pinExpansionErrors_.insert(key, status);
                     pinnedModel_->setStatus(key, status);
                 }
@@ -601,8 +597,11 @@ void MainWindow::activatePin(const QString& key) {
     }
     clearPinActivationStatus(this, key);
     if (!reconnectProfile_) {
-        showPinActivationStatus(this, key, tr("The saved connection for this pin was not found."),
-                                ToastVariant::Danger);
+        showPinActivationStatus(
+            this, key,
+            EngineAdapter::failureMessage(tr("Could not find the saved connection"), {},
+                                          RecoveryHint::RestoreConnection),
+            ToastVariant::Danger);
         return;
     }
     openingPinKey_ = key;
@@ -684,7 +683,7 @@ void MainWindow::markPinUnavailable(const QString& key, bool background) {
     for (auto& entry : updated)
         if (PinStore::identityKey(entry) == key)
             entry.unavailable = true;
-    savePinsAsync(std::move(updated), tr("Could not save unavailable pin state: %1"), background);
+    savePinsAsync(std::move(updated), tr("Could not save unavailable pin state"), background);
 }
 
 void MainWindow::failPinExpansion(const QString& key, const RowStatus& status, bool rebinding) {
@@ -696,8 +695,7 @@ void MainWindow::failPinExpansion(const QString& key, const RowStatus& status, b
         reportError(status.message);
 }
 
-void MainWindow::savePinsAsync(QList<PinRecord> updated, const QString& failureMessage,
-                               bool background) {
+void MainWindow::savePinsAsync(QList<PinRecord> updated, const QString& failure, bool background) {
     const auto generation = ++pinSaveGeneration_;
     pinsLoadFailure_.reset();
     pins_ = updated;
@@ -705,7 +703,7 @@ void MainWindow::savePinsAsync(QList<PinRecord> updated, const QString& failureM
     renderPins();
     auto* watcher = new QFutureWatcher<QString>(this);
     connect(watcher, &QFutureWatcher<QString>::finished, this,
-            [this, watcher, generation, updated, failureMessage, background] {
+            [this, watcher, generation, updated, failure, background] {
                 const auto error = watcher->result();
                 watcher->deleteLater();
                 if (error.isEmpty() && generation > pinPersistedGeneration_) {
@@ -716,12 +714,14 @@ void MainWindow::savePinsAsync(QList<PinRecord> updated, const QString& failureM
                     pins_ = savedPins_;
                     pinRows_ = pinRowsFor(pins_);
                     renderPins();
+                    const auto text =
+                        EngineAdapter::failureMessage(failure, error, RecoveryHint::Retry);
                     if (background) {
                         clearNotice(pinSaveNotice_);
-                        pinSaveNotice_ = failureMessage.arg(error);
+                        pinSaveNotice_ = text;
                         reportNotice(pinSaveNotice_, ToastVariant::Danger);
                     } else
-                        reportError(failureMessage.arg(error));
+                        reportError(text);
                 }
             });
     watcher->setFuture(
@@ -754,6 +754,6 @@ void MainWindow::updatePinsForObjectAction(const PendingObjectAction& action) {
     }
     if (!changed)
         return;
-    savePinsAsync(std::move(updated), tr("The object changed, but its pin could not be saved: %1"));
+    savePinsAsync(std::move(updated), tr("Could not save the pin of the changed object"));
 }
 }

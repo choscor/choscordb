@@ -20,6 +20,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "models/navigator_model.h"
 #include <QCheckBox>
 #include <QClipboard>
@@ -49,7 +50,8 @@ bool MainWindow::objectActionReady(quint64 connection, const QString& objectId, 
     if (databaseClosePending_ || !workspace_ || !navigatorController_ ||
         !workspace_->liveConnectionLabel(connection) ||
         workspace_->driverForConnection(connection).isEmpty()) {
-        reportError(tr("The selected connection is no longer available."));
+        reportFailure(tr("The selected connection is no longer available"), {},
+                      RecoveryHint::ReconnectAndRefreshNavigator);
         return false;
     }
     if (!navigatorController_->model()->matchesObject(connection, objectId, kind, qualifiedName,
@@ -90,6 +92,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     const bool named = action != QStringLiteral("truncate");
     const auto truncate = ObjectActionSql::truncateTraits(base.driver);
     DialogShell dialog(this);
+    dialog.setAppModal();
     dialog.setObjectName(action + "ObjectDialog");
     dialog.resize(design::dialogInitialSize(design::DialogSize::Short));
     const QString title = action == QStringLiteral("rename")  ? tr("Rename %1").arg(displayKind)
@@ -138,21 +141,14 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     if (action == QStringLiteral("truncate") && truncate.cascade)
         addOption(tr("Also truncate tables that reference this table"), "truncateObjectCascade",
                   &ObjectActionRequest::cascade);
-    auto* error = new QLabel(&dialog);
+    auto* error = design::createFieldError(&dialog);
     error->setObjectName(action + "ObjectError");
-    error->setProperty("designRole", "fieldError");
-    error->setWordWrap(true);
-    error->hide();
     layout->addWidget(error);
     layout->addWidget(dialog.createDescription(tr("SQL to execute"), &dialog));
     auto* preview = new QPlainTextEdit(&dialog);
     preview->setObjectName(action + "ObjectSql");
     preview->setAccessibleName(tr("SQL preview"));
-    preview->setReadOnly(true);
-    preview->setProperty("designRole", "codePreview");
-    preview->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    preview->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*preview);
     layout->addWidget(preview);
     auto* cancel = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
     cancel->setObjectName(action + "ObjectCancel");
@@ -178,8 +174,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
         if (named) {
             validation->setError(message);
         } else {
-            error->setText(message);
-            error->setVisible(!message.isEmpty());
+            design::showFieldError(*error, message);
         }
     };
     connect(confirm, &QPushButton::clicked, &dialog, [&] {
@@ -194,6 +189,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
         connect(option, &QCheckBox::toggled, &dialog, update);
     update();
     if (named) {
+        validation->setError({});
         name->setFocus();
         name->selectAll();
     }
@@ -202,7 +198,8 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     auto request = current();
     statement = ObjectActionSql::prepare(request);
     if (!statement.valid) {
-        reportError(statement.error);
+        reportFailure(tr("Could not prepare the object action"), statement.error,
+                      RecoveryHint::CheckValue);
         return std::nullopt;
     }
     base = request;
@@ -227,7 +224,8 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     if (action == QStringLiteral("drop")) {
         statement = ObjectActionSql::prepare(request);
         if (!statement->valid) {
-            reportError(statement->error);
+            reportFailure(tr("Could not prepare the object action"), statement->error,
+                          RecoveryHint::RefreshNavigator);
             return;
         }
         ConfirmationDialog dialog(QMessageBox::Warning, tr("Drop %1").arg(displayKind),
@@ -268,7 +266,7 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     QString submitError;
     if (!workspace_->adapter()->applyObjectAction(connection, request, token, &submitError)) {
         pendingObjectAction_.reset();
-        reportError(tr("The object action could not start: %1").arg(submitError));
+        reportFailure(tr("Could not start the object action"), submitError, RecoveryHint::Retry);
         return;
     }
     syncObjectSectionBusy();
@@ -280,13 +278,15 @@ void MainWindow::copyObjectScript(const QString& script, quint64 connection,
                                   const QString& qualifiedName, const QString& relationSubtype) {
     const auto driver = workspace_->driverForConnection(connection);
     if (driver.isEmpty()) {
-        reportError(tr("The selected connection is no longer available."));
+        reportFailure(tr("The selected connection is no longer available"), {},
+                      RecoveryHint::ReconnectAndRefreshNavigator);
         return;
     }
     const auto result =
         ObjectActionSql::script(script, driver, kind, objectId, qualifiedName, relationSubtype);
     if (!result.valid) {
-        reportError(result.error);
+        reportFailure(tr("Could not copy the script"), result.error,
+                      RecoveryHint::RefreshNavigator);
         return;
     }
     if (!result.fromDdl) {
@@ -343,8 +343,8 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
         (eventKind == QStringLiteral("ddl") || eventKind == QStringLiteral("ddl_failed"))) {
         const auto script = *std::exchange(pendingObjectScript_, std::nullopt);
         if (eventKind == QStringLiteral("ddl_failed")) {
-            reportError(tr("Could not copy the script for %1: %2")
-                            .arg(script.qualifiedName, fromRust(event.error)));
+            reportFailure(tr("Could not copy the script for %1").arg(script.qualifiedName),
+                          fromRust(event.error), RecoveryHint::Retry);
             return;
         }
         QGuiApplication::clipboard()->setText(fromRust(event.ddl));
@@ -372,9 +372,9 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     pendingObjectAction_.reset();
     workspace_->setExternalWork(false);
     if (eventKind == QStringLiteral("edit_failed")) {
-        reportError(tr("Could not %1 %2 %3: %4")
-                        .arg(action.action, action.displayKind, action.qualifiedName,
-                             fromRust(event.error)));
+        reportFailure(
+            tr("Could not %1 %2 %3").arg(action.action, action.displayKind, action.qualifiedName),
+            fromRust(event.error), RecoveryHint::Retry);
         return;
     }
     if (workspace_->driverForConnection(action.connection).isEmpty()) {
