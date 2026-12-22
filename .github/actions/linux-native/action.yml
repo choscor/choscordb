@@ -1,0 +1,47 @@
+name: Install the Linux build tools
+description: Installs the Qt build libraries, the pinned Python tools, Qt, QScintilla and, on request, LLVM 23
+inputs:
+  llvm:
+    description: Install LLVM 23 from apt.llvm.org and put its tools first on PATH
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: qt
+      with:
+        path: |
+          build/ci/qt
+          build/ci/qscintilla
+        key: qt-ubuntu-24.04-${{ hashFiles('scripts/ci/desktop.py', 'scripts/ci/bootstrap_qscintilla.py', 'scripts/ci/requirements.txt') }}
+    - name: Add the LLVM 23 package source
+      if: inputs.llvm == 'true'
+      shell: bash
+      run: |
+        curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
+          sudo tee /etc/apt/keyrings/apt.llvm.org.asc > /dev/null
+        echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" |
+          sudo tee /etc/apt/sources.list.d/llvm-23.list
+    - name: Install the Qt build libraries and the pinned Python tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          build-essential pkg-config libdbus-1-dev libssl-dev libgl-dev libegl-dev \
+          libcairo2 libfontconfig1-dev libfreetype-dev libx11-dev libx11-xcb-dev \
+          libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev libxcb-image0-dev \
+          libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev \
+          libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-util-dev \
+          libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxext-dev \
+          libxfixes-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev
+        python -m pip install --requirement scripts/ci/requirements.txt
+    - name: Install LLVM 23
+      if: inputs.llvm == 'true'
+      shell: bash
+      run: |
+        sudo apt-get install -y clang-23 clang-tidy-23 libclang-rt-23-dev llvm-23
+        echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+    - name: Install Qt and verified QScintilla sources
+      if: steps.qt.outputs.cache-hit != 'true'
+      shell: bash
+      run: python scripts/ci/quality.py native-dependencies

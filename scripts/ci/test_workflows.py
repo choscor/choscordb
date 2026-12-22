@@ -171,7 +171,10 @@ def validate_release_gate(gate, names):
 def validate_action_pins(text):
     actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, re.MULTILINE)
     if not actions or any(
-        not re.fullmatch(r"[^@]+@[0-9a-f]{40}|\./\.github/workflows/[a-z-]+\.yml", item)
+        not re.fullmatch(
+            r"[^@]+@[0-9a-f]{40}|\./\.github/(?:workflows/[a-z-]+\.yml|actions/[a-z-]+)",
+            item,
+        )
         for item in actions
     ):
         raise AssertionError("every action must use a full immutable commit")
@@ -204,7 +207,9 @@ def validate_ci(ci):
     require_values(
         yaml_block(ci, "native-static-analysis", 2),
         (
-            "brew install llvm include-what-you-use",
+            "runs-on: ubuntu-24.04",
+            "uses: ./.github/actions/linux-native",
+            "llvm: 'true'",
             "choscordb-clang-tidy",
             "choscordb-header-check",
             "choscordb-iwyu",
@@ -412,7 +417,15 @@ def validate_coverage(coverage):
             ),
         )
     cpp = yaml_block(coverage, "cpp", 2)
-    require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
+    require_values(
+        cpp,
+        (
+            "runs-on: ubuntu-24.04",
+            "uses: ./.github/actions/linux-native",
+            "llvm: 'true'",
+            "6.12.1/gcc_64:",
+        ),
+    )
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -458,7 +471,11 @@ class WorkflowPolicyTests(unittest.TestCase):
             validate_live_core_suites(workflows, {"oracle_catalog": oracle})
 
     def test_every_action_is_pinned_to_a_full_commit(self):
-        for name, text in self.files.items():
+        shared = {
+            path.parent.name: path.read_text()
+            for path in (ROOT / ".github" / "actions").glob("*/action.yml")
+        }
+        for name, text in (self.files | shared).items():
             with self.subTest(workflow=name):
                 validate_action_pins(text)
 
@@ -478,6 +495,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         for name, content in self.files.items():
             if name in (
                 "codeql.yml",
+                "coverage.yml",
                 "crash-tests.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
@@ -492,14 +510,12 @@ class WorkflowPolicyTests(unittest.TestCase):
             if name in LINUX_SERVICE_WORKFLOWS:
                 continue
             with self.subTest(workflow=name):
+                if name == "ci.yml":
+                    content = "".join(
+                        yaml_block(content, job, 2) for job in ("rust", "native")
+                    )
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 self.assertTrue(runners)
-                if name == "coverage.yml":
-                    require_values(
-                        yaml_block(content, "rust", 2), ("runs-on: ubuntu-24.04",)
-                    )
-                    content = yaml_block(content, "cpp", 2)
-                    runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 runner = "macos-26" if name == "macos-package.yml" else "macos-15"
                 self.assertEqual(set(runners), {runner})
                 self.assertNotIn("apt-get", content)
@@ -718,7 +734,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         self.assertNotRegex(crash.lower(), r"retry|rerun-failed")
 
-    def test_macos_cmake_prefix_paths_use_platform_separator(self):
+    def test_unix_cmake_prefix_paths_use_platform_separator(self):
         for name in ("ci.yml", "coverage.yml", "dynamic-analysis.yml"):
             with self.subTest(workflow=name):
                 values = re.findall(
@@ -726,8 +742,8 @@ class WorkflowPolicyTests(unittest.TestCase):
                 )
                 self.assertTrue(values)
                 for value in values:
-                    self.assertIn("macos:${{ github.workspace }}", value)
-                    self.assertNotIn("macos;${{ github.workspace }}", value)
+                    self.assertRegex(value, r"/(macos|gcc_64):\$\{\{ github\.workspace")
+                    self.assertNotIn(";", value)
 
     def test_dependabot_and_cargo_policy_cover_all_dependency_classes(self):
         dependabot = (ROOT / ".github" / "dependabot.yml").read_text()
