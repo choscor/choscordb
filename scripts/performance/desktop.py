@@ -19,12 +19,12 @@ WIDE_PAGE_KEYS = (
 )
 
 
-def run(binary, destination, timeout):
+def run(binary, destination, timeout, session_minutes=0):
     with tempfile.TemporaryDirectory(prefix="choscordb-performance-") as directory:
         report = Path(directory) / "probe.json"
         started = time.perf_counter_ns()
         process = subprocess.Popen(
-            [str(binary), str(report)],
+            [str(binary), str(report), str(session_minutes)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
