@@ -1,7 +1,7 @@
 use crate::ffi::{Cell, Chunk, ColumnShape, ColumnType, Native, Vector};
 use choscordb_driver_api::{
-    Column, DriverError, ErrorKind, MICROS_PER_DAY, Result, Row, Value, push_civil_date,
-    push_clock_time,
+    Column, DriverError, ErrorKind, MICROS_PER_DAY, Result, Row, Value, geometry_text,
+    push_civil_date, push_clock_time, single_as_double,
 };
 use std::fmt::Write;
 
@@ -87,10 +87,10 @@ pub(crate) fn type_name(column_type: &ColumnType) -> String {
             return format!("{name}({})", fields(shapes));
         }
         Native::Union(shapes) => return format!("UNION({})", fields(shapes)),
-        Native::Other(35) => "BIGNUM",
-        Native::Other(40) => "GEOMETRY",
+        Native::Bignum => "BIGNUM",
+        Native::Geometry => "GEOMETRY",
         Native::Other(41) => "VARIANT",
-        Native::Other(42) => "TIMESTAMP_NS WITH TIME ZONE",
+        Native::TimestampTzNs => "TIMESTAMP_NS WITH TIME ZONE",
         Native::Other(_) => "",
     }
     .into()
@@ -159,10 +159,6 @@ fn decimal(value: i128, scale: u8) -> String {
     let (whole, fraction) = digits.split_at(digits.len() - scale);
     let sign = if value < 0 { "-" } else { "" };
     format!("{sign}{whole}.{fraction}")
-}
-
-fn shortest(value: f32) -> f64 {
-    value.to_string().parse().unwrap_or_else(|_| value.into())
 }
 
 fn infinite<T: PartialEq>(value: T, positive: T, negative: T) -> Option<String> {
@@ -269,6 +265,40 @@ fn timestamp(value: i64, per_second: i64, digits: usize) -> String {
     })
 }
 
+fn in_utc(text: String) -> String {
+    if text.ends_with("infinity") {
+        text
+    } else {
+        text + "+00:00"
+    }
+}
+
+fn bignum(bytes: &[u8]) -> Option<String> {
+    const HEADER_BYTES: usize = 3;
+    const POSITIVE: u8 = 0x80;
+    const LIMB: u64 = 1_000_000_000;
+    let negative = bytes.first()? & POSITIVE == 0;
+    let mut limbs: Vec<u64> = vec![0];
+    for byte in bytes.get(HEADER_BYTES..)? {
+        let mut carry = u64::from(if negative { !byte } else { *byte });
+        for limb in &mut limbs {
+            let value = (*limb << 8) + carry;
+            *limb = value % LIMB;
+            carry = value / LIMB;
+        }
+        if carry > 0 {
+            limbs.push(carry);
+        }
+    }
+    let (highest, rest) = limbs.split_last()?;
+    let mut text = String::from(if negative { "-" } else { "" });
+    text.push_str(&highest.to_string());
+    for limb in rest.iter().rev() {
+        text.push_str(&format!("{limb:09}"));
+    }
+    Some(text)
+}
+
 fn uuid(value: i128) -> String {
     let bits = value.cast_unsigned() ^ (1 << 127);
     let hex = format!("{bits:032x}");
@@ -296,12 +326,10 @@ fn scalar_text(column_type: &ColumnType, cell: &Cell<'_>) -> Option<String> {
         (Native::TimestampMs, Cell::Integer(value)) => timestamp(long(value)?, 1_000, 3),
         (Native::TimestampNs, Cell::Integer(value)) => timestamp(long(value)?, 1_000_000_000, 9),
         (Native::TimestampTz, Cell::Integer(value)) => {
-            let text = timestamp(long(value)?, 1_000_000, 6);
-            if text.ends_with("infinity") {
-                text
-            } else {
-                text + "+00:00"
-            }
+            in_utc(timestamp(long(value)?, 1_000_000, 6))
+        }
+        (Native::TimestampTzNs, Cell::Integer(value)) => {
+            in_utc(timestamp(long(value)?, 1_000_000_000, 9))
         }
         (Native::Uuid, Cell::Integer(value)) => uuid(*value),
         (_, Cell::Integer(value)) => value.to_string(),
@@ -309,6 +337,8 @@ fn scalar_text(column_type: &ColumnType, cell: &Cell<'_>) -> Option<String> {
         (_, Cell::Float(value)) => format!("{value:?}"),
         (_, Cell::Double(value)) => format!("{value:?}"),
         (Native::Bit, Cell::Bytes(bytes)) => bits(bytes)?,
+        (Native::Bignum, Cell::Bytes(bytes)) => bignum(bytes)?,
+        (Native::Geometry, Cell::Bytes(bytes)) => geometry_text(bytes, true, false).ok()?,
         (Native::Blob, Cell::Bytes(bytes)) => blob_text(bytes),
         (_, Cell::Bytes(bytes)) => text(bytes)?,
         (
@@ -418,7 +448,7 @@ fn decoded(vector: &Vector, column_type: &ColumnType, row: usize) -> Option<Valu
     Some(match (native, &cell) {
         (_, Cell::Null) => Value::Null,
         (_, Cell::Boolean(value)) => Value::Bool(*value),
-        (_, Cell::Float(value)) => Value::Real(shortest(*value)),
+        (_, Cell::Float(value)) => Value::Real(single_as_double(*value)),
         (_, Cell::Double(value)) => Value::Real(*value),
         (Native::Blob, Cell::Bytes(bytes)) => Value::Binary(bytes.to_vec()),
         (_, Cell::Unsigned(value)) => {
@@ -436,7 +466,9 @@ fn decoded(vector: &Vector, column_type: &ColumnType, row: usize) -> Option<Valu
             | Native::HugeInt,
             Cell::Integer(value),
         ) => integer(*value),
-        (Native::Decimal { .. }, _) => Value::Decimal(scalar_text(column_type, &cell)?),
+        (Native::Decimal { .. } | Native::Bignum, _) => {
+            Value::Decimal(scalar_text(column_type, &cell)?)
+        }
         (Native::Date, _) => Value::Date(scalar_text(column_type, &cell)?),
         (Native::Time | Native::TimeNs | Native::TimeTz, _) => {
             Value::Time(scalar_text(column_type, &cell)?)
@@ -446,7 +478,8 @@ fn decoded(vector: &Vector, column_type: &ColumnType, row: usize) -> Option<Valu
             | Native::TimestampS
             | Native::TimestampMs
             | Native::TimestampNs
-            | Native::TimestampTz,
+            | Native::TimestampTz
+            | Native::TimestampTzNs,
             _,
         ) => Value::Timestamp(scalar_text(column_type, &cell)?),
         (Native::Uuid, _) => Value::Uuid(scalar_text(column_type, &cell)?),
@@ -516,13 +549,6 @@ mod tests {
     }
 
     #[test]
-    fn floats_use_their_shortest_text() {
-        assert_eq!(shortest(0.1), 0.1);
-        assert!(shortest(f32::NAN).is_nan());
-        assert_eq!(shortest(f32::INFINITY), f64::INFINITY);
-    }
-
-    #[test]
     fn intervals_match_the_engine_text() {
         for ((months, days, micros), expected) in [
             (
@@ -553,6 +579,16 @@ mod tests {
             push_nested_text(&mut out, text);
             assert_eq!(out, expected);
         }
+    }
+
+    #[test]
+    fn a_bignum_keeps_every_digit_and_its_sign() {
+        let positive = [&[0x80, 0, 9][..], &[1, 0, 0, 0, 0, 0, 0, 0, 0]].concat();
+        let negative: Vec<u8> = positive.iter().map(|byte| !byte).collect();
+        assert_eq!(bignum(&positive).unwrap(), "18446744073709551616");
+        assert_eq!(bignum(&negative).unwrap(), "-18446744073709551616");
+        assert_eq!(bignum(&[0x80, 0, 1, 0]).unwrap(), "0");
+        assert_eq!(bignum(&[]), None);
     }
 
     #[test]

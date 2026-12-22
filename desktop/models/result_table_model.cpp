@@ -52,18 +52,11 @@ QString valueText(const Cell& cell) {
                             ? QString("… (%1)").arg(QLocale().formattedDataSize(value.size()))
                             : QString());
             else if constexpr (std::is_same_v<T, DeferredValue>)
-                return value.fallback
-                           ? ResultTableModel::tr("[text fallback · %1 · %2 · open to load]")
-                                 .arg(value.type, QLocale().formattedDataSize(qint64(value.bytes)))
-                           : QString("[%1 · %2 · open to load]")
-                                 .arg(value.type, QLocale().formattedDataSize(qint64(value.bytes)));
-            else if constexpr (std::is_same_v<T, FallbackText>) {
-                constexpr qsizetype PreviewChars = 128;
-                const auto preview = value.text.left(PreviewChars);
-                return ResultTableModel::tr("[text fallback · %1] %2%3")
-                    .arg(value.databaseType, preview,
-                         value.text.size() > PreviewChars ? QStringLiteral("…") : QString{});
-            } else if constexpr (std::is_same_v<T, UnavailableValue>)
+                return QString("[%1 · %2 · open to load]")
+                    .arg(value.type, QLocale().formattedDataSize(qint64(value.bytes)));
+            else if constexpr (std::is_same_v<T, FallbackText>)
+                return value.text;
+            else if constexpr (std::is_same_v<T, UnavailableValue>)
                 return ResultTableModel::tr("[unavailable · %1]").arg(value.databaseType);
             else
                 return QString{};
@@ -75,7 +68,8 @@ QString editBudgetError() {
                                 "value or discard other staged edits.");
 }
 QString displayText(const Cell& cell) {
-    const auto* value = std::get_if<QString>(&cell);
+    const auto* fallback = std::get_if<FallbackText>(&cell);
+    const auto* value = fallback ? &fallback->text : std::get_if<QString>(&cell);
     if (!value)
         return valueText(cell);
     const auto isBreak = [](QChar character) {
@@ -98,6 +92,8 @@ QString displayText(const Cell& cell) {
 bool sharesText(const QString& display, const Cell& cell) {
     if (const auto* text = std::get_if<QString>(&cell))
         return display.isSharedWith(*text);
+    if (const auto* fallback = std::get_if<FallbackText>(&cell))
+        return display.isSharedWith(fallback->text);
     if (const auto* decimal = std::get_if<DecimalValue>(&cell))
         return display.isSharedWith(decimal->text);
     return false;
@@ -244,12 +240,12 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
     }
     if (role == Qt::ToolTipRole) {
         if (const auto* fallback = std::get_if<FallbackText>(&cell))
-            return tr("Read-only server text fallback · %1").arg(fallback->databaseType);
+            return tr("Read-only text · %1").arg(fallback->databaseType);
         if (const auto* unavailable = std::get_if<UnavailableValue>(&cell))
             return tr("Unavailable · %1: %2").arg(unavailable->databaseType, unavailable->reason);
         if (const auto* deferred = std::get_if<DeferredValue>(&cell);
             deferred && deferred->fallback)
-            return tr("Read-only server text fallback · %1 · open to load").arg(deferred->type);
+            return tr("Read-only text · %1 · open to load").arg(deferred->type);
     }
     if (role == Qt::FontRole) {
         if (!std::holds_alternative<std::monostate>(cell))

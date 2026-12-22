@@ -20,6 +20,34 @@ Keep C++ tests on UI and bridge behavior.
 The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
+## Column type catalogs
+
+`crates/core/tests/column_types/` makes sure that the app shows, edits, copies and exports each column type of each database.
+Each product has a catalog in `catalogs/<product>.json`. A catalog names each column type, its header and its sample values.
+For each type, the test makes a table on the server and reads the samples through the driver.
+Then it compares the shown text, the exports and the edits with the stored values.
+
+The test fails in these conditions:
+
+- A driver crate has no catalog.
+- A server offers a type that its catalog does not name.
+- A type shows a wrong header or a wrong value.
+- An export, a copied row or an edit changes a stored value.
+
+To add a type, add an entry to `types`.
+If the app cannot edit or export a type, give the reason in `not_editable` or `not_exportable`.
+If a name that the server offers is not a column type, give the reason in `not_a_column_type`.
+To add a product, add its catalog to `CATALOGS` in `catalog.rs`, its connection to `servers.rs` and one test to `main.rs`.
+
+The SQLite test and the catalog checks run without a server.
+The other products use the fixtures on this page. For example, this command tests PostgreSQL:
+
+```sh
+cargo test -p choscordb-core --test column_types -- --include-ignored postgres_shows
+```
+
+To test one type only, set `CHOSCORDB_TEST_COLUMN_TYPE` to its declared type.
+
 ## Property tests
 
 A property test makes many inputs and examines one rule with each input.
@@ -61,6 +89,8 @@ If the script finds a fault, it shows the panic and the path of the input.
 2. Write a small test with that input in the crate that has the fault.
 3. Fix the fault.
 4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
+
+The release gate runs each target for ten minutes. If it names a target, run that target on your computer for the same time.
 
 If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
 
@@ -378,6 +408,13 @@ The DuckDB tests need the engine library that ChoscorDB downloads. They need no 
    cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
    ```
 
+4. After a change in `crates/driver-duckdb/src/ffi.rs`, look for memory errors with AddressSanitizer. On Linux:
+
+   ```sh
+   RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=address cargo test -p choscordb-driver-duckdb \
+     --target x86_64-unknown-linux-gnu --target-dir target/asan --locked -- --include-ignored
+   ```
+
 ### MySQL fixtures in Docker
 
 Some MySQL fixtures need Docker.
@@ -385,7 +422,6 @@ Each fixture starts its own containers, runs its tests and then removes the cont
 
 | Script | What it tests | Needs |
 | --- | --- | --- |
-| `scripts/integration/mysql_tls_fixture.py` | TLS modes, CA and hostname verification, client certificates | Docker, OpenSSL |
 | `scripts/integration/mysql_ssh_fixture.py` | SSH public-key forwarding, host-key rejection, SSH passwords, encrypted private keys | Docker, OpenSSH, a MySQL container |
 | `scripts/integration/mysql_jump_fixture.py` | SSH ProxyJump with an isolated agent and host trust | Docker, OpenSSH |
 | `scripts/integration/ssh_hop_credentials_fixture.py` | Separate credentials for each SSH hop | Docker, OpenSSH |
@@ -404,6 +440,51 @@ docker run --detach --rm --name choscordb-mysql-implementation \
 
 Wait until `docker exec choscordb-mysql-implementation mysqladmin ping --silent` succeeds.
 Then run the fixture.
+
+## SSL, SSH and network matrix
+
+These tests make sure that a connection is safe, or that it fails with an error that names the cause.
+Two levels run them.
+
+| Level | Tests | What they need |
+| --- | --- | --- |
+| Light | `ssl_handshake` and `network_faults` in `crates/core/tests/`, `ssh_inspection` in `crates/driver-api/tests/` | No server. `ssl_handshake` runs on Linux only. |
+| Full | `ssl_matrix`, `network_faults`, `ssh_tunnels` and `oracle_ssl` in `crates/core/tests/` | Docker, OpenSSL, OpenSSH with `sshd`. Oracle also needs Java. |
+
+Run the full level:
+
+```sh
+python3 scripts/integration/network_matrix.py
+python3 scripts/integration/oracle_ssl.py
+```
+
+- To test some servers only, give their names, for example `network_matrix.py postgres mysql`.
+- To keep the servers for more than one test run, add `--hold`.
+  The command prints the variable that the tests need.
+- If Docker Hub refuses a download, give a mirror, for example `--mirror mirror.gcr.io`.
+
+The scripts make new certificate authorities, certificates and SSH keys for each run.
+They delete the containers and the files at the end.
+
+The full level examines these cases:
+
+- Each SSL mode with a correct server and with a server without SSL.
+- Each SSL mode with a wrong authority, an old certificate and a wrong host name.
+- Client certificates: correct, encrypted, from a wrong authority, and with a key that does not agree.
+- The user name must not leave the computer without encryption when the mode is Require or stricter.
+- SSH: an unknown host key, a changed host key and a wrong user key.
+- An SSH tunnel that stops during a session.
+- A query that ends because of a timeout, a cancel or a lost network.
+- A slow link, and a server that accepts a connection but does not answer.
+
+SQL Server and Oracle do not take a CA file. The tests run two times: with an authority that the client trusts, and with one that it does not trust.
+These tests do not run on macOS or Windows, and they do not use Azure SQL.
+
+To add a server, do these steps:
+
+1. Add a `Product` to `PRODUCTS` in `network_matrix.py`. Give it an image with a digest, its SSL settings and its ready command.
+2. For a new driver, add an arm to `driver` and to `Target::options` in `crates/core/tests/network_support/mod.rs`.
+3. Add the driver to `DRIVERS` and to `sleep_sql` in `network_faults.rs`.
 
 ## Network round-trip budgets
 

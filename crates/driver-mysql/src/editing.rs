@@ -330,10 +330,32 @@ fn edit_statement(edit: EditStatement) -> Result<(String, Vec<mysql_async::Value
     Ok((edit.sql, params, edit.expected_rows))
 }
 
-pub(crate) async fn apply_stream(
-    conn: &mut Conn,
-    mut stream: EditStream,
-) -> Result<EditBatchSummary> {
+type Prepared = Option<(String, mysql_async::Statement)>;
+
+async fn close(tx: &mut mysql_async::Transaction<'_>, prepared: Prepared) -> Result<()> {
+    match prepared {
+        Some((_, statement)) => tx.close(statement).await.map_err(normalize),
+        None => Ok(()),
+    }
+}
+
+async fn prepare(
+    tx: &mut mysql_async::Transaction<'_>,
+    prepared: &mut Prepared,
+    sql: String,
+) -> Result<mysql_async::Statement> {
+    let statement = match prepared.take() {
+        Some((used, statement)) if used == sql => statement,
+        used => {
+            close(tx, used).await?;
+            tx.prep(sql.as_str()).await.map_err(normalize)?
+        }
+    };
+    *prepared = Some((sql, statement.clone()));
+    Ok(statement)
+}
+
+async fn require_no_transaction(conn: &mut Conn) -> Result<()> {
     let autocommit: Option<u8> =
         catalog_rows::row(conn.query_first("SELECT @@session.autocommit").await)?;
     if crate::transaction_active(conn).unwrap_or(false) || autocommit != Some(1) {
@@ -342,10 +364,19 @@ pub(crate) async fn apply_stream(
             choscordb_driver_api::EDITS_NEED_NO_TRANSACTION,
         ));
     }
+    Ok(())
+}
+
+pub(crate) async fn apply_stream(
+    conn: &mut Conn,
+    mut stream: EditStream,
+) -> Result<EditBatchSummary> {
+    require_no_transaction(conn).await?;
     let mut tx = conn
         .start_transaction(mysql_async::TxOpts::default())
         .await
         .map_err(normalize)?;
+    let mut prepared: Prepared = None;
     let result = async {
         let mut affected_rows = Vec::new();
         while let Some(statements) = stream.next_rows().await? {
@@ -354,7 +385,10 @@ pub(crate) async fn apply_stream(
                 let (sql, params, expected) =
                     edit_statement(edit).map_err(|failure| failure.at_statement(index))?;
                 let ignores_duplicates = mysql_ignores_duplicates(&sql);
-                tx.exec_drop(sql, mysql_async::Params::Positional(params))
+                let statement = prepare(&mut tx, &mut prepared, sql)
+                    .await
+                    .map_err(|failure| failure.at_statement(index))?;
+                tx.exec_drop(statement, mysql_async::Params::Positional(params))
                     .await
                     .map_err(|failure| normalize(failure).at_statement(index))?;
                 let count = tx.affected_rows();
@@ -377,7 +411,8 @@ pub(crate) async fn apply_stream(
         Ok(EditBatchSummary { affected_rows })
     }
     .await;
-    match result {
+    let closed = close(&mut tx, prepared).await;
+    match result.and_then(|summary| closed.map(|()| summary)) {
         Ok(summary) => {
             tx.commit().await.map_err(normalize)?;
             Ok(summary)

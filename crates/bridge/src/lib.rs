@@ -30,6 +30,11 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod workspace_recovery;
+pub use workspace_recovery::{
+    RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
+    workspace_recovery_step,
+};
 mod quick_filter;
 pub use quick_filter::{quick_filter_compose_policy, quick_filter_options_policy};
 mod backup;
@@ -1662,6 +1667,41 @@ pub mod ffi {
         path: String,
         pattern: String,
     }
+    #[derive(Debug)]
+    enum RecoveryEventDto {
+        Start,
+        Restored,
+        Change,
+        SaveDue,
+        FileFinished,
+        Saved,
+        Failed,
+        Retry,
+        StartEmpty,
+        RequestClose,
+        CancelClose,
+        CloseWithoutRecovery,
+    }
+    #[derive(Debug)]
+    enum RecoveryEffectDto {
+        None,
+        RequestRestore,
+        ScheduleSave,
+        SendSave,
+        ReportUnrestored,
+        Close,
+    }
+    struct RecoveryStepDto {
+        allowed: bool,
+        effect: RecoveryEffectDto,
+        error: String,
+    }
+    struct RecoveryStatusDto {
+        restored: bool,
+        editable: bool,
+        closing: bool,
+        can_close: bool,
+    }
     enum GridHistoryActionDto {
         EditCell,
         SetNull,
@@ -2361,6 +2401,14 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustWorkspaceRecovery;
+        fn workspace_recovery_new() -> Box<RustWorkspaceRecovery>;
+        fn workspace_recovery_step(
+            recovery: &mut RustWorkspaceRecovery,
+            event: RecoveryEventDto,
+            file_busy: bool,
+        ) -> RecoveryStepDto;
+        fn workspace_recovery_status(recovery: &RustWorkspaceRecovery) -> RecoveryStatusDto;
         type QuickSearchQuery;
         fn quick_search_query(query: &str) -> Box<QuickSearchQuery>;
         fn quick_search_score(query: &QuickSearchQuery, name: &str) -> i32;

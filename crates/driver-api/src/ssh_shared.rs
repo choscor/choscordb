@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use crate::ssh_failure::Diagnostics;
 use crate::{DriverError, ErrorKind, Result};
 use crate::{ssh_command::Destination, ssh_process::OwnedChild, ssh_proxy::Relay};
 use std::{
@@ -75,6 +77,25 @@ impl Master {
         let mut channel = crate::SshForward::spawn(command, None, None, None)?;
         channel.master = Some(self.clone());
         Ok(channel)
+    }
+}
+#[cfg(unix)]
+async fn answering(
+    mut process: OwnedChild,
+    socket: &std::path::Path,
+    target: &Destination,
+) -> Result<OwnedChild> {
+    let stderr = process.child().stderr.take().ok_or_else(failure)?;
+    let diagnostics = Diagnostics::follow(stderr);
+    loop {
+        if process.try_wait().map_err(|_| failure())?.is_some() {
+            let reason = diagnostics.explain(&target.settings.host, target.port);
+            return Err(reason.await.unwrap_or_else(failure));
+        }
+        if tokio::net::UnixStream::connect(socket).await.is_ok() {
+            return Ok(process);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 }
 pub(crate) async fn acquire(
@@ -184,23 +205,10 @@ pub(crate) async fn acquire(
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     let process = OwnedChild::spawn(&mut command).map_err(|_| failure())?;
     #[cfg(unix)]
-    let mut process = process;
-    #[cfg(unix)]
-    loop {
-        if process.try_wait().map_err(|_| failure())?.is_some() {
-            return Err(failure());
-        }
-        if tokio::net::UnixStream::connect(directory.path().join("c"))
-            .await
-            .is_ok()
-        {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    let process = answering(process, &directory.path().join("c"), &target).await?;
     let master = Arc::new(Master {
         _process: process,
         _admission: admission,

@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1715
+    "run lines": 1705
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 78
@@ -113,9 +113,6 @@
     "plan_table_import lines": 62,
     "read_json lines": 63
   },
-  "crates/core/src/value_preview.rs": {
-    "Wkb::geometry lines": 77
-  },
   "crates/diagnostics/src/service.rs": {
     "Service::export_zip lines": 108,
     "Service::observe_engine_event lines": 71,
@@ -141,10 +138,10 @@
     "parse_grid_edit_value_checked complexity": 17
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "grid_editability complexity": 29,
-    "grid_editability lines": 85,
-    "plan_grid_edits complexity": 40,
-    "plan_grid_edits lines": 173
+    "grid_editability complexity": 23,
+    "grid_editability lines": 77,
+    "plan_grid_edits complexity": 38,
+    "plan_grid_edits lines": 171
   },
   "crates/driver-api/src/row_import.rs": {
     "row_import_sql complexity": 17,
@@ -169,7 +166,7 @@
     "validate_ssh_chain_authentication_with_keys lines": 64
   },
   "crates/driver-api/src/ssh_local.rs": {
-    "SshLocalForward::open lines": 121
+    "SshLocalForward::open lines": 116
   },
   "crates/driver-api/src/ssh_options.rs": {
     "SshOptions::validate lines": 74,
@@ -179,7 +176,7 @@
     "run_if_requested lines": 95
   },
   "crates/driver-api/src/ssh_shared.rs": {
-    "acquire lines": 139
+    "acquire lines": 126
   },
   "crates/driver-api/src/ssh_trust.rs": {
     "inspect_ssh_host_keys lines": 113
@@ -210,13 +207,13 @@
     "result_cells lines": 63
   },
   "crates/driver-duckdb/src/ffi.rs": {
-    "Vector::cell lines": 90
+    "Vector::cell lines": 84
   },
   "crates/driver-mssql/src/editing.rs": {
     "result_cells lines": 68
   },
   "crates/driver-mssql/src/lib.rs": {
-    "connect lines": 77
+    "connect lines": 73
   },
   "crates/driver-mssql/src/value.rs": {
     "type_name lines": 66
@@ -229,13 +226,12 @@
     "table_columns lines": 96
   },
   "crates/driver-mysql/src/lib.rs": {
-    "connect_native lines": 166,
+    "connect_native lines": 165,
     "metadata lines": 95
   },
   "crates/driver-mysql/src/runtime.rs": {
-    "collect lines": 62,
     "produce lines": 106,
-    "produce_statement lines": 64,
+    "produce_statement lines": 61,
     "start lines": 174
   },
   "crates/driver-oracle/src/graph.rs": {
@@ -244,7 +240,7 @@
   },
   "crates/driver-oracle/src/lib.rs": {
     "OracleConnection::execute_bounded lines": 79,
-    "connect lines": 66
+    "connect lines": 62
   },
   "crates/driver-postgres/src/graph.rs": {
     "load_object_graph lines": 203,
@@ -252,8 +248,8 @@
   },
   "crates/driver-postgres/src/lib.rs": {
     "CancelSignal::send_cancel lines": 94,
-    "PostgresDriver::connect_native lines": 130,
-    "open_session lines": 133
+    "PostgresDriver::connect_native lines": 129,
+    "open_session lines": 110
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
@@ -270,12 +266,12 @@
     "execute lines": 78
   },
   "crates/driver-postgres/src/worker.rs": {
-    "decode lines": 106,
-    "execute lines": 75,
+    "decode lines": 67,
+    "execute lines": 63,
     "lookup_overrides lines": 63,
     "requires_implicit_transaction lines": 67,
     "run lines": 656,
-    "start lines": 177,
+    "start lines": 155,
     "start_implicit lines": 89
   },
   "crates/driver-sqlite/src/metadata.rs": {
@@ -499,7 +495,7 @@
     "iconResourcePath lines": 91
   },
   "desktop/design_system/menu/embedded_popup.h": {
-    "EmbeddedPopup::eventFilter lines": 161
+    "EmbeddedPopup::eventFilter lines": 156
   },
   "desktop/design_system/metrics/metrics.cpp": {
     "dimension lines": 73

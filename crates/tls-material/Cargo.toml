@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 choscordb-driver-api = { path = "../driver-api" }
+native-tls = "0.2"
 p12-keystore = "0.4.3"
 pem = "3"
 pkcs1 = "0.8"
@@ -18,5 +19,4 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "1"
 
 [dev-dependencies]
-native-tls = "0.2"
 tempfile = "3"

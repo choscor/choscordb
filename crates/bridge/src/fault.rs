@@ -221,6 +221,35 @@ impl AfterFault for ffi::RecoveryHintDto {
     }
 }
 
+impl AfterFault for Box<crate::workspace_recovery::RustWorkspaceRecovery> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::workspace_recovery::workspace_recovery_new()
+    }
+}
+
+impl AfterFault for ffi::RecoveryStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            allowed: false,
+            effect: ffi::RecoveryEffectDto::None,
+            error: fault.message,
+        }
+    }
+}
+
+impl AfterFault for ffi::RecoveryStatusDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self {
+            restored: false,
+            editable: false,
+            closing: false,
+            can_close: false,
+        }
+    }
+}
+
 impl AfterFault for ffi::DriverEngineDto {
     fn after_fault(fault: Fault) -> Self {
         Self {

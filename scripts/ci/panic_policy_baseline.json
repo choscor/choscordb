@@ -73,7 +73,7 @@
     "index": 3
   },
   "crates/core/src/value_preview.rs": {
-    "index": 11
+    "index": 5
   },
   "crates/diagnostics/src/date.rs": {
     "index": 2
@@ -199,8 +199,8 @@
   },
   "crates/driver-postgres/src/worker.rs": {
     "expect": 2,
-    "index": 13,
-    "panic": 2
+    "index": 12,
+    "panic": 1
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "expect": 8,

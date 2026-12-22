@@ -22,7 +22,7 @@ fn scalar_literals_match_existing_qt_navigation_output() {
         (Value::Integer(-42), "\"id\" = -42"),
         (Value::Real(0.1), "\"id\" = 0.1"),
         (Value::Real(1e-5), "\"id\" = 1e-05"),
-        (Value::Real(-0.0), "\"id\" = 0"),
+        (Value::Real(-0.0), "\"id\" = -0"),
         (Value::Decimal("2.50".into()), "\"id\" = 2.50"),
     ] {
         assert!(foreign_key_value_filterable(&value));
