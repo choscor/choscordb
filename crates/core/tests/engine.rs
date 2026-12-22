@@ -60,8 +60,19 @@ impl Connection for Conn {
     }
     async fn apply_edit_stream(&mut self, mut stream: EditStream) -> Result<EditBatchSummary> {
         let mut statements = 0;
+        let mut lost_at_commit = false;
         while let Some(rows) = stream.next_rows().await? {
             statements += rows.len();
+            for row in rows {
+                lost_at_commit |= row.sql == "lost at commit";
+                if row.sql == "lost" {
+                    return Err(DriverError::new(ErrorKind::Disconnected, "Connection lost"));
+                }
+                stream.progress.advance();
+            }
+        }
+        if lost_at_commit {
+            return Err(DriverError::new(ErrorKind::Connection, "Connection lost"));
         }
         self.log
             .lock()
@@ -300,6 +311,25 @@ fn disconnected_handles_are_released_and_generations_change() {
 }
 
 #[test]
+fn a_completed_query_stays_completed_when_the_connection_closes() {
+    let (mut engine, _) = engine(EngineConfig::default());
+    let c = engine.connect("fake", options()).unwrap();
+    let q = engine
+        .execute(c, "first".into(), QueryOptions::default())
+        .unwrap();
+    engine.fetch_page(q).unwrap();
+    wait_for(
+        &mut engine,
+        |e| matches!(e, Event::QueryFinished { query, .. } if *query == q),
+    );
+    engine.disconnect(c).unwrap();
+    let event = wait_for(&mut engine, |e| {
+        matches!(e, Event::QueryFailed { .. } | Event::Disconnected { .. })
+    });
+    assert!(matches!(event, Event::Disconnected { .. }), "{event:?}");
+}
+
+#[test]
 fn completed_cursor_keeps_deferred_values_until_released() {
     let (mut engine, _) = engine(EngineConfig::default());
     let c = engine.connect("fake", options()).unwrap();
@@ -468,4 +498,34 @@ fn a_failed_import_into_a_new_table_drops_the_new_table_and_names_the_row() {
             "DROP TABLE \"imported\"",
         ]
     );
+}
+
+#[test]
+fn a_connection_lost_while_edits_are_saved_has_an_unknown_outcome() {
+    let (mut engine, _) = engine(EngineConfig::default());
+    for (token, sql, kind, ended) in [
+        (1, "lost at commit", ErrorKind::OutcomeUnknown, true),
+        (2, "lost", ErrorKind::Disconnected, true),
+        (3, "refused", ErrorKind::Query, false),
+    ] {
+        let c = engine.connect("fake", options()).unwrap();
+        wait_for(&mut engine, |e| matches!(e, Event::Connected { .. }));
+        let batch = EditBatch {
+            statements: vec![EditStatement {
+                sql: sql.into(),
+                params: vec![],
+                expected_rows: None,
+            }],
+        };
+        engine.apply_edit_batch(c, batch, None, token).unwrap();
+        let event = wait_for(&mut engine, |e| matches!(e, Event::EditFailed { .. }));
+        assert!(
+            matches!(&event, Event::EditFailed { request_token, error, .. } if *request_token == token && error.kind == kind),
+            "{event:?}"
+        );
+        if !ended {
+            engine.disconnect(c).unwrap();
+        }
+        wait_for(&mut engine, |e| matches!(e, Event::Disconnected { .. }));
+    }
 }

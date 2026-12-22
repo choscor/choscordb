@@ -143,7 +143,7 @@ impl RecoveryState {
         (RecoveryPhase::Clean, effect)
     }
 
-    fn work_step(&self, event: RecoveryEvent) -> Option<Move> {
+    fn restore_step(&self, event: RecoveryEvent) -> Option<Move> {
         use RecoveryEffect as F;
         use RecoveryEvent as E;
         use RecoveryPhase as P;
@@ -154,9 +154,17 @@ impl RecoveryState {
             (P::Restoring, E::Restored) if self.closing => self.save(),
             (P::Restoring, E::Restored) => (P::Clean, F::None),
             (P::Restoring, E::Failed) => (P::RestoreFailed, F::None),
-            (P::Unstarted | P::RestoreFailed, E::StartEmpty) | (P::Dirty, E::FileFinished) => {
-                self.save_soon()
-            }
+            (P::Unstarted | P::RestoreFailed, E::StartEmpty) => self.save_soon(),
+            _ => return None,
+        })
+    }
+
+    fn work_step(&self, event: RecoveryEvent) -> Option<Move> {
+        use RecoveryEffect as F;
+        use RecoveryEvent as E;
+        use RecoveryPhase as P;
+        Some(match (self.phase, event) {
+            (P::Dirty, E::FileFinished) => self.save_soon(),
             (P::Clean | P::Dirty, E::Change) => (P::Dirty, F::ScheduleSave),
             (P::Saving | P::SavingOutdated, E::Change) => (P::SavingOutdated, F::None),
             (P::SaveFailed, E::Change) if self.closing => (P::SaveFailed, F::None),
@@ -200,7 +208,10 @@ pub fn step(
         RecoveryEvent::RequestClose => (true, Some(state.request_close())),
         RecoveryEvent::CancelClose => (false, Some(state.cancel_close())),
         RecoveryEvent::CloseWithoutRecovery => (true, Some((state.phase, RecoveryEffect::Close))),
-        work => (state.closing, state.work_step(work)),
+        work => (
+            state.closing,
+            state.restore_step(work).or_else(|| state.work_step(work)),
+        ),
     };
     let (phase, effect) = moved.ok_or(TransitionError {
         state: *state,

@@ -82,11 +82,12 @@ pub enum RecoveryHint {
     ChooseSupported,
     ReduceWork,
     CorrectQuery,
+    CheckDataFirst,
     ReportFault,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -116,6 +117,7 @@ impl RecoveryHint {
         Self::ChooseSupported,
         Self::ReduceWork,
         Self::CorrectQuery,
+        Self::CheckDataFirst,
         Self::ReportFault,
     ];
 }
@@ -155,6 +157,9 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::ChooseSupported => "Choose an option that this database supports.",
         RecoveryHint::ReduceWork => "Work with fewer rows or close a result, then retry.",
         RecoveryHint::CorrectQuery => "Correct the SQL and run it again.",
+        RecoveryHint::CheckDataFirst => {
+            "Refresh and check the data before you apply the changes again."
+        }
         RecoveryHint::ReportFault => "Retry, or export the diagnostics from Help.",
     }
 }
@@ -168,6 +173,7 @@ pub fn failure_hint(kind: ErrorKind, action: RecoveryHint) -> RecoveryHint {
         ErrorKind::Unsupported => RecoveryHint::ChooseSupported,
         ErrorKind::StaleHandle => RecoveryHint::Refresh,
         ErrorKind::ResourceLimit => RecoveryHint::ReduceWork,
+        ErrorKind::OutcomeUnknown => RecoveryHint::CheckDataFirst,
         ErrorKind::Internal => RecoveryHint::ReportFault,
         ErrorKind::InvalidInput | ErrorKind::Query | ErrorKind::Cancelled | ErrorKind::Io => action,
     }

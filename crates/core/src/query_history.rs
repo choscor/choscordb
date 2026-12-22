@@ -151,7 +151,7 @@ impl Ticket {
         self.finish(
             match kind {
                 ErrorKind::Cancelled => HistoryStatus::Cancelled,
-                ErrorKind::Disconnected => HistoryStatus::Disconnected,
+                ErrorKind::Disconnected | ErrorKind::OutcomeUnknown => HistoryStatus::Disconnected,
                 _ => HistoryStatus::Failed,
             },
             None,
