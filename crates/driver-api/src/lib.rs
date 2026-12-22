@@ -1,4 +1,6 @@
 mod bootstrap_transaction;
+mod cancellation;
+pub use cancellation::Cancellation;
 mod databases;
 pub use databases::{
     DatabaseChoice, DatabaseList, DatabaseTargetField, MAX_DATABASE_CHOICES,
@@ -19,6 +21,12 @@ mod oracle_service;
 mod presentation;
 mod reply;
 pub use reply::send_reply;
+mod result_spool;
+pub use result_spool::{
+    ResultSpool, RowWriter, SPOOL_BATCH_BYTES, SPOOL_BATCH_ROWS, SpoolState, SpooledCursor,
+    SpooledSet,
+};
+mod row_codec;
 mod row_import;
 mod row_status;
 mod schema_graph;
@@ -39,6 +47,8 @@ mod structure_edit;
 mod structure_grid;
 mod transaction;
 mod value_codec;
+mod value_spool;
+pub use value_spool::ValueSpool;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,

@@ -1,6 +1,6 @@
-use crate::session::{Cancellation, Guard, blocking, settle};
+use crate::session::{Guard, blocking, settle};
 use crate::statement::server_text;
-use choscordb_driver_api::{DriverError, ErrorKind, Result, Row, Value};
+use choscordb_driver_api::{Cancellation, DriverError, ErrorKind, Result, Row, Value};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},

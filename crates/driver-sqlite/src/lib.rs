@@ -2,7 +2,6 @@ mod structure;
 pub use structure::SqliteStructure;
 mod metadata;
 mod object_data;
-mod spool;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;

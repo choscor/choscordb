@@ -374,7 +374,7 @@ fn execute(
                 nullable: None,
             })
             .collect::<Vec<_>>();
-        let spool = spool::Spool::new(id)?;
+        let spool = ValueSpool::new()?;
         let affected = if columns.is_empty() {
             Some(statement.execute([]).map_err(normalize)? as u64)
         } else {
@@ -580,7 +580,7 @@ fn abort_suspended_rows(db: &Db, hooks: &Hooks, rows: &mut rusqlite::Rows<'_>) {
 pub(super) fn next_row(
     rows: &mut rusqlite::Rows<'_>,
     width: usize,
-    spool: &mut spool::Spool,
+    spool: &mut ValueSpool,
     max_bytes: usize,
 ) -> Result<Option<Row>> {
     let Some(row) = rows.next().map_err(normalize)? else {

@@ -12,14 +12,14 @@ mod value;
 
 use async_trait::async_trait;
 use choscordb_driver_api::{
-    CancelHandle, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities, DriverError,
-    ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, QuerySummary,
-    Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, SocksRelay, SshForward,
-    SshLocalForward, validate_socks_secret,
+    CancelHandle, Cancellation, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
+    DriverError, ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions,
+    QuerySummary, Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, SocksRelay,
+    SshForward, SshLocalForward, validate_socks_secret,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
-use session::{Cancellation, Guard, call};
+use session::{Guard, call};
 use std::{
     sync::{
         Arc,

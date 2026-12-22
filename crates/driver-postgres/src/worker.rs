@@ -6,7 +6,7 @@ struct Active {
     deadline: Option<std::time::Instant>,
     id: u32,
     portal: Portal,
-    spool: Option<spool::Spool>,
+    spool: Option<ValueSpool>,
     index: u64,
     summary: QuerySummary,
     completed: bool,
@@ -386,7 +386,7 @@ async fn start(
                 }
             })
             .collect();
-        let spool = tokio::task::spawn_blocking(move || spool::Spool::new(id))
+        let spool = tokio::task::spawn_blocking(ValueSpool::new)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "Spool worker failed"))??;
         let reader = spool.reader();
@@ -486,7 +486,7 @@ async fn start_implicit(
         if max < std::mem::size_of::<Vec<Column>>() {
             return Err(resource());
         }
-        let spool = tokio::task::spawn_blocking(move || spool::Spool::new(id))
+        let spool = tokio::task::spawn_blocking(ValueSpool::new)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "Spool worker failed"))??;
         let reader = spool.reader();
@@ -553,7 +553,7 @@ impl<'a> tokio_postgres::types::FromSql<'a> for Raw<'a> {
 }
 pub(super) fn decode(
     row: tokio_postgres::Row,
-    spool: &mut spool::Spool,
+    spool: &mut ValueSpool,
     max: usize,
     text_overrides: &[Option<String>],
 ) -> Result<Row> {
