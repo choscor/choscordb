@@ -113,9 +113,6 @@
     "plan_table_import lines": 62,
     "read_json lines": 63
   },
-  "crates/core/src/value_preview.rs": {
-    "Wkb::geometry lines": 77
-  },
   "crates/diagnostics/src/service.rs": {
     "Service::export_zip lines": 108,
     "Service::observe_engine_event lines": 71,
@@ -141,10 +138,10 @@
     "parse_grid_edit_value_checked complexity": 17
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "grid_editability complexity": 29,
-    "grid_editability lines": 85,
-    "plan_grid_edits complexity": 40,
-    "plan_grid_edits lines": 173
+    "grid_editability complexity": 23,
+    "grid_editability lines": 77,
+    "plan_grid_edits complexity": 38,
+    "plan_grid_edits lines": 171
   },
   "crates/driver-api/src/row_import.rs": {
     "row_import_sql complexity": 17,
@@ -210,7 +207,7 @@
     "result_cells lines": 63
   },
   "crates/driver-duckdb/src/ffi.rs": {
-    "Vector::cell lines": 90
+    "Vector::cell lines": 84
   },
   "crates/driver-mssql/src/editing.rs": {
     "result_cells lines": 68
@@ -253,7 +250,7 @@
   "crates/driver-postgres/src/lib.rs": {
     "CancelSignal::send_cancel lines": 94,
     "PostgresDriver::connect_native lines": 129,
-    "open_session lines": 121
+    "open_session lines": 110
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
@@ -270,12 +267,12 @@
     "execute lines": 78
   },
   "crates/driver-postgres/src/worker.rs": {
-    "decode lines": 106,
-    "execute lines": 75,
+    "decode lines": 67,
+    "execute lines": 63,
     "lookup_overrides lines": 63,
     "requires_implicit_transaction lines": 67,
     "run lines": 656,
-    "start lines": 177,
+    "start lines": 155,
     "start_implicit lines": 89
   },
   "crates/driver-sqlite/src/metadata.rs": {

@@ -103,8 +103,8 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             if (!detail_)
                 detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
             if (const auto error = detail_->openInlineValue(
-                    fallback->text.toUtf8(),
-                    tr("Server text fallback · %1").arg(fallback->databaseType), false);
+                    fallback->text.toUtf8(), tr("Read-only text · %1").arg(fallback->databaseType),
+                    false);
                 !error.isEmpty())
                 reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
             return;
@@ -129,7 +129,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
         if (!detail_)
             detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
         detail_->openValue(*query_, value->handle,
-                           value->fallback ? tr("Server text fallback · %1").arg(value->type)
+                           value->fallback ? tr("Read-only text · %1").arg(value->type)
                                            : value->type,
                            value->bytes);
     };

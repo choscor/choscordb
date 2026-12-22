@@ -126,9 +126,9 @@ fn unavailable_cells_fail_and_omitted_insert_fields_copy_empty() {
 }
 
 #[test]
-fn real_values_use_the_grid_text_and_normalize_negative_zero() {
+fn real_values_use_the_grid_text_and_keep_negative_zero() {
     let selection = request(vec![vec![cell(Value::Real(-0.0)), cell(Value::Real(0.1))]]);
-    assert_eq!(render_copy_tsv(selection).unwrap(), "0\t0.1");
+    assert_eq!(render_copy_tsv(selection).unwrap(), "-0\t0.1");
 }
 
 #[test]

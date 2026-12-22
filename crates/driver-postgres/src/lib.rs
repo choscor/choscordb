@@ -9,6 +9,7 @@ mod ssh;
 mod tls;
 mod tls_response;
 mod transaction_control;
+mod type_name;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;
@@ -92,6 +93,7 @@ struct Fetched {
     page: ResultPage,
     summary: QuerySummary,
 }
+const COCKROACHDB_PARAMETER: &str = "crdb_version";
 enum Command {
     ObjectOpen(ObjectId, usize, Reply<object_data::Opened>),
     ObjectRead(object_data::Read, Reply<Fetched>),
@@ -117,6 +119,46 @@ enum Command {
     TransactionState(Reply<Option<bool>>),
     IdleTransactionState(Reply<Option<IdleTransactionState>>),
     Close(Reply<()>),
+}
+impl Command {
+    fn reads_the_catalog(&self) -> bool {
+        matches!(
+            self,
+            Command::ObjectOpen(..)
+                | Command::ObjectRead(..)
+                | Command::Metadata(..)
+                | Command::Graph(..)
+                | Command::Ddl(..)
+                | Command::Databases(..)
+                | Command::EditTarget(..)
+                | Command::EditQuery(..)
+                | Command::ResultCells(..)
+        )
+    }
+    fn refuse(self, error: DriverError) {
+        match self {
+            Command::ObjectOpen(_, _, reply) => send_reply(reply, Err(error)),
+            Command::Execute(_, _, _, reply) => send_reply(reply, Err(error)),
+            Command::ObjectRead(_, reply) | Command::Fetch(_, _, _, reply) => {
+                send_reply(reply, Err(error));
+            }
+            Command::Metadata(_, reply) => send_reply(reply, Err(error)),
+            Command::Graph(_, reply) => send_reply(reply, Err(error)),
+            Command::Ddl(_, reply) => send_reply(reply, Err(error)),
+            Command::Databases(reply) => send_reply(reply, Err(error)),
+            Command::Edit(_, reply) => send_reply(reply, Err(error)),
+            Command::EditTarget(_, reply) => send_reply(reply, Err(error)),
+            Command::EditQuery(_, _, reply) => send_reply(reply, Err(error)),
+            Command::ResultCells(_, _, _, reply) => send_reply(reply, Err(error)),
+            Command::TransactionState(reply) => send_reply(reply, Err(error)),
+            Command::IdleTransactionState(reply) => send_reply(reply, Err(error)),
+            Command::Finish(_, reply)
+            | Command::Transaction(_, reply)
+            | Command::BeginTransaction(_, reply)
+            | Command::ChainTransaction(_, reply)
+            | Command::Close(reply) => send_reply(reply, Err(error)),
+        }
+    }
 }
 fn disconnected() -> DriverError {
     DriverError::new(ErrorKind::Disconnected, "PostgreSQL connection is closed")
@@ -228,6 +270,7 @@ struct CancelSignal {
     next: std::sync::atomic::AtomicU64,
     token: tokio_postgres::CancelToken,
     endpoint: Arc<Endpoint>,
+    exclusive_portal: bool,
 }
 impl CancelSignal {
     async fn send_cancel(&self) -> Result<()> {
@@ -521,6 +564,24 @@ impl PostgresDriver {
         .await
     }
 }
+fn inspect<S, T>(
+    mut connection: tokio_postgres::Connection<S, T>,
+) -> (
+    bool,
+    futures_util::stream::BoxStream<
+        'static,
+        std::result::Result<tokio_postgres::AsyncMessage, tokio_postgres::Error>,
+    >,
+)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    (
+        connection.parameter(COCKROACHDB_PARAMETER).is_some(),
+        futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
+    )
+}
 async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let e = &*endpoint;
     let connection_error = |error: tokio_postgres::Error| {
@@ -536,7 +597,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
             e.server.connection_failure(&error)
         }
     };
-    let (client, mut messages) = if let Some(settings) = &e.ssh {
+    let (client, (exclusive_portal, mut messages)) = if let Some(settings) = &e.ssh {
         let stream = ssh::Stream::open_with_keys(
             settings,
             e.ssh_secret.as_ref(),
@@ -553,7 +614,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
                 &e.host,
             )
             .map_err(|_| DriverError::new(ErrorKind::Tls, "Cannot initialize TLS"))?;
-        let (client, mut connection) = tokio::time::timeout(
+        let (client, connection) = tokio::time::timeout(
             std::time::Duration::from_secs(u64::from(settings.options.connect_timeout_seconds)),
             e.config
                 .connect_raw(TlsResponseGuard::new(stream, e.prefer_tls), tls),
@@ -561,10 +622,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
         .await
         .map_err(|_| ssh::timeout_error())?
         .map_err(connection_error)?;
-        (
-            client,
-            futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
-        )
+        (client, inspect(connection))
     } else if let Some(proxy) = &e.proxy {
         let stream = connect_socks(
             proxy,
@@ -575,40 +633,31 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
         )
         .await?;
         let tls=<MakeTlsConnector as MakeTlsConnect<TlsResponseGuard<tokio::net::TcpStream>>>::make_tls_connect(&mut e.tls.clone(),&e.host).map_err(|_|DriverError::new(ErrorKind::Tls,"Cannot initialize TLS"))?;
-        let (client, mut connection) = e
+        let (client, connection) = e
             .config
             .connect_raw(TlsResponseGuard::new(stream, e.prefer_tls), tls)
             .await
             .map_err(connection_error)?;
-        (
-            client,
-            futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
-        )
+        (client, inspect(connection))
     } else if e.prefer_tls {
         let stream = tokio::net::TcpStream::connect((e.host.as_str(), e.port))
             .await
             .map_err(|error| e.server.connection_failure(&error))?;
         configure_tcp(&stream, e.tcp_keepalive.as_ref())?;
         let tls=<MakeTlsConnector as MakeTlsConnect<TlsResponseGuard<tokio::net::TcpStream>>>::make_tls_connect(&mut e.tls.clone(),&e.host).map_err(|_|DriverError::new(ErrorKind::Tls,"Cannot initialize TLS"))?;
-        let (client, mut connection) = e
+        let (client, connection) = e
             .config
             .connect_raw(TlsResponseGuard::new(stream, true), tls)
             .await
             .map_err(connection_error)?;
-        (
-            client,
-            futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
-        )
+        (client, inspect(connection))
     } else {
-        let (client, mut connection) = e
+        let (client, connection) = e
             .config
             .connect(e.tls.clone())
             .await
             .map_err(connection_error)?;
-        (
-            client,
-            futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
-        )
+        (client, inspect(connection))
     };
     let notices = Arc::new(Mutex::new(Vec::new()));
     let incoming = notices.clone();
@@ -633,6 +682,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
         next: std::sync::atomic::AtomicU64::new(1),
         token: client.cancel_token(),
         endpoint: endpoint.clone(),
+        exclusive_portal,
     });
     let (tx, rx) = mpsc::channel(32);
     tokio::spawn(worker::run(client, rx, cancel.clone(), notices, pump));

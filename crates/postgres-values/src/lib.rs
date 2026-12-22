@@ -1,5 +1,5 @@
 use choscordb_driver_api::{
-    DriverError, ErrorKind, Result, Value, push_civil_date, push_clock_time,
+    DriverError, ErrorKind, Result, Value, push_civil_date, push_clock_time, single_as_double,
 };
 use std::fmt::Write;
 
@@ -65,7 +65,7 @@ pub fn decode_bounded(oid: u32, bytes: Option<&[u8]>, max_bytes: usize) -> Resul
         21 => Ok(Value::Integer(i16::from_be_bytes(array(b)?) as i64)),
         23 => Ok(Value::Integer(i32::from_be_bytes(array(b)?) as i64)),
         20 => Ok(Value::Integer(i64::from_be_bytes(array(b)?))),
-        700 => Ok(Value::Real(f32::from_be_bytes(array(b)?) as f64)),
+        700 => Ok(Value::Real(single_as_double(f32::from_be_bytes(array(b)?)))),
         701 => Ok(Value::Real(f64::from_be_bytes(array(b)?))),
         17 => {
             bound(b.len(), max_bytes)?;
