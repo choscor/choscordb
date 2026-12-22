@@ -25,6 +25,21 @@
 #include <algorithm>
 
 namespace choscordb::design {
+namespace {
+class ElidedLabel final : public QLabel {
+  public:
+    using QLabel::QLabel;
+
+  protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        const auto area = contentsRect();
+        style()->drawItemText(&painter, area, int(alignment()), palette(), isEnabled(),
+                              fontMetrics().elidedText(text(), Qt::ElideRight, area.width()),
+                              foregroundRole());
+    }
+};
+}
 QuickSearchResultRow::QuickSearchResultRow(const QuickSearchResult& result, QWidget* parent)
     : QWidget(parent), iconRole_(result.icon) {
     setObjectName("quickSearchResultRow");
@@ -55,7 +70,7 @@ QuickSearchResultRow::QuickSearchResultRow(const QuickSearchResult& result, QWid
     separatorLabel_->setFont(resolveTypography(TextStyle::Body));
     separatorLabel_->setVisible(!result.context.isEmpty());
     text->addWidget(separatorLabel_);
-    detailLabel_ = new QLabel(result.context, this);
+    detailLabel_ = new ElidedLabel(result.context, this);
     detailLabel_->setObjectName("quickSearchResultDetail");
     detailLabel_->setTextFormat(Qt::PlainText);
     detailLabel_->setFont(resolveTypography(TextStyle::Callout));
@@ -107,7 +122,7 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     setMaximumWidth(dimension(Dimension::QuickSearchWidth));
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(1, 1, 1, 1);
     layout->setSpacing(0);
 
     auto* header = new QWidget(this);
@@ -166,7 +181,7 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     const auto native = [](QKeyCombination key) {
         return QKeySequence(key).toString(QKeySequence::NativeText);
     };
-    auto* hints = new KeyHints({{native(Qt::Key_Up) + native(Qt::Key_Down), tr("Select")},
+    auto* hints = new KeyHints({{QStringLiteral("↑↓"), tr("Select")},
                                 {native(Qt::Key_Return), tr("Open")},
                                 {native(Qt::Key_Escape), tr("Close")}},
                                footer);
@@ -246,9 +261,17 @@ void QuickSearchDialog::setStatus(const QString& message) {
 }
 void QuickSearchDialog::setSearchState(PanelStateKind kind, const QString& message, bool busy) {
     showPanelState(placeholder_, kind, message);
+    const bool replacesList = results_.isEmpty() && !placeholder_->isHidden();
+    placeholder_->setMinimumHeight(replacesList ? list_->minimumHeight() : 0);
+    list_->setVisible(!replacesList);
     busy_->setVisible(busy);
     searchMessage_ = kind == PanelStateKind::Hidden ? message : QString();
     updateStatus();
+}
+void QuickSearchDialog::setPurpose(const QString& name, const QString& placeholder) {
+    setAccessibleName(name);
+    input_->setPlaceholderText(placeholder);
+    input_->setAccessibleName(placeholder);
 }
 void QuickSearchDialog::setReopenShortcut(const QKeySequence& shortcut) {
     reopenShortcut_ = shortcut;
@@ -290,7 +313,7 @@ void QuickSearchDialog::openSearch() {
     list_->clear();
     statusMessage_.clear();
     searchMessage_.clear();
-    showPanelState(placeholder_, PanelStateKind::Hidden, {});
+    setSearchState(PanelStateKind::Hidden, {}, false);
     busy_->hide();
     const bool changed = !input_->text().isEmpty();
     input_->clear();

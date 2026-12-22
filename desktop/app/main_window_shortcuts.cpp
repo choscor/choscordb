@@ -79,6 +79,7 @@ void MainWindow::showConnectionPicker() {
     if (!connectionPicker_) {
         connectionPicker_ = new design::QuickSearchDialog(this);
         connectionPicker_->setObjectName("connectionPicker");
+        connectionPicker_->setPurpose(tr("Switch connection"), tr("Search connections…"));
         connect(connectionPicker_, &design::QuickSearchDialog::queryChanged, this,
                 &MainWindow::renderConnectionPicker);
         connect(connectionPicker_, &design::QuickSearchDialog::activated, this,
@@ -103,8 +104,12 @@ void MainWindow::renderConnectionPicker() {
                                                                                  : QString{},
                          QString::number(connection.id), design::Icon::Database});
     connectionPicker_->setResults(rows);
-    connectionPicker_->setStatus(rows.isEmpty() ? live.isEmpty() ? tr("No open connections.")
-                                                                 : tr("No matching connections.")
-                                                : QString{});
+    using Kind = design::PanelStateKind;
+    if (!rows.isEmpty())
+        connectionPicker_->setSearchState(Kind::Hidden, {}, false);
+    else if (live.isEmpty())
+        connectionPicker_->setSearchState(Kind::Empty, tr("No open connections."), false);
+    else
+        connectionPicker_->setSearchState(Kind::NoMatch, tr("No matching connections."), false);
 }
 }

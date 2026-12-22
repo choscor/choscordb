@@ -619,6 +619,18 @@ async fn metadata_ddl_and_independent_object_cursor() {
     .await
     .unwrap();
     let mut fields = conn.load_metadata(Some(table.id.clone())).await.unwrap();
+    let index = fields.pop().unwrap();
+    assert_eq!(
+        (index.kind, index.name.as_str()),
+        (ObjectKind::Index, "PRIMARY")
+    );
+    assert_eq!(
+        conn.object_ddl(&index.id).await.unwrap(),
+        "ALTER TABLE `choscordb_test`.`mysql``browse` ADD PRIMARY KEY (`id`)"
+    );
+    let key = fields.pop().unwrap();
+    assert_eq!(key.kind, ObjectKind::PrimaryKey);
+    assert_eq!(key.properties[0].value, "PRIMARY KEY (`id`)");
     let trigger = fields.pop().unwrap();
     assert_eq!(trigger.kind, ObjectKind::Trigger);
     assert_eq!(

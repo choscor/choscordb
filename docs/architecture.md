@@ -186,6 +186,7 @@ C++ does not compare state names and does not choose a tone or a failure message
 Each spec has a `transitions.json` table in its directory.
 The table gives the states, the events, the transitions and the presentation.
 The Rust tests in `crates/core/tests/state_machines` compare `step` and `present` with the table.
+The panel table also has `settlements`: the state that `settle` selects for each combination of panel facts.
 `scripts/ci/tla.py check` makes TLC compare the same table with the spec and check the invariants and the liveness properties.
 If the Rust code, the table or the spec changes alone, one of these checks fails.
 

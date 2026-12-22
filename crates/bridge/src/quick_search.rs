@@ -108,6 +108,7 @@ pub fn quick_search_status(facts: &ffi::QuickSearchStatusDto) -> String {
         history_incomplete: facts.history_incomplete,
         history_clearing: facts.history_clearing,
         history_empty: facts.history_empty,
+        no_results: facts.no_results,
         filtered: facts.filtered,
         recording_off: facts.recording_off,
         policy_error: &facts.policy_error,

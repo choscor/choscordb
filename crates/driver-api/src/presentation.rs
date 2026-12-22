@@ -95,7 +95,7 @@ impl Presentation {
     }
 
     pub fn with_toast(self, variant: ToastVariant, title: &str) -> Self {
-        let text = self.message.clone();
+        let text = body_after_title(title, &self.message).to_owned();
         Self {
             toast: Some(ToastSpec {
                 variant,
@@ -104,6 +104,14 @@ impl Presentation {
             }),
             ..self
         }
+    }
+}
+
+fn body_after_title<'a>(title: &str, message: &'a str) -> &'a str {
+    match message.strip_prefix(title) {
+        Some("") => "",
+        Some(rest) => rest.strip_prefix('.').map_or(message, str::trim_start),
+        None => message,
     }
 }
 

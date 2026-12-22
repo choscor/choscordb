@@ -25,6 +25,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <array>
+#include <utility>
 
 namespace choscordb::design {
 
@@ -35,7 +36,7 @@ StatusLine::StatusLine(QWidget* parent) : QWidget(parent) {
     noticeExpiry_->setSingleShot(true);
     connect(noticeExpiry_, &QTimer::timeout, this, [this] {
         if ((configured_ ? feedbackMessage_ : fullMessage_) == notice_)
-            setMessage({});
+            clearNotice();
     });
     content_ = new QHBoxLayout(this);
     content_->setContentsMargins(spacing(Spacing::Two), spacing(Spacing::One),
@@ -69,6 +70,7 @@ StatusLine::StatusLine(QWidget* parent) : QWidget(parent) {
 
 void StatusLine::setState(State state) {
     state_ = state;
+    noticeState_.reset();
     refreshAppearance();
 }
 void StatusLine::configure(const Fields& fields, bool centered) {
@@ -369,12 +371,20 @@ void StatusLine::openDetails() {
     dialog->open();
 }
 void StatusLine::showNotice(const QString& message, int expiryMs) {
+    const auto covered = noticeState_.value_or(state_);
     notice_ = message;
+    setState(State::Neutral);
+    noticeState_ = covered;
     setMessage(message);
     if (expiryMs > 0)
         noticeExpiry_->start(expiryMs);
     else
         noticeExpiry_->stop();
+}
+void StatusLine::clearNotice() {
+    if (const auto state = std::exchange(noticeState_, std::nullopt))
+        setState(*state);
+    setMessage({});
 }
 void StatusLine::showInfo(const QString& message) {
     setBusy(false);

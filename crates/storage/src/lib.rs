@@ -1627,7 +1627,9 @@ impl WorkspaceTab {
                 document_field(&o.object_type, 128)?;
                 document_field(&o.object_id, 16 * 1024)?;
                 document_field(&o.label, 1024)?;
-                if o.pane > 6 || (o.pane == 5 && o.object_type != "table") {
+                let traits = choscordb_driver_api::object_kind_traits(&o.object_type);
+                let diagram = traits.diagram || traits.schema_diagram;
+                if o.pane > 6 || (o.pane == 5 && !diagram) {
                     return Err(StorageError::InvalidDocument);
                 }
                 document_field(&self.storage_id(), 16 * 1024 + 512)

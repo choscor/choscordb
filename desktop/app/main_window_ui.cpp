@@ -183,7 +183,7 @@ MainWindow::Ui MainWindow::buildUi() {
         if (!dialog) {
             const auto version = QApplication::applicationVersion();
             const auto text = version.isEmpty() ? tr("ChoscorDB") : tr("ChoscorDB %1").arg(version);
-            dialog = new ConfirmationDialog(QMessageBox::Information, tr("About ChoscorDB"), text,
+            dialog = new ConfirmationDialog(QMessageBox::NoIcon, tr("About ChoscorDB"), text,
                                             QMessageBox::Ok, this);
             dialog->setObjectName("aboutChoscorDBDialog");
             dialog->setAttribute(Qt::WA_DeleteOnClose);

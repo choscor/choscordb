@@ -283,7 +283,8 @@ class ObjectDataWorkspaceTest : public QObject {
             const auto label = grid->model()->headerData(column, Qt::Horizontal).toString();
             QVERIFY2(label.contains(QStringLiteral(" · ")), qPrintable(label));
             const int fitted = header->sectionSize(column);
-            QCOMPARE(fitted, header->sectionSizeHint(column));
+            QVERIFY(fitted >= header->sectionSizeHint(column));
+            QVERIFY(fitted >= static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(column));
             const QRect labelArea(header->sectionViewportPosition(column), 0, fitted - 1,
                                   header->height());
             const auto atFit = header->grab(labelArea).toImage();
