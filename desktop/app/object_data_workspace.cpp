@@ -1,5 +1,6 @@
 #include "app/object_data_workspace.h"
 #include "app/query_workspace.h"
+#include "app/result_filter_bar.h"
 #include "app/result_pane.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
@@ -35,44 +36,49 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     setProperty("designSurface", "panel");
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::One));
+    layout->setSpacing(0);
     toolbar_ = new QWidget(this);
     toolbar_->setObjectName("objectDataToolbar");
     const auto pane = createResultPane(
         {.views = "objectDataViews",
          .grid = "objectDataResults",
          .messages = "objectDataMessages",
-         .header = "objectDataPaneHeader",
-         .tabs = "objectDataPaneTabs",
          .footer = "objectDataFooter",
          .summary = "objectDataSummary",
          .outcome = "objectDataOutcome",
          .duration = "objectDataDuration",
          .page = "objectDataPage",
          .rows = "objectDataRows",
-         .visibleSize = "objectDataVisibleSize",
          .previous = "objectDataPrevious",
          .next = "objectDataNext",
          .exportResult = "objectDataExport",
          .editReason = "objectDataEditReason",
-         .edits = {"objectDataEditBar", "objectDataAddRow", "objectDataDeleteRows",
-                   "objectDataRestoreRows", "objectDataSetNull", "objectDataUndoEdit",
+         .addRow = "objectDataAddRow",
+         .rowCommands = "objectData",
+         .edits = {"objectDataEditBar", "objectDataEditSummary", "objectDataUndoEdit",
                    "objectDataRedoEdit", "objectDataDiscardEdits", "objectDataApply"}},
         {tr("Object data"), tr("Object data messages"), tr("Open Data to read an object.")}, this,
         toolbar_);
     auto* table = pane.grid;
+    setFocusProxy(table);
     table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     table->horizontalHeader()->setDefaultSectionSize(
         design::dimension(design::Dimension::TableColumn));
     pane.messages->setMaximumBlockCount(1000);
-    pane.headerLayout->addStretch(1);
     footer_ = pane.footer;
     auto* toolbar = new QHBoxLayout(toolbar_);
-    toolbar->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
-    layout->addWidget(toolbar_);
-    layout->addWidget(pane.header);
+    toolbar->setContentsMargins(0, 0, 0, 0);
+    toolbar->setSpacing(design::spacing(design::Spacing::Two));
+    actions_ = new QWidget(this);
+    actions_->setObjectName("objectDataActions");
+    auto* actions = new QHBoxLayout(actions_);
+    actions->setContentsMargins(0, 0, 0, 0);
+    actions->setSpacing(design::spacing(design::Spacing::Two));
+    auto* header = new QHBoxLayout;
+    header->setSpacing(design::spacing(design::Spacing::Two));
+    header->addWidget(toolbar_, 1);
+    header->addWidget(actions_);
+    layout->addLayout(header);
     layout->addWidget(pane.views, 1);
     layout->addWidget(footer_);
     history_ = new QWidget(toolbar_);
@@ -96,19 +102,24 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     historyLayout->addWidget(asOf_);
     toolbar->addWidget(history_);
     history_->hide();
-    toolbar->addWidget(pane.exportResult);
-    toolbar->addWidget(pane.edits.bar);
+    toolbar->addWidget(pane.filter, 1);
     toolbar->addWidget(pane.editReason);
-    auto* cancelButton = new design::Button({}, toolbar_);
+    toolbar->addWidget(pane.addRow);
+    auto* cancelButton = new design::Button({}, actions_);
     cancelButton->setObjectName("objectDataCancel");
     cancelButton->setVariant(design::ButtonVariant::Outline);
     cancelButton->setButtonSize(design::ButtonSize::IconSmall);
     cancelButton->setDesignIcon(design::Icon::Cancel);
-    toolbar->addWidget(cancelButton);
-    toolbar->addStretch(1);
-    setTabOrder(pane.next, timeMode_);
-    setTabOrder(timeMode_, asOf_);
-    setTabOrder(asOf_, pane.exportResult);
+    actions->addWidget(cancelButton);
+    actions->addWidget(pane.exportResult);
+    QWidget* previous = timeMode_;
+    for (QWidget* next :
+         {static_cast<QWidget*>(asOf_), static_cast<QWidget*>(pane.filter),
+          static_cast<QWidget*>(pane.addRow), static_cast<QWidget*>(cancelButton),
+          static_cast<QWidget*>(pane.exportResult), static_cast<QWidget*>(pane.grid)}) {
+        setTabOrder(previous, next);
+        previous = next;
+    }
     auto* run = new QAction(this);
     auto* runAll = new QAction(this);
     auto* cancel = new QAction(tr("Cancel query"), this);

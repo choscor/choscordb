@@ -1,16 +1,17 @@
 #include "app/object_structure_mode.h"
+#include "app/object_pane_tabs.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
 #include "widgets/sql_review_dialog/sql_review_dialog.h"
 #include "widgets/structure_editor/structure_editor.h"
 #include "widgets/structure_editor/structure_grid_editing.h"
 #include <QAction>
-#include <QHBoxLayout>
-#include <QTabBar>
+#include <QTableView>
 #include <QVBoxLayout>
 
 namespace choscordb {
@@ -23,8 +24,9 @@ std::optional<ObjectInspectionPane> structurePane(int index) {
     return std::nullopt;
 }
 }
-ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QTableView* grid,
-                                         QStandardItemModel* model, QWidget* parent)
+ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs* panes,
+                                         QTableView* grid, QStandardItemModel* model,
+                                         QWidget* parent)
     : QWidget(parent), adapter_(adapter), panes_(panes),
       grid_(new StructureGridEditing(grid, model, this)) {
     setObjectName("objectStructureMode");
@@ -36,26 +38,17 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes,
     layout->setContentsMargins(
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Two),
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Two));
-    auto* actions = new QWidget(parent);
-    actions->setObjectName("objectStructureActions");
-    auto* actionLayout = new QHBoxLayout(actions);
-    actionLayout->setContentsMargins(0, 0, 0, 0);
-    actionLayout->setSpacing(design::spacing(design::Spacing::Two));
-    const auto button = [actions, actionLayout](const QString& text, const char* name,
-                                                design::ButtonVariant variant) {
-        auto* created = new design::Button(text, actions);
-        created->setObjectName(name);
-        created->setVariant(variant);
-        created->setButtonSize(design::ButtonSize::Small);
-        actionLayout->addWidget(created);
-        return created;
-    };
-    edit_ = button(tr("Edit structure"), "objectStructureEdit", design::ButtonVariant::Outline);
-    discard_ = button(tr("Discard"), "objectStructureDiscard", design::ButtonVariant::Outline);
+    edit_ = new design::Button(tr("Edit structure"), parent);
+    edit_->setObjectName("objectStructureEdit");
+    edit_->setVariant(design::ButtonVariant::Outline);
+    edit_->setButtonSize(design::ButtonSize::Small);
+    pending_ = new design::PendingBar("objectStructurePending", "objectStructureSummary", parent);
+    discard_ = pending_->addDiscard("objectStructureDiscard");
     discard_->setToolTip(tr("Leave structure editing and discard the staged changes."));
-    review_ = button(tr("Apply…"), "objectStructureReview", design::ButtonVariant::Default);
+    review_ = pending_->addApply("objectStructureReview");
     review_->setToolTip(tr("Review the SQL of the staged structure changes before you apply it."));
-    connect(edit_, &QPushButton::clicked, this, [this] {
+    connect(edit_, &QPushButton::clicked, this, [this, grid] {
+        grid->setFocus();
         if (const auto reason = begin(); !reason.isEmpty())
             emit statusChanged(reason, true, false);
     });
@@ -71,11 +64,8 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes,
     }
     connect(reviewAction_, &QAction::triggered, this, &ObjectStructureMode::review);
     connect(discardAction_, &QAction::triggered, this, [this] { resolvePendingChanges(); });
-    connect(panes_, &QTabBar::currentChanged, this, &ObjectStructureMode::refresh);
+    connect(panes_, &ObjectPaneTabs::currentChanged, this, &ObjectStructureMode::refresh);
     refresh();
-}
-QWidget* ObjectStructureMode::headerActions() const {
-    return edit_->parentWidget();
 }
 void ObjectStructureMode::setDriverResolver(std::function<QString(quint64)> resolver) {
     driverResolver_ = std::move(resolver);
@@ -185,19 +175,19 @@ void ObjectStructureMode::refresh() {
     const auto pane = structurePane(panes_->currentIndex());
     const auto reason = unavailableReason();
     const bool editing = editor_ != nullptr;
-    edit_->setVisible(!editing);
+    edit_->setVisible(relation_ && pane.has_value() && !editing);
     edit_->setEnabled(reason.isEmpty());
     edit_->setToolTip(reason.isEmpty() ? tr("Edit the columns, indexes and keys of this table.")
                                        : reason);
-    edit_->parentWidget()->setVisible(relation_ && pane.has_value());
-    discard_->setVisible(editing);
     discard_->setEnabled(editing && !editor_->isApplying());
-    review_->setVisible(editing);
     review_->setEnabled(editing && !blocked_ && editor_->canApply());
     reviewAction_->setEnabled(review_->isEnabled() && pane.has_value());
     discardAction_->setEnabled(discard_->isEnabled() && pane.has_value());
-    if (editing)
+    if (editing) {
         editor_->setPane(pane);
+        pending_->setSummary(EngineAdapter::changeCountText(editor_->changeCount()));
+    }
+    pending_->setVisible(editing && pane.has_value());
     setVisible(editing && pane.has_value());
 }
 }

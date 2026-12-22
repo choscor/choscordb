@@ -2,6 +2,7 @@
 #include "app/main_window.h"
 #include "app/object_data_workspace.h"
 #include "app/object_kind_icon.h"
+#include "app/object_pane_tabs.h"
 #include "app/object_structure_mode.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
@@ -9,9 +10,10 @@
 #include "bridge/sql_highlight.h"
 #include "bridge/template_service.h"
 #include "design_system/button/button.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/menu/menu.h"
 #include "design_system/panel_state/panel_state.h"
-#include "design_system/separator/separator.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -215,13 +217,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    tabs_ = new QTabBar(this);
-    tabs_->setObjectName("objectTabs");
-    tabs_->setAccessibleName(tr("Object inspection panes"));
-    tabs_->setExpanding(false);
-    for (const auto& title : {tr("Columns"), tr("Indexes"), tr("Keys"), tr("DDL"), tr("ERD"),
-                              tr("Data"), tr("Triggers")})
-        tabs_->addTab(title);
+    tabs_ = new ObjectPaneTabs(this);
     pages_ = new QStackedWidget(this);
     table_ = new QTableView(pages_);
     table_->setObjectName("objectMetadata");
@@ -237,6 +233,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     table_->verticalHeader()->setResizeContentsPrecision(50);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    design::moveLostFocus(this, [pages = pages_] { return pages->currentWidget(); });
     pages_->addWidget(table_);
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
@@ -271,18 +268,23 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     auto* headerBody = new QWidget(this);
     headerBody->setObjectName("objectHeader");
     auto* header = new QHBoxLayout(headerBody);
+    header_ = header;
     header->setContentsMargins(
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
     layout->insertWidget(0, headerBody);
-    header->addWidget(tabs_);
-    header->addWidget(design::createToolbarSeparator(headerBody));
+    header->setSpacing(design::spacing(design::Spacing::Two));
+    header->addWidget(tabs_->viewTabs());
+    header->addWidget(tabs_->structureTabs());
+    header->addWidget(erd_->searchBar(), 1);
+    header->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding));
     auto* footerBody = new design::StatusLine(this);
     footerBody->setObjectName("objectFooter");
     footer_ = footerBody;
     status_ = new design::Text(tr("Select a table or view in the sidebar."), this);
     status_->setObjectName("objectStatus");
     footer_->configure({nullptr, status_});
+    footer_->setPendingWidget(structure_->pendingBar());
     footer_->setContent({{}, tr("Select a table or view in the sidebar."), {}, {}, {}, {}},
                         design::StatusLine::State::Neutral);
     setContextMenuPolicy(Qt::CustomContextMenu);
@@ -316,7 +318,6 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     refresh_ = refresh;
     refresh_->setObjectName("objectRefresh");
     setRefreshEnabled(false);
-    header->addWidget(refresh_);
     auto* open = new design::Button(tr("Open query"), headerBody);
     open->setVariant(design::ButtonVariant::Outline);
     open->setButtonSize(design::ButtonSize::Small);
@@ -348,9 +349,9 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     connect(triggerMenu, &QMenu::aboutToShow, this,
             [this, triggerMenu] { fillTriggerMenu(*triggerMenu, table_->currentIndex().row()); });
     triggers_->hide();
+    header->addWidget(structure_->editButton());
     header->addWidget(triggers_);
-    header->addWidget(structure_->headerActions());
-    header->addStretch(1);
+    header->addWidget(refresh_);
     connect(structure_, &ObjectStructureMode::statusChanged, this,
             [this](const QString& message, bool error, bool busy) {
                 if (message.isEmpty())
@@ -375,11 +376,17 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
                                   : button == triggers_ ? design::Icon::Add
                                                         : design::Icon::Refresh);
     }
-    setTabOrder(tabs_, refresh_);
+    QWidget* previous = tabs_->viewTabs();
+    for (QWidget* next : {static_cast<QWidget*>(tabs_->structureTabs()), erd_->searchBar(),
+                          static_cast<QWidget*>(structure_->editButton()),
+                          static_cast<QWidget*>(triggers_), static_cast<QWidget*>(refresh_)}) {
+        setTabOrder(previous, next);
+        previous = next;
+    }
     updateActions();
     connect(refresh_, &QPushButton::clicked, refreshAction_, &QAction::trigger);
     layout->addWidget(footerBody);
-    connect(tabs_, &QTabBar::currentChanged, this, [this](int index) {
+    connect(tabs_, &ObjectPaneTabs::currentChanged, this, [this](int index) {
         if (operationBusy_ && index != activePane_) {
             const QSignalBlocker blocker(tabs_);
             tabs_->setCurrentIndex(activePane_);
@@ -480,16 +487,12 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
     columnsLoaded_ = false;
     graphLoaded_ = false;
     erd_->clearGraph();
-    tabs_->setEnabled(true);
     object_ = object;
     label_ = label;
     kind_ = kind;
     properties_ = properties;
     updateActions();
-    const bool basic = basicObject(kind);
-    tabs_->setTabText(0, basic ? tr("Details") : tr("Columns"));
-    for (int i = 1; i < tabs_->count(); ++i)
-        tabs_->setTabVisible(i, paneVisible(kind, i));
+    showPanes();
     requestToken_ = 0;
     const QSignalBlocker blocker(tabs_);
     tabs_->setCurrentIndex(0);
@@ -516,10 +519,7 @@ void ObjectExplorer::restoreObject(std::optional<quint64> connection, const QStr
     restoredInert_ = true;
     model_->clear();
     ddl_->clear();
-    const bool basic = basicObject(kind);
-    tabs_->setTabText(0, basic ? tr("Details") : tr("Columns"));
-    for (int i = 1; i < tabs_->count(); ++i)
-        tabs_->setTabVisible(i, paneVisible(kind, i));
+    showPanes();
     reconnect_->setEnabled(!connection_);
     updateActions();
     updateFooter();
@@ -536,18 +536,17 @@ void ObjectExplorer::activateRestoredObject() {
     restoredInert_ = false;
     requestPane();
 }
+void ObjectExplorer::showPanes() {
+    QList<bool> visible;
+    for (int pane = 0; pane < tabs_->count(); ++pane)
+        visible.append(pane == 0 || paneVisible(kind_, pane));
+    tabs_->setPanes(visible, basicObject(kind_));
+}
 void ObjectExplorer::selectPane(int index) {
-    if (index < 0 || index >= tabs_->count() || !tabs_->isTabVisible(index))
-        return;
     tabs_->setCurrentIndex(index);
 }
 void ObjectExplorer::stepPane(int delta) {
-    for (int index = tabs_->currentIndex() + delta; index >= 0 && index < tabs_->count();
-         index += delta)
-        if (tabs_->isTabVisible(index)) {
-            tabs_->setCurrentIndex(index);
-            return;
-        }
+    tabs_->step(delta);
 }
 QString ObjectExplorer::reload() {
     if (!connection_)
@@ -854,16 +853,13 @@ void ObjectExplorer::installDataWidget(QWidget* widget) {
     pages_->removeWidget(previous);
     pages_->insertWidget(3, widget);
     if (auto* objectData = qobject_cast<ObjectDataWorkspace*>(widget)) {
-        auto* header = findChild<QWidget*>("objectHeader");
-        auto* headerLayout = qobject_cast<QHBoxLayout*>(header->layout());
-        auto* toolbar = objectData->toolbarWidget();
-        objectData->layout()->removeWidget(toolbar);
-        toolbar->setParent(header);
-        auto* toolbarLayout = qobject_cast<QHBoxLayout*>(toolbar->layout());
-        toolbarLayout->setContentsMargins(0, 0, 0, 0);
-        delete toolbarLayout->takeAt(toolbarLayout->count() - 1);
-        headerLayout->insertWidget(headerLayout->count() - 1, toolbar);
-        dataHeaderActions_.append(toolbar);
+        auto* filters = objectData->toolbarWidget();
+        auto* actions = objectData->actionsWidget();
+        header_->insertWidget(header_->indexOf(erd_->searchBar()), filters, 1);
+        header_->addWidget(actions);
+        dataHeaderActions_ = {filters, actions};
+        setTabOrder(tabs_->structureTabs(), filters);
+        setTabOrder(refresh_, actions);
         dataFooter_ = objectData->footerWidget();
         if (dataFooter_) {
             widget->layout()->removeWidget(dataFooter_);
@@ -884,6 +880,10 @@ void ObjectExplorer::updateFooter() {
     if (dataFooter_)
         dataFooter_->setVisible(dataVisible);
     footer_->setVisible(!dataVisible);
+    erd_->searchBar()->setVisible(tabs_->currentIndex() == 4 && connection_ &&
+                                  EngineAdapter::objectKindTraits(kind_).schemaDiagram);
+    const bool refreshShown = !dataVisible || !operationBusy_;
+    refresh_->setVisible(refreshShown);
     setRefreshEnabled(refreshAllowed());
 }
 void ObjectExplorer::setOperationBusy(bool busy) {
@@ -894,7 +894,7 @@ void ObjectExplorer::setOperationBusy(bool busy) {
     if (!busy)
         line->setMessage({});
     updateActions();
-    setRefreshEnabled(refreshAllowed());
+    updateFooter();
     if (busy)
         activePane_ = tabs_->currentIndex();
     else if (operationNotice_)

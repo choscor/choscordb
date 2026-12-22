@@ -1,5 +1,6 @@
 #include "design_system/button/button.h"
 #include "design_system/icons.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/platform_accessibility.h"
 #include "design_system/spinner/spinner.h"
 #include "design_system/status_line/status_line.h"
@@ -60,9 +61,9 @@ class DesignSystemTest final : public QObject {
     void statusLineNoticeExpiresOnlyWhileItStillShows() {
         using namespace choscordb::design;
         StatusLine line;
-        QLabel source, outcome, duration, memory, page, rows;
+        QLabel source, outcome, duration, page, rows;
         QPushButton previous, next;
-        line.configure({&source, &outcome, &duration, &memory, &page, &rows, &previous, &next});
+        line.configure({&source, &outcome, &duration, &page, &rows, &previous, &next});
         line.resize(1200, 80);
         line.show();
         line.setContent({"orders", "Executed", {}, {}, {}, {}}, StatusLine::State::Success);
@@ -91,44 +92,44 @@ class DesignSystemTest final : public QObject {
     void structuredStatusContentIsPlainAndComplete() {
         using namespace choscordb::design;
         StatusLine line;
-        QLabel source, outcome, duration, memory, page, rows;
+        QLabel source, outcome, duration, page, rows;
         QPushButton previous, next;
-        line.configure({&source, &outcome, &duration, &memory, &page, &rows, &previous, &next});
+        line.configure({&source, &outcome, &duration, &page, &rows, &previous, &next});
         line.resize(1200, 80);
         line.show();
         const QString error = "Failed: <backend>\n[Code: 42]";
         line.setContent(
             {"orders", error, "Executed in 12 ms", "4 KiB visible", "Page 2", "10 rows"},
             StatusLine::State::Error);
-        QCOMPARE(source.text(), QString("orders"));
+        QVERIFY(!source.isVisible());
+        QVERIFY(line.toolTip().contains("orders"));
         QCOMPARE(outcome.text(), QString("Failed: <backend> [Code: 42]"));
         QCOMPARE(outcome.textFormat(), Qt::PlainText);
         QVERIFY(line.toolTip().contains(error));
         QVERIFY(line.accessibleDescription().contains("4 KiB visible"));
-        QVERIFY(memory.geometry().right() < page.geometry().left());
+        QVERIFY(duration.geometry().right() < page.geometry().left());
         QVERIFY(rows.geometry().right() < previous.mapTo(&line, QPoint()).x());
         QCOMPARE(line.palette().color(QPalette::Window),
                  choscordb::design::composite(resolvedThemeForWidget(line).colors.dangerTint,
                                               resolvedThemeForWidget(line).colors.base));
     }
-    void narrowStatusLineDropsMemoryThenDurationAndRestores() {
+    void narrowStatusLineDropsDurationAndRestores() {
         using namespace choscordb::design;
         StatusLine line;
-        QLabel source, outcome, duration, memory, page, rows;
+        QLabel source, outcome, duration, page, rows;
         Button previous({}), next({});
-        line.configure({&source, &outcome, &duration, &memory, &page, &rows, &previous, &next});
+        line.configure({&source, &outcome, &duration, &page, &rows, &previous, &next});
         line.setContent({"very long source name for a SQL document",
                          "Failed: a very long backend explanation", "Executed in 123 ms",
                          "456 KiB visible", "Page 21", "100 rows"},
                         StatusLine::State::Error);
         line.resize(1200, line.height());
         line.show();
-        QVERIFY(memory.isVisible());
-        int compactWidth = line.width();
-        while (memory.isVisible() && compactWidth > 230)
-            line.resize(--compactWidth, line.height());
-        QVERIFY(!memory.isVisible());
         QVERIFY(duration.isVisible());
+        int compactWidth = line.width();
+        while (duration.isVisible() && compactWidth > 230)
+            line.resize(--compactWidth, line.height());
+        QVERIFY(!duration.isVisible());
         QVERIFY(outcome.isVisible());
         QVERIFY(page.isVisible() && rows.isVisible());
         line.resize(230, line.height());
@@ -142,17 +143,69 @@ class DesignSystemTest final : public QObject {
         QCOMPARE(clicked.count(), 1);
         QVERIFY(outcome.accessibleDescription().contains("456 KiB visible"));
         line.resize(1200, line.height());
-        QVERIFY(memory.isVisible() && duration.isVisible());
-        QCOMPARE(source.text(), QString("very long source name for a SQL document"));
+        QVERIFY(duration.isVisible());
+        QVERIFY(line.toolTip().contains("very long source name for a SQL document"));
         QCOMPARE(previous.variant(), ButtonVariant::Ghost);
         QCOMPARE(next.buttonSize(), ButtonSize::IconSmall);
+    }
+    void pendingWidgetReplacesTheOutcomeUntilAnErrorShows() {
+        using namespace choscordb::design;
+        StatusLine line;
+        QLabel outcome, duration, rows;
+        line.configure({nullptr, &outcome, &duration, nullptr, &rows});
+        line.resize(900, line.height());
+        line.show();
+        line.setContent({{}, "Completed", "Executed in 2 ms", {}, {}, "6 rows"},
+                        StatusLine::State::Success);
+        PendingBar bar("pendingBar", "pendingSummary", &line);
+        auto* apply = bar.addApply("pendingApply");
+        bar.setSummary("1 change · 1 edited");
+        line.setPendingWidget(&bar);
+        QVERIFY(outcome.isVisible() && duration.isVisible());
+        bar.show();
+        QTRY_VERIFY(!outcome.isVisible());
+        QVERIFY(!duration.isVisible());
+        QVERIFY(rows.isVisible());
+        QVERIFY(line.rect().contains(QRect(apply->mapTo(&line, QPoint()), apply->size())));
+        QVERIFY(bar.geometry().right() < rows.geometry().left());
+        line.setContent({{}, "Failed", {}, {}, {}, "6 rows"}, StatusLine::State::Error);
+        QVERIFY(outcome.isVisible() && bar.isVisible());
+        bar.hide();
+        line.setContent({{}, "Completed", {}, {}, {}, "6 rows"}, StatusLine::State::Success);
+        QTRY_VERIFY(outcome.isVisible());
+    }
+    void pendingBarReturnsItsLostFocus() {
+        using namespace choscordb::design;
+        QWidget host;
+        QVBoxLayout layout(&host);
+        QPushButton first("First", &host), content("Content", &host);
+        PendingBar bar("pendingBar", "pendingSummary", &host);
+        auto* undo = bar.addStep("Undo", "pendingUndo", false);
+        auto* discard = bar.addDiscard("pendingDiscard");
+        for (QWidget* widget : std::initializer_list<QWidget*>{&first, &content, &bar})
+            layout.addWidget(widget);
+        bar.returnFocusTo(&content);
+        undo->setEnabled(true);
+        discard->setEnabled(true);
+        bar.show();
+        host.show();
+        host.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&host));
+        undo->setFocus();
+        QTRY_VERIFY(undo->hasFocus());
+        undo->setEnabled(false);
+        QTRY_VERIFY(content.hasFocus());
+        discard->setFocus();
+        QTRY_VERIFY(discard->hasFocus());
+        bar.hide();
+        QTRY_VERIFY(content.hasFocus());
     }
     void structuredStatusRetainsDetailsPagingAndTransientFeedback() {
         using namespace choscordb::design;
         StatusLine line;
         QLabel source, outcome, page, rows;
         Button previous({}), next({});
-        line.configure({&source, &outcome, nullptr, nullptr, &page, &rows, &previous, &next});
+        line.configure({&source, &outcome, nullptr, &page, &rows, &previous, &next});
         const QString error = QString("backend failure <detail>\n").repeated(30) + "FINAL DETAIL";
         line.setContent({"orders", error, {}, {}, "Page 2", "10 rows"}, StatusLine::State::Error);
         line.resize(300, line.height());

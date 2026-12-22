@@ -13,7 +13,7 @@ A user edits the columns of a table directly in the Columns grid of the object t
 
 ## How to get to it (user POV)
 
-- Open a table from the object navigator, choose the `Columns` tab, then choose `Edit structure`.
+- Open a table from the object navigator, choose the `Structure` tab, then choose `Edit structure`.
 - Select a cell and press F2, Return or double-click to edit it.
 
 ## Driving it with verify.py
@@ -22,7 +22,7 @@ Preconditions:
 
 - A selected connection from `connections.md`. `SEED` holds the seed path.
 
-- **Open the table.** Run `$V ax focus --id navigatorFilter`, `$V ax type customers`, `$V ax focus --id databaseNavigator --role AXOutline` and `$V ax key down down down return`. Then `$V ax focus --id objectTabs` and `$V ax key left left left left left left`. `$V wait --id objectStructureEdit --contains "Edit structure"` passes.
+- **Open the table.** Run `$V ax focus --id navigatorFilter`, `$V ax type customers`, `$V ax focus --id databaseNavigator --role AXOutline` and `$V ax key down down down return`. Then `$V ax focus --id objectTabs` and `$V ax key right`. `$V wait --id objectStructureEdit --contains "Edit structure"` passes.
 - **Edit mode.** Run `$V ax press --id objectStructureEdit`. `$V wait --id objectMetadata --contains "New column"` passes.
 - **Blocked cell.** Run `$V ax focus --id objectMetadata` and `$V ax key down down down right f2`. On SQLite, the status line shows `SQLite needs a table rebuild to change a column type, NULL rule, default or comment.`
 - **Rename.** Run `$V ax key left f2 cmd+a delete`, `$V ax type town` and `$V ax key return`. `$V wait --id structureEditorSql --contains "town"` passes.

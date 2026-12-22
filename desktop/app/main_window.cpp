@@ -295,7 +295,6 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
     auto* objectData = new ObjectDataWorkspace(workspace_, explorer);
     preferences_->addGrid(objectData->results());
-    objectResults_ = objectData->results();
     explorer->installDataWidget(objectData);
     connect(explorer, &ObjectExplorer::dataRequested, objectData, &ObjectDataWorkspace::openObject);
     connect(objectData, &ObjectDataWorkspace::foreignKeyRequested, this,

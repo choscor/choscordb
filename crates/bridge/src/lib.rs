@@ -74,12 +74,12 @@ mod sql_edit;
 pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_toggle_comment};
 mod screen_state;
 pub use screen_state::{
-    export_presentation, export_transition, grid_edit_note, grid_edit_presentation,
-    grid_edit_transition, import_presentation, panel_observation, panel_presentation,
-    panel_transition, pin_presentation, pin_transition, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    change_count_text, export_presentation, export_transition, grid_edit_note,
+    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
+    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -2316,6 +2316,8 @@ pub mod ffi {
         ) -> UpdaterTransitionDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
+        fn change_count_text(count: u64) -> String;
+        fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String;
         fn ssh_trust_note(note: SshTrustNoteDto) -> String;
         fn profile_operation_presentation(
             operation: ProfileOperationDto,

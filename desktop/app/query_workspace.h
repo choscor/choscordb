@@ -29,13 +29,15 @@ class Button;
 class RightSheet;
 class StatusLine;
 }
-class QComboBox;
 class QDateTimeEdit;
 namespace choscordb {
 class SqlEditor;
 class ValueDetailDialog;
 class ExportDialog;
 class ProfileDialog;
+namespace design {
+class PendingBar;
+}
 class QuerySettingsController;
 class ResultFilterBar;
 class EngineAdapter;
@@ -63,20 +65,16 @@ class QueryWorkspace final : public QObject {
         EngineAdapter* sharedAdapter = nullptr;
         bool objectReadOnly = false;
         QPushButton* addRow = nullptr;
-        QPushButton* deleteRows = nullptr;
-        QPushButton* setNull = nullptr;
         QPushButton* applyEdits = nullptr;
         QPushButton* discardEdits = nullptr;
         std::function<bool(quint64)> transactionActive = {};
-        QPushButton* restoreRows = nullptr;
         QLabel* outcome = nullptr;
         QLabel* durationMetric = nullptr;
         QLabel* pageMetric = nullptr;
         QLabel* rowsMetric = nullptr;
-        QLabel* visibleSizeMetric = nullptr;
         QLabel* editReason = nullptr;
-        QWidget* editBar = nullptr;
-        QComboBox* rowLimit = nullptr;
+        design::PendingBar* pendingChanges = nullptr;
+        QMenu* rowLimit = nullptr;
         QMenu* safetyLevel = nullptr;
         QLabel* connectionTag = nullptr;
         QTabBar* statementResults = nullptr;
@@ -85,6 +83,9 @@ class QueryWorkspace final : public QObject {
         QFrame* connectionToneLine = nullptr;
         QPushButton* undoEdit = nullptr;
         QPushButton* redoEdit = nullptr;
+        ResultFilterBar* filter = nullptr;
+        QString rowCommands = QStringLiteral("result");
+        QWidget* header = nullptr;
     };
     struct LiveConnection {
         quint64 id = 0;
@@ -173,6 +174,7 @@ class QueryWorkspace final : public QObject {
     void setGridShortcut(const QString& id, const QKeySequence& primary);
     QList<QKeySequence> gridShortcutKeys(GridCommand command) const;
     bool runFocusedGridCommand(GridCommand command);
+    void fillRowsMenu(QMenu& menu);
     void formatSql(bool minify, quint8 indent, bool uppercaseKeywords);
     void toggleSqlComment(bool block);
     void setColumnContext(const QString& context);
@@ -332,7 +334,10 @@ class QueryWorkspace final : public QObject {
     void dropPageBuild();
     bool connectionCanDisconnect(quint64 connection) const;
     void updateActions();
+    [[nodiscard]] QString gridActionName(GridCommand command) const;
     void updateSetNullAction();
+    void updateResultHeader(bool displayedResult, bool inFlight);
+    void updatePendingChanges(bool displayedResult);
     bool queryAvailable() const;
     bool workInFlight() const;
     const TransactionGuard& editTransactionGuard() const;

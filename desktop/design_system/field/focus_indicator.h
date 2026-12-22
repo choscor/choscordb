@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStyle>
+#include <functional>
 
 class QPainter;
 class QRectF;
@@ -11,6 +12,7 @@ namespace choscordb::design {
 [[nodiscard]] bool showsKeyboardFocus(const QStyleOption& option, const QWidget* widget);
 void paintRowFocusRing(QPainter& painter, const QStyleOption& option, const QWidget* widget,
                        const QRectF& bounds, qreal cornerRadius);
+void moveLostFocus(QWidget* area, std::function<QWidget*()> target);
 }
 
 namespace choscordb::design::detail {

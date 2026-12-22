@@ -3,6 +3,7 @@ choscordb_add_library(choscordb-design-system
   desktop/resources/styles.qrc
   desktop/design_system/style/style_resource.cpp
   desktop/design_system/button/button.cpp
+  desktop/design_system/pending_bar/pending_bar.cpp
   desktop/design_system/button_group/button_group.cpp
   desktop/design_system/checkbox/checkbox_indicator.cpp
   desktop/design_system/column_row/column_row.cpp
@@ -193,6 +194,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/result_pane.cpp
   desktop/app/object_data_workspace.cpp
   desktop/app/object_explorer.cpp
+  desktop/app/object_pane_tabs.cpp
   desktop/app/object_structure_mode.cpp
   desktop/app/object_action_sql.cpp
   desktop/app/navigator_controller.cpp

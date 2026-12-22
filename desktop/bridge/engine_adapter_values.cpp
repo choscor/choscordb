@@ -657,6 +657,12 @@ RowStatus EngineAdapter::rowStatus(RowStatusCause cause, const QString& detail) 
 QString EngineAdapter::gridEditNote(GridEditNote note) {
     return fromRust(grid_edit_note(static_cast<GridEditNoteDto>(note)));
 }
+QString EngineAdapter::changeCountText(quint64 count) {
+    return fromRust(change_count_text(count));
+}
+QString EngineAdapter::pendingChangesText(quint64 edited, quint64 added, quint64 deleted) {
+    return fromRust(pending_changes_text(edited, added, deleted));
+}
 Presentation EngineAdapter::profileOperationPresentation(ProfileOperation operation,
                                                          const QString& detail) {
     const auto bytes = detail.toUtf8();

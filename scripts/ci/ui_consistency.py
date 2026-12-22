@@ -51,6 +51,7 @@ DESIGN_COMPOSITES = {
     "QuickSearchDialog",
     "NavigationProfileDelegate",
     "PathRow",
+    "PendingBar",
     "RecentHistoryRowDelegate",
     "SegmentedControl",
     "StatusLine",

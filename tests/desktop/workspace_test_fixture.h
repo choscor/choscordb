@@ -46,7 +46,7 @@ struct WorkspaceFixture {
     QWidget parent;
     QAction run, runAll, cancel, newConnection;
     QPushButton next, previous, exportResult;
-    QPushButton addRow, deleteRows, setNull, applyEdits, discardEdits;
+    QPushButton addRow, applyEdits, discardEdits;
     QLabel summary;
     QPlainTextEdit messages;
     QTableView grid;
@@ -54,39 +54,22 @@ struct WorkspaceFixture {
     choscordb::SqlEditor editor;
     choscordb::QueryWorkspace workspace;
     explicit WorkspaceFixture(bool editing = false)
-        : workspace({&run,
-                     &runAll,
-                     &cancel,
-                     &newConnection,
-                     &next,
-                     &summary,
-                     &messages,
-                     &grid,
-                     [this] { return &editor; },
-                     &parent,
-                     &previous,
-                     &exportResult,
-                     {},
-                     nullptr,
-                     false,
-                     editing ? &addRow : nullptr,
-                     editing ? &deleteRows : nullptr,
-                     editing ? &setNull : nullptr,
-                     editing ? &applyEdits : nullptr,
-                     editing ? &discardEdits : nullptr,
-                     {},
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     nullptr,
-                     &statementResults}) {
+        : workspace({.run = &run,
+                     .runAll = &runAll,
+                     .cancel = &cancel,
+                     .newConnection = &newConnection,
+                     .nextPage = &next,
+                     .summary = &summary,
+                     .messages = &messages,
+                     .grid = &grid,
+                     .currentEditor = [this] { return &editor; },
+                     .dialogParent = &parent,
+                     .previousPage = &previous,
+                     .exportResult = &exportResult,
+                     .addRow = editing ? &addRow : nullptr,
+                     .applyEdits = editing ? &applyEdits : nullptr,
+                     .discardEdits = editing ? &discardEdits : nullptr,
+                     .statementResults = &statementResults}) {
         parent.resize(960, 640);
         parent.show();
         workspace.connectSqlite(":memory:");

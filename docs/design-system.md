@@ -167,10 +167,20 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Painted rows use `showsKeyboardFocus` (`field/focus_indicator.h`) to read the window attribute.
   A combo box has only the field focus frame.
 - **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
-  A field that starts work becomes read-only and keeps the focus. If a query toolbar control becomes disabled, the editor gets the focus.
+  A field that starts work becomes read-only and keeps the focus.
+  If a query toolbar control becomes disabled or hidden, the editor gets the focus.
+  If a control in the bar for unsaved changes becomes disabled or hidden, the grid gets the focus.
+  If another control of an object tab becomes disabled or hidden, the open pane gets the focus.
+  `moveLostFocus` (`field/focus_indicator.h`) does this.
 - **Status line notice:** `StatusLine::showNotice` is neutral. When the notice ends, the line shows its state and tone again.
 - **Previous and next:** A page control (result pager, history pager) shows only the chevron icons. The tooltip gives the label.
   A control that moves between items (find, value detail) shows a chevron icon and its text label.
+- **One bar for each area:** The query toolbar has Run, the connection and the query options.
+  The result bar has the result tabs, the row filter, Add row and Export.
+  An object tab has one bar: the view tabs, then the filter or the structure tabs, then the commands.
+  Put a new command in a menu. Add a button only for a frequent command.
+- **Stop:** Stop takes the place of Run in the query toolbar, and the place of Refresh in an object tab.
+- **Row commands:** The row commands are in the right-click menu and in Edit > Rows. Only Add row has a button.
 - **Primary button icon:** A dialog footer button shows text only. It has no icon.
 - **Toast title:** The title of a success toast names the result, for example `SQL generated` or `Object renamed`.
   The title of a warning or an error toast is the severity: `Warning` or `Error`.
@@ -204,6 +214,11 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Do not use a strikeout font for each cell.
 - **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
   Thus a deleted row is red in each cell. A changed cell has no border.
+- **Unsaved changes:** `StatusLine::setPendingWidget` puts a `PendingBar` at the start of the status line.
+  The bar shows the change count, Undo, Redo, Discard and Apply. It shows only while the tab has changes to apply, undo or redo.
+  It takes the place of the outcome and the duration. An error, a notice or busy work also shows its text.
+  Rust makes the count text (`pending_changes_text`, `change_count_text`).
+- **Status line fields:** The line does not show the source name or the memory size. The tooltip and the accessible description give them.
 - **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
 - **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 

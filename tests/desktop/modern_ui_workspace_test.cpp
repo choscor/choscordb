@@ -303,7 +303,7 @@ void ModernUiTest::sqlCompositionKeepsTabsFirstAndPinsResultActions() {
     QTRY_VERIFY(messages->isVisible());
     QTRY_VERIFY(messages->toPlainText().contains("missing_table"));
     QVERIFY(footer->isVisible());
-    QVERIFY(exportButton->isVisible());
+    QVERIFY(!exportButton->isVisible());
     QTRY_VERIFY(run->isEnabled());
     editor->setText("SELECT 1;");
     run->trigger();

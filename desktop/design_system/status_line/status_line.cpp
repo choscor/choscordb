@@ -103,8 +103,7 @@ void StatusLine::configure(const Fields& fields, bool centered) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     fields_ = fields;
     centered_ = centered;
-    for (auto* label : {fields.source, fields.outcome, fields.duration, fields.memory, fields.page,
-                        fields.rows}) {
+    for (auto* label : {fields.source, fields.outcome, fields.duration, fields.page, fields.rows}) {
         if (!label)
             continue;
         content_->removeWidget(label);
@@ -162,10 +161,10 @@ void StatusLine::refreshContentDescription() {
     setAccessibleName(state_ == State::Error     ? tr("Error")
                       : state_ == State::Success ? tr("Success")
                                                  : tr("Status"));
-    const std::array<QLabel*, 6> labels{fields_.source, fields_.outcome, fields_.duration,
-                                        fields_.memory, fields_.page,    fields_.rows};
-    const std::array<QString, 6> values{values_.source, outcome,      values_.duration,
-                                        values_.memory, values_.page, values_.rows};
+    const std::array<QLabel*, 5> labels{fields_.source, fields_.outcome, fields_.duration,
+                                        fields_.page, fields_.rows};
+    const std::array<QString, 5> values{values_.source, outcome, values_.duration, values_.page,
+                                        values_.rows};
     for (size_t i = 0; i < labels.size(); ++i) {
         if (!labels[i])
             continue;
@@ -187,6 +186,14 @@ void StatusLine::setLeadingWidget(QWidget* widget) {
 }
 int StatusLine::leadingWidth() const {
     return leading_ && !leading_->isHidden() ? leading_->sizeHint().width() : 0;
+}
+void StatusLine::setPendingWidget(QWidget* widget) {
+    pending_ = widget;
+    pending_->setParent(this);
+    fitContent();
+}
+int StatusLine::pendingWidth() const {
+    return pending_ && !pending_->isHidden() ? pending_->sizeHint().width() : 0;
 }
 void StatusLine::fitContent(bool reserveDetails) {
     if (!configured_)
@@ -227,43 +234,51 @@ void StatusLine::fitContent(bool reserveDetails) {
         details_->setGeometry(right, margins.top(), detailsWidth, itemHeight);
         right -= gap;
     }
-    const std::array<QLabel*, 6> labels{fields_.source, fields_.outcome, fields_.duration,
-                                        fields_.memory, fields_.page,    fields_.rows};
-    const std::array<QString, 6> values{
-        values_.source,   feedbackMessage_.isEmpty() ? values_.outcome : feedbackMessage_,
-        values_.duration, values_.memory,
-        values_.page,     values_.rows};
-    std::array<int, 6> widths{};
-    for (size_t i = 0; i < labels.size(); ++i) {
-        if (labels[i] && !values[i].isEmpty()) {
+    pendingWidth_ = pendingWidth();
+    const bool showsPending = pendingWidth_ > 0;
+    const bool showsOutcome = !showsPending || property("busy").toBool() ||
+                              state_ == State::Error || !feedbackMessage_.isEmpty();
+    const std::array<QLabel*, 4> labels{fields_.outcome, fields_.duration, fields_.page,
+                                        fields_.rows};
+    const std::array<QString, 4> values{feedbackMessage_.isEmpty() ? values_.outcome
+                                                                   : feedbackMessage_,
+                                        values_.duration, values_.page, values_.rows};
+    constexpr size_t outcome = 0, duration = 1, page = 2, rows = 3;
+    if (fields_.source)
+        fields_.source->hide();
+    std::array<int, 4> widths{};
+    for (size_t i = 0; i < labels.size(); ++i)
+        if (labels[i] && !values[i].isEmpty())
             widths[i] = fontMetrics().horizontalAdvance(values[i].simplified()) + 2;
-        }
+    if (!showsOutcome)
+        widths[outcome] = 0;
+    if (showsPending) {
+        widths[duration] = 0;
+        const int tail = widths[page] + widths[rows] + (widths[page] && widths[rows] ? 2 * gap : 0);
+        const int width = qMin(pendingWidth_, qMax(0, right - left - tail - gap));
+        pending_->setGeometry(left, margins.top(), width, itemHeight);
+        left += width + gap;
     }
     const int available = qMax(0, right - left);
-    const int outcomeMinimum = qMin(widths[1], fontMetrics().horizontalAdvance(tr("Failed")) + gap);
+    const int outcomeMinimum =
+        qMin(widths[outcome], fontMetrics().horizontalAdvance(tr("Failed")) + gap);
     const auto occupied = [&] {
         int result = 0;
         bool leading = false, trailing = false;
         for (size_t i = 0; i < widths.size(); ++i) {
             if (!widths[i])
                 continue;
-            bool& present = i < 4 ? leading : trailing;
+            bool& present = i < page ? leading : trailing;
             result += widths[i] + (present ? 2 * gap : 0);
             present = true;
         }
         return result + (leading && trailing ? gap : 0);
     };
-    const auto required = [&] { return occupied() - widths[0] - widths[1] + outcomeMinimum; };
-    for (const size_t optional : {size_t(3), size_t(2)})
-        if (required() > available)
-            widths[optional] = 0;
-    for (const size_t flexible : {size_t(0), size_t(1)}) {
-        const int floor = flexible == 1 ? outcomeMinimum : 0;
-        const int reduction =
-            qMin(qMax(0, widths[flexible] - floor), qMax(0, occupied() - available));
-        widths[flexible] -= reduction;
-    }
-    for (const size_t trailing : {size_t(5), size_t(4)}) {
+    if (occupied() - widths[outcome] + outcomeMinimum > available)
+        widths[duration] = 0;
+    widths[outcome] -=
+        qMin(qMax(0, widths[outcome] - outcomeMinimum), qMax(0, occupied() - available));
+    for (const size_t trailing : {rows, page}) {
         const int floor =
             qMin(widths[trailing], fontMetrics().horizontalAdvance(QStringLiteral("…")));
         const int reduction =
@@ -271,7 +286,7 @@ void StatusLine::fitContent(bool reserveDetails) {
         widths[trailing] -= reduction;
     }
     if (occupied() > available)
-        widths[1] = qMax(0, widths[1] - (occupied() - available));
+        widths[outcome] = qMax(0, widths[outcome] - (occupied() - available));
     int x = left;
     bool leading = false, trailing = false;
     for (size_t i = 0; i < labels.size(); ++i) {
@@ -280,15 +295,15 @@ void StatusLine::fitContent(bool reserveDetails) {
             continue;
         label->setVisible(widths[i] > 0);
         const auto singleLine = values[i].simplified();
-        label->setText(fontMetrics().elidedText(
-            singleLine, i == 0 ? Qt::ElideMiddle : Qt::ElideRight, widths[i]));
+        label->setText(fontMetrics().elidedText(singleLine, Qt::ElideRight, widths[i]));
         if (widths[i] <= 0)
             continue;
-        if (i >= 4 && !trailing) {
-            int tailWidth = widths[4] + widths[5] + ((widths[4] && widths[5]) ? 2 * gap : 0);
+        if (i >= page && !trailing) {
+            int tailWidth =
+                widths[page] + widths[rows] + ((widths[page] && widths[rows]) ? 2 * gap : 0);
             x = qMax(x, right - tailWidth);
         }
-        bool& hasPrevious = i < 4 ? leading : trailing;
+        bool& hasPrevious = i < page ? leading : trailing;
         if (hasPrevious) {
             separators_.append(QPoint(x + gap, height() / 2));
             x += 2 * gap;
@@ -301,9 +316,10 @@ void StatusLine::fitContent(bool reserveDetails) {
         x += widths[i];
         hasPrevious = true;
     }
-    const bool needsDetails =
-        fullMessage_.size() > 240 || fullMessage_.contains(QLatin1Char('\n')) ||
-        (fields_.outcome && fields_.outcome->text() != values[1].simplified());
+    const bool needsDetails = fullMessage_.size() > 240 ||
+                              fullMessage_.contains(QLatin1Char('\n')) ||
+                              (showsOutcome && fields_.outcome &&
+                               fields_.outcome->text() != values[outcome].simplified());
     details_->setVisible(needsDetails || reserveDetails);
     if (needsDetails && !reserveDetails) {
         fitContent(true);
@@ -455,7 +471,8 @@ void StatusLine::setBusy(bool busy) {
 
 bool StatusLine::event(QEvent* event) {
     const bool handled = QWidget::event(event);
-    if (event->type() == QEvent::LayoutRequest && configured_ && leadingWidth() != leadingWidth_)
+    if (event->type() == QEvent::LayoutRequest && configured_ &&
+        (leadingWidth() != leadingWidth_ || pendingWidth() != pendingWidth_))
         fitContent();
     return handled;
 }
@@ -499,8 +516,8 @@ void StatusLine::refreshAppearance() {
                            error ? composite(colors.dangerTint, colors.base) : banner.fill);
     colorsForLine.setColor(QPalette::WindowText, error ? colors.textDanger : banner.text);
     setPalette(colorsForLine);
-    for (auto* label : {fields_.source, fields_.outcome, fields_.duration, fields_.memory,
-                        fields_.page, fields_.rows}) {
+    for (auto* label :
+         {fields_.source, fields_.outcome, fields_.duration, fields_.page, fields_.rows}) {
         if (!label)
             continue;
         const auto semantic = error                                                 ? "error"

@@ -1,6 +1,7 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "app/object_structure_mode.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
@@ -260,7 +261,7 @@ void ObjectStructureModeTest::editStructureOnTheObjectTab() {
             QRegularExpression("^structureChange_\\d+$"), Qt::FindChildrenRecursively);
         return frames.isEmpty() ? nullptr : frames.last();
     };
-    auto* panes = explorer->findChild<QTabBar*>("objectTabs");
+    auto* panes = explorer->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
     QCOMPARE(panes->currentIndex(), 0);
     QVERIFY(changeAction("add_column")->isVisible());
     QVERIFY(!changeAction("add_index")->isVisible());
@@ -310,7 +311,7 @@ void ObjectStructureModeTest::editStructureOnTheObjectTab() {
     QCOMPARE(answerDialog([&] { review->click(); }, "Apply changes"),
              QString("Review structure changes"));
     QTRY_VERIFY(!explorer->findChild<StructureEditor*>("objectStructureEditor"));
-    QVERIFY(edit->isVisible() && review->isHidden() && discard->isHidden());
+    QVERIFY(edit->isVisible() && !review->isVisible() && !discard->isVisible());
     fixture.counts.clear();
     run(fixture, "SELECT count(*) FROM pragma_table_info('items') WHERE name = 'email'");
     run(fixture, "SELECT count(*) FROM pragma_index_list('items') WHERE name = 'items_email'");
@@ -465,11 +466,12 @@ void ObjectStructureModeTest::editModeKeepsThePaneLoadAlive() {
     editor = explorer->findChild<StructureEditor*>("objectStructureEditor");
     QVERIFY(editor);
     QTRY_VERIFY(editor->findChild<QPushButton*>("structureEditorAdd")->isEnabled());
-    QTRY_COMPARE(status->text(), paneStatus);
+    auto* footer = explorer->findChild<QWidget*>("objectFooter");
+    QTRY_COMPARE(footer->toolTip(), paneStatus);
 
     explorer->findChild<QPushButton*>("objectStructureDiscard")->click();
     QTRY_VERIFY(!explorer->findChild<StructureEditor*>("objectStructureEditor"));
-    auto* panes = explorer->findChild<QTabBar*>("objectTabs");
+    auto* panes = explorer->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
     panes->setCurrentIndex(int(ObjectInspectionPane::Keys));
     explorer->findChild<QPushButton*>("objectStructureEdit")->click();
     QTRY_VERIFY(explorer->panelState() != PanelState::Loading);

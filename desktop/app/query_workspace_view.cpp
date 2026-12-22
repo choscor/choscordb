@@ -144,25 +144,10 @@ void QueryWorkspace::requestCellMetadata() {
 
 void QueryWorkspace::setupResultViewControls() {
     widgets_.grid->horizontalHeader()->setSectionsClickable(true);
-    QWidget* anchor = widgets_.grid;
-    for (auto* ancestor = anchor->parentWidget(); ancestor; ancestor = ancestor->parentWidget())
-        if (qobject_cast<QStackedWidget*>(ancestor)) {
-            anchor = ancestor;
-            break;
-        }
-    auto* resultParent = anchor->parentWidget();
-    filterBar_ = new ResultFilterBar(resultParent ? resultParent : widgets_.grid);
-    if (auto* layout = resultParent ? qobject_cast<QBoxLayout*>(resultParent->layout()) : nullptr) {
-        const int index = layout->indexOf(anchor);
-        if (index >= 0)
-            layout->insertWidget(index, filterBar_);
-    } else
+    filterBar_ = widgets_.filter;
+    if (!filterBar_) {
+        filterBar_ = new ResultFilterBar(widgets_.grid);
         filterBar_->hide();
-    if (auto* panes = qobject_cast<QStackedWidget*>(anchor)) {
-        connect(panes, &QStackedWidget::currentChanged, filterBar_,
-                [this, panes] { filterBar_->setVisible(panes->currentIndex() == 0); });
-        connect(filterBar_, &ResultFilterBar::validationFailed, panes,
-                [panes] { panes->setCurrentIndex(0); });
     }
     connect(filterBar_, &ResultFilterBar::applyRequested, this,
             [this](const QList<ResultFilterCondition>& filters) {
@@ -354,7 +339,6 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     updateMetric(widgets_.durationMetric, metrics.duration);
     updateMetric(widgets_.pageMetric, metrics.page);
     updateMetric(widgets_.rowsMetric, metrics.rows);
-    updateMetric(widgets_.visibleSizeMetric, metrics.visibleSize);
     emit executionStateChanged(state);
 }
 

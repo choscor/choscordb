@@ -157,6 +157,27 @@ pub enum GridEditNote {
     ReadOnly,
 }
 
+pub fn change_count_text(count: u64) -> String {
+    match count {
+        0 => "No changes yet".to_owned(),
+        1 => "1 change".to_owned(),
+        _ => format!("{count} changes"),
+    }
+}
+
+pub fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String {
+    let parts: Vec<String> = [(edited, "edited"), (added, "added"), (deleted, "deleted")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, kind)| format!("{count} {kind}"))
+        .collect();
+    if parts.is_empty() {
+        return "No unsaved changes".to_owned();
+    }
+    let total = edited.saturating_add(added).saturating_add(deleted);
+    format!("{} · {}", change_count_text(total), parts.join(", "))
+}
+
 pub fn note(note: GridEditNote) -> &'static str {
     match note {
         GridEditNote::PlanUnfinished => "The change check did not finish.",

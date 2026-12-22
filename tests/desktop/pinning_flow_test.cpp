@@ -1,5 +1,6 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
+#include "app/object_pane_tabs.h"
 #include "app/pin_store.h"
 #include "app/pinned_tree_model.h"
 #include "app/query_workspace.h"
@@ -379,7 +380,8 @@ class PinningFlowTest : public QObject {
                          pin.parentObjectId);
             QTRY_VERIFY(tabs->currentWidget());
             QCOMPARE(tabs->currentWidget()->property("objectId").toString(), pin.parentObjectId);
-            auto* panes = tabs->currentWidget()->findChild<QTabBar*>("objectTabs");
+            auto* panes =
+                tabs->currentWidget()->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
             QVERIFY(panes);
             QTRY_VERIFY2(panes->currentIndex() == (pin.kind == "index" ? 1 : 2),
                          qPrintable(QStringLiteral("kind=%1 pane=%2 status=%3")

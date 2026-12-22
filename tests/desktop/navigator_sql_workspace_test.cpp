@@ -93,13 +93,10 @@ void NavigatorSqlWorkspaceTest::sqlRowActionsLiveInResultContextMenu() {
         grid->customContextMenuRequested(QPoint(10, 10));
     };
     invoke(names[0], false);
+    QVERIFY(!window.findChild<QPushButton*>("queryResultAddRow")->isVisible());
     for (const auto& name : names) {
-        auto* button = window.findChild<QPushButton*>(name);
-        QVERIFY(button);
-        QVERIFY(!button->isVisible());
-        QVERIFY(!button->isEnabled());
-        QVERIFY2(window.findChild<QWidget*>("queryResultEditBar")->isAncestorOf(button),
-                 qPrintable(name));
+        auto* action = grid->findChild<QAction*>(name);
+        QVERIFY2(action && !action->isEnabled(), qPrintable(name));
     }
     choscordb::ResultColumn column{};
     column.name = "value";

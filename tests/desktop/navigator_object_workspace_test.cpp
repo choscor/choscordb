@@ -16,6 +16,7 @@
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
 #include "navigator_sql_workspace_test.h"
+#include "object_pane_support.h"
 #include "screen_state_checks.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/history_dock/history_dock.h"
@@ -542,13 +543,13 @@ void NavigatorSqlWorkspaceTest::selectingObjectLoadsMetadataAndSeparateDataThenR
     QTRY_VERIFY(qobject_cast<choscordb::ObjectExplorer*>(workspaceTabs->currentWidget()));
     QVERIFY(window.findChild<QWidget*>("objectHeader")->isVisible());
     QVERIFY(!window.findChild<QWidget*>("sqlResultViews")->isVisible());
-    auto* panes = window.findChild<QTabBar*>("objectTabs");
+    auto* panes = window.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
     QCOMPARE(panes->currentIndex(), 5);
     auto* data = window.findChild<QTableView*>("objectDataResults");
     QVERIFY(data);
     QTRY_COMPARE(data->model()->rowCount(), 1);
     QCOMPARE(data->model()->index(0, 0).data().toString(), QString("7"));
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(0).center());
+    clickObjectPane(panes, 0);
     auto* metadata = window.findChild<QTableView*>("objectMetadata");
     QVERIFY(metadata);
     QTRY_COMPARE(metadata->model()->rowCount(), 1);
@@ -562,7 +563,7 @@ void NavigatorSqlWorkspaceTest::selectingObjectLoadsMetadataAndSeparateDataThenR
     emit workspace->connectionReady(connection);
     QCOMPARE(metadata->model()->rowCount(), 1);
     QCOMPARE(extraReads.count(), 0);
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(5).center());
+    clickObjectPane(panes, 5);
     QTRY_COMPARE(data->model()->rowCount(), 1);
     QCOMPARE(data->model()->index(0, 0).data().toString(), QString("7"));
     auto* dataExport = window.findChild<QPushButton*>("objectDataExport");
@@ -572,10 +573,10 @@ void NavigatorSqlWorkspaceTest::selectingObjectLoadsMetadataAndSeparateDataThenR
     QVERIFY(window.findChild<QPushButton*>("objectRefresh")->isVisible());
     QVERIFY(window.findChild<QPushButton*>("objectRefresh")->isEnabled());
     QVERIFY(!window.findChild<QLabel*>("objectStatus")->isVisible());
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(0).center());
+    clickObjectPane(panes, 0);
     QTRY_VERIFY(window.findChild<QPushButton*>("objectRefresh")->isVisible());
     QVERIFY(!dataExport->isVisible());
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(5).center());
+    clickObjectPane(panes, 5);
     QTRY_VERIFY(dataExport->isVisible());
     QTRY_VERIFY(dataExport->isEnabled());
     QTRY_VERIFY(workspace->navigationAllowed());
@@ -618,14 +619,14 @@ void NavigatorSqlWorkspaceTest::objectDataKeepsCancelPaneVisibleUntilAcknowledge
     auto* explorer = qobject_cast<choscordb::ObjectExplorer*>(
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
     QVERIFY(explorer);
-    auto* panes = explorer->findChild<QTabBar*>("objectTabs");
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(5).center());
+    auto* panes = explorer->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
+    clickObjectPane(panes, 5);
     auto* cancel = window.findChild<QPushButton*>("objectDataCancel");
     QTRY_VERIFY(cancel->isEnabled());
     auto* workspaceTabs = window.findChild<QTabWidget*>("editorTabs");
     workspaceTabs->setCurrentIndex(0);
     QCOMPARE(workspaceTabs->currentWidget(), explorer);
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(0).center());
+    clickObjectPane(panes, 0);
     QCOMPARE(panes->currentIndex(), 5);
     QVERIFY(explorer->findChild<QLabel*>("objectStatus")
                 ->text()
@@ -655,7 +656,7 @@ void NavigatorSqlWorkspaceTest::objectDataKeepsCancelPaneVisibleUntilAcknowledge
     });
     objectGrid->customContextMenuRequested(QPoint(10, 10));
     QTRY_VERIFY(workspace->navigationAllowed());
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(0).center());
+    clickObjectPane(panes, 0);
     QCOMPARE(panes->currentIndex(), 0);
     QTRY_COMPARE(explorer->findChild<QTableView*>("objectMetadata")->model()->rowCount(), 1);
 }
@@ -698,7 +699,7 @@ void NavigatorSqlWorkspaceTest::documentsKeepTargetsAndImmutableResultOrigin() {
     QTRY_VERIFY(run->isEnabled());
     QTRY_VERIFY(
         window.findChild<QPlainTextEdit*>("queryMessages")->toPlainText().contains("Completed in"));
-    const auto origin = summary->text();
+    const auto origin = summary->property("fullSource").toString();
     QVERIFY(origin.contains(tabs->tabText(0).remove(" •")));
     QVERIFY(origin.contains("first.sqlite"));
     workspace->connectSqlite(directory.filePath("second.sqlite"));
@@ -727,7 +728,7 @@ void NavigatorSqlWorkspaceTest::documentsKeepTargetsAndImmutableResultOrigin() {
     QVERIFY(first->isUndoAvailable());
     first->undo();
     QCOMPARE(first->text(), QString("-- retained line\n").repeated(100));
-    QCOMPARE(summary->text(), origin);
+    QCOMPARE(summary->property("fullSource").toString(), origin);
     tabs->setCurrentWidget(second);
     QCOMPARE(currentTarget(), secondConnection);
     QVERIFY(!grid->isVisible());
@@ -738,8 +739,7 @@ void NavigatorSqlWorkspaceTest::documentsKeepTargetsAndImmutableResultOrigin() {
         QDir::fromNativeSeparators(grid->model()->data(grid->model()->index(0, 0)).toString()),
         QFileInfo(directory.filePath("second.sqlite")).canonicalFilePath());
     QTRY_VERIFY(run->isEnabled());
-    QVERIFY(summary->text().contains("second.sqlite"));
-    QVERIFY(summary->text() != origin);
+    QVERIFY(summary->property("fullSource").toString().contains("second.sqlite"));
     QCOMPARE(queued, 2);
 }
 

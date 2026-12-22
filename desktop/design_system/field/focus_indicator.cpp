@@ -1,5 +1,6 @@
 #include "design_system/field/focus_indicator.h"
 #include "design_system/theme.h"
+#include <QApplication>
 #include <QComboBox>
 #include <QPainter>
 #include <QPushButton>
@@ -27,6 +28,16 @@ void paintRowFocusRing(QPainter& painter, const QStyleOption& option, const QWid
     painter.drawRoundedRect(bounds.adjusted(ring / 2, ring / 2, -ring / 2, -ring / 2), cornerRadius,
                             cornerRadius);
     painter.restore();
+}
+void moveLostFocus(QWidget* area, std::function<QWidget*()> target) {
+    QObject::connect(qApp, &QApplication::focusChanged, area,
+                     [area, target = std::move(target)](QWidget* old, QWidget*) {
+                         if (!old || !area->isAncestorOf(old) ||
+                             (old->isEnabled() && old->isVisible()))
+                             return;
+                         if (auto* next = target(); next && next->isVisible())
+                             next->setFocus();
+                     });
 }
 }
 

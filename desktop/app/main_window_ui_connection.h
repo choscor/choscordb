@@ -1,6 +1,5 @@
 #pragma once
 
-class QComboBox;
 class QFrame;
 class QLabel;
 class QMenu;
@@ -9,11 +8,13 @@ class QWidget;
 
 namespace choscordb {
 namespace design {
+class Button;
 class StatusLine;
 }
 
 struct ConnectionToolbar {
-    QComboBox* rowLimit;
+    design::Button* connection;
+    QMenu* rowLimit;
     QMenu* queryOptions;
     QMenu* safetyLevel;
 };

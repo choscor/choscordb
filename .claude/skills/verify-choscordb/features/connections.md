@@ -33,7 +33,7 @@ Preconditions:
 - **Tabs.** `profileTabGeneral`, `profileTabSsl`, `profileTabSsh` and `profileTabLabels` select the settings group. SQLite shows only `General` and `Labels and safety`. The type and the name stay above the tabs.
 - **SSL.** For a server type, press `profileTabSsl`, then `profileTlsEnabled` (`Use SSL`). `profileTlsMode`, `profileTlsClientIdentity` and `profileTlsClientKey` show. `profileRootCertificate` shows for `Verify CA` and `Full verification`.
 - **Before shot.** Run `$V shot connections-create-sidebar-02-filled`.
-- **Save and connect.** Choose `Save & connect`. Run `$V ax press --id profileSaveConnect`. The dialog closes. `$V wait --id savedConnections --contains "Verify demo"` and `$V wait --id executionSummary --contains "Verify demo"` both pass. A toast reads `Connected`.
+- **Save and connect.** Choose `Save & connect`. Run `$V ax press --id profileSaveConnect`. The dialog closes. `$V wait --id savedConnections --contains "Verify demo"` and `$V wait --id queryConnectionButton --contains "Verify demo"` both pass. A toast reads `Connected`
 - **Select in sidebar.** Run `$V ax focus --id savedConnections --role AXList` and `$V ax key space`. The row description changes from `Hidden from the object navigator` to `Shown in the object navigator`, and `databaseNavigator` gets a `Verify demo` root.
 - **Proof.** Run `$V shot connections-create-sidebar-03-saved` and `$V store --save connections-create-sidebar-04-profiles "select id, json_extract(data,'$.name') name, json_extract(data,'$.configuration') configuration, json_extract(data,'$.credential_ref') credential_ref from connection_profiles"`. One row: name `Verify demo`, driver `sqlite`, the seed path, `read_only` false, `credential_ref` null.
 
