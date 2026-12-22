@@ -31,6 +31,7 @@ cap-fs-ext = { version = "4.0.3", default-features = false, features = ["std"] }
 hayro = "0.9"
 
 [dev-dependencies]
+cap = { version = "0.1.2", features = ["stats"] }
 choscordb-test-inputs = { path = "../test-inputs" }
 proptest = { version = "1", default-features = false, features = ["std"] }
 choscordb-driver-mysql = { path = "../driver-mysql" }
@@ -39,6 +40,7 @@ choscordb-driver-mssql = { path = "../driver-mssql" }
 choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
+peak_alloc = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
