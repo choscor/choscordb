@@ -1,11 +1,51 @@
 use choscordb_driver_api::{ErrorKind, Secret, TlsIdentity, TlsMode};
 use choscordb_tls_material::{TlsPolicy, client_identity, root_certificates, ssl_unavailable};
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+const FIXTURE_COMMANDS: [&str; 8] = [
+    "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=fixture-rsa -keyout rsa-pkcs8.key -out rsa.crt",
+    "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=fixture-ec -keyout ec-pkcs8.key -out ec.crt",
+    "rsa -traditional -in rsa-pkcs8.key -out rsa-pkcs1.key",
+    "rsa -traditional -aes128 -passout pass:fixture -in rsa-pkcs8.key -out rsa-legacy.key",
+    "pkcs8 -topk8 -v2 aes-256-cbc -passout pass:fixture -in rsa-pkcs8.key -out rsa-encrypted.key",
+    "pkcs8 -topk8 -nocrypt -outform DER -in rsa-pkcs8.key -out rsa-pkcs8.der",
+    "ec -in ec-pkcs8.key -out ec-sec1.key",
+    "pkcs12 -export -passout pass:fixture -inkey rsa-pkcs8.key -in rsa.crt -out rsa.p12",
+];
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name)
+    static DIRECTORY: OnceLock<tempfile::TempDir> = OnceLock::new();
+    DIRECTORY.get_or_init(create_fixtures).path().join(name)
+}
+
+fn create_fixtures() -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    for arguments in FIXTURE_COMMANDS {
+        let output = Command::new("openssl")
+            .args(arguments.split(' '))
+            .current_dir(directory.path())
+            .output()
+            .expect("the openssl command makes the test keys");
+        assert!(output.status.success(), "openssl {arguments}: {output:?}");
+    }
+    join_files(
+        directory.path(),
+        &["ec.crt", "ec-pkcs8.key"],
+        "ec-combined.pem",
+    );
+    join_files(directory.path(), &["rsa.crt", "ec.crt"], "bundle.pem");
+    directory
+}
+
+fn join_files(directory: &Path, parts: &[&str], name: &str) {
+    let text: String = parts
+        .iter()
+        .map(|part| fs::read_to_string(directory.join(part)).unwrap())
+        .collect();
+    fs::write(directory.join(name), text).unwrap();
 }
 
 fn identity(certificate: &str, key: Option<&str>, password: Option<&str>) -> TlsIdentity {
