@@ -619,7 +619,10 @@ async fn release_results(
     for query in stores.keys() {
         cache.remove(*query);
     }
-    for store in stores.into_values().chain(views.into_values()) {
+    dispose_all(stores.into_values().chain(views.into_values())).await;
+}
+async fn dispose_all(stores: impl IntoIterator<Item = impl Into<Option<crate::store::Store>>>) {
+    for store in stores.into_iter().filter_map(Into::into) {
         store.dispose().await;
     }
 }
@@ -2377,10 +2380,9 @@ pub(crate) async fn run(
                 }
             }
             Command::Release(query) => {
-                stores.remove(&query);
-                views.remove(&query);
                 readers.remove(&query);
                 cache.remove(query);
+                dispose_all([stores.remove(&query), views.remove(&query)]).await;
                 if active.as_ref().is_some_and(|a| a.id == query) {
                     close_active(active, &events).await;
                 }

@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1615
+    "run lines": 1614
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 76
