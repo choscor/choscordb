@@ -62,7 +62,8 @@ jobs:
           python scripts/ci/quality.py
           cpp-format cpp-size qt-test-policy cpp-portability cpp-ownership
           qss-lint ui-policy ui-consistency perf-policy layer-policy drop-policy
-          source-inventory docs-policy comment-policy python-lint python-format
+          panic-policy wait-policy function-policy source-inventory docs-policy
+          comment-policy python-lint python-format
           actionlint python-tests rust-format cargo-deny
       - name: Check that owning docs follow code changes
         if: github.event_name == 'pull_request'
