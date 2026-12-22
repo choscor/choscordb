@@ -378,6 +378,7 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
         [
             "--ssl".to_owned(),
             "--ssl-ca=/certs/root.pem".into(),
+            "--binary-mode".into(),
             "--database=shop".into(),
             "--force".into(),
         ]

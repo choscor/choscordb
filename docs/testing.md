@@ -312,6 +312,7 @@ It adds no controls to the UI.
    ```
 
 `CHOSCORDB_BUILD_PERFORMANCE_PROBE` is off by default.
+The native CI build turns it on, so a bridge change that breaks the probe fails CI. CI does not run the probe.
 The probe is a plain executable, not an app bundle, on all platforms.
 The probe takes one argument, the path of the JSON report.
 A Debug build writes a report with the status `unverified` and stops.

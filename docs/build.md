@@ -181,7 +181,9 @@ To share a compiler cache, do these steps:
 2. Configure and build with the usual commands.
 3. Show the cache statistics with `sccache --show-stats`.
 
-`.cargo/config.toml` and `CMakeLists.txt` call `scripts/dev/compiler-cache` as the compiler launcher.
+`.cargo/compiler-cache.toml` and `CMakeLists.txt` call `scripts/dev/compiler-cache` as the compiler launcher.
+`.cargo/config.toml` includes `compiler-cache.toml` only if the file is available.
+Dependabot copies only the Cargo files, so Cargo must resolve the dependencies without the script.
 If `sccache` is on `PATH`, this script uses it.
 If `sccache` is not available, the script calls the compiler directly.
 CMake saves the launcher in `CMakeCache.txt`.

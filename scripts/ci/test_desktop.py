@@ -17,6 +17,7 @@ class NativeArchitectureTest(unittest.TestCase):
             desktop.main()
         configure = run.call_args_list[0].args[0]
         self.assertIn("-DCMAKE_OSX_ARCHITECTURES=arm64", configure)
+        self.assertIn("-DCHOSCORDB_BUILD_PERFORMANCE_PROBE=ON", configure)
         self.assertNotIn("-DCMAKE_OSX_ARCHITECTURES=x86_64", configure)
         self.assertFalse(any("FLAGS_RELEASE=" in flag for flag in configure))
         self.assertEqual(run.call_args_list[1].args[0][-2:], ["--parallel", "2"])
