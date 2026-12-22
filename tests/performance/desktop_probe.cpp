@@ -5,6 +5,7 @@
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "process_memory.h"
+#include "session_load.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -29,6 +30,23 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
+
+static double calibrationMs() {
+    double fastest = 0;
+    for (int run = 0; run < 5; ++run) {
+        std::vector<quint32> values(400000);
+        quint32 state = 1;
+        for (auto& value : values)
+            value = state = state * 1664525u + 1013904223u;
+        QElapsedTimer timer;
+        timer.start();
+        std::sort(values.begin(), values.end());
+        const double ms = timer.nsecsElapsed() / 1e6;
+        fastest = run == 0 ? ms : std::min(fastest, ms);
+    }
+    return fastest;
+}
 
 class MeasuredApplication : public QApplication {
   public:
@@ -56,6 +74,7 @@ class MeasuredApplication : public QApplication {
             if (ms > 16)
                 ++dispatchOver16;
             if (readyAtDispatch) {
+                visitMaximumDispatchMs = std::max(visitMaximumDispatchMs, ms);
                 phaseMaximumDispatchMs[measurementPhase] =
                     std::max(phaseMaximumDispatchMs.value(measurementPhase), ms);
                 if (ms > steadyMaximumDispatchMs) {
@@ -84,6 +103,17 @@ class MeasuredApplication : public QApplication {
             afterEvent(receiver, type);
         return result;
     }
+    void enterPhase(const QString& phase) {
+        if (phase == measurementPhase)
+            return;
+        endVisit();
+        measurementPhase = phase;
+    }
+    void endVisit() {
+        if (visitMaximumDispatchMs > 0)
+            phaseVisitMaximumsMs[measurementPhase].push_back(
+                std::exchange(visitMaximumDispatchMs, 0));
+    }
     std::function<void(QObject*, QEvent::Type)> afterEvent;
     double maximumDispatchMs = 0;
     int maximumDispatchType = 0;
@@ -100,6 +130,8 @@ class MeasuredApplication : public QApplication {
     QString interactiveMaximumDispatchClass, interactiveMaximumDispatchPhase;
     quint64 interactiveDispatchCount = 0, interactiveDispatchOver16 = 0;
     QHash<QString, double> phaseMaximumDispatchMs;
+    double visitMaximumDispatchMs = 0;
+    QHash<QString, std::vector<double>> phaseVisitMaximumsMs;
 
   private:
     int depth_ = 0;
@@ -108,8 +140,8 @@ class MeasuredApplication : public QApplication {
 class Probe : public QObject {
   public:
     Probe(MeasuredApplication& app, QElapsedTimer& clock, const QString& path,
-          const QJsonObject& startupMemory)
-        : app_(app), clock_(clock), path_(path),
+          const QJsonObject& startupMemory, int sessionMinutes)
+        : app_(app), clock_(clock), path_(path), sessionMinutes_(sessionMinutes),
           window_(nullptr, directory_.filePath("metadata.sqlite")) {
         report_["startup_memory"] = startupMemory;
         const auto constructedMemory = currentResidentBytes();
@@ -174,21 +206,25 @@ class Probe : public QObject {
         connect(grid_->model(), &QAbstractItemModel::modelReset, this, [this] {
             if (!wideStep_.isEmpty())
                 QTimer::singleShot(0, this, [this] { widePageShown(); });
-            if (browsePage_ && grid_->model()->rowCount() > 0) {
-                const auto [index, rows] = *std::exchange(browsePage_, std::nullopt);
-                QTimer::singleShot(0, this, [this, index, rows] { page(index, rows); });
-            }
+            if (browsing_ && grid_->model()->rowCount() > 0)
+                QTimer::singleShot(0, this, [this] { browsePageShown(); });
         });
         connect(run_, &QAction::changed, this, [this] {
             if (waitingConnection_)
                 waitForConnection();
         });
         QTimer::singleShot(0, this, [this] { checkReady(); });
-        QTimer::singleShot(240000, this, [this] { finish("Measurement deadline exceeded"); });
+        QTimer::singleShot(240000 + sessionMinutes_ * 60000, this,
+                           [this] { finish("Measurement deadline exceeded"); });
         window_.setFixedSize(1280, 800);
         window_.show();
     }
-    ~Probe() override { app_.afterEvent = {}; }
+    ~Probe() override {
+        app_.afterEvent = {};
+        for (QObject* source : {static_cast<QObject*>(workspace_->adapter()),
+                                static_cast<QObject*>(grid_->model()), static_cast<QObject*>(run_)})
+            source->disconnect(this);
+    }
 
   private:
     double now() const { return clock_.nsecsElapsed() / 1e6; }
@@ -223,7 +259,7 @@ class Probe : public QObject {
             return;
         ready_ = true;
         app_.workspaceReady = true;
-        app_.measurementPhase = "ready-idle";
+        app_.enterPhase("ready-idle");
         report_["workspace_ready_ms"] = now();
         std::puts("{\"event\":\"ready\"}");
         std::fflush(stdout);
@@ -235,7 +271,7 @@ class Probe : public QObject {
                 return;
             }
             waitingConnection_ = true;
-            app_.measurementPhase = "connecting";
+            app_.enterPhase("connecting");
             workspace_->connectSqlite(":memory:");
             if (waitingConnection_)
                 waitForConnection();
@@ -249,7 +285,7 @@ class Probe : public QObject {
             if (!rss("connected_sqlite_rss_bytes"))
                 return;
             editor_ = qobject_cast<choscordb::SqlEditor*>(tabs_->currentWidget());
-            app_.measurementPhase = "editor-input";
+            app_.enterPhase("editor-input");
             editor_->setText("-- input latency sample\n");
             editor_->SendScintilla(QsciScintilla::SCI_GOTOPOS,
                                    static_cast<unsigned long>(editor_->text().toUtf8().size()));
@@ -276,7 +312,7 @@ class Probe : public QObject {
                              "x<1000000) SELECT x, printf('%080d',x) FROM n");
             editor_->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
             browsing_ = true;
-            app_.measurementPhase = "million-row-browse";
+            app_.enterPhase("million-row-browse");
             browseStart_ = now();
             run_->trigger();
             return;
@@ -288,6 +324,12 @@ class Probe : public QObject {
             editor_, new QKeyEvent(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x"));
         QCoreApplication::postEvent(
             editor_, new QKeyEvent(QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier, "x"));
+    }
+    void browsePageShown() {
+        if (!browsePage_)
+            return;
+        const auto [index, rows] = *std::exchange(browsePage_, std::nullopt);
+        page(index, rows);
     }
     void page(quint64 index, quint32 rows) {
         if (finished_)
@@ -386,7 +428,7 @@ class Probe : public QObject {
                              .arg(columns.join(", ")));
         editor_->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
         wideStep_ = "page";
-        app_.measurementPhase = "wide-page";
+        app_.enterPhase("wide-page");
         wideStart_ = now();
         run_->trigger();
     }
@@ -406,7 +448,7 @@ class Probe : public QObject {
             report_["wide_page_ready_ms"] = now() - wideStart_;
             report_["wide_page_notify_max_ms"] = app_.phaseMaximumDispatchMs.value("wide-page");
             wideStep_ = "sort";
-            app_.measurementPhase = "wide-sort";
+            app_.enterPhase("wide-sort");
             wideStart_ = now();
             if (!workspace_->adapter()->applyResultView(query_, {}, {{0, "descending"}}))
                 finish("The wide sort was not accepted");
@@ -416,7 +458,7 @@ class Probe : public QObject {
             report_["wide_sort_ms"] = now() - wideStart_;
             report_["wide_sort_notify_max_ms"] = app_.phaseMaximumDispatchMs.value("wide-sort");
             wideStep_ = "filter";
-            app_.measurementPhase = "wide-filter";
+            app_.enterPhase("wide-filter");
             wideStart_ = now();
             choscordb::ResultFilterCondition half;
             half.column = 0;
@@ -437,13 +479,32 @@ class Probe : public QObject {
             report_["wide_page_rows"] = widePageRows_;
             report_["wide_page_columns"] = WideColumns;
             wideStep_.clear();
-            closing_ = true;
-            app_.measurementPhase = "shutdown";
-            closeStart_ = now();
-            std::puts("{\"event\":\"shutdown_started\"}");
-            std::fflush(stdout);
-            window_.close();
+            startSession();
         }
+    }
+    void startSession() {
+        auto* session = new SessionLoad(
+            window_, sessionMinutes_,
+            {.phase = [this](const QString& phase) { app_.enterPhase(phase); },
+             .done =
+                 [this](const QString& error, const QJsonObject& report) {
+                     for (auto value = report.begin(); value != report.end(); ++value)
+                         report_[value.key()] = value.value();
+                     if (error.isEmpty())
+                         QTimer::singleShot(0, this, [this] { shutDown(); });
+                     else
+                         finish(error);
+                 }},
+            this);
+        session->start();
+    }
+    void shutDown() {
+        closing_ = true;
+        app_.enterPhase("shutdown");
+        closeStart_ = now();
+        std::puts("{\"event\":\"shutdown_started\"}");
+        std::fflush(stdout);
+        window_.close();
     }
     void finish(const QString& error) {
         if (finished_)
@@ -451,8 +512,12 @@ class Probe : public QObject {
         finished_ = true;
         app_.afterEvent = {};
         report_["status"] = error.isEmpty() ? "measured" : "failed";
-        if (!error.isEmpty())
+        if (!error.isEmpty()) {
             report_["error"] = error;
+            report_["failed_phase"] = app_.measurementPhase;
+            report_["failed_query_submissions"] = executions_;
+            report_["failed_pages"] = double(pages_);
+        }
         report_["first_window_paint_ms"] =
             firstPaint_ >= 0 ? QJsonValue(firstPaint_) : QJsonValue(QJsonValue::Null);
         report_["platform"] = QSysInfo::prettyProductName();
@@ -500,6 +565,22 @@ class Probe : public QObject {
         report_["interactive_notify_max_phase"] = app_.interactiveMaximumDispatchPhase;
         report_["interactive_notify_count"] = double(app_.interactiveDispatchCount);
         report_["interactive_notify_over_16ms"] = double(app_.interactiveDispatchOver16);
+        QJsonObject phases;
+        for (auto phase = app_.phaseMaximumDispatchMs.cbegin();
+             phase != app_.phaseMaximumDispatchMs.cend(); ++phase)
+            phases[phase.key()] = phase.value();
+        report_["phase_notify_max_ms"] = phases;
+        app_.endVisit();
+        QJsonObject blocked;
+        for (auto phase = app_.phaseVisitMaximumsMs.begin();
+             phase != app_.phaseVisitMaximumsMs.end(); ++phase) {
+            auto& visits = phase.value();
+            std::sort(visits.begin(), visits.end());
+            blocked[phase.key()] =
+                visits.at(std::size_t(std::ceil(double(visits.size()) * 0.9)) - 1);
+        }
+        report_["phase_blocked_p90_ms"] = blocked;
+        report_["calibration_ms"] = calibrationMs();
         report_["limitations"] = QJsonArray{
             "Query submissions count core queued events; driver SQL replay is covered by separate "
             "write-side-effect regressions, not observed by this probe.",
@@ -529,6 +610,7 @@ class Probe : public QObject {
     MeasuredApplication& app_;
     QElapsedTimer& clock_;
     QString path_;
+    int sessionMinutes_;
     QTemporaryDir directory_;
     choscordb::MainWindow window_;
     choscordb::QueryWorkspace* workspace_ = nullptr;
@@ -561,7 +643,9 @@ int main(int argc, char** argv) {
     const auto afterApplicationFootprint = currentPhysicalFootprintBytes();
     app.setApplicationName("ChoscorDB Performance Probe");
     app.setOrganizationName("ChoscorDB");
-    if (argc != 2)
+    bool validMinutes = argc == 2;
+    const int sessionMinutes = argc == 3 ? QByteArray(argv[2]).toInt(&validMinutes) : 0;
+    if (!validMinutes || sessionMinutes < 0 || sessionMinutes > 24 * 60)
         return 2;
 #ifndef NDEBUG
     QFile report(QString::fromLocal8Bit(argv[1]));
@@ -578,7 +662,8 @@ int main(int argc, char** argv) {
         {{"before_qapplication_rss_bytes", memoryValue(beforeApplication)},
          {"after_qapplication_rss_bytes", memoryValue(afterApplication)},
          {"before_qapplication_physical_footprint_bytes", memoryValue(beforeApplicationFootprint)},
-         {"after_qapplication_physical_footprint_bytes", memoryValue(afterApplicationFootprint)}});
+         {"after_qapplication_physical_footprint_bytes", memoryValue(afterApplicationFootprint)}},
+        sessionMinutes);
     return app.exec();
 #endif
 }
