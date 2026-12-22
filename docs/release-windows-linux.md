@@ -9,7 +9,7 @@ For the rules that come from earlier release failures, read [Release rules and l
 
 The [cross-platform workflow](../.github/workflows/cross-platform-release.yml) has the name `Windows and Linux release assets`.
 It builds and tests native Windows x64 and Linux x86_64 binaries.
-It runs on pull requests that change build, source or release files.
+It runs on each pull request into `main`.
 It also runs when you start it manually with a stable `vX.Y.Z` tag.
 
 A tagged run makes two candidate packages:
@@ -51,7 +51,7 @@ These checks do not replace the installed-package checks in [Clean-machine check
 
 Run these checks before the expensive macOS package and before you create the tag:
 
-1. Open a pull request from a preparation branch to run the workflow.
+1. Open a pull request from a preparation branch into `main` to run the workflow.
 2. Make sure that the Windows installer rehearsal passes.
 3. Run `python -m unittest scripts/ci/test_windows_linux_updater_config.py` on a machine with CMake.
 4. Fix all failures, then select the clean release commit.

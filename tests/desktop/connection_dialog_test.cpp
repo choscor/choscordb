@@ -79,8 +79,11 @@ void WorkspaceTest::connectionOperationsShowProgressInTheStatusLine() {
     QCOMPARE(feedback->parentWidget(), &f.parent);
     QCOMPARE(feedback->property("variant").toString(), QString("success"));
     QCOMPARE(feedback->geometry().right(), f.parent.width() - 33);
-    QCOMPARE(feedback->geometry().bottom(), f.parent.height() - 33);
-    QVERIFY(feedback->text().contains("Connection test succeeded."));
+    const auto* footer = dialog->findChild<QWidget*>("dialogSectionsFooter");
+    QVERIFY(footer && footer->isVisible());
+    QVERIFY(!feedback->geometry().intersects(
+        QRect(footer->mapTo(&f.parent, QPoint()), footer->size())));
+    QVERIFY(feedback->text().contains("Connection test succeeded"));
     feedback->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(feedback->isHidden());
     auto* save = dialog->findChild<QPushButton*>("profileSave");
@@ -88,7 +91,7 @@ void WorkspaceTest::connectionOperationsShowProgressInTheStatusLine() {
     QVERIFY(busyWith("Saving connection…"));
     QTRY_VERIFY(save->isEnabled());
     QTRY_VERIFY(!spinner->isVisible());
-    QVERIFY(feedback->text().contains("Connection saved."));
+    QVERIFY(feedback->text().contains("Connection saved"));
     QVERIFY(!dialog->findChild<QWidget*>("profileStatusLine")->isVisible());
     QTest::mouseClick(feedback->findChild<QAbstractButton*>("toastDismiss"), Qt::LeftButton);
     QTRY_VERIFY(!feedback->isVisible());

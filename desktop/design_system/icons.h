@@ -42,7 +42,9 @@ enum class Icon {
     EyeSlash,
     Trash,
     ArrowUp,
-    ArrowDown
+    ArrowDown,
+    Undo,
+    Redo
 };
 struct IconDefinition final {
     Icon role;

@@ -8,6 +8,7 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
+#include "sharded_test_main.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemView>
@@ -773,7 +774,6 @@ class PreferencesWorkspaceTest : public QObject {
         auto* toast = window.findChild<ToastRegion*>("toastRegion");
         QVERIFY(toast);
         QTRY_VERIFY(toast->text().contains("conflict"));
-        QVERIFY(!window.findChild<QDialog*>("errorFeedbackDialog"));
     }
     void shutdownRejectsSettingsAfterItsFlushBarrier() {
         choscordb::EngineAdapter adapter;
@@ -865,5 +865,7 @@ class PreferencesWorkspaceTest : public QObject {
         QCOMPARE(next->lexer()->defaultFont().pointSize(), 23);
     }
 };
-QTEST_MAIN(PreferencesWorkspaceTest)
+int main(int argc, char** argv) {
+    return runShardedTests<PreferencesWorkspaceTest>(argc, argv);
+}
 #include "preferences_workspace_test.moc"

@@ -358,7 +358,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
     connect(history_, &HistoryDock::openRequested, this, [this](const SavedHistoryEntry& entry) {
         if (databaseClosePending_ ||
             (recovery_ && (!recovery_->isReady() || recovery_->isClosing()))) {
-            reportNotice(tr("History cannot be opened while the workspace is unavailable."));
+            reportNotice(tr("The workspace is busy. Wait until it is ready, then open the entry."));
             return;
         }
         for (int i = 0; sidebarHistoryOpen_ && i < editors_->count(); ++i) {
@@ -376,7 +376,8 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         if (!editor)
             return;
         if (!editor->restoreDocument(entry.sql.toUtf8(), {}, 0, 0, true)) {
-            reportError(tr("History text could not be opened."));
+            reportFailure(tr("Could not open the history entry"), {},
+                          RecoveryHint::RetryFromHistory);
             editors_->removeTab(editors_->indexOf(editor));
             editor->deleteLater();
             if (!editors_->count())

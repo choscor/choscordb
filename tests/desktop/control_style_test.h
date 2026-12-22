@@ -15,12 +15,15 @@ class ControlStyleTest final : public QObject {
     void scrolledTextContextMenuCopiesTheClickedLink();
     void nativeToolbarContextMenuUsesCursor();
     void fontComboResizePreservesOwnerGeometry();
+    void labelsAndTooltipsShowMarkupAsText();
     void menuCheckmarkUsesTheSharedVectorPath();
     void treePointerSelectionDoesNotFrameTheEntireViewport();
     void comboPopupUsesOneBorderAndFilledSelection();
     void comboPopupDelegatePaintsNormalWeight();
     void appMenusSuppressDuplicateNativeShadows_data();
     void appMenusSuppressDuplicateNativeShadows();
+    void enterChoosesAnOptionWithoutPressingTheDefaultButton_data();
+    void enterChoosesAnOptionWithoutPressingTheDefaultButton();
     void selectArrowPreservesPopupInput();
     void menuPanelHasReferenceMinimumWidthOutsideItsShadow();
     void paneTabsPaintReferenceInsetsWithoutMovingDocumentTabs();

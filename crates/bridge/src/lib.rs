@@ -19,6 +19,11 @@ mod document_io;
 mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
+mod grid_history;
+pub use grid_history::{
+    RustGridHistory, grid_history_clear, grid_history_labels, grid_history_new,
+    grid_history_record, grid_history_redo, grid_history_undo,
+};
 mod metadata_policy;
 mod quick_filter;
 pub use quick_filter::{quick_filter_compose_policy, quick_filter_options_policy};
@@ -53,8 +58,9 @@ pub use structure_edit::{
     structure_types, structure_unavailable_reason,
 };
 pub use table_export::{
-    export_tables, table_export_defaults, table_export_error, table_export_formats,
-    table_export_line_breaks,
+    export_tables, result_export_dialect, result_export_dialects, result_export_errors,
+    result_export_formats, start_result_export, table_export_defaults, table_export_error,
+    table_export_formats, table_export_line_breaks,
 };
 pub use table_import::{
     import_table, table_import_conflicts, table_import_default_mapping, table_import_defaults,
@@ -764,6 +770,7 @@ pub mod ffi {
         history_incomplete: bool,
         history_clearing: bool,
         history_empty: bool,
+        no_results: bool,
         filtered: bool,
         recording_off: bool,
         policy_error: String,
@@ -830,6 +837,8 @@ pub mod ffi {
         RetryApproval,
         ReconnectManually,
         ReconnectAndRefreshNavigator,
+        CheckFile,
+        CheckValue,
     }
     struct RowStatusDto {
         kind: RowStatusKindDto,
@@ -1266,6 +1275,7 @@ pub mod ffi {
         id: String,
         title: String,
         sql: String,
+        sql_stored: bool,
         has_profile: bool,
         profile_id: String,
         has_file: bool,
@@ -1447,6 +1457,13 @@ pub mod ffi {
         source_bytes: u64,
         peak_bytes: u64,
     }
+    struct ResultExportErrorsDto {
+        found: bool,
+        destination: String,
+        format: String,
+        dialect: String,
+        table: String,
+    }
     struct TableExportFormatDto {
         code: String,
         label: String,
@@ -1476,6 +1493,24 @@ pub mod ffi {
         folder: bool,
         path: String,
         pattern: String,
+    }
+    enum GridHistoryActionDto {
+        EditCell,
+        SetNull,
+        Paste,
+        AddRow,
+        DuplicateRow,
+        DeleteRows,
+        RestoreRows,
+        Discard,
+    }
+    struct GridHistoryRecordDto {
+        id: u64,
+        dropped: Vec<u64>,
+    }
+    struct GridHistoryLabelsDto {
+        undo: String,
+        redo: String,
     }
     struct GridPastePlanDto {
         error: String,
@@ -2128,6 +2163,17 @@ pub mod ffi {
             chunk: &[u8],
             has_lease: bool,
         ) -> DeferredAssemblyDto;
+        type RustGridHistory;
+        fn grid_history_new() -> Box<RustGridHistory>;
+        fn grid_history_record(
+            history: &mut RustGridHistory,
+            action: GridHistoryActionDto,
+            bytes: u64,
+        ) -> GridHistoryRecordDto;
+        fn grid_history_undo(history: &mut RustGridHistory) -> u64;
+        fn grid_history_redo(history: &mut RustGridHistory) -> u64;
+        fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
+        fn grid_history_clear(history: &mut RustGridHistory);
         type QuickSearchQuery;
         fn quick_search_query(query: &str) -> Box<QuickSearchQuery>;
         fn score(self: &QuickSearchQuery, name: &str) -> i32;
@@ -2225,6 +2271,7 @@ pub mod ffi {
             event: ProfileTestEventDto,
         ) -> ProfileTestTransitionDto;
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
+        fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
         fn object_action_unavailable_reason(
             action: &str,
             driver: &str,
@@ -2639,8 +2686,16 @@ pub mod ffi {
         ) -> ResultSortToggleDto;
         fn cancel_result_view(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn clear_result_view(engine: &mut BridgeEngine, query: u64) -> Submit;
-        fn sql_export_table_error(table: Vec<String>) -> String;
-        fn start_export_dialect(
+        fn result_export_formats() -> Vec<TableExportFormatDto>;
+        fn result_export_dialects() -> Vec<CodeLabelDto>;
+        fn result_export_dialect(engine: &BridgeEngine, query: u64) -> String;
+        fn result_export_errors(
+            destination: &str,
+            format: &str,
+            table: Vec<String>,
+            dialect: &str,
+        ) -> ResultExportErrorsDto;
+        fn start_result_export(
             engine: &mut BridgeEngine,
             query: u64,
             destination: &str,
@@ -3438,35 +3493,6 @@ pub fn load_value_chunk(
     })
 }
 
-pub fn sql_export_table_error(table: Vec<String>) -> String {
-    choscordb_core::sql_export_table_error(&table)
-        .unwrap_or_default()
-        .into()
-}
-
-pub fn start_export_dialect(
-    engine: &mut BridgeEngine,
-    query: u64,
-    destination: &str,
-    format: &str,
-    table: Vec<String>,
-    dialect: &str,
-) -> ffi::Submit {
-    submit(engine, |e| {
-        let dialect = result_copy::sql_dialect(dialect).ok_or("Unknown SQL dialect")?;
-        let format = match format {
-            "csv" => choscordb_core::ExportFormat::Csv(Default::default()),
-            "json" => choscordb_core::ExportFormat::Json,
-            "jsonl" => choscordb_core::ExportFormat::JsonLines,
-            "xlsx" => choscordb_core::ExportFormat::Xlsx,
-            "sql" => choscordb_core::ExportFormat::SqlInsert { table, dialect },
-            _ => return Err("Unknown export format".into()),
-        };
-        e.start_export(unpack(query), destination.into(), format)
-            .map(pack)
-            .map_err(|e| e.to_string())
-    })
-}
 pub fn cancel_export(engine: &mut BridgeEngine, export: u64) -> ffi::Submit {
     submit(engine, |e| {
         e.cancel_export(unpack(export))

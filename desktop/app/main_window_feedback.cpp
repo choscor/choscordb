@@ -8,13 +8,16 @@
 
 namespace choscordb {
 void MainWindow::reportError(const QString& message) {
-    errorFeedback_->reportError(message);
+    showFailure(this, message);
+}
+void MainWindow::reportFailure(const QString& failure, const QString& detail, RecoveryHint hint) {
+    reportError(EngineAdapter::failureMessage(failure, detail, hint));
 }
 void MainWindow::reportNotice(const QString& message, ToastVariant variant) {
-    errorFeedback_->reportNotice(message, variant);
+    showNotice(this, message, variant);
 }
 void MainWindow::clearNotice(const QString& message) {
-    errorFeedback_->clearNotice(message);
+    choscordb::clearNotice(this, message);
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {

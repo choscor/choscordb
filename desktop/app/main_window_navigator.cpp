@@ -287,7 +287,10 @@ void MainWindow::connectNavigator(const Ui& ui) {
     connect(navigatorController, &NavigatorController::disconnectRequested, workspace_,
             &QueryWorkspace::disconnectConnection);
     connect(navigatorController, &NavigatorController::generationFailed, this,
-            &MainWindow::reportError);
+            [this](const QString& error) {
+                reportFailure(tr("Could not generate the SQL"), error,
+                              RecoveryHint::RefreshNavigator);
+            });
     connect(navigatorController, &NavigatorController::loadFailed, this, &MainWindow::reportError);
     const auto openGeneratedSql = [this](quint64 connection, const QString& sql) {
         if (databaseClosePending_ || !editors_->isEnabled() ||
@@ -295,7 +298,8 @@ void MainWindow::connectNavigator(const Ui& ui) {
             return;
         const auto label = workspace_->liveConnectionLabel(connection);
         if (!label) {
-            reportError(tr("The selected connection is no longer available."));
+            reportFailure(tr("The selected connection is no longer available"), {},
+                          RecoveryHint::ReconnectAndRefreshNavigator);
             return;
         }
         const auto bytes = sql.toUtf8();
@@ -305,7 +309,8 @@ void MainWindow::connectNavigator(const Ui& ui) {
         if (!editor->restoreDocument(bytes, {}, 0, 0, true)) {
             editors_->removeTab(editors_->indexOf(editor));
             editor->deleteLater();
-            reportError(tr("Generated SQL could not be opened."));
+            reportFailure(tr("Could not open the generated SQL"), {},
+                          RecoveryHint::RetryFromNavigator);
             return;
         }
         editor->setConnectionTarget(connection, *label);

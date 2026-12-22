@@ -13,6 +13,7 @@
 #include "dialog_layout_guard.h"
 #include "dialog_sections_checks.h"
 #include "models/result_table_model.h"
+#include "toast_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
@@ -219,6 +220,8 @@ class GridEditWorkspaceTest : public QObject {
             {"grid_delete_rows", "queryResultDeleteRows", "objectDataDeleteRows"},
             {"grid_restore_rows", "queryResultRestoreRows", "objectDataRestoreRows"},
             {"grid_set_null", "queryResultSetNull", "objectDataSetNull"},
+            {"grid_undo", "queryResultUndoEdit", "objectDataUndoEdit"},
+            {"grid_redo", "queryResultRedoEdit", "objectDataRedoEdit"},
             {"grid_discard_edits", "queryResultDiscardEdits", "objectDataDiscardEdits"},
             {"grid_apply_edits", "queryResultApplyEdits", "objectDataApply"}};
         for (const auto& [id, sqlName, dataName] : commands) {
@@ -349,11 +352,9 @@ class GridEditWorkspaceTest : public QObject {
         const QString guard(
             "Commit or roll back the open transaction before applying grid changes.");
         QCOMPARE(applyAction->toolTip(), guard);
-        auto* dataMessages = data.findChild<QPlainTextEdit*>("objectDataMessages");
-        dataMessages->clear();
         focusGrid(grid);
         QCOMPARE(answerDialog(applyKey), QString());
-        QVERIFY(dataMessages->toPlainText().contains(guard));
+        QVERIFY(toastMessage(&data).contains(guard));
         QVERIFY(model->index(0, 1).data(choscordb::design::CellChangeRole).toInt() !=
                 int(choscordb::design::CellChange::None));
         QTRY_VERIFY(run->isEnabled());
@@ -385,7 +386,8 @@ class GridEditWorkspaceTest : public QObject {
         QCOMPARE(keyed,
                  QStringList({"editCell", "pasteCells", "duplicateRow", "objectDataAddRow",
                               "objectDataDeleteRows", "objectDataRestoreRows", "objectDataSetNull",
-                              "objectDataApply", "objectDataDiscardEdits"}));
+                              "objectDataUndoEdit", "objectDataRedoEdit", "objectDataApply",
+                              "objectDataDiscardEdits"}));
         const auto key = QKeySequence("Ctrl+Shift+S").toString(QKeySequence::NativeText);
         QVERIFY(model->setData(model->index(0, 1), QString("changed")));
         QCOMPARE(data.findChild<QPushButton*>("objectDataApply")->toolTip(), "Apply… · " + key);
@@ -466,24 +468,23 @@ class GridEditWorkspaceTest : public QObject {
         auto* tabs = window.findChild<QTabWidget*>("editorTabs");
         const auto tabCount = tabs->count();
         auto* grid = window.findChild<QTableView*>("queryResults");
-        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
         auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
         choscordb::ResultColumn column{};
         column.name = "value";
         QVERIFY(model->setPage({column}, {{QString("a")}}, 0));
         focusGrid(grid);
         grid->setCurrentIndex(model->index(0, 0));
-        messages->clear();
         QTest::keyClick(grid, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(model->rowCount(), 1);
         QCOMPARE(tabs->count(), tabCount);
-        QVERIFY(messages->toPlainText().contains("This result is read only."));
-        messages->clear();
+        QTRY_VERIFY(toastMessage(&window).contains("This result is read only."));
+        QVERIFY(dismissToast(&window));
+        QTRY_VERIFY(toastMessage(&window).isEmpty());
         QTest::keyClick(grid, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
         QTest::keyClick(grid, Qt::Key_Equal, Qt::ControlModifier | Qt::AltModifier);
         QCoreApplication::processEvents();
         QVERIFY(!choscordb::design::DialogPresentation::activeDialog());
-        QVERIFY(messages->toPlainText().isEmpty());
+        QVERIFY(toastMessage(&window).isEmpty());
         QVERIFY(!model->hasPendingEdits());
     }
     void editChangedDuringPlanningNeverReviewsStaleSnapshot() {

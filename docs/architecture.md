@@ -81,6 +81,7 @@ This section keeps only the reasons that the code does not show.
 | Schema ER diagram | `crates/driver-api/src/schema_graph.rs`, `crates/core/src/schema_graph_layout.rs` |
 | Triggers | `crates/core/src/trigger_script.rs` |
 | Excel export | `crates/export/src/xlsx.rs` |
+| Result export choices and checks | `crates/core/src/result_export.rs` |
 | Table export | `crates/core/src/table_export.rs` |
 | Table import | `crates/core/src/table_import.rs`, `crates/driver-api/src/row_import.rs` |
 | Run a SQL file | `crates/core/src/sql_file.rs`, `crates/sql-language/src/script.rs` |
@@ -89,11 +90,18 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
 | Workspace shortcuts | `desktop/app/main_window_shortcuts.cpp` |
 
 ### Grid values and edits
 
 - A Set value expression goes into the statement without a parameter, so the review shows it.
+- `GridHistory` in `crates/core/src/grid_history.rs` owns the order, the limits and the labels of the undo steps.
+  The C++ model keeps only the changed cells of each step, because the staged cells are in the model.
+- The history keeps a maximum of 200 steps and 32 MiB. The oldest step goes out first.
+  A step that is larger than the limit clears the history. An earlier step cannot apply after it.
+- Undo changes only staged grid edits. An undo step cannot restore data that the database committed.
+  Thus a new page or an applied change set clears the history.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
   For Oracle, the driver reads the plan rows and does not run the statement.
@@ -138,6 +146,8 @@ This section keeps only the reasons that the code does not show.
 - The MySQL and MariaDB tools get `--protocol=TCP`. Thus `localhost` does not use the local socket, and the port applies.
 - The backup tools connect to the server directly.
   Thus backup and restore cannot use an SSH tunnel, a SOCKS proxy or a client certificate.
+- The MySQL and MariaDB restore uses `--binary-mode`.
+  Without it, the client runs the shell commands (`\!` and `system`) that a dump file contains.
 - On macOS, an app that starts from Finder has a short `PATH`.
   The user must choose the tool folder for Homebrew or Postgres.app tools.
 - The `hayro` PDF features use `brotli`, so `deny.toml` has BSD-3-Clause exceptions for `brotli` and its allocator crates.
@@ -182,6 +192,7 @@ C++ does not compare state names and does not choose a tone or a failure message
 Each spec has a `transitions.json` table in its directory.
 The table gives the states, the events, the transitions and the presentation.
 The Rust tests in `crates/core/tests/state_machines` compare `step` and `present` with the table.
+The panel table also has `settlements`: the state that `settle` selects for each combination of panel facts.
 `scripts/ci/tla.py check` makes TLC compare the same table with the spec and check the invariants and the liveness properties.
 If the Rust code, the table or the spec changes alone, one of these checks fails.
 

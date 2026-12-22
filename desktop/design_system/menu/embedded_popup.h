@@ -3,6 +3,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/theme.h"
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QDynamicPropertyChangeEvent>
 #include <QEvent>
@@ -12,8 +13,10 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QScopedValueRollback>
+#include <QStyle>
 #include <QWidget>
 
+#include <utility>
 namespace choscordb::design::detail {
 class EmbeddedPopup final : public QObject {
   public:
@@ -76,6 +79,10 @@ class EmbeddedPopup final : public QObject {
             if (watched == qApp || scope == origin_ || (scope && scope->isAncestorOf(origin_)))
                 updateTheme();
         }
+        if (keepsEnterKey(watched, event)) {
+            event->accept();
+            return true;
+        }
         if (watched == surface_ && event->type() == QEvent::Show) {
             if (origin_ && origin_->window() != owner_) {
                 const auto requested = surface_->pos();
@@ -96,6 +103,11 @@ class EmbeddedPopup final : public QObject {
                 requested = button->mapTo(
                     owner_, QPoint(-menuShadowMargin(),
                                    button->height() + spacing(Spacing::Two) - menuShadowMargin()));
+            auto* bar = qobject_cast<QMenuBar*>(origin_.data());
+            if (bar && !cursor.isValid() && bar->activeAction())
+                requested =
+                    bar->mapTo(owner_, bar->actionGeometry(bar->activeAction()).bottomLeft()) -
+                    QPoint(menuShadowMargin(), menuShadowMargin() - 1);
             if (auto* parent = qobject_cast<QMenu*>(origin_.data());
                 !cursor.isValid() && parent && parent->isVisible()) {
                 const int right = parent->geometry().right() - 2 * menuShadowMargin() + 3;
@@ -107,10 +119,10 @@ class EmbeddedPopup final : public QObject {
                     QPoint(x, parent->y() + parent->actionGeometry(parent->activeAction()).top() -
                                   menuShadowMargin());
             }
-            const QSize size = surface_->size().boundedTo(owner_->size());
+            const QSize size = fittingSize();
             surface_->setMinimumSize(0, 0);
             surface_->resize(size);
-            const int inset = cursor.isValid() ? menuShadowMargin() : 0;
+            const int inset = cursor.isValid() || bar ? menuShadowMargin() : 0;
             surface_->move(qBound(-inset, requested.x(), owner_->width() - size.width() + inset),
                            qBound(-inset, requested.y(), owner_->height() - size.height() + inset));
             surface_->raise();
@@ -206,6 +218,42 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    bool keepsEnterKey(const QObject* watched, const QEvent* event) {
+        const bool announced = event->type() == QEvent::ShortcutOverride;
+        if ((!announced && event->type() != QEvent::KeyPress) ||
+            qobject_cast<const QMenu*>(surface_.data()) ||
+            qobject_cast<const QAbstractItemView*>(watched))
+            return false;
+        const int key = static_cast<const QKeyEvent*>(event)->key();
+        if (key != Qt::Key_Return && key != Qt::Key_Enter)
+            return false;
+        if (announced) {
+            enterBelongsToSurface_ = enterBelongsToSurface_ || surface_->isVisible();
+            return false;
+        }
+        const bool closedByThisKey =
+            std::exchange(enterBelongsToSurface_, false) && !surface_->isVisible();
+        return closedByThisKey || watched == surface_;
+    }
+    void setCompact(QMenu* menu, bool compact) {
+        if (menu->property("compact").toBool() == compact)
+            return;
+        menu->setProperty("compact", compact);
+        menu->style()->unpolish(menu);
+        menu->style()->polish(menu);
+        QEvent changed(QEvent::StyleChange);
+        QApplication::sendEvent(menu, &changed);
+    }
+    QSize fittingSize() {
+        if (auto* menu = qobject_cast<QMenu*>(surface_.data())) {
+            setCompact(menu, false);
+            if (menu->sizeHint().height() > owner_->height()) {
+                setCompact(menu, true);
+                return menu->sizeHint().boundedTo(owner_->size());
+            }
+        }
+        return surface_->size().boundedTo(owner_->size());
+    }
     void updateTheme() {
         if (!origin_ || updatingTheme_)
             return;
@@ -246,6 +294,7 @@ class EmbeddedPopup final : public QObject {
     QMetaObject::Connection originDestroyed_, ownerDestroyed_;
     QPointer<QAction> pressedAction_;
     bool pointerPressed_ = false;
+    bool enterBelongsToSurface_ = false;
     bool updatingTheme_ = false;
     bool takeFocus_ = true;
     bool deleteWithOrigin_ = true;

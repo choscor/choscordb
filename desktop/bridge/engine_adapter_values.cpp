@@ -302,6 +302,16 @@ CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, UseApprovedKey);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, RetryApproval);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectManually);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectAndRefreshNavigator);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckFile);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckValue);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, EditCell);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, SetNull);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Paste);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, AddRow);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DuplicateRow);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DeleteRows);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, RestoreRows);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
@@ -612,12 +622,18 @@ QString EngineAdapter::sshTrustNote(SshTrustNote note) {
 }
 const QString& EngineAdapter::recoveryHint(RecoveryHint hint) {
     static const auto texts = [] {
-        std::array<QString, std::size_t(RecoveryHint::ReconnectAndRefreshNavigator) + 1> loaded;
+        std::array<QString, std::size_t(RecoveryHint::CheckValue) + 1> loaded;
         for (std::size_t i = 0; i < loaded.size(); ++i)
             loaded[i] = fromRust(recovery_hint_text(static_cast<RecoveryHintDto>(i)));
         return loaded;
     }();
     return texts.at(std::size_t(hint));
+}
+QString EngineAdapter::failureMessage(const QString& failure, const QString& detail,
+                                      RecoveryHint hint) {
+    const auto what = failure.toUtf8(), why = detail.toUtf8();
+    return fromRust(
+        failure_text(utf8View(what), utf8View(why), static_cast<RecoveryHintDto>(hint)));
 }
 int EngineAdapter::panelNoticeMs() {
     static const int milliseconds = int(panel_notice_milliseconds());
@@ -832,13 +848,6 @@ bool EngineAdapter::systemSchemasHidden(const QString& driver, bool showSystemSc
 RunAllStep EngineAdapter::runAllStep(bool stopOnFirstError, bool failed) {
     const auto step = run_all_step_policy(stopOnFirstError, failed);
     return {step.stop, fromRust(step.message)};
-}
-QString EngineAdapter::sqlExportTableError(const QStringList& table) {
-    rust::Vec<rust::String> parts;
-    parts.reserve(static_cast<size_t>(table.size()));
-    for (const auto& part : table)
-        parts.push_back(toRust(part));
-    return fromRust(sql_export_table_error(std::move(parts)));
 }
 bool EngineAdapter::appearanceThemeValid(const QString& theme) {
     const auto bytes = theme.toUtf8();

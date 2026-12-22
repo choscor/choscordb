@@ -8,6 +8,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
+#include "toast_checks.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -261,13 +262,11 @@ void ModernUiTest::failedSidebarOpenShowsReasonAndClearsBrowseSelection() {
     QTRY_COMPARE(profiles->count(), 1);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
                       profiles->visualItemRect(profiles->item(0)).center());
-    QTRY_VERIFY(window.findChild<QMessageBox*>("errorFeedbackDialog"));
-    auto* dialog = window.findChild<QMessageBox*>("errorFeedbackDialog");
-    QVERIFY(dialog->text().contains("Broken Sidebar"));
-    QVERIFY(dialog->text().contains("unable to open", Qt::CaseInsensitive));
+    QTRY_VERIFY(toastMessage(&window).contains("Broken Sidebar"));
+    QVERIFY(toastMessage(&window).contains("unable to open", Qt::CaseInsensitive));
+    QVERIFY(!toastMessage(&window).contains("notices"));
     QVERIFY(!window.browsingConnection().has_value());
     QVERIFY(!profiles->item(0)->isSelected());
-    dialog->accept();
 }
 
 void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
@@ -302,7 +301,7 @@ void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
     QTRY_VERIFY(window.browsingConnection().has_value());
     const auto validId = *window.browsingConnection();
     click("Invalid Browse");
-    QTRY_VERIFY(window.findChild<QMessageBox*>("errorFeedbackDialog"));
+    QTRY_VERIFY(toastMessage(&window).contains("Invalid Browse"));
     QCOMPARE(window.browsingConnection(), std::optional<quint64>(validId));
     auto* validItem = profiles->item(0)->text().startsWith("Valid Browse") ? profiles->item(0)
                                                                            : profiles->item(1);
@@ -311,7 +310,6 @@ void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
     QVERIFY(!invalidItem->isSelected());
     QTRY_COMPARE(tree->model()->rowCount(), 1);
     QVERIFY(tree->model()->index(0, 0).data().toString().contains("Valid Browse"));
-    window.findChild<QMessageBox*>("errorFeedbackDialog")->accept();
 }
 
 void ModernUiTest::rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason() {
@@ -351,7 +349,7 @@ void ModernUiTest::rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason() {
     QVERIFY(toast);
     QTRY_VERIFY(toast->text().contains(beta.name));
     QVERIFY(toast->text().contains("Finish or cancel active database work"));
-    QVERIFY(!window.findChild<QMessageBox*>("errorFeedbackDialog"));
+    QVERIFY(!toast->text().contains("notices"));
     QCOMPARE(window.browsingConnection(), std::optional<quint64>(first));
     QCOMPARE(tree->model()->rowCount(), 1);
     QCOMPARE(opened.count(), 1);

@@ -8,6 +8,7 @@
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
+#include "app/query_workspace_p.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
@@ -30,6 +31,7 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
@@ -111,6 +113,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto messages = ui.messages;
     connect(completion_, &EditorCompletionController::partialCatalog, this,
             [resultFooter = ui.resultFooter, partialShown = false](bool partial) mutable {
+                if (resultFooter->state() == design::StatusLine::State::Error)
+                    return;
                 if (partial && !partialShown)
                     resultFooter->showNotice(
                         tr("Suggestions use loaded navigator objects. Expand nodes for more "
@@ -186,8 +190,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     const auto error = watcher->result();
                     watcher->deleteLater();
                     if (!error.isEmpty()) {
-                        reportError(tr("Could not create saved SQL directory %1: %2")
-                                        .arg(savedDirectory, error));
+                        reportFailure(
+                            tr("Could not create the saved SQL directory %1").arg(savedDirectory),
+                            error, RecoveryHint::CheckFile);
                         return;
                     }
                     showDialog();
@@ -249,7 +254,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                             ui.statementResults,
                             ui.stopOnFirstError,
                             ui.explain,
-                            ui.connectionToneLine},
+                            ui.connectionToneLine,
+                            ui.undoResultEdit,
+                            ui.redoResultEdit},
                            this);
     preferences_->addGrid(workspace_);
     connect(workspace_, &QueryWorkspace::foreignKeyRequested, this, &MainWindow::openReferencedRow);
@@ -299,11 +306,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 if (pane != ResultPane::Unchanged)
                     results->setCurrentIndex(pane == ResultPane::Messages ? 1 : 0);
             });
-    connect(workspace_, &QueryWorkspace::executionStateChanged, this,
-            [this, cancelButton](QueryState state) {
-                const bool active = EngineAdapter::queryPresentation(state).busy;
-                const bool restoreFocus = !active && cancelButton->hasFocus();
-                if (restoreFocus && editors_->currentWidget())
+    connect(qApp, &QApplication::focusChanged, this,
+            [this, toolbar = cancelButton->parentWidget()](QWidget* old, QWidget*) {
+                if (old && old->parentWidget() == toolbar && !old->isEnabled() &&
+                    editors_->currentWidget())
                     editors_->currentWidget()->setFocus();
             });
     auto* objectExplorer = makeObjectExplorer();
@@ -508,11 +514,11 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         selectedProfileIds_.remove(profile.id);
         syncVisible();
         if (submissionError_.isEmpty())
-            reportNotice(tr("Could not open %1: %2")
-                             .arg(profile.name,
-                                  tr("Finish or cancel active database work before connecting.")));
+            reportNotice(tr("Finish or cancel active database work before connecting to %1.")
+                             .arg(profile.name));
         else
-            reportError(tr("Could not open %1: %2").arg(profile.name, submissionError_));
+            reportFailure(tr("Could not connect to %1").arg(profile.name), submissionError_,
+                          RecoveryHint::CheckConnection);
     };
     reconnectProfile_ = [this, savedConnections, selectProfile](const QString& id) {
         for (int i = 0; i < savedConnections->count(); ++i) {
@@ -525,8 +531,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 selectProfile(item);
             return selectedProfileIds_.contains(id) || pendingBrowseProfiles_.contains(id);
         }
-        reportError(tr("The saved connection is unavailable. %1")
-                        .arg(EngineAdapter::recoveryHint(RecoveryHint::RestoreConnection)));
+        reportFailure(tr("Could not find the saved connection"), {},
+                      RecoveryHint::RestoreConnection);
         return false;
     };
     savedConnectionsList_ = savedConnections;
@@ -557,7 +563,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 menu->setAttribute(Qt::WA_DeleteOnClose);
                 auto* connectAction = menu->addAction(tr("Connect"));
                 connectAction->setObjectName("connectSavedConnection");
-                connectAction->setEnabled(!selectedProfileIds_.contains(profile.id) &&
+                connectAction->setEnabled(!session && !selectedProfileIds_.contains(profile.id) &&
                                           !pendingBrowseProfiles_.contains(profile.id));
                 connect(connectAction, &QAction::triggered, this,
                         [selectProfile, item] { selectProfile(item); });
@@ -622,6 +628,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         [this, syncVisible](const BridgeEvent& event) {
             const auto kind = fromRust(event.kind);
             if (kind == "connection_failed") {
+                const auto failure = query_workspace_detail::failureText(event);
                 retiredBrowseConnections_.remove(event.id);
                 for (auto it = pendingBrowseProfiles_.begin(); it != pendingBrowseProfiles_.end();
                      ++it) {
@@ -635,14 +642,12 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     const bool selected = selectedProfileIds_.remove(profileId);
                     if (selected)
                         syncVisible();
-                    if (reconnectingProfile_ == profileId) {
+                    const bool reconnecting = reconnectingProfile_ == profileId;
+                    if (reconnecting)
                         finishReconnect(false);
-                        reportError(tr("Could not reconnect %1: %2")
-                                        .arg(pending.name, fromRust(event.error)));
-                    } else if (selected) {
-                        reportError(
-                            tr("Could not open %1: %2").arg(pending.name, fromRust(event.error)));
-                    }
+                    if (reconnecting || selected)
+                        reportFailure(tr("Could not connect to %1").arg(pending.name), failure,
+                                      RecoveryHint::CheckConnection);
                     break;
                 }
             } else if (kind == "disconnected") {
@@ -650,14 +655,16 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                      ++it) {
                     if (it->connection == event.id && reconnectingProfile_ == it.key()) {
                         finishReconnect(false);
-                        reportError(tr("The connection closed before reconnecting completed."));
+                        reportFailure(tr("The connection closed before it was ready"), {},
+                                      RecoveryHint::ReconnectManually);
                         break;
                     }
                 }
                 const auto profileId = sessionProfileIds_.take(event.id);
                 if (!profileId.isEmpty() && reconnectingProfile_ == profileId) {
                     finishReconnect(false);
-                    reportError(tr("The connection closed before reconnecting completed."));
+                    reportFailure(tr("The connection closed before it was ready"), {},
+                                  RecoveryHint::ReconnectManually);
                 }
                 retiredBrowseConnections_.remove(event.id);
                 if (!profileId.isEmpty() && selectedSessionIds_.value(profileId) == event.id) {
@@ -671,12 +678,13 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     connect(workspace_->adapter(), &EngineAdapter::profileFailed, this,
             [this](quint64 token, const QString& error) {
                 if (token == profileListToken_)
-                    reportNotice(tr("Saved connections: %1").arg(error), ToastVariant::Danger);
+                    reportFailure(tr("Could not load the saved connections"), error,
+                                  RecoveryHint::Retry);
             });
     connect(workspace_->adapter(), &EngineAdapter::profileConnectFailed, this,
             [this](const QString& error) {
                 if (!submittingBrowseProfile_ || submittingBrowseProfileId_.isEmpty()) {
-                    reportError(error);
+                    reportFailure(tr("Could not connect"), error, RecoveryHint::CheckConnection);
                     return;
                 }
                 submissionError_ = error;

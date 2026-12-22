@@ -164,6 +164,7 @@ struct ResultFilterCondition {
     QString operation;
     QString valueKind;
     QString value;
+    bool operator==(const ResultFilterCondition&) const = default;
 };
 struct QueryPreferenceLimits {
     quint32 version, minPageSize, maxPageSize, defaultPageSize, maxTimeoutSeconds;
@@ -187,6 +188,7 @@ struct SavedEditorDocument {
     QString id, title, sql, profileId, filePath;
     quint64 cursorOffset = 0, selectionAnchor = 0;
     bool modified = false;
+    bool sqlStored = false;
 };
 struct SavedWorkspaceTab {
     bool isObject = false;
@@ -269,6 +271,8 @@ enum class RecoveryHint : uint8_t {
     RetryApproval,
     ReconnectManually,
     ReconnectAndRefreshNavigator,
+    CheckFile,
+    CheckValue,
 };
 struct RowStatus {
     RowStatusKind kind = RowStatusKind::None;
@@ -649,9 +653,14 @@ class EngineAdapter final : public QObject {
     bool cancelResultView(quint64 query);
     bool clearResultView(quint64 query);
     bool cancelQuery(quint64 query);
-    std::optional<quint64> startExportDialect(quint64 query, const QString& path,
-                                              const QString& format, const QStringList& table,
-                                              const QString& dialect);
+    static QList<TableExportFormatChoice> resultExportFormats();
+    static QList<CodeLabel> resultExportDialects();
+    QString resultExportDialect(quint64 query) const;
+    static ResultExportErrors resultExportErrors(const QString& path, const QString& format,
+                                                 const QStringList& table, const QString& dialect);
+    std::optional<quint64> startResultExport(quint64 query, const QString& path,
+                                             const QString& format, const QStringList& table,
+                                             const QString& dialect);
     void cancelExport(quint64 id);
     static QList<TableExportFormatChoice> tableExportFormats();
     static QList<CodeLabel> tableExportLineBreaks();
@@ -791,6 +800,9 @@ class EngineAdapter final : public QObject {
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);
+    static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
+    void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
+    const QObject* commandOwner() const { return commandOwner_; }
     static QString gridEditNote(GridEditNote note);
     static QString sshTrustNote(SshTrustNote note);
     static Presentation profileOperationPresentation(ProfileOperation operation,
@@ -815,7 +827,6 @@ class EngineAdapter final : public QObject {
     static bool navigatorObjectVisible(const QString& driver, bool showSystemSchemas,
                                        const QString& qualifiedName);
     static bool systemSchemaNode(const QString& kind, const QString& name);
-    static QString sqlExportTableError(const QStringList& table);
     static bool systemSchemasHidden(const QString& driver, bool showSystemSchemas);
     static RunAllStep runAllStep(bool stopOnFirstError, bool failed);
     static bool appearanceThemeValid(const QString& theme);
@@ -909,6 +920,7 @@ class EngineAdapter final : public QObject {
                         bool duringShutdown = false);
     void finishShutdown();
     struct Private;
+    const QObject* commandOwner_ = nullptr;
     std::unique_ptr<Private> d_;
 };
 }

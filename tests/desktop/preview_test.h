@@ -39,9 +39,13 @@ class PreviewTest final : public QObject {
     void hiddenHostPreservesUnreadToasts();
     void toastReadingPausesOnHoverAndFocus();
     void longToastKeepsFullDetailsInsideReadableSurface();
+    void toastReturnsToTheCornerWhenItsDialogCloses_data();
+    void toastReturnsToTheCornerWhenItsDialogCloses();
     void statusLineLongErrorKeepsControlsAndFullDetails();
+    void dismissedToastStaysEmptyWhenTheHostResizes();
     void pinnedToastKeepsPriorityAndRestoresLatestNotice();
     void replacingToastShowsLatestNoticeAndCountWithoutQueueing();
+    void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();
     void toastCardUsesTokenInsetsWidthAndSharedDismissButton();
     void dismissingPinnedToastPreservesLaterOrdinaryNotice();
     void pinnedToastSpecimenIsPresentInBothThemes();
@@ -71,7 +75,7 @@ class PreviewTest final : public QObject {
     void choiceEditorSpecimenShowsRealControlInBothThemes();
     void typedTableDropdownAndLinkActionWorkThroughView();
     void resultTableActionTracksModelReplacement();
-    void changedCellsShowAnEdgeMarkAndInsertedRowsOnlyATint();
+    void changedCellsAndInsertedRowsShowOnlyATint();
     void dataTablesStripeRowsAndEndTheRowHeaderAtTheLastRow();
     void typedTableDropdownStagesSelection();
     void initTestCase();

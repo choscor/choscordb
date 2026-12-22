@@ -1,9 +1,7 @@
 #pragma once
 #include "bridge/engine_adapter.h"
-#include "design_system/dialog_shell/dialog_shell.h"
-#include <QPointer>
+#include "widgets/transfer_dialog/transfer_dialog.h"
 #include <QTimer>
-#include <optional>
 
 class QCheckBox;
 class QComboBox;
@@ -18,25 +16,25 @@ namespace choscordb {
 namespace design {
 class Button;
 class FieldValidation;
-class StatusLine;
 }
 struct BridgeEvent;
-class TableImportDialog final : public DialogShell {
+class TableImportDialog final : public TransferDialog {
     Q_OBJECT
   public:
     TableImportDialog(EngineAdapter* adapter, quint64 connection, TableImportRequest request,
                       const QString& targetName, QWidget* parent = nullptr);
-    ~TableImportDialog() override;
-    bool isRunning() const;
 
   signals:
     void imported(quint64 connection);
 
-  protected:
-    void closeEvent(QCloseEvent* event) override;
-    void reject() override;
-
   private:
+    Presentation presentation(ExportState state, const QString& detail) const override;
+    QList<QWidget*> inputs() const override;
+    void start() override;
+    void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
+    bool canStart() const override;
+    void updateActions() override;
+    void handleEvent(const BridgeEvent& event) override;
     struct MappingRow {
         QString target;
         QCheckBox* include = nullptr;
@@ -47,20 +45,9 @@ class TableImportDialog final : public DialogShell {
     void refreshPreview();
     void rebuildMapping();
     void updateReview();
-    void updateActions();
-    void start();
-    void cancel();
-    void handleEvent(const BridgeEvent& event);
-    bool apply(ExportEvent event, const QString& detail = {});
-    void showState(const QString& detail = {});
-    void settle(ExportEvent event, const QString& detail = {});
-    QPointer<EngineAdapter> adapter_;
     quint64 connection_;
     TableImportRequest base_;
-    std::optional<quint64> import_;
     quint64 targetToken_ = 0;
-    ExportState state_ = ExportState::Idle;
-    bool closeAfter_ = false;
     QStringList fileColumns_;
     QStringList tableColumns_;
     QString qualifiedName_;
@@ -69,7 +56,7 @@ class TableImportDialog final : public DialogShell {
     QList<MappingRow> mapping_;
     QTimer previewTimer_;
     QLineEdit* path_;
-    design::Button* browse_;
+    design::Button* browse_ = nullptr;
     QComboBox* format_;
     QComboBox* encoding_;
     QLineEdit* delimiter_;
@@ -86,8 +73,5 @@ class TableImportDialog final : public DialogShell {
     QFormLayout* mappingForm_ = nullptr;
     QPlainTextEdit* sqlPreview_;
     design::FieldValidation* validation_ = nullptr;
-    design::StatusLine* statusLine_ = nullptr;
-    design::Button* cancel_ = nullptr;
-    design::Button* start_ = nullptr;
 };
 }

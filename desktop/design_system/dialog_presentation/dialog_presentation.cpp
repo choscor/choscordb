@@ -119,6 +119,15 @@ void DialogPresentation::makeModal() {
     }
     dialog_.setAttribute(Qt::WA_TranslucentBackground);
     dialog_.setProperty("embeddedModal", parent != nullptr);
+    outsideFocus_ = QApplication::focusWidget();
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* now) {
+        for (auto* widget : {old, now})
+            if (widget && !contains(widget))
+                outsideFocus_ = widget;
+    });
+}
+bool DialogPresentation::contains(const QWidget* widget) const {
+    return widget == &dialog_ || dialog_.isAncestorOf(widget);
 }
 QDialog* DialogPresentation::activeDialog(QWidget* owner) {
     for (auto i = activeDialogs.crbegin(); i != activeDialogs.crend(); ++i) {
@@ -182,6 +191,10 @@ void DialogPresentation::shown() {
     if (active_)
         return;
     previousFocus_ = owner_ ? owner_->focusWidget() : QApplication::focusWidget();
+    if (previousFocus_ && contains(previousFocus_))
+        previousFocus_ = outsideFocus_ && (!owner_ || outsideFocus_->window() == owner_)
+                             ? outsideFocus_
+                             : nullptr;
     active_ = true;
     activeDialogs.append(&dialog_);
     qApp->installEventFilter(this);
@@ -265,8 +278,7 @@ bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
                 break;
             }
         }
-        if (widget && (widget == &dialog_ || dialog_.isAncestorOf(widget)) &&
-            event->type() == QEvent::KeyPress) {
+        if (widget && contains(widget) && event->type() == QEvent::KeyPress) {
             auto* key = static_cast<QKeyEvent*>(event);
             if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
                 const bool backwards =
