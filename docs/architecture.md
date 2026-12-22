@@ -34,6 +34,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `test-inputs` | Generates SQL text and table data for the property tests. Only tests use it. |
 | `core` | Composes the services and schedules I/O on per-connection actors. |
 | `bridge` | The CXX bridge and the composition root. |
+| `fuzz-targets` | Test code only. It gives untrusted input to the other crates. ChoscorDB does not ship it. |
 
 `core` depends on `driver-api` only, not on a concrete driver.
 `bridge` creates the drivers and gives them to `core`.

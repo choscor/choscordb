@@ -1,0 +1,1 @@
+[{"Plan":{"Node Type":"Hash Join","Startup Cost":1.1,"Total Cost":2.2,"Plan Rows":10,"Actual Total Time":0.1,"Actual Rows":3,"Actual Loops":1,"Relation Name":"t","Filter":"(a = 1)","Plans":[{"Node Type":"Seq Scan","Plan Rows":1}]}}]
