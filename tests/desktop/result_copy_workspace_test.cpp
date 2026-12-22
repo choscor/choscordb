@@ -553,7 +553,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QVERIFY(model->setPage({resultColumn}, {{choscordb::FallbackText{complete, "custom_type"}}},
                                0));
         const auto index = model->index(0, 0);
-        QVERIFY(index.data().toString().size() < complete.size());
+        QCOMPARE(index.data().toString(), complete);
         grid.resize(640, 480);
         grid.show();
         emit grid.doubleClicked(index);
@@ -561,7 +561,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QVERIFY(detail);
         QVERIFY(detail->isVisible());
         QVERIFY(detail->windowTitle().contains("custom_type"));
-        QVERIFY(detail->windowTitle().contains("fallback", Qt::CaseInsensitive));
+        QVERIFY(detail->windowTitle().contains("Read-only text"));
         auto* preview = detail->findChild<QTableView*>("valuePreview");
         QVERIFY(preview);
         QVERIFY(preview->editTriggers() == QAbstractItemView::NoEditTriggers);

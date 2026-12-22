@@ -1,4 +1,5 @@
 #![no_main]
+#![feature(alloc_error_hook)]
 
 mod mutate;
 
@@ -8,6 +9,9 @@ use libfuzzer_sys::{fuzz_mutator, fuzz_target, fuzzer_mutate};
 use std::sync::LazyLock;
 
 static TARGET: LazyLock<&'static Target> = LazyLock::new(|| {
+    std::alloc::set_alloc_error_hook(|layout| {
+        panic!("an allocation of {} bytes failed", layout.size());
+    });
     let name = std::env::var("CHOSCORDB_FUZZ_TARGET").unwrap_or_default();
     find(&name).unwrap_or_else(|| {
         let names: Vec<_> = TARGETS.iter().map(|target| target.name).collect();

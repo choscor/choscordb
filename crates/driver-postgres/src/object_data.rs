@@ -230,16 +230,7 @@ async fn prepared_read<C: GenericClient + Sync>(
     let result_formats = statement
         .columns()
         .iter()
-        .zip(text_overrides.iter())
-        .map(|(column, override_type)| {
-            if override_type.is_none()
-                && choscordb_postgres_values::supports_binary_oid(column.type_().oid())
-            {
-                1
-            } else {
-                0
-            }
-        })
+        .map(|column| super::type_name::result_format(column.type_()))
         .collect();
     let prepared = PreparedRead {
         statement,

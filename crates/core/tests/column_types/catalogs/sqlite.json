@@ -1,0 +1,151 @@
+{
+  "driver": "sqlite",
+  "table_id": "SELECT '[\"main\",\"{table}\"]'",
+  "same": "{a} IS {b} AND typeof({a}) = typeof({b})",
+  "types": [
+    {
+      "type": "INTEGER",
+      "header": "INTEGER",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "BIGINT",
+      "header": "BIGINT",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "BOOLEAN",
+      "header": "BOOLEAN",
+      "values": [
+        ["1", "integer", "1"],
+        ["0", "integer", "0"]
+      ]
+    },
+    {
+      "type": "REAL",
+      "header": "REAL",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["9e999", "real", "inf"],
+        ["-9e999", "real", "-inf"],
+        ["1.7976931348623157e308", "real", "1.7976931348623157e+308"],
+        ["5e-324", "real", "5e-324"]
+      ]
+    },
+    {
+      "type": "DOUBLE PRECISION",
+      "header": "DOUBLE PRECISION",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["9e999", "real", "inf"],
+        ["-9e999", "real", "-inf"],
+        ["1.7976931348623157e308", "real", "1.7976931348623157e+308"],
+        ["5e-324", "real", "5e-324"]
+      ]
+    },
+    {
+      "type": "TEXT",
+      "header": "TEXT",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "VARCHAR(20)",
+      "header": "VARCHAR(20)",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "BLOB",
+      "header": "BLOB",
+      "values": [
+        ["X''", "binary", ""],
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "NUMERIC",
+      "header": "NUMERIC",
+      "values": [
+        ["1", "integer", "1"],
+        ["1.5", "real", "1.5"],
+        ["'12345678901234567890.123'", "real", "1.2345678901234567e+19"]
+      ]
+    },
+    {
+      "type": "DECIMAL(10,2)",
+      "header": "DECIMAL(10,2)",
+      "values": [
+        ["1.10", "real", "1.1"]
+      ]
+    },
+    {
+      "type": "DATE",
+      "header": "DATE",
+      "values": [
+        ["'2024-02-29'", "text", "2024-02-29"],
+        ["'20240229x'", "text", "20240229x"]
+      ]
+    },
+    {
+      "type": "DATETIME",
+      "header": "DATETIME",
+      "values": [
+        ["'2024-02-29 12:34:56.789'", "text", "2024-02-29 12:34:56.789"]
+      ]
+    },
+    {
+      "type": "TIME",
+      "header": "TIME",
+      "values": [
+        ["'23:59:59'", "text", "23:59:59"]
+      ]
+    },
+    {
+      "type": "JSON",
+      "header": "JSON",
+      "values": [
+        ["'{\"a\":[1,null]}'", "text", "{\"a\":[1,null]}"]
+      ]
+    },
+    {
+      "type": "ANY",
+      "header": "ANY",
+      "values": [
+        ["7", "integer", "7"],
+        ["X'01'", "binary", "01"]
+      ]
+    },
+    {
+      "type": "",
+      "header": "",
+      "typed_as_text": "An untyped column stores the typed characters as text.",
+      "values": [
+        ["7", "integer", "7"],
+        ["'seven'", "text", "seven"],
+        ["7.5", "real", "7.5"]
+      ]
+    }
+  ]
+}

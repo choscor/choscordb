@@ -1,3 +1,4 @@
+mod conversion;
 mod cursor;
 mod ddl;
 mod descriptor;
@@ -204,13 +205,38 @@ enum Executed {
     },
 }
 
+fn run_converted(conn: &oracle::Connection, sql: &str) -> oracle::Result<Option<Executed>> {
+    let described = conversion::describe(conn, sql)?;
+    let Some(sql) = conversion::converted_sql(sql, &described) else {
+        return Ok(None);
+    };
+    let rows = conn
+        .statement(&sql)
+        .fetch_array_size(FETCH_ARRAY_ROWS)
+        .exclude_from_cache()
+        .build()?
+        .into_result_set::<oracle::Row>(&[])?;
+    let shape = Shape::converted(rows.column_info(), described);
+    Ok(Some(Executed::Rows(shape, Box::new(rows))))
+}
+
 fn run(conn: &oracle::Connection, sql: &str, auto_commit: bool) -> oracle::Result<Executed> {
     let mut stmt = conn
         .statement(sql)
         .fetch_array_size(FETCH_ARRAY_ROWS)
+        .exclude_from_cache()
         .build()?;
     if stmt.is_query() {
-        let rows = stmt.into_result_set::<oracle::Row>(&[])?;
+        let rows = match stmt.into_result_set::<oracle::Row>(&[]) {
+            Err(error) if conversion::may_help(&error) => {
+                return run_converted(conn, sql)?.ok_or(error);
+            }
+            rows => rows?,
+        };
+        if conversion::needed(rows.column_info()) {
+            drop(rows);
+            return run_converted(conn, sql)?.ok_or_else(conversion::unreadable);
+        }
         let shape = Shape::of(rows.column_info());
         return Ok(Executed::Rows(shape, Box::new(rows)));
     }
