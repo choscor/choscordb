@@ -54,11 +54,11 @@
     "Engine::try_event lines": 66
   },
   "crates/core/src/object_action.rs": {
-    "identity complexity": 17,
-    "identity lines": 68,
+    "identity complexity": 16,
+    "identity lines": 67,
     "object_action_availability complexity": 24,
     "prepare_object_action complexity": 28,
-    "prepare_object_action lines": 126
+    "prepare_object_action lines": 123
   },
   "crates/core/src/operation.rs": {
     "perform lines": 63
@@ -129,9 +129,7 @@
     "writer lines": 120
   },
   "crates/driver-api/src/bootstrap_transaction.rs": {
-    "classify complexity": 16,
-    "tokens complexity": 24,
-    "tokens lines": 69
+    "tokens complexity": 17
   },
   "crates/driver-api/src/databases.rs": {
     "sibling_databases lines": 65
@@ -139,14 +137,14 @@
   "crates/driver-api/src/edit_query.rs": {
     "lex complexity": 21,
     "lex lines": 63,
-    "simple_select complexity": 51,
-    "simple_select lines": 163
+    "simple_select complexity": 38,
+    "simple_select lines": 140
   },
   "crates/driver-api/src/edit_value.rs": {
     "parse_grid_edit_value_checked complexity": 17
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "grid_editability complexity": 31,
+    "grid_editability complexity": 29,
     "grid_editability lines": 85,
     "plan_grid_edits complexity": 40,
     "plan_grid_edits lines": 173
@@ -227,10 +225,10 @@
     "type_name lines": 66
   },
   "crates/driver-mysql/src/editing.rs": {
-    "result_cells lines": 114
+    "result_cells lines": 110
   },
   "crates/driver-mysql/src/graph.rs": {
-    "object_graph lines": 289,
+    "object_graph lines": 287,
     "table_columns lines": 96
   },
   "crates/driver-mysql/src/lib.rs": {
@@ -239,8 +237,8 @@
   },
   "crates/driver-mysql/src/runtime.rs": {
     "collect lines": 62,
-    "produce lines": 110,
-    "produce_statement lines": 66,
+    "produce lines": 106,
+    "produce_statement lines": 64,
     "start lines": 174
   },
   "crates/driver-oracle/src/graph.rs": {

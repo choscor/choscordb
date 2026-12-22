@@ -301,11 +301,15 @@ fn geometry_text(bytes: &[u8], binary: bool) -> Result<String, String> {
         if text.is_empty() || !text.len().is_multiple_of(2) {
             return Err("The geometry value is not hexadecimal WKB.".into());
         }
-        raw = (0..text.len())
-            .step_by(2)
-            .map(|index| u8::from_str_radix(&text[index..index + 2], 16))
-            .collect::<Result<Vec<u8>, _>>()
-            .map_err(|_| "The geometry value is not hexadecimal WKB.".to_string())?;
+        let digit = |byte: u8| char::from(byte).to_digit(16);
+        raw = text
+            .as_bytes()
+            .as_chunks()
+            .0
+            .iter()
+            .map(|[high, low]| Some((digit(*high)? * 16 + digit(*low)?) as u8))
+            .collect::<Option<Vec<u8>>>()
+            .ok_or_else(|| "The geometry value is not hexadecimal WKB.".to_string())?;
         &raw
     };
     let parse = |wkb: &[u8]| {

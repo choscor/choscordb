@@ -142,7 +142,7 @@ pub(crate) async fn load_object_graph<C: GenericClient + Sync>(
     let mut graph = ObjectGraph::default();
     let rows = client.query("SELECT oid, conrelid, confrelid, conkey, confkey FROM pg_catalog.pg_constraint WHERE contype='f' AND (conrelid=$1 OR confrelid=$1) ORDER BY oid LIMIT 129", &[&oid]).await.map_err(crate::normalize)?;
     if rows.len() > MAX_EDGES {
-        let first_omitted: u32 = rows[MAX_EDGES].get(0);
+        let first_omitted: u32 = field(&rows[MAX_EDGES], 0)?;
         incomplete(
             &mut graph,
             format!(
@@ -179,8 +179,8 @@ pub(crate) async fn load_object_graph<C: GenericClient + Sync>(
             });
             continue;
         };
-        let schema: String = relation.get(0);
-        let name: String = relation.get(1);
+        let schema: String = field(&relation, 0)?;
+        let name: String = field(&relation, 1)?;
         let qualified_name = format!(
             "\"{}\".\"{}\"",
             schema.replace('"', "\"\""),

@@ -1,4 +1,4 @@
-use crate::{id, limit, normalize, quote};
+use crate::{catalog_rows, id, limit, quote};
 use choscordb_driver_api::{
     DriverError, ErrorKind, MetadataProperty, ObjectId, ObjectKind, Result, SchemaObject,
 };
@@ -152,10 +152,7 @@ fn node(
 }
 
 async fn load_indexes(conn: &mut Conn, schema: &str, table: &str) -> Result<Vec<Index>> {
-    let rows: Vec<IndexRow> = conn
-        .exec(INDEXES_SQL, (schema, table))
-        .await
-        .map_err(normalize)?;
+    let rows: Vec<IndexRow> = catalog_rows::rows(conn.exec(INDEXES_SQL, (schema, table)).await)?;
     if rows.len() > MAX_ROWS {
         return Err(limit());
     }
@@ -183,10 +180,8 @@ pub(crate) async fn children(
     schema: &str,
     table: &str,
 ) -> Result<Vec<SchemaObject>> {
-    let rows: Vec<KeyRow> = conn
-        .exec(KEYS_SQL, (schema, table, schema, table))
-        .await
-        .map_err(normalize)?;
+    let rows: Vec<KeyRow> =
+        catalog_rows::rows(conn.exec(KEYS_SQL, (schema, table, schema, table)).await)?;
     if rows.len() > MAX_ROWS {
         return Err(limit());
     }

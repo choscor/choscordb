@@ -30,6 +30,7 @@ class ModernUiTest final : public QObject {
     void diagnosticsWindowDestructionCancelsBlockedExport();
     void diagnosticsFailureDuringPreviewDisablesOpenDialog();
     void diagnosticsFailureDuringReplaceConfirmationDoesNotStartExport();
+    void internalFaultShowsOneErrorAndTheAppContinues();
     void diagnosticsFolderOpened(const QUrl& url);
     void applicationMenusProvideWindowControlsWithoutConnectionMenu();
     void quickSwitchOpensOneSearchOverlayFromViewAction();

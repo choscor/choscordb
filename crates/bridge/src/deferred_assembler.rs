@@ -7,6 +7,14 @@ pub struct RustDeferredAssembler {
     inner: Result<DeferredAssembler, DeferredAssemblerError>,
 }
 
+impl Default for RustDeferredAssembler {
+    fn default() -> Self {
+        Self {
+            inner: Err(DeferredAssemblerError::InvalidChunk),
+        }
+    }
+}
+
 fn error_code(error: DeferredAssemblerError) -> String {
     match error {
         DeferredAssemblerError::TooLarge => "too_large",

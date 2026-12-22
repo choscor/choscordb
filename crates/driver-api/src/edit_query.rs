@@ -124,53 +124,82 @@ pub struct SimpleSelect {
     pub wildcard: bool,
 }
 
-pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelect> {
-    let tokens = lex(sql)?;
-    if tokens.len() < 4 || !keyword(&tokens[0], "SELECT") {
+fn select_groups(tokens: &[Token]) -> Option<Vec<&[Token]>> {
+    let mut depth = 0i32;
+    for token in tokens {
+        match token.text.as_str() {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return None;
+        }
+    }
+    if depth != 0 {
         return None;
     }
-    if tokens[1..].iter().any(|token| keyword(token, "SELECT")) {
+    let groups: Vec<_> = tokens
+        .split(|token| {
+            match token.text.as_str() {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                _ => {}
+            }
+            depth == 0 && token.text == ","
+        })
+        .collect();
+    groups
+        .iter()
+        .all(|group| !group.is_empty())
+        .then_some(groups)
+}
+
+pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelect> {
+    let tokens = lex(sql)?;
+    let (select, body) = tokens.split_first()?;
+    if tokens.len() < 4 || !keyword(select, "SELECT") {
+        return None;
+    }
+    if body.iter().any(|token| keyword(token, "SELECT")) {
         return None;
     }
     let from = tokens.iter().position(|t| keyword(t, "FROM"))?;
-    if from < 2 || from + 1 >= tokens.len() {
+    if from < 2 {
         return None;
     }
     let table_start = from + 1;
-    if !identifier(&tokens[table_start]) {
-        return None;
-    }
+    let first_name = tokens.get(table_start).filter(|token| identifier(token))?;
     let (schema, table, mut tail) = if tokens.get(table_start + 1).is_some_and(|t| t.text == ".") {
         let table = tokens.get(table_start + 2)?;
         if !identifier(table) {
             return None;
         }
         (
-            Some(tokens[table_start].text.clone()),
+            Some(first_name.text.clone()),
             table.text.clone(),
             table_start + 3,
         )
     } else {
-        (None, tokens[table_start].text.clone(), table_start + 1)
+        (None, first_name.text.clone(), table_start + 1)
     };
     let mut alias = table.clone();
     if tokens.get(tail).is_some_and(|t| keyword(t, "AS")) {
         tail += 1;
-        alias = tokens.get(tail)?.text.clone();
-        if !identifier(&tokens[tail]) {
-            return None;
-        }
+        let name = tokens.get(tail).filter(|token| identifier(token))?;
+        alias = name.text.clone();
         tail += 1;
-    } else if tokens.get(tail).is_some_and(|t| {
+    } else if let Some(name) = tokens.get(tail).filter(|t| {
         identifier(t)
             && !["WHERE", "ORDER", "LIMIT", "OFFSET"]
                 .iter()
                 .any(|k| keyword(t, k))
     }) {
-        alias = tokens[tail].text.clone();
+        alias = name.text.clone();
         tail += 1;
     }
-    if tokens[tail..].iter().any(|t| {
+    let clauses = tokens.get(tail..)?;
+    if clauses.iter().any(|t| {
         [
             "JOIN",
             "FROM",
@@ -188,11 +217,11 @@ pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelec
     }) {
         return None;
     }
-    if tokens[tail..].iter().filter(|t| t.text == ";").count() > 1
-        || tokens[tail..]
+    if clauses.iter().filter(|t| t.text == ";").count() > 1
+        || clauses
             .iter()
             .position(|t| t.text == ";")
-            .is_some_and(|i| i + 1 != tokens.len() - tail)
+            .is_some_and(|i| i + 1 != clauses.len())
     {
         return None;
     }
@@ -204,36 +233,15 @@ pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelec
     }) {
         return None;
     }
-    let mut groups = Vec::new();
-    let mut start = 1;
-    let mut depth = 0i32;
-    for i in 1..=from {
-        if i < from && tokens[i].text == "(" {
-            depth += 1;
+    let names = [alias.as_str(), table.as_str()];
+    let groups = select_groups(tokens.get(1..from)?)?;
+    let wildcard = match groups.as_slice() {
+        [[star]] => star.text == "*",
+        [[owner, dot, star]] => {
+            dot.text == "." && star.text == "*" && names.contains(&owner.text.as_str())
         }
-        if i < from && tokens[i].text == ")" {
-            depth -= 1;
-        }
-        if depth < 0 {
-            return None;
-        }
-        if i == from || depth == 0 && tokens[i].text == "," {
-            if start == i {
-                return None;
-            }
-            groups.push(&tokens[start..i]);
-            start = i + 1;
-        }
-    }
-    if depth != 0 {
-        return None;
-    }
-    let wildcard = groups.len() == 1
-        && (groups[0].len() == 1 && groups[0][0].text == "*"
-            || groups[0].len() == 3
-                && groups[0][1].text == "."
-                && groups[0][2].text == "*"
-                && [alias.as_str(), table.as_str()].contains(&groups[0][0].text.as_str()));
+        _ => false,
+    };
     if wildcard {
         return Some(SimpleSelect {
             schema,
@@ -247,28 +255,28 @@ pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelec
     }
     let mut source_columns = Vec::new();
     for (group, output) in groups.into_iter().zip(result_columns) {
-        let mut end = group.len();
-        let explicit_alias =
-            if end >= 3 && keyword(&group[end - 2], "AS") && identifier(&group[end - 1]) {
-                end -= 2;
-                Some(&group[group.len() - 1].text)
-            } else if matches!(end, 2 | 4) && identifier(&group[end - 1]) {
-                end -= 1;
-                Some(&group[group.len() - 1].text)
-            } else {
-                None
-            };
-        let direct = if end == 1 && identifier(&group[0]) {
-            Some(group[0].text.as_str())
-        } else if end == 3
-            && identifier(&group[0])
-            && group[1].text == "."
-            && identifier(&group[2])
-            && [alias.as_str(), table.as_str()].contains(&group[0].text.as_str())
-        {
-            Some(group[2].text.as_str())
-        } else {
-            None
+        let (expression, explicit_alias) = match group {
+            [expression @ .., word, name]
+                if !expression.is_empty() && keyword(word, "AS") && identifier(name) =>
+            {
+                (expression, Some(&name.text))
+            }
+            [expression @ .., name] if matches!(group.len(), 2 | 4) && identifier(name) => {
+                (expression, Some(&name.text))
+            }
+            _ => (group, None),
+        };
+        let direct = match expression {
+            [name] if identifier(name) => Some(name.text.as_str()),
+            [owner, dot, name]
+                if identifier(owner)
+                    && dot.text == "."
+                    && identifier(name)
+                    && names.contains(&owner.text.as_str()) =>
+            {
+                Some(name.text.as_str())
+            }
+            _ => None,
         };
         if let Some(name) = direct {
             if explicit_alias.map_or(output == name, |a| output == a) {

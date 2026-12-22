@@ -1,4 +1,4 @@
-use crate::{Flavor, error, id, normalize, parse_table, quote};
+use crate::{Flavor, catalog_rows, error, id, normalize, parse_table, quote};
 use choscordb_driver_api::*;
 use mysql_async::{Conn, prelude::Queryable};
 
@@ -17,8 +17,7 @@ async fn only_duplicates_skipped(
     affected: u64,
 ) -> Result<()> {
     const DUPLICATE_KEY: u32 = 1062;
-    let warnings: Vec<(String, u32, String)> =
-        tx.query("SHOW WARNINGS").await.map_err(normalize)?;
+    let warnings: Vec<(String, u32, String)> = catalog_rows::rows(tx.query("SHOW WARNINGS").await)?;
     match warnings
         .into_iter()
         .find(|(_, code, _)| affected > 0 || *code != DUPLICATE_KEY)
@@ -39,20 +38,20 @@ pub(crate) async fn inspect_target(
         parameter_style: "?".into(),
         ..Default::default()
     };
-    let kind: Option<(String, Option<String>)> = conn.exec_first(
+    let kind: Option<(String, Option<String>)> = catalog_rows::row(conn.exec_first(
         "SELECT TABLE_TYPE, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
         (&database, &table),
-    ).await.map_err(normalize)?;
+    ).await)?;
     if !kind.is_some_and(|(kind, engine)| {
         flavor.base_table(&kind) && engine.as_deref() == Some("InnoDB")
     }) {
         target.reason = "Only transactional InnoDB base tables can be edited".into();
         return Ok(target);
     }
-    let columns: Vec<(String, String, String, String, String)> = conn.exec(
+    let columns: Vec<(String, String, String, String, String)> = catalog_rows::rows(conn.exec(
         "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, EXTRA, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COALESCE(GENERATION_EXPRESSION, '') NOT IN ('ROW START', 'ROW END') ORDER BY ORDINAL_POSITION",
         (&database, &table),
-    ).await.map_err(normalize)?;
+    ).await)?;
     for (name, database_type, nullable, extra, key) in columns {
         let key = key == "PRI";
         if key {
@@ -129,10 +128,8 @@ pub(crate) async fn inspect_query(
     };
     let database = match shape.schema {
         Some(database) => database,
-        None => conn
-            .query_first::<String, _>("SELECT DATABASE()")
-            .await
-            .map_err(normalize)?
+        None => catalog_rows::row(conn.query_first("SELECT DATABASE()").await)?
+            .flatten()
             .ok_or_else(|| error(ErrorKind::Query, "No MySQL database selected"))?,
     };
     let target = inspect_target(conn, flavor, &id(&[&database, &shape.table])).await?;
@@ -190,22 +187,18 @@ pub(crate) async fn result_cells(
         };
         let database = match shape.schema {
             Some(name) => name,
-            None => match conn
-                .query_first::<String, _>("SELECT DATABASE()")
-                .await
-                .map_err(normalize)?
-            {
-                Some(name) => name,
-                None => return Ok(output),
+            None => match catalog_rows::row(conn.query_first("SELECT DATABASE()").await)? {
+                Some(Some(name)) => name,
+                _ => return Ok(output),
             },
         };
         (database, shape.table, shape.source_columns)
     };
-    let kind: Option<String> = conn.exec_first("SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=?", (&database, &table)).await.map_err(normalize)?;
+    let kind: Option<String> = catalog_rows::row(conn.exec_first("SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=?", (&database, &table)).await)?;
     if !kind.is_some_and(|kind| flavor.base_table(&kind)) {
         return Ok(output);
     }
-    let columns: Vec<(String,String,String,String)> = conn.exec("SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION LIMIT 10001", (&database, &table)).await.map_err(normalize)?;
+    let columns: Vec<(String,String,String,String)> = catalog_rows::rows(conn.exec("SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION LIMIT 10001", (&database, &table)).await)?;
     if columns.len() > 10_000 {
         return Err(error(
             ErrorKind::ResourceLimit,
@@ -225,7 +218,7 @@ pub(crate) async fn result_cells(
             "MySQL metadata exceeds the display limit",
         ));
     }
-    let fk_rows: Vec<ForeignKeyCatalogRow> = conn.exec("SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, t.TABLE_TYPE, tc.COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE k LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND t.TABLE_NAME=k.REFERENCED_TABLE_NAME LEFT JOIN information_schema.COLUMNS tc ON tc.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND tc.TABLE_NAME=k.REFERENCED_TABLE_NAME AND tc.COLUMN_NAME=k.REFERENCED_COLUMN_NAME WHERE k.TABLE_SCHEMA=? AND k.TABLE_NAME=? AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION LIMIT 10001", (&database, &table)).await.map_err(normalize)?;
+    let fk_rows: Vec<ForeignKeyCatalogRow> = catalog_rows::rows(conn.exec("SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, t.TABLE_TYPE, tc.COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE k LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND t.TABLE_NAME=k.REFERENCED_TABLE_NAME LEFT JOIN information_schema.COLUMNS tc ON tc.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND tc.TABLE_NAME=k.REFERENCED_TABLE_NAME AND tc.COLUMN_NAME=k.REFERENCED_COLUMN_NAME WHERE k.TABLE_SCHEMA=? AND k.TABLE_NAME=? AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION LIMIT 10001", (&database, &table)).await)?;
     if fk_rows.len() > 10_000 {
         return Err(error(
             ErrorKind::ResourceLimit,
@@ -341,10 +334,8 @@ pub(crate) async fn apply_stream(
     conn: &mut Conn,
     mut stream: EditStream,
 ) -> Result<EditBatchSummary> {
-    let autocommit: Option<u8> = conn
-        .query_first("SELECT @@session.autocommit")
-        .await
-        .map_err(normalize)?;
+    let autocommit: Option<u8> =
+        catalog_rows::row(conn.query_first("SELECT @@session.autocommit").await)?;
     if crate::transaction_active(conn).unwrap_or(false) || autocommit != Some(1) {
         return Err(error(
             ErrorKind::InvalidInput,
