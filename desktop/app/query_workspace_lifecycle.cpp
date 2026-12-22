@@ -11,16 +11,13 @@ bool QueryWorkspace::confirmShutdown() {
                         (query_ && !executionFinished_);
     if (!transaction && !active)
         return true;
-    ConfirmationDialog box(
-        QMessageBox::Warning, tr("Close connections"),
-        transaction
-            ? tr("Uncommitted transactions will be rolled back and active work cancelled.")
-            : tr("Active database work will be cancelled and any uncommitted changes rolled back."),
-        QMessageBox::Cancel, widgets_.dialogParent);
+    const auto question =
+        EngineAdapter::closeConnectionsQuestion(connectionDrivers_.values(), transaction);
+    ConfirmationDialog box(QMessageBox::Warning, tr("Close connections"), question.text,
+                           QMessageBox::Cancel, widgets_.dialogParent);
     box.setTextFormat(Qt::PlainText);
     auto* close =
-        box.addActionButton(transaction ? tr("Roll back and close") : tr("Cancel work and close"),
-                            ConfirmationDialog::Consequence::Destructive);
+        box.addActionButton(question.action, ConfirmationDialog::Consequence::Destructive);
     box.exec();
     return box.clickedButton() == close;
 }

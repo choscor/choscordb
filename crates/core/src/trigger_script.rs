@@ -45,6 +45,10 @@ pub struct TriggerScriptRequest {
     pub definition: String,
 }
 
+pub fn has_triggers(driver: &str) -> bool {
+    GridEditDriver::from_id(driver) != Some(GridEditDriver::ClickHouse)
+}
+
 #[derive(Clone, Copy)]
 enum TriggerDialect {
     Postgres,

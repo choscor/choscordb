@@ -1,4 +1,5 @@
 use super::*;
+use crate::operation::session_lost;
 use crate::{
     ExportId, ImportFile, ImportFlow, ImportRead, PlannedImport, TableImportRequest,
     TableImportTarget, count_import_rows, import_failure_row, plan_table_import, read_import_file,
@@ -91,6 +92,22 @@ struct RowWriter {
     total: u64,
 }
 
+fn settle(
+    summary: Result<EditBatchSummary>,
+    cancel_failure: Option<DriverError>,
+    all_rows_read: bool,
+) -> Result<EditBatchSummary> {
+    match (summary, cancel_failure) {
+        (Err(error), Some(cancel)) => Err(DriverError {
+            message: format!("{} The cancel failed: {}", error.message, cancel.message),
+            ..error
+        }),
+        (Err(error), None) => Err(error),
+        (Ok(_), _) if !all_rows_read => Err(reader_stopped()),
+        (summary, _) => summary,
+    }
+}
+
 async fn write_rows(
     connection: &mut dyn Connection,
     import: ExportId,
@@ -140,27 +157,41 @@ async fn write_rows(
             _ = ticks.tick() => send(events, report(progress.statements())).await,
         }
     };
+    let summary = summary.map_err(|error| {
+        crate::edit_outcome::classify(error, ended && progress.statements() == total)
+    });
     let reader = if produced {
         Ok(())
     } else {
         producer.await.map(|_| ())
     };
-    let summary = match (summary, cancel_failure, reader) {
-        (Err(error), Some(cancel), _) => Err(DriverError {
-            message: format!("{} The cancel failed: {}", error.message, cancel.message),
-            ..error
-        }),
-        (Err(error), None, _) => Err(error),
-        (Ok(_), _, Err(_)) => Err(reader_stopped()),
-        (Ok(_), _, Ok(())) if !ended => Err(reader_stopped()),
-        (summary, _, Ok(())) => summary,
-    }?;
+    let summary = settle(summary, cancel_failure, reader.is_ok() && ended)?;
     send(events, report(progress.statements())).await;
     Ok(summary
         .affected_rows
         .iter()
         .filter(|affected| **affected > 0)
         .count() as u64)
+}
+
+async fn remove_new_table(
+    connection: &mut dyn Connection,
+    drop: &str,
+    error: DriverError,
+) -> DriverError {
+    if error.kind == ErrorKind::OutcomeUnknown {
+        return error;
+    }
+    match execute_ddl(connection, drop).await {
+        Ok(()) => error,
+        Err(cleanup) => DriverError {
+            message: format!(
+                "{} The new table was not removed: {}",
+                error.message, cleanup.message
+            ),
+            ..error
+        },
+    }
 }
 
 async fn import(
@@ -223,16 +254,7 @@ async fn import(
     };
     let written = write_rows(connection, import, writer, cancellation, events).await;
     match (written, &drop) {
-        (Err(error), Some(drop)) => match execute_ddl(connection, drop).await {
-            Ok(()) => Err(error),
-            Err(cleanup) => Err(DriverError {
-                message: format!(
-                    "{} The new table was not removed: {}",
-                    error.message, cleanup.message
-                ),
-                ..error
-            }),
-        },
+        (Err(error), Some(drop)) => Err(remove_new_table(connection, drop, error).await),
         (written, _) => written,
     }
 }
@@ -244,8 +266,8 @@ pub(super) async fn run(
     cancellation: Cancellation,
     events: &EventSink,
     shutdown: &watch::Receiver<bool>,
-) {
-    let event = match import(
+) -> bool {
+    let outcome = import(
         connection,
         import_id,
         request,
@@ -253,8 +275,9 @@ pub(super) async fn run(
         events,
         shutdown,
     )
-    .await
-    {
+    .await;
+    let lost = outcome.as_ref().is_err_and(session_lost);
+    let event = match outcome {
         Ok(rows) => Event::TableImportFinished {
             import: import_id,
             rows,
@@ -265,5 +288,6 @@ pub(super) async fn run(
             error,
         },
     };
-    send(events, event).await
+    send(events, event).await;
+    lost
 }

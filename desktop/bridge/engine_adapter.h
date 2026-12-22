@@ -422,7 +422,7 @@ enum class UpdaterEvent : uint8_t {
     Dismiss,
     Staged
 };
-enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed };
+enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed, Unknown };
 enum class TransactionPhase : uint8_t { Inactive, Active, Ending };
 struct GridEditState {
     EditPhase edits = EditPhase::Clean;
@@ -446,6 +446,7 @@ enum class GridEditEvent : uint8_t {
     Apply,
     Applied,
     ApplyFailed,
+    ApplyUnknown,
     Discard,
     Begin,
     Commit,
@@ -697,6 +698,11 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
     static QList<CodeLabel> sqlFileModes(const QString& driver);
+    static bool hasTriggers(const QString& driver);
+    static ClosingQuestion disconnectQuestion(const QString& driver, const QString& label,
+                                              bool transactionOpen, bool active);
+    static ClosingQuestion closeConnectionsQuestion(const QStringList& drivers,
+                                                    bool transactionOpen);
     static QList<CodeLabel> savedSqlSorts();
     static QList<DatabaseActionKindInfo> databaseActionKinds();
     static SqlPlan databaseActionPlan(const DatabaseAction& action);

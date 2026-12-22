@@ -13,6 +13,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
@@ -42,6 +43,43 @@ class GridHistoryTest : public QObject {
             rows << cells.join("|");
         }
         return rows;
+    }
+    static QStringList content(const ResultTableModel& model) {
+        return snapshot(model) << QString::number(model.hasPendingEdits())
+                               << QString::number(model.hasInsertedRows())
+                               << QString::number(model.hasDeletedRows());
+    }
+    static void stageRandomly(ResultTableModel& model, int action, QRandomGenerator& random) {
+        const int row = random.bounded(model.rowCount());
+        const int other = random.bounded(model.rowCount());
+        const auto value = QString(QChar(u'a' + random.bounded(4)));
+        switch (action) {
+        case 5:
+            model.setNull(model.index(row, 1));
+            break;
+        case 6:
+            model.addRow();
+            break;
+        case 7:
+            model.duplicateRow(row);
+            break;
+        case 8:
+            model.markRowsDeleted({row, other}, true);
+            break;
+        case 9:
+            model.markRowsDeleted({row, other}, false);
+            break;
+        case 10:
+            model.stageCells({{row, 1, value}, {other, 1, QString("pasted")}},
+                             GridHistoryAction::Paste);
+            break;
+        case 11:
+            if (random.bounded(3) == 0)
+                model.discardEdits();
+            break;
+        default:
+            model.setData(model.index(row, 1), value);
+        }
     }
     static void focus(QTableView* grid) {
         grid->window()->show();
@@ -144,6 +182,49 @@ class GridHistoryTest : public QObject {
             }
             QVERIFY(model.redoLabel().isEmpty());
         }
+    }
+    void randomEditSequencesUndoAndRedoToTheSameContent_data() {
+        QTest::addColumn<int>("seed");
+        for (int seed = 1; seed <= 40; ++seed)
+            QTest::addRow("seed %d", seed) << seed;
+    }
+    void randomEditSequencesUndoAndRedoToTheSameContent() {
+        QFETCH(const int, seed);
+        QRandomGenerator random{quint32(seed)};
+        ResultTableModel model;
+        QVERIFY(load(model));
+        QList<QStringList> before, after;
+        const auto replay = [&model](QList<QStringList>& from, QList<QStringList>& to, bool undo) {
+            const auto current = content(model);
+            undo ? model.undoEdit() : model.redoEdit();
+            const auto replayed = content(model);
+            if (replayed == current)
+                return true;
+            to << current;
+            return !from.isEmpty() && from.takeLast() == replayed;
+        };
+        for (int step = 0; step < 150; ++step) {
+            const auto action = random.bounded(14);
+            if (action < 5) {
+                const bool undo = action < 3;
+                QVERIFY2(replay(undo ? before : after, undo ? after : before, undo),
+                         qPrintable(QString::number(step)));
+                continue;
+            }
+            const auto current = content(model);
+            stageRandomly(model, action, random);
+            if (content(model) != current) {
+                before << current;
+                after.clear();
+                QVERIFY(model.redoLabel().isEmpty() && !model.undoLabel().isEmpty());
+            }
+        }
+        while (!model.undoLabel().isEmpty())
+            QVERIFY(replay(before, after, true));
+        QVERIFY(before.isEmpty() && !model.hasPendingEdits());
+        while (!model.redoLabel().isEmpty())
+            QVERIFY(replay(after, before, false));
+        QVERIFY(after.isEmpty());
     }
     void newEditAfterUndoRemovesRedo() {
         ResultTableModel model;

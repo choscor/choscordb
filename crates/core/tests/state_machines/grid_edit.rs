@@ -33,13 +33,13 @@ fn an_open_transaction_blocks_apply_and_explains_why() {
 }
 
 #[test]
-fn a_disconnect_during_apply_is_a_failure_and_ends_the_transaction() {
+fn a_disconnect_during_apply_has_an_unknown_outcome_and_ends_the_transaction() {
     assert_eq!(
         step(
             &state(EditPhase::Applying, TransactionPhase::Inactive),
             &GridEditEvent::Disconnect
         ),
-        Ok(state(EditPhase::Failed, TransactionPhase::Inactive))
+        Ok(state(EditPhase::Unknown, TransactionPhase::Inactive))
     );
     assert_eq!(
         step(
@@ -62,6 +62,19 @@ fn a_failed_apply_ends_with_a_recovery_hint() {
         "Could not apply the grid changes: duplicate key. Retry."
     );
     assert_eq!(failed.toast, None);
+}
+
+#[test]
+fn an_unknown_outcome_does_not_tell_the_user_to_retry() {
+    let unknown = present(
+        &state(EditPhase::Unknown, TransactionPhase::Inactive),
+        "The connection was lost.",
+    );
+    assert_eq!(unknown.tone, Tone::Error);
+    assert_eq!(
+        unknown.message,
+        "Could not confirm that the grid changes are saved: The connection was lost. Refresh and check the data before you apply the changes again."
+    );
 }
 
 #[test]

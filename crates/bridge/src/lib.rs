@@ -55,13 +55,15 @@ fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
         },
     }
 }
-pub use trigger_script::{trigger_script, trigger_script_kinds};
+pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
+mod closing_question;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
+pub use closing_question::{close_connections_question, disconnect_question};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -557,6 +559,10 @@ pub mod ffi {
         source_tables: Vec<String>,
         driver: String,
     }
+    struct ClosingQuestionDto {
+        text: String,
+        action: String,
+    }
     struct CodeLabelDto {
         code: String,
         label: String,
@@ -954,6 +960,7 @@ pub mod ffi {
         ChooseSupported,
         ReduceWork,
         CorrectQuery,
+        CheckDataFirst,
         ReportFault,
     }
     #[derive(Default)]
@@ -1175,6 +1182,7 @@ pub mod ffi {
         Planning,
         Applying,
         Failed,
+        Unknown,
     }
     #[derive(Debug, Default)]
     enum TransactionPhaseDto {
@@ -1221,8 +1229,9 @@ pub mod ffi {
         ApprovalUnknown,
         ApprovalStale,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum GridEditEventDto {
+        #[default]
         Edit,
         Plan,
         Planned,
@@ -1230,6 +1239,7 @@ pub mod ffi {
         Apply,
         Applied,
         ApplyFailed,
+        ApplyUnknown,
         Discard,
         Begin,
         Commit,
@@ -1612,6 +1622,7 @@ pub mod ffi {
         parent: String,
         objects: Vec<MetadataDto>,
         edit_affected_rows: Vec<u64>,
+        edit_outcome: GridEditEventDto,
         edit_target: EditTargetDto,
         plan: Vec<PlanNodeDto>,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
@@ -3015,6 +3026,17 @@ pub mod ffi {
             action: &DatabaseActionDto,
             request_token: u64,
         ) -> Submit;
+        fn has_triggers(driver: &str) -> bool;
+        fn disconnect_question(
+            driver: &str,
+            label: &str,
+            transaction_open: bool,
+            active: bool,
+        ) -> ClosingQuestionDto;
+        fn close_connections_question(
+            drivers: Vec<String>,
+            transaction_open: bool,
+        ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;

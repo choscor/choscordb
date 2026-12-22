@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1703
+    "run lines": 1668
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 78
@@ -32,8 +32,8 @@
     "run lines": 74
   },
   "crates/core/src/actor/table_import.rs": {
-    "import lines": 73,
-    "write_rows lines": 71
+    "import lines": 64,
+    "write_rows lines": 65
   },
   "crates/core/src/backup.rs": {
     "BackupTarget::from_options lines": 119
@@ -443,7 +443,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 400,
+    "QueryWorkspace::handleEvent lines": 399,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {

@@ -163,16 +163,25 @@ fn comparable_postgres_type(database_type: &str) -> bool {
     matches!(
         database_type.as_str(),
         "integer"
+            | "int2"
+            | "int4"
+            | "int8"
             | "bigint"
             | "smallint"
+            | "bool"
             | "boolean"
             | "text"
             | "uuid"
             | "date"
             | "inet"
             | "cidr"
+            | "time"
+            | "timetz"
             | "time without time zone"
             | "time with time zone"
+            | "bpchar"
+            | "float4"
+            | "float8"
             | "real"
             | "double precision"
             | "jsonb"
@@ -402,7 +411,7 @@ pub(crate) fn typed_text(text: String, database_type: &str) -> Value {
         Value::Decimal(text)
     } else if kind == "date" {
         Value::Date(text)
-    } else if kind == "time" || kind.starts_with("time ") {
+    } else if kind == "time" || kind == "timetz" || kind.starts_with("time ") {
         Value::Time(text)
     } else if kind.starts_with("timestamp") {
         Value::Timestamp(text)
