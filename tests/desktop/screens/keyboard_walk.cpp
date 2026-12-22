@@ -10,7 +10,10 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QFocusFrame>
+#include <QHash>
+#include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QSet>
 #include <QTabBar>
@@ -86,6 +89,30 @@ QStringList unnamedControls(const QWidget& surface) {
         if (!interface || interface->text(QAccessible::Name).trimmed().isEmpty())
             problems << describe(*widget) + " has no name for a screen reader";
     }
+    return problems;
+}
+
+QStringList repeatedFailures(const QWidget& surface) {
+    QHash<QString, int> places;
+    for (const auto* widget : surface.findChildren<QWidget*>()) {
+        if (!widget->isVisible())
+            continue;
+        QString text;
+        if (const auto* label = qobject_cast<const QLabel*>(widget))
+            text = label->text();
+        else if (const auto* pane = qobject_cast<const QPlainTextEdit*>(widget))
+            text = pane->toPlainText();
+        auto lines = text.split('\n');
+        lines.removeDuplicates();
+        for (const auto& line : std::as_const(lines))
+            if (line.contains("Could not") || line.contains("no such column"))
+                ++places[line];
+    }
+    QStringList problems;
+    for (auto place = places.cbegin(); place != places.cend(); ++place)
+        if (place.value() > 1)
+            problems
+                << QString("A failure shows in %1 places: %2").arg(place.value()).arg(place.key());
     return problems;
 }
 

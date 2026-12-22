@@ -107,6 +107,9 @@ TOOLTIP_TEXT = re.compile(r'setToolTip\(\s*tr\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*\)'
 FAILED_SENTENCE = re.compile(
     r'\btr\(\s*"[^"]*(?:\b[Ff]ailed[.:]\s|\bUnable to\b|(?<=")Failed to\b)'
 )
+FAILURE_WITHOUT_NEXT_STEP = re.compile(
+    r"\btr\(\s*\"(?:Could not\b[^\"]*(?::\s*%[0-9]|\.)|[^\"]*\bcould not be \w+: %[0-9])"
+)
 TEMPORARY_VARIANT_MEMBER = re.compile(
     r"\b(?:\w*[Dd]ata|property)\([^;]*?\)\.value<\w+>\(\)\.\w"
 )
@@ -578,6 +581,11 @@ def violations(root=ROOT):
                 problems.append(
                     f"{path.relative_to(root)}:{line_number}: error sentence form "
                     "(use Could not …)"
+                )
+            if FAILURE_WITHOUT_NEXT_STEP.search(line) and preview not in path.parents:
+                problems.append(
+                    f"{path.relative_to(root)}:{line_number}: failure without a next step "
+                    "(use reportFailure or EngineAdapter::failureMessage)"
                 )
             if GENERIC_SUCCESS_TITLE.search(line):
                 problems.append(

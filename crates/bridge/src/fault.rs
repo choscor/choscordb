@@ -214,6 +214,13 @@ impl AfterFault for Box<crate::RustUpdateSession> {
     }
 }
 
+impl AfterFault for ffi::RecoveryHintDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::ReportFault
+    }
+}
+
 impl AfterFault for ffi::DriverEngineDto {
     fn after_fault(fault: Fault) -> Self {
         Self {

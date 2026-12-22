@@ -124,7 +124,9 @@ void TransferDialog::showState(const QString& detail) {
 void TransferDialog::settleFailure(const BridgeEvent& event, const QString& failure,
                                    const QString& cancelled) {
     if (fromRust(event.error_kind) != "Cancelled") {
-        settle(ExportEvent::Fail, failure);
+        settle(ExportEvent::Fail,
+               EngineAdapter::failureMessage(
+                   failure, {}, EngineAdapter::failureHint(event, RecoveryHint::Retry)));
         return;
     }
     if (state_ != ExportState::Cancelling)

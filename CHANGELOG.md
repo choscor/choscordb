@@ -13,6 +13,7 @@
 - Tab now leaves the number fields in a dialog, such as Port and Font size, and goes to the selected choice in a group, such as the database type. It also reaches the row filter, Add row and Export in a table tab, and the zoom buttons of a diagram.
 - The blue focus ring now shows around each field. In many fields, the ring was cut and only its corners showed.
 - Screen readers now read a name for each field in the dialogs.
+- Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
 - An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.

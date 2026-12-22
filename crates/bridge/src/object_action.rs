@@ -252,6 +252,13 @@ fn recovery_hint_value(
         Dto::ReconnectAndRefreshNavigator => Hint::ReconnectAndRefreshNavigator,
         Dto::CheckFile => Hint::CheckFile,
         Dto::CheckValue => Hint::CheckValue,
+        Dto::CheckCredentials => Hint::CheckCredentials,
+        Dto::CheckSsl => Hint::CheckSsl,
+        Dto::CheckNetwork => Hint::CheckNetwork,
+        Dto::ChooseSupported => Hint::ChooseSupported,
+        Dto::ReduceWork => Hint::ReduceWork,
+        Dto::CorrectQuery => Hint::CorrectQuery,
+        Dto::ReportFault => Hint::ReportFault,
         _ => return Err(format!("Unknown recovery hint {}.", hint.repr)),
     })
 }
@@ -261,6 +268,17 @@ pub fn recovery_hint_text(hint: ffi::RecoveryHintDto) -> String {
         Ok(hint) => choscordb_driver_api::recovery_hint(hint).to_owned(),
         Err(error) => error,
     }
+}
+
+pub fn failure_next_step(error_kind: &str, action: ffi::RecoveryHintDto) -> ffi::RecoveryHintDto {
+    let (Some(kind), Ok(value)) = (
+        choscordb_driver_api::ErrorKind::from_name(error_kind),
+        recovery_hint_value(action),
+    ) else {
+        return action;
+    };
+    let hint = choscordb_driver_api::failure_hint(kind, value);
+    ffi::RecoveryHintDto { repr: hint as u8 }
 }
 
 pub fn failure_text(failure: &str, detail: &str, hint: ffi::RecoveryHintDto) -> String {

@@ -943,6 +943,13 @@ pub mod ffi {
         ReconnectAndRefreshNavigator,
         CheckFile,
         CheckValue,
+        CheckCredentials,
+        CheckSsl,
+        CheckNetwork,
+        ChooseSupported,
+        ReduceWork,
+        CorrectQuery,
+        ReportFault,
     }
     #[derive(Default)]
     struct RowStatusDto {
@@ -2458,6 +2465,7 @@ pub mod ffi {
             event: ProfileTestEventDto,
         ) -> ProfileTestTransitionDto;
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
+        fn failure_next_step(error_kind: &str, action: RecoveryHintDto) -> RecoveryHintDto;
         fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
         fn object_action_unavailable_reason(
             action: &str,

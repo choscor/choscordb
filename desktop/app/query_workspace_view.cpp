@@ -227,6 +227,7 @@ void QueryWorkspace::setExecutionState(QueryState state, const QString& detail,
                                         {"page", metrics.page},
                                         {"rows", metrics.rows},
                                         {"memory", metrics.visibleSize},
+                                        {"nextStep", metrics.nextStep},
                                         {"messages", widgets_.messages->toPlainText()}});
     }
     if (!widgets_.objectReadOnly && ((resultEditor_ && widgets_.currentEditor() != resultEditor_) ||
@@ -305,7 +306,7 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     const auto shown = detail.isEmpty() ? EngineAdapter::queryPresentation(state)
                                         : EngineAdapter::queryPresentation(state, detail);
     design::setStatusTone(widgets_.summary, statusLineState(shown.tone));
-    const auto& status = shown.message;
+    const auto& status = metrics.nextStep.isEmpty() ? shown.message : metrics.nextStep;
     if (auto* footer = qobject_cast<design::StatusLine*>(widgets_.summary->parentWidget())) {
         footer->setBusy(shown.busy);
         footer->setContent(
