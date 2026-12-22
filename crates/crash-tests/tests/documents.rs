@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 mod faults;
+mod seeds;
 
 use choscordb_crash_tests::{
     acknowledge,

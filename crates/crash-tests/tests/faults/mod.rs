@@ -1,4 +1,5 @@
-use choscordb_crash_tests::random::{Random, SEED_VARIABLE, seeds};
+use crate::seeds::{SEED_VARIABLE, seeds};
+use choscordb_crash_tests::random::Random;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -6,6 +7,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+const WORKER_LIMIT_SECONDS: &str = "60";
+const TIMED_OUT: i32 = 124;
 const MAX_POINTS_FOR_EACH_CALL: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +45,8 @@ fn worker(
     std::fs::create_dir(&root).unwrap();
     std::fs::create_dir(&answers).unwrap();
     prepare(&root);
-    let output = Command::new("strace")
+    let output = Command::new("timeout")
+        .args(["--kill-after=5", WORKER_LIMIT_SECONDS, "strace"])
         .args(["-f", "-qq", "-o"])
         .arg(&log)
         .args(strace)
@@ -51,7 +55,12 @@ fn worker(
         .args([&root, &answers])
         .arg(seed.to_string())
         .output()
-        .expect("strace must be installed: apt-get install strace");
+        .unwrap();
+    assert_ne!(
+        output.status.code(),
+        Some(TIMED_OUT),
+        "{scenario} with seed {seed} did not end: {strace:?}"
+    );
     let calls = std::fs::read_to_string(log).unwrap();
     let run = Run {
         root,

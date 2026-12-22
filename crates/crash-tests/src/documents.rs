@@ -84,7 +84,12 @@ impl ExportSource for Rows {
         }
         self.pages -= 1;
         let rows = (0..PAGE_ROWS)
-            .map(|_| vec![Value::Text(format!("é{}", self.random.value())), Value::Null])
+            .map(|_| {
+                vec![
+                    Value::Text(format!("é{}", self.random.value())),
+                    Value::Null,
+                ]
+            })
             .collect();
         self.index += 1;
         Ok(Some(ResultPage {

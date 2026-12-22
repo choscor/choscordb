@@ -1,13 +1,16 @@
 #![cfg(target_os = "linux")]
 
+mod seeds;
+
 use choscordb_core::{HistoryEntry, HistoryStatus};
 use choscordb_crash_tests::{
     documents,
     engine::{Saved, Session, Step, plan, possible},
-    random::{Random, seeds},
+    random::Random,
 };
 use choscordb_driver_api::DISK_FULL;
 use choscordb_storage::Storage;
+use seeds::seeds;
 use std::{
     fs::File,
     io::{ErrorKind, Write},
@@ -163,13 +166,14 @@ fn write_on_a_full_disk(kind: documents::Kind, seed: u64) -> bool {
     let found = documents::files(root).unwrap();
     match answer {
         Ok(()) => {
-            disk.empty();
-            documents::run(root, steps[1]).unwrap();
-            assert_ne!(
-                found, old,
+            let reference = tempfile::tempdir().unwrap();
+            documents::prepare(reference.path(), steps).unwrap();
+            documents::run(reference.path(), steps[1]).unwrap();
+            assert_eq!(
+                found,
+                documents::files(reference.path()).unwrap(),
                 "{kind:?} with seed {seed} reports a false success"
             );
-            assert_eq!(found, documents::files(root).unwrap());
             false
         }
         Err(message) => {

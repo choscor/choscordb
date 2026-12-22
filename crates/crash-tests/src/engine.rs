@@ -10,11 +10,9 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant},
 };
 
 const STEPS: usize = 14;
-const EVENT_LIMIT: Duration = Duration::from_secs(30);
 
 pub struct FileCredentials(PathBuf);
 
@@ -278,8 +276,8 @@ impl Session {
     }
 
     fn answer(&mut self) -> Result<Event, String> {
-        let deadline = Instant::now() + EVENT_LIMIT;
-        while Instant::now() < deadline {
+        let signal = self.engine.event_signal();
+        loop {
             match self.engine.try_event() {
                 Some(
                     Event::ProfileFailed { error, .. }
@@ -287,10 +285,10 @@ impl Session {
                     | Event::HistoryWriteFailed { error, .. },
                 ) => return Err(error.message),
                 Some(event) => return Ok(event),
-                None => std::thread::sleep(Duration::from_millis(1)),
+                None if signal.wait() => signal.acknowledge(),
+                None => return Err("the engine stopped".into()),
             }
         }
-        Err("the engine did not answer".into())
     }
 
     fn update(&self, workspace: &WorkspaceSnapshot) -> WorkspaceUpdate {

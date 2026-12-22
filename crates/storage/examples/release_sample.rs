@@ -175,10 +175,10 @@ fn main() {
         .expect("give the path of the new file");
     let mut storage = Storage::open(&path).unwrap();
     for profile in profiles() {
-        if let Ok(profile) = serde_json::from_value(profile) {
-            if let Err(error) = storage.save_profile(&profile) {
-                eprintln!("{}: {error}", profile.id);
-            }
+        if let Ok(profile) = serde_json::from_value(profile)
+            && let Err(error) = storage.save_profile(&profile)
+        {
+            eprintln!("{}: {error}", profile.id);
         }
     }
     storage

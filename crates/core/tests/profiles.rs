@@ -232,7 +232,8 @@ fn a_data_file_that_cannot_open_says_why() {
             .unwrap();
     };
     let damaged = |path: &std::path::Path| std::fs::write(path, [7; 8192]).unwrap();
-    let cases: [(&dyn Fn(&std::path::Path), &str); 2] = [
+    type Prepare<'a> = &'a dyn Fn(&std::path::Path);
+    let cases: [(Prepare, &str); 2] = [
         (
             &newer,
             "Could not open the saved connections. A newer version of ChoscorDB saved this data. Update ChoscorDB to open it.",

@@ -32,7 +32,7 @@
     "run_statements lines": 63
   },
   "crates/core/src/actor/table_export.rs": {
-    "run lines": 88
+    "run lines": 74
   },
   "crates/core/src/actor/table_import.rs": {
     "import lines": 73,
@@ -394,7 +394,7 @@
     "MainWindow::showDiagnosticsExport lines": 211
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 401
+    "MainWindow::connectLifecycle lines": 400
   },
   "desktop/app/main_window_menus.cpp": {
     "MainWindow::arrangeMenus lines": 123
