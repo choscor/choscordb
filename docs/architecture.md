@@ -89,6 +89,7 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
 | Workspace shortcuts | `desktop/app/main_window_shortcuts.cpp` |
 
 ### Grid values and edits

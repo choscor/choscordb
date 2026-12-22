@@ -187,6 +187,7 @@ struct SavedEditorDocument {
     QString id, title, sql, profileId, filePath;
     quint64 cursorOffset = 0, selectionAnchor = 0;
     bool modified = false;
+    bool sqlStored = false;
 };
 struct SavedWorkspaceTab {
     bool isObject = false;

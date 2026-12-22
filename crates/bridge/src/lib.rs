@@ -1266,6 +1266,7 @@ pub mod ffi {
         id: String,
         title: String,
         sql: String,
+        sql_stored: bool,
         has_profile: bool,
         profile_id: String,
         has_file: bool,

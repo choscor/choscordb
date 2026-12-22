@@ -3,6 +3,7 @@ mod metadata_cache;
 mod preferences;
 mod query_preferences;
 mod result_columns;
+mod workspace_update;
 pub use appearance::{
     APPEARANCE_LAYOUT_VERSION, AppearanceLayout, MAX_APPEARANCE_LAYOUT_BYTES,
     MAX_RESULT_COLUMN_NAME_BYTES, MAX_RESULT_COLUMN_WIDTHS, MAX_SCREEN_NAME_BYTES,
@@ -30,6 +31,7 @@ pub use result_columns::{
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::Path;
+pub use workspace_update::{WorkspaceTabUpdate, WorkspaceUpdate, validate_workspace_update};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -59,6 +61,8 @@ pub enum StorageError {
     InvalidColumnLayout,
     #[error("invalid editor recovery or history data")]
     InvalidDocument,
+    #[error("the saved text of a SQL tab is missing")]
+    DocumentMissing,
     #[error("invalid history retention policy")]
     InvalidRetention,
     #[error("saved history changed while searching; retry the search")]
@@ -730,16 +734,7 @@ impl Storage {
     pub fn save_workspace_tabs(&mut self, snapshot: &WorkspaceSnapshot) -> Result<()> {
         validate_workspace_tabs(snapshot)?;
         let tx = self.db.transaction()?;
-        tx.execute("DELETE FROM editor_documents", [])?;
-        for (position, tab) in snapshot.tabs.iter().enumerate() {
-            let id = tab.storage_row_id(position);
-            tx.execute(
-                "INSERT INTO editor_documents(id,position,data) VALUES (?1,?2,?3)",
-                params![id, position as i64, serde_json::to_string(tab)?],
-            )?;
-        }
-        tx.execute("INSERT INTO settings(key,value) VALUES ('workspace_active_tab',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            [snapshot.active_index.to_string()])?;
+        workspace_update::write_changed_tabs(&tx, snapshot)?;
         tx.commit()?;
         Ok(())
     }
@@ -1616,15 +1611,17 @@ impl WorkspaceTab {
         }
     }
 }
+fn validate_active_tab(count: usize, active_index: usize) -> Result<()> {
+    if active_index != 0 && active_index >= count {
+        return Err(StorageError::InvalidDocument);
+    }
+    Ok(())
+}
 pub fn validate_workspace_tabs(snapshot: &WorkspaceSnapshot) -> Result<usize> {
     if snapshot.tabs.len() > MAX_WORKSPACE_DOCUMENTS {
         return Err(StorageError::ResourceLimit);
     }
-    if (!snapshot.tabs.is_empty() && snapshot.active_index >= snapshot.tabs.len())
-        || (snapshot.tabs.is_empty() && snapshot.active_index != 0)
-    {
-        return Err(StorageError::InvalidDocument);
-    }
+    validate_active_tab(snapshot.tabs.len(), snapshot.active_index)?;
     let mut ids = std::collections::HashSet::new();
     let mut total = 0usize;
     for (position, tab) in snapshot.tabs.iter().enumerate() {

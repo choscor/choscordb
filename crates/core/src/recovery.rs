@@ -1,5 +1,5 @@
 use crate::{
-    EditorDocument, Engine, Event, HistoryEntry, HistoryPolicy, SubmitError, WorkspaceSnapshot,
+    EditorDocument, Engine, Event, HistoryEntry, HistoryPolicy, SubmitError, WorkspaceUpdate,
 };
 use choscordb_driver_api::{DriverError, ErrorKind};
 use choscordb_storage::{Storage, StorageError};
@@ -14,7 +14,7 @@ pub(crate) enum Command {
     SetEditorPreferences(crate::EditorPreferences, u64),
     Flush(u64),
     Save(Vec<EditorDocument>, u64),
-    SaveTabs(WorkspaceSnapshot, u64),
+    SaveTabs(WorkspaceUpdate, u64),
     Restore(u64),
     RestoreTabs(u64),
     List(u32, u32, u64),
@@ -166,8 +166,8 @@ pub(crate) fn execute(storage: &mut Storage, command: Command) -> Result<Event, 
             storage.save_workspace(&documents).map_err(failure)?;
             Event::WorkspaceSaved { request_token }
         }
-        Command::SaveTabs(snapshot, _) => {
-            storage.save_workspace_tabs(&snapshot).map_err(failure)?;
+        Command::SaveTabs(update, _) => {
+            storage.update_workspace_tabs(update).map_err(failure)?;
             Event::WorkspaceSaved { request_token }
         }
         Command::Restore(_) => Event::WorkspaceRestored {
@@ -297,7 +297,7 @@ impl Engine {
             Command::SetQueryPreferences(preferences, _) => preferences.validate().map(|()| 0),
             Command::SetEditorPreferences(preferences, _) => preferences.validate().map(|()| 0),
             Command::Save(documents, _) => choscordb_storage::validate_workspace(documents),
-            Command::SaveTabs(snapshot, _) => choscordb_storage::validate_workspace_tabs(snapshot),
+            Command::SaveTabs(update, _) => choscordb_storage::validate_workspace_update(update),
             Command::List(limit, offset, _) => {
                 choscordb_storage::validate_history_page(*limit, *offset).map(|()| 0)
             }
@@ -376,10 +376,10 @@ impl Engine {
     }
     pub fn workspace_tabs_save(
         &self,
-        snapshot: WorkspaceSnapshot,
+        update: WorkspaceUpdate,
         token: u64,
     ) -> Result<(), SubmitError> {
-        self.submit_recovery(Command::SaveTabs(snapshot, token))
+        self.submit_recovery(Command::SaveTabs(update, token))
     }
     pub fn workspace_tabs_restore(&self, token: u64) -> Result<(), SubmitError> {
         self.submit_recovery(Command::RestoreTabs(token))
