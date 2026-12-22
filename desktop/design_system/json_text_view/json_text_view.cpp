@@ -1,6 +1,6 @@
 #include "design_system/json_text_view/json_text_view.h"
+#include "design_system/text_area/text_area_style.h"
 
-#include "design_system/fonts/fonts.h"
 #include "design_system/theme.h"
 
 #include <QEvent>
@@ -69,10 +69,7 @@ class JsonSyntaxHighlighter final : public QSyntaxHighlighter {
 }
 
 JsonTextView::JsonTextView(QWidget* parent) : QPlainTextEdit(parent) {
-    setReadOnly(true);
-    setProperty("designRole", "codePreview");
-    setFrameShape(QFrame::NoFrame);
-    setFont(resolveTypography(TextStyle::Body, FontDesign::Monospaced));
+    configureCodePreview(*this);
     auto* highlighter = new JsonSyntaxHighlighter(document());
     highlighter->setColors(resolvedThemeForWidget(*this).colors);
     highlighter_ = highlighter;

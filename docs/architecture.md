@@ -81,6 +81,7 @@ This section keeps only the reasons that the code does not show.
 | Schema ER diagram | `crates/driver-api/src/schema_graph.rs`, `crates/core/src/schema_graph_layout.rs` |
 | Triggers | `crates/core/src/trigger_script.rs` |
 | Excel export | `crates/export/src/xlsx.rs` |
+| Result export choices and checks | `crates/core/src/result_export.rs` |
 | Table export | `crates/core/src/table_export.rs` |
 | Table import | `crates/core/src/table_import.rs`, `crates/driver-api/src/row_import.rs` |
 | Run a SQL file | `crates/core/src/sql_file.rs`, `crates/sql-language/src/script.rs` |
@@ -89,6 +90,7 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
 | Workspace shortcuts | `desktop/app/main_window_shortcuts.cpp` |
 
 ### Grid values and edits

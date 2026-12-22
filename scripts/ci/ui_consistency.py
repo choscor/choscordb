@@ -50,6 +50,7 @@ DESIGN_COMPOSITES = {
     "ModalDialog",
     "QuickSearchDialog",
     "NavigationProfileDelegate",
+    "PathRow",
     "RecentHistoryRowDelegate",
     "SegmentedControl",
     "StatusLine",

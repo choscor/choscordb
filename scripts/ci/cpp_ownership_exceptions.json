@@ -8,7 +8,7 @@
   {
     "path": "desktop/design_system/json_text_view/json_text_view.cpp",
     "rule": "domain-parsing",
-    "sha256": "1b5f44440b3b669350a9d8c66606acacd7e3f6a34820c004273ea43f49622e25",
+    "sha256": "b6749db5e8d3602d1e1eebf859f8cb049769287dc4891d146e51c7504840b0ec",
     "reason": "Regular expressions select syntax highlighting spans; they do not validate or transform backend results."
   },
   {
@@ -26,7 +26,7 @@
   {
     "path": "desktop/tools/preview/preview_standard.cpp",
     "rule": "sql-text",
-    "sha256": "24cccff34862e95a6d938d6c0e39debdd78dab3c8e9afea35ce9795b8970f4e6",
+    "sha256": "e0c94c44ccacd1f0c2e92c22f98a20ebb33841307f641579880b132be94eb475",
     "reason": "The CREATE TABLE literal populates a synthetic read-only SQL-editor specimen. This developer gallery does not execute it or derive application SQL from it."
   },
   {

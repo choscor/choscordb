@@ -849,13 +849,6 @@ RunAllStep EngineAdapter::runAllStep(bool stopOnFirstError, bool failed) {
     const auto step = run_all_step_policy(stopOnFirstError, failed);
     return {step.stop, fromRust(step.message)};
 }
-QString EngineAdapter::sqlExportTableError(const QStringList& table) {
-    rust::Vec<rust::String> parts;
-    parts.reserve(static_cast<size_t>(table.size()));
-    for (const auto& part : table)
-        parts.push_back(toRust(part));
-    return fromRust(sql_export_table_error(std::move(parts)));
-}
 bool EngineAdapter::appearanceThemeValid(const QString& theme) {
     const auto bytes = theme.toUtf8();
     return appearance_theme_valid(utf8View(bytes));

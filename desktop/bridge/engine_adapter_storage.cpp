@@ -206,6 +206,7 @@ bool EngineAdapter::saveWorkspaceTabs(const QList<SavedWorkspaceTab>& tabs, quin
                 value.document.id = toRust(d.id);
                 value.document.title = toRust(d.title);
                 value.document.sql = toRust(d.sql);
+                value.document.sql_stored = d.sqlStored;
                 value.document.has_profile = !d.profileId.isEmpty();
                 value.document.profile_id = toRust(d.profileId);
                 value.document.has_file = !d.filePath.isEmpty();

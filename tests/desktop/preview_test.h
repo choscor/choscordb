@@ -40,6 +40,7 @@ class PreviewTest final : public QObject {
     void toastReadingPausesOnHoverAndFocus();
     void longToastKeepsFullDetailsInsideReadableSurface();
     void statusLineLongErrorKeepsControlsAndFullDetails();
+    void dismissedToastStaysEmptyWhenTheHostResizes();
     void pinnedToastKeepsPriorityAndRestoresLatestNotice();
     void replacingToastShowsLatestNoticeAndCountWithoutQueueing();
     void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();

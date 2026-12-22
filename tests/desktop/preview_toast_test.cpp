@@ -116,6 +116,22 @@ void PreviewTest::dismissedErrorRevealsTheEarlierErrorAndCoversSuccess() {
     QTRY_VERIFY(toast.isHidden());
 }
 
+void PreviewTest::dismissedToastStaysEmptyWhenTheHostResizes() {
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showReplacingToast("Warning", "Background failure.", choscordb::ToastVariant::Warning);
+    QTRY_VERIFY(toast.isVisible());
+    toast.findChild<QPushButton*>("toastDismiss")->click();
+    QTRY_VERIFY(toast.isHidden());
+    QCOMPARE(toast.text(), QString());
+    host.resize(640, 400);
+    QTRY_COMPARE(host.size(), QSize(640, 400));
+    QCOMPARE(toast.text(), QString());
+}
+
 void PreviewTest::pinnedToastKeepsPriorityAndRestoresLatestNotice() {
     QWidget host;
     host.resize(480, 320);

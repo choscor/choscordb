@@ -326,6 +326,9 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped_data() {
 
 void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     QFETCH(bool, cancel);
+    QStringList shown;
+    bool invalidated = false;
+    QList<choscordb::QueryState> states;
     WorkspaceFixture f;
     QTRY_VERIFY(f.run.isEnabled());
     auto* pool = QThreadPool::globalInstance();
@@ -341,8 +344,6 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
             release.acquire();
         });
     QTRY_VERIFY(started.available() == workers);
-    QStringList shown;
-    bool invalidated = false;
     auto* adapter = f.workspace.adapter();
     connect(adapter, &choscordb::EngineAdapter::eventReady, &f.parent,
             [&](const choscordb::BridgeEvent& event) {
@@ -360,7 +361,6 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
         if (invalidated && f.grid.model()->rowCount() > 0)
             shown << f.grid.model()->index(0, 0).data().toString();
     });
-    QList<choscordb::QueryState> states;
     connect(&f.workspace, &choscordb::QueryWorkspace::executionStateChanged, &f.parent,
             [&](choscordb::QueryState state) {
                 if (invalidated)
