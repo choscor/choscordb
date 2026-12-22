@@ -116,11 +116,24 @@ fn body_after_title<'a>(title: &str, message: &'a str) -> &'a str {
 }
 
 pub fn failure_message(failure: &str, detail: &str, hint: RecoveryHint) -> String {
-    let hint = recovery_hint(hint);
-    match detail.trim().trim_end_matches('.') {
-        "" => format!("{failure}. {hint}"),
-        reason => format!("{failure}: {reason}. {hint}"),
+    let failure = failure.trim().trim_end_matches('.');
+    let detail = detail.trim().trim_end_matches('.');
+    let reason = if detail.is_empty() {
+        failure.to_owned()
+    } else {
+        format!("{failure}: {detail}")
+    };
+    if gives_next_step(&reason) {
+        format!("{reason}.")
+    } else {
+        format!("{reason}. {}", recovery_hint(hint))
     }
+}
+
+fn gives_next_step(reason: &str) -> bool {
+    reason
+        .rsplit_once(". ")
+        .is_some_and(|(_, last)| last.starts_with("Check the "))
 }
 
 pub fn detail_or<'a>(detail: &'a str, default: &'a str) -> &'a str {

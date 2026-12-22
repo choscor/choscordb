@@ -227,7 +227,11 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Rust makes the count text (`pending_changes_text`, `change_count_text`).
 - **Status line fields:** The line does not show the source name or the memory size. The tooltip and the accessible description give them.
 - **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
-- **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
+- **Failure text:** Rust makes the sentence of a failure: what failed, the reason and the next step (`failure_text`).
+  Use `reportFailure` or `EngineAdapter::failureMessage`. The `ui-policy` gate refuses a "Could not" text without a next step.
+- **Next step:** `failure_hint` in `crates/driver-api/src/row_status.rs` gives one next step for each error type.
+  When you add an `ErrorKind`, Rust does not compile until you give it a next step.
+  A failure shows one next step only.
 
 - **Loading:** The spinner shows each load in the place of its result.
   A navigator row shows the `IconSmall` `Loader` mark, because a row has no space for a spinner.

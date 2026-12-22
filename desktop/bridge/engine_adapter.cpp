@@ -180,7 +180,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             if (!d_->shutdownHistoryError.isEmpty()) {
                 d_->closing = false;
                 emit shutdownFailed(
-                    tr("Some query history could not be saved: %1").arg(d_->shutdownHistoryError),
+                    tr("Some query history was not saved: %1").arg(d_->shutdownHistoryError),
                     false);
             } else {
                 shutdown();

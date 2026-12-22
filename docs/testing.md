@@ -135,6 +135,7 @@ On each screen, the test makes sure of these points:
 - A field shows its full focus ring.
 - The layout comes to rest. A layout that repeats uses the processor all the time.
 - Escape closes a dialog, and the focus goes back to the control that had it.
+- A failure shows in one place only.
 
 To check one screen, start the test program with the name of the screen:
 

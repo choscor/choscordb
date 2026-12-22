@@ -237,7 +237,8 @@ void ValueDetailDialog::request(quint64 offset, quint32 maxBytes) {
 void ValueDetailDialog::fail(const QString& error) {
     loading_ = false;
     alignmentTarget_.reset();
-    statusLine_->showError(tr("Could not load the value: %1").arg(error));
+    statusLine_->showError(
+        EngineAdapter::failureMessage(tr("Could not load the value"), error, RecoveryHint::Retry));
     retry_->show();
     updateActions();
 }
