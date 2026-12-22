@@ -42,6 +42,7 @@ class PreviewTest final : public QObject {
     void statusLineLongErrorKeepsControlsAndFullDetails();
     void pinnedToastKeepsPriorityAndRestoresLatestNotice();
     void replacingToastShowsLatestNoticeAndCountWithoutQueueing();
+    void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();
     void toastCardUsesTokenInsetsWidthAndSharedDismissButton();
     void dismissingPinnedToastPreservesLaterOrdinaryNotice();
     void pinnedToastSpecimenIsPresentInBothThemes();

@@ -18,6 +18,7 @@
 #include <string_view>
 #include <utility>
 namespace choscordb {
+using query_workspace_detail::failureText;
 using query_workspace_detail::text;
 namespace {
 QString rowCountText(quint64 count) {
@@ -125,22 +126,11 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
         currentPage_ = e.page_index;
         jsonResultInvalidated_ = false;
         hasMore_ = e.has_more;
-        const bool hasResultPage = !columns_.empty();
-        setExecutionState(
-            EngineAdapter::queryResultState(hasResultPage, e.row_count),
+        presentLoadedResult(
             e.row_count == 0 && !viewFilters_.isEmpty()
                 ? tr("No rows match the active filters · Clear filters to restore all rows")
                 : QString{},
-            {completedDurationMs_ ? tr("Executed in %1 ms").arg(*completedDurationMs_) : QString{},
-             hasResultPage ? tr("Page %1").arg(e.page_index + 1) : QString{},
-             hasResultPage ? (completedAffectedRows_.isEmpty()
-                                  ? QString{}
-                                  : completedAffectedRows_ + QStringLiteral(" · ")) +
-                                 resultRowsText(e.row_count)
-                           : completedAffectedRows_,
-             hasResultPage ? tr("%1 in memory")
-                                 .arg(QLocale().formattedDataSize(qint64(model_->residentBytes())))
-                           : QString{}});
+            !columns_.empty(), e.row_count);
         if (filterBar_)
             filterBar_->setBusy(false);
         if (initialFilterPending_) {
@@ -156,10 +146,9 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
                 referenceFilterFailed_ = true;
                 currentPage_.reset();
                 hasMore_ = false;
-                filterBar_->showValidationError(tr("Referenced row filter could not start."));
-                setExecutionState(
-                    QueryState::Failed,
+                filterBar_->showValidationError(
                     tr("Could not filter the referenced rows: %1").arg(commandError_));
+                setExecutionState(QueryState::Failed);
             }
         } else if (deferredViewRequest_ && !model_->hasPendingEdits()) {
             deferredViewRequest_ = false;
@@ -266,13 +255,13 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             stepGridEdit(editApplied_ ? GridEditEvent::Applied : GridEditEvent::ApplyFailed,
                          text(e.error));
         if (editApplied_) {
-            model_->discardEdits();
+            model_->clearAppliedEdits();
             quint64 total = 0;
             for (auto count : e.edit_affected_rows)
                 total += count;
-            message(tr("Applied %1 grid changes (%2).")
-                        .arg(e.edit_affected_rows.size())
-                        .arg(affectedRowsText(total)));
+            reportDone(tr("Changes applied"), tr("Applied %1 grid changes (%2).")
+                                                  .arg(e.edit_affected_rows.size())
+                                                  .arg(affectedRowsText(total)));
             preserveViewOnRefresh_ = true;
             if (widgets_.objectReadOnly && queryConnection_)
                 openObjectData(*queryConnection_, objectId_, resultOrigin_,
@@ -283,9 +272,11 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                     adapter_->releaseQuery(*query_);
                 clearResult();
                 currentPage_.reset();
-                query_ = adapter_->execute(*queryConnection_, executedSql_,
-                                           connectionProfiles_.value(*queryConnection_),
-                                           querySettings_->preferences());
+                query_ = submitOwned([this] {
+                    return adapter_->execute(*queryConnection_, executedSql_,
+                                             connectionProfiles_.value(*queryConnection_),
+                                             querySettings_->preferences());
+                });
                 if (previous)
                     replaceStatementQuery(*previous, query_);
                 if (query_)
@@ -293,8 +284,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                 else {
                     preserveViewOnRefresh_ = false;
                     clearViewState();
-                    message(tr("The previous result view was invalidated because refresh could "
-                               "not start."));
+                    message(tr("Could not refresh the result: %1").arg(commandError_));
                 }
                 busy_ = query_.has_value();
                 executionFinished_ = !busy_;
@@ -349,40 +339,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     }
     if (eventKind == "connection_failed" || eventKind == "operation_failed" ||
         eventKind == "bridge_failed") {
-        if (executionModeConnection_ == e.id) {
-            executionModeToken_ = 0;
-            executionModeConnection_.reset();
-            executionModeEditor_.clear();
-        }
-        const bool connectionFailure =
-            eventKind == "connection_failed" && pendingConnections_.contains(e.id);
-        const auto failure =
-            text(e.error) +
-            (e.vendor_code.empty() ? QString{} : tr(" [Code: %1]").arg(text(e.vendor_code)));
-        if (connectionFailure)
-            setDocumentStatus(connectionAttemptEditors_.take(e.id).data(), QueryState::Failed,
-                              failure, pendingConnections_.value(e.id));
-        else if (eventKind == "operation_failed" && !widgets_.objectReadOnly &&
-                 selectedConnection() == e.id)
-            setDocumentStatus(widgets_.currentEditor(), QueryState::Failed, failure, {});
-        else if (eventKind == "bridge_failed" && workInFlight())
-            setExecutionState(QueryState::Failed, failure);
-        connectionAttemptStatus_.remove(e.id);
-        pendingConnections_.remove(e.id);
-        if (eventKind == "connection_failed") {
-            connectionProfiles_.remove(e.id);
-            connectionDrivers_.remove(e.id);
-            connectionSources_.remove(e.id);
-            connectionSources_.remove(e.id);
-            connectionSqlModes_.remove(e.id);
-            connectionTags_.remove(e.id);
-            connectionRowLimits_.remove(e.id);
-            databaseSwitches_.remove(e.id);
-            disconnecting_.remove(e.id);
-        }
-        message(text(e.error) +
-                (e.vendor_code.empty() ? QString{} : tr(" [Code: %1]").arg(text(e.vendor_code))));
-        updateActions();
+        handleConnectionFailure(e);
         return;
     }
     if (eventKind == "disconnected") {
@@ -448,7 +405,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         fetching_ = true;
         currentPage_.reset();
         hasMore_ = false;
-        adapter_->fetchPageAt(*query_, 0);
+        fetchPage(0);
         setExecutionState(QueryState::Running,
                           tr("Loading result view · %1 matching rows").arg(e.result_view_rows));
         updateActions();
@@ -456,9 +413,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     }
     if (eventKind == "result_view_failed") {
         viewBusy_ = false;
-        const auto failureDetail =
-            text(e.error) +
-            (e.vendor_code.empty() ? QString{} : tr(" [Code: %1]").arg(text(e.vendor_code)));
+        const auto failureDetail = failureText(e);
         if (referenceFilterPending_ || referenceFilterFailed_) {
             referenceFilterPending_ = false;
             referenceFilterFailed_ = true;
@@ -470,19 +425,11 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                 filterBar_->showValidationError(
                     tr("Could not filter the referenced rows: %1").arg(failureDetail));
             }
-            message(tr("Could not filter the referenced rows: %1").arg(failureDetail));
-            setExecutionState(QueryState::Failed,
-                              tr("Could not filter the referenced rows: %1").arg(failureDetail));
+            setExecutionState(QueryState::Failed);
             updateActions();
             return;
         }
-        if (filterBar_ && proposedFiltersFromDraft_)
-            filterBar_->showValidationError(failureDetail);
-        if (filterBar_)
-            filterBar_->setBusy(false);
-        message(tr("Result view was not changed: %1").arg(failureDetail));
-        setExecutionState(QueryState::Failed,
-                          tr("Previous result view restored: %1").arg(failureDetail));
+        keepPreviousResult(failureDetail);
         updateActions();
         return;
     }
@@ -538,7 +485,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         }
         schemaLease_ = e.lease_id;
         fetching_ = true;
-        adapter_->fetchPageAt(*query_, 0);
+        fetchPage(0);
         updateActions();
     } else if (eventKind == "stored_page") {
         if (cancellationPending_)
@@ -617,17 +564,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         const bool hasResultPage = currentPage_ && !columns_.empty();
         completedAffectedRows_ =
             e.has_affected_rows ? affectedRowsText(e.affected_rows) : QString{};
-        QString rowMetric = completedAffectedRows_;
-        if (hasResultPage)
-            rowMetric += (rowMetric.isEmpty() ? QString{} : QStringLiteral(" · ")) +
-                         resultRowsText(quint64(model_->rowCount()));
-        setExecutionState(
-            EngineAdapter::queryResultState(hasResultPage, quint64(model_->rowCount())), {},
-            {tr("Executed in %1 ms").arg(e.duration_ms),
-             hasResultPage ? tr("Page %1").arg(*currentPage_ + 1) : QString{}, rowMetric,
-             hasResultPage ? tr("%1 in memory")
-                                 .arg(QLocale().formattedDataSize(qint64(model_->residentBytes())))
-                           : QString{}});
+        presentLoadedResult({}, hasResultPage, quint64(model_->rowCount()));
         if (e.has_more_results)
             continueResultSets(outcome);
         else
@@ -648,9 +585,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         busy_ = false;
         fetching_ = false;
         hasMore_ = false;
-        const auto failure =
-            text(e.error) +
-            (e.vendor_code.empty() ? QString{} : tr(" [Code: %1]").arg(text(e.vendor_code)));
+        const auto failure = failureText(e);
         message(failure);
         if (EngineAdapter::queryTransition(documentState(resultEditor_), QueryEvent::Fail).allowed)
             setExecutionState(QueryState::Failed, failure);

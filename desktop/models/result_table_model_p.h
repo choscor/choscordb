@@ -1,4 +1,5 @@
 #pragma once
+#include "models/result_table_model.h"
 #include <QArrayData>
 #include <QByteArray>
 #include <QString>
@@ -27,4 +28,29 @@ struct AllocationCounter {
                (add(QtHeaderBytes) && add(std::max(value.capacity(), value.size()) + 1));
     }
 };
+inline void countCell(AllocationCounter& count, const Cell& cell) {
+    std::visit(
+        [&count](const auto& value) {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, QString>)
+                count.string(value);
+            else if constexpr (std::is_same_v<T, DecimalValue>)
+                count.string(value.text);
+            else if constexpr (std::is_same_v<T, QByteArray>)
+                count.binary(value);
+            else if constexpr (std::is_same_v<T, DeferredValue>)
+                count.string(value.type);
+            else if constexpr (std::is_same_v<T, FallbackText>) {
+                count.string(value.text);
+                count.string(value.databaseType);
+            } else if constexpr (std::is_same_v<T, UnavailableValue>) {
+                count.string(value.databaseType);
+                count.string(value.reason);
+            }
+        },
+        cell);
+}
+inline std::size_t insertedRowBytes(std::size_t columns) {
+    return columns * sizeof(Cell) + sizeof(ResultTableModel::Row) + 2;
+}
 }

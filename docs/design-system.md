@@ -168,7 +168,10 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   The title of a warning or an error toast is the severity: `Warning` or `Error`.
   Do not use `Success` as a title.
 - **Danger toast:** A danger toast stays until the user closes it.
+  A new danger toast replaces a visible success toast. The earlier errors stay behind it, and the title gives their number.
+  When the user closes the danger toast, the earlier error shows again.
 - **One outcome, one place:** A success or a warning outcome shows only in a toast.
+  A failure shows one time, in the location that the table gives. Do not send the same failure to two locations.
   A dialog status line shows only work in progress, errors and the neutral cancelled state.
   If no toast host is available, the status line keeps the outcome.
 - **Event locations:** Each class of event has one location.
@@ -177,10 +180,14 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   | --- | --- |
   | Query failure | The Messages pane has the full text. The status line has only the headline and the recovery hint. |
   | Query result | The result grid and the status line metrics. |
-  | Failed command or file operation | The shared error dialog (`MainWindow::reportError`). |
-  | Background error or blocked action | A replacing toast (`MainWindow::reportNotice`). |
+  | Failed command, connection or file operation | A danger toast (`MainWindow::reportFailure`, `QueryWorkspace::reportFailure`). |
+  | Blocked action | A warning toast (`MainWindow::reportNotice`, `QueryWorkspace::reportBlocked`). |
+  | Failed filter from the filter bar | The error text of the filter bar. The previous result stays. |
   | Success of a command | A success toast. |
-  | Work in a dialog | The dialog status line. |
+  | Work or failure in a dialog | The dialog status line. |
+
+- **Failed status line:** A temporary notice does not cover the headline of a failed query.
+- **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 
 - **Loading:** The spinner shows each load in the place of its result.
   A navigator row shows the `IconSmall` `Loader` mark, because a row has no space for a spinner.

@@ -9,22 +9,6 @@
 #include <QVBoxLayout>
 
 namespace choscordb {
-namespace {
-bool sameConditions(const QList<ResultFilterCondition>& left,
-                    const QList<ResultFilterCondition>& right) {
-    if (left.size() != right.size())
-        return false;
-    for (int index = 0; index < left.size(); ++index) {
-        if (left[index].column != right[index].column ||
-            left[index].operation != right[index].operation ||
-            left[index].valueKind != right[index].valueKind ||
-            left[index].value != right[index].value)
-            return false;
-    }
-    return true;
-}
-}
-
 ResultFilterBar::ResultFilterBar(QWidget* parent) : QWidget(parent) {
     setObjectName("resultFilterBar");
     setAccessibleName(tr("Result filters"));
@@ -111,7 +95,7 @@ void ResultFilterBar::setExpression(const QString& expression) {
 }
 
 bool ResultFilterBar::draftMatches(const QList<ResultFilterCondition>& filters) const {
-    return sameConditions(conditions(), filters);
+    return conditions() == filters;
 }
 
 void ResultFilterBar::markApplied(const QList<ResultFilterCondition>& filters) {

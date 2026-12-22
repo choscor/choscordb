@@ -74,10 +74,12 @@ pub enum RecoveryHint {
     RetryApproval,
     ReconnectManually,
     ReconnectAndRefreshNavigator,
+    CheckFile,
+    CheckValue,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -99,6 +101,8 @@ impl RecoveryHint {
         Self::RetryApproval,
         Self::ReconnectManually,
         Self::ReconnectAndRefreshNavigator,
+        Self::CheckFile,
+        Self::CheckValue,
     ];
 }
 
@@ -127,6 +131,8 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::RetryApproval => "Check the selected file or retry approval.",
         RecoveryHint::ReconnectManually => "Reconnect manually.",
         RecoveryHint::ReconnectAndRefreshNavigator => "Reconnect and refresh the navigator.",
+        RecoveryHint::CheckFile => "Check the file and its folder, then retry.",
+        RecoveryHint::CheckValue => "Check the value and retry.",
     }
 }
 

@@ -1,0 +1,225 @@
+#include "app/main_window.h"
+#include "app/object_data_workspace.h"
+#include "app/query_workspace.h"
+#include "design_system/table/table_style.h"
+#include "models/result_table_model.h"
+#include "toast_checks.h"
+#include "widgets/sql_editor/sql_editor.h"
+#include <QAbstractItemModelTester>
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QDialog>
+#include <QMenu>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableView>
+#include <QTimer>
+#include <QtTest>
+using namespace choscordb;
+
+class GridHistoryTest : public QObject {
+    Q_OBJECT
+    static bool load(ResultTableModel& model) {
+        ResultColumn id{}, name{};
+        id.name = "id";
+        name.name = "name";
+        if (!model.setPage({id, name}, {{qint64(1), QString("a")}, {qint64(2), QString("b")}}, 0))
+            return false;
+        model.setEditableColumns({false, true}, true, true, {false, true});
+        return true;
+    }
+    static QStringList snapshot(const ResultTableModel& model) {
+        QStringList rows;
+        for (int row = 0; row < model.rowCount(); ++row) {
+            QStringList cells;
+            for (int column = 0; column < model.columnCount(); ++column) {
+                const auto cell = model.index(row, column);
+                cells << cell.data().toString() + ":" +
+                             cell.data(design::CellChangeRole).toString();
+            }
+            rows << cells.join("|");
+        }
+        return rows;
+    }
+    static void focus(QTableView* grid) {
+        grid->window()->show();
+        grid->window()->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(grid->window()));
+        grid->setFocus();
+        QTRY_VERIFY(grid->hasFocus());
+    }
+    static void checkGrid(QTableView* grid, QPushButton* undo, QPushButton* redo) {
+        auto* model = qobject_cast<ResultTableModel*>(grid->model());
+        QVERIFY(model && undo && redo && load(*model));
+        focus(grid);
+        QVERIFY(!undo->isEnabled() && !redo->isEnabled());
+        const auto cell = model->index(0, 1);
+        QVERIFY(model->setData(cell, QString("changed")));
+        QTRY_VERIFY(undo->isEnabled() && !redo->isEnabled());
+        QVERIFY2(undo->toolTip().startsWith("Undo cell edit"), qPrintable(undo->toolTip()));
+        grid->setCurrentIndex(model->index(1, 0));
+        QTest::keyClick(grid, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(cell.data().toString(), QString("a"));
+        QCOMPARE(grid->currentIndex(), cell);
+        QVERIFY(!model->hasPendingEdits());
+        QTRY_VERIFY(!undo->isEnabled() && redo->isEnabled());
+        QTest::keyClick(grid, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(cell.data().toString(), QString("changed"));
+        QTRY_VERIFY(undo->isEnabled() && !redo->isEnabled());
+        undo->click();
+        QCOMPARE(cell.data().toString(), QString("a"));
+        QTRY_VERIFY(redo->isEnabled());
+        redo->click();
+        QCOMPARE(cell.data().toString(), QString("changed"));
+        QVERIFY(load(*model));
+        QTRY_VERIFY(!undo->isEnabled() && !redo->isEnabled());
+    }
+
+  private slots:
+    void everyStagedActionCanBeUndoneAndRedone() {
+        ResultTableModel model;
+        QAbstractItemModelTester tester(&model,
+                                        QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QVERIFY(load(model));
+        const auto apply = [&model](int step) {
+            switch (step) {
+            case 0:
+                return model.setData(model.index(0, 1), QString("first"));
+            case 1:
+                return model.setData(model.index(0, 1), QString("second"));
+            case 2:
+                return model.setNull(model.index(1, 1));
+            case 3:
+                return model.addRow();
+            case 4:
+                return model.setData(model.index(2, 1), QString("new row"));
+            case 5:
+                return model.duplicateRow(0);
+            case 6:
+                model.markRowsDeleted({1}, true);
+                return true;
+            case 7:
+                model.markRowsDeleted({1}, false);
+                return true;
+            case 8:
+                return model
+                    .stageCells({{0, 1, QString("p1")}, {1, 1, QString("p2")}},
+                                GridHistoryAction::Paste)
+                    .isEmpty();
+            case 9:
+                model.markRowsDeleted({0, 2}, true);
+                return true;
+            default:
+                model.discardEdits();
+                return true;
+            }
+        };
+        const QStringList labels = {"cell edit", "cell edit",     "set NULL",    "add row",
+                                    "cell edit", "duplicate row", "delete rows", "restore rows",
+                                    "paste",     "delete rows",   "discard"};
+        QList<QStringList> states{snapshot(model)};
+        QList<bool> pending{model.hasPendingEdits()};
+        for (int step = 0; step < labels.size(); ++step) {
+            QVERIFY2(apply(step), qPrintable(labels.at(step)));
+            states << snapshot(model);
+            pending << model.hasPendingEdits();
+            QCOMPARE(model.undoLabel().toLower(), "undo " + labels.at(step).toLower());
+            QVERIFY(model.redoLabel().isEmpty());
+        }
+        QVERIFY(!pending.last());
+        for (int round = 0; round < 2; ++round) {
+            for (int step = int(labels.size()); step > 0; --step) {
+                QCOMPARE(snapshot(model), states.at(step));
+                model.undoEdit();
+                QCOMPARE(snapshot(model), states.at(step - 1));
+                QCOMPARE(model.hasPendingEdits(), pending.at(step - 1));
+            }
+            QVERIFY(model.undoLabel().isEmpty());
+            for (int step = 0; step < labels.size(); ++step) {
+                model.redoEdit();
+                QCOMPARE(snapshot(model), states.at(step + 1));
+                QCOMPARE(model.hasPendingEdits(), pending.at(step + 1));
+            }
+            QVERIFY(model.redoLabel().isEmpty());
+        }
+    }
+    void newEditAfterUndoRemovesRedo() {
+        ResultTableModel model;
+        QVERIFY(load(model));
+        QVERIFY(model.setData(model.index(0, 1), QString("first")));
+        model.undoEdit();
+        QVERIFY(!model.redoLabel().isEmpty());
+        QVERIFY(model.setData(model.index(1, 1), QString("other")));
+        QVERIFY(model.redoLabel().isEmpty());
+        model.redoEdit();
+        QCOMPARE(model.index(0, 1).data().toString(), QString("a"));
+    }
+    void appliedEditsAndNewPagesEndTheHistory() {
+        ResultTableModel model;
+        QVERIFY(load(model));
+        QVERIFY(model.setData(model.index(0, 1), QString("first")));
+        model.clearAppliedEdits();
+        QVERIFY(!model.hasPendingEdits());
+        QVERIFY(model.undoLabel().isEmpty() && model.redoLabel().isEmpty());
+        QVERIFY(model.setData(model.index(0, 1), QString("first")));
+        QVERIFY(load(model));
+        QVERIFY(model.undoLabel().isEmpty());
+        QVERIFY(!model.undoEdit().isValid());
+        QCOMPARE(model.index(0, 1).data().toString(), QString("a"));
+    }
+    void rejectedStepLeavesDataAndHistoryUnchanged() {
+        ResultTableModel model;
+        QVERIFY(load(model));
+        const auto before = snapshot(model);
+        QVERIFY(!model.stageCells({{0, 1, QString("ok")}, {0, 0, QString("read only")}}).isEmpty());
+        QCOMPARE(snapshot(model), before);
+        QVERIFY(model.undoLabel().isEmpty());
+        QVERIFY(!model.hasPendingEdits());
+    }
+    void bothGridsUndoAndRedoWithButtonsAndKeys() {
+        MainWindow window;
+        window.show();
+        window.findChild<QAction*>("newQuery")->trigger();
+        checkGrid(window.findChild<QTableView*>("queryResults"),
+                  window.findChild<QPushButton*>("queryResultUndoEdit"),
+                  window.findChild<QPushButton*>("queryResultRedoEdit"));
+        ObjectDataWorkspace data(window.findChild<QueryWorkspace*>());
+        data.resize(900, 500);
+        checkGrid(data.findChild<QTableView*>("objectDataResults"),
+                  data.findChild<QPushButton*>("objectDataUndoEdit"),
+                  data.findChild<QPushButton*>("objectDataRedoEdit"));
+    }
+    void editMenuUndoFollowsTheFocus() {
+        MainWindow window;
+        window.show();
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* editor =
+            qobject_cast<SqlEditor*>(window.findChild<QTabWidget*>("editorTabs")->currentWidget());
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* undo = window.findChild<QAction*>("command_undo");
+        auto* redo = window.findChild<QAction*>("command_redo");
+        QVERIFY(editor && grid && undo && redo);
+        editor->setFocus();
+        QTRY_VERIFY(editor->hasFocus());
+        QTest::keyClicks(editor, "x");
+        QCOMPARE(editor->text(), QString("x"));
+        auto* model = qobject_cast<ResultTableModel*>(grid->model());
+        QVERIFY(load(*model));
+        QVERIFY(model->setData(model->index(0, 1), QString("changed")));
+        focus(grid);
+        undo->trigger();
+        QCOMPARE(model->index(0, 1).data().toString(), QString("a"));
+        QCOMPARE(editor->text(), QString("x"));
+        redo->trigger();
+        QCOMPARE(model->index(0, 1).data().toString(), QString("changed"));
+        editor->setFocus();
+        QTRY_VERIFY(editor->hasFocus());
+        undo->trigger();
+        QCOMPARE(editor->text(), QString());
+        QCOMPARE(model->index(0, 1).data().toString(), QString("changed"));
+    }
+};
+QTEST_MAIN(GridHistoryTest)
+#include "grid_history_test.moc"

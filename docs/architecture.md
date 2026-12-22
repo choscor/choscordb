@@ -94,6 +94,12 @@ This section keeps only the reasons that the code does not show.
 ### Grid values and edits
 
 - A Set value expression goes into the statement without a parameter, so the review shows it.
+- `GridHistory` in `crates/core/src/grid_history.rs` owns the order, the limits and the labels of the undo steps.
+  The C++ model keeps only the changed cells of each step, because the staged cells are in the model.
+- The history keeps a maximum of 200 steps and 32 MiB. The oldest step goes out first.
+  A step that is larger than the limit clears the history. An earlier step cannot apply after it.
+- Undo changes only staged grid edits. An undo step cannot restore data that the database committed.
+  Thus a new page or an applied change set clears the history.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
   For Oracle, the driver reads the plan rows and does not run the statement.

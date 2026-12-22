@@ -344,8 +344,13 @@ void ToastRegion::refreshReplacingNotice() {
         clearNotice();
         return;
     }
-    if (showing || (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
-                    !replacingNotices_.empty())) {
+    const bool failure =
+        !replacingNotices_.empty() && replacingNotices_.back().variant == ToastVariant::Danger;
+    const bool coversSuccess = failure && !pinned_ && currentNotice_ && !currentNotice_->progress &&
+                               currentNotice_->variant == ToastVariant::Success;
+    if (showing || coversSuccess ||
+        (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
+         !replacingNotices_.empty())) {
         currentNotice_ = replacingNotice();
         renderNotice(*currentNotice_);
     }
@@ -402,8 +407,11 @@ void ToastRegion::showProgress(const QString& title, const QString& detail) {
     renderProgress(title, detail);
 }
 void ToastRegion::showNextNotice() {
-    if (currentNotice_ && currentNotice_->count > 0)
-        replacingNotices_.clear();
+    if (currentNotice_ && currentNotice_->count > 0 && !replacingNotices_.empty()) {
+        replacingNotices_.pop_back();
+        std::erase_if(replacingNotices_,
+                      [](const Notice& notice) { return notice.variant != ToastVariant::Danger; });
+    }
     currentNotice_.reset();
     if (!queuedNotices_.empty()) {
         currentNotice_ = queuedNotices_.front();

@@ -164,6 +164,7 @@ struct ResultFilterCondition {
     QString operation;
     QString valueKind;
     QString value;
+    bool operator==(const ResultFilterCondition&) const = default;
 };
 struct QueryPreferenceLimits {
     quint32 version, minPageSize, maxPageSize, defaultPageSize, maxTimeoutSeconds;
@@ -269,6 +270,8 @@ enum class RecoveryHint : uint8_t {
     RetryApproval,
     ReconnectManually,
     ReconnectAndRefreshNavigator,
+    CheckFile,
+    CheckValue,
 };
 struct RowStatus {
     RowStatusKind kind = RowStatusKind::None;
@@ -791,6 +794,9 @@ class EngineAdapter final : public QObject {
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);
+    static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
+    void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
+    const QObject* commandOwner() const { return commandOwner_; }
     static QString gridEditNote(GridEditNote note);
     static QString sshTrustNote(SshTrustNote note);
     static Presentation profileOperationPresentation(ProfileOperation operation,
@@ -909,6 +915,7 @@ class EngineAdapter final : public QObject {
                         bool duringShutdown = false);
     void finishShutdown();
     struct Private;
+    const QObject* commandOwner_ = nullptr;
     std::unique_ptr<Private> d_;
 };
 }

@@ -45,7 +45,7 @@ This library owns reusable presentation and Qt control customization.
 | Dialog shell | `dialog_shell/`: reusable nonmodal `QDialog` shell, content/status styles, and `createSections()` for edge-to-edge dialog sections (`ModalDialog` has the same) |
 | Dialog sections | `dialog_sections/`: Kumo dialog header, growing body, and elevated padded footer for dialogs; an empty footer and its separator stay hidden; `addDismissButton()` adds the shared header close button |
 | Confirmation dialog | `confirmation_dialog/`: reusable QMessageBox contract and presentation |
-| Toast region | `toast_region/`: host-attached queued notices with `kumo-<status>-tint` fills, status text and a status icon; a neutral progress notice; reading-time and focus/hover pauses, pinned failures, one replacing notice with a count (`previewToast_replacing`), and bounded full Details |
+| Toast region | `toast_region/`: host-attached queued notices with `kumo-<status>-tint` fills, status text and a status icon; a neutral progress notice; reading-time and focus/hover pauses, pinned failures, one replacing notice with a count that shows the earlier error after a dismissal (`previewToast_replacing`), and bounded full Details |
 | Shared glyphs | `control_glyphs/`: select/spin overlays and arrow painting; Qt retains hit testing |
 
 Stock Qt widgets remain stock widgets. Their owning modules supply styles and,

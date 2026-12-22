@@ -75,11 +75,14 @@ GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names) {
     auto* restoreRows =
         button(QueryWorkspace::tr("Restore rows"), names.restoreRows, design::Icon::Refresh);
     auto* setNull = button(QueryWorkspace::tr("Set NULL"), names.setNull, design::Icon::Prohibit);
+    auto* undoEdit = button(QueryWorkspace::tr("Undo"), names.undoEdit, design::Icon::Undo);
+    auto* redoEdit = button(QueryWorkspace::tr("Redo"), names.redoEdit, design::Icon::Redo);
     auto* discardEdits =
         button(QueryWorkspace::tr("Discard"), names.discardEdits, design::Icon::Cancel);
     auto* applyEdits = button(QueryWorkspace::tr("Apply…"), names.applyEdits, design::Icon::Check);
     bar->hide();
-    return {bar, addRow, deleteRows, restoreRows, setNull, discardEdits, applyEdits};
+    return {bar,      addRow,   deleteRows,   restoreRows, setNull,
+            undoEdit, redoEdit, discardEdits, applyEdits};
 }
 using query_workspace_detail::nextEditRequestToken;
 using query_workspace_detail::text;
@@ -109,10 +112,15 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     setupCellEditor();
     connect(querySettings_, &QuerySettingsController::readyChanged, this,
             [this](bool) { updateActions(); });
-    connect(querySettings_, &QuerySettingsController::failed, this,
-            [this](const QString& error) { message(tr("Query preferences: %1").arg(error)); });
+    connect(querySettings_, &QuerySettingsController::failed, this, [this](const QString& error) {
+        reportFailure(tr("Could not use the query preferences"), error,
+                      RecoveryHint::OpenPreferences);
+    });
     connect(adapter_, &EngineAdapter::historyWriteFailed, this,
-            [this](quint64, const QString& error) { message(tr("History: %1").arg(error)); });
+            [this](quint64, const QString& error) {
+                reportFailure(tr("Could not save the query to history"), error,
+                              RecoveryHint::CheckFile);
+            });
     if (widgets_.exportResult)
         connect(widgets_.exportResult, &QPushButton::clicked, this, [this] {
             if (!query_ || exporting_ || !queryAvailable())
@@ -142,7 +150,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
                     fallback->text.toUtf8(),
                     tr("Server text fallback · %1").arg(fallback->databaseType), false);
                 !error.isEmpty())
-                message(error);
+                reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
             return;
         }
         if (const auto* binary = std::get_if<QByteArray>(&*cell)) {
@@ -154,7 +162,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             if (const auto error =
                     detail_->openInlineValue(*binary, tr("Binary · %1").arg(type), true);
                 !error.isEmpty())
-                message(error);
+                reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
             return;
         }
         if (!query_ || !queryAvailable())
@@ -174,6 +182,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(model_, &ResultTableModel::pendingEditsChanged, this,
             &QueryWorkspace::pendingEditsChanged);
     connect(model_, &ResultTableModel::pendingEditsChanged, this, [this](bool) {
+        clearReport();
         ++editPolicyGeneration_;
         if (!editabilityPlanning_) {
             updateActions();
@@ -239,16 +248,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
         if (rowJsonIndex_.isValid())
             clearRowJson();
     });
-    connect(adapter_, &EngineAdapter::commandFailed, this, [this](const QString& error) {
-        commandError_ = error;
-        if (fetching_) {
-            busy_ = fetching_ = false;
-            setExecutionState(QueryState::Failed,
-                              tr("Could not load the result page: %1").arg(error));
-        }
-        message(error);
-        updateActions();
-    });
+    connect(adapter_, &EngineAdapter::commandFailed, this, &QueryWorkspace::handleCommandFailure);
     connect(widgets_.run, &QAction::triggered, this, [this] { execute(RunScope::Current); });
     if (widgets_.explain)
         connect(widgets_.explain, &QAction::triggered, this, &QueryWorkspace::explainStatement);
@@ -283,7 +283,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             busy_ = true;
             setExecutionState(QueryState::Running, tr("Loading result page…"));
             updateActions();
-            adapter_->fetchPageAt(*query_, currentPage_.value_or(0) + 1);
+            fetchPage(currentPage_.value_or(0) + 1);
         }
     });
     if (widgets_.previousPage)
@@ -295,7 +295,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
                 fetching_ = true;
                 setExecutionState(QueryState::Running, tr("Loading result page…"));
                 updateActions();
-                adapter_->fetchPageAt(*query_, *currentPage_ - 1);
+                fetchPage(*currentPage_ - 1);
             }
         });
     auto* copy = new QShortcut(QKeySequence::Copy, widgets_.grid);
@@ -344,8 +344,8 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
                 appendSetValueActions(menu, clicked, current);
                 for (auto command :
                      {GridCommand::DuplicateRow, GridCommand::AddRow, GridCommand::DeleteRows,
-                      GridCommand::RestoreRows, GridCommand::SetNull, GridCommand::ApplyEdits,
-                      GridCommand::DiscardEdits})
+                      GridCommand::RestoreRows, GridCommand::SetNull, GridCommand::Undo,
+                      GridCommand::Redo, GridCommand::ApplyEdits, GridCommand::DiscardEdits})
                     menu.addAction(gridAction(command));
             }
             menu.addSeparator();
@@ -421,7 +421,7 @@ bool QueryWorkspace::changeDocumentConnection(SqlEditor* editor, quint64 connect
     if (!editor || !label)
         return false;
     if (workInFlight()) {
-        message(tr("Finish or cancel the active query before changing its connection."));
+        reportBlocked(tr("Finish or cancel the active query before changing its connection."));
         return false;
     }
     editor->setConnectionTarget(connection, *label);
@@ -527,7 +527,7 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
 }
 void QueryWorkspace::showProfiles(const QString& profileId) {
     if (stopping_ || workInFlight()) {
-        message(tr("Finish or cancel active database work before managing connections."));
+        reportBlocked(tr("Finish or cancel active database work before managing connections."));
         return;
     }
     const bool existingDialog = profiles_ != nullptr;
@@ -561,7 +561,7 @@ void QueryWorkspace::showProfiles(const QString& profileId) {
 }
 void QueryWorkspace::manageSavedProfile(const QString& profileId, const QString& action) {
     if (stopping_ || workInFlight()) {
-        message(tr("Finish or cancel active database work before managing connections."));
+        reportBlocked(tr("Finish or cancel active database work before managing connections."));
         return;
     }
     showProfiles(profileId);
@@ -617,14 +617,16 @@ bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, c
     widgets_.messages->clear();
     message(tr("Object data: %1").arg(label));
     commandError_.clear();
-    query_ = adapter_->openObjectData(connection, object, preferences, time);
+    query_ = submitOwned(
+        [&] { return adapter_->openObjectData(connection, object, preferences, time); });
     if (preserveView && query_)
         viewRefreshQuery_ = query_;
     else if (preserveView && !query_) {
         preserveViewOnRefresh_ = false;
         clearViewState();
-        message(tr("The previous result view was invalidated because refresh could not start."));
     }
+    if (!query_)
+        message(tr("Could not read the object: %1").arg(commandError_));
     if (query_) {
         editTargetToken_ = nextEditRequestToken();
         adapter_->inspectEditTarget(connection, object, editTargetToken_, time);
@@ -632,8 +634,7 @@ bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, c
     busy_ = query_.has_value();
     executionFinished_ = !busy_;
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail,
-                        busy_ ? tr("Loading object data…")
-                              : tr("Object read could not be submitted: %1").arg(commandError_));
+                        busy_ ? tr("Loading object data…") : QString{});
     updateActions();
     return true;
 }
@@ -697,14 +698,13 @@ std::optional<quint64> QueryWorkspace::connectSqlite(const QString& path) {
         source.driver = QStringLiteral("sqlite");
         source.path = path;
         connectionSources_.insert(*id, source);
+        unreportedConnections_.insert(*id);
     }
     return id;
 }
 std::optional<quint64> QueryWorkspace::connectSavedProfile(const SavedProfile& profile) {
-    if (stopping_ || workInFlight()) {
-        message(tr("Finish or cancel active database work before connecting."));
+    if (stopping_ || workInFlight())
         return std::nullopt;
-    }
     const auto id = adapter_->connectProfile(profile);
     if (id) {
         pendingConnections_.insert(*id, profile.name);
@@ -831,15 +831,22 @@ void QueryWorkspace::updateActions() {
     if (widgets_.discardEdits)
         widgets_.discardEdits->setEnabled(model_->hasPendingEdits() && !inFlight &&
                                           !editabilityPlanning_);
+    if (widgets_.undoEdit)
+        widgets_.undoEdit->setEnabled(!inFlight && !editabilityPlanning_ &&
+                                      !model_->undoLabel().isEmpty());
+    if (widgets_.redoEdit)
+        widgets_.redoEdit->setEnabled(!inFlight && !editabilityPlanning_ &&
+                                      !model_->redoLabel().isEmpty());
     emit activityChanged(inFlight);
     if (!displayedResult) {
-        for (auto* button : {widgets_.addRow, widgets_.deleteRows, widgets_.restoreRows,
-                             widgets_.setNull, widgets_.applyEdits, widgets_.discardEdits})
+        for (auto* button :
+             {widgets_.addRow, widgets_.deleteRows, widgets_.restoreRows, widgets_.setNull,
+              widgets_.undoEdit, widgets_.redoEdit, widgets_.applyEdits, widgets_.discardEdits})
             if (button)
                 button->setEnabled(false);
     }
     updateGridActions();
-    updateApplyToolTip();
+    updateShortcutToolTips();
 }
 void QueryWorkspace::updateSetNullAction() {
     if (!widgets_.setNull)
@@ -887,14 +894,14 @@ void QueryWorkspace::execute(RunScope scope) {
         static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND)), scope,
         driverForConnection(*connection), connectionSqlModes_.value(*connection));
     if (!range.valid) {
-        message(scope == RunScope::All ? tr("No executable statement in the document.")
-                                       : tr("No executable statement at the cursor."));
+        reportBlocked(scope == RunScope::All ? tr("No executable statement in the document.")
+                                             : tr("No executable statement at the cursor."));
         return;
     }
     const auto gate =
         EngineAdapter::executionGate(connectionTags_.value(*connection).safety, range);
     if (gate.decision == SqlGateDecision::Reject) {
-        message(gate.message);
+        reportBlocked(gate.message);
         return;
     }
     if (gate.decision == SqlGateDecision::Confirm &&
@@ -919,7 +926,7 @@ void QueryWorkspace::execute(RunScope scope) {
                                                                  ? tr("Result")
                                                                  : plan.statements.first().label});
     else if (!plan.valid) {
-        message(plan.error);
+        reportFailure(tr("Could not read the statements"), plan.error, RecoveryHint::RefineOrRetry);
         return;
     } else
         for (const auto& statement : plan.statements)

@@ -1,3 +1,4 @@
+#include "app/error_feedback.h"
 #include "app/query_workspace.h"
 #include "app/query_workspace_p.h"
 #include "app/result_filter_bar.h"
@@ -170,7 +171,7 @@ void QueryWorkspace::setupResultViewControls() {
                     viewSorts_, static_cast<quint32>(column),
                     QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
                 if (!next.error.isEmpty()) {
-                    message(next.error);
+                    reportBlocked(next.error);
                     return;
                 }
                 requestResultView(viewFilters_, next.sorts);
@@ -212,17 +213,6 @@ void QueryWorkspace::setupResultViewControls() {
 
 EngineAdapter* QueryWorkspace::adapter() const {
     return adapter_.data();
-}
-
-void QueryWorkspace::message(const QString& value) {
-    widgets_.messages->appendPlainText(value);
-    if (resultEditor_ && widgets_.currentEditor() == resultEditor_) {
-        auto saved = resultEditor_->property("resultStatus").toMap();
-        if (saved.value("source").toString() == resultOrigin_) {
-            saved.insert("messages", widgets_.messages->toPlainText());
-            resultEditor_->setProperty("resultStatus", saved);
-        }
-    }
 }
 
 void QueryWorkspace::setExecutionState(QueryState state, const QString& detail,
@@ -267,8 +257,10 @@ bool QueryWorkspace::stepGridEdit(GridEditEvent event, const QString& detail) {
     }
     gridEdit_ = next.state;
     if (const auto shown = EngineAdapter::gridEditPresentation(gridEdit_, detail);
-        shown.tone == Tone::Error)
-        message(shown.message);
+        shown.tone == Tone::Error) {
+        notice_ = shown.message;
+        showFailure(widgets_.dialogParent, notice_);
+    }
     return true;
 }
 
@@ -412,20 +404,19 @@ void QueryWorkspace::submitResultView(const QList<ResultFilterCondition>& filter
     if (!query_)
         return;
     proposedViewFilters_ = filters;
-    proposedFiltersFromDraft_ = filterBar_->draftMatches(filters);
+    proposedFiltersFromDraft_ = filters != viewFilters_ && filterBar_->draftMatches(filters);
     proposedViewSorts_ = sorts;
     commandError_.clear();
-    const bool accepted = filters.isEmpty() && sorts.isEmpty()
-                              ? adapter_->clearResultView(*query_)
-                              : adapter_->applyResultView(*query_, filters, sorts);
+    const bool accepted = submitOwned([&] {
+        return filters.isEmpty() && sorts.isEmpty()
+                   ? adapter_->clearResultView(*query_)
+                   : adapter_->applyResultView(*query_, filters, sorts);
+    });
     if (!accepted) {
         proposedViewFilters_ = viewFilters_;
         proposedViewSorts_ = viewSorts_;
-        if (proposedFiltersFromDraft_)
-            filterBar_->showValidationError(
-                tr("Filters could not be applied. See Messages for details."));
-        setExecutionState(QueryState::Failed,
-                          tr("Previous result view restored: %1").arg(commandError_));
+        if (!initialFilterPending_ && !referenceFilterPending_)
+            keepPreviousResult(commandError_);
         updateActions();
         return;
     }

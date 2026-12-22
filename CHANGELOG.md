@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Undo and redo staged grid changes with toolbar buttons, Ctrl+Z and Ctrl+Shift+Z, or the Edit menu, in SQL results and object data. This includes cell edits, NULL, paste, added, duplicated, deleted and restored rows, and Discard. Applied changes are saved in the database and cannot be undone.
+- Each failure now shows one time and says what failed and what to do next. A failed command, connection or file shows one notification that stays until you close it, instead of a dialog or a line in Messages. A failed query stays in Messages, and a failed filter shows below the filter bar and keeps the previous result.
+
 ## [0.2.1]
 
 - Added Oracle Database connections with their own profile choice and logo. A connection profile connects by service name or by SID, through TCP or TCPS, an SSH tunnel or a SOCKS proxy. Oracle connections need Oracle Instant Client 19 or later.

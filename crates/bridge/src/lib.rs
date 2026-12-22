@@ -19,6 +19,11 @@ mod document_io;
 mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
+mod grid_history;
+pub use grid_history::{
+    RustGridHistory, grid_history_clear, grid_history_labels, grid_history_new,
+    grid_history_record, grid_history_redo, grid_history_undo,
+};
 mod metadata_policy;
 mod quick_filter;
 pub use quick_filter::{quick_filter_compose_policy, quick_filter_options_policy};
@@ -830,6 +835,8 @@ pub mod ffi {
         RetryApproval,
         ReconnectManually,
         ReconnectAndRefreshNavigator,
+        CheckFile,
+        CheckValue,
     }
     struct RowStatusDto {
         kind: RowStatusKindDto,
@@ -1476,6 +1483,24 @@ pub mod ffi {
         folder: bool,
         path: String,
         pattern: String,
+    }
+    enum GridHistoryActionDto {
+        EditCell,
+        SetNull,
+        Paste,
+        AddRow,
+        DuplicateRow,
+        DeleteRows,
+        RestoreRows,
+        Discard,
+    }
+    struct GridHistoryRecordDto {
+        id: u64,
+        dropped: Vec<u64>,
+    }
+    struct GridHistoryLabelsDto {
+        undo: String,
+        redo: String,
     }
     struct GridPastePlanDto {
         error: String,
@@ -2128,6 +2153,17 @@ pub mod ffi {
             chunk: &[u8],
             has_lease: bool,
         ) -> DeferredAssemblyDto;
+        type RustGridHistory;
+        fn grid_history_new() -> Box<RustGridHistory>;
+        fn grid_history_record(
+            history: &mut RustGridHistory,
+            action: GridHistoryActionDto,
+            bytes: u64,
+        ) -> GridHistoryRecordDto;
+        fn grid_history_undo(history: &mut RustGridHistory) -> u64;
+        fn grid_history_redo(history: &mut RustGridHistory) -> u64;
+        fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
+        fn grid_history_clear(history: &mut RustGridHistory);
         type QuickSearchQuery;
         fn quick_search_query(query: &str) -> Box<QuickSearchQuery>;
         fn score(self: &QuickSearchQuery, name: &str) -> i32;
@@ -2225,6 +2261,7 @@ pub mod ffi {
             event: ProfileTestEventDto,
         ) -> ProfileTestTransitionDto;
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
+        fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
         fn object_action_unavailable_reason(
             action: &str,
             driver: &str,

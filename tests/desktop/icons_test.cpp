@@ -124,7 +124,9 @@ class IconsTest final : public QObject {
                                                        {Icon::EyeSlash, "eye-slash"},
                                                        {Icon::Trash, "trash"},
                                                        {Icon::ArrowUp, "arrow-up"},
-                                                       {Icon::ArrowDown, "arrow-down"}};
+                                                       {Icon::ArrowDown, "arrow-down"},
+                                                       {Icon::Undo, "arrow-u-up-left"},
+                                                       {Icon::Redo, "arrow-u-up-right"}};
         for (const auto& [role, name] : expected)
             QCOMPARE(iconResourcePath(role), QStringLiteral(":/icons/%1.svg").arg(name));
         for (const auto& definition : iconCatalog()) {

@@ -1527,6 +1527,8 @@ fn grid_shortcut_ids_round_trip_with_their_snake_case_names() {
         "grid_edit_cell",
         "grid_apply_edits",
         "grid_discard_edits",
+        "grid_undo",
+        "grid_redo",
     ];
     let preferences = ffi::EditorPreferencesDto {
         version: 2,

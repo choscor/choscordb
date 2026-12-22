@@ -40,6 +40,7 @@ class StatusLine final : public QWidget {
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
     QWidget* pagingWidget() const { return paging_; }
+    State state() const { return state_; }
     void setAvailable(bool available);
     void setNeutral(bool neutral = true);
     void setMessage(const QString& message);

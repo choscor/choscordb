@@ -53,7 +53,7 @@ void QueryWorkspace::setCellValue(const QPersistentModelIndex& index, const QStr
                                                     type, model_->inserted()[index.row()],
                                                     model_->columnNullable(index.column()));
     if (!choice.error.isEmpty()) {
-        message(choice.error);
+        reportBlocked(choice.error);
         return;
     }
     bool staged = false;
@@ -67,13 +67,14 @@ void QueryWorkspace::setCellValue(const QPersistentModelIndex& index, const QStr
         QString error;
         auto parsed = EngineAdapter::parseGridEditValue(type, choice.text, &error);
         if (!parsed) {
-            message(error);
+            reportFailure(tr("Could not change the cell"), error, RecoveryHint::CheckValue);
             return;
         }
         staged = model_->stageCell(index, std::move(*parsed));
     }
     if (!staged)
-        message(tr("The cell cannot take this value. Discard other staged edits and try again."));
+        reportBlocked(
+            tr("The cell cannot take this value. Discard other staged edits and try again."));
 }
 void QueryWorkspace::pasteCells(const QModelIndex& target) {
     if (!cellEditEligible(target))
@@ -91,7 +92,7 @@ void QueryWorkspace::pasteCells(const QModelIndex& target) {
         EngineAdapter::gridPastePlan(QGuiApplication::clipboard()->text(), top, left, rows, columns,
                                      model_->rowCount(), model_->columnCount());
     if (!plan.error.isEmpty()) {
-        message(plan.error);
+        reportFailure(tr("Could not paste"), plan.error, RecoveryHint::CheckValue);
         return;
     }
     std::vector<ResultTableModel::StagedCell> cells;
@@ -102,19 +103,18 @@ void QueryWorkspace::pasteCells(const QModelIndex& target) {
             model_->columns()[static_cast<std::size_t>(cell.column)].databaseType, cell.text,
             &error);
         if (!value) {
-            message(tr("Row %1, column %2: %3")
-                        .arg(cell.row + 1)
-                        .arg(model_
-                                 ->headerData(cell.column, Qt::Horizontal,
-                                              ResultTableModel::HeaderNameRole)
-                                 .toString(),
-                             error));
+            const auto name =
+                model_->headerData(cell.column, Qt::Horizontal, ResultTableModel::HeaderNameRole);
+            reportFailure(
+                tr("Could not paste into row %1, column %2").arg(cell.row + 1).arg(name.toString()),
+                error, RecoveryHint::CheckValue);
             return;
         }
         cells.push_back({cell.row, cell.column, std::move(*value)});
     }
-    if (const auto error = model_->stageCells(std::move(cells)); !error.isEmpty())
-        message(error);
+    if (const auto error = model_->stageCells(std::move(cells), GridHistoryAction::Paste);
+        !error.isEmpty())
+        reportBlocked(error);
 }
 void QueryWorkspace::loadCellFile(const QPersistentModelIndex& index) {
     const auto path =
@@ -126,11 +126,11 @@ void QueryWorkspace::loadCellFile(const QPersistentModelIndex& index) {
         watcher->deleteLater();
         auto result = watcher->result();
         if (!result.error.isEmpty()) {
-            message(tr("Load value: %1").arg(result.error));
+            reportFailure(tr("Could not load the value"), result.error, RecoveryHint::CheckFile);
             return;
         }
         if (!index.isValid() || !model_->stageCell(index, std::move(result.bytes)))
-            message(
+            reportBlocked(
                 tr("The cell cannot take this value. Discard other staged edits and try again."));
     });
     watcher->setFuture(DocumentIo().readCell(path));
@@ -142,7 +142,7 @@ void QueryWorkspace::saveCellFile(const QPersistentModelIndex& index) {
     if (!bytes && (!deferred || deferred->fallback))
         return;
     if (deferred && query_ && valueSaves_.contains({*query_, deferred->handle})) {
-        message(tr("Save value: this value is still saving."));
+        reportBlocked(tr("This value is still saving. Wait until it is saved."));
         return;
     }
     const auto path = QFileDialog::getSaveFileName(widgets_.dialogParent, tr("Save value to file"));
@@ -150,12 +150,13 @@ void QueryWorkspace::saveCellFile(const QPersistentModelIndex& index) {
         return;
     if (deferred) {
         if (!query_) {
-            message(tr("Save value: the result is no longer available."));
+            reportFailure(tr("Could not save the value"), tr("The result is no longer available."),
+                          RecoveryHint::RetryQuery);
             return;
         }
         if (const auto error = adapter_->saveValueToFile(*query_, deferred->handle, path);
             !error.isEmpty()) {
-            message(tr("Save value: %1").arg(error));
+            reportFailure(tr("Could not save the value"), error, RecoveryHint::CheckFile);
             return;
         }
         valueSaves_.insert({*query_, deferred->handle}, path);
@@ -166,11 +167,16 @@ void QueryWorkspace::saveCellFile(const QPersistentModelIndex& index) {
             [this, watcher, path, size = bytes->size()] {
                 watcher->deleteLater();
                 const auto result = watcher->result();
-                message(result.error.isEmpty()
-                            ? tr("Saved %1 bytes to %2.").arg(QLocale().toString(size), path)
-                            : tr("Save value: %1").arg(result.error));
+                reportValueSaved(size, path, result.error);
             });
     watcher->setFuture(DocumentIo().writeCell(path, *bytes));
+}
+void QueryWorkspace::reportValueSaved(qint64 bytes, const QString& path, const QString& error) {
+    if (error.isEmpty())
+        reportDone(tr("Value saved"),
+                   tr("Saved %1 bytes to %2.").arg(QLocale().toString(bytes), path));
+    else
+        reportFailure(tr("Could not save the value"), error, RecoveryHint::CheckFile);
 }
 void QueryWorkspace::handleValueSaveEvent(const BridgeEvent& event) {
     const auto kind = query_workspace_detail::text(event.kind);
@@ -179,8 +185,9 @@ void QueryWorkspace::handleValueSaveEvent(const BridgeEvent& event) {
     const auto path = valueSaves_.take({event.id, event.value_handle});
     if (path.isEmpty())
         return;
-    message(kind == QLatin1String("value_saved")
-                ? tr("Saved %1 bytes to %2.").arg(QLocale().toString(event.total_bytes), path)
-                : tr("Save value: %1").arg(query_workspace_detail::text(event.error)));
+    reportValueSaved(qint64(event.total_bytes), path,
+                     kind == QLatin1String("value_saved")
+                         ? QString{}
+                         : query_workspace_detail::text(event.error));
 }
 }

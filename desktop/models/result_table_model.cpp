@@ -1,5 +1,6 @@
 #include "models/result_table_model.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/grid_edit_history.h"
 #include "design_system/fonts/fonts.h"
 #include "design_system/table/table_style.h"
 #include "models/result_table_model_p.h"
@@ -16,6 +17,7 @@
 namespace choscordb {
 namespace {
 using result_model_detail::AllocationCounter;
+using result_model_detail::insertedRowBytes;
 using result_model_detail::QtHeaderBytes;
 GridCell gridCellKind(const Cell& cell) {
     if (std::holds_alternative<QByteArray>(cell))
@@ -106,14 +108,21 @@ QString headerType(const ResultColumn& column) {
     }
     return type;
 }
-std::size_t insertedRowBytes(std::size_t columns) {
-    return columns * sizeof(Cell) + sizeof(ResultTableModel::Row) + 2;
-}
 }
 ResultTableModel::ResultTableModel(QObject* parent, std::size_t byteBudget)
-    : QAbstractTableModel(parent), byteBudget_(byteBudget) {
+    : QAbstractTableModel(parent), history_(std::make_unique<GridEditHistory>()),
+      byteBudget_(byteBudget) {
     for (std::size_t kind = 0; kind < GridCellKinds; ++kind)
         cellPolicies_[kind] = EngineAdapter::gridCellPolicy(GridCell(kind));
+}
+ResultTableModel::~ResultTableModel() = default;
+bool ResultTableModel::setByteBudget(std::size_t bytes) {
+    if (bytes < residentBytes_ + stagedBytes_)
+        return false;
+    if (bytes < byteBudget_)
+        clearHistory();
+    byteBudget_ = bytes;
+    return true;
 }
 const GridCellPolicy& ResultTableModel::cellPolicy(const Cell& cell) const {
     return cellPolicies_[std::size_t(gridCellKind(cell))];
@@ -366,26 +375,7 @@ ResultTableModel::PreparedPage ResultTableModel::preparePage(std::vector<ResultC
     for (const auto& row : page.rows) {
         count.add(row.capacity(), sizeof(Cell));
         for (const auto& cell : row)
-            std::visit(
-                [&count](const auto& value) {
-                    using T = std::decay_t<decltype(value)>;
-                    if constexpr (std::is_same_v<T, QString>)
-                        count.string(value);
-                    else if constexpr (std::is_same_v<T, DecimalValue>)
-                        count.string(value.text);
-                    else if constexpr (std::is_same_v<T, QByteArray>)
-                        count.binary(value);
-                    else if constexpr (std::is_same_v<T, DeferredValue>)
-                        count.string(value.type);
-                    else if constexpr (std::is_same_v<T, FallbackText>) {
-                        count.string(value.text);
-                        count.string(value.databaseType);
-                    } else if constexpr (std::is_same_v<T, UnavailableValue>) {
-                        count.string(value.databaseType);
-                        count.string(value.reason);
-                    }
-                },
-                cell);
+            result_model_detail::countCell(count, cell);
     }
     count.add(page.display.capacity(), sizeof(QString));
     for (std::size_t cell = 0; cell < cells; ++cell)
@@ -418,6 +408,7 @@ bool ResultTableModel::setPage(PreparedPage page, std::vector<ResultCellMetadata
     filterable_ = std::move(page.filterable);
     headerTypes_ = std::move(page.headerTypes);
     resetPendingCounts();
+    clearHistory();
     linkColumns_.assign(columns_.size(), false);
     inserted_.assign(rows_.size(), false);
     deleted_.assign(rows_.size(), false);
@@ -516,6 +507,7 @@ std::size_t ResultTableModel::editCharge(const Cell& value, const QString& displ
 void ResultTableModel::stageValue(int row, int column, Cell value, QString display,
                                   std::size_t bytes) {
     preserveOriginal(row);
+    recordCell(row, column, value);
     const bool filterable = EngineAdapter::foreignKeyValueFilterable(value);
     rows_[row][column] = std::move(value);
     auto& entry = edits_[cellKey(row, column)];
@@ -547,7 +539,9 @@ bool ResultTableModel::setData(const QModelIndex& index, const QVariant& value, 
     const auto bytes = parsedBytes + editCharge(*converted, display);
     if (bytes > available)
         return false;
+    startStep();
     stageValue(index.row(), index.column(), std::move(*converted), std::move(display), bytes);
+    finishStep(GridHistoryAction::EditCell);
     emit dataChanged(index, index);
     emit pendingEditsChanged(hasPendingEdits());
     return true;
@@ -621,8 +615,10 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
         return evaluation;
     }
     evaluation.bytes = charge.bytes;
+    startStep();
     stageValue(index.row(), index.column(), std::move(*evaluation.value), std::move(display),
                evaluation.bytes);
+    finishStep(GridHistoryAction::EditCell);
     emit dataChanged(index, index);
     emit pendingEditsChanged(hasPendingEdits());
     return evaluation;
@@ -642,7 +638,12 @@ bool ResultTableModel::stageCellAt(int row, int column, Cell value, const QStrin
     return true;
 }
 bool ResultTableModel::setNull(const QModelIndex& index) {
-    if (!(flags(index) & Qt::ItemIsEditable) || !stageNull(index.row(), index.column()))
+    if (!(flags(index) & Qt::ItemIsEditable))
+        return false;
+    startStep();
+    const bool staged = stageNull(index.row(), index.column());
+    finishStep(GridHistoryAction::SetNull);
+    if (!staged)
         return false;
     emit dataChanged(index, index);
     emit pendingEditsChanged(hasPendingEdits());
@@ -667,6 +668,7 @@ bool ResultTableModel::setNull(const QItemSelection& selection) {
     if (needed > byteBudget_ - residentBytes_ - stagedBytes_ + released)
         return false;
     bool changed = false;
+    startStep();
     for (const auto& range : selection) {
         if (!range.isValid() || range.model() != this)
             continue;
@@ -692,6 +694,7 @@ bool ResultTableModel::setNull(const QItemSelection& selection) {
         changed = true;
         emit dataChanged(index(firstRow, firstColumn), index(lastRow, lastColumn));
     }
+    finishStep(GridHistoryAction::SetNull);
     if (changed)
         emit pendingEditsChanged(hasPendingEdits());
     return changed;
@@ -741,6 +744,9 @@ bool ResultTableModel::addRow() {
     ++insertedCount_;
     stagedBytes_ += bytes;
     endInsertRows();
+    startStep();
+    recordAddedRow();
+    finishStep(GridHistoryAction::AddRow);
     emit pendingEditsChanged(true);
     return true;
 }
@@ -792,6 +798,9 @@ bool ResultTableModel::duplicateRow(int row, const std::vector<bool>& copyable, 
     ++insertedCount_;
     stagedBytes_ += bytes;
     endInsertRows();
+    startStep();
+    recordAddedRow();
+    finishStep(GridHistoryAction::DuplicateRow);
     emit pendingEditsChanged(true);
     return true;
 }
@@ -809,56 +818,29 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
                        selectedRows.end());
     std::sort(selectedRows.begin(), selectedRows.end(), std::greater<int>());
     selectedRows.erase(std::unique(selectedRows.begin(), selectedRows.end()), selectedRows.end());
+    startStep();
     for (const int row : selectedRows) {
         if (inserted_[row]) {
             if (!deleted)
                 continue;
-            beginRemoveRows({}, row, row);
-            eraseInsertedRow(row);
-            endRemoveRows();
+            recording_->bytes += sizeof(EditChange) + rowBytes(row);
+            RowChange change{row, true, {}, {}};
+            exchangeRow(change);
+            recording_->changes.push_back(std::move(change));
         } else if (canDelete_ &&
                    (!deleted ||
                     std::none_of(rows_[row].begin(), rows_[row].end(), [this](const Cell& cell) {
                         return cellPolicy(cell).blocksRowDelete;
                     }))) {
-            if (deleted_[row] != deleted)
-                deleted ? ++deletedCount_ : --deletedCount_;
-            deleted_[row] = deleted;
-            if (columnCount())
-                emit dataChanged(index(row, 0), index(row, columnCount() - 1));
+            if (deleted_[row] == deleted)
+                continue;
+            exchangeDeleted(row);
+            recording_->bytes += sizeof(EditChange);
+            recording_->changes.push_back(DeletedChange{row});
         }
     }
+    finishStep(deleted ? GridHistoryAction::DeleteRows : GridHistoryAction::RestoreRows);
     emit pendingEditsChanged(hasPendingEdits());
-}
-void ResultTableModel::eraseInsertedRow(int row) {
-    stagedBytes_ -= insertedRowBytes(columns_.size());
-    for (std::size_t column = 0; column < columns_.size(); ++column)
-        if (const auto found = edits_.find(cellKey(row, column)); found != edits_.end()) {
-            stagedBytes_ -= found->second.bytes;
-            edits_.erase(found);
-        }
-    for (auto next = static_cast<std::size_t>(row) + 1; next < rows_.size(); ++next)
-        for (std::size_t column = 0; column < columns_.size(); ++column)
-            if (auto moved = edits_.extract(cellKey(next, column))) {
-                moved.key() = cellKey(next - 1, column);
-                edits_.insert(std::move(moved));
-            }
-    --insertedCount_;
-    rows_.erase(rows_.begin() + row);
-    inserted_.erase(inserted_.begin() + row);
-    deleted_.erase(deleted_.begin() + row);
-}
-void ResultTableModel::discardEdits() {
-    beginResetModel();
-    rows_.resize(originalRowCount_);
-    for (auto& [row, original] : editedOriginals_)
-        rows_[row] = std::move(original);
-    resetPendingCounts();
-    inserted_.assign(rows_.size(), false);
-    deleted_.assign(rows_.size(), false);
-    stagedBytes_ = 0;
-    endResetModel();
-    emit pendingEditsChanged(false);
 }
 bool ResultTableModel::hasPendingEdits() const {
     return !edits_.empty() || insertedCount_ != 0 || deletedCount_ != 0;

@@ -47,9 +47,11 @@ pub enum ShortcutCommand {
     ToggleBlockComment,
     GridChooseColumns,
     SwitchDatabase,
+    GridUndo,
+    GridRedo,
 }
 impl ShortcutCommand {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 36] = [
         Self::NewQuery,
         Self::ChoscorDBFile,
         Self::SaveSqlFile,
@@ -84,6 +86,8 @@ impl ShortcutCommand {
         Self::ToggleBlockComment,
         Self::GridChooseColumns,
         Self::SwitchDatabase,
+        Self::GridUndo,
+        Self::GridRedo,
     ];
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

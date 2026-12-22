@@ -76,6 +76,10 @@ pub use sql_file::{
     MAX_SQL_FILE_ERRORS, MAX_SQL_FILE_STATEMENT_BYTES, SQL_FILE_PROGRESS_STATEMENTS,
     SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileRun, SqlFileSplitter, SqlFileStatement,
 };
+mod grid_history;
+pub use grid_history::{
+    GridHistory, GridHistoryAction, MAX_GRID_HISTORY_BYTES, MAX_GRID_HISTORY_STEPS, RecordedStep,
+};
 mod grid_paste;
 pub use grid_paste::{GridRect, MAX_PASTE_CELLS, PasteCell, plan_grid_paste};
 mod operation;
