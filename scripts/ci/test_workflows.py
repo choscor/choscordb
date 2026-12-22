@@ -53,6 +53,7 @@ FULL_SUITE_WORKFLOWS = (
     "database-integration.yml",
     "duckdb-integration.yml",
     "linux.yml",
+    "mutation.yml",
     "oracle-integration.yml",
     "security.yml",
     "sqlserver-integration.yml",
@@ -441,6 +442,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
                 "linux.yml",
+                "mutation.yml",
                 "release-gate.yml",
                 "security.yml",
             ):
