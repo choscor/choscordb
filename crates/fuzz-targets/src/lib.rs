@@ -13,14 +13,14 @@ pub type Run = fn(&[u8]) -> std::io::Result<()>;
 pub struct Target {
     pub name: &'static str,
     pub run: Run,
-    pub recovers_from_panics: bool,
+    pub contained_faults: Option<&'static str>,
 }
 
 const fn target(name: &'static str, run: Run) -> Target {
     Target {
         name,
         run,
-        recovers_from_panics: false,
+        contained_faults: None,
     }
 }
 
@@ -33,7 +33,7 @@ pub const TARGETS: &[Target] = &[
     Target {
         name: "pdf_preview",
         run: values::pdf_preview,
-        recovers_from_panics: true,
+        contained_faults: Some("/hayro"),
     },
     target("explain_plan", values::explain_plan),
     target("result_values", values::result_values),
@@ -44,7 +44,11 @@ pub const TARGETS: &[Target] = &[
     target("sqlite_file", files::sqlite_file),
     target("certificate_file", files::certificate_file),
     target("postgres_server", server::postgres_server),
-    target("mysql_server", server::mysql_server),
+    Target {
+        name: "mysql_server",
+        run: server::mysql_server,
+        contained_faults: Some("/mysql_async-"),
+    },
     target("sql_server", server::sql_server),
 ];
 

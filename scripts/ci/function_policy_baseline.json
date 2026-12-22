@@ -238,9 +238,8 @@
     "metadata lines": 95
   },
   "crates/driver-mysql/src/runtime.rs": {
-    "collect lines": 62,
     "produce lines": 106,
-    "produce_statement lines": 64,
+    "produce_statement lines": 61,
     "start lines": 174
   },
   "crates/driver-oracle/src/graph.rs": {
