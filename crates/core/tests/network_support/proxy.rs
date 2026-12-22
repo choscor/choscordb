@@ -119,7 +119,7 @@ async fn copy(
     let mut buffer = vec![0; CHUNK];
     while let Ok(read) = from.read(&mut buffer).await {
         if read == 0 {
-            return;
+            break;
         }
         if let Some(record) = &record {
             record.lock().unwrap().extend_from_slice(&buffer[..read]);
@@ -136,4 +136,5 @@ async fn copy(
             }
         }
     }
+    pass(&mut link).await;
 }
