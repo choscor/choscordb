@@ -13,7 +13,7 @@ const FIXTURE_COMMANDS: [&str; 8] = [
     "pkcs8 -topk8 -v2 aes-256-cbc -passout pass:fixture -in rsa-pkcs8.key -out rsa-encrypted.key",
     "pkcs8 -topk8 -nocrypt -outform DER -in rsa-pkcs8.key -out rsa-pkcs8.der",
     "ec -in ec-pkcs8.key -out ec-sec1.key",
-    "pkcs12 -export -passout pass:fixture -inkey rsa-pkcs8.key -in rsa.crt -out rsa.p12",
+    "pkcs12 -export -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -passout pass:fixture -inkey rsa-pkcs8.key -in rsa.crt -out rsa.p12",
 ];
 
 fn fixture(name: &str) -> PathBuf {
@@ -23,12 +23,18 @@ fn fixture(name: &str) -> PathBuf {
 
 fn create_fixtures() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
-    for arguments in FIXTURE_COMMANDS {
-        let output = Command::new("openssl")
+    let run = |arguments: &str| {
+        Command::new("openssl")
             .args(arguments.split(' '))
             .current_dir(directory.path())
             .output()
-            .expect("the openssl command makes the test keys");
+            .expect("the openssl command makes the test keys")
+    };
+    for arguments in FIXTURE_COMMANDS {
+        let mut output = run(arguments);
+        if !output.status.success() && arguments.contains("-traditional ") {
+            output = run(&arguments.replace("-traditional ", ""));
+        }
         assert!(output.status.success(), "openssl {arguments}: {output:?}");
     }
     join_files(
