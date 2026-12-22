@@ -124,7 +124,7 @@ fn erd_pane_round_trips_without_changing_legacy_data_value() {
     }
 }
 #[test]
-fn erd_pane_rejects_non_table_objects() {
+fn erd_pane_rejects_objects_without_a_diagram() {
     let mut store = Storage::in_memory().unwrap();
     let snapshot = WorkspaceSnapshot {
         tabs: vec![WorkspaceTab::Object(ObjectTab {
@@ -140,6 +140,24 @@ fn erd_pane_rejects_non_table_objects() {
         store.save_workspace_tabs(&snapshot),
         Err(StorageError::InvalidDocument)
     ));
+}
+#[test]
+fn a_schema_diagram_tab_survives_recovery() {
+    let mut store = Storage::in_memory().unwrap();
+    for object_type in ["schema", "database"] {
+        let snapshot = WorkspaceSnapshot {
+            tabs: vec![WorkspaceTab::Object(ObjectTab {
+                profile_id: "profile".into(),
+                object_type: object_type.into(),
+                object_id: "main".into(),
+                label: "main".into(),
+                pane: 5,
+            })],
+            active_index: 0,
+        };
+        store.save_workspace_tabs(&snapshot).unwrap();
+        assert_eq!(store.restore_workspace_tabs().unwrap(), snapshot);
+    }
 }
 #[test]
 fn mixed_workspace_distinguishes_colons_and_sql_ids_from_object_ids() {

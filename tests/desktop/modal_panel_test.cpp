@@ -32,6 +32,24 @@
 class ModalPanelTest final : public QObject {
     Q_OBJECT
   private slots:
+    void confirmationReturnsTheFocusItTook() {
+        QWidget owner;
+        QLineEdit first(&owner), second(&owner);
+        owner.show();
+        second.setFocus();
+        QTRY_VERIFY(second.hasFocus());
+        QTimer::singleShot(0, &owner, [&owner] {
+            auto* dialog = choscordb::design::DialogPresentation::activeDialog(&owner);
+            QVERIFY(dialog && dialog->isAncestorOf(QApplication::focusWidget()));
+            for (auto* button : dialog->findChildren<QPushButton*>())
+                QVERIFY(button->icon().isNull());
+            dialog->reject();
+        });
+        choscordb::ConfirmationDialog::confirm(
+            &owner, "Confirm", "Continue?", "Run",
+            choscordb::ConfirmationDialog::Consequence::Destructive);
+        QTRY_VERIFY(second.hasFocus());
+    }
     void modalIsPartOfOwnerWindow_data() {
         QTest::addColumn<int>("kind");
         QTest::newRow("panel") << 0;

@@ -39,6 +39,7 @@ void MainWindow::requestDatabases(bool forActions) {
     if (!databasePicker_) {
         databasePicker_ = new design::QuickSearchDialog(this);
         databasePicker_->setObjectName("databasePicker");
+        databasePicker_->setPurpose(tr("Switch database"), tr("Search databases…"));
         connect(databasePicker_, &design::QuickSearchDialog::queryChanged, this,
                 [this] { showDatabasePicker(databaseChoices_); });
         connect(databasePicker_, &design::QuickSearchDialog::activated, this,
@@ -61,7 +62,8 @@ void MainWindow::requestDatabases(bool forActions) {
                     if (token != databaseListToken_ || connection != databaseListConnection_)
                         return;
                     databaseListToken_ = 0;
-                    reportError(tr("Could not list the databases: %1").arg(error));
+                    reportFailure(tr("Could not list the databases"), error,
+                                  RecoveryHint::CheckConnection);
                 });
     }
     const auto connection = workspace_->selectedConnection();
@@ -94,23 +96,28 @@ void MainWindow::showDatabasePicker(const DatabaseList& list) {
                          choice.code == list.current ? tr("Current") : QString{}, choice.code,
                          design::Icon::Database});
     databasePicker_->setResults(rows);
-    databasePicker_->setStatus(
-        rows.isEmpty() ? list.choices.isEmpty() ? tr("No databases.") : tr("No matching databases.")
-                       : QString{});
+    using Kind = design::PanelStateKind;
+    if (!rows.isEmpty())
+        databasePicker_->setSearchState(Kind::Hidden, {}, false);
+    else if (list.choices.isEmpty())
+        databasePicker_->setSearchState(Kind::Empty, tr("No databases."), false);
+    else
+        databasePicker_->setSearchState(Kind::NoMatch, tr("No matching databases."), false);
 }
 
 void MainWindow::openDatabase(const QString& target) {
     databasePicker_->close();
     const auto source = workspace_->connectionSource(databaseListConnection_);
     if (!source) {
-        reportError(tr("The connection closed before the database switch."));
+        reportFailure(tr("Could not switch the database"), tr("The connection closed."),
+                      RecoveryHint::ReconnectManually);
         return;
     }
     if (target == databaseChoices_.current)
         return;
     const auto switched = EngineAdapter::profileWithDatabase(*source, target);
     if (!switched.valid) {
-        reportError(switched.error);
+        reportFailure(tr("Could not switch the database"), switched.error, RecoveryHint::Retry);
         return;
     }
     workspace_->switchDatabase(databaseListConnection_, switched.profile);

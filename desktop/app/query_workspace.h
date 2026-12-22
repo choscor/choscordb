@@ -83,6 +83,8 @@ class QueryWorkspace final : public QObject {
         QAction* stopOnFirstError = nullptr;
         QAction* explain = nullptr;
         QFrame* connectionToneLine = nullptr;
+        QPushButton* undoEdit = nullptr;
+        QPushButton* redoEdit = nullptr;
     };
     struct LiveConnection {
         quint64 id = 0;
@@ -98,8 +100,11 @@ class QueryWorkspace final : public QObject {
         ApplyEdits,
         DiscardEdits,
         ChooseColumns,
-        PasteCells
+        PasteCells,
+        Undo,
+        Redo
     };
+    static constexpr std::size_t GridCommandCount = 12;
     static QList<ShortcutDescriptor> gridShortcuts();
     explicit QueryWorkspace(Widgets widgets, QObject* parent = nullptr);
     ~QueryWorkspace() override;
@@ -164,6 +169,7 @@ class QueryWorkspace final : public QObject {
     QueryState executionState() const { return executionState_; }
     void setGridShortcut(const QString& id, const QKeySequence& primary);
     QList<QKeySequence> gridShortcutKeys(GridCommand command) const;
+    bool runFocusedGridCommand(GridCommand command);
     void formatSql(bool minify, quint8 indent, bool uppercaseKeywords);
     void toggleSqlComment(bool block);
     void setColumnContext(const QString& context);
@@ -234,7 +240,8 @@ class QueryWorkspace final : public QObject {
     void setupGridCommands();
     void runGridCommand(GridCommand command);
     void updateGridActions();
-    void updateApplyToolTip();
+    void updateShortcutToolTips();
+    void replayGridEdit(GridCommand command);
     QAction* gridAction(GridCommand command) const;
     QString gridBlockedReason(GridCommand command) const;
     std::optional<GridCommand> gridCommandForKey(QKeyCombination key) const;
@@ -242,7 +249,7 @@ class QueryWorkspace final : public QObject {
     void duplicateRow(const QModelIndex& index);
     void discardStagedEdits();
     QModelIndex gridTarget() const;
-    std::array<QAction*, 10> gridActions_{};
+    std::array<QAction*, GridCommandCount> gridActions_{};
     std::optional<QPersistentModelIndex> menuTarget_;
     void configureEditability();
     void requestCellMetadata();
@@ -320,6 +327,25 @@ class QueryWorkspace final : public QObject {
     void observeEditTransaction();
     void discardGridEdits();
     void message(const QString& text);
+    void reportFailure(const QString& failure, const QString& detail, RecoveryHint hint);
+    void reportBlocked(const QString& reason);
+    void reportDone(const QString& title, const QString& detail);
+    void clearReport();
+    void reportValueSaved(qint64 bytes, const QString& path, const QString& error);
+    void handleCommandFailure(const QString& error);
+    void handleConnectionFailure(const BridgeEvent& event);
+    void fetchPage(quint64 page);
+    void presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows);
+    void keepPreviousResult(const QString& failure);
+    void failReferenceFilter(const QString& failure);
+    template <typename Submit> auto submitOwned(Submit submit) {
+        adapter_->setCommandOwner(this);
+        auto accepted = submit();
+        adapter_->setCommandOwner(nullptr);
+        return accepted;
+    }
+    QString notice_;
+    QSet<quint64> unreportedConnections_;
     void setExecutionState(QueryState state, const QString& detail = {},
                            const ExecutionMetrics& metrics = {});
     void applyExecutionEvent(QueryEvent event, const QString& detail = {});
@@ -476,11 +502,13 @@ class QueryWorkspace final : public QObject {
 };
 QLabel* createEditReasonLabel(const char* name, QWidget* parent);
 struct GridEditBarNames {
-    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *discardEdits, *applyEdits;
+    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
+        *discardEdits, *applyEdits;
 };
 struct GridEditBar {
     QWidget* bar;
-    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *discardEdits, *applyEdits;
+    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
+        *discardEdits, *applyEdits;
 };
 GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names);
 }

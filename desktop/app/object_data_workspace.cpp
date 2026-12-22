@@ -145,10 +145,10 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     history_->hide();
     auto* exportButton =
         makeButton(toolbar, tr("Export…"), "objectDataExport", design::Icon::Export);
-    const auto edits = createGridEditBar(toolbar_, {"objectDataEditBar", "objectDataAddRow",
-                                                    "objectDataDeleteRows", "objectDataRestoreRows",
-                                                    "objectDataSetNull", "objectDataDiscardEdits",
-                                                    "objectDataApply"});
+    const auto edits = createGridEditBar(
+        toolbar_, {"objectDataEditBar", "objectDataAddRow", "objectDataDeleteRows",
+                   "objectDataRestoreRows", "objectDataSetNull", "objectDataUndoEdit",
+                   "objectDataRedoEdit", "objectDataDiscardEdits", "objectDataApply"});
     toolbar->addWidget(edits.bar);
     auto* editReason = createEditReasonLabel("objectDataEditReason", this);
     toolbar->addWidget(editReason);
@@ -161,37 +161,39 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     auto* runAll = new QAction(this);
     auto* cancel = new QAction(tr("Cancel query"), this);
     auto* newConnection = new QAction(this);
-    result_ = new QueryWorkspace(
-        {run,
-         runAll,
-         cancel,
-         newConnection,
-         next,
-         summary,
-         messages,
-         table,
-         [] { return nullptr; },
-         this,
-         previous,
-         exportButton,
-         {},
-         sql_->adapter(),
-         true,
-         edits.addRow,
-         edits.deleteRows,
-         edits.setNull,
-         edits.applyEdits,
-         edits.discardEdits,
-         [this](quint64 connection) { return sql_ && sql_->activeTransaction(connection); },
-         edits.restoreRows,
-         outcome,
-         duration,
-         page,
-         rows,
-         memory,
-         editReason,
-         edits.bar},
-        this);
+    QueryWorkspace::Widgets widgets{
+        run,
+        runAll,
+        cancel,
+        newConnection,
+        next,
+        summary,
+        messages,
+        table,
+        [] { return nullptr; },
+        this,
+        previous,
+        exportButton,
+        {},
+        sql_->adapter(),
+        true,
+        edits.addRow,
+        edits.deleteRows,
+        edits.setNull,
+        edits.applyEdits,
+        edits.discardEdits,
+        [this](quint64 connection) { return sql_ && sql_->activeTransaction(connection); },
+        edits.restoreRows,
+        outcome,
+        duration,
+        page,
+        rows,
+        memory,
+        editReason,
+        edits.bar};
+    widgets.undoEdit = edits.undoEdit;
+    widgets.redoEdit = edits.redoEdit;
+    result_ = new QueryWorkspace(std::move(widgets), this);
     auto headerSizing = std::make_shared<HeaderSizingState>();
     connect(table->model(), &QAbstractItemModel::modelReset, table, [table, headerSizing] {
         auto* model = table->model();
@@ -202,9 +204,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
         if (!headerSizing->newLabels)
             return;
         headerSizing->labels = current;
-        auto* header = table->horizontalHeader();
-        for (int column = 0; column < current.size(); ++column)
-            header->resizeSection(column, header->sectionSizeHint(column));
+        design::fitColumnsToContents(*table);
     });
     connect(table->model(), &QAbstractItemModel::headerDataChanged, table,
             [table, headerSizing](Qt::Orientation orientation, int first, int last) {

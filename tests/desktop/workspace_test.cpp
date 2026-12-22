@@ -35,10 +35,13 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollBar>
+#include <QSemaphore>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 #include <QtTest>
@@ -328,6 +331,19 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     QList<choscordb::QueryState> states;
     WorkspaceFixture f;
     QTRY_VERIFY(f.run.isEnabled());
+    auto* pool = QThreadPool::globalInstance();
+    const int workers = pool->maxThreadCount();
+    QSemaphore started, release;
+    const auto unblock = qScopeGuard([&] {
+        release.release(workers);
+        pool->waitForDone();
+    });
+    for (int worker = 0; worker < workers; ++worker)
+        pool->start([&] {
+            started.release();
+            release.acquire();
+        });
+    QTRY_VERIFY(started.available() == workers);
     auto* adapter = f.workspace.adapter();
     connect(adapter, &choscordb::EngineAdapter::eventReady, &f.parent,
             [&](const choscordb::BridgeEvent& event) {
@@ -353,7 +369,9 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     f.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE "
               "x < 100000000) SELECT x FROM n;");
     QTRY_VERIFY(invalidated);
+    release.release(workers);
     QTRY_VERIFY(f.run.isEnabled());
+    QVERIFY(pool->waitForDone(5000));
     QTest::qWait(100);
     QCOMPARE(shown, QStringList{});
     QVERIFY2(!states.contains(choscordb::QueryState::Failed), qPrintable(f.messages.toPlainText()));
@@ -420,7 +438,7 @@ void WorkspaceTest::connectionPanelRetainsFailedSaveConnectDraftAndRetries() {
     auto* completion =
         f.parent.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly);
     QVERIFY(completion && completion->isVisible());
-    QVERIFY(completion->text().contains("Connected."));
+    QVERIFY(completion->text().contains("Connected"));
     completion->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(!completion->isVisible());
 }

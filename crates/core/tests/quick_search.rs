@@ -137,6 +137,7 @@ fn the_status_lists_each_note_in_one_order() {
         history_incomplete: true,
         history_clearing: false,
         history_empty: true,
+        no_results: false,
         filtered: true,
         recording_off: true,
         policy_error: "Policy failed.",
@@ -165,4 +166,16 @@ fn the_status_lists_each_note_in_one_order() {
     };
     assert_eq!(status(&unfiltered), "No saved history yet.");
     assert_eq!(status(&QuickSearchStatus::default()), "");
+}
+
+#[test]
+fn an_empty_search_does_not_say_twice_that_nothing_matches() {
+    use choscordb_core::quick_search::{QuickSearchStatus, status};
+    let nothing = QuickSearchStatus {
+        history_empty: true,
+        no_results: true,
+        filtered: true,
+        ..QuickSearchStatus::default()
+    };
+    assert_eq!(status(&nothing), "");
 }

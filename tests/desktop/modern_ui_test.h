@@ -98,7 +98,7 @@ class ModernUiTest final : public QObject {
     void preferencesUseSectionNavigationAndCancelableLivePreview();
     void executionStripKeepsVisibleAndAccessibleTerminalState();
     void resultFooterTracksOperationOutcome();
-    void connectionAttemptFailureIsAnOperationError();
+    void failedConnectionAttemptShowsOneToastAndKeepsTheResultStatus();
     void saveAndConnectShowsTheConnectedStateInTheFooter();
     void operationFailureRemainsRedAfterDisconnectCleanup();
     void connectionNoticesAppearInTheNoticeToast();

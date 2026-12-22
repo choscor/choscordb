@@ -181,6 +181,7 @@ class NavigatorController final : public QObject {
                         const QString& error);
     void restartSearch();
     void finishSearch(const QString& notice);
+    void revealSearchMatches();
     bool matchesSearchRequest(quint64 connection, const QString& parent, quint64 token) const;
     QList<QuickObjectResult> quickObjectResults_;
     QString quickObjectStatus_;
