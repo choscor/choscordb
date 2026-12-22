@@ -186,7 +186,7 @@ fn sql_text(dialect: SqlDialect, text: &str) -> String {
         SqlDialect::Sqlite | SqlDialect::Oracle | SqlDialect::SqlServer | SqlDialect::Duckdb => {
             text.replace('\'', "''")
         }
-        SqlDialect::Mysql => hex(text.as_bytes()),
+        SqlDialect::Mysql => lowercase_hex(text.as_bytes()),
         SqlDialect::Postgres | SqlDialect::ClickHouse => {
             text.replace('\\', "\\\\").replace('\'', "''")
         }
@@ -344,7 +344,7 @@ async fn deferred(
             if xlsx && cell_chars > crate::xlsx::XLSX_MAX_CELL_CHARS {
                 return Err(crate::xlsx::cell_too_long());
             }
-            write(sink, &hex(&chunk.bytes), count).await?;
+            write(sink, &lowercase_hex(&chunk.bytes), count).await?;
         } else {
             let mut bytes = Vec::with_capacity(carry.len() + chunk.bytes.len());
             bytes.extend_from_slice(&carry);

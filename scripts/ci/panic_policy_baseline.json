@@ -211,8 +211,7 @@
     "index": 5
   },
   "crates/export/src/format.rs": {
-    "expect": 1,
-    "index": 2
+    "expect": 1
   },
   "crates/export/src/xlsx.rs": {
     "index": 6

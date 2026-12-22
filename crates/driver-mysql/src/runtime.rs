@@ -344,11 +344,11 @@ async fn produce_statement(
     let mut json = Arc::from([]);
     if let Some(stmt) = &stmt {
         if shared.flavor == Flavor::Mariadb {
-            json = json_columns(conn, stmt.columns())
+            json = json_columns(conn, &stmt.columns())
                 .await
                 .unwrap_or_else(|_| Arc::from([]));
         }
-        let schema = columns(stmt.columns(), max)?;
+        let schema = columns(&stmt.columns(), max)?;
         if expected
             .as_ref()
             .is_some_and(|expected| expected != &schema)

@@ -1,5 +1,6 @@
 use crate::component_machine::{InstallEvent, InstallPhase, step};
 use crate::fetch::{Fetch, FetchError, client, https_from};
+use choscordb_driver_api::lowercase_hex;
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -113,7 +114,7 @@ impl<R: Read> Checked<R> {
         }
     }
     fn matches(self, bytes: u64, sha256: &str) -> bool {
-        self.bytes == bytes && format!("{:x}", self.digest.finalize()) == sha256
+        self.bytes == bytes && lowercase_hex(&self.digest.finalize()) == sha256
     }
 }
 
@@ -374,7 +375,7 @@ mod tests {
     const ENGINE: &[u8] = b"engine bytes";
 
     fn hex(bytes: &[u8]) -> &'static str {
-        Box::leak(format!("{:x}", Sha256::digest(bytes)).into_boxed_str())
+        Box::leak(lowercase_hex(&Sha256::digest(bytes)).into_boxed_str())
     }
 
     fn package(member: &str) -> Vec<u8> {
