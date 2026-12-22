@@ -65,7 +65,7 @@ QString openFailedConnection(ScreenStage& stage) {
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
                               profiles->visualItemRect(profiles->item(row)).center());
     auto* toast = stage.window().findChild<ToastRegion*>();
-    return waitUntil([toast] { return toast->isVisible(); })
+    return waitUntil([toast] { return toast->text().contains("Unreachable"); })
                ? QString()
                : QString("The failure did not appear");
 }

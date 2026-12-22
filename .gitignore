@@ -28,5 +28,6 @@ venv/
 
 *.[pP][nN][gG]
 !docs/images/*.png
+!tests/desktop/screens/approved/*.png
 
 /fuzz/Cargo.lock

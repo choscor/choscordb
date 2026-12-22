@@ -1,5 +1,6 @@
 mod structure;
 pub use structure::SqliteStructure;
+mod columns;
 mod metadata;
 mod object_data;
 mod worker;

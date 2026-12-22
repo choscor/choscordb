@@ -131,7 +131,7 @@ class ResultTableModel final : public QAbstractTableModel {
     Qt::ItemFlags flags(const QModelIndex& index) const override;
     bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
     CellEditSnapshot cellEditSnapshot(const QModelIndex& index, const QString& text) const;
-    static CellEditEvaluation evaluateCellEdit(CellEditSnapshot snapshot);
+    static CellEditEvaluation evaluateCellEdit(const CellEditSnapshot& snapshot);
     CellEditEvaluation stageCellEdit(const QModelIndex& index, CellEditEvaluation evaluation);
     bool setNull(const QModelIndex& index);
     bool setNull(const QItemSelection& selection);
@@ -252,7 +252,7 @@ class ResultTableModel final : public QAbstractTableModel {
         std::vector<EditChange> changes;
         std::size_t bytes = 0;
     };
-    void startStep();
+    EditStep& startStep();
     void finishStep(GridHistoryAction action);
     void recordCell(int row, int column, const Cell& next);
     void recordAddedRow();

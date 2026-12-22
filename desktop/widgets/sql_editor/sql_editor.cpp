@@ -83,8 +83,8 @@ bool SqlEditor::restoreDocument(const QByteArray& sql, const QString& path, quin
     const auto boundary = [&sql](quint64 offset) {
         return offset <= static_cast<quint64>(sql.size()) &&
                (offset == static_cast<quint64>(sql.size()) ||
-                (static_cast<unsigned char>(sql.at(static_cast<qsizetype>(offset))) & 0xc0) !=
-                    0x80);
+                (static_cast<unsigned int>(sql.at(static_cast<qsizetype>(offset))) & 0xc0U) !=
+                    0x80U);
     };
     if (!sql.isValidUtf8() || !boundary(cursor) || !boundary(anchor))
         return false;

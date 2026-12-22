@@ -444,9 +444,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             columns_.push_back(resultColumn(c));
         if (filterBar_)
             filterBar_->setColumns(columns_);
-        const bool inspectNow = queryConnection_ && !EngineAdapter::driverWorkflow(
-                                                         driverForConnection(*queryConnection_))
-                                                         .inspectAfterResult;
+        const bool inspectNow = queryConnection_ && !columns_.empty() && !inspectsAfterResult();
         if (!widgets_.objectReadOnly && inspectNow && !executedSql_.isEmpty()) {
             editQualifiedName_.clear();
             editReason_ = tr("Checking query edit eligibility…");
@@ -512,10 +510,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             connectionSqlModes_.insert(*queryConnection_, text(e.sql_mode));
         else if (queryConnection_)
             connectionSqlModes_.remove(*queryConnection_);
-        const bool inspectNow =
-            queryConnection_ && !e.has_more_results &&
-            EngineAdapter::driverWorkflow(driverForConnection(*queryConnection_))
-                .inspectAfterResult;
+        const bool inspectNow = !e.has_more_results && inspectsAfterResult();
         if (inspectNow) {
             inspectResultEdit();
             requestCellMetadata();

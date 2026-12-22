@@ -368,6 +368,12 @@ pub fn leading_word(sql: &str, dialect: SqlDialect) -> Option<String> {
         .map(|token| token.word)
 }
 
+pub(crate) fn tokens_in(tokens: &[Token], range: Range<usize>) -> &[Token] {
+    let first = tokens.partition_point(|token| token.start < range.start);
+    let end = tokens.partition_point(|token| token.start < range.end);
+    tokens.get(first..end).unwrap_or_default()
+}
+
 pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
     let (tokens, mut ends, _) = scan(sql, dialect);
     if ends.last().copied() != Some(sql.len()) {
@@ -379,7 +385,7 @@ pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
         let text = &sql[start..end];
         let left = start + text.len() - text.trim_start().len();
         let right = end - (text.len() - text.trim_end().len());
-        if tokens.iter().any(|t| t.start >= left && t.start < right) {
+        if !tokens_in(&tokens, left..right).is_empty() {
             ranges.push(left..right);
         }
         start = end;

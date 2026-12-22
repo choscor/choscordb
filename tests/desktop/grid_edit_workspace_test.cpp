@@ -666,7 +666,7 @@ class GridEditWorkspaceTest : public QObject {
     void gridEditPlannerUsesTypedNullSafePredicatesAndRejectsUnsafeNames() {
         choscordb::GridEditRequest request;
         request.driver = "sqlite";
-        request.qualifiedName = "\"main\".\"orders\"";
+        request.qualifiedName = R"("main"."orders")";
         request.parameterStyle = "?";
         choscordb::GridEditColumn id;
         id.name = id.resultName = "id";
@@ -695,7 +695,7 @@ class GridEditWorkspaceTest : public QObject {
         QCOMPARE(plan.statements[0].expectedRows, std::optional<quint64>(1));
 
         request.driver = "postgres";
-        request.qualifiedName = "\"public\".\"orders\"";
+        request.qualifiedName = R"("public"."orders")";
         request.parameterStyle = "$";
         const auto postgres = choscordb::EngineAdapter::planGridEdits(request);
         QVERIFY2(postgres.error.isEmpty(), qPrintable(postgres.error));
@@ -734,7 +734,7 @@ class GridEditWorkspaceTest : public QObject {
     void gridPlanPreservesRustTypedDateTimeAndJsonParameters() {
         choscordb::GridEditRequest request;
         request.driver = "postgres";
-        request.qualifiedName = "\"public\".\"events\"";
+        request.qualifiedName = R"("public"."events")";
         request.parameterStyle = "$";
         for (const auto& [name, databaseType, key] :
              {std::tuple{QString("id"), QString("integer"), true},

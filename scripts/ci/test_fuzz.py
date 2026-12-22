@@ -43,6 +43,20 @@ class FuzzTests(unittest.TestCase):
             ["pin_file"],
         )
 
+    @unittest.skipIf(sys.platform == "win32", "libFuzzer runs on Linux and macOS")
+    def test_only_a_timeout_that_repeats_is_a_fault(self):
+        program = (
+            "import sys\n"
+            "if any(name.startswith('-max_total_time') for name in sys.argv):\n"
+            "    print('Test unit written to /tmp/timeout-1')\n"
+            "    raise SystemExit(70)\n"
+        )
+        self.assertEqual(self.run_program(program + "raise SystemExit(0)"), [])
+        self.assertEqual(
+            sorted(self.run_program(program + "raise SystemExit(70)")),
+            ["pin_file", "sql_text"],
+        )
+
     def test_a_private_run_names_only_the_target(self):
         with tempfile.TemporaryDirectory() as folder:
             with mock.patch.object(fuzz, "WORK", Path(folder)):

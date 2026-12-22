@@ -302,7 +302,7 @@ void NavigatorSqlWorkspaceTest::sqlCellAndTableJsonLoadFullDeferredText() {
     QVERIFY(text->toPlainText().isEmpty());
     QVERIFY(!copy->isEnabled());
     sheet->reject();
-    QTRY_VERIFY(workspace->adapter()->memoryUsage().used < 2 * 1024 * 1024);
+    QTRY_VERIFY(workspace->adapter()->memoryUsage().used < quint64{2} * 1024 * 1024);
 }
 
 void NavigatorSqlWorkspaceTest::sqlMalformedRowJsonShowsErrorWithoutCopy() {
@@ -542,7 +542,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonActionsColorAndCopyInBothThemes() {
             QTRY_VERIFY(copy->isEnabled());
             const auto plain = text->toPlainText();
             const auto colorAt = [&](qsizetype position) {
-                const auto block = text->document()->findBlock(position);
+                const auto block = text->document()->findBlock(int(position));
                 if (!block.isValid() || !block.layout())
                     return QColor{};
                 const auto local = position - block.position();

@@ -8,7 +8,7 @@
 class PinStoreTest : public QObject {
     Q_OBJECT
 
-    static choscordb::PinRecord pin(QString profile, QString id, QString name,
+    static choscordb::PinRecord pin(QString profile, QString id, const QString& name,
                                     QString parent = QStringLiteral("[\"main\"]")) {
         return {.profileId = std::move(profile),
                 .profileName = QStringLiteral("Saved SQLite"),
@@ -31,10 +31,10 @@ class PinStoreTest : public QObject {
         QVERIFY(store.load(&error).isEmpty());
         QVERIFY(error.isEmpty());
 
-        auto newest = pin("profile-b", "[\"main\",\"orders\"]", "orders");
+        auto newest = pin("profile-b", R"(["main","orders"])", "orders");
         newest.relationSubtype = "foreign_table";
         newest.unavailable = true;
-        auto older = pin("profile-a", "[\"main\",\"orders\"]", "orders");
+        auto older = pin("profile-a", R"(["main","orders"])", "orders");
         QVERIFY2(store.save({newest, older}, &error), qPrintable(error));
         QCOMPARE(store.load(&error).size(), 2);
         const auto pins = choscordb::PinStore(profilePath).load(&error);
@@ -150,7 +150,7 @@ class PinStoreTest : public QObject {
         QVERIFY(!error.isEmpty());
 
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        const QByteArray unsupported = "{\"version\":99,\"pins\":[]}";
+        const QByteArray unsupported = R"({"version":99,"pins":[]})";
         QCOMPARE(file.write(unsupported), unsupported.size());
         file.close();
         QVERIFY(store.load(&error).isEmpty());
@@ -161,7 +161,7 @@ class PinStoreTest : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         choscordb::PinStore store(directory.filePath("profiles.sqlite"));
-        const auto original = pin("saved", "[\"main\",\"orders\"]", "orders");
+        const auto original = pin("saved", R"(["main","orders"])", "orders");
         QString error;
         QVERIFY2(store.save({original}, &error), qPrintable(error));
         auto invalid = original;

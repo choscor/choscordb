@@ -208,7 +208,7 @@ class RecoveryTest : public QObject {
         object.profileId = "profile:missing-profile";
         object.objectType = "table";
         object.objectId = "pg:relation:42";
-        object.label = "\"public\".\"orders\"";
+        object.label = R"("public"."orders")";
         object.pane = 3;
         SavedWorkspaceTab sql;
         sql.document.id = "draft";

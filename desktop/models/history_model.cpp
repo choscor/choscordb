@@ -3,7 +3,7 @@
 namespace choscordb {
 HistoryModel::HistoryModel(QObject* parent) : QAbstractTableModel(parent) {}
 int HistoryModel::rowCount(const QModelIndex& parent) const {
-    return parent.isValid() ? 0 : entries_.size();
+    return parent.isValid() ? 0 : int(entries_.size());
 }
 int HistoryModel::columnCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : 6;
@@ -24,7 +24,7 @@ void HistoryModel::setEntries(QList<SavedHistoryEntry> entries) {
 void HistoryModel::setProfileNames(QHash<QString, QString> names) {
     profileNames_ = std::move(names);
     if (!entries_.isEmpty())
-        emit dataChanged(index(0, 1), index(entries_.size() - 1, 1));
+        emit dataChanged(index(0, 1), index(int(entries_.size()) - 1, 1));
 }
 QVariant HistoryModel::headerData(int section, Qt::Orientation orientation, int role) const {
     static const QStringList labels = {tr("Timestamp"),   tr("Connection profile"),
@@ -44,8 +44,8 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::AccessibleTextRole && index.column() == 2) {
         QStringList parts;
         for (const int column : {2, 4, 0, 1, 3})
-            parts.append(data(index.siblingAtColumn(column), Qt::DisplayRole).toString().left(256));
-        parts.append(tr("%1 rows").arg(data(index.siblingAtColumn(5), Qt::DisplayRole).toString()));
+            parts.append(displayText(*value, column).left(256));
+        parts.append(tr("%1 rows").arg(displayText(*value, 5)));
         return parts.join(QStringLiteral(". "));
     }
     if (role == StatusRole)
@@ -54,34 +54,37 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const {
         return int(Qt::AlignRight | Qt::AlignVCenter);
     if (role != Qt::DisplayRole)
         return {};
-    switch (index.column()) {
+    return displayText(*value, index.column());
+}
+QString HistoryModel::displayText(const SavedHistoryEntry& value, int column) const {
+    switch (column) {
     case 0:
-        return QDateTime::fromSecsSinceEpoch(value->timestamp).toLocalTime().toString(Qt::ISODate);
+        return QDateTime::fromSecsSinceEpoch(value.timestamp).toLocalTime().toString(Qt::ISODate);
     case 1:
-        return connectionLabel(*value, profileNames_);
+        return connectionLabel(value, profileNames_);
     case 2: {
-        QString excerpt = value->sql.left(240);
+        QString excerpt = value.sql.left(240);
         if (!excerpt.isEmpty() && excerpt.back().isHighSurrogate())
             excerpt.chop(1);
         excerpt = excerpt.simplified();
-        if (value->sql.size() > 240)
+        if (value.sql.size() > 240)
             excerpt += QChar(0x2026);
         return excerpt;
     }
     case 3:
-        return tr("%1 ms").arg(value->durationMs);
+        return tr("%1 ms").arg(value.durationMs);
     case 4:
-        if (value->status == "completed")
+        if (value.status == "completed")
             return tr("Completed");
-        if (value->status == "failed")
+        if (value.status == "failed")
             return tr("Failed");
-        if (value->status == "cancelled")
+        if (value.status == "cancelled")
             return tr("Cancelled");
-        if (value->status == "disconnected")
+        if (value.status == "disconnected")
             return tr("Disconnected");
-        return value->status;
+        return value.status;
     case 5:
-        return value->hasRowCount ? QString::number(value->rowCount) : QString(QChar(0x2014));
+        return value.hasRowCount ? QString::number(value.rowCount) : QString(QChar(0x2014));
     default:
         return {};
     }

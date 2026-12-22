@@ -15,14 +15,16 @@ bool validUnicode(std::initializer_list<const QString*> inputs) {
     return true;
 }
 
-const QString invalidInput = QStringLiteral("The object action input is not valid Unicode.");
+QString invalidInput() {
+    return QStringLiteral("The object action input is not valid Unicode.");
+}
 
 }
 
 ObjectActionStatement ObjectActionSql::prepare(const ObjectActionRequest& request) {
     if (!validUnicode({&request.action, &request.driver, &request.kind, &request.objectId,
                        &request.qualifiedName, &request.newName, &request.relationSubtype}))
-        return {.error = invalidInput};
+        return {.error = invalidInput()};
     const auto result = prepare_object_action(objectActionDto(request));
     QStringList statements;
     for (const auto& statement : result.statements)
@@ -65,7 +67,7 @@ ObjectScript ObjectActionSql::script(const QString& script, const QString& drive
                                      const QString& kind, const QString& objectId,
                                      const QString& qualifiedName, const QString& relationSubtype) {
     if (!validUnicode({&script, &driver, &kind, &objectId, &qualifiedName, &relationSubtype}))
-        return {.error = invalidInput};
+        return {.error = invalidInput()};
     const auto result =
         object_script_policy(toRust(script), toRust(driver), toRust(kind), toRust(objectId),
                              toRust(qualifiedName), toRust(relationSubtype));

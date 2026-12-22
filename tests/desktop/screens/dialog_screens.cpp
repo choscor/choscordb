@@ -18,6 +18,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QTableView>
 
 namespace choscordb::test {
 namespace {
@@ -67,7 +68,10 @@ QString openTableImport(ScreenStage& stage) {
         !error.isEmpty())
         return error;
     stage.find<QLineEdit>("tableImportPath")->setText("customers.csv");
-    return {};
+    auto* preview = stage.find<QTableView>("tableImportPreview");
+    return waitUntil([preview] { return preview->model()->rowCount() == 2; })
+               ? QString()
+               : QString("The file preview did not load");
 }
 
 QString openStructureEditor(ScreenStage& stage) {

@@ -709,7 +709,7 @@ void ModernUiTest::quickSearchHidesRecentSystemObjectAfterPreferenceChanges() {
     QCOMPARE(tabs->count(), 1);
     QString ordinaryRecentId;
     for (const auto& result : overlay->results())
-        if (result.type == "Object" && result.title == "\"public\".\"unloaded_normal\"")
+        if (result.type == "Object" && result.title == R"("public"."unloaded_normal")")
             ordinaryRecentId = result.id;
     QVERIFY(!ordinaryRecentId.isEmpty());
     emit overlay->activated(ordinaryRecentId);

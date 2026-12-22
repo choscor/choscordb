@@ -4,7 +4,7 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include <QStringDecoder>
 namespace choscordb {
-bool ValuePreviewModel::setChunk(QByteArray bytes, quint64 offset, quint64 totalBytes,
+bool ValuePreviewModel::setChunk(const QByteArray& bytes, quint64 offset, quint64 totalBytes,
                                  bool binary) {
     if (quint64(bytes.size()) > EngineAdapter::valueChunkBytes() || offset > totalBytes ||
         static_cast<quint64>(bytes.size()) > totalBytes - offset)

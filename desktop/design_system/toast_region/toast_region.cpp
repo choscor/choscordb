@@ -28,8 +28,8 @@ namespace choscordb {
 namespace {
 QString cardContent(const QString& title, const QString& body, const QColor& titleColor,
                     const design::Colors& colors) {
-    const auto heading = QStringLiteral("<span style=\"font-weight:500;color:%1\">%2</span>")
-                             .arg(titleColor.name(), title.toHtmlEscaped());
+    auto heading = QStringLiteral("<span style=\"font-weight:500;color:%1\">%2</span>")
+                       .arg(titleColor.name(), title.toHtmlEscaped());
     if (body.isEmpty())
         return heading;
     const auto description =
@@ -342,9 +342,7 @@ void ToastRegion::renderToast(const QString& title, const QString& body, ToastVa
     display(cardContent(title, body, titleColor_, colors));
     startReadingTimer(durationMs);
 }
-std::optional<ToastRegion::Notice> ToastRegion::replacingNotice() const {
-    if (replacingNotices_.empty())
-        return std::nullopt;
+ToastRegion::Notice ToastRegion::replacingNotice() const {
     auto notice = replacingNotices_.back();
     notice.count = int(replacingNotices_.size());
     return notice;
@@ -362,8 +360,7 @@ void ToastRegion::refreshReplacingNotice() {
     if (showing || coversSuccess ||
         (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
          !replacingNotices_.empty())) {
-        currentNotice_ = replacingNotice();
-        renderNotice(*currentNotice_);
+        renderNotice(currentNotice_.emplace(replacingNotice()));
     }
 }
 void ToastRegion::showReplacingToast(const QString& title, const QString& body,
@@ -434,15 +431,15 @@ void ToastRegion::showNextNotice() {
     }
     currentNotice_.reset();
     if (!queuedNotices_.empty()) {
-        currentNotice_ = queuedNotices_.front();
+        currentNotice_.emplace(std::move(queuedNotices_.front()));
         queuedNotices_.pop_front();
     } else if (!replacingNotices_.empty()) {
-        currentNotice_ = replacingNotice();
-    } else {
-        clearVisibleNotice();
-        return;
+        currentNotice_.emplace(replacingNotice());
     }
-    renderNotice(*currentNotice_);
+    if (currentNotice_)
+        renderNotice(*currentNotice_);
+    else
+        clearVisibleNotice();
 }
 void ToastRegion::renderProgress(const QString& title, const QString& detail) {
     fullTitle_ = title;

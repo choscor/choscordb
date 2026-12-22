@@ -68,7 +68,8 @@ class StatusLine final : public QWidget {
     void refreshAppearance();
     [[nodiscard]] int leadingWidth() const;
     [[nodiscard]] int pendingWidth() const;
-    void fitContent(bool reserveDetails = false);
+    void fitContent();
+    bool fitContent(bool reserveDetails);
     void refreshContentDescription();
     void refreshDetailsVisibility();
     void openDetails();
