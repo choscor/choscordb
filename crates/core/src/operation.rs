@@ -15,6 +15,14 @@ pub(crate) struct Outcome<T> {
     pub result: Result<T>,
     pub poisoned: bool,
 }
+impl<T> Outcome<T> {
+    fn finished(result: Result<T>) -> Self {
+        let poisoned = result
+            .as_ref()
+            .is_err_and(|error| error.kind == ErrorKind::Disconnected);
+        Self { result, poisoned }
+    }
+}
 pub(crate) async fn signalled(receiver: &mut watch::Receiver<bool>) {
     loop {
         if *receiver.borrow_and_update() {
@@ -63,7 +71,7 @@ pub(crate) async fn perform<T>(
         _ = signalled(control.shutdown) => ErrorKind::Disconnected,
         _ = signalled(control.cancellation) => ErrorKind::Cancelled,
         _ = deadline => ErrorKind::Timeout,
-        result = &mut future => return Outcome { result, poisoned: false },
+        result = &mut future => return Outcome::finished(result),
     };
     let settlement = tokio::time::timeout(control.grace, async {
         let (cancel_result, work_result) = tokio::join!(cancel.cancel(), &mut future);

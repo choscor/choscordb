@@ -20,6 +20,13 @@ impl Flavor {
         }
     }
 
+    pub(crate) fn product(self) -> &'static str {
+        match self {
+            Self::Mysql | Self::Tidb => "MySQL",
+            Self::Mariadb => "MariaDB",
+        }
+    }
+
     pub(crate) fn of_server(version: &str) -> Self {
         if version.contains("-MariaDB") {
             Self::Mariadb

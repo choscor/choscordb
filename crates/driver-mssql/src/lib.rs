@@ -18,8 +18,8 @@ use choscordb_driver_api::{
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
     EditQueryTarget, EditStream, EditTarget, ErrorKind, MAX_DATABASE_CHOICES, MetadataPage,
     ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    ResultSpool, Row, SchemaObject, Secret, SessionOpener, StructureDialect, TcpRoute,
-    TcpRouteOptions, TlsMode, ValueSpool, named_database_list,
+    ResultSpool, Row, SchemaObject, Secret, ServerAddress, SessionOpener, StructureDialect,
+    TcpRoute, TcpRouteOptions, TlsMode, ValueSpool, named_database_list,
 };
 use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use editing::ROLLBACK;
@@ -94,7 +94,8 @@ struct Sessions {
     password: Option<Secret>,
     connect_timeout: Duration,
     tls: TlsPolicy,
-    _route: TcpRoute,
+    server: ServerAddress,
+    route: TcpRoute,
 }
 
 impl Sessions {
@@ -104,6 +105,7 @@ impl Sessions {
             .password
             .as_ref()
             .map_or_else(String::new, |password| password.expose().to_owned());
+        context.connect_timeout = library_timeout(self.connect_timeout);
         let source = context.data_source.clone();
         let provider = TdsConnectionProvider {};
         let client = tokio::time::timeout(
@@ -111,8 +113,12 @@ impl Sessions {
             provider.create_client(context, &source, None),
         )
         .await
-        .map_err(|_| connect_timed_out())?
-        .map_err(|error| error::while_connecting(error, &self.tls))?;
+        .map_err(|_| self.server.timed_out())?
+        .map_err(|error| {
+            self.route
+                .take_failure()
+                .unwrap_or_else(|| error::while_connecting(error, &self.tls, &self.server))
+        })?;
         Ok(SqlServerConnection {
             session: Session::new(client),
             next: CancelSignal::new(),
@@ -134,8 +140,18 @@ impl SessionOpener for SiblingSessions {
     }
 }
 
-fn connect_timed_out() -> DriverError {
-    DriverError::new(ErrorKind::Timeout, "SQL Server connection timed out")
+fn library_timeout(limit: Duration) -> u32 {
+    u32::try_from(limit.as_secs()).map_or(u32::MAX, |limit| limit.saturating_mul(2))
+}
+
+fn validate_login(user: &str, database: &str) -> Result<()> {
+    if user.is_empty() || user.contains('\0') {
+        return Err(error::invalid("Enter a SQL Server user name"));
+    }
+    if database.contains('\0') {
+        return Err(error::invalid("The database name is not valid"));
+    }
+    Ok(())
 }
 
 async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Connection>> {
@@ -165,12 +181,7 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
             SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED,
         ));
     }
-    if user.is_empty() || user.contains('\0') {
-        return Err(error::invalid("Enter a SQL Server user name"));
-    }
-    if database.contains('\0') {
-        return Err(error::invalid("The database name is not valid"));
-    }
+    validate_login(&user, &database)?;
     let route = TcpRouteOptions {
         host,
         port,
@@ -186,7 +197,8 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
     let host = route.host.clone();
     let encryption_options = encryption(&tls, &host)?;
     let connect_timeout = route.connect_timeout();
-    tokio::time::timeout(connect_timeout, async move {
+    let server = route.server_address("SQL Server");
+    ServerAddress::answer_within(server.clone(), connect_timeout, async move {
         let route = route.open(fresh).await?;
         let mut context =
             ClientContext::with_data_source(&format!("tcp:{},{}", route.host, route.port));
@@ -208,12 +220,12 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
                 mode: tls,
                 roots: TrustedRoots::SystemOnly,
             },
-            _route: route,
+            server,
+            route,
         });
         Ok(Box::new(sessions.open().await?) as Box<dyn Connection>)
     })
     .await
-    .map_err(|_| connect_timed_out())?
 }
 
 struct SqlServerConnection {

@@ -20,7 +20,6 @@ use std::sync::{Arc, Mutex};
 use tls_response::TlsResponseGuard;
 use tokio::sync::{mpsc, oneshot};
 use tokio_postgres::tls::MakeTlsConnect;
-const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 fn tcp_keepalive(config: &tokio_postgres::Config) -> Option<TcpKeepalive> {
     if !config.get_keepalives() {
         return None;
@@ -122,6 +121,16 @@ enum Command {
 fn disconnected() -> DriverError {
     DriverError::new(ErrorKind::Disconnected, "PostgreSQL connection is closed")
 }
+fn ends_session(error: &tokio_postgres::error::DbError) -> bool {
+    use tokio_postgres::error::Severity;
+    match error.parsed_severity() {
+        Some(severity) => matches!(severity, Severity::Fatal | Severity::Panic),
+        None => {
+            matches!(error.severity(), "FATAL" | "PANIC")
+                || matches!(error.code().code(), "57P01" | "57P02" | "57P04")
+        }
+    }
+}
 pub(crate) fn normalize(error: tokio_postgres::Error) -> DriverError {
     if let Some(db) = error.as_db_error() {
         let code = db.code().code();
@@ -129,7 +138,7 @@ pub(crate) fn normalize(error: tokio_postgres::Error) -> DriverError {
             ErrorKind::Cancelled
         } else if code.starts_with("28") {
             ErrorKind::Authentication
-        } else if code.starts_with("08") || matches!(code, "57P01" | "57P02" | "57P04") {
+        } else if ends_session(db) {
             ErrorKind::Disconnected
         } else {
             ErrorKind::Query
@@ -196,6 +205,7 @@ impl Closing {
     }
 }
 struct Endpoint {
+    server: ServerAddress,
     config: tokio_postgres::Config,
     tls_policy: TlsPolicy,
     tls: MakeTlsConnector,
@@ -447,10 +457,9 @@ impl PostgresDriver {
             proxy.validate_transport(&host, port, ssh.is_some())?;
             validate_socks_secret(proxy, proxy_secret.as_ref())?;
         }
-        let connect_timeout = ssh.as_ref().map_or(CONNECT_TIMEOUT, |settings| {
-            std::time::Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-        });
-        tokio::time::timeout(connect_timeout, async move {
+        let connect_timeout = SshTunnel::connect_timeout(ssh.as_ref());
+        let server = ServerAddress::routed("PostgreSQL", &host, port, ssh.as_ref(), proxy.as_ref());
+        ServerAddress::answer_within(server.clone(), connect_timeout, async move {
             let tls_mode_is_prefer = tls == TlsMode::Prefer;
             let tls_policy = TlsPolicy {
                 mode: tls.clone(),
@@ -478,6 +487,7 @@ impl PostgresDriver {
                 config.password(password.expose());
             }
             let endpoint = Arc::new(Endpoint {
+                server,
                 tcp_keepalive: tcp_keepalive(&config),
                 config,
                 tls_policy,
@@ -509,32 +519,21 @@ impl PostgresDriver {
             Ok(Box::new(open_session(endpoint).await?) as Box<dyn Connection>)
         })
         .await
-        .map_err(|_| DriverError::new(ErrorKind::Timeout, "PostgreSQL connection timed out"))?
     }
 }
 async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let e = &*endpoint;
     let connection_error = |error: tokio_postgres::Error| {
         if error.as_db_error().is_some() {
-            normalize(error)
+            let mut error = normalize(error);
+            if error.kind != ErrorKind::Authentication {
+                error.kind = ErrorKind::Connection;
+            }
+            error
         } else if let Some(failure) = tls::failure(&e.tls_policy, &error) {
             failure
         } else {
-            DriverError::new(
-                if e.tls_policy.mode != TlsMode::Disable
-                    && !std::error::Error::source(&error)
-                        .is_some_and(|source| source.is::<std::io::Error>())
-                {
-                    ErrorKind::Tls
-                } else {
-                    ErrorKind::Connection
-                },
-                if e.ssh.is_some() {
-                    "Could not connect to PostgreSQL through SSH. Check the SSH host trust, the key or agent authentication, the forwarding and the database TLS options."
-                } else {
-                    "Could not connect to PostgreSQL. Check the server, the network and the TLS options."
-                },
-            )
+            e.server.connection_failure(&error)
         }
     };
     let (client, mut messages) = if let Some(settings) = &e.ssh {
@@ -588,9 +587,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     } else if e.prefer_tls {
         let stream = tokio::net::TcpStream::connect((e.host.as_str(), e.port))
             .await
-            .map_err(|_| {
-                DriverError::new(ErrorKind::Connection, "PostgreSQL TCP connection failed")
-            })?;
+            .map_err(|error| e.server.connection_failure(&error))?;
         configure_tcp(&stream, e.tcp_keepalive.as_ref())?;
         let tls=<MakeTlsConnector as MakeTlsConnect<TlsResponseGuard<tokio::net::TcpStream>>>::make_tls_connect(&mut e.tls.clone(),&e.host).map_err(|_|DriverError::new(ErrorKind::Tls,"Cannot initialize TLS"))?;
         let (client, mut connection) = e
