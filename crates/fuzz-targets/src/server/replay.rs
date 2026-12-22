@@ -2,6 +2,7 @@ use super::protocol::Account;
 use super::wire::Request;
 use super::{Conversation, Protocol, Reply};
 use crate::driver::{perform, runtime};
+use choscordb_driver_api::contain_fault;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -85,12 +86,15 @@ pub fn converse(
             replies: Mutex::new(replies),
         });
         let server = tokio::spawn(listen(listener, script));
-        let finished = tokio::time::timeout(HANG, async {
-            let mut connection = protocol.driver().connect(options).await?;
-            let outcome = perform(&mut *connection, &operation).await;
-            drop(connection.close().await);
-            outcome
-        })
+        let finished = tokio::time::timeout(
+            HANG,
+            contain_fault(async {
+                let mut connection = protocol.driver().connect(options).await?;
+                let outcome = perform(&mut *connection, &operation).await;
+                drop(connection.close().await);
+                outcome
+            }),
+        )
         .await;
         server.abort();
         finished.map_err(|_| io::Error::other("the driver did not notice a closed connection"))

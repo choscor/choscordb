@@ -17,6 +17,8 @@ mod driver;
 mod edit_query;
 mod edit_value;
 mod error;
+mod fault;
+pub use fault::contain_fault;
 mod foreign_key_filter;
 mod grid_edit;
 mod grid_set_value;

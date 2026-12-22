@@ -443,6 +443,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "codeql.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
+                "fuzz.yml",
                 "linux.yml",
                 "mutation.yml",
                 "release-gate.yml",
