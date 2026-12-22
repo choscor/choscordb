@@ -32,6 +32,17 @@ class RustPolicyTests(unittest.TestCase):
                 crate = tomllib.loads(manifest.read_text())
                 self.assertEqual(crate.get("lints"), {"workspace": True})
 
+    def test_cargo_resolves_without_the_compiler_cache_script(self):
+        config = tomllib.loads((ROOT / ".cargo" / "config.toml").read_text())
+        cache = tomllib.loads((ROOT / ".cargo" / "compiler-cache.toml").read_text())
+
+        self.assertNotIn("rustc-wrapper", config["build"])
+        self.assertEqual(
+            config["include"], [{"path": "compiler-cache.toml", "optional": True}]
+        )
+        wrapper = ROOT / cache["build"]["rustc-wrapper"]
+        self.assertTrue(wrapper.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

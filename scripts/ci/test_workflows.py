@@ -250,6 +250,14 @@ def validate_security(security):
     require_values(
         dependency, ("github.event_name == 'pull_request'", "fail-on-severity: high")
     )
+    require_values(
+        yaml_block(security, "advisories", 2),
+        (
+            "github.event_name == 'schedule'",
+            "cargo install cargo-deny --version 0.20.2 --locked",
+            "run: python3 scripts/ci/quality.py cargo-deny",
+        ),
+    )
     if "codeql" in security.lower():
         raise AssertionError("CodeQL runs only in codeql.yml")
 
@@ -521,6 +529,11 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             validate_security(security)
+        unscheduled = self.files["security.yml"].replace(
+            "github.event_name == 'schedule' || ", ""
+        )
+        with self.assertRaises(AssertionError):
+            validate_security(unscheduled)
         coverage = self.files["coverage.yml"].replace(
             "lcov2xml build/coverage/rust.lcov", "true # parser removed"
         )
@@ -535,10 +548,12 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             validate_ci(commented_gate)
-        unpinned = self.files["security.yml"].replace(
-            "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294",
-            "actions/dependency-review-action@v4",
+        unpinned = re.sub(
+            r"(actions/dependency-review-action)@[0-9a-f]{40}",
+            r"\1@v4",
+            self.files["security.yml"],
         )
+        self.assertIn("actions/dependency-review-action@v4", unpinned)
         with self.assertRaises(AssertionError):
             validate_action_pins(unpinned)
 

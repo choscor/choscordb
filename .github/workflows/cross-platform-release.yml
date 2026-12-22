@@ -38,7 +38,7 @@ jobs:
           $tagCommit = (git rev-parse "refs/tags/$tag^{commit}").Trim()
           if ($head -ne $tagCommit) { throw 'Checkout is not the selected exact tag' }
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
       - name: Verify production Pages feed
@@ -87,7 +87,7 @@ jobs:
           --qt-notices build/ci/qt-notices
           --output build/cross-platform/windows
       - name: Preserve unsigned Windows candidate
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-unsigned-${{ inputs.tag || github.sha }}
           path: |
@@ -115,7 +115,7 @@ jobs:
         run: |
           [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
       - name: Verify production Pages feed
@@ -134,6 +134,8 @@ jobs:
             libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxext-dev \
             libxfixes-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev
           python -m pip install -r scripts/ci/requirements.txt -r scripts/release/requirements.txt
+      - name: Run strict Clippy on the Linux code
+        run: python scripts/ci/quality.py rust-clippy
       - name: Install Qt and QScintilla
         run: python scripts/ci/desktop.py dependencies
       - name: Build and test native app
@@ -166,7 +168,7 @@ jobs:
           --qt-notices build/ci/qt-notices
           --output build/cross-platform/linux
       - name: Preserve Linux candidate
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ inputs.tag || github.sha }}
           path: |
