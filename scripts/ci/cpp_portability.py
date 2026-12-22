@@ -13,15 +13,29 @@ QWIDGET_MEMBER_NAME = re.compile(
     r"(?:\b(?:auto|const|[A-Z]\w*(?:<[^<>;]*>)?)\s*[*&]*\s+|[*&]\s*)(data)\s*(?=[=;,){])"
 )
 
+USING_NAME = re.compile(r"(?m)^\s*using\s+(?:\w+::)+([a-z]\w*);")
+DECLARATION = (
+    r"(?:\b(?:auto|bool|int|double|const|[A-Z]\w*(?:<[^<>;]*>)?)\s*[*&]*\s+|[*&]\s*)"
+    r"({names})\s*(?=[=;,){{])"
+)
+
 
 def violations(root):
     problems = []
     for path in sorted((root / "desktop").rglob("*")):
         if not path.is_file() or path.suffix not in CPP_SUFFIXES:
             continue
-        for line_number, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), 1
-        ):
+        source = path.read_text(encoding="utf-8")
+        imported = sorted(set(USING_NAME.findall(source)))
+        hides = re.compile(DECLARATION.format(names="|".join(imported) or "(?!)"))
+        for line_number, line in enumerate(source.splitlines(), 1):
+            hidden = hides.search(line)
+            if hidden and not line.lstrip().startswith(("return ", "using ")):
+                problems.append(
+                    f"{path.relative_to(root).as_posix()}:{line_number}: a variable named "
+                    f"{hidden[1]} hides the name from the using declaration and fails "
+                    "MSVC C4459 (rename it)"
+                )
             if QWIDGET_MEMBER_NAME.search(line):
                 problems.append(
                     f"{path.relative_to(root).as_posix()}:{line_number}: a variable named "
