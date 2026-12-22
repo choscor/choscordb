@@ -1,4 +1,5 @@
 use crate::SqlDialect;
+use crate::tsql::{BatchUnit, go_line};
 use std::ops::Range;
 #[derive(Debug)]
 pub(crate) struct Token {
@@ -17,6 +18,7 @@ pub(crate) struct Scan {
     pub(crate) ends: Vec<usize>,
     pub(crate) valid: bool,
     pub(crate) directive: Option<usize>,
+    pub(crate) open_batch: Option<usize>,
 }
 
 pub(crate) fn scan_script(
@@ -29,6 +31,7 @@ pub(crate) fn scan_script(
     let mysql = mode.is_some();
     let oracle = dialect == SqlDialect::Oracle;
     let standard = dialect == SqlDialect::Standard;
+    let tsql = dialect == SqlDialect::SqlServer;
     let custom = delimiter != b";";
     let b = sql.as_bytes();
     let (mut i, mut depth) = (0, 0usize);
@@ -36,6 +39,7 @@ pub(crate) fn scan_script(
     let mut valid = true;
     let mut trigger = TriggerBlock::default();
     let mut plsql = PlsqlUnit::default();
+    let mut batch = BatchUnit::default();
     while i < b.len() {
         let start = i;
         if custom && b[i..].starts_with(delimiter) {
@@ -63,7 +67,7 @@ pub(crate) fn scan_script(
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if standard && b[i..].starts_with(b"/*") {
+                if (standard || tsql) && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -83,8 +87,8 @@ pub(crate) fn scan_script(
                 }
             }
         } else if matches!(b[i], b'\'' | b'"')
-            || (!oracle && b[i] == b'`')
-            || (standard && b[i] == b'[')
+            || (!oracle && !tsql && b[i] == b'`')
+            || ((standard || tsql) && b[i] == b'[')
         {
             let close = if b[i] == b'[' { b']' } else { b[i] };
             let escape = mode.is_some_and(|mode| {
@@ -132,14 +136,29 @@ pub(crate) fn scan_script(
                 valid = false;
                 i = b.len();
             }
-        } else if b[i].is_ascii_alphabetic() || b[i] == b'_' {
+        } else if let Some(line) = tsql.then(|| go_line(b, i)).flatten() {
+            valid &= depth == 0;
+            depth = 0;
+            if line.repeats == Some(1) {
+                ends.push(start);
+            } else {
+                ends.truncate(batch.first_end);
+            }
+            i = line.end;
+            ends.push(i);
+            batch = BatchUnit::after(i, ends.len());
+        } else if b[i].is_ascii_alphabetic()
+            || b[i] == b'_'
+            || (tsql && (matches!(b[i], b'@' | b'#') || b[i] >= 128))
+        {
             i += 1;
             while i < b.len()
                 && (b[i].is_ascii_alphanumeric()
                     || b[i] == b'_'
                     || b[i] == b'$'
                     || b[i] >= 128
-                    || (oracle && b[i] == b'#'))
+                    || (oracle && b[i] == b'#')
+                    || (tsql && matches!(b[i], b'@' | b'#')))
             {
                 i += 1;
             }
@@ -153,10 +172,13 @@ pub(crate) fn scan_script(
                     ends,
                     valid,
                     directive: Some(start),
+                    open_batch: None,
                 };
             }
             if oracle {
                 plsql.word(&word, first);
+            } else if tsql {
+                batch.word(&word, first);
             } else {
                 trigger.word(&word, first, depth);
             }
@@ -178,6 +200,11 @@ pub(crate) fn scan_script(
                         ends.push(i + 1);
                     }
                 }
+                b';' if tsql => {
+                    if depth == 0 && !batch.whole {
+                        ends.push(i + 1);
+                    }
+                }
                 b';' if depth == 0 && !custom && trigger.statement_end() => ends.push(i + 1),
                 b'/' if oracle && slash_line(b, i) => {
                     ends.push(i + 1);
@@ -195,6 +222,7 @@ pub(crate) fn scan_script(
         ends,
         valid: valid && depth == 0,
         directive: None,
+        open_batch: (tsql && batch.held(b.len())).then_some(batch.start),
     }
 }
 
