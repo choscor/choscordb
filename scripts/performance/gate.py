@@ -55,6 +55,7 @@ APP_MEMORY = (
 )
 APP_TOLERANCE = 0.25
 APP_RUNS = 3
+NOISE_BYTES = MIB
 BLOCK_LIMIT_MS = 100
 SESSION_GROWTH_BYTES = 16 * MIB
 SOAK_GROWTH_BYTES = 32 * MIB
@@ -75,6 +76,8 @@ def compare(measured, baseline, tolerances):
                 f"{name} {metric}: {value:,} against {expected:,} "
                 f"({(value / expected - 1) * 100:+.1f}%, limit {tolerance * 100:.0f}%)"
             )
+            if metric.endswith("_bytes") and abs(value - expected) < NOISE_BYTES:
+                continue
             if value > expected * (1 + tolerance):
                 failures.append(line)
             elif value < expected * (1 - tolerance):

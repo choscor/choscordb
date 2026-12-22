@@ -5,10 +5,10 @@ import gate
 
 ENGINE = {
     "browse": {
-        "instructions": 1000,
-        "allocated_bytes": 1000,
-        "peak_heap_bytes": 1000,
-        "peak_rss_bytes": 1000,
+        "instructions": 100 * gate.MIB,
+        "allocated_bytes": 100 * gate.MIB,
+        "peak_heap_bytes": 100 * gate.MIB,
+        "peak_rss_bytes": 100 * gate.MIB,
     }
 }
 REPORT = {
@@ -34,14 +34,24 @@ class EngineBudgetTest(unittest.TestCase):
     def test_each_metric_fails_only_above_its_tolerance(self):
         for metric, tolerance in gate.TOLERANCES.items():
             with self.subTest(metric=metric):
-                limit = round(1000 * (1 + tolerance))
+                limit = round(100 * gate.MIB * (1 + tolerance))
                 self.assertEqual(self.compare(metric, limit), ([], []))
                 failures, _ = self.compare(metric, limit + 1)
                 self.assertEqual(len(failures), 1)
                 self.assertIn(metric, failures[0])
 
+    def test_a_small_difference_in_bytes_is_noise(self):
+        for metric, passes in (("allocated_bytes", True), ("instructions", False)):
+            with self.subTest(metric=metric):
+                failures, _ = gate.compare(
+                    {"cancel": {metric: 400_000}},
+                    {"cancel": {metric: 200_000}},
+                    gate.TOLERANCES,
+                )
+                self.assertEqual(failures == [], passes)
+
     def test_an_improvement_is_reported_and_passes(self):
-        failures, improvements = self.compare("instructions", 500)
+        failures, improvements = self.compare("instructions", 50 * gate.MIB)
         self.assertEqual(failures, [])
         self.assertEqual(len(improvements), 1)
 

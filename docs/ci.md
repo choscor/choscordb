@@ -297,7 +297,7 @@ This check needs a base ref, so it is not a `fast` stage.
 
 - The budgets do not use the elapsed time, because a shared computer does not give a stable time.
   Valgrind counts the instructions. The count changes less than 1% between two runs.
-- `TOLERANCES` in `gate.py` gives the permitted increase for each metric.
+- `TOLERANCES` in `gate.py` gives the permitted increase for each metric. The gate ignores a difference of less than 1 MiB.
 - The 100 ms limit uses the 90th percentile of the repeated actions, and the best of three runs. Thus one delay from the computer does not fail the gate.
 - The limit becomes longer only on a computer that is slower than the baseline computer.
 - If a budget fails, find the change that causes it.
