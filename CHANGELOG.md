@@ -25,6 +25,7 @@
 - Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
 - Added ClickHouse connections with their own profile choice and logo. Browse databases, tables, views, materialized views, dictionaries and functions, run and cancel SQL and scripts, change objects with DDL, insert rows, import and export files, and show query plans and table diagrams. SSL, SSH tunnels and proxies work.
 - ClickHouse has no transactions, and its primary keys are not unique. Thus the grid inserts rows but does not edit or delete existing rows. ClickHouse has no foreign keys, so its diagrams have no links. Backup is not available for ClickHouse.
+- For ClickHouse, the questions before you disconnect or close do not mention a rollback, and the Structure view of a table has no Triggers tab.
 - Saving the first ClickHouse connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
 - DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.

@@ -1,4 +1,5 @@
 #include "app/object_explorer.h"
+#include "app/object_structure_mode.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/theme_manager.h"
@@ -34,6 +35,24 @@ using namespace choscordb;
 class ObjectExplorerDdlTest final : public QObject {
     Q_OBJECT
   private slots:
+    void triggersPaneShowsOnlyForDriversWithTriggers() {
+        EngineAdapter adapter;
+        ObjectExplorer explorer(&adapter);
+        QString driver;
+        explorer.structureMode()->setDriverResolver([&driver](quint64) { return driver; });
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
+        QVERIFY(tabs);
+        for (const auto& [name, visible] :
+             {std::pair{"clickhouse", false}, {"postgres", true}, {"clickhouse", false}}) {
+            driver = name;
+            explorer.restoreObject(1, R"(["shop","orders"])", "shop.orders", "table");
+            QCOMPARE(tabs->isTabVisible(6), visible);
+        }
+        explorer.restoreObject({}, R"(["shop","orders"])", "shop.orders", "table");
+        QVERIFY(tabs->isTabVisible(6));
+        explorer.openObject(1, R"(["shop","orders"])", "shop.orders", "table");
+        QVERIFY(!tabs->isTabVisible(6));
+    }
     void triggersPaneListsTriggersAndRequestsTheirSql() {
         EngineAdapter adapter;
         bool connected = false;

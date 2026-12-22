@@ -19,7 +19,8 @@ TLS uses the TLS library of the operating system.
 
 ## Transactions and edits
 
-- ClickHouse has no transactions. Manual commit returns an `Unsupported` error.
+- ClickHouse has no transactions. Manual commit returns an `Unsupported` error. The questions before a disconnect do not mention a rollback.
+- ClickHouse has no triggers. The Structure view has no Triggers tab.
 - A ClickHouse primary key is not unique. Thus the grid inserts rows, but it does not edit or delete them.
 - The driver puts the new rows of one save into one `INSERT` for each set of columns. If an `INSERT` fails, the rows of the earlier ones stay, and the error gives their number.
 

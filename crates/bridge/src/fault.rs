@@ -287,6 +287,15 @@ impl AfterFault for ffi::TransactionGuardDto {
     }
 }
 
+impl AfterFault for ffi::ClosingQuestionDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            text: fault.message,
+            action: "Continue".into(),
+        }
+    }
+}
+
 impl AfterFault for ffi::SqlGateDto {
     fn after_fault(fault: Fault) -> Self {
         Self {

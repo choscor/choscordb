@@ -436,16 +436,13 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
     const bool transaction = pendingTransactions_.contains(connection);
     const bool active = queryConnection_ == connection &&
                         (busy_ || fetching_ || viewBusy_ || exporting_ || !executionFinished_);
-    QString notice =
-        tr("Disconnect %1? Any uncommitted transaction will be rolled back.").arg(label);
-    if (active)
-        notice += tr(" Active query, fetch, or export work will be cancelled.");
-    ConfirmationDialog box(QMessageBox::Warning, tr("Disconnect from the database"), notice,
+    const auto question = EngineAdapter::disconnectQuestion(driverForConnection(connection), label,
+                                                            transaction, active);
+    ConfirmationDialog box(QMessageBox::Warning, tr("Disconnect from the database"), question.text,
                            QMessageBox::Cancel, widgets_.dialogParent);
     box.setTextFormat(Qt::PlainText);
     auto* accept =
-        box.addActionButton(transaction ? tr("Roll back and disconnect") : tr("Disconnect"),
-                            ConfirmationDialog::Consequence::Destructive);
+        box.addActionButton(question.action, ConfirmationDialog::Consequence::Destructive);
     confirmingDisconnects_.insert(connection);
     const QPointer<QueryWorkspace> self(this);
     box.exec();
