@@ -491,7 +491,7 @@ def check_bundle(app, version, key, feed):
     return info
 
 
-def sign(app, identity):
+def sign(app, identity, timestamp="--timestamp"):
     def code(path, *options):
         run(
             [
@@ -502,7 +502,7 @@ def sign(app, identity):
                 "--options",
                 "runtime",
                 *options,
-                "--timestamp",
+                timestamp,
                 path,
             ]
         )
@@ -795,6 +795,44 @@ def verify_manifest(path, sparkle_tools=None):
     return data
 
 
+def add_sparkle(app, sparkle):
+    framework = app / "Contents/Frameworks/Sparkle.framework"
+    if not framework.exists():
+        shutil.copytree(sparkle / "Sparkle.framework", framework, symlinks=True)
+    notices = app / "Contents/Resources/licenses/Sparkle"
+    notices.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sparkle / "LICENSE", notices / "LICENSE")
+    save(
+        notices / "source.json",
+        {
+            "version": SPARKLE_VERSION,
+            "url": SPARKLE_URL,
+            "sha256": SPARKLE_SHA256,
+            "license": "MIT",
+        },
+    )
+
+
+def create_dmg(app, dmgroot, dmg):
+    dmgroot.mkdir()
+    run(["ditto", app, dmgroot / app.name])
+    (dmgroot / "Applications").symlink_to("/Applications")
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-volname",
+            "ChoscorDB",
+            "-srcfolder",
+            dmgroot,
+            "-ov",
+            "-format",
+            "UDZO",
+            dmg,
+        ]
+    )
+
+
 def package(args):
     root = args.root.resolve()
     base_url = release_base(args.base_url)
@@ -905,21 +943,7 @@ def package(args):
     app = prefix / "ChoscorDB.app"
     if installed[0] != app:
         installed[0].rename(app)
-    framework = app / "Contents/Frameworks/Sparkle.framework"
-    if not framework.exists():
-        shutil.copytree(sparkle / "Sparkle.framework", framework, symlinks=True)
-    notices = app / "Contents/Resources/licenses/Sparkle"
-    notices.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(sparkle / "LICENSE", notices / "LICENSE")
-    save(
-        notices / "source.json",
-        {
-            "version": SPARKLE_VERSION,
-            "url": SPARKLE_URL,
-            "sha256": SPARKLE_SHA256,
-            "license": "MIT",
-        },
-    )
+    add_sparkle(app, sparkle)
     strip_development_payload(app)
     thin_and_check(app, thin=True)
     verify_payload_privacy(app, [Path.home(), root])
@@ -968,25 +992,8 @@ def package(args):
     stage.MacOSAdapter().validate(prefix)
     with tempfile.TemporaryDirectory(prefix="choscordb-release-home-") as home:
         stage.MacOSAdapter().smoke(app / "Contents/MacOS/choscordb", Path(home))
-    dmgroot = output / "dmg-root"
-    dmgroot.mkdir()
-    run(["ditto", app, dmgroot / app.name])
-    (dmgroot / "Applications").symlink_to("/Applications")
     dmg = output / f"ChoscorDB-{version}.dmg"
-    run(
-        [
-            "hdiutil",
-            "create",
-            "-volname",
-            "ChoscorDB",
-            "-srcfolder",
-            dmgroot,
-            "-ov",
-            "-format",
-            "UDZO",
-            dmg,
-        ]
-    )
+    create_dmg(app, output / "dmg-root", dmg)
     run(["codesign", "--sign", identity, "--timestamp", dmg])
     notarize(dmg, args.notary_profile, logs)
     run(["xcrun", "stapler", "staple", dmg])

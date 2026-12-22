@@ -24,6 +24,9 @@ class Store:
     def tag_commit(self, tag):
         return COMMIT
 
+    def gate_passed(self, commit):
+        return commit == COMMIT
+
     def releases(self):
         return [self.release] if self.release else []
 

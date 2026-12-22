@@ -239,6 +239,17 @@ If it points to a different commit, stop.
 For a replacement of an unpublished tag, read [Release rules and lessons](release-lessons.md#tags-and-assets).
 Packaging and `publish.py` never create a tag.
 
+### Run the release gate
+
+Start each check on the pushed tag, and wait for the result:
+
+```sh
+gh workflow run release-gate.yml --ref "$CHOSCORDB_RELEASE_TAG"
+```
+
+The job `Release gate passed` must be green. If a check fails, find the cause before you continue.
+[Release gate](ci.md#release-gate) gives its rules.
+
 ### Release notes
 
 The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) gives the layout and the source of the notes.
@@ -263,6 +274,7 @@ The publisher uploads exactly the three assets that [Release scope](#release-sco
 It refuses these conditions:
 
 - A remote tag that is not the manifest `source_commit`.
+- A source commit without a green [release gate](ci.md#release-gate).
 - A candidate without its checksum or source receipt, or with a different commit.
 - An unexpected or conflicting remote asset, or conflicting notes.
 - A version older than the latest stable Release.

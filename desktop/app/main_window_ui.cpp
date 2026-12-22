@@ -293,7 +293,7 @@ MainWindow::Ui MainWindow::buildUi() {
     toggleSidebar->setCheckable(true);
     toggleSidebar->setChecked(true);
     connect(toggleSidebar, &QAction::toggled, navigator, &QWidget::setVisible);
-    const auto showPanel = [this, toggleSidebar, navBody](const QString& panel) {
+    const auto showPanel = [toggleSidebar, navBody](const QString& panel) {
         toggleSidebar->setChecked(true);
         navBody->findChild<QPushButton*>(panel)->click();
     };

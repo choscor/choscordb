@@ -3,6 +3,18 @@
 This page tells you how to run the quality gates of ChoscorDB and how to fix a finding.
 The gate scripts own their rules. Each finding names its file, its line and the fix.
 
+## Test levels
+
+The checks become stricter as a change comes nearer to the users.
+
+| Level | When | What must be green |
+| --- | --- | --- |
+| Light | Before a pull request goes into `next` | `quality.py light`, and the CTest targets that the change affects. They run on your computer. |
+| Full | Before a batch goes into `main` | The full suite in [Batches](#batches) |
+| Release | Before a release is public | The [release gate](#release-gate) on the release tag |
+
+Put a new check in the lightest level where it is fast. Put a slow check in the full level or the release level.
+
 ## Run the gates
 
 `scripts/ci/quality.py` is the one entry point.
@@ -12,6 +24,7 @@ Run it from the repository root:
 
 ```sh
 python3 -m pip install -r scripts/ci/requirements.txt
+python3 scripts/ci/quality.py light
 python3 scripts/ci/quality.py fast
 python3 scripts/ci/quality.py native-dependencies
 python3 scripts/ci/quality.py full
@@ -19,6 +32,15 @@ python3 scripts/ci/quality.py full
 
 To run one stage, give its name, for example `python3 scripts/ci/quality.py ui-policy`.
 To run more stages, give more names.
+`light` finds the files that differ from `origin/next`. To use a different base, add `--base <ref>`.
+It runs each gate that needs no build. Then it runs these stages only for the crates that the change affects:
+
+- Clippy for each changed crate and for each crate that depends on it.
+- The tests of each changed crate.
+- The TLA+ stages for a change in `specs/` or `crates/core`.
+- `cargo-deny` for a change of the Cargo dependencies.
+
+`fast` runs the same gates and the Rust stages for the whole workspace.
 `full` runs `fast`, then `native-build` and `native-tests`.
 Run `native-dependencies` one time before `full`.
 It installs the pinned Qt and QScintilla in `build/ci`, and the native stages never use `build/dev`.
@@ -258,7 +280,7 @@ One pull request into `main` then runs the full suite one time for the batch.
 
 | Pull request into | Checks that run |
 | --- | --- |
-| `next`, or another work branch | None. Run the gates and the applicable tests on your computer first. |
+| `next`, or another work branch | None. Run the light level on your computer first. |
 | `main` | The full suite: each workflow in the table below that has a pull request trigger |
 
 To merge a batch:
@@ -282,8 +304,24 @@ To merge a batch:
 - The native Linux job also has a live PostgreSQL server, so the PostgreSQL tests of the app run there.
 - Only a push to `main` writes the compiler cache, so a pull request cannot fill the cache storage.
 
+## Release gate
+
+`release-gate.yml` runs each check on the release tag: the full suite, the weekly checks and the tagged packages.
+Start it on the tag, not on a branch:
+
+```sh
+gh workflow run release-gate.yml --ref vX.Y.Z
+```
+
+- It refuses a ref that is not a stable `vX.Y.Z` tag on a commit of `main`.
+- `Release gate passed` fails if one workflow fails, is cancelled or does not run.
+- `publish.py` refuses a release when the newest gate run of the source commit is not green. A dry run does the same check.
+- `test_workflows.py` makes sure that the gate calls each workflow. A new workflow must have a `workflow_call` trigger and a job in the gate.
+- The run also keeps the Windows and Linux candidates as artifacts.
+
 ## Workflows
 
+The release gate also calls each other workflow.
 `scripts/ci/test_workflows.py` checks the permissions, timeouts, pins, runners and live-server jobs of the workflows.
 
 | Workflow | Triggers | Jobs |
@@ -299,11 +337,15 @@ To merge a batch:
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
+| `macos-package.yml` | Pull requests into `main` or `master`, manual | Builds, installs and starts the macOS package on macOS 26 |
+| `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
-- Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
+- `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
+- `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
+- Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
