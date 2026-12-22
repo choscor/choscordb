@@ -692,6 +692,7 @@ fn mysql_command(
             None
         }
         BackupDirection::Restore => {
+            args.push("--binary-mode".to_owned());
             args.push(format!("--database={database}"));
             args.extend(flags(MYSQL_RESTORE, chosen));
             Some(request.file.clone())

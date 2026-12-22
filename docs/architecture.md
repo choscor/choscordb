@@ -139,6 +139,8 @@ This section keeps only the reasons that the code does not show.
 - The MySQL and MariaDB tools get `--protocol=TCP`. Thus `localhost` does not use the local socket, and the port applies.
 - The backup tools connect to the server directly.
   Thus backup and restore cannot use an SSH tunnel, a SOCKS proxy or a client certificate.
+- The MySQL and MariaDB restore uses `--binary-mode`.
+  Without it, the client runs the shell commands (`\!` and `system`) that a dump file contains.
 - On macOS, an app that starts from Finder has a short `PATH`.
   The user must choose the tool folder for Homebrew or Postgres.app tools.
 - The `hayro` PDF features use `brotli`, so `deny.toml` has BSD-3-Clause exceptions for `brotli` and its allocator crates.

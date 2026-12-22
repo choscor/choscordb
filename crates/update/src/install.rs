@@ -227,13 +227,12 @@ pub fn launch_prepared_install(
         return Err(invalid);
     }
     #[cfg(target_os = "linux")]
-    if let InstallKind::Linux(identity) = command.kind {
-        if StagingLocation::for_linux_appimage(&command.executable, &command.executable).is_err()
+    if let InstallKind::Linux(identity) = command.kind
+        && (StagingLocation::for_linux_appimage(&command.executable, &command.executable).is_err()
             || FileIdentity::at(&command.executable) != Some(identity)
-            || staged.path().parent() != command.executable.parent()
-        {
-            return Err(invalid);
-        }
+            || staged.path().parent() != command.executable.parent())
+    {
+        return Err(invalid);
     }
     let persisted = staged
         .into_temp_path()

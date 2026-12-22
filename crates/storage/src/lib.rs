@@ -47,6 +47,8 @@ pub enum StorageError {
     UnsupportedAppearanceVersion(u64),
     #[error("local database operation failed: {0}")]
     Database(#[from] rusqlite::Error),
+    #[error("local database file cannot be made private: {0}")]
+    PrivateFile(#[source] std::io::Error),
     #[error("stored data encoding is invalid: {0}")]
     Encoding(#[from] serde_json::Error),
     #[error("profile does not exist")]
@@ -71,6 +73,26 @@ pub enum StorageError {
     NewerSchema,
 }
 pub type Result<T> = std::result::Result<T, StorageError>;
+
+#[cfg(unix)]
+fn make_private(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+    {
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    let mode = std::fs::metadata(path)?.permissions().mode();
+    if mode & 0o077 != 0 {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode & 0o700))?;
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -450,6 +472,8 @@ pub struct Storage {
 }
 impl Storage {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        #[cfg(unix)]
+        make_private(path.as_ref()).map_err(StorageError::PrivateFile)?;
         Self::initialize(Connection::open(path)?)
     }
     pub fn in_memory() -> Result<Self> {
