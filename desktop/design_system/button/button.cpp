@@ -270,7 +270,7 @@ void Button::paintEvent(QPaintEvent*) {
         foreground = colors.textSubtle;
     }
     if (isChecked() && !emphasized) {
-        rest = hovered = context_ == ButtonContext::Segment ? colors.base : colors.tint;
+        rest = hovered = context_ == ButtonContext::Segment ? colors.segment : colors.tint;
         foreground = activeForeground = colors.textDefault;
     }
     if (context_ == ButtonContext::Segment && isChecked())

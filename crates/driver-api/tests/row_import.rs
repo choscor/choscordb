@@ -215,3 +215,43 @@ fn only_the_mysql_skip_policy_ignores_duplicate_rows() {
         );
     }
 }
+
+#[test]
+fn sql_server_imports_use_t_sql_for_each_policy() {
+    let columns = [
+        column("id", "int", true),
+        column("photo", "varbinary(max)", false),
+    ];
+    let sql = |conflict| {
+        row_import_sql(
+            GridEditDriver::SqlServer,
+            "\"dbo\".\"people\"",
+            &columns,
+            &keys(),
+            conflict,
+        )
+    };
+    let photo = "CONVERT(varbinary(max), REPLACE(@P2, '\\x', '0x'), 1)";
+    let values = format!("INTO \"dbo\".\"people\" (\"id\", \"photo\") VALUES (@P1, {photo})");
+    assert_eq!(sql(ImportConflict::Stop), Ok(format!("INSERT {values}")));
+    let skip = sql(ImportConflict::Skip).unwrap();
+    assert!(skip.contains(&format!("INSERT {values};")), "{skip}");
+    assert!(skip.contains("NOT IN (2601, 2627) THROW"), "{skip}");
+    let update = sql(ImportConflict::Update).unwrap();
+    assert_eq!(
+        update,
+        format!(
+            "MERGE INTO \"dbo\".\"people\" WITH (HOLDLOCK) AS target USING (SELECT @P1 AS \"id\", {photo} AS \"photo\") AS source ON target.\"id\" = CONVERT(int, source.\"id\") AND target.\"id\" = source.\"id\" WHEN MATCHED THEN UPDATE SET \"photo\" = source.\"photo\" WHEN NOT MATCHED THEN INSERT (\"id\", \"photo\") VALUES (source.\"id\", source.\"photo\")"
+        )
+    );
+    for statement in [sql(ImportConflict::Stop).unwrap(), skip, update] {
+        assert!(choscordb_driver_api::tsql_edit_statement(&statement));
+    }
+    assert!(!choscordb_driver_api::tsql_edit_statement(
+        "DROP TABLE people"
+    ));
+    assert_eq!(
+        sql(ImportConflict::Replace),
+        Err(RowImportError::UnsupportedConflict)
+    );
+}

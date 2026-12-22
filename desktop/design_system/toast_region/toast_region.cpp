@@ -157,7 +157,8 @@ bool ToastRegion::eventFilter(QObject* watched, QEvent* event) {
     if ((watched == dismiss_ || watched == details_) &&
         (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut))
         QTimer::singleShot(0, this, &ToastRegion::updateReadingPause);
-    if (watched == overlayHost_ && event->type() == QEvent::Resize)
+    if ((watched == overlayHost_ && event->type() == QEvent::Resize) ||
+        (watched == avoidedDialog_ && event->type() == QEvent::Hide))
         placeOverlay();
     return QLabel::eventFilter(watched, event);
 }
@@ -232,8 +233,16 @@ void ToastRegion::placeOverlay() {
     QList<QWidget*> obstacles;
     for (auto* line : overlayHost_->findChildren<design::StatusLine*>())
         obstacles.append(line);
-    if (auto* dialog = design::DialogPresentation::activeDialog(overlayHost_))
+    auto* dialog = design::DialogPresentation::activeDialog(overlayHost_);
+    if (dialog)
         obstacles.append(dialog->findChildren<QWidget*>("dialogSectionsFooter"));
+    if (avoidedDialog_ != dialog) {
+        if (avoidedDialog_)
+            avoidedDialog_->removeEventFilter(this);
+        avoidedDialog_ = dialog;
+        if (dialog)
+            dialog->installEventFilter(this);
+    }
     for (bool moved = true; moved && card.top() > 0;) {
         moved = false;
         for (const auto* obstacle : obstacles) {
@@ -386,6 +395,15 @@ void ToastRegion::showPinnedToast(const QString& title, const QString& body, Toa
     currentNotice_.reset();
     pinned_ = true;
     renderToast(title, body, variant, 0);
+}
+void ToastRegion::withdrawToast(const QString& title, const QString& body) {
+    const auto same = [&title, &body](const Notice& notice) {
+        return !notice.progress && notice.count == 0 && notice.title == title &&
+               notice.detail == body;
+    };
+    std::erase_if(queuedNotices_, same);
+    if (!pinned_ && currentNotice_ && !dismissing_ && same(*currentNotice_))
+        showNextNotice();
 }
 void ToastRegion::clearPinnedToast() {
     if (!pinned_)

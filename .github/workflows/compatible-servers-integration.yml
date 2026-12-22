@@ -1,0 +1,46 @@
+name: Compatible servers integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compatible-servers-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compatible-servers-integration:
+    name: CockroachDB, YugabyteDB and TiDB integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COCKROACHDB_IMAGE: cockroachdb/cockroach:v26.4.3@sha256:e65ed42aecf4ff3090301a06c3bfcc1e7a079bc97878cefb844b7b811f40c764
+      YUGABYTEDB_IMAGE: yugabytedb/yugabyte:2026.1.3.3-b0@sha256:5a7ac6780b76cc4953b5d1eabf9112c77d551a3eaf1af08742181c2e40919383
+      TIDB_IMAGE: pingcap/tidb:v8.5.0@sha256:490861bd4a2fa643dbe76b77ffecafcad66e6a42774e580b82f4ec2429a80e57
+      CHOSCORDB_TEST_COCKROACHDB: host=127.0.0.1 port=26257 user=root dbname=defaultdb
+      CHOSCORDB_TEST_YUGABYTEDB: host=127.0.0.1 port=5433 user=yugabyte password=yugabyte dbname=yugabyte
+      CHOSCORDB_TEST_TIDB_PORT: "4000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Start the servers
+        run: |
+          docker run --detach --name cockroachdb --publish 127.0.0.1:26257:26257 "$COCKROACHDB_IMAGE" start-single-node --insecure
+          docker run --detach --name yugabytedb --hostname yugabytedb --publish 127.0.0.1:5433:5433 "$YUGABYTEDB_IMAGE" bin/yugabyted start --background=false
+          docker run --detach --name tidb --publish 127.0.0.1:4000:4000 "$TIDB_IMAGE"
+      - name: Wait for the servers
+        run: |
+          timeout 300 bash -c 'until docker exec cockroachdb ./cockroach sql --insecure -e "SELECT 1"; do sleep 2; done'
+          timeout 300 bash -c 'until docker exec yugabytedb bin/ysqlsh -h yugabytedb -c "SELECT 1"; do sleep 2; done'
+          timeout 300 bash -c 'until docker logs tidb 2>&1 | grep -q "server is running MySQL protocol"; do sleep 2; done'
+      - name: Run the compatible server tests
+        run: >-
+          cargo test -p choscordb-driver-postgres -p choscordb-driver-mysql --test compatible_servers --locked
+          -- --include-ignored --test-threads=1

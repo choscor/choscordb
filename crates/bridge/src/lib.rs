@@ -74,10 +74,10 @@ mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
-    panel_presentation, panel_transition, pending_changes_text, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -114,7 +114,7 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver,
+    profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_query,
@@ -591,8 +591,10 @@ pub mod ffi {
         connect_by: String,
         user: String,
         tls: String,
+        tls_enabled: bool,
         root_certificate: String,
         tls_client_identity: String,
+        tls_client_key: String,
         tls_credential_ref: String,
         proxy_options: String,
         proxy_credential_ref: String,
@@ -791,12 +793,23 @@ pub mod ffi {
         recent_status: String,
         more: bool,
     }
+    struct ProfileTlsModeDto {
+        code: String,
+        label: String,
+        badge: String,
+        help: String,
+        checks_certificate: bool,
+        checks_host: bool,
+    }
     struct ProfileDriverFormDto {
         server: bool,
         user_optional: bool,
-        database_selects_server: bool,
         database_required: bool,
+        database_help: String,
         connect_by: Vec<ProfileChoiceDto>,
+        certificate_files: bool,
+        tls_modes: Vec<ProfileTlsModeDto>,
+        tls_note: String,
     }
     #[derive(Debug)]
     enum RowStatusCauseDto {
@@ -805,7 +818,6 @@ pub mod ffi {
         ChildrenFailed,
         ConnectionFailed,
         ConnectionUnavailable,
-        ConnectionNotReady,
         ConnectionDeselected,
         RevealFailed,
         ObjectUnavailable,
@@ -1122,6 +1134,29 @@ pub mod ffi {
     struct GridEditTransitionDto {
         allowed: bool,
         state: GridEditStateDto,
+        error: String,
+    }
+    #[derive(Debug)]
+    enum PinStateDto {
+        Idle,
+        Connecting,
+        Locating,
+        Shown,
+        Failed,
+    }
+    #[derive(Debug)]
+    enum PinEventDto {
+        Open,
+        NavigatorReady,
+        Found,
+        ObjectMissing,
+        LookupFailed,
+        ConnectionLost,
+        Close,
+    }
+    struct PinTransitionDto {
+        allowed: bool,
+        state: PinStateDto,
         error: String,
     }
     #[derive(Debug)]
@@ -2231,7 +2266,6 @@ pub mod ffi {
         fn filter_delay_milliseconds() -> u32;
         fn layout_save_delay_milliseconds() -> u32;
         fn tab_count_sample_milliseconds() -> u32;
-        fn pin_reveal_retry_milliseconds() -> u32;
         fn recovery_save_delay_milliseconds() -> u32;
         fn completion_delay_milliseconds() -> u32;
         fn json_menu_retry_milliseconds() -> u32;
@@ -2281,6 +2315,8 @@ pub mod ffi {
             state: GridEditStateDto,
             event: GridEditEventDto,
         ) -> GridEditTransitionDto;
+        fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
+        fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
@@ -2447,6 +2483,7 @@ pub mod ffi {
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
+        fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
@@ -2823,6 +2860,10 @@ pub mod ffi {
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
+        type EventWaiter;
+        fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter>;
+        fn wait_for_events(waiter: &EventWaiter) -> bool;
+        fn stop_waiting(waiter: &EventWaiter);
         fn release_page_lease(engine: &mut BridgeEngine, lease: u64) -> Submit;
         fn shrink_page_lease(engine: &mut BridgeEngine, lease: u64, payload_bytes: u64) -> Submit;
         fn memory_usage(engine: &BridgeEngine) -> MemoryUsageDto;
@@ -2890,6 +2931,7 @@ pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
         Arc::new(choscordb_driver_mysql::MysqlDriver::new()),
         Arc::new(choscordb_driver_mysql::MariadbDriver),
         Arc::new(choscordb_driver_oracle::OracleDriver),
+        Arc::new(choscordb_driver_mssql::SqlServerDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -2905,9 +2947,13 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
-            let events = engine
-                .runtime_handle()
-                .map(|runtime| event_forwarder::EventForwarder::new(&runtime, leases.clone()));
+            let events = engine.runtime_handle().map(|runtime| {
+                event_forwarder::EventForwarder::new(
+                    &runtime,
+                    leases.clone(),
+                    engine.event_signal(),
+                )
+            });
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
@@ -3230,11 +3276,29 @@ pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
         Ok(0)
     })
 }
+pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
+
+pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
+    let signal = engine
+        .engine
+        .as_ref()
+        .map(Engine::event_signal)
+        .unwrap_or_default();
+    Box::new(EventWaiter(signal))
+}
+pub fn wait_for_events(waiter: &EventWaiter) -> bool {
+    catch_unwind(AssertUnwindSafe(|| waiter.0.wait())).unwrap_or(false)
+}
+pub fn stop_waiting(waiter: &EventWaiter) {
+    waiter.0.close();
+}
+
 pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     catch_unwind(AssertUnwindSafe(|| {
         let (Some(core), Some(forwarder)) = (engine.engine.as_mut(), engine.events.as_mut()) else {
             return vec![];
         };
+        core.event_signal().acknowledge();
         while forwarder.has_capacity() {
             let Some(event) = core.try_event() else {
                 break;
@@ -3591,6 +3655,18 @@ fn profile(dto: ffi::ProfileDto) -> std::result::Result<choscordb_core::Connecti
     profile_with_session_timeout(dto, None)
 }
 
+fn refuse_certificate_files(
+    driver: &str,
+    tls: &choscordb_core::PostgresTls,
+) -> std::result::Result<(), String> {
+    if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
+        return Err(
+            choscordb_core::profile_draft::certificate_files_unsupported(driver).to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3618,6 +3694,7 @@ fn profile_with_session_timeout(
         let tls = PostgresTls {
             client_identity_path: (!dto.tls_client_identity.is_empty())
                 .then(|| dto.tls_client_identity.clone()),
+            client_key_path: (!dto.tls_client_key.is_empty()).then(|| dto.tls_client_key.clone()),
             mode: mode.clone(),
             root_certificate_path: (!dto.root_certificate.is_empty())
                 .then(|| dto.root_certificate.clone()),
@@ -3652,9 +3729,7 @@ fn profile_with_session_timeout(
                 tls,
             },
             "oracle" => {
-                if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
-                    return Err(choscordb_core::profile_draft::CERTIFICATE_FILES_UNSUPPORTED.into());
-                }
+                refuse_certificate_files(&dto.driver, &tls)?;
                 ProfileConfiguration::Oracle {
                     proxy,
                     ssh,
@@ -3665,6 +3740,18 @@ fn profile_with_session_timeout(
                         dto.database,
                     )
                     .map_err(|error| error.message)?,
+                    user: dto.user,
+                    tls: mode,
+                }
+            }
+            "sqlserver" => {
+                refuse_certificate_files(&dto.driver, &tls)?;
+                ProfileConfiguration::SqlServer {
+                    proxy,
+                    ssh,
+                    host: dto.host,
+                    port: dto.port,
+                    database: dto.database,
                     user: dto.user,
                     tls: mode,
                 }

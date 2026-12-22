@@ -57,7 +57,15 @@ class WorkspaceTest : public QObject {
     void connectionFormDrawsOnTheDialogSurface();
     void driverChoicesAreSquareLogoButtonsWithTheNameOnHover();
     void connectionDraftUsesTheSharedDiscardPrompt();
-    void connectionFormHasNoTlsSettings();
+    void sslTabShowsOnlyTheFieldsThatTheModeUses();
+    void sslSettingsAreSavedAndTurningSslOffForgetsThem();
+    void fieldErrorsOpenTheTabThatHasTheField();
+    void arrowKeysMoveBetweenTheConnectionTabs();
+    void tabFollowsTheConnectionFormFromTopToBottom();
+    void connectionTabsKeepOneLabelColumn();
+    void aNewConnectionKeepsItsTitleAndShowsItsDefaults();
+    void focusReturnsAfterAConnectionTest();
+    void aFailedSaveAndConnectShowsOnlyTheFailure();
     void savedTlsVerificationSurvivesProfileEdit();
     void profileEnvironmentColorAndSafetySurviveEdit();
     void savedDisabledTlsSurvivesProfileEdit();

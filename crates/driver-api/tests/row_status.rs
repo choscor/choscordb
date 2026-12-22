@@ -34,7 +34,6 @@ fn failed_rows_name_the_one_refresh_gesture() {
     for cause in [
         RowStatusCause::ConnectionFailed,
         RowStatusCause::ConnectionUnavailable,
-        RowStatusCause::ConnectionNotReady,
         RowStatusCause::ConnectionDeselected,
     ] {
         let status = row_status(cause, "");

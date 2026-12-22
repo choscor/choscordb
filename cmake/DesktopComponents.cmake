@@ -34,6 +34,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/right_sheet/right_sheet.cpp
   desktop/design_system/select/select_popup.cpp
   desktop/design_system/separator/separator.cpp
+  desktop/design_system/wrap_layout/wrap_layout.cpp
   desktop/design_system/panel_state/panel_state.cpp
   desktop/design_system/spinner/spinner.cpp
   desktop/design_system/status_line/status_line.cpp
@@ -58,7 +59,7 @@ choscordb_add_library(choscordb-design-system
 target_include_directories(choscordb-design-system PUBLIC desktop)
 target_link_libraries(choscordb-design-system PUBLIC Qt6::Widgets Qt6::Svg)
 if(UNIX AND NOT APPLE)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+  find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
   target_link_libraries(choscordb-design-system PRIVATE Qt6::DBus)
 endif()
 if(APPLE)
@@ -81,9 +82,11 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/completion_service.cpp
   desktop/bridge/result_column_adapter.cpp
   desktop/bridge/engine_adapter.cpp
+  desktop/bridge/engine_adapter_events.cpp
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
+  desktop/bridge/engine_adapter_profile_draft.cpp
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp
   desktop/bridge/engine_adapter_table_transfer.cpp
@@ -133,7 +136,9 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp
   desktop/widgets/profile_dialog/ssh_private_key_editor.cpp
   desktop/widgets/profile_dialog/profile_dialog_private_key.cpp
+  desktop/widgets/profile_dialog/profile_dialog_tabs.cpp
   desktop/widgets/profile_dialog/profile_dialog_tags.cpp
+  desktop/widgets/profile_dialog/profile_dialog_tls.cpp
 )
 target_include_directories(choscordb-widgets PUBLIC desktop)
 target_include_directories(choscordb-widgets SYSTEM PUBLIC ${QSCINTILLA_INCLUDE_DIR})

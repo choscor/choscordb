@@ -37,12 +37,13 @@ void showFieldError(QLabel& label, const QString& message) {
 }
 
 FieldValidation::FieldValidation(QWidget* control, QWidget* parent)
-    : QWidget(parent), control_(control), errorLabel_(createFieldError(this)) {
+    : QWidget(parent), control_(control) {
     Q_ASSERT(control_);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(spacing(Spacing::One));
     control_->setParent(this);
+    errorLabel_ = createFieldError(this);
     setFocusProxy(control_);
     setProperty("originalAccessibleDescription", control_->accessibleDescription());
     layout->addWidget(control_);

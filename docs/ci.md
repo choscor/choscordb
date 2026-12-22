@@ -218,7 +218,7 @@ One pull request from `next` into `main` then runs the full suite one time for t
 | Pull request into | Checks that run |
 | --- | --- |
 | `next`, or another work branch | `quick.yml`, `codeql.yml` and `security.yml`, all on Linux |
-| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
+| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `sqlserver-integration.yml`, `compatible-servers-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
 
 To merge a batch:
 
@@ -249,9 +249,11 @@ To merge a batch:
 | `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
+| `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
+| `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
-- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=13.0`. This does not prove that ChoscorDB starts on macOS 13.
+- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
 - Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
@@ -281,7 +283,7 @@ Dependabot proposes weekly updates for Cargo, pip and GitHub Actions. It never m
 
 `scripts/ci/bootstrap_qscintilla.py` builds QScintilla from the pinned Riverbank source archive into an isolated prefix.
 It does not change the system Qt installation.
-To build it for a local Qt 6.8 or later, run:
+To build it for a local Qt 6.12 or later, run:
 
 ```sh
 python3 scripts/ci/bootstrap_qscintilla.py \

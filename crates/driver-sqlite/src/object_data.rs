@@ -12,7 +12,7 @@ struct ObjectCursor {
     client: Client,
     sql: String,
     columns: Vec<Column>,
-    spool: spool::Spool,
+    spool: ValueSpool,
     stop: Arc<Stop>,
     offset: u64,
     index: u64,
@@ -88,7 +88,7 @@ pub(super) async fn open(
                         .collect();
                     Ok((
                         columns,
-                        spool::Spool::new(1)?,
+                        ValueSpool::new()?,
                         QuerySummary {
                             transaction_active: Some(!db.is_autocommit()),
                             ..Default::default()
@@ -178,7 +178,7 @@ fn read(
     size: PageSize,
     max: usize,
     index: u64,
-    spool: &mut spool::Spool,
+    spool: &mut ValueSpool,
     stop: &AtomicBool,
 ) -> Result<ResultPage> {
     if stop.load(Ordering::Acquire) {

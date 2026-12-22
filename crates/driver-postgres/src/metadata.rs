@@ -1,3 +1,4 @@
+use crate::row_field::field;
 use choscordb_driver_api::{
     Column, DriverError, EditColumn, EditQueryTarget, EditTarget, ErrorKind, MetadataProperty,
     ObjectId, ObjectKind, Result, ResultCellMetadata, SchemaObject, simple_select,
@@ -180,10 +181,10 @@ async fn relation_edit_target<C: GenericClient + Sync>(
     check(&indexes)?;
     for row in rows {
         target.columns.push(EditColumn {
-            name: row.get(0),
-            database_type: row.get(1),
-            nullable: !row.get::<_, bool>(2),
-            generated: !row.get::<_, &str>(3).is_empty(),
+            name: field(&row, 0)?,
+            database_type: field(&row, 1)?,
+            nullable: !field::<bool>(&row, 2)?,
+            generated: !field::<&str>(&row, 3)?.is_empty(),
             key: false,
         });
     }
@@ -209,48 +210,21 @@ pub(crate) async fn edit_query<C: GenericClient + Sync>(
     sql: &str,
     result_columns: Vec<String>,
 ) -> Result<EditQueryTarget> {
-    let mut output = EditQueryTarget {
-        reason: "Query shape cannot be proven editable".into(),
-        ..Default::default()
-    };
     let Some(shape) = simple_select(sql, &result_columns) else {
-        return Ok(output);
+        return Ok(EditQueryTarget::unproven());
     };
     let relation_name = match &shape.schema {
         Some(schema) => format!("{}.{}", quote(schema), quote(&shape.table)),
         None => quote(&shape.table),
     };
     let Some(target) = relation_edit_target(client, Relation::Name(&relation_name)).await? else {
-        return Ok(output);
+        return Ok(EditQueryTarget::unproven());
     };
-    if target.columns.is_empty() {
-        return Ok(output);
-    }
-    let sources = shape.source_columns;
-    if sources.len() != result_columns.len()
-        || sources.iter().any(|source| {
-            !source.is_empty() && !target.columns.iter().any(|column| column.name == *source)
-        })
-    {
-        return Ok(output);
-    }
-    if sources
-        .iter()
-        .filter(|source| !source.is_empty())
-        .any(|source| sources.iter().filter(|other| *other == source).count() > 1)
-    {
-        output.reason = "Duplicate source columns are ambiguous".into();
-        return Ok(output);
-    }
-    if target.key_columns.is_empty() || target.key_columns.iter().any(|key| !sources.contains(key))
-    {
-        output.reason = "All stable key columns must be present".into();
-        return Ok(output);
-    }
-    output.target = target;
-    output.source_columns = sources;
-    output.reason.clear();
-    Ok(output)
+    Ok(EditQueryTarget::resolve(
+        target,
+        shape.source_columns,
+        result_columns.len(),
+    ))
 }
 pub(crate) async fn result_cells<C: GenericClient + Sync>(
     client: &C,
@@ -311,24 +285,32 @@ pub(crate) async fn result_cells<C: GenericClient + Sync>(
     check(&labels)?;
     let mut columns = std::collections::HashMap::new();
     for row in rows {
-        let name: String = row.get(0);
-        let notnull: bool = row.get(1);
-        let type_oid: u32 = row.get(2);
-        let type_kind: String = row.get(3);
+        let name: String = field(&row, 0)?;
+        let notnull: bool = field(&row, 1)?;
+        let type_oid: u32 = field(&row, 2)?;
+        let type_kind: String = field(&row, 3)?;
         columns.insert(name, (notnull, type_oid, type_kind));
     }
     let mut fks = std::collections::HashMap::<String, Vec<(u32, String, String, String)>>::new();
     for row in fk_rows {
-        let size: i32 = row.get(5);
-        fks.entry(row.get(0)).or_default().push(if size == 1 {
-            (row.get(1), row.get(2), row.get(3), row.get(4))
+        let size: i32 = field(&row, 5)?;
+        fks.entry(field(&row, 0)?).or_default().push(if size == 1 {
+            (
+                field(&row, 1)?,
+                field(&row, 2)?,
+                field(&row, 3)?,
+                field(&row, 4)?,
+            )
         } else {
             (0, String::new(), String::new(), String::new())
         });
     }
     let mut choices = std::collections::HashMap::<u32, Vec<String>>::new();
     for row in labels {
-        choices.entry(row.get(0)).or_default().push(row.get(1));
+        choices
+            .entry(field(&row, 0)?)
+            .or_default()
+            .push(field(&row, 1)?);
     }
     let mut enum_bytes = 0usize;
     for (meta, source) in output.iter_mut().zip(&sources) {
@@ -364,8 +346,8 @@ pub(crate) async fn result_cells<C: GenericClient + Sync>(
     }
     Ok(output)
 }
-fn text(row: &Row, field: &str) -> Result<String> {
-    let value: &str = row.try_get(field).map_err(crate::normalize)?;
+fn text(row: &Row, name: &str) -> Result<String> {
+    let value: &str = field(row, name)?;
     if value.len() > MAX_TEXT {
         return Err(limit());
     }
@@ -428,7 +410,7 @@ pub(crate) async fn load_metadata<C: GenericClient + Sync>(
 ) -> Result<Vec<SchemaObject>> {
     let Some(ref parent_id) = parent else {
         let row = client.query_one("SELECT oid, datname::text AS name FROM pg_catalog.pg_database WHERE datname = current_database()", &[]).await.map_err(crate::normalize)?;
-        let oid: u32 = row.get("oid");
+        let oid: u32 = field(&row, "oid")?;
         let name = text(&row, "name")?;
         return Ok(vec![object(
             format!("pg:database:{oid}"),
@@ -488,7 +470,7 @@ pub(crate) async fn load_metadata<C: GenericClient + Sync>(
     check(&rows)?;
     rows.iter()
         .map(|row| {
-            let child: u32 = row.get("oid");
+            let child: u32 = field(row, "oid")?;
             let name = text(row, "name")?;
             if kind == "database" {
                 Ok(object(
@@ -501,7 +483,7 @@ pub(crate) async fn load_metadata<C: GenericClient + Sync>(
                 ))
             } else {
                 let schema = text(row, "schema")?;
-                let k: &str = row.get("kind");
+                let k: &str = field(row, "kind")?;
                 Ok(object(
                     format!("pg:relation:{child}"),
                     parent.clone(),
@@ -546,13 +528,13 @@ async fn group_children<C: GenericClient + Sync>(
     let rows = bounded_query(client, sql, &[(&schema_oid, Type::OID)]).await?;
     let mut objects = Vec::with_capacity(rows.len());
     for row in rows {
-        let oid: u32 = row.get("oid");
+        let oid: u32 = field(&row, "oid")?;
         let name = text(&row, "name")?;
         let schema = text(&row, "schema")?;
         let relation_subtype: &str = if group_kind == "function" {
             ""
         } else {
-            row.get("kind")
+            field(&row, "kind")?
         };
         let (id_kind, kind, label, qualified) = if group_kind == "function" {
             let signature = text(&row, "signature")?;
@@ -613,17 +595,19 @@ async fn group_children<C: GenericClient + Sync>(
         } else if group_kind == "sequence" {
             let sequence = client.query_one("SELECT s.seqstart,s.seqincrement,s.seqmin,s.seqmax,s.seqcache,s.seqcycle FROM pg_catalog.pg_sequence s WHERE s.seqrelid=$1", &[&oid]).await.map_err(crate::normalize)?;
             for (label, value) in [
-                ("Start", sequence.get::<_, i64>("seqstart")),
-                ("Increment", sequence.get::<_, i64>("seqincrement")),
-                ("Minimum", sequence.get::<_, i64>("seqmin")),
-                ("Maximum", sequence.get::<_, i64>("seqmax")),
-                ("Cache", sequence.get::<_, i64>("seqcache")),
+                ("Start", field::<i64>(&sequence, "seqstart")?),
+                ("Increment", field::<i64>(&sequence, "seqincrement")?),
+                ("Minimum", field::<i64>(&sequence, "seqmin")?),
+                ("Maximum", field::<i64>(&sequence, "seqmax")?),
+                ("Cache", field::<i64>(&sequence, "seqcache")?),
             ] {
                 item.properties
                     .push(MetadataProperty::available(label, value));
             }
-            item.properties
-                .push(MetadataProperty::flag("Cycle", sequence.get("seqcycle")));
+            item.properties.push(MetadataProperty::flag(
+                "Cycle",
+                field(&sequence, "seqcycle")?,
+            ));
         }
         objects.push(item);
     }
@@ -654,11 +638,11 @@ async fn relation_children<C: GenericClient + Sync>(
     let mut result = Vec::with_capacity(rows.len());
     for row in rows {
         let name = text(&row, "name")?;
-        let typ: u32 = row.get("atttypid");
-        let modifier: i32 = row.get("atttypmod");
+        let typ: u32 = field(&row, "atttypid")?;
+        let modifier: i32 = field(&row, "atttypmod")?;
         let (precision, scale) = numeric_modifiers(typ, modifier);
         let mut child = object(
-            format!("pg:column:{oid}:{}", row.get::<_, i16>("attnum")),
+            format!("pg:column:{oid}:{}", field::<i16>(&row, "attnum")?),
             Some(parent.clone()),
             name.clone(),
             format!(
@@ -676,7 +660,7 @@ async fn relation_children<C: GenericClient + Sync>(
             precision,
             scale,
             timezone: matches!(typ, 1184 | 1266).then(|| "with time zone".into()),
-            nullable: Some(!row.get::<_, bool>("attnotnull")),
+            nullable: Some(!field::<bool>(&row, "attnotnull")?),
         });
         child.properties.push(MetadataProperty::available(
             "Default",
@@ -684,7 +668,7 @@ async fn relation_children<C: GenericClient + Sync>(
         ));
         child.properties.push(MetadataProperty::available(
             "Identity",
-            match row.get::<_, &str>("identity") {
+            match field::<&str>(&row, "identity")? {
                 "a" => "Always",
                 "d" => "By default",
                 _ => "No",
@@ -692,7 +676,7 @@ async fn relation_children<C: GenericClient + Sync>(
         ));
         child.properties.push(MetadataProperty::available(
             "Generated",
-            match row.get::<_, &str>("generated") {
+            match field::<&str>(&row, "generated")? {
                 "s" => "Stored",
                 "v" => "Virtual",
                 _ => "No",
@@ -703,9 +687,9 @@ async fn relation_children<C: GenericClient + Sync>(
     let rows=bounded_query(client, "SELECT oid, conname::text AS name, contype::text AS kind, pg_catalog.pg_get_constraintdef(oid,false) AS definition FROM pg_catalog.pg_constraint WHERE conrelid=$1 AND contype IN ('p','f','u') ORDER BY conname LIMIT 10001", &[(&oid, Type::OID)]).await?;
     check(&rows)?;
     for row in rows {
-        let id: u32 = row.get("oid");
+        let id: u32 = field(&row, "oid")?;
         let name = text(&row, "name")?;
-        let kind = match row.get::<_, &str>("kind") {
+        let kind = match field::<&str>(&row, "kind")? {
             "p" => ObjectKind::PrimaryKey,
             "f" => ObjectKind::ForeignKey,
             _ => ObjectKind::UniqueKey,
@@ -727,7 +711,7 @@ async fn relation_children<C: GenericClient + Sync>(
     let rows=bounded_query(client, "SELECT c.oid,c.relname::text AS name,n.nspname::text AS schema,i.indisunique,i.indisvalid,i.indpred IS NOT NULL AS partial,pg_catalog.pg_get_indexdef(c.oid) AS definition FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE i.indrelid=$1 ORDER BY c.relname LIMIT 10001", &[(&oid, Type::OID)]).await?;
     check(&rows)?;
     for row in rows {
-        let id: u32 = row.get("oid");
+        let id: u32 = field(&row, "oid")?;
         let name = text(&row, "name")?;
         let mut child = object(
             format!("pg:index:{id}"),
@@ -737,15 +721,16 @@ async fn relation_children<C: GenericClient + Sync>(
             ObjectKind::Index,
             false,
         );
+        child.properties.push(MetadataProperty::flag(
+            "Unique",
+            field(&row, "indisunique")?,
+        ));
         child
             .properties
-            .push(MetadataProperty::flag("Unique", row.get("indisunique")));
+            .push(MetadataProperty::flag("Valid", field(&row, "indisvalid")?));
         child
             .properties
-            .push(MetadataProperty::flag("Valid", row.get("indisvalid")));
-        child
-            .properties
-            .push(MetadataProperty::flag("Partial", row.get("partial")));
+            .push(MetadataProperty::flag("Partial", field(&row, "partial")?));
         child.properties.push(MetadataProperty::available(
             "Definition",
             text(&row, "definition")?,
@@ -755,9 +740,9 @@ async fn relation_children<C: GenericClient + Sync>(
     let rows=bounded_query(client, "SELECT t.oid, t.tgname::text AS name, t.tgtype::int4 AS kind, pg_catalog.rtrim(pg_catalog.pg_get_functiondef(t.tgfoid), E'\n') || E';\n\n' || pg_catalog.pg_get_triggerdef(t.oid,true) AS definition FROM pg_catalog.pg_trigger t WHERE t.tgrelid=$1 AND NOT t.tgisinternal ORDER BY t.tgname LIMIT 10001", &[(&oid, Type::OID)]).await?;
     check(&rows)?;
     for row in rows {
-        let id: u32 = row.get("oid");
+        let id: u32 = field(&row, "oid")?;
         let name = text(&row, "name")?;
-        let (timing, event) = trigger_timing_and_event(row.get("kind"));
+        let (timing, event) = trigger_timing_and_event(field(&row, "kind")?);
         let mut child = object(
             format!("pg:trigger:{id}"),
             Some(parent.clone()),
@@ -872,15 +857,25 @@ pub(crate) async fn object_ddl<C: GenericClient + Sync>(
 }
 
 async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<String> {
-    let row=client.query_opt("SELECT c.relkind::text AS kind,n.nspname::text AS schema,c.relname::text AS name,c.relpersistence::text AS persistence,c.relispartition,c.relrowsecurity,c.reloptions IS NOT NULL AS options,EXISTS(SELECT 1 FROM pg_catalog.pg_inherits WHERE inhrelid=c.oid) AS inherited FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1",&[&oid]).await.map_err(crate::normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
-    let kind: &str = row.get("kind");
+    let row=client.query_opt("SELECT c.relkind::text AS kind,n.nspname::text AS schema,c.relname::text AS name,c.relpersistence::text AS persistence,c.relispartition IS TRUE AS relispartition,c.relrowsecurity IS TRUE AS relrowsecurity,pg_catalog.version() LIKE 'CockroachDB %' AS cockroach,c.reloptions IS NOT NULL AS options,EXISTS(SELECT 1 FROM pg_catalog.pg_inherits WHERE inhrelid=c.oid) AS inherited FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1",&[&oid]).await.map_err(crate::normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
+    let kind: &str = field(&row, "kind")?;
     let name = format!(
         "{}.{}",
         quote(&text(&row, "schema")?),
         quote(&text(&row, "name")?)
     );
+    if field(&row, "cockroach")? {
+        let shown = client
+            .query_one(
+                &format!("SELECT create_statement AS ddl FROM [SHOW CREATE {name}]"),
+                &[],
+            )
+            .await
+            .map_err(crate::normalize)?;
+        return text(&shown, "ddl");
+    }
     if kind == "v" || kind == "m" {
-        if row.get::<_, bool>("options") {
+        if field::<bool>(&row, "options")? {
             return Err(DriverError::new(
                 ErrorKind::Unsupported,
                 "DDL for view storage or security options is unavailable",
@@ -900,10 +895,10 @@ async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<S
         ));
     }
     if kind != "r"
-        || row.get::<_, bool>("relispartition")
-        || row.get::<_, bool>("inherited")
-        || row.get::<_, bool>("relrowsecurity")
-        || row.get::<_, bool>("options")
+        || field::<bool>(&row, "relispartition")?
+        || field::<bool>(&row, "inherited")?
+        || field::<bool>(&row, "relrowsecurity")?
+        || field::<bool>(&row, "options")?
     {
         return Err(DriverError::new(
             ErrorKind::Unsupported,
@@ -915,7 +910,7 @@ async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<S
     let mut definitions = Vec::new();
     let mut total = 0usize;
     for row in rows {
-        if row.get::<_, bool>("custom_collation") {
+        if field::<bool>(&row, "custom_collation")? {
             return Err(DriverError::new(
                 ErrorKind::Unsupported,
                 "DDL for custom column collations is unavailable",
@@ -926,12 +921,12 @@ async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<S
             quote(&text(&row, "name")?),
             text(&row, "datatype")?
         );
-        let identity: &str = row.get("identity");
-        let generated: &str = row.get("generated");
+        let identity: &str = field(&row, "identity")?;
+        let generated: &str = field(&row, "generated")?;
         let expr = text(&row, "expression")?;
         if !identity.is_empty() {
-            let sequence=client.query_opt("SELECT s.seqstart,s.seqincrement,s.seqmax,s.seqmin,s.seqcache,s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_depend d ON d.objid=s.seqrelid AND d.classid='pg_catalog.pg_class'::regclass WHERE d.refclassid='pg_catalog.pg_class'::regclass AND d.refobjid=$1 AND d.refobjsubid=(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid=$1 AND attname=$2) AND d.deptype='i'",&[&oid,&row.get::<_,&str>("name")]).await.map_err(crate::normalize)?.ok_or_else(||DriverError::new(ErrorKind::Unsupported,"Identity sequence metadata is unavailable"))?;
-            def.push_str(&format!(" GENERATED {} AS IDENTITY (START WITH {} INCREMENT BY {} MINVALUE {} MAXVALUE {} CACHE {} {})",if identity=="a" {"ALWAYS"} else {"BY DEFAULT"},sequence.get::<_,i64>("seqstart"),sequence.get::<_,i64>("seqincrement"),sequence.get::<_,i64>("seqmin"),sequence.get::<_,i64>("seqmax"),sequence.get::<_,i64>("seqcache"),if sequence.get::<_,bool>("seqcycle") {"CYCLE"} else {"NO CYCLE"}));
+            let sequence=client.query_opt("SELECT s.seqstart,s.seqincrement,s.seqmax,s.seqmin,s.seqcache,s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_depend d ON d.objid=s.seqrelid AND d.classid='pg_catalog.pg_class'::regclass WHERE d.refclassid='pg_catalog.pg_class'::regclass AND d.refobjid=$1 AND d.refobjsubid=(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid=$1 AND attname=$2) AND d.deptype='i'",&[&oid,&field::<&str>(&row, "name")?]).await.map_err(crate::normalize)?.ok_or_else(||DriverError::new(ErrorKind::Unsupported,"Identity sequence metadata is unavailable"))?;
+            def.push_str(&format!(" GENERATED {} AS IDENTITY (START WITH {} INCREMENT BY {} MINVALUE {} MAXVALUE {} CACHE {} {})",if identity=="a" {"ALWAYS"} else {"BY DEFAULT"},field::<i64>(&sequence, "seqstart")?,field::<i64>(&sequence, "seqincrement")?,field::<i64>(&sequence, "seqmin")?,field::<i64>(&sequence, "seqmax")?,field::<i64>(&sequence, "seqcache")?,if field::<bool>(&sequence, "seqcycle")? {"CYCLE"} else {"NO CYCLE"}));
         }
         if generated == "s" {
             def.push_str(&format!(" GENERATED ALWAYS AS ({expr}) STORED"));
@@ -943,7 +938,7 @@ async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<S
         } else if !expr.is_empty() {
             def.push_str(&format!(" DEFAULT {expr}"));
         }
-        if row.get::<_, bool>("attnotnull") {
+        if field::<bool>(&row, "attnotnull")? {
             def.push_str(" NOT NULL");
         }
         total = total.saturating_add(def.len());
@@ -966,7 +961,7 @@ async fn relation_ddl<C: GenericClient + Sync>(client: &C, oid: u32) -> Result<S
         }
         definitions.push(def);
     }
-    let persistence = match row.get::<_, &str>("persistence") {
+    let persistence = match field::<&str>(&row, "persistence")? {
         "u" => "UNLOGGED ",
         "t" => "TEMPORARY ",
         _ => "",

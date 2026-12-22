@@ -7,9 +7,7 @@ mod graph;
 mod idle;
 mod keys;
 mod proxy;
-mod row_codec;
 mod runtime;
-mod spool;
 mod ssh;
 mod tls;
 use async_trait::async_trait;
@@ -19,16 +17,10 @@ fn reserve_transport() -> Result<Arc<tokio::sync::OwnedSemaphorePermit>> {
     TRANSPORTS.clone().try_acquire_owned().map(Arc::new).map_err(|_| error(ErrorKind::ResourceLimit, "MySQL native transport budget is full; close an unused MySQL connection or object tab"))
 }
 use choscordb_driver_api::*;
+use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use flavor::Flavor;
 use mysql_async::{Conn, Opts, OptsBuilder, prelude::Queryable};
-use std::{
-    io::{Read, Seek, SeekFrom, Write},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub struct MysqlDriver;
@@ -39,26 +31,6 @@ impl MysqlDriver {
 }
 #[derive(Default)]
 pub struct MariadbDriver;
-struct Cancellation {
-    cancelled: AtomicBool,
-    changed: tokio::sync::Notify,
-}
-impl Cancellation {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            cancelled: AtomicBool::new(false),
-            changed: tokio::sync::Notify::new(),
-        })
-    }
-}
-#[async_trait]
-impl CancelHandle for Cancellation {
-    async fn cancel(&self) -> Result<()> {
-        self.cancelled.store(true, Ordering::Release);
-        self.changed.notify_waiters();
-        Ok(())
-    }
-}
 struct IdleObject {
     conn: Conn,
 }
@@ -98,7 +70,7 @@ fn close_objects(objects: &Objects) {
 struct Sessions {
     flavor: Flavor,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     connect_timeout: Duration,
     tunnel: Option<Arc<ssh::Tunnel>>,
     proxy: Option<Arc<proxy::Tunnel>>,
@@ -106,7 +78,7 @@ struct Sessions {
 impl Sessions {
     async fn open_session(self) -> Result<MysqlConnection> {
         let transport = reserve_transport()?;
-        let pending = connection::connect(self.opts.clone(), self.prefer_tls).await?;
+        let pending = connection::connect(self.opts.clone(), &self.tls).await?;
         let idle = pending.1.clone();
         let mut conn = pending.ready();
         let (version, sql_mode): (Option<String>, Option<String>) = conn
@@ -114,14 +86,15 @@ impl Sessions {
             .await
             .unwrap_or(None)
             .unwrap_or_default();
+        let server = Flavor::of_server(version.as_deref().unwrap_or_default());
         let notices = self
             .flavor
-            .mismatch_notice(Flavor::of_server(version.as_deref().unwrap_or_default()))
+            .mismatch_notice(server)
             .into_iter()
             .map(String::from)
             .collect();
         Ok(MysqlConnection {
-            flavor: self.flavor,
+            flavor: self.flavor.on_server(server),
             notices,
             idle,
             connect_timeout: self.connect_timeout,
@@ -129,8 +102,8 @@ impl Sessions {
             sql_mode,
             objects: Objects::default(),
             opts: self.opts,
-            prefer_tls: self.prefer_tls,
-            next: Cancellation::new(),
+            tls: self.tls.clone(),
+            next: CancelSignal::new(),
             pending: None,
             active: None,
             _tunnel: self.tunnel,
@@ -157,10 +130,10 @@ struct MysqlConnection {
     sql_mode: Option<String>,
     objects: Objects,
     opts: Opts,
-    prefer_tls: bool,
-    next: Arc<Cancellation>,
+    tls: TlsPolicy,
+    next: Arc<CancelSignal>,
     pending: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
-    active: Option<Arc<Cancellation>>,
+    active: Option<Arc<CancelSignal>>,
     _tunnel: Option<Arc<ssh::Tunnel>>,
     _proxy: Option<Arc<proxy::Tunnel>>,
     transport: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
@@ -200,9 +173,6 @@ fn normalize(e: mysql_async::Error) -> DriverError {
             "Could not communicate with MySQL. Check the server, the network and the TLS options.",
         ),
     }
-}
-fn io_error(_: std::io::Error) -> DriverError {
-    error(ErrorKind::Internal, "MySQL result storage failed")
 }
 fn limit() -> DriverError {
     error(
@@ -343,13 +313,11 @@ async fn connect_native(
         Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
     });
     tokio::time::timeout(connect_timeout, async move {
-        let prefer_tls = tls == TlsMode::Prefer && !unix_socket;
-        let ssl = tls::options(
-            if unix_socket { TlsMode::Disable } else { tls },
-            root_certificate,
-            tls_identity,
-        )
-        .await?;
+        let policy = TlsPolicy {
+            mode: if unix_socket { TlsMode::Disable } else { tls },
+            roots: TrustedRoots::for_file(root_certificate.as_ref()),
+        };
+        let ssl = tls::options(policy.mode.clone(), root_certificate, tls_identity).await?;
         if fresh && let Some(settings) = &ssh {
             SshForward::invalidate_shared_context(
                 settings,
@@ -417,7 +385,7 @@ async fn connect_native(
         let sessions = Sessions {
             flavor,
             opts: builder.into(),
-            prefer_tls,
+            tls: policy,
             connect_timeout,
             tunnel,
             proxy,
@@ -572,13 +540,13 @@ impl MysqlConnection {
 #[async_trait]
 impl Connection for MysqlConnection {
     fn read_only_session_sql(&self) -> Option<&'static str> {
-        Some("SET SESSION TRANSACTION READ ONLY")
+        self.flavor.read_only_session()
     }
     fn sibling_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
         Some(Arc::new(Sessions {
             flavor: self.flavor,
             opts: self.opts.clone(),
-            prefer_tls: self.prefer_tls,
+            tls: self.tls.clone(),
             connect_timeout: self.connect_timeout,
             tunnel: self._tunnel.clone(),
             proxy: self._proxy.clone(),
@@ -628,8 +596,8 @@ impl Connection for MysqlConnection {
                 "Result schema exceeds memory budget",
             ));
         }
-        let cancel = std::mem::replace(&mut self.next, Cancellation::new());
-        if cancel.cancelled.load(Ordering::Acquire) {
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
+        if cancel.is_cancelled() {
             return Err(error(ErrorKind::Cancelled, "MySQL query cancelled"));
         }
         self.connection().await?;
@@ -637,7 +605,7 @@ impl Connection for MysqlConnection {
         let (cursor, task) = runtime::start(
             conn,
             self.opts.clone(),
-            self.prefer_tls,
+            self.tls.clone(),
             runtime::Start {
                 flavor: self.flavor,
                 sql: sql.to_owned(),
@@ -647,7 +615,7 @@ impl Connection for MysqlConnection {
                 cancel: cancel.clone(),
                 independent: false,
                 idle: self.idle.clone(),
-                spool: spool::Spool::new()?,
+                spool: ValueSpool::new()?,
                 transport: self.transport.as_ref().ok_or_else(closed)?.clone(),
                 tunnel: self._tunnel.clone(),
                 proxy: self._proxy.clone(),
@@ -731,7 +699,7 @@ impl Connection for MysqlConnection {
             None => {
                 let mut conn = tokio::time::timeout(
                     self.connect_timeout,
-                    connection::connect(self.opts.clone(), self.prefer_tls),
+                    connection::connect(self.opts.clone(), &self.tls),
                 )
                 .await
                 .map_err(|_| {
@@ -752,15 +720,15 @@ impl Connection for MysqlConnection {
             sql,
             columns: schema,
             max,
-            cancel: Cancellation::new(),
+            cancel: CancelSignal::new(),
             inner: None,
             opts: self.opts.clone(),
-            prefer_tls: self.prefer_tls,
+            tls: self.tls.clone(),
             task: None,
             _tunnel: self._tunnel.clone(),
             _proxy: self._proxy.clone(),
             transport: Some(transport),
-            spool: spool::Spool::new()?,
+            spool: ValueSpool::new()?,
         }))
     }
 
@@ -941,12 +909,12 @@ struct ObjectCursor {
     sql: String,
     columns: Vec<Column>,
     max: usize,
-    cancel: Arc<Cancellation>,
-    inner: Option<runtime::StreamCursor>,
+    cancel: Arc<CancelSignal>,
+    inner: Option<SpooledCursor>,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     task: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
-    spool: spool::Spool,
+    spool: ValueSpool,
     _tunnel: Option<Arc<ssh::Tunnel>>,
     _proxy: Option<Arc<proxy::Tunnel>>,
     transport: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
@@ -963,21 +931,21 @@ impl ResultCursor for ObjectCursor {
         &self.columns
     }
     async fn fetch_page_bounded(&mut self, size: PageSize, max: usize) -> Result<ResultPage> {
-        if self.cancel.cancelled.load(Ordering::Acquire) {
+        if self.cancel.is_cancelled() {
             return Err(error(ErrorKind::Cancelled, "MySQL object read cancelled"));
         }
         if self.inner.is_none() {
             let mut conn = connection::PendingConnection::new(self.conn.take().ok_or_else(closed)?);
             if !self.transaction_started {
                 conn.connection()
-                    .query_drop("START TRANSACTION READ ONLY")
+                    .query_drop(self.flavor.begin_object_read())
                     .await
                     .map_err(normalize)?;
             }
             let (cursor, task) = runtime::start(
                 conn.ready(),
                 self.opts.clone(),
-                self.prefer_tls,
+                self.tls.clone(),
                 runtime::Start {
                     flavor: self.flavor,
                     sql: self.sql.clone(),
@@ -1041,57 +1009,9 @@ impl Drop for MysqlConnection {
         }
         close_objects(&self.objects);
         if let Some(cancel) = &self.active {
-            cancel.cancelled.store(true, Ordering::Release);
-            cancel.changed.notify_waiters();
+            cancel.request();
         }
     }
-}
-fn read_page(
-    file: &mut std::fs::File,
-    mut position: u64,
-    count: u64,
-    index: u64,
-    columns: usize,
-    size: PageSize,
-    max: usize,
-) -> Result<(ResultPage, u64, u64)> {
-    let mut page = ResultPage {
-        index,
-        rows: Vec::with_capacity(size.get() as usize),
-        has_more: false,
-    };
-    if max < std::mem::size_of::<ResultPage>() {
-        return Err(limit());
-    }
-    let mut used = std::mem::size_of::<ResultPage>();
-    while position < count && page.rows.len() < size.get() as usize {
-        let offset = file.stream_position().map_err(io_error)?;
-        let mut bound = [0; 8];
-        file.read_exact(&mut bound).map_err(io_error)?;
-        let bound = u64::from_le_bytes(bound);
-        if bound > max.saturating_sub(used) as u64 {
-            file.seek(SeekFrom::Start(offset)).map_err(io_error)?;
-            if page.rows.is_empty() {
-                return Err(limit());
-            }
-            break;
-        }
-        let mut len = [0; 8];
-        file.read_exact(&mut len).map_err(io_error)?;
-        let len = u64::from_le_bytes(len);
-        if len > bound {
-            return Err(limit());
-        }
-        let mut bytes = vec![0; len as usize];
-        file.read_exact(&mut bytes).map_err(io_error)?;
-        let row = row_codec::decode(&bytes, columns)?;
-        used += std::mem::size_of::<Row>() + choscordb_driver_api::row_estimated_bytes(&row);
-        page.rows.push(row);
-        position += 1;
-    }
-    page.rows.shrink_to_fit();
-    page.has_more = position < count;
-    Ok((page, position, file.stream_position().map_err(io_error)?))
 }
 fn quote(s: &str) -> String {
     format!("`{}`", s.replace('`', "``"))

@@ -1,7 +1,9 @@
-use choscordb_driver_api::*;
+use crate::{
+    DriverError, ErrorKind, Result, Row, Value, ValueReader, ValueWriter, read_value, write_value,
+};
 
 fn corrupt() -> DriverError {
-    DriverError::new(ErrorKind::Internal, "Invalid MySQL result storage")
+    DriverError::new(ErrorKind::Internal, "Invalid result storage")
 }
 
 struct Writer(Vec<u8>);
@@ -21,7 +23,7 @@ impl ValueWriter for Writer {
     }
     fn bytes(&mut self, bytes: &[u8]) -> Result<()> {
         let length = u32::try_from(bytes.len()).map_err(|_| {
-            DriverError::new(ErrorKind::ResourceLimit, "MySQL result value is too large")
+            DriverError::new(ErrorKind::ResourceLimit, "A result value is too large")
         })?;
         self.u32(length)?;
         self.0.extend_from_slice(bytes);
@@ -87,6 +89,7 @@ pub(crate) fn decode(bytes: &[u8], columns: usize) -> Result<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Handle;
 
     fn every_kind() -> Row {
         let handle = Handle {

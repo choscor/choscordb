@@ -37,6 +37,9 @@ QWidget* ProfileDialog::fieldWidget(const QString& field) const {
         {"user", user_},
         {"password", password_},
         {"ssh_enabled", sshEnabled_},
+        {"tls", tlsMode_},
+        {"root_certificate", rootCertificate_},
+        {"tls_client_identity", tlsClientIdentity_},
         {"ssh_host", sshHost_},
         {"ssh_user", sshUser_},
         {"ssh_identity_file", sshIdentityFile_},
@@ -68,10 +71,19 @@ void ProfileDialog::connectDraft(bool openQuery) {
     }
     pendingConnection_ = id;
     openQueryAfterConnect_ = openQuery;
-    bool savedProfile = false;
-    for (const auto& profile : profiles_)
-        savedProfile = savedProfile || profile.id == value.id;
-    emit connectionSubmitted(value, *id, savedProfile);
+    emit connectionSubmitted(value, *id, isSaved(value.id));
+}
+
+bool ProfileDialog::isSaved(const QString& id) const {
+    return std::any_of(profiles_.cbegin(), profiles_.cend(),
+                       [&id](const SavedProfile& profile) { return profile.id == id; });
+}
+
+void ProfileDialog::updateTitle() {
+    const auto title = pendingSelection_.isEmpty() && !isSaved(current_.id) ? tr("New connection")
+                                                                            : tr("Edit connection");
+    heading_->setText(title);
+    setWindowTitle(title);
 }
 
 SavedProfile ProfileDialog::draft() const {
@@ -92,6 +104,7 @@ SavedProfile ProfileDialog::draft() const {
     value.sshAuthentication = sshAuthentication_->currentData().toString();
     value.sshIdentitySource = sshIdentitySource_->currentData().toString();
     value.sshIdentityFile = sshIdentityFile_->text();
+    readTlsDraft(value);
     readTagDraft(value);
     return EngineAdapter::normalizeProfileDraft(current_, value, secretDrafts());
 }
@@ -130,12 +143,11 @@ void ProfileDialog::setDraft(const SavedProfile& profile) {
     setSecurityDraft(value);
     setTagDraft(value);
     updateDriver();
+    setTlsDraft(value);
     connectBy_->setCurrentIndex(std::max(0, connectBy_->findData(value.connectBy)));
     filling_ = false;
     dirty_ = false;
-    const auto title = value.id.isEmpty() ? tr("New connection") : tr("Edit connection");
-    heading_->setText(title);
-    setWindowTitle(title);
+    updateTitle();
     updateDriver();
 }
 
@@ -144,30 +156,17 @@ void ProfileDialog::updateDriver() {
     sections_->relabelFormRow(formLayout_, validationFor(user_), tr("Username"),
                               form.userOptional ? design::FieldNeed::Optional
                                                 : design::FieldNeed::Required);
-    QStringList codes, shown;
-    for (const auto& choice : form.connectBy)
-        codes.append(choice.code);
-    for (int index = 0; index < connectBy_->count(); ++index)
-        shown.append(connectBy_->itemData(index).toString());
-    if (codes != shown) {
-        const QSignalBlocker blocker(connectBy_);
-        const auto previous = connectBy_->currentData();
-        connectBy_->clear();
-        for (const auto& choice : form.connectBy)
-            connectBy_->addItem(choice.label, choice.code);
-        connectBy_->setCurrentIndex(std::max(0, connectBy_->findData(previous)));
-    }
+    setChoices(connectBy_, form.connectBy);
     sections_->relabelFormRow(formLayout_, validationFor(database_),
                               connectBy_->count() > 0 ? connectBy_->currentText() : tr("Database"),
                               form.databaseRequired ? design::FieldNeed::Required
                                                     : design::FieldNeed::Optional);
-    databaseHelp_->setText(form.databaseSelectsServer
-                               ? tr("If empty, the connection opens no database.")
-                               : tr("If empty, the database name is the username."));
+    databaseHelp_->setText(form.databaseHelp);
     updateTrustControls();
     if (auto* choice = driverChoices_->button(driver_->currentIndex()))
         choice->setChecked(true);
-    updateRowVisibility();
+    updateTlsControls();
+    updateTabs();
 }
 
 void ProfileDialog::saveDraft(const SavedProfile& profile) {

@@ -14,6 +14,7 @@ fn server_profile() -> ProfileConfiguration {
     let tls = PostgresTls {
         mode: TlsMode::Disable,
         client_identity_path: None,
+        client_key_path: None,
         root_certificate_path: None,
     };
     if server::mariadb() {

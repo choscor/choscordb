@@ -1,10 +1,10 @@
 use crate::error::{closed, from_oracle};
-use crate::session::{Cancellation, Guard, blocking, call, interrupted};
+use crate::session::{Guard, blocking, call, interrupted};
 use crate::value::{Kind, cell, column, kind};
 use async_trait::async_trait;
 use choscordb_driver_api::{
-    CancelHandle, Column, DriverError, ErrorKind, PageSize, QuerySummary, Result, ResultCursor,
-    ResultPage, Row, row_estimated_bytes,
+    CancelHandle, CancelSignal, Column, DriverError, ErrorKind, PageSize, QuerySummary, Result,
+    ResultCursor, ResultPage, Row, row_estimated_bytes,
 };
 use std::sync::{
     Arc,
@@ -52,7 +52,7 @@ impl Shape {
 }
 
 pub(crate) struct Settings {
-    pub(crate) cancel: Arc<Cancellation>,
+    pub(crate) cancel: Arc<CancelSignal>,
     pub(crate) deadline: Option<Instant>,
     pub(crate) commit_at_end: bool,
     pub(crate) closed: Arc<AtomicBool>,

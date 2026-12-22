@@ -69,7 +69,7 @@ Use `--dependencies PATH` to select a different isolated prefix.
 The release commands never use Homebrew Qt or QScintilla.
 `prepare` installs these pinned items:
 
-- Qt 6.8.3 through aqtinstall 3.3.0, with only the `qtbase`, `qttools` and `qtsvg` archives.
+- Qt 6.12.1 through aqtinstall 3.3.0, with only the `qtbase`, `qttools` and `qtsvg` archives.
 - QScintilla 2.14.1, built from its pinned SHA-256 source with deployment target 26.0.
 - Sparkle 2.9.6 framework and tools from one archive with this SHA-256:
 
@@ -346,12 +346,12 @@ cmake -S . -B "$CHOSCORDB_REHEARSAL_OUT/build" -G Ninja \
   -DCHOSCORDB_SPARKLE_ROOT="$CHOSCORDB_REHEARSAL_DEPS/sparkle" \
   -DCHOSCORDB_SPARKLE_PUBLIC_KEY="$CHOSCORDB_REHEARSAL_PUBLIC_KEY" \
   -DCHOSCORDB_REHEARSAL_FEED_URL="$CHOSCORDB_REHEARSAL_FEED" \
-  -DCMAKE_PREFIX_PATH="$CHOSCORDB_REHEARSAL_DEPS/qt/6.8.3/macos;$CHOSCORDB_REHEARSAL_DEPS/qscintilla"
+  -DCMAKE_PREFIX_PATH="$CHOSCORDB_REHEARSAL_DEPS/qt/6.12.1/macos;$CHOSCORDB_REHEARSAL_DEPS/qscintilla"
 cmake --build "$CHOSCORDB_REHEARSAL_OUT/build"
 python scripts/release/source_archive.py --output "$CHOSCORDB_REHEARSAL_OUT/source"
 python scripts/release/stage.py --build "$CHOSCORDB_REHEARSAL_OUT/build" \
   --output "$CHOSCORDB_REHEARSAL_OUT/staged" \
-  --qt-bin "$CHOSCORDB_REHEARSAL_DEPS/qt/6.8.3/macos/bin" \
+  --qt-bin "$CHOSCORDB_REHEARSAL_DEPS/qt/6.12.1/macos/bin" \
   --qscintilla-prefix "$CHOSCORDB_REHEARSAL_DEPS/qscintilla" \
   --source-candidate-manifest "$CHOSCORDB_REHEARSAL_OUT/source/manifest.json"
 ```

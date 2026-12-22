@@ -2,6 +2,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/spinner/spinner.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/tabs/segmented_control.h"
 #include "design_system/theme.h"
 #include "dialog_sections_checks.h"
 #include "preview_test.h"
@@ -129,6 +130,27 @@ void PreviewTest::dialogSectionsShowBusyStateInTheStatusLineInBothThemes() {
         auto* footer = sections->findChild<QWidget*>("dialogSectionsFooter");
         QVERIFY(footer->isVisible());
         QCOMPARE(footer->findChildren<choscordb::design::Button*>().size(), 1);
+        auto* tabs = sections->findChild<choscordb::design::SegmentedControl*>("previewDialogTabs");
+        QVERIFY(tabs);
+        const auto segments = tabs->findChildren<choscordb::design::Button*>();
+        QCOMPARE(segments.size(), 2);
+        QVERIFY(segments.first()->isChecked());
+        QVERIFY(segments.first()->width() >= segments.first()->sizeHint().width());
+        segments.first()->setFocus();
+        QTest::keyClick(segments.first(), Qt::Key_Right);
+        QVERIFY(segments.last()->isChecked());
+        QVERIFY(!segments.first()->isChecked());
+        status->showError("Could not connect.");
+        QCoreApplication::processEvents();
+        const auto band = sections->grab(QRect(status->mapTo(sections, QPoint()), status->size()))
+                              .toImage()
+                              .convertToFormat(QImage::Format_RGB32);
+        const auto fill = band.pixelColor(band.width() / 2, 2);
+        QCOMPARE(fill, status->palette().color(QPalette::Window));
+        QVERIFY(band.pixelColor(0, 0) != fill);
+        QVERIFY(status->height() >=
+                status->fontMetrics().height() +
+                    2 * choscordb::design::spacing(choscordb::design::Spacing::TwoHalf));
         dialog->reject();
     }
 }

@@ -5,6 +5,7 @@ use std::time::Duration;
 pub const MIN_PAGE_SIZE: u32 = 100;
 pub const MAX_PAGE_SIZE: u32 = 10_000;
 pub const DEFAULT_PAGE_SIZE: u32 = 1_000;
+pub const SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED: &str = "SQL Server connections check the certificate with the system certificates. Remove the root certificate file and the client certificate file.";
 
 pub fn validate_page_size(size: u32) -> bool {
     (MIN_PAGE_SIZE..=MAX_PAGE_SIZE).contains(&size)
@@ -117,6 +118,7 @@ pub fn tcp_host(host: &str) -> Result<&str> {
 #[derive(Debug)]
 pub struct TlsIdentity {
     pub path: std::path::PathBuf,
+    pub key_path: Option<std::path::PathBuf>,
     pub password: Option<Secret>,
 }
 
@@ -166,6 +168,23 @@ pub enum ConnectionOptions {
         host: String,
         port: u16,
         service: crate::OracleService,
+        user: String,
+        password: Option<Secret>,
+        ssh_secret: Option<Secret>,
+        ssh_jump_secrets: std::collections::BTreeMap<String, Secret>,
+        ssh_private_key: Option<Secret>,
+        ssh_jump_private_keys: std::collections::BTreeMap<String, Secret>,
+        tls: TlsMode,
+        root_certificate: Option<std::path::PathBuf>,
+        tls_identity: Option<TlsIdentity>,
+        ssh: Option<SshTunnel>,
+    },
+    SqlServer {
+        proxy: Option<crate::SocksProxy>,
+        proxy_secret: Option<Secret>,
+        host: String,
+        port: u16,
+        database: String,
         user: String,
         password: Option<Secret>,
         ssh_secret: Option<Secret>,

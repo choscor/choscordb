@@ -1,7 +1,7 @@
 # Build and run
 
 This page tells you how to build ChoscorDB from source, run it and run its tests.
-ChoscorDB has drivers for SQLite, PostgreSQL, MySQL, MariaDB and Oracle.
+ChoscorDB has drivers for SQLite, PostgreSQL, MySQL, MariaDB, Oracle and SQL Server.
 The Oracle driver needs Oracle Instant Client 19 or later at run time.
 Read the [Oracle driver page](../crates/driver-oracle/README.md) to install it.
 For the release procedures, read [macOS releases](release-macos.md) and [Windows and Linux releases](release-windows-linux.md).
@@ -10,7 +10,7 @@ For the release procedures, read [macOS releases](release-macos.md) and [Windows
 
 - Rust 1.97.1. `rust-toolchain.toml` pins this version, and rustup installs it.
 - CMake 3.28 or later, Ninja and a C++23 compiler.
-- Qt 6.8 or later with the Widgets, Concurrent, Test and Svg modules, dynamically linked.
+- Qt 6.12 or later with the Widgets, Concurrent, Test and Svg modules, dynamically linked.
 - QScintilla, built against the same Qt 6 installation.
 - Git and network access for the first build.
   CMake gets Corrosion v0.6.1 from GitHub, and Cargo gets the Rust dependencies.
@@ -112,7 +112,7 @@ Passwords and other secrets go to the credential store of the operating system.
 Run `python3 scripts/ci/quality.py fast`.
 [Continuous integration and quality gates](ci.md) gives the stages and the focused commands.
 The test preset uses the Qt `offscreen` platform and real SQLite through Rust, CXX and Qt.
-The live PostgreSQL, MySQL and Oracle tests need a fixture from [Tests and fixtures](testing.md).
+The live PostgreSQL, MySQL, Oracle and SQL Server tests need a fixture from [Tests and fixtures](testing.md).
 
 ## Headless smoke test on macOS
 

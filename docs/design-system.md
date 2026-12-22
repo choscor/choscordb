@@ -18,6 +18,7 @@ Each token has the Kumo name and the exact Kumo Light and Dark value.
 The `code-*` colors come from the Shiki themes `github-light` (Light) and `vesper` (Dark), as Kumo `Code` uses them.
 `colors.cpp` contains only the Kumo tokens that a component uses.
 Two Kumo tokens can have the same value. This is the Kumo design.
+`segment-selected` is not a Kumo token. In Dark, the Kumo segment (`kumo-base`) and its track (`kumo-recessed`) are almost equal, and the selected tab is hard to see.
 
 | Token | Use |
 | --- | --- |
@@ -27,6 +28,7 @@ Two Kumo tokens can have the same value. This is the Kumo design.
 | `kumo-overlay` | Command palette backdrop and highlight |
 | `kumo-base` | Panels, editors, tables, fields, dialogs, popovers |
 | `kumo-control` | Fields, selects and text areas |
+| `segment-selected` | Selected tab in a segmented track |
 | `kumo-tint` | Hover and selected rows, hover fills |
 | `kumo-fill` | Pressed fills |
 | `kumo-contrast` | Checked checkbox and radio fill |
@@ -115,6 +117,8 @@ Qt cannot draw some Kumo effects. The design system uses these replacements:
 - The `QTableView::item` rule stops the style from painting `backgroundBrush`. The delegate paints the status tint before the item.
 - QSS has no opacity. A disabled control that the stylesheet styles uses `text-kumo-inactive`. A painted control uses 50% opacity, as in Kumo.
 - A non-modal dialog is a native window, so it has no ring.
+- An open menu, select list or completion list is a child of its owner window.
+  On Linux, Qt 6.12 reads the native window of a popup before it shows it. Thus `EmbeddedPopup` makes the popup a window until its show event.
 
 ### Deviations from Kumo
 
@@ -185,6 +189,7 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
 - **Danger toast:** A danger toast stays until the user closes it.
   A new danger toast replaces a visible success toast. The earlier errors stay behind it, and the title gives their number.
   When the user closes the danger toast, the earlier error shows again.
+- **Toast place:** A toast stays clear of the buttons of an open dialog. It returns to the corner of the window when the dialog closes.
 - **One outcome, one place:** A success or a warning outcome shows only in a toast.
   A failure shows one time, in the location that the table gives. Do not send the same failure to two locations.
   A dialog status line shows only work in progress, errors and the neutral cancelled state.
@@ -257,6 +262,12 @@ The shared cascade paints stock `QPushButton` controls with the same values.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
   `design::PathRow` makes each row that has a path field and a `Browse…` button.
+- **Rows of choices:** A row of logo buttons uses `design::WrapLayout`. When the dialog is narrow, the buttons continue on the next line.
 - **Validation:** The dialog validates when you click the primary action.
+- **Tabs:** A dialog with many settings shows them in text tabs of a `design::SegmentedControl` (`addTextSegment`).
+  Left and Right move between the tabs.
+  The fields that identify the item stay above the tabs. A field error opens the tab that has the field.
+  `DialogSections::alignFormLabels` keeps one label column on all tabs.
+- **Status line:** The status line of a dialog is a rounded band with inner space (`StatusLine::setInset`), as a Kumo banner.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

@@ -46,9 +46,11 @@ def validate_change_triggers(text):
 
 FULL_SUITE_WORKFLOWS = (
     "ci.yml",
+    "compatible-servers-integration.yml",
     "coverage.yml",
     "cross-platform-release.yml",
     "oracle-integration.yml",
+    "sqlserver-integration.yml",
 )
 
 
@@ -202,9 +204,14 @@ LIVE_SERVER_JOBS = {
     "MySQL": (("ci.yml", "mysql-integration"), ("ci.yml", "mariadb-integration")),
     "MariaDB": (("ci.yml", "mariadb-integration"),),
     "Oracle": (("oracle-integration.yml", "oracle-integration"),),
+    "SQL Server": (("sqlserver-integration.yml", "sqlserver-integration"),),
 }
 
-LINUX_SERVICE_WORKFLOWS = {"oracle-integration.yml"}
+LINUX_SERVICE_WORKFLOWS = {
+    "compatible-servers-integration.yml",
+    "oracle-integration.yml",
+    "sqlserver-integration.yml",
+}
 
 
 def validate_live_core_suites(workflows, suites):
@@ -242,6 +249,46 @@ def validate_oracle(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the Oracle job must not retry automatically")
+
+
+def validate_sqlserver(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "sqlserver-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: mcr.microsoft.com/mssql/server:2022-latest",
+            "--health-cmd ",
+            "CHOSCORDB_TEST_SQLSERVER: ",
+            "CREATE DATABASE choscordb_test COLLATE Latin1_General_100_CI_AS_SC_UTF8",
+            "cargo test -p choscordb-driver-mssql --locked -- --include-ignored",
+            "--test sqlserver",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the SQL Server job must not retry automatically")
+
+
+def validate_compatible_servers(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "compatible-servers-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "COCKROACHDB_IMAGE: cockroachdb/cockroach:v",
+            "YUGABYTEDB_IMAGE: yugabytedb/yugabyte:2",
+            "TIDB_IMAGE: pingcap/tidb:v",
+            "@sha256:",
+            "CHOSCORDB_TEST_COCKROACHDB: ",
+            "CHOSCORDB_TEST_YUGABYTEDB: ",
+            "CHOSCORDB_TEST_TIDB_PORT: ",
+            "-p choscordb-driver-postgres -p choscordb-driver-mysql",
+            "--test compatible_servers",
+            "--include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the compatible servers job must not retry automatically")
 
 
 def validate_security(security):
@@ -299,7 +346,7 @@ def validate_coverage(coverage):
     if re.search(r"fail-under|threshold", coverage, re.IGNORECASE):
         raise AssertionError("coverage is artifact-only during baseline collection")
     cpp = yaml_block(coverage, "cpp", 2)
-    require_values(cpp, ("brew install llvm", "6.8.3/macos:"))
+    require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -440,6 +487,12 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
 
+    def test_sqlserver_runs_in_a_linux_service_container(self):
+        validate_sqlserver(self.files["sqlserver-integration.yml"])
+
+    def test_compatible_servers_run_in_pinned_containers(self):
+        validate_compatible_servers(self.files["compatible-servers-integration.yml"])
+
     def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
         validate_oracle(self.files["oracle-integration.yml"])
         self.assertEqual(
@@ -447,7 +500,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             {
                 name
                 for name, text in self.files.items()
-                if "services:" in text and name != "cross-platform-release.yml"
+                if ("services:" in text or "docker run" in text)
+                and name != "cross-platform-release.yml"
             },
         )
         unpinned = self.files["oracle-integration.yml"].replace(

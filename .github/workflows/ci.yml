@@ -58,7 +58,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: -D warnings
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      MACOSX_DEPLOYMENT_TARGET: '14.4'
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
-      CMAKE_PREFIX_PATH: ${{ github.workspace }}/build/ci/qt/6.8.3/macos:${{ github.workspace }}/build/ci/qscintilla
+      CMAKE_PREFIX_PATH: ${{ github.workspace }}/build/ci/qt/6.12.1/macos:${{ github.workspace }}/build/ci/qscintilla
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

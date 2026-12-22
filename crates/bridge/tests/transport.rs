@@ -170,24 +170,35 @@ fn event_drain_is_bounded_during_burst() {
 }
 
 #[test]
-fn one_drain_returns_a_small_event_that_core_has_queued() {
-    let mut engine = new_engine();
-    let c = connect_sqlite(&mut engine, ":memory:", false);
-    assert!(c.accepted);
-    await_event(&mut engine, "connected");
-    assert!(metadata_request(&mut engine, c.id, "", 7).accepted);
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    let events = drain_events(&mut engine);
-    assert!(
-        events
-            .iter()
-            .any(|event| event.kind == "metadata" && event.request_token == 7),
-        "{:?}",
-        events
-            .iter()
-            .map(|event| event.kind.clone())
-            .collect::<Vec<_>>()
-    );
+fn each_wake_brings_the_reader_to_the_events_without_polling() {
+    let (finished, done) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut engine = new_engine();
+        let waiter = event_waiter(&engine);
+        let connection = connect_sqlite(&mut engine, ":memory:", false);
+        assert!(connection.accepted);
+        let await_wake = |engine: &mut BridgeEngine, kind: &str| {
+            while wait_for_events(&waiter) {
+                if let Some(event) = drain_events(engine)
+                    .into_iter()
+                    .find(|event| event.kind == kind)
+                {
+                    return event;
+                }
+            }
+            panic!("the wait ended before {kind}")
+        };
+        await_wake(&mut engine, "connected");
+        assert!(metadata_request(&mut engine, connection.id, "", 7).accepted);
+        let metadata = await_wake(&mut engine, "metadata");
+        assert_eq!(metadata.request_token, 7);
+        stop_waiting(&waiter);
+        assert!(!wait_for_events(&waiter));
+        finished.send(()).unwrap();
+    });
+    done.recv_timeout(std::time::Duration::from_secs(30))
+        .expect("each queued event must wake the reader");
+    reader.join().unwrap();
 }
 
 #[test]
@@ -1358,7 +1369,6 @@ fn row_status_policy_carries_kind_retry_and_message() {
     assert_eq!(filter_delay_milliseconds(), 150);
     assert_eq!(layout_save_delay_milliseconds(), 300);
     assert_eq!(tab_count_sample_milliseconds(), 1_000);
-    assert_eq!(pin_reveal_retry_milliseconds(), 50);
     assert_eq!(recovery_save_delay_milliseconds(), 350);
     assert_eq!(completion_delay_milliseconds(), 60);
     assert_eq!(json_menu_retry_milliseconds(), 20);
@@ -1399,13 +1409,13 @@ fn list_filters_match_labels_through_the_core_filter() {
 #[test]
 fn profile_forms_follow_the_driver() {
     let mysql = profile_driver_form("mysql");
-    assert!(mysql.server && mysql.user_optional && mysql.database_selects_server);
+    assert!(mysql.server && mysql.user_optional && mysql.database_help.contains("no database"));
     let sqlite = profile_driver_form("sqlite");
     assert!(!sqlite.server && !sqlite.user_optional);
     assert!(mysql.connect_by.is_empty() && !mysql.database_required);
     let oracle = profile_driver_form("oracle");
     assert!(oracle.server && !oracle.user_optional && oracle.database_required);
-    assert!(!oracle.database_selects_server);
+    assert!(oracle.database_help.is_empty());
     let choices: Vec<_> = oracle
         .connect_by
         .iter()

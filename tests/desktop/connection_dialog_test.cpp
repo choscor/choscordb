@@ -17,6 +17,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -104,6 +105,18 @@ void WorkspaceTest::connectionOperationsShowProgressInTheStatusLine() {
     QVERIFY(dialog->findChild<QLabel*>("profileStatus")->text() !=
             QString("Connection test succeeded."));
     QVERIFY(!feedback->isVisible());
+
+    path->setText(":memory:");
+    QTest::keyClicks(path, "x");
+    QVERIFY(!dialog->findChild<QWidget*>("profileStatusLine")->isVisible());
+    path->setText(":memory:");
+    dialog->findChild<QPushButton*>("profileTest")->click();
+    QTRY_VERIFY(feedback->isVisible());
+    path->setText(QDir::temp().filePath("choscordb-missing-dir/missing/db.sqlite"));
+    dialog->findChild<QPushButton*>("profileTest")->click();
+    QTRY_VERIFY(dialog->findChild<QWidget*>("profileStatusLine")->isVisible());
+    QTRY_VERIFY(!spinner->isVisible());
+    QTRY_VERIFY(!feedback->isVisible());
 }
 
 void WorkspaceTest::connectionDraftUsesTheSharedDiscardPrompt() {
@@ -147,9 +160,6 @@ void WorkspaceTest::connectionSshFormShowsOnlyBasicSettings() {
     QVERIFY(dialog.width() > 560);
     QVERIFY(dialog.height() > 440);
     dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
-    QVERIFY(!dialog.findChild<QComboBox*>("profileTls"));
-    QVERIFY(!dialog.findChild<QCheckBox*>("profileUseTls"));
-    QVERIFY(!dialog.findChild<QPushButton*>("profileSecurity"));
     auto* sections = dialog.findChild<choscordb::design::DialogSections*>("profileSections");
     QVERIFY(sections);
     QCOMPARE(footerOverrides(dialog), QString());
@@ -161,8 +171,9 @@ void WorkspaceTest::connectionSshFormShowsOnlyBasicSettings() {
     auto* database = dialog.findChild<QLineEdit*>("profileDatabase");
     auto* user = dialog.findChild<QLineEdit*>("profileUser");
     auto* password = dialog.findChild<QLineEdit*>("profilePassword");
+    QVERIFY(port->isVisible());
+    QCOMPARE(port->mapTo(&dialog, QPoint()).y(), host->mapTo(&dialog, QPoint()).y());
     const QList<QPair<QString, QWidget*>> rows{{"Host", host},
-                                               {"Port", port},
                                                {"Database (optional)", database},
                                                {"Username", user},
                                                {"Password (optional)", password}};
@@ -182,6 +193,9 @@ void WorkspaceTest::connectionSshFormShowsOnlyBasicSettings() {
         previousTop = top;
     }
     QCOMPARE(scroll->geometry().right(), sections->bodyLayout()->parentWidget()->rect().right());
+    QCOMPARE(dialog.findChild<QCheckBox*>("profileSshEnabled")->isVisibleTo(&dialog), false);
+    QTRY_VERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isEnabled());
+    dialog.findChild<QPushButton*>("profileTabSsh")->click();
     dialog.findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     for (const char* name : {"profileSshHost", "profileSshUser"})
         QVERIFY(dialog.findChild<QLineEdit*>(name)->isVisibleTo(&dialog));
@@ -196,21 +210,6 @@ void WorkspaceTest::connectionSshFormShowsOnlyBasicSettings() {
     QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
     QVERIFY(sections->headerLayout()->parentWidget()->isVisible());
     QVERIFY(sections->findChild<QWidget*>("dialogSectionsFooter")->isVisible());
-}
-
-void WorkspaceTest::connectionFormHasNoTlsSettings() {
-    choscordb::EngineAdapter adapter;
-    choscordb::ProfileDialog dialog(&adapter);
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
-    dialog.show();
-    QCoreApplication::processEvents();
-    QVERIFY(!dialog.findChild<QCheckBox*>("profileUseTls"));
-    QVERIFY(!dialog.findChild<QComboBox*>("profileTls"));
-    QVERIFY(!dialog.findChild<QLineEdit*>("profileRootCertificate"));
-    QVERIFY(!dialog.findChild<QLineEdit*>("profileTlsClientIdentity"));
-    QVERIFY(!dialog.findChild<QLineEdit*>("profileTlsSecret")->isVisibleTo(&dialog));
-    QCOMPARE(dialog.findChild<QScrollArea*>("profileFormScroll")->horizontalScrollBar()->maximum(),
-             0);
 }
 
 void WorkspaceTest::savedTlsVerificationSurvivesProfileEdit() {
@@ -267,6 +266,7 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     QCOMPARE(first.color, QString("automatic"));
     dialog.show();
     QCoreApplication::processEvents();
+    dialog.findChild<QPushButton*>("profileTabLabels")->click();
     auto* environment = dialog.findChild<QComboBox*>("profileEnvironment");
     auto* label = dialog.findChild<QLineEdit*>("profileEnvironmentLabel");
     auto* color = dialog.findChild<QComboBox*>("profileColor");
@@ -334,9 +334,7 @@ void WorkspaceTest::newServerProfilePrefersTlsWithoutSetup() {
     QTRY_VERIFY(save->isEnabled());
     auto* driverChoice = dialog.findChild<QComboBox*>("profileDriver");
     driverChoice->setCurrentIndex(driverChoice->findData(driver));
-    QVERIFY(!dialog.findChild<QComboBox*>("profileTls"));
-    QVERIFY(!dialog.findChild<QCheckBox*>("profileUseTls"));
-    QVERIFY(!dialog.findChild<QLineEdit*>("profileRootCertificate"));
+    QVERIFY(!dialog.findChild<QCheckBox*>("profileTlsEnabled")->isChecked());
     dialog.findChild<QLineEdit*>("profileHost")->setText(host);
     dialog.findChild<QLineEdit*>("profileName")->setText("Automatic TLS");
     dialog.findChild<QLineEdit*>("profileUser")->setText("operator");
@@ -367,6 +365,7 @@ void WorkspaceTest::savedTlsClientIdentitySurvivesProfileEdit() {
     QTRY_COMPARE(saved.count(), 1);
     dialog.show();
     QCoreApplication::processEvents();
+    dialog.findChild<QPushButton*>("profileTabSsl")->click();
     auto* secret = dialog.findChild<QLineEdit*>("profileTlsSecret");
     QVERIFY(secret->isVisibleTo(&dialog));
     secret->setText(QString(16384, QChar(0x00e9)));
@@ -390,7 +389,9 @@ void WorkspaceTest::savedTlsClientIdentitySurvivesProfileEdit() {
 void WorkspaceTest::connectionSshFormKeepsBasicFields() {
     choscordb::EngineAdapter adapter;
     choscordb::ProfileDialog dialog(&adapter);
+    QTRY_VERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isEnabled());
     dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QPushButton*>("profileTabSsh")->click();
     dialog.findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     auto* host = dialog.findChild<QLineEdit*>("profileSshHost");
     auto* port = dialog.findChild<QSpinBox*>("profileSshPort");
@@ -399,6 +400,7 @@ void WorkspaceTest::connectionSshFormKeepsBasicFields() {
     auto* source = dialog.findChild<QComboBox*>("profileSshIdentitySource");
     auto* file = dialog.findChild<QLineEdit*>("profileSshIdentityFile");
     auto* secret = dialog.findChild<QLineEdit*>("profileSshSecret");
+    QCOMPARE(port->accessibleName(), QString("SSH port"));
     QCOMPARE(port->minimum(), 1);
     QCOMPARE(port->maximum(), 65535);
     authentication->setCurrentIndex(authentication->findData("public_key"));
@@ -407,7 +409,6 @@ void WorkspaceTest::connectionSshFormKeepsBasicFields() {
     int previousTop = -1;
     for (const auto& [text, field] :
          QList<QPair<QString, QWidget*>>{{"SSH host", host},
-                                         {"SSH port", port},
                                          {"SSH username", user},
                                          {"Authentication", authentication},
                                          {"Private key source", source},
@@ -753,11 +754,12 @@ void WorkspaceTest::switchingToAServerDriverKeepsEveryFieldInsideTheScrolledForm
 void WorkspaceTest::scrolledConnectionFormEndsAtItsLastVisibleRow() {
     choscordb::EngineAdapter adapter;
     choscordb::ProfileDialog dialog(&adapter);
-    dialog.resize(dialog.width(), 520);
+    dialog.resize(dialog.width(), 320);
     dialog.show();
     QTRY_VERIFY(dialog.findChild<QPushButton*>("profileDriverPostgres")->isEnabled());
     dialog.findChild<QPushButton*>("profileDriverPostgres")->click();
     QTRY_VERIFY(dialog.findChild<QWidget*>("profileHost")->isVisible());
+    dialog.findChild<QPushButton*>("profileTabSsh")->click();
     auto* ssh = dialog.findChild<QCheckBox*>("profileSshEnabled");
     ssh->click();
     QTRY_VERIFY(dialog.findChild<QWidget*>("profileSshHost")->isVisible());
@@ -775,7 +777,9 @@ void WorkspaceTest::scrolledConnectionFormEndsAtItsLastVisibleRow() {
             lastBottom = qMax(lastBottom, child->geometry().bottom() + 1);
     }
     QVERIFY2(scroll->verticalScrollBar()->maximum() > 0, "form must scroll at this height");
-    QTRY_COMPARE(form->height(), lastBottom + form->layout()->contentsMargins().bottom());
+    QTRY_COMPARE(form->height(), lastBottom +
+                                     static_cast<QFormLayout*>(form->layout())->verticalSpacing() +
+                                     form->layout()->contentsMargins().bottom());
     auto* body = scroll->parentWidget();
     QCOMPARE(scroll->y(), 0);
     QCOMPARE(scroll->geometry().bottom() + 1, body->height());
@@ -805,6 +809,8 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
     for (const auto& [object, name] :
          {std::pair{"profileDriverPostgres", "PostgreSQL"},
           std::pair{"profileDriverMysql", "MySQL"}, std::pair{"profileDriverMariadb", "MariaDB"},
+          std::pair{"profileDriverOracle", "Oracle"},
+          std::pair{"profileDriverSqlServer", "SQL Server"},
           std::pair{"profileDriverSqlite", "SQLite"}}) {
         auto* button = dialog.findChild<choscordb::design::Button*>(object);
         QVERIFY2(button && button->isVisible(), object);
@@ -817,4 +823,13 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
         QVERIFY(button->geometry().left() > previousRight);
         previousRight = button->geometry().right();
     }
+    auto* row = dialog.findChild<QWidget*>("profileDriverChoices");
+    auto* first = dialog.findChild<QPushButton*>("profileDriverPostgres");
+    auto* last = dialog.findChild<QPushButton*>("profileDriverSqlite");
+    QCOMPARE(last->y(), first->y());
+    dialog.resize(560, 440);
+    QTRY_VERIFY(last->y() > first->geometry().bottom());
+    QTRY_VERIFY(row->rect().contains(last->geometry()));
+    QTRY_VERIFY(dialog.findChild<QLineEdit*>("profileName")->mapTo(&dialog, QPoint()).y() >
+                row->mapTo(&dialog, row->rect().bottomLeft()).y());
 }

@@ -58,7 +58,7 @@ class ArchiveTest(unittest.TestCase):
                     return "1\n"
                 if command[0] == "xcrun":
                     return str(root)
-                return "6.8.3\n"
+                return "6.12.1\n"
 
             with (
                 patch.object(

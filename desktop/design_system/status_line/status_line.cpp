@@ -56,6 +56,7 @@ StatusLine::StatusLine(QWidget* parent) : QWidget(parent) {
     message_->setMinimumWidth(0);
     message_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     message_->hide();
+    message_->installEventFilter(this);
     content_->addWidget(message_, 1);
     details_ = new QToolButton(this);
     details_->setObjectName("statusDetails");
@@ -72,6 +73,20 @@ void StatusLine::setState(State state) {
     state_ = state;
     noticeState_.reset();
     refreshAppearance();
+}
+void StatusLine::setInset(const QMargins& outer) {
+    inset_ = true;
+    outer_ = outer;
+    setAutoFillBackground(false);
+    const QMargins inner(spacing(Spacing::Four), spacing(Spacing::TwoHalf), spacing(Spacing::Four),
+                         spacing(Spacing::TwoHalf));
+    content_->setContentsMargins(outer + inner);
+    update();
+}
+bool StatusLine::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == message_ && event->type() == QEvent::Resize && !configured_)
+        refreshDetailsVisibility();
+    return QWidget::eventFilter(watched, event);
 }
 void StatusLine::configure(const Fields& fields, bool centered) {
     configured_ = true;
@@ -472,7 +487,14 @@ void StatusLine::changeEvent(QEvent* event) {
 
 void StatusLine::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    painter.fillRect(rect(), palette().color(QPalette::Window));
+    if (inset_) {
+        const int rounding = radius(Radius::Large);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(palette().color(QPalette::Window));
+        painter.drawRoundedRect(QRectF(rect().marginsRemoved(outer_)), rounding, rounding);
+    } else
+        painter.fillRect(rect(), palette().color(QPalette::Window));
     painter.setFont(font());
     painter.setPen(palette().color(QPalette::WindowText));
     for (const auto& point : separators_)

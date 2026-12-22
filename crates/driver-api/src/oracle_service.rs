@@ -1,4 +1,4 @@
-use crate::{DriverError, ErrorKind, Result};
+use crate::{DriverError, ErrorKind, Result, TlsMode};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_ORACLE_SERVICE_BYTES: usize = 255;
@@ -24,6 +24,15 @@ impl OracleService {
         };
         service.validate()?;
         Ok(service)
+    }
+    pub fn validate_tls_route(mode: &TlsMode, forwarded: bool) -> Result<()> {
+        if *mode == TlsMode::VerifyFull && forwarded {
+            return Err(DriverError::new(
+                ErrorKind::Unsupported,
+                "Oracle Client cannot check the host name through an SSH tunnel or a proxy. Choose the Verify CA mode.",
+            ));
+        }
+        Ok(())
     }
     pub fn connect_by(&self) -> &'static str {
         match self {

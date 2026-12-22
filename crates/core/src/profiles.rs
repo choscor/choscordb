@@ -75,7 +75,7 @@ impl Command {
 pub(crate) fn start(
     path: Option<PathBuf>,
     capacity: usize,
-    events: mpsc::Sender<Event>,
+    events: crate::event_channel::EventSender,
     mut shutdown: watch::Receiver<bool>,
     runtime: Handle,
     credentials: Arc<dyn CredentialStore>,
@@ -750,6 +750,7 @@ impl Engine {
         let commands = self.profiles.clone();
         let test_timeout = connection_budget(&profile.configuration.connection_options(None, None));
         let references = CredentialReferences::from_profile(&profile);
+        let read_only = profile.safety == choscordb_storage::SafetyLevel::ReadOnly;
         self.runtime.as_ref().ok_or(SubmitError::ShuttingDown)?.spawn(async move {
             let _permit = permit;
             let result = tokio::select! { biased;
@@ -759,12 +760,15 @@ impl Engine {
                     if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
                     | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
                     | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. } = &mut options {
+                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. }
+                    | ConnectionOptions::SqlServer { ssh: Some(ssh), .. } = &mut options {
                         ssh.options.share_tunnels = false;
                     }
                     resolve_options(&commands, references, &mut options).await?;
-                    let mut connection = driver.connect(options).await?;
-                    connection.close().await
+                    open_connection(driver.as_ref(), options, read_only)
+                        .await?
+                        .close()
+                        .await
                 }) => result.unwrap_or_else(|_| Err(DriverError::new(ErrorKind::Timeout, "Connection test timed out"))),
             };
             let event = match result { Ok(()) => Event::ProfileTested { request_token }, Err(error) => Event::ProfileFailed { request_token, error } };
@@ -977,6 +981,10 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     | ConnectionOptions::Oracle {
         tls_identity: Some(identity),
         ..
+    }
+    | ConnectionOptions::SqlServer {
+        tls_identity: Some(identity),
+        ..
     } = &mut options
     {
         identity.password = secrets.tls;
@@ -984,7 +992,8 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     if let ConnectionOptions::Postgres { proxy_secret, .. }
     | ConnectionOptions::Mysql { proxy_secret, .. }
     | ConnectionOptions::Mariadb { proxy_secret, .. }
-    | ConnectionOptions::Oracle { proxy_secret, .. } = &mut options
+    | ConnectionOptions::Oracle { proxy_secret, .. }
+    | ConnectionOptions::SqlServer { proxy_secret, .. } = &mut options
     {
         *proxy_secret = secrets.proxy;
     }
@@ -998,6 +1007,9 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ssh_jump_secrets, ..
     }
     | ConnectionOptions::Oracle {
+        ssh_jump_secrets, ..
+    }
+    | ConnectionOptions::SqlServer {
         ssh_jump_secrets, ..
     } = &mut options
     {
@@ -1019,6 +1031,11 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ..
     }
     | ConnectionOptions::Oracle {
+        ssh_private_key,
+        ssh_jump_private_keys,
+        ..
+    }
+    | ConnectionOptions::SqlServer {
         ssh_private_key,
         ssh_jump_private_keys,
         ..
@@ -1098,6 +1115,19 @@ async fn resolve_options(
         ..
     }
     | ConnectionOptions::Oracle {
+        password,
+        ssh_secret,
+        ssh_private_key,
+        ssh_jump_secrets,
+        ssh_jump_private_keys,
+        ssh,
+        tls,
+        tls_identity,
+        proxy,
+        proxy_secret,
+        ..
+    }
+    | ConnectionOptions::SqlServer {
         password,
         ssh_secret,
         ssh_private_key,
@@ -1208,7 +1238,8 @@ fn connection_budget(options: &ConnectionOptions) -> Duration {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. } => {
+        | ConnectionOptions::Oracle { ssh, .. }
+        | ConnectionOptions::SqlServer { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })
@@ -1276,11 +1307,22 @@ impl DatabaseDriver for ProfileDriver {
         self.connect_options(options).await
     }
 }
+async fn open_connection(
+    driver: &dyn DatabaseDriver,
+    options: ConnectionOptions,
+    read_only: bool,
+) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+    let mut connection = driver.connect(options).await?;
+    if read_only {
+        lock_read_only(connection.as_mut()).await?;
+    }
+    Ok(connection)
+}
 async fn lock_read_only(connection: &mut dyn Connection) -> choscordb_driver_api::Result<()> {
     let sql = connection.read_only_session_sql().ok_or_else(|| {
         DriverError::new(
             ErrorKind::Unsupported,
-            "This driver cannot open a read-only connection",
+            "This server cannot open a read-only connection. Choose another safety level.",
         )
     })?;
     let mut cursor = connection
@@ -1302,11 +1344,7 @@ impl ProfileDriver {
         tokio::time::timeout(budget, async {
             resolve_options(&self.commands, self.references.clone(), &mut options).await?;
             self.backup.record(&options)?;
-            let mut connection = self.inner.connect(options).await?;
-            if self.read_only {
-                lock_read_only(connection.as_mut()).await?;
-            }
-            Ok(connection)
+            open_connection(self.inner.as_ref(), options, self.read_only).await
         })
         .await
         .map_err(|_| {

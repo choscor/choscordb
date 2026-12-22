@@ -5,11 +5,12 @@ pub const RESULT_EXPORT_DESTINATION_REQUIRED: &str = "Choose a destination.";
 pub const RESULT_EXPORT_FORMAT_UNSUPPORTED: &str = "Choose a supported format.";
 pub const RESULT_EXPORT_DIALECT_UNSUPPORTED: &str = "Choose a supported SQL dialect.";
 
-const DIALECTS: [(&str, &str); 4] = [
+const DIALECTS: [(&str, &str); 5] = [
     ("sqlite", "SQLite"),
     ("postgres", "PostgreSQL"),
     ("mysql", "MySQL"),
     ("oracle", "Oracle"),
+    ("sqlserver", "SQL Server"),
 ];
 
 pub fn result_export_dialects() -> &'static [(&'static str, &'static str)] {
@@ -22,6 +23,7 @@ pub fn result_export_dialect(driver: &str) -> Option<&'static str> {
         GridEditDriver::Postgres => "postgres",
         GridEditDriver::Mysql => "mysql",
         GridEditDriver::Oracle => "oracle",
+        GridEditDriver::SqlServer => "sqlserver",
     })
 }
 

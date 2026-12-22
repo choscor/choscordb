@@ -347,6 +347,18 @@ pub enum ProfileConfiguration {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ssh: Option<SshTunnel>,
     },
+    #[serde(rename = "sqlserver")]
+    SqlServer {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proxy: Option<choscordb_driver_api::SocksProxy>,
+        host: String,
+        port: u16,
+        database: String,
+        user: String,
+        tls: TlsMode,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ssh: Option<SshTunnel>,
+    },
     Postgres {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         proxy: Option<choscordb_driver_api::SocksProxy>,
@@ -367,6 +379,8 @@ pub struct PostgresTls {
     pub root_certificate_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_identity_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_key_path: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -466,6 +480,7 @@ impl Default for HistoryPolicy {
 
 const MARIADB_PROFILES_SCHEMA: i64 = 4;
 const ORACLE_PROFILES_SCHEMA: i64 = 5;
+const SQL_SERVER_PROFILES_SCHEMA: i64 = 6;
 
 pub struct Storage {
     db: Connection,
@@ -491,7 +506,7 @@ impl Storage {
             [],
             |r| r.get(0),
         )?;
-        if version > ORACLE_PROFILES_SCHEMA {
+        if version > SQL_SERVER_PROFILES_SCHEMA {
             return Err(StorageError::NewerSchema);
         }
         if version == 0 {
@@ -1003,6 +1018,7 @@ impl ProfileConfiguration {
             Self::Mysql { .. } => "mysql",
             Self::Mariadb { .. } => "mariadb",
             Self::Oracle { .. } => "oracle",
+            Self::SqlServer { .. } => "sqlserver",
             Self::Postgres { .. } => "postgres",
         }
     }
@@ -1010,6 +1026,7 @@ impl ProfileConfiguration {
         match self {
             Self::Mariadb { .. } => Some(MARIADB_PROFILES_SCHEMA),
             Self::Oracle { .. } => Some(ORACLE_PROFILES_SCHEMA),
+            Self::SqlServer { .. } => Some(SQL_SERVER_PROFILES_SCHEMA),
             Self::Sqlite { .. } | Self::Mysql { .. } | Self::Postgres { .. } => None,
         }
     }
@@ -1019,6 +1036,7 @@ impl ProfileConfiguration {
             Self::Mysql { ssh, .. }
             | Self::Mariadb { ssh, .. }
             | Self::Oracle { ssh, .. }
+            | Self::SqlServer { ssh, .. }
             | Self::Postgres { ssh, .. } => ssh.as_ref(),
         }
     }
@@ -1028,6 +1046,7 @@ impl ProfileConfiguration {
             Self::Mysql { proxy, .. }
             | Self::Mariadb { proxy, .. }
             | Self::Oracle { proxy, .. }
+            | Self::SqlServer { proxy, .. }
             | Self::Postgres { proxy, .. } => proxy.as_ref(),
         }
     }
@@ -1067,6 +1086,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1097,6 +1117,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1115,6 +1136,31 @@ impl ProfileConfiguration {
                 host: host.clone(),
                 port: *port,
                 service: service.clone(),
+                user: user.clone(),
+                password,
+                ssh_secret,
+                ssh_private_key: None,
+                ssh_jump_secrets: Default::default(),
+                ssh_jump_private_keys: Default::default(),
+                ssh: ssh.clone(),
+                tls: tls.clone(),
+                root_certificate: None,
+                tls_identity: None,
+            },
+            Self::SqlServer {
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls,
+                ssh,
+            } => ConnectionOptions::SqlServer {
+                proxy: proxy.clone(),
+                proxy_secret: None,
+                host: host.clone(),
+                port: *port,
+                database: database.clone(),
                 user: user.clone(),
                 password,
                 ssh_secret,
@@ -1151,6 +1197,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1382,6 +1429,9 @@ impl ConnectionProfile {
                 if let Some(path) = &tls.root_certificate_path {
                     validate_field(path, 16 * 1024)?;
                 }
+                if let Some(path) = &tls.client_key_path {
+                    validate_field(path, 16 * 1024)?;
+                }
             }
             ProfileConfiguration::Oracle {
                 proxy,
@@ -1408,6 +1458,32 @@ impl ConnectionProfile {
                 service
                     .validate()
                     .map_err(|_| StorageError::InvalidProfile)?;
+            }
+            ProfileConfiguration::SqlServer {
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls: _,
+                ssh,
+            } => {
+                if let Some(ssh) = ssh {
+                    ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
+                }
+                choscordb_driver_api::tcp_host(host).map_err(|_| StorageError::InvalidProfile)?;
+                if let Some(proxy) = proxy {
+                    proxy
+                        .validate_transport(host, *port, ssh.is_some())
+                        .map_err(|_| StorageError::InvalidProfile)?;
+                }
+                if *port == 0 {
+                    return Err(StorageError::InvalidProfile);
+                }
+                validate_field(user, 16 * 1024)?;
+                if !database.is_empty() {
+                    validate_field(database, 16 * 1024)?;
+                }
             }
             ProfileConfiguration::Postgres {
                 proxy,
@@ -1439,6 +1515,9 @@ impl ConnectionProfile {
                     validate_field(path, 16 * 1024)?;
                 }
                 if let Some(path) = &tls.root_certificate_path {
+                    validate_field(path, 16 * 1024)?;
+                }
+                if let Some(path) = &tls.client_key_path {
                     validate_field(path, 16 * 1024)?;
                 }
             }

@@ -1184,6 +1184,7 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             dto.tls = tls_code(&tls.mode).into();
             dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
             dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
+            dto.tls_client_key = tls.client_key_path.unwrap_or_default();
             ssh
         }
         choscordb_core::ProfileConfiguration::Oracle {
@@ -1200,6 +1201,23 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             dto.port = port;
             dto.connect_by = service.connect_by().into();
             dto.database = service.name().into();
+            dto.user = user;
+            dto.tls = tls_code(&tls).into();
+            ssh
+        }
+        choscordb_core::ProfileConfiguration::SqlServer {
+            proxy,
+            host,
+            port,
+            database,
+            user,
+            tls,
+            ssh,
+        } => {
+            dto.proxy_options = proxy_options(proxy);
+            dto.host = host;
+            dto.port = port;
+            dto.database = database;
             dto.user = user;
             dto.tls = tls_code(&tls).into();
             ssh

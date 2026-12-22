@@ -24,8 +24,9 @@ use its implicit single-statement transaction instead; manual mode preserves the
 server rejection and explicit transaction state.
 
 Connections use native platform TLS verification and system roots by default.
-An optional PEM root certificate augments those roots; it never disables hostname
-or certificate verification. Plaintext requires explicit `TlsMode::Disable`.
+If a profile has a CA file, the driver trusts only the authorities in that file.
+A CA file never disables hostname or certificate verification.
+The client certificate is a PKCS#12 file, or a PEM file with its key file. Plaintext requires explicit `TlsMode::Disable`.
 Passwords do not enter generated SQL or error logs. Notices retain bounded
 display messages with SQLSTATE and UTF-8-safe truncation; summary logging remains
 redacted. Query errors retain their server SQLSTATE and displayable message.
@@ -34,6 +35,11 @@ Cancellation tokens target one execution generation. Native cancellation bypasse
 the command queue, and disconnect interrupts a busy portal. Deferred text/bytea
 values use a temporary file with authenticated position-bound handles; independent
 readers survive cursor close, a subsequent query, and connection close.
+
+CockroachDB and YugabyteDB use this driver. CockroachDB reports some catalog flags
+as NULL, so catalog queries test flags with `IS TRUE`, and `row_field` turns a value
+of an unexpected type into a typed error. CockroachDB writes its own table DDL with
+`SHOW CREATE`. The `compatible_servers` test covers both servers.
 
 Current limits:
 
@@ -99,6 +105,6 @@ fall back to a direct connection. Query cancellation opens a separate SSH
 forward to the same database; closing or dropping a connection terminates its
 tunnel. SSH connection and cancellation handshakes have a 15-second deadline.
 TLS settings remain independent of SSH: verification uses the configured
-PostgreSQL hostname and optional root certificate. Saved profiles contain only
+PostgreSQL hostname and optional CA file. Saved profiles contain only
 SSH settings, the key path, and opaque credential references, never key contents
 or SSH credentials.

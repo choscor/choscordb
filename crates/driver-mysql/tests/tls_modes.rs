@@ -261,6 +261,7 @@ async fn certificate_authentication_requires_the_correct_client_identity() {
             *password = Some(Secret::new("fixture-password"));
             *tls_identity = passphrase.map(|p| TlsIdentity {
                 path: identity.clone().into(),
+                key_path: None,
                 password: Some(Secret::new(p)),
             });
         }

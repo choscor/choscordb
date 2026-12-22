@@ -74,9 +74,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     completion_ = new EditorCompletionController(objectKindIcon, this);
     setWindowTitle(tr("ChoscorDB"));
 #ifdef Q_OS_MACOS
-#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
-#endif
     connect(theme_, &design::ThemeManager::themeChanged, this, [this] { updateNativeTitleBar(); });
 #endif
     setWindowIcon(design::themedIcon(design::Icon::AppMark, theme_->resolvedTheme().colors.brand,

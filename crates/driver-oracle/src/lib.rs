@@ -12,14 +12,14 @@ mod value;
 
 use async_trait::async_trait;
 use choscordb_driver_api::{
-    CancelHandle, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities, DriverError,
-    ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, QuerySummary,
-    Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, SocksRelay, SshForward,
-    SshLocalForward, validate_socks_secret,
+    CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
+    DriverError, ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions,
+    QuerySummary, Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, TcpRoute,
+    TcpRouteOptions,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
-use session::{Cancellation, Guard, call};
+use session::{Guard, call};
 use std::{
     sync::{
         Arc,
@@ -68,8 +68,7 @@ struct Sessions {
     user: String,
     password: Option<Arc<Secret>>,
     connect_timeout: Duration,
-    _tunnel: Option<Arc<SshLocalForward>>,
-    _proxy: Option<Arc<SocksRelay>>,
+    _route: TcpRoute,
 }
 
 impl Sessions {
@@ -92,7 +91,7 @@ impl Sessions {
         Ok(OracleConnection {
             conn: Some(Arc::new(conn)),
             closed: Arc::new(AtomicBool::new(false)),
-            next: Cancellation::new(),
+            next: CancelSignal::new(),
             sessions: self.clone(),
         })
     }
@@ -143,68 +142,30 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
             "Enter an Oracle user name",
         ));
     }
-    let host = choscordb_driver_api::tcp_host(&host)?.to_owned();
-    descriptor::connect_descriptor(&host, port, &service, &tls)?;
-    if let Some(proxy) = &proxy {
-        proxy.validate_transport(&host, port, ssh.is_some())?;
-        validate_socks_secret(proxy, proxy_secret.as_ref())?;
+    let forwarded = ssh.is_some() || proxy.is_some();
+    let route = TcpRouteOptions {
+        host,
+        port,
+        proxy,
+        proxy_secret,
+        ssh,
+        ssh_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
     }
-    if let Some(settings) = &ssh {
-        settings.validate()?;
-    }
-    let connect_timeout = ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
-        Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-    });
+    .validate()?;
+    descriptor::connect_descriptor(&route.host, port, &service, &tls)?;
+    choscordb_driver_api::OracleService::validate_tls_route(&tls, forwarded)?;
+    let connect_timeout = route.connect_timeout();
     tokio::time::timeout(connect_timeout, async move {
-        if fresh && let Some(settings) = &ssh {
-            SshForward::invalidate_shared_context(
-                settings,
-                ssh_secret.as_ref(),
-                &ssh_jump_secrets,
-                ssh_private_key.as_ref(),
-                &ssh_jump_private_keys,
-                &host,
-                port,
-            )
-            .await?;
-        }
-        let tunnel = match &ssh {
-            Some(settings) => Some(
-                SshLocalForward::open(
-                    settings,
-                    ssh_secret.as_ref(),
-                    &ssh_jump_secrets,
-                    ssh_private_key.as_ref(),
-                    &ssh_jump_private_keys,
-                    &host,
-                    port,
-                )
-                .await?,
-            ),
-            None => None,
-        };
-        let relay = match proxy {
-            Some(settings) => Some(
-                SocksRelay::open(settings, proxy_secret, host.clone(), port, connect_timeout)
-                    .await?,
-            ),
-            None => None,
-        };
-        let (target_host, target_port) = match (&tunnel, &relay) {
-            (Some(tunnel), _) => {
-                let address = tunnel.connect_address();
-                (address.ip().to_string(), address.port())
-            }
-            (None, Some(relay)) => (std::net::Ipv4Addr::LOCALHOST.to_string(), relay.port()),
-            (None, None) => (host.clone(), port),
-        };
+        let route = route.open(fresh).await?;
         let sessions = Arc::new(Sessions {
-            descriptor: descriptor::connect_descriptor(&target_host, target_port, &service, &tls)?,
+            descriptor: descriptor::connect_descriptor(&route.host, route.port, &service, &tls)?,
             user,
             password: password.map(Arc::new),
             connect_timeout,
-            _tunnel: tunnel,
-            _proxy: relay,
+            _route: route,
         });
         Ok(Box::new(sessions.open_session().await?) as Box<dyn Connection>)
     })
@@ -215,7 +176,7 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
 struct OracleConnection {
     conn: Option<Arc<oracle::Connection>>,
     closed: Arc<AtomicBool>,
-    next: Arc<Cancellation>,
+    next: Arc<CancelSignal>,
     sessions: Arc<Sessions>,
 }
 
@@ -316,7 +277,7 @@ impl Connection for OracleConnection {
                 "Result schema exceeds memory budget",
             ));
         }
-        let cancel = std::mem::replace(&mut self.next, Cancellation::new());
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
         if cancel.is_cancelled() {
             return Err(DriverError::new(
                 ErrorKind::Cancelled,
@@ -412,7 +373,7 @@ impl Connection for OracleConnection {
         graph::load_object_graph(self.conn()?, object).await
     }
     async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
-        let cancel = std::mem::replace(&mut self.next, Cancellation::new());
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
         explain::explain_plan_rows(self.conn()?, &cancel, statement)
             .await
             .map(Some)

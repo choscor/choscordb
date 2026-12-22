@@ -66,12 +66,8 @@ class SelectedConnectionProxy final : public QSortFilterProxyModel {
 
   private:
     void refreshFilter() {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         beginFilterChange();
         endFilterChange(QSortFilterProxyModel::Direction::Rows);
-#else
-        invalidateFilter();
-#endif
     }
     QList<quint64> ordered_;
     TextFilter filter_;

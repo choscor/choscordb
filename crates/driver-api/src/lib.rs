@@ -1,4 +1,8 @@
 mod bootstrap_transaction;
+mod cancellation;
+pub use cancellation::CancelSignal;
+mod catalog;
+pub use catalog::*;
 mod databases;
 pub use databases::{
     DatabaseChoice, DatabaseList, DatabaseTargetField, MAX_DATABASE_CHOICES,
@@ -21,10 +25,21 @@ mod real_text;
 mod reply;
 pub use real_text::real_text;
 pub use reply::send_reply;
+mod result_spool;
+pub use result_spool::{
+    ResultSpool, RowWriter, SPOOL_BATCH_BYTES, SPOOL_BATCH_ROWS, SpoolState, SpooledCursor,
+    SpooledSet,
+};
+mod row_codec;
 mod row_import;
 mod row_status;
 mod schema_graph;
-pub use schema_graph::{MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES, SchemaGraphBuilder};
+pub use schema_graph::{
+    ForeignKeyPair, MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES, MAX_TABLE_GRAPH_KEYS,
+    SchemaGraphBuilder, TableRef, first_foreign_keys, graph_neighbours,
+};
+mod result_cells;
+pub use result_cells::{ResultCellColumn, ResultCellForeignKey, ResultCellTable};
 mod socks;
 mod socks_relay;
 pub use socks_relay::SocksRelay;
@@ -39,8 +54,13 @@ mod ssh_options;
 mod ssh_process;
 mod structure_edit;
 mod structure_grid;
+mod tcp_route;
+pub use tcp_route::{TcpRoute, TcpRouteOptions};
 mod transaction;
 mod value_codec;
+mod value_spool;
+pub use value_spool::ValueSpool;
+mod tsql;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,
@@ -49,12 +69,12 @@ pub use presentation::{
 pub use row_status::{
     COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
     JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
-    PIN_REVEAL_RETRY_MILLISECONDS, RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS,
-    RecoveryHint, RetryAction, RowStatus, RowStatusCause, RowStatusKind,
-    SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS, TAB_COUNT_SAMPLE_MILLISECONDS,
-    TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
+    RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
+    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
+pub use tsql::*;
 pub use value_codec::{ValueReader, ValueWriter, read_value, write_value};
 pub use workflow::{DriverWorkflow, driver_workflow};
 mod ssh_proxy;

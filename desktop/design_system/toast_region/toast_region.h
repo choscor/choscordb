@@ -24,6 +24,7 @@ class ToastRegion final : public QLabel {
     void attachTo(QWidget* host);
     void showToast(const QString& title, const QString& body, ToastVariant variant,
                    int durationMs = 10000);
+    void withdrawToast(const QString& title, const QString& body);
     void showPinnedToast(const QString& title, const QString& body, ToastVariant variant);
     void showReplacingToast(const QString& title, const QString& body, ToastVariant variant);
     void clearReplacingToast(const QString& body);
@@ -70,6 +71,7 @@ class ToastRegion final : public QLabel {
     design::Button* dismiss_;
     QToolButton* details_;
     QPointer<QDialog> detailsDialog_;
+    QPointer<QDialog> avoidedDialog_;
     QString fullTitle_;
     QColor titleColor_;
     QString fullBody_;

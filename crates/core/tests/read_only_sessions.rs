@@ -67,3 +67,84 @@ fn read_only_profiles_lock_the_database_session() {
     assert!(error.contains("readonly"), "{error}");
     assert_eq!(create_table(SafetyLevel::ConfirmWrites), Ok(()));
 }
+
+struct WritableOnly;
+struct WritableSession(Box<dyn Connection>);
+
+#[async_trait::async_trait]
+impl DatabaseDriver for WritableOnly {
+    fn id(&self) -> &'static str {
+        "sqlite"
+    }
+    fn capabilities(&self) -> DriverCapabilities {
+        SqliteDriver.capabilities()
+    }
+    async fn connect(
+        &self,
+        options: ConnectionOptions,
+    ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+        let session = SqliteDriver.connect(options).await?;
+        Ok(Box::new(WritableSession(session)))
+    }
+}
+
+#[async_trait::async_trait]
+impl Connection for WritableSession {
+    fn cancellation_handle(&self) -> Arc<dyn CancelHandle> {
+        self.0.cancellation_handle()
+    }
+    async fn execute_bounded(
+        &mut self,
+        sql: &str,
+        options: QueryOptions,
+        max: usize,
+    ) -> choscordb_driver_api::Result<Box<dyn ResultCursor>> {
+        self.0.execute_bounded(sql, options, max).await
+    }
+    async fn load_metadata(
+        &mut self,
+        parent: Option<ObjectId>,
+    ) -> choscordb_driver_api::Result<Vec<SchemaObject>> {
+        self.0.load_metadata(parent).await
+    }
+    async fn commit(&mut self) -> choscordb_driver_api::Result<()> {
+        self.0.commit().await
+    }
+    async fn rollback(&mut self) -> choscordb_driver_api::Result<()> {
+        self.0.rollback().await
+    }
+    async fn close(&mut self) -> choscordb_driver_api::Result<()> {
+        self.0.close().await
+    }
+}
+
+#[test]
+fn test_and_connect_both_refuse_a_server_without_read_only_sessions() {
+    let mut engine = Engine::new(EngineConfig::default(), vec![Arc::new(WritableOnly)]).unwrap();
+    let next = |engine: &mut Engine| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(event) = engine.try_event() {
+                return event;
+            }
+            assert!(Instant::now() < deadline, "no connection outcome");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    engine
+        .test_profile(profile(SafetyLevel::ReadOnly), None, 1)
+        .unwrap();
+    assert!(
+        matches!(next(&mut engine), Event::ProfileFailed { error, .. } if error.kind == ErrorKind::Unsupported)
+    );
+    engine
+        .connect_profile(profile(SafetyLevel::ReadOnly), None)
+        .unwrap();
+    assert!(
+        matches!(next(&mut engine), Event::ConnectionFailed { error, .. } if error.kind == ErrorKind::Unsupported)
+    );
+    engine
+        .test_profile(profile(SafetyLevel::ConfirmWrites), None, 2)
+        .unwrap();
+    assert!(matches!(next(&mut engine), Event::ProfileTested { .. }));
+}
