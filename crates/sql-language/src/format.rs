@@ -70,7 +70,7 @@ pub(crate) enum Kind {
 pub(crate) struct Token<'a> {
     pub(crate) kind: Kind,
     pub(crate) text: &'a str,
-    start: usize,
+    pub(crate) start: usize,
     newline_before: bool,
 }
 
@@ -213,7 +213,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             continue;
         } else if (b[i..].starts_with(b"--")
             && (!mysql || b.get(i + 2).is_none_or(|c| c.is_ascii_whitespace())))
-            || (mysql && byte == b'#')
+            || dialect.hash_comment(b, i)
         {
             while i < b.len() && b[i] != b'\n' {
                 i += 1;
@@ -223,7 +223,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if (standard || tsql) && b[i..].starts_with(b"/*") {
+                if dialect.nested_comments() && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -252,7 +252,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
         } else if oracle && byte == b'/' && slash_line(b, i) {
             i += 1;
             Kind::BatchEnd
-        } else if standard && byte == b'$' && dollar_tag(b, i).is_some() {
+        } else if dialect.dollar_quotes() && byte == b'$' && dollar_tag(b, i).is_some() {
             let tag_end = dollar_tag(b, i).unwrap_or(i);
             let delimiter = &sql[i..=tag_end];
             let Some(offset) = sql[tag_end + 1..].find(delimiter) else {
@@ -300,7 +300,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
                         && b"+-*/<>=~!@#%^&|:?".contains(&b[i])
                         && !b[i..].starts_with(b"--")
                         && !b[i..].starts_with(b"/*")
-                        && !(mysql && b[i] == b'#')
+                        && !dialect.hash_comment(b, i)
                     {
                         i += 1;
                     }
@@ -340,13 +340,7 @@ fn dollar_tag(b: &[u8], i: usize) -> Option<usize> {
 fn quoted_end(sql: &str, open: usize, dialect: SqlDialect) -> Result<usize, EditError> {
     let b = sql.as_bytes();
     let close = if b[open] == b'[' { b']' } else { b[open] };
-    let escape = dialect.mysql_mode().is_some_and(|mode| {
-        !mode.no_backslash_escapes && (b[open] == b'\'' || (b[open] == b'"' && !mode.ansi_quotes))
-    }) || (dialect == SqlDialect::Standard
-        && b[open] == b'\''
-        && open > 0
-        && matches!(b[open - 1], b'e' | b'E')
-        && (open < 2 || !b[open - 2].is_ascii_alphanumeric()));
+    let escape = dialect.backslash_escapes(b, open);
     let mut i = open + 1;
     while i < b.len() {
         if escape && b[i] == b'\\' {
@@ -809,11 +803,12 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
                     matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
                 }))
     });
-    if !matches!(first, Some("SELECT" | "WITH"))
+    let clickhouse = dialect == SqlDialect::ClickHouse;
+    if !(matches!(first, Some("SELECT" | "WITH")) || (clickhouse && first == Some("FROM")))
         || writes
         || statement
             .iter()
-            .any(|(_, word)| matches!(word.as_str(), "INTO" | "FETCH"))
+            .any(|(_, word)| word == "FETCH" || (word == "INTO" && !clickhouse))
     {
         return unchanged();
     }
@@ -844,28 +839,11 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if dialect == SqlDialect::SqlServer {
         return tsql_row_limit(sql, limit, &tokens, statement);
     }
+    if clickhouse {
+        return crate::clickhouse::row_limit(sql, limit, &tokens, statement);
+    }
     if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
-        let mut count = statement.get(position + 1).map(|(index, _)| *index);
-        if let (Some((_, comma)), Some((after, _))) =
-            (statement.get(position + 2), statement.get(position + 3))
-            && comma == ","
-        {
-            count = Some(*after);
-        }
-        let Some(token) = count.map(|index| &tokens[index]) else {
-            return unchanged();
-        };
-        return match token.text.parse::<u64>() {
-            Ok(value) if token.kind == Kind::Number && value > u64::from(limit) => RowLimit {
-                sql: format!(
-                    "{}{limit}{}",
-                    &sql[..token.start],
-                    &sql[token.start + token.text.len()..]
-                ),
-                applied: Some(limit),
-            },
-            _ => unchanged(),
-        };
+        return clamp_limit(sql, limit, &tokens, statement, position);
     }
     let before = statement
         .iter()
@@ -884,6 +862,40 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     RowLimit {
         sql,
         applied: Some(limit),
+    }
+}
+
+pub(crate) fn clamp_limit(
+    sql: &str,
+    limit: u32,
+    tokens: &[Token<'_>],
+    statement: &[(usize, String)],
+    position: usize,
+) -> RowLimit {
+    let unchanged = || RowLimit {
+        sql: sql.to_string(),
+        applied: None,
+    };
+    let mut count = statement.get(position + 1).map(|(index, _)| *index);
+    if let (Some((_, comma)), Some((after, _))) =
+        (statement.get(position + 2), statement.get(position + 3))
+        && comma == ","
+    {
+        count = Some(*after);
+    }
+    let Some(token) = count.map(|index| &tokens[index]) else {
+        return unchanged();
+    };
+    match token.text.parse::<u64>() {
+        Ok(value) if token.kind == Kind::Number && value > u64::from(limit) => RowLimit {
+            sql: format!(
+                "{}{limit}{}",
+                &sql[..token.start],
+                &sql[token.start + token.text.len()..]
+            ),
+            applied: Some(limit),
+        },
+        _ => unchanged(),
     }
 }
 

@@ -244,6 +244,19 @@ def sqlserver_command(_variant):
     ]
 
 
+def clickhouse_command(variant):
+    if variant == "plain":
+        return []
+    return [
+        "--",
+        "--http_port=8124",
+        "--https_port=8123",
+        f"--openSSL.server.certificateFile={MOUNT}/server.crt",
+        f"--openSSL.server.privateKeyFile={MOUNT}/server.key",
+        "--openSSL.server.verificationMode=none",
+    ]
+
+
 def sqlserver_sql(sql):
     return (
         *("/opt/mssql-tools18/bin/sqlcmd", "-b", "-C", "-Slocalhost", "-Usa"),
@@ -394,6 +407,25 @@ PRODUCTS = (
             "WHERE session_id = @@SPID"
         ),
         system_trust=True,
+    ),
+    Product(
+        name="clickhouse",
+        requires_ssl=True,
+        driver="clickhouse",
+        image="clickhouse/clickhouse-server:26.12@sha256:c52c6d004b4aa8e198b915b142604d6cd1f54a7507c8f506b8b22432b9c56507",
+        port=8123,
+        user="matrix_user",
+        database="default",
+        command=clickhouse_command,
+        environment={
+            "CLICKHOUSE_USER": "matrix_user",
+            "CLICKHOUSE_PASSWORD": PASSWORD,
+        },
+        ready=(
+            *("clickhouse-client", "--user", "matrix_user"),
+            *("--password", PASSWORD, "--query", "SELECT 1"),
+        ),
+        encrypted_sql="",
     ),
     Product(
         name="cockroachdb",

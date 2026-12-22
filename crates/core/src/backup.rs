@@ -322,6 +322,13 @@ pub enum BackupTarget {
     Unavailable(&'static str),
 }
 
+const NO_ORACLE_BACKUP: &str =
+    "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.";
+const NO_SQL_SERVER_BACKUP: &str =
+    "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.";
+const NO_CLICKHOUSE_BACKUP: &str =
+    "ChoscorDB cannot back up or restore ClickHouse databases. Use the BACKUP statement.";
+
 impl BackupTarget {
     pub fn from_options(options: &ConnectionOptions) -> Self {
         let (
@@ -339,16 +346,9 @@ impl BackupTarget {
         ) = match options {
             ConnectionOptions::Sqlite { .. } => return Self::File(BackupFamily::Sqlite),
             ConnectionOptions::Duckdb { .. } => return Self::File(BackupFamily::Duckdb),
-            ConnectionOptions::Oracle { .. } => {
-                return Self::Unavailable(
-                    "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.",
-                );
-            }
-            ConnectionOptions::SqlServer { .. } => {
-                return Self::Unavailable(
-                    "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.",
-                );
-            }
+            ConnectionOptions::Oracle { .. } => return Self::Unavailable(NO_ORACLE_BACKUP),
+            ConnectionOptions::SqlServer { .. } => return Self::Unavailable(NO_SQL_SERVER_BACKUP),
+            ConnectionOptions::ClickHouse { .. } => return Self::Unavailable(NO_CLICKHOUSE_BACKUP),
             ConnectionOptions::Postgres {
                 proxy,
                 host,

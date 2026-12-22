@@ -10,6 +10,7 @@ pub struct Catalog {
     pub table_id: String,
     pub same: String,
     pub offered: Option<String>,
+    pub inserts_only: Option<String>,
     #[serde(default)]
     pub not_a_column_type: BTreeMap<String, String>,
     pub types: Vec<ColumnType>,
@@ -26,15 +27,22 @@ pub struct ColumnType {
     pub table_header: Option<String>,
     pub same: Option<String>,
     pub not_editable: Option<String>,
+    pub no_null_suffix: Option<String>,
     pub not_exportable: Option<String>,
     pub typed_as_text: Option<String>,
     pub values: Vec<Sample>,
 }
 
+impl ColumnType {
+    pub fn null(&self) -> Option<&'static str> {
+        self.no_null_suffix.is_none().then_some("NULL")
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Sample(pub String, pub String, pub String);
 
-const CATALOGS: [(&str, &str); 10] = [
+const CATALOGS: [(&str, &str); 11] = [
     ("sqlite", include_str!("catalogs/sqlite.json")),
     ("postgres", include_str!("catalogs/postgres.json")),
     ("cockroachdb", include_str!("catalogs/cockroachdb.json")),
@@ -45,6 +53,7 @@ const CATALOGS: [(&str, &str); 10] = [
     ("sqlserver", include_str!("catalogs/sqlserver.json")),
     ("oracle", include_str!("catalogs/oracle.json")),
     ("duckdb", include_str!("catalogs/duckdb.json")),
+    ("clickhouse", include_str!("catalogs/clickhouse.json")),
 ];
 
 pub fn catalog(product: &str) -> Catalog {
@@ -107,11 +116,13 @@ fn each_catalog_type_has_samples_and_a_reason_for_each_limit() {
             .flat_map(|column| {
                 [
                     &column.not_editable,
+                    &column.no_null_suffix,
                     &column.not_exportable,
                     &column.typed_as_text,
                 ]
             })
             .flatten()
+            .chain(&catalog.inserts_only)
             .chain(catalog.not_a_column_type.values());
         for reason in reasons {
             assert!(reason.contains(' '), "{product}: {reason:?} is no reason");

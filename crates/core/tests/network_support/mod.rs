@@ -19,6 +19,7 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
         "mariadb" => Box::new(choscordb_driver_mysql::MariadbDriver),
         "sqlserver" => Box::new(choscordb_driver_mssql::SqlServerDriver),
         "oracle" => Box::new(choscordb_driver_oracle::OracleDriver),
+        "clickhouse" => Box::new(choscordb_driver_clickhouse::ClickHouseDriver),
         other => panic!("add the driver {other} to the network tests"),
     }
 }
@@ -116,6 +117,7 @@ impl Target {
             "mysql" => server!(Mysql { database: database }),
             "mariadb" => server!(Mariadb { database: database }),
             "sqlserver" => server!(SqlServer { database: database }),
+            "clickhouse" => server!(ClickHouse { database: database }),
             "oracle" => server!(Oracle {
                 service: OracleService::ServiceName(database)
             }),

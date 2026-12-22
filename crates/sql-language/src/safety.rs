@@ -61,6 +61,9 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
     if !valid {
         return Safety::ConfirmationRequired;
     }
+    if dialect == SqlDialect::ClickHouse {
+        return crate::clickhouse::classify(sql);
+    }
     ends.push(sql.len());
     let mut start = 0;
     for end in ends {
@@ -90,24 +93,26 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
             if matches!(token.word.as_str(), "DROP" | "TRUNCATE") {
                 return Safety::ConfirmationRequired;
             }
-            if matches!(token.word.as_str(), "UPDATE" | "DELETE") {
-                let has_where = statement[i + 1..]
-                    .iter()
-                    .take_while(|next| {
-                        next.depth >= token.depth
-                            && !(tsql
-                                && next.depth == token.depth
-                                && TSQL_STATEMENT_WORDS.contains(&next.word.as_str()))
-                            && !(next.word == ")" && next.depth == token.depth)
-                    })
-                    .any(|next| next.depth == token.depth && next.word == "WHERE");
-                if !has_where {
-                    return Safety::ConfirmationRequired;
-                }
+            if matches!(token.word.as_str(), "UPDATE" | "DELETE")
+                && !has_where(token, &statement[i + 1..], tsql)
+            {
+                return Safety::ConfirmationRequired;
             }
         }
     }
     Safety::Ordinary
+}
+
+fn has_where(change: &Token, rest: &[&Token], tsql: bool) -> bool {
+    rest.iter()
+        .take_while(|next| {
+            next.depth >= change.depth
+                && !(tsql
+                    && next.depth == change.depth
+                    && TSQL_STATEMENT_WORDS.contains(&next.word.as_str()))
+                && !(next.word == ")" && next.depth == change.depth)
+        })
+        .any(|next| next.depth == change.depth && next.word == "WHERE")
 }
 
 fn tsql_confirmation_required(statement: &[&Token]) -> bool {

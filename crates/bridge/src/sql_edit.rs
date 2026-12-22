@@ -15,6 +15,8 @@ pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect 
         language::SqlDialect::SqlServer
     } else if driver.eq_ignore_ascii_case("duckdb") {
         language::SqlDialect::Duckdb
+    } else if driver.eq_ignore_ascii_case("clickhouse") {
+        language::SqlDialect::ClickHouse
     } else {
         language::SqlDialect::Standard
     }

@@ -13,7 +13,7 @@ use tokio::{
     net::TcpListener,
 };
 
-const DRIVERS: [&str; 4] = ["postgres", "mysql", "mariadb", "sqlserver"];
+const DRIVERS: [&str; 5] = ["postgres", "mysql", "mariadb", "sqlserver", "clickhouse"];
 
 #[derive(Clone, Copy, Debug)]
 enum Peer {
@@ -103,6 +103,9 @@ fn sleep_sql(driver: &str) -> &'static str {
     match driver {
         "postgres" => "SELECT pg_sleep(30)",
         "sqlserver" => "WAITFOR DELAY '00:00:30'",
+        "clickhouse" => {
+            "SELECT sleepEachRow(1) FROM numbers(30) SETTINGS max_block_size = 1, function_sleep_max_microseconds_per_block = 60000000"
+        }
         "oracle" => "BEGIN DBMS_SESSION.SLEEP(30); END;",
         _ => "SELECT SLEEP(30)",
     }

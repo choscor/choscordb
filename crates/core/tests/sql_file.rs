@@ -104,6 +104,11 @@ fn run_modes_have_codes_and_labels() {
         Some(SqlFileMode::Transaction)
     );
     assert_eq!(SqlFileMode::from_code("x"), None);
+    assert!(SqlFileMode::available(SqlDialect::Standard).eq(SqlFileMode::ALL));
+    assert!(
+        SqlFileMode::available(SqlDialect::ClickHouse)
+            .eq([SqlFileMode::StopOnError, SqlFileMode::ContinueOnError])
+    );
     assert_eq!(SqlFileMode::StopOnError.label(), "Stop at the first error");
     use choscordb_core::export_machine::{ExportState, present_sql_file};
     assert_eq!(
@@ -173,19 +178,32 @@ fn the_engine_runs_a_file_in_each_mode() {
             Event::SqlFileFinished { .. } | Event::SqlFileFailed { .. }
         )
     };
-    let run = |engine: &mut Engine, mode| {
+    let run_as = |engine: &mut Engine, dialect, mode| {
         engine
             .run_sql_file(
                 connection,
                 SqlFileRun {
                     file: file.clone(),
-                    dialect: SqlDialect::Standard,
+                    dialect,
                     mode,
                 },
             )
             .unwrap();
         wait(engine, finished)
     };
+    let run = |engine: &mut Engine, mode| run_as(engine, SqlDialect::Standard, mode);
+
+    let event = run_as(
+        &mut engine,
+        SqlDialect::ClickHouse,
+        SqlFileMode::Transaction,
+    );
+    assert!(
+        matches!(&event, Event::SqlFileFailed { statements: 0, error, .. }
+            if error.kind == choscordb_driver_api::ErrorKind::Unsupported),
+        "{event:?}"
+    );
+    assert_eq!(count(&database), 0);
 
     let event = run(&mut engine, SqlFileMode::Transaction);
     assert!(

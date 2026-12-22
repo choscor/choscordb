@@ -31,6 +31,18 @@
 #include <QVBoxLayout>
 namespace choscordb {
 
+namespace {
+void addDrivers(QComboBox& drivers) {
+    drivers.addItem(ProfileDialog::tr("SQLite"), "sqlite");
+    drivers.addItem(ProfileDialog::tr("PostgreSQL"), "postgres");
+    drivers.addItem(ProfileDialog::tr("MySQL"), "mysql");
+    drivers.addItem(ProfileDialog::tr("MariaDB"), "mariadb");
+    drivers.addItem(ProfileDialog::tr("Oracle"), "oracle");
+    drivers.addItem(ProfileDialog::tr("SQL Server"), "sqlserver");
+    drivers.addItem(ProfileDialog::tr("DuckDB"), "duckdb");
+    drivers.addItem(ProfileDialog::tr("ClickHouse"), "clickhouse");
+}
+}
 ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     : DialogShell(parent), adapter_(adapter) {
     setObjectName("profileDialog");
@@ -68,13 +80,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                                     QMargins(0, 0, 0, formLayout_->verticalSpacing()));
     driver_ = new QComboBox(form_);
     driver_->setObjectName("profileDriver");
-    driver_->addItem(tr("SQLite"), "sqlite");
-    driver_->addItem(tr("PostgreSQL"), "postgres");
-    driver_->addItem(tr("MySQL"), "mysql");
-    driver_->addItem(tr("MariaDB"), "mariadb");
-    driver_->addItem(tr("Oracle"), "oracle");
-    driver_->addItem(tr("SQL Server"), "sqlserver");
-    driver_->addItem(tr("DuckDB"), "duckdb");
+    addDrivers(*driver_);
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
@@ -101,6 +107,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("MariaDB"), "profileDriverMariadb", 3);
     choice(tr("Oracle"), "profileDriverOracle", 4);
     choice(tr("SQL Server"), "profileDriverSqlServer", 5);
+    choice(tr("ClickHouse"), "profileDriverClickHouse", 7);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
     choice(tr("DuckDB"), "profileDriverDuckdb", 6);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);

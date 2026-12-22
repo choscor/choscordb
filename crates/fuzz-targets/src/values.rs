@@ -63,6 +63,7 @@ const DRIVERS: &[GridEditDriver] = &[
     GridEditDriver::Oracle,
     GridEditDriver::SqlServer,
     GridEditDriver::Duckdb,
+    GridEditDriver::ClickHouse,
 ];
 
 fn plan(input: &mut Unstructured<'_>) -> Result<()> {

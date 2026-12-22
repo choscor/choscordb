@@ -25,6 +25,7 @@ enum class Icon {
     Oracle,
     SqlServer,
     DuckDb,
+    ClickHouse,
     Check,
     CheckCircle,
     Settings,

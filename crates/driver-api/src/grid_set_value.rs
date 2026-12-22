@@ -106,15 +106,19 @@ pub enum GridTemporalKind {
 
 impl GridTemporalKind {
     pub fn of(database_type: &str) -> Option<Self> {
-        let kind = database_type.trim().to_ascii_lowercase();
-        if kind == "date" {
+        let kind = crate::clickhouse::value_type(database_type).to_ascii_lowercase();
+        if kind == "date" || kind == "date32" {
             Some(Self::Date)
         } else if ["timestamp", "datetime", "smalldatetime"]
             .iter()
             .any(|prefix| kind.starts_with(prefix))
         {
             Some(Self::Timestamp)
-        } else if kind == "time" || kind.starts_with("time ") || kind.starts_with("time(") {
+        } else if kind == "time"
+            || kind.starts_with("time ")
+            || kind.starts_with("time(")
+            || kind.starts_with("time64(")
+        {
             Some(Self::Time)
         } else {
             None
