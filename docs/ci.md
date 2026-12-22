@@ -227,6 +227,7 @@ This check needs a base ref, so it is not a `fast` stage.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
 - Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
+- The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
 - On a pull request, CI also runs `commit_policy.py` against the base branch. It rejects a subject that is not a Conventional Commit.
