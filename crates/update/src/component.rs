@@ -1,3 +1,4 @@
+use crate::component_machine::{InstallEvent, InstallPhase, step};
 use crate::fetch::{Fetch, FetchError, client, https_from};
 use sha2::{Digest, Sha256};
 use std::{
@@ -50,19 +51,35 @@ enum ComponentError {
     Integrity,
     #[error("the file cannot be saved in {0}: {1}.")]
     Save(PathBuf, String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Work {
-    Idle,
-    Downloading(u64),
-    Installing,
-    Failed(ComponentError),
+    #[error("an internal fault stopped the download. Try again.")]
+    Stopped,
 }
 
 struct State {
-    work: Work,
+    phase: InstallPhase,
+    received: u64,
+    error: Option<ComponentError>,
     cancellation: CancellationToken,
+}
+
+impl State {
+    fn fire(&mut self, event: InstallEvent) -> bool {
+        let Some(next) = step(self.phase, event) else {
+            return false;
+        };
+        self.phase = next;
+        true
+    }
+
+    fn end(&mut self, outcome: Result<(), ComponentError>) {
+        let event = match &outcome {
+            Ok(()) => InstallEvent::Installed,
+            Err(ComponentError::Cancelled) => InstallEvent::Cancelled,
+            Err(_) => InstallEvent::Fail,
+        };
+        self.fire(event);
+        self.error = outcome.err();
+    }
 }
 
 pub struct ComponentInstaller {
@@ -145,7 +162,9 @@ impl ComponentInstaller {
             source,
             allowed,
             state: Mutex::new(State {
-                work: Work::Idle,
+                phase: InstallPhase::Idle,
+                received: 0,
+                error: None,
                 cancellation: CancellationToken::new(),
             }),
         })
@@ -174,8 +193,10 @@ impl ComponentInstaller {
             ..
         } = self.component;
         let total = megabytes(archive_bytes);
-        let (phase, percent, text) = match &self.state().work {
-            Work::Downloading(received) => (
+        let state = self.state();
+        let received = state.received;
+        let (phase, percent, text) = match state.phase {
+            InstallPhase::Downloading => (
                 ComponentPhase::Downloading,
                 u8::try_from(received.saturating_mul(100) / archive_bytes.max(1))
                     .unwrap_or(100)
@@ -185,7 +206,7 @@ impl ComponentInstaller {
                     received / BYTES_PER_MEGABYTE
                 ),
             ),
-            Work::Installing => (
+            InstallPhase::Installing => (
                 ComponentPhase::Installing,
                 100,
                 format!("Checking and installing the {name} engine\u{2026}"),
@@ -195,12 +216,15 @@ impl ComponentInstaller {
                 100,
                 format!("The {name} engine {version} is on this computer."),
             ),
-            Work::Failed(error) => (
+            InstallPhase::Failed => (
                 ComponentPhase::Failed,
                 0,
-                format!("Could not install the {name} engine: {error}"),
+                format!(
+                    "Could not install the {name} engine: {}",
+                    state.error.as_ref().unwrap_or(&ComponentError::Stopped)
+                ),
             ),
-            Work::Idle => (
+            InstallPhase::Idle => (
                 ComponentPhase::Missing,
                 0,
                 format!(
@@ -219,22 +243,33 @@ impl ComponentInstaller {
     pub fn start(self: &Arc<Self>, runtime: &tokio::runtime::Handle) -> bool {
         let cancellation = {
             let mut state = self.state();
-            if matches!(state.work, Work::Downloading(_) | Work::Installing) {
+            if !state.fire(InstallEvent::Start) {
                 return false;
             }
-            state.work = Work::Downloading(0);
+            state.received = 0;
+            state.error = None;
             state.cancellation = CancellationToken::new();
             state.cancellation.clone()
         };
         let installer = self.clone();
-        runtime.spawn(async move {
-            let work = match installer.install(&cancellation).await {
-                Ok(()) | Err(ComponentError::Cancelled) => Work::Idle,
-                Err(error) => Work::Failed(error),
-            };
-            installer.state().work = work;
-        });
+        self.supervise(
+            runtime,
+            async move { installer.install(&cancellation).await },
+        );
         true
+    }
+
+    fn supervise(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Handle,
+        work: impl Future<Output = Result<(), ComponentError>> + Send + 'static,
+    ) {
+        let installer = self.clone();
+        let worker = runtime.spawn(work);
+        runtime.spawn(async move {
+            let outcome = worker.await.unwrap_or(Err(ComponentError::Stopped));
+            installer.state().end(outcome);
+        });
     }
 
     pub fn cancel(&self) {
@@ -263,7 +298,7 @@ impl ComponentInstaller {
             cancel,
         }
         .to_file(self.source.clone(), &mut archive, |received| {
-            self.state().work = Work::Downloading(received);
+            self.state().received = received;
         })
         .await
         .map_err(|error| match error {
@@ -271,11 +306,11 @@ impl ComponentInstaller {
             FetchError::Failed => ComponentError::Download,
             FetchError::Write(error) => self.save_error(&error),
         })?;
-        self.state().work = Work::Installing;
+        self.state().fire(InstallEvent::Fetched);
         let (installer, cancel) = (self.clone(), cancel.clone());
         tokio::task::spawn_blocking(move || installer.unpack(archive, &folder, &cancel))
             .await
-            .map_err(|_| ComponentError::Integrity)?
+            .map_err(|_| ComponentError::Stopped)?
     }
 
     fn unpack(
@@ -464,6 +499,24 @@ mod tests {
         assert!(installer.start(&tokio::runtime::Handle::current()));
         installer.cancel();
         settled(&installer).await;
+    }
+
+    #[tokio::test]
+    async fn a_fault_in_the_download_ends_as_a_failure_that_can_start_again() {
+        let archive = package("package/engine.so");
+        let folder = tempfile::tempdir().unwrap();
+        let url = serve(archive.clone(), false).await;
+        let installer =
+            ComponentInstaller::with_source(component(&archive), folder.path(), url, |_| true);
+        assert!(installer.state().fire(InstallEvent::Start));
+        installer.supervise(&tokio::runtime::Handle::current(), async {
+            std::panic::resume_unwind(Box::new("fixture"))
+        });
+        let status = settled(&installer).await;
+        assert_eq!(status.phase, ComponentPhase::Failed);
+        assert!(status.text.contains("an internal fault"), "{}", status.text);
+        assert!(installer.start(&tokio::runtime::Handle::current()));
+        assert_eq!(settled(&installer).await.phase, ComponentPhase::Ready);
     }
 
     #[tokio::test]
