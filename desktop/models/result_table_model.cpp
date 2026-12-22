@@ -43,7 +43,7 @@ QString valueText(const Cell& cell) {
                 return QString::number(value);
             else if constexpr (std::is_same_v<T, double>)
                 return EngineAdapter::realText(value);
-            else if constexpr (std::is_same_v<T, DecimalValue>)
+            else if constexpr (std::is_same_v<T, DecimalValue> || std::is_same_v<T, FallbackText>)
                 return value.text;
             else if constexpr (std::is_same_v<T, QString>)
                 return value;
@@ -55,8 +55,6 @@ QString valueText(const Cell& cell) {
             else if constexpr (std::is_same_v<T, DeferredValue>)
                 return QString("[%1 · %2 · open to load]")
                     .arg(value.type, QLocale().formattedDataSize(qint64(value.bytes)));
-            else if constexpr (std::is_same_v<T, FallbackText>)
-                return value.text;
             else if constexpr (std::is_same_v<T, UnavailableValue>)
                 return ResultTableModel::tr("[unavailable · %1]").arg(value.databaseType);
             else
