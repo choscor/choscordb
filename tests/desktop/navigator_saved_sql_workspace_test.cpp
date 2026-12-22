@@ -266,7 +266,7 @@ void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
     const auto emptyPoint = [list] {
         return QPoint(list->viewport()->width() / 2, list->viewport()->height() - 2);
     };
-    const auto drop = [list](const QMimeData& data, const QPoint& point) {
+    const auto drop = [list](const QMimeData& data, const QPointF& point) {
         const auto actions = Qt::MoveAction | Qt::CopyAction;
         QDragEnterEvent enter(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(list->viewport(), &enter);
@@ -274,7 +274,7 @@ void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
         QCoreApplication::sendEvent(list->viewport(), &move);
         if (!move.isAccepted())
             return false;
-        QDropEvent dropped(QPointF(point), actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QDropEvent dropped(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(list->viewport(), &dropped);
         return dropped.isAccepted();
     };

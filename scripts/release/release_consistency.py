@@ -9,7 +9,7 @@ import tomllib
 import prepare_qt_notices
 
 DEPENDENCIES = {
-    "Qt": "6.8.3",
+    "Qt": "6.12.1",
     "QScintilla": "2.14.1",
     "Sparkle": "2.9.6",
     "Sparkle_sha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",
@@ -20,8 +20,8 @@ DEPENDENCIES = {
 
 QSCINTILLA_SHA256 = "dfe13c6acc9d85dfcba76ccc8061e71a223957a6c02f3c343b30a9d43a4cdd4d"
 NATIVE_SOURCE_HASHES = {
-    "qtbase-6.8.3.tar.xz": prepare_qt_notices.SHA256,
-    "qtsvg-6.8.3.tar.xz": prepare_qt_notices.SVG_SHA256,
+    "qtbase-6.12.1.tar.xz": prepare_qt_notices.SHA256,
+    "qtsvg-6.12.1.tar.xz": prepare_qt_notices.SVG_SHA256,
     "QScintilla_src-2.14.1.tar.gz": QSCINTILLA_SHA256,
 }
 

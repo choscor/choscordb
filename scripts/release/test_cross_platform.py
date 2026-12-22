@@ -85,7 +85,7 @@ class PackagingSafetyTests(unittest.TestCase):
             (qt / "source.json").write_text(
                 json.dumps(
                     {
-                        "version": "6.8.3",
+                        "version": "6.12.1",
                         "modules": {
                             "qtbase": {
                                 "sha256": cross_platform.QTBASE_SHA256,
@@ -116,7 +116,7 @@ class PackagingSafetyTests(unittest.TestCase):
             (qt / "source.json").write_text(
                 json.dumps(
                     {
-                        "version": "6.8.3",
+                        "version": "6.12.1",
                         "modules": {
                             "qtbase": {
                                 "sha256": cross_platform.QTBASE_SHA256,

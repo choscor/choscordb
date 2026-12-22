@@ -204,6 +204,7 @@ void EditorCompletionController::launch() {
                     const int line =
                         target->SendScintilla(QsciScintilla::SCI_LINEFROMPOSITION, long(cursor));
                     const int height = target->SendScintilla(QsciScintilla::SCI_TEXTHEIGHT, line);
+                    design::detail::prepareEmbeddedPopup(completer_->popup());
                     completer_->complete(QRect(
                         x, y, design::dimension(design::Dimension::CompletionPopupWidth), height));
                     completer_->popup()->installEventFilter(this);

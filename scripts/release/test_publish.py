@@ -508,7 +508,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
         (app / "Contents/Resources/AppIcon.icns").write_bytes(
             b"icns" + (12).to_bytes(4, "big") + b"test"
         )
-        for framework, version in [("QtCore", "6.8.3"), ("Sparkle", "2.9.6")]:
+        for framework, version in [("QtCore", "6.12.1"), ("Sparkle", "2.9.6")]:
             info = (
                 app / f"Contents/Frameworks/{framework}.framework/Resources/Info.plist"
             )
@@ -517,7 +517,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
                 plistlib.dumps(
                     {
                         "CFBundleShortVersionString": (
-                            "6.8" if framework == "QtCore" else version
+                            "6.12" if framework == "QtCore" else version
                         ),
                         "CFBundleVersion": version,
                     }
@@ -528,7 +528,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
                 "QScintilla",
                 {
                     "version": "2.14.1",
-                    "qt_version": "6.8.3",
+                    "qt_version": "6.12.1",
                     "sha256": "dfe13c6acc9d85dfcba76ccc8061e71a223957a6c02f3c343b30a9d43a4cdd4d",
                 },
             ),
@@ -578,8 +578,8 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
             ("THIRD_PARTY_NOTICES.md", "metadata"),
             ("licenses.tar.gz", "metadata"),
             ("cargo-source.tar.gz", "source"),
-            ("qtbase-6.8.3.tar.xz", "source"),
-            ("qtsvg-6.8.3.tar.xz", "source"),
+            ("qtbase-6.12.1.tar.xz", "source"),
+            ("qtsvg-6.12.1.tar.xz", "source"),
             ("QScintilla_src-2.14.1.tar.gz", "source"),
             ("SHA256SUMS", "metadata"),
         ]:
@@ -633,7 +633,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
             sha256=hashlib.sha256(sums.read_bytes()).hexdigest(),
         )
         manifest["dependencies"] = {
-            "Qt": "6.8.3",
+            "Qt": "6.12.1",
             "QScintilla": "2.14.1",
             "Sparkle": "2.9.6",
             "Sparkle_sha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",

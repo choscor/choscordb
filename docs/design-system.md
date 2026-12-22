@@ -115,6 +115,8 @@ Qt cannot draw some Kumo effects. The design system uses these replacements:
 - The `QTableView::item` rule stops the style from painting `backgroundBrush`. The delegate paints the status tint before the item.
 - QSS has no opacity. A disabled control that the stylesheet styles uses `text-kumo-inactive`. A painted control uses 50% opacity, as in Kumo.
 - A non-modal dialog is a native window, so it has no ring.
+- An open menu, select list or completion list is a child of its owner window.
+  On Linux, Qt 6.12 reads the native window of a popup before it shows it. Thus `EmbeddedPopup` makes the popup a window until its show event.
 
 ### Deviations from Kumo
 

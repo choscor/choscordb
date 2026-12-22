@@ -9,14 +9,14 @@ import posixpath
 import tarfile
 import urllib.request
 
-VERSION = "6.8.3"
+VERSION = "6.12.1"
 URL = (
-    "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/"
-    "qtbase-everywhere-src-6.8.3.tar.xz"
+    "https://download.qt.io/archive/qt/6.12/6.12.1/submodules/"
+    "qtbase-everywhere-src-6.12.1.tar.xz"
 )
-SHA256 = "56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80"
+SHA256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
 ROOT = f"qtbase-everywhere-src-{VERSION}"
-SVG_SHA256 = "35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438"
+SVG_SHA256 = "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1"
 SVG_URL = URL.replace("qtbase-", "qtsvg-")
 
 

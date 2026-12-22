@@ -20,8 +20,10 @@ class EmbeddedPopup final : public QObject {
     EmbeddedPopup(QWidget* surface, QWidget* origin, bool takeFocus, bool deleteWithOrigin)
         : QObject(surface), surface_(surface) {
         surface->setProperty("embeddedPopupController", QVariant::fromValue<QObject*>(this));
-        if (auto* menu = qobject_cast<QMenu*>(surface))
+        if (auto* menu = qobject_cast<QMenu*>(surface)) {
             connect(menu, &QMenu::triggered, this, [this] { dismissChain(); });
+            connect(menu, &QMenu::aboutToShow, this, [this] { prepareToOpen(); });
+        }
         bind(origin, takeFocus, deleteWithOrigin);
         qApp->installEventFilter(this);
     }
@@ -32,8 +34,7 @@ class EmbeddedPopup final : public QObject {
     void bind(QWidget* origin, bool takeFocus, bool deleteWithOrigin) {
         if (origin_ == origin && owner_ == (origin ? origin->window() : nullptr) &&
             takeFocus_ == takeFocus && deleteWithOrigin_ == deleteWithOrigin &&
-            surface_->parentWidget() == (origin ? origin->window() : nullptr) &&
-            (!origin || !surface_->isWindow()))
+            surface_->parentWidget() == (origin ? origin->window() : nullptr))
             return;
         disconnect(originDestroyed_);
         disconnect(ownerDestroyed_);
@@ -47,8 +48,7 @@ class EmbeddedPopup final : public QObject {
             updateTheme();
         surface_->setProperty("embeddedPopupOwner",
                               origin ? QVariant::fromValue<QObject*>(origin) : QVariant());
-        surface_->setParent(owner_, surface_->windowFlags() & ~Qt::WindowType_Mask);
-        surface_->hide();
+        attach(Qt::Widget);
         if (!origin)
             return;
         originDestroyed_ = connect(origin, &QObject::destroyed, this, [this] {
@@ -60,6 +60,13 @@ class EmbeddedPopup final : public QObject {
         if (!deleteWithOrigin && owner_ != origin)
             ownerDestroyed_ = connect(owner_, &QObject::destroyed, this,
                                       [this] { bind(nullptr, takeFocus_, false); });
+        if (!qobject_cast<QMenu*>(surface_))
+            prepareToOpen();
+    }
+
+    void prepareToOpen() {
+        if (origin_ && !surface_->isVisible() && !surface_->isWindow())
+            attach(Qt::Popup);
     }
 
   protected:
@@ -76,13 +83,21 @@ class EmbeddedPopup final : public QObject {
             if (watched == qApp || scope == origin_ || (scope && scope->isAncestorOf(origin_)))
                 updateTheme();
         }
+        if (watched == origin_ && !qobject_cast<QMenu*>(surface_) &&
+            (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::KeyPress))
+            prepareToOpen();
+        if (watched == surface_ && attaching_ &&
+            (event->type() == QEvent::Show || event->type() == QEvent::Hide))
+            return true;
         if (watched == surface_ && event->type() == QEvent::Show) {
-            if (origin_ && origin_->window() != owner_) {
+            if (surface_->isWindow()) {
                 const auto requested = surface_->pos();
-                bind(origin_, takeFocus_, deleteWithOrigin_);
+                if (origin_ && origin_->window() != owner_)
+                    bind(origin_, takeFocus_, deleteWithOrigin_);
+                attach(Qt::Widget);
                 surface_->move(requested);
                 surface_->show();
-                return false;
+                return true;
             }
             updateTheme();
             previousFocus_ = QApplication::focusWidget();
@@ -123,6 +138,9 @@ class EmbeddedPopup final : public QObject {
             if (takeFocus_ && origin_ && owner_->isVisible() && previousFocus_ &&
                 previousFocus_->isVisible())
                 previousFocus_->setFocus(Qt::PopupFocusReason);
+            if (!qobject_cast<QMenu*>(surface_))
+                QMetaObject::invokeMethod(this, &EmbeddedPopup::prepareToOpen,
+                                          Qt::QueuedConnection);
         } else if (surface_->isVisible()) {
             if (auto* menu = qobject_cast<QMenu*>(surface_.data());
                 menu && watched == menu &&
@@ -206,6 +224,11 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    void attach(Qt::WindowType type) {
+        const QScopedValueRollback<bool> attaching(attaching_, true);
+        surface_->setParent(owner_, (surface_->windowFlags() & ~Qt::WindowType_Mask) | type);
+        surface_->hide();
+    }
     void updateTheme() {
         if (!origin_ || updatingTheme_)
             return;
@@ -247,6 +270,7 @@ class EmbeddedPopup final : public QObject {
     QPointer<QAction> pressedAction_;
     bool pointerPressed_ = false;
     bool updatingTheme_ = false;
+    bool attaching_ = false;
     bool takeFocus_ = true;
     bool deleteWithOrigin_ = true;
 };
@@ -262,6 +286,11 @@ inline void embedPopup(QWidget* popup, QWidget* origin, bool takeFocus = true,
             return;
     if (origin)
         new EmbeddedPopup(popup, origin, takeFocus, deleteWithOrigin);
+}
+inline void prepareEmbeddedPopup(QWidget* popup) {
+    if (auto* controller = dynamic_cast<EmbeddedPopup*>(
+            popup->property("embeddedPopupController").value<QObject*>()))
+        controller->prepareToOpen();
 }
 
 }

@@ -72,8 +72,8 @@ def require_inputs(build, qt, qsci, output):
     qt_version = subprocess.check_output(
         [qmake, "-query", "QT_VERSION"], text=True
     ).strip()
-    if qt_version != "6.8.3":
-        raise ValueError("Qt runtime must be 6.8.3")
+    if qt_version != "6.12.1":
+        raise ValueError("Qt runtime must be 6.12.1")
     if not (qsci / "share/licenses/QScintilla/LICENSE").is_file():
         raise ValueError("QScintilla license is missing")
     if not (qsci / "share/licenses/QScintilla/source.json").is_file():
@@ -117,7 +117,7 @@ def add_notices(prefix, qsci, qt_notices, cargo_target):
     if not (qt_source / "source.json").is_file():
         raise ValueError("Verified Qt source notices are required")
     record = json.loads((qt_source / "source.json").read_text())
-    if record.get("version") != "6.8.3" or set(record.get("modules", {})) != {
+    if record.get("version") != "6.12.1" or set(record.get("modules", {})) != {
         "qtbase",
         "qtsvg",
     }:
@@ -166,7 +166,7 @@ def add_notices(prefix, qsci, qt_notices, cargo_target):
     lines = [
         "# Third-party notices",
         "",
-        "Qt 6.8.3: see Qt/ for source license texts and provenance.",
+        "Qt 6.12.1: see Qt/ for source license texts and provenance.",
         "QScintilla 2.14.1: GPL-3.0-only; see QScintilla/.",
         "",
         "## Rust dependencies",

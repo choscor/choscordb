@@ -184,7 +184,7 @@ void ControlStyleTest::comboPopupUsesOneBorderAndFilledSelection() {
     QVERIFY(!view->isVisible());
     theme.setMode(ThemeMode::Dark);
     theme.applyTo(root);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
     QCoreApplication::processEvents();
     const auto dark = view->viewport()->grab().toImage();
     const auto darkScale = dark.devicePixelRatio();
@@ -895,10 +895,12 @@ void ControlStyleTest::embeddedPopupInputAndLifetime() {
     QTest::keyClick(combo.view(), Qt::Key_Down);
     QTest::keyClick(combo.view(), Qt::Key_Return);
     QCOMPARE(combo.currentIndex(), 1);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     QTest::keyClick(combo.view(), Qt::Key_Escape);
     QVERIFY(!combo.view()->isVisible());
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     QTest::mouseClick(&outside, Qt::LeftButton);
     QVERIFY(!combo.view()->isVisible());
     QCOMPARE(clicked.count(), 0);
@@ -952,7 +954,8 @@ void ControlStyleTest::fontComboResizePreservesOwnerGeometry() {
     QTest::keyClick(combo.view(), Qt::Key_Down);
     QTest::keyClick(combo.view(), Qt::Key_Return);
     QCOMPARE(combo.currentIndex(), 1);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     combo.resize(350, 32);
     QVERIFY(!combo.view()->isVisible());
     QCOMPARE(owner.size(), originalSize);
