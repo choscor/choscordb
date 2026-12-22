@@ -308,7 +308,6 @@ void Button::paintEvent(QPaintEvent*) {
         outer.adjusted(line, line, last || vertical ? -line : 0, last || !vertical ? -line : 0);
     const auto innerPath = panelPath(inner, qMax<qreal>(0, tl - line), qMax<qreal>(0, tr - line),
                                      qMax<qreal>(0, bl - line), qMax<qreal>(0, br - line));
-    painter.setPen(Qt::NoPen);
     painter.fillPath(panelPath(outer, tl, tr, bl, br).subtracted(innerPath), border);
     if (emphasized) {
         QLinearGradient gradient(inner.topLeft(), inner.bottomLeft());

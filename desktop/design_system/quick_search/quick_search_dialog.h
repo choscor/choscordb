@@ -77,6 +77,7 @@ class QuickSearchDialog final : public QDialog {
   private:
     void activateCurrent();
     void updateSelectedAccessibility();
+    [[nodiscard]] QWidget* createFooter();
     void updateStatus();
     void refreshSearchIcon();
     void fitHeight(int width);

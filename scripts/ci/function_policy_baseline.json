@@ -497,9 +497,6 @@
   "desktop/design_system/metrics/metrics.cpp": {
     "dimension lines": 70
   },
-  "desktop/design_system/quick_search/quick_search_dialog.cpp": {
-    "QuickSearchDialog::QuickSearchDialog lines": 86
-  },
   "desktop/design_system/status_line/status_line.cpp": {
     "StatusLine::fitContent lines": 127
   },
