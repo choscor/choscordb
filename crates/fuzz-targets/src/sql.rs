@@ -116,6 +116,8 @@ pub(crate) fn sql_edit(data: &[u8]) -> std::io::Result<()> {
     structured(data, edit)
 }
 
+const MAX_SCRIPT_PARTS: usize = 64;
+
 pub(crate) fn sql_script(data: &[u8]) -> std::io::Result<()> {
     let Some((&header, script)) = data.split_first() else {
         return Ok(());
@@ -124,7 +126,7 @@ pub(crate) fn sql_script(data: &[u8]) -> std::io::Result<()> {
         .get(usize::from(header) % DIALECTS.len())
         .copied()
         .unwrap_or_default();
-    let size = 1 + usize::from(header) / DIALECTS.len();
+    let size = (1 + usize::from(header) / DIALECTS.len()).max(script.len() / MAX_SCRIPT_PARTS);
     let mut splitter = SqlFileSplitter::new(dialect);
     let mut parts = script.chunks(size).peekable();
     while let Some(part) = parts.next() {
