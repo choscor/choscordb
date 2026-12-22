@@ -6,6 +6,9 @@
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
+#include "design_system/history_row/history_row.h"
+#include "design_system/spinner/spinner.h"
+#include "design_system/theme_manager.h"
 #include "main_window_ready.h"
 #include "screen_state_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -15,6 +18,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QListWidget>
+#include <QPainter>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTabWidget>
@@ -23,6 +27,7 @@
 
 namespace choscordb::test {
 namespace {
+constexpr int steadyPictures = 5;
 constexpr auto schemaSql =
     "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, "
     "plan TEXT NOT NULL, created_at DATE, total_spent NUMERIC);\n"
@@ -75,6 +80,7 @@ QWidget& ScreenStage::surface() {
 }
 
 QString ScreenStage::applyTheme() {
+    window_->findChild<design::ThemeManager*>()->setReducedMotion(true);
     auto* appearance = window_->findChild<AppearanceController*>();
     QSignalSpy saved(appearance, &AppearanceController::saveFinished);
     if (!appearance->preview(theme_))
@@ -224,15 +230,40 @@ void ScreenStage::closeDialog() {
 void ScreenStage::settle() {
     QCoreApplication::sendPostedEvents();
     QCoreApplication::processEvents();
-    steadyTimes();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     QCoreApplication::processEvents();
 }
 
-void ScreenStage::steadyTimes() {
+void ScreenStage::fixTimes() {
+    using design::RecentHistoryRowDelegate;
+    for (auto* list : window_->findChildren<QListWidget*>())
+        for (int row = 0; row < list->count(); ++row)
+            if (auto* item = list->item(row);
+                item->data(RecentHistoryRowDelegate::WhenRole).isValid())
+                item->setData(RecentHistoryRowDelegate::WhenRole, "2026-10-02 09:30");
     static const QRegularExpression elapsed(R"(\b\d+(?:\.\d+)? (ms|s)\b)");
     for (auto* label : window_->findChildren<QLabel*>())
         if (label->text().contains(elapsed))
             label->setText(label->text().replace(elapsed, "1 ms"));
+}
+
+QImage ScreenStage::picture() {
+    QImage image;
+    int same = 0;
+    const bool still = waitUntil([this, &image, &same] {
+        settle();
+        fixTimes();
+        const auto spinners = surface().findChildren<design::Spinner*>();
+        if (std::ranges::any_of(spinners, &QWidget::isVisible))
+            return false;
+        const auto shown = surface().grab();
+        QImage next(shown.size(), QImage::Format_RGB32);
+        next.fill(QColor(128, 128, 128));
+        QPainter(&next).drawPixmap(0, 0, shown);
+        same = next == image ? same + 1 : 0;
+        image = next;
+        return same == steadyPictures;
+    });
+    return still ? image : QImage();
 }
 }

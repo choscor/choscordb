@@ -452,7 +452,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 405,
+    "QueryWorkspace::handleEvent lines": 400,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {

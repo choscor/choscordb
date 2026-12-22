@@ -244,6 +244,7 @@ class QueryWorkspace final : public QObject {
     void syncStatementTabs();
     bool statementResultQuery(quint64 query) const;
     void inspectResultEdit();
+    [[nodiscard]] bool inspectsAfterResult() const;
     std::vector<StatementResult> statementResults_;
     QList<QueuedStatement> statementQueue_;
     QString runningStatementLabel_;

@@ -161,6 +161,14 @@ fn a_reason_that_gives_the_next_step_gets_no_second_one() {
     );
     assert_eq!(
         failure_message(
+            "Could not connect",
+            "The server refused. Check that it runs there.",
+            RecoveryHint::CheckConnection
+        ),
+        "Could not connect: The server refused. Check that it runs there."
+    );
+    assert_eq!(
+        failure_message(
             "Could not apply the changes",
             "ERROR. Check constraint 'price' is violated.",
             RecoveryHint::CheckValue
