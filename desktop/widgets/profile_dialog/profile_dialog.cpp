@@ -9,6 +9,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -496,6 +497,8 @@ void ProfileDialog::touch() {
         return;
     dirty_ = true;
     ++revision_;
+    if (statusLine_ && !busy_ && !trustToken_ && !trustDialog_)
+        statusLine_->clearReport();
 }
 bool ProfileDialog::hasDraft() const {
     return dirty_ && !busy_;

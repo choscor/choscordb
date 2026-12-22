@@ -18,6 +18,7 @@ Each token has the Kumo name and the exact Kumo Light and Dark value.
 The `code-*` colors come from the Shiki themes `github-light` (Light) and `vesper` (Dark), as Kumo `Code` uses them.
 `colors.cpp` contains only the Kumo tokens that a component uses.
 Two Kumo tokens can have the same value. This is the Kumo design.
+`segment-selected` is not a Kumo token. In Dark, the Kumo segment (`kumo-base`) and its track (`kumo-recessed`) are almost equal, and the selected tab is hard to see.
 
 | Token | Use |
 | --- | --- |
@@ -27,6 +28,7 @@ Two Kumo tokens can have the same value. This is the Kumo design.
 | `kumo-overlay` | Command palette backdrop and highlight |
 | `kumo-base` | Panels, editors, tables, fields, dialogs, popovers |
 | `kumo-control` | Fields, selects and text areas |
+| `segment-selected` | Selected tab in a segmented track |
 | `kumo-tint` | Hover and selected rows, hover fills |
 | `kumo-fill` | Pressed fills |
 | `kumo-contrast` | Checked checkbox and radio fill |

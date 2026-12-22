@@ -879,7 +879,7 @@ void PreviewTest::documentTabSpecimenShowsFixedWidthTabsInBothThemes() {
         const auto paneRect = paneTabs->tabRect(paneTabs->currentIndex());
         const auto paneImage = paneTabs->grab().toImage();
         const auto colors = choscordb::design::resolvedThemeForWidget(*paneTabs).colors;
-        QCOMPARE(paneImage.pixelColor(paneRect.left() + 4, paneRect.center().y()), colors.base);
+        QCOMPARE(paneImage.pixelColor(paneRect.left() + 4, paneRect.center().y()), colors.segment);
         QCOMPARE(paneImage.pixelColor(paneRect.left() + 1, paneRect.top() + 1), colors.recessed);
         while (tabs->count() > 1)
             tabs->removeTab(tabs->count() - 1);

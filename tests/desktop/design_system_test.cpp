@@ -426,6 +426,7 @@ class DesignSystemTest final : public QObject {
             {"kumo-overlay", "#fbfbfb", "#262626"},
             {"kumo-base", "#ffffff", "#0f0f0f"},
             {"kumo-control", "#ffffff", "#171717"},
+            {"segment-selected", "#ffffff", "#333333"},
             {"kumo-tint", "#f5f5f5", "#262626"},
             {"kumo-fill", "#e5e5e5", "#262626"},
             {"kumo-contrast", "#060606", "#fafafa"},

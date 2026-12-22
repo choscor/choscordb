@@ -104,6 +104,9 @@ void WorkspaceTest::connectionOperationsShowProgressInTheStatusLine() {
     QVERIFY(!feedback->isVisible());
 
     path->setText(":memory:");
+    QTest::keyClicks(path, "x");
+    QVERIFY(!dialog->findChild<QWidget*>("profileStatusLine")->isVisible());
+    path->setText(":memory:");
     dialog->findChild<QPushButton*>("profileTest")->click();
     QTRY_VERIFY(feedback->isVisible());
     path->setText(QDir::temp().filePath("choscordb-missing-dir/missing/db.sqlite"));

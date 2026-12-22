@@ -144,7 +144,7 @@ class ProfileDialog final : public DialogShell {
     quint64 trustToken_ = 0, trustRevision_ = 0;
     QString trustPath_;
     QPointer<SshHostKeyDialog> trustDialog_;
-    design::StatusLine* statusLine_;
+    design::StatusLine* statusLine_ = nullptr;
     QPointer<ToastRegion> feedbackToast_;
     std::optional<Presentation> toastShown_;
     QHash<QWidget*, design::FieldValidation*> validations_;
