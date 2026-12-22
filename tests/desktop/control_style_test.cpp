@@ -852,7 +852,14 @@ void ControlStyleTest::popupStaysInsideOwner() {
     popup->hide();
 }
 
+void ControlStyleTest::embeddedPopupInputAndLifetime_data() {
+    QTest::addColumn<bool>("windowOwnsSubmenu");
+    QTest::newRow("menu owns submenu") << false;
+    QTest::newRow("window owns submenu") << true;
+}
+
 void ControlStyleTest::embeddedPopupInputAndLifetime() {
+    QFETCH(bool, windowOwnsSubmenu);
     QWidget owner;
     QWidget secondOwner;
     choscordb::design::ThemeManager theme;
@@ -863,7 +870,10 @@ void ControlStyleTest::embeddedPopupInputAndLifetime() {
     QSignalSpy clicked(&outside, &QPushButton::clicked);
     QMenu menu(&owner);
     QAction* action = menu.addAction("Run query");
-    auto* submenu = menu.addMenu("Export");
+    auto* submenu = new QMenu("Export", windowOwnsSubmenu ? &owner : static_cast<QWidget*>(&menu));
+    menu.addMenu(submenu);
+    submenu->ensurePolished();
+    QSignalSpy submenuClosed(submenu, &QMenu::aboutToHide);
     QAction* nestedAction = submenu->addAction("CSV");
     QComboBox combo(&owner);
     combo.addItems({"One", "Two", "Three"});
@@ -883,6 +893,7 @@ void ControlStyleTest::embeddedPopupInputAndLifetime() {
     menu.setActiveAction(submenu->menuAction());
     QTest::keyClick(&menu, Qt::Key_Right);
     QTRY_VERIFY(submenu->isVisible());
+    QCOMPARE(submenuClosed.count(), 0);
     QVERIFY(!submenu->isWindow());
     QVERIFY(owner.rect().contains(submenu->geometry()));
     QSignalSpy triggered(nestedAction, &QAction::triggered);
