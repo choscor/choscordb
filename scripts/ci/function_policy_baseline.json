@@ -504,7 +504,7 @@
     "iconResourcePath lines": 91
   },
   "desktop/design_system/menu/embedded_popup.h": {
-    "EmbeddedPopup::eventFilter lines": 161
+    "EmbeddedPopup::eventFilter lines": 156
   },
   "desktop/design_system/metrics/metrics.cpp": {
     "dimension lines": 73
