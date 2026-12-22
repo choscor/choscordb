@@ -117,7 +117,8 @@ bool containsExactPatch(const QImage& capture, const QImage& witness) {
                 continue;
             bool matches = true;
             for (int row = 0; row < patch.height(); ++row) {
-                if (std::memcmp(scene.constScanLine(y + row) + x * 4, patch.constScanLine(row),
+                if (std::memcmp(scene.constScanLine(y + row) + std::ptrdiff_t{x} * 4,
+                                patch.constScanLine(row),
                                 static_cast<std::size_t>(patch.width()) * 4) != 0) {
                     matches = false;
                     break;

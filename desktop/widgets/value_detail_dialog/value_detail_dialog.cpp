@@ -229,7 +229,7 @@ void ValueDetailDialog::request(quint64 offset, quint32 maxBytes) {
     loading_ = true;
     statusLine_->showProgress(tr("Loading bytes at offset %1…").arg(offset));
     updateActions();
-    if (adapter_)
+    if (adapter_ && query_)
         adapter_->loadValueChunk(*query_, handle_, offset, maxBytes);
     else
         fail(tr("The connection is no longer available."));
@@ -262,7 +262,7 @@ void ValueDetailDialog::startPreview() {
 void ValueDetailDialog::requestPreviewChunk() {
     statusLine_->showProgress(
         tr("Loading the value for the preview: %1 of %2 bytes…").arg(previewOffset_).arg(total_));
-    if (adapter_)
+    if (adapter_ && query_)
         adapter_->loadValueChunk(*query_, handle_, previewOffset_);
     else {
         previewing_ = false;

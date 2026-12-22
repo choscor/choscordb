@@ -22,8 +22,8 @@ struct DiagnosticsService::State {
           }()) {}
 };
 
-DiagnosticsService::DiagnosticsService(QString applicationDataDirectory, QString appVersion,
-                                       QString buildVersion)
+DiagnosticsService::DiagnosticsService(const QString& applicationDataDirectory,
+                                       const QString& appVersion, const QString& buildVersion)
     : state_(std::make_unique<State>(applicationDataDirectory, appVersion, buildVersion)) {}
 DiagnosticsService::~DiagnosticsService() {
     stop();

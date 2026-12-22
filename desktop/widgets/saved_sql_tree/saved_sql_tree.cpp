@@ -11,7 +11,7 @@
 
 namespace choscordb {
 namespace {
-const QString SavedSqlMimeType = QStringLiteral("application/x-choscordb-saved-sql");
+constexpr auto SavedSqlMimeType = "application/x-choscordb-saved-sql";
 
 QStringList localFiles(const QMimeData& mime) {
     QStringList files;

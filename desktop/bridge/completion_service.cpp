@@ -14,7 +14,7 @@ struct CompletionService::Private {
     explicit Private(rust::Box<CompletionCatalog> value) : catalog(std::move(value)) {}
     rust::Box<CompletionCatalog> catalog;
 };
-CompletionService::CompletionService(QList<CompletionCandidate> items, bool partial) {
+CompletionService::CompletionService(const QList<CompletionCandidate>& items, bool partial) {
     rust::Vec<SqlCompletionDto> metadata;
     metadata.reserve(static_cast<size_t>(items.size()));
     for (const auto& item : items) {

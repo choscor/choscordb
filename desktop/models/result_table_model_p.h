@@ -9,7 +9,7 @@
 namespace choscordb::result_model_detail {
 constexpr std::size_t QtHeaderBytes = sizeof(QArrayData) + alignof(std::max_align_t);
 struct AllocationCounter {
-    std::size_t limit;
+    std::size_t limit = 0;
     std::size_t bytes = 0;
     bool add(std::size_t count, std::size_t width = 1) {
         if (width == 0)

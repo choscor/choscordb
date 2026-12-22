@@ -27,6 +27,8 @@
 #include <QTabWidget>
 #include <QtConcurrentRun>
 #include <memory>
+#include <ranges>
+#include <vector>
 
 namespace choscordb {
 namespace {
@@ -86,6 +88,36 @@ SavedSqlIdentity documentIdentity(const QString& path) {
     const auto dto = saved_sql_document_identity(utf8View(encoded));
     return {fromRust(dto.path), fromRust(dto.error)};
 }
+
+bool filterSavedTree(const QTreeWidget& tree, const TextFilter& query) {
+    struct Visit {
+        QTreeWidgetItem* item;
+        QString path;
+    };
+    std::vector<Visit> visits;
+    visits.reserve(static_cast<std::size_t>(tree.topLevelItemCount()));
+    for (int i = 0; i < tree.topLevelItemCount(); ++i)
+        visits.push_back({tree.topLevelItem(i), tree.topLevelItem(i)->text(0)});
+    for (std::size_t next = 0; next < visits.size(); ++next) {
+        const auto folder = visits[next];
+        for (int i = 0; i < folder.item->childCount(); ++i)
+            visits.push_back(
+                {folder.item->child(i), folder.path + '/' + folder.item->child(i)->text(0)});
+    }
+    bool anyMatch = false;
+    QSet<QTreeWidgetItem*> parentsOfMatches;
+    for (const auto& visit : visits | std::views::reverse) {
+        const bool matches = query.matches(visit.path) || parentsOfMatches.contains(visit.item);
+        visit.item->setHidden(!matches);
+        if (!matches)
+            continue;
+        anyMatch = true;
+        parentsOfMatches.insert(visit.item->parent());
+        if (!query.blank() && visit.item->childCount())
+            visit.item->setExpanded(true);
+    }
+    return anyMatch;
+}
 }
 
 QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
@@ -100,20 +132,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
         fromRust(saved_sql_root(utf8View(storageBytes), utf8View(defaultDataBytes)));
     auto filterSavedFiles = [savedFiles, savedSearch, savedStatus] {
         const TextFilter query(savedSearch->text());
-        const auto filterItem = [&](const auto& self, QTreeWidgetItem* item,
-                                    const QString& path) -> bool {
-            const auto relativePath = path + item->text(0);
-            bool matches = query.matches(relativePath);
-            for (int i = 0; i < item->childCount(); ++i)
-                matches = self(self, item->child(i), relativePath + '/') || matches;
-            item->setHidden(!matches);
-            if (!query.blank() && matches && item->childCount())
-                item->setExpanded(true);
-            return matches;
-        };
-        bool anyMatch = false;
-        for (int i = 0; i < savedFiles->topLevelItemCount(); ++i)
-            anyMatch = filterItem(filterItem, savedFiles->topLevelItem(i), {}) || anyMatch;
+        const bool anyMatch = filterSavedTree(*savedFiles, query);
         if (savedFiles->topLevelItemCount() > 0)
             presentPanel(savedStatus, PanelKind::SavedSql,
                          {.loaded = true, .hasRows = anyMatch, .filtered = !query.blank()});
@@ -329,21 +348,21 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                            });
                 });
             } else {
-                const auto parent = relative;
                 auto* folder = menu.addAction(tr("New folder…"));
                 folder->setObjectName("savedNewFolder");
-                connect(folder, &QAction::triggered, this, [savedDirectory, parent, prompt] {
-                    prompt({"savedFolderPrompt",
-                            tr("New folder"),
-                            tr("Make a folder for saved queries."),
-                            tr("Name"),
-                            {},
-                            tr("Create folder")},
-                           [savedDirectory, parent](const QString& text) {
-                               return EngineAdapter::savedSqlCreateFolder(savedDirectory, parent,
-                                                                          text);
-                           });
-                });
+                connect(folder, &QAction::triggered, this,
+                        [savedDirectory, parent = relative, prompt] {
+                            prompt({"savedFolderPrompt",
+                                    tr("New folder"),
+                                    tr("Make a folder for saved queries."),
+                                    tr("Name"),
+                                    {},
+                                    tr("Create folder")},
+                                   [savedDirectory, parent](const QString& text) {
+                                       return EngineAdapter::savedSqlCreateFolder(savedDirectory,
+                                                                                  parent, text);
+                                   });
+                        });
             }
             menu.addSeparator();
             for (const auto& sort : sorts) {

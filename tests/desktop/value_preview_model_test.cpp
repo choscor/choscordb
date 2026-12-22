@@ -36,7 +36,7 @@ class ValuePreviewModelTest : public QObject {
     void boundedOwnershipAndInvalidRanges() {
         ValuePreviewModel model;
         QByteArray bytes(65536, 'x');
-        bytes.reserve(1024 * 1024);
+        bytes.reserve(qsizetype{1024} * 1024);
         QVERIFY(model.setChunk(bytes, 0, 65536, false));
         QCOMPARE(model.rowCount(), 256);
         QVERIFY(model.residentBytes() >= 65536U);

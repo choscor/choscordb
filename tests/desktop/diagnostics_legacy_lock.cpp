@@ -54,14 +54,14 @@ bool DiagnosticsFileLock::lock(int timeoutMs) {
         return false;
 #else
     const auto native = QFile::encodeName(state_->path);
-    int flags = O_CREAT | O_RDWR;
+    auto flags = static_cast<unsigned int>(O_CREAT | O_RDWR);
 #ifdef O_CLOEXEC
     flags |= O_CLOEXEC;
 #endif
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
 #endif
-    state_->descriptor = ::open(native.constData(), flags, 0600);
+    state_->descriptor = ::open(native.constData(), static_cast<int>(flags), 0600);
     if (state_->descriptor < 0)
         return false;
     struct stat info{};

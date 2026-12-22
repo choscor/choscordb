@@ -39,14 +39,14 @@ void JsonTextViewTest::syntaxColorsAndCopySurviveThemeChanges() {
                 return range.format.foreground().color();
         return resolvedThemeForWidget(*editor).colors.textDefault;
     };
-    const int key = json.indexOf(QStringLiteral("key"));
-    const int string = json.indexOf(QStringLiteral("true"));
-    const int stringNumber = json.indexOf(QStringLiteral("99"));
-    const int number = json.indexOf(QStringLiteral("42"));
-    const int literal = json.lastIndexOf(QStringLiteral("true"));
-    const int nullValue = json.indexOf(QStringLiteral("null"));
-    const int falseValue = json.indexOf(QStringLiteral("false"));
-    const int punctuation = json.indexOf(QLatin1Char(':'));
+    const int key = int(json.indexOf(QStringLiteral("key")));
+    const int string = int(json.indexOf(QStringLiteral("true")));
+    const int stringNumber = int(json.indexOf(QStringLiteral("99")));
+    const int number = int(json.indexOf(QStringLiteral("42")));
+    const int literal = int(json.lastIndexOf(QStringLiteral("true")));
+    const int nullValue = int(json.indexOf(QStringLiteral("null")));
+    const int falseValue = int(json.indexOf(QStringLiteral("false")));
+    const int punctuation = int(json.indexOf(QLatin1Char(':')));
     QVERIFY(key >= 0 && string >= 0 && stringNumber >= 0 && number >= 0 && literal >= 0 &&
             nullValue >= 0 && falseValue >= 0 && punctuation >= 0);
 
@@ -79,7 +79,8 @@ void JsonTextViewTest::syntaxColorsAndCopySurviveThemeChanges() {
 
 void JsonTextViewTest::largeDocumentsStayPlain() {
     JsonTextView editor;
-    editor.setPlainText(QStringLiteral("[true]\n") + QString(1024 * 1024, QLatin1Char(' ')));
+    editor.setPlainText(QStringLiteral("[true]\n") +
+                        QString(qsizetype{1024} * 1024, QLatin1Char(' ')));
     QVERIFY(editor.document()->firstBlock().layout()->formats().isEmpty());
     QCOMPARE(editor.document()->firstBlock().text(), QStringLiteral("[true]"));
     editor.setPlainText(QStringLiteral("[true]"));

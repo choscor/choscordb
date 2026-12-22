@@ -61,7 +61,7 @@ class EditorCompletionTest : public QObject {
         choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
         controller.setEditor(&editor);
         controller.setCatalog(
-            choscordb::CompletionService({{"users", "\"main\".\"users\"", "table"}}));
+            choscordb::CompletionService({{"users", R"("main"."users")", "table"}}));
         QTest::keyClicks(&editor, "us");
         auto* popup = controller.findChild<QCompleter*>()->popup();
         QTRY_VERIFY(popup->isVisible());
@@ -169,9 +169,8 @@ class EditorCompletionTest : public QObject {
         QTRY_VERIFY(editor.hasFocus());
         choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
         controller.setEditor(&editor);
-        controller.setCatalog(
-            choscordb::CompletionService({{"users", "\"public\".\"users\"", "table"},
-                                          {"users", "\"audit\".\"users\"", "table"}}));
+        controller.setCatalog(choscordb::CompletionService(
+            {{"users", R"("public"."users")", "table"}, {"users", R"("audit"."users")", "table"}}));
         editor.setText("us");
         editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 2);
         QCoreApplication::processEvents();
@@ -192,7 +191,7 @@ class EditorCompletionTest : public QObject {
         choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
         controller.setEditor(&editor);
         controller.setCatalog(
-            choscordb::CompletionService({{"users", "\"public\".\"users\"", "table"}}));
+            choscordb::CompletionService({{"users", R"("public"."users")", "table"}}));
         editor.setText("us");
         editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 2);
         QCoreApplication::processEvents();

@@ -98,7 +98,7 @@ void QueryWorkspace::failCopy(const QString& error) {
 }
 
 void QueryWorkspace::renderCopy(ResultTableModel::CopySnapshot snapshot,
-                                QPersistentModelIndex anchor, quint64 query,
+                                const QPersistentModelIndex& anchor, quint64 query,
                                 quint64 selectionGeneration, int scope, quint64 generation) {
     auto* watcher = new QFutureWatcher<ResultTableModel::CopyEvaluation>(this);
     connect(watcher, &QFutureWatcher<ResultTableModel::CopyEvaluation>::finished, this,

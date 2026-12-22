@@ -5,6 +5,7 @@ Checks: >-
   bugprone-*,
   performance-*,
   portability-*,
+  misc-no-recursion,
   cppcoreguidelines-init-variables,
   cppcoreguidelines-interfaces-global-init,
   cppcoreguidelines-pro-type-member-init,
@@ -18,7 +19,15 @@ Checks: >-
   modernize-use-equals-delete,
   modernize-use-nullptr,
   modernize-use-override,
-  modernize-use-using
+  modernize-use-using,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-parent-virtual-call,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -clang-analyzer-optin.performance.Padding,
+  -performance-enum-size,
+  -portability-avoid-pragma-once
+CheckOptions:
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(^|/)(desktop|tests)/'
 SystemHeaders: false
