@@ -3,6 +3,18 @@ use choscordb_core::recovery_machine::{RecoveryEffect, RecoveryEvent, RecoverySt
 
 pub struct RustWorkspaceRecovery(RecoveryState);
 
+impl Default for RustWorkspaceRecovery {
+    fn default() -> Self {
+        Self(RecoveryState::INITIAL)
+    }
+}
+
+impl Default for ffi::RecoveryEffectDto {
+    fn default() -> Self {
+        Self::None
+    }
+}
+
 fn event(dto: ffi::RecoveryEventDto) -> Result<RecoveryEvent, String> {
     use ffi::RecoveryEventDto as D;
     Ok(match dto {
@@ -35,7 +47,7 @@ fn effect_dto(effect: RecoveryEffect) -> ffi::RecoveryEffectDto {
 }
 
 pub fn workspace_recovery_new() -> Box<RustWorkspaceRecovery> {
-    Box::new(RustWorkspaceRecovery(RecoveryState::INITIAL))
+    Box::default()
 }
 
 pub fn workspace_recovery_step(

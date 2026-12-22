@@ -109,7 +109,7 @@ returns_the_fault!(error:
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
     PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileTestTransitionDto,
-    QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
+    QueryTransitionDto, RecoveryStepDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
@@ -155,6 +155,7 @@ reports_the_fault!(
     ffi::QueryStateDto,
     ffi::QuickSearchLimitsDto,
     ffi::QuickSearchPlanDto,
+    ffi::RecoveryStatusDto,
     ffi::ResultExportErrorsDto,
     ffi::RowLimitDto,
     ffi::RowStatusDto,
@@ -195,6 +196,7 @@ boxes_a_default_after_reporting!(
     RustDeferredAssembler,
     RustDiagnostics,
     RustGridHistory,
+    RustWorkspaceRecovery,
     TextFilterQuery,
     TextFinderQuery,
 );
@@ -282,6 +284,8 @@ mod tests {
         let submit: ffi::Submit = guard("work", failing);
         assert!(!submit.accepted && submit.error.ends_with(FAULT));
         assert!(guard_error_text("work", failing).ends_with(FAULT));
+        let step: ffi::RecoveryStepDto = guard("work", failing);
+        assert!(!step.allowed && step.error.ends_with(FAULT));
         let engine: Box<crate::BridgeEngine> = guard("work", failing);
         assert!(crate::initialization_error(&engine).ends_with(FAULT));
     }

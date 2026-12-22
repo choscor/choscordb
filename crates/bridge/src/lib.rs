@@ -1684,11 +1684,13 @@ pub mod ffi {
         ReportUnrestored,
         Close,
     }
+    #[derive(Default)]
     struct RecoveryStepDto {
         allowed: bool,
         effect: RecoveryEffectDto,
         error: String,
     }
+    #[derive(Default)]
     struct RecoveryStatusDto {
         restored: bool,
         editable: bool,

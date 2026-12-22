@@ -1,4 +1,5 @@
 use choscordb_storage::{ShortcutCommand, Storage};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -67,14 +68,15 @@ fn without_retired_settings(mut saved: Value) -> Value {
             profile["configuration"]["user"] = "postgres".into();
         }
     }
-    let commands: Vec<Value> = ShortcutCommand::ALL
-        .iter()
-        .map(|command| json!(command))
-        .collect();
     saved["editor_preferences"]["shortcuts"]
         .as_array_mut()
         .unwrap()
-        .retain(|shortcut| commands.contains(&shortcut["command"]));
+        .retain_mut(|shortcut| {
+            let command = ShortcutCommand::deserialize(&shortcut["command"]);
+            let known = command.is_ok();
+            shortcut["command"] = json!(command.ok());
+            known
+        });
     saved
 }
 
