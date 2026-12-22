@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use choscordb_driver_api::{
     CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
     DriverError, ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions,
-    QuerySummary, Result, ResultCursor, Row, SchemaObject, Secret, SessionOpener, TcpRoute,
-    TcpRouteOptions,
+    QuerySummary, Result, ResultCursor, Row, SchemaObject, Secret, ServerAddress, SessionOpener,
+    TcpRoute, TcpRouteOptions,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
@@ -68,7 +68,8 @@ struct Sessions {
     user: String,
     password: Option<Arc<Secret>>,
     connect_timeout: Duration,
-    _route: TcpRoute,
+    server: ServerAddress,
+    route: TcpRoute,
 }
 
 impl Sessions {
@@ -85,9 +86,18 @@ impl Sessions {
         });
         let conn = tokio::time::timeout(self.connect_timeout, opening)
             .await
-            .map_err(|_| DriverError::new(ErrorKind::Timeout, "Oracle connection timed out"))?
+            .map_err(|_| self.server.timed_out())?
             .map_err(|_| worker_failed())?
-            .map_err(from_oracle)?;
+            .map_err(|error| {
+                self.route.take_failure().unwrap_or_else(|| {
+                    let error = from_oracle(error);
+                    if error.kind == ErrorKind::Disconnected {
+                        self.server.closed_early()
+                    } else {
+                        error
+                    }
+                })
+            })?;
         Ok(OracleConnection {
             conn: Some(Arc::new(conn)),
             closed: Arc::new(AtomicBool::new(false)),
@@ -104,6 +114,16 @@ impl SessionOpener for SiblingSessions {
     async fn open(&self) -> Result<Box<dyn Connection>> {
         Ok(Box::new(self.0.open_session().await?))
     }
+}
+
+fn validate_user(user: &str) -> Result<()> {
+    if user.is_empty() || user.contains('\0') {
+        return Err(DriverError::new(
+            ErrorKind::InvalidInput,
+            "Enter an Oracle user name",
+        ));
+    }
+    Ok(())
 }
 
 async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Connection>> {
@@ -136,12 +156,7 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
             "Oracle TLS uses the trust configuration of the Oracle Client. A root certificate file or a client certificate file is unsupported.",
         ));
     }
-    if user.is_empty() || user.contains('\0') {
-        return Err(DriverError::new(
-            ErrorKind::InvalidInput,
-            "Enter an Oracle user name",
-        ));
-    }
+    validate_user(&user)?;
     let forwarded = ssh.is_some() || proxy.is_some();
     let route = TcpRouteOptions {
         host,
@@ -158,19 +173,20 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
     descriptor::connect_descriptor(&route.host, port, &service, &tls)?;
     choscordb_driver_api::OracleService::validate_tls_route(&tls, forwarded)?;
     let connect_timeout = route.connect_timeout();
-    tokio::time::timeout(connect_timeout, async move {
+    let server = route.server_address("Oracle");
+    ServerAddress::answer_within(server.clone(), connect_timeout, async move {
         let route = route.open(fresh).await?;
         let sessions = Arc::new(Sessions {
             descriptor: descriptor::connect_descriptor(&route.host, route.port, &service, &tls)?,
             user,
             password: password.map(Arc::new),
             connect_timeout,
-            _route: route,
+            server,
+            route,
         });
         Ok(Box::new(sessions.open_session().await?) as Box<dyn Connection>)
     })
     .await
-    .map_err(|_| DriverError::new(ErrorKind::Timeout, "Oracle connection timed out"))?
 }
 
 struct OracleConnection {

@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1715
+    "run lines": 1705
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 78
@@ -169,7 +169,7 @@
     "validate_ssh_chain_authentication_with_keys lines": 64
   },
   "crates/driver-api/src/ssh_local.rs": {
-    "SshLocalForward::open lines": 121
+    "SshLocalForward::open lines": 116
   },
   "crates/driver-api/src/ssh_options.rs": {
     "SshOptions::validate lines": 74,
@@ -179,7 +179,7 @@
     "run_if_requested lines": 95
   },
   "crates/driver-api/src/ssh_shared.rs": {
-    "acquire lines": 139
+    "acquire lines": 126
   },
   "crates/driver-api/src/ssh_trust.rs": {
     "inspect_ssh_host_keys lines": 113
@@ -216,7 +216,7 @@
     "result_cells lines": 68
   },
   "crates/driver-mssql/src/lib.rs": {
-    "connect lines": 77
+    "connect lines": 73
   },
   "crates/driver-mssql/src/value.rs": {
     "type_name lines": 66
@@ -229,7 +229,7 @@
     "table_columns lines": 96
   },
   "crates/driver-mysql/src/lib.rs": {
-    "connect_native lines": 166,
+    "connect_native lines": 165,
     "metadata lines": 95
   },
   "crates/driver-mysql/src/runtime.rs": {
@@ -243,7 +243,7 @@
   },
   "crates/driver-oracle/src/lib.rs": {
     "OracleConnection::execute_bounded lines": 79,
-    "connect lines": 66
+    "connect lines": 62
   },
   "crates/driver-postgres/src/graph.rs": {
     "load_object_graph lines": 203,
@@ -251,8 +251,8 @@
   },
   "crates/driver-postgres/src/lib.rs": {
     "CancelSignal::send_cancel lines": 94,
-    "PostgresDriver::connect_native lines": 130,
-    "open_session lines": 133
+    "PostgresDriver::connect_native lines": 129,
+    "open_session lines": 121
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
