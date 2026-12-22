@@ -237,6 +237,8 @@ To merge a batch:
 - `test_workflows.py` makes sure that the Linux jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
 - It also makes sure that a pull request or a push starts a workflow only on `main` or `master`.
 - The full suite has no path filter, because a required check that does not start blocks the merge.
+- Only a job that needs macOS runs on macOS, because GitHub gives few macOS runners. The other jobs run on Linux.
+- The native Linux job also has a live PostgreSQL server, so the PostgreSQL tests of the app run there.
 - Only a push to `main` writes the compiler cache, so a pull request cannot fill the cache storage.
 
 ## Workflows
@@ -246,7 +248,8 @@ To merge a batch:
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
 | `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, one result |
-| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Deterministic quality, Rust and native, native static analysis, PostgreSQL 17 integration, MySQL 8.4 integration |
+| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests, native static analysis |
+| `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
@@ -256,7 +259,7 @@ To merge a batch:
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
-- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
+- The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
 - Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
