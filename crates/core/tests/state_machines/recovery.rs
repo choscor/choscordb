@@ -13,14 +13,16 @@ fn state(phase: RecoveryPhase, closing: bool, file_busy: bool) -> RecoveryState 
 
 #[test]
 fn step_matches_the_spec_transition_table() {
-    crate::table::load("recovery").assert_step(&RecoveryState::ALL, &RecoveryEvent::ALL, |s, e| {
-        step(s, e).map(|(next, _)| next)
-    });
+    crate::table::load("recovery").assert_step(
+        &RecoveryState::all(),
+        &RecoveryEvent::ALL,
+        |s, e| step(s, e).map(|(next, _)| next),
+    );
 }
 
 #[test]
 fn effects_match_the_spec_table() {
-    let actual: BTreeSet<_> = RecoveryState::ALL
+    let actual: BTreeSet<_> = RecoveryState::all()
         .iter()
         .flat_map(|from| RecoveryEvent::ALL.map(|event| (*from, event)))
         .filter_map(|(from, event)| {

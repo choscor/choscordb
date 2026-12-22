@@ -217,6 +217,7 @@ Its `step` function also returns one effect, for example `SendSave` or `Close`. 
 - Work that is not stored always has a timer, a save, a busy file or a visible error.
 - The window closes only when the last edit is stored and no file is still written.
   The user can also discard the work.
+- An edit after a failed save starts the save timer again.
 - After the user stops, each edit is stored or the user sees an error, and each close ends.
 
 ### Verification

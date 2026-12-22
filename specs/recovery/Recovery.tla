@@ -23,7 +23,8 @@ Move(p, c, b, e) ==
       [] p \in {"Unstarted", "RestoreFailed"} /\ e = "StartEmpty" -> SaveSoon(c, b)
       [] p \in {"Clean", "Dirty"} /\ e = "Change" -> <<"Dirty", c, "ScheduleSave">>
       [] p \in {"Saving", "SavingOutdated"} /\ e = "Change" -> <<"SavingOutdated", c, "None">>
-      [] p = "SaveFailed" /\ e = "Change" -> <<p, c, "None">>
+      [] p = "SaveFailed" /\ e = "Change" ->
+            IF c THEN <<p, c, "None">> ELSE <<"Dirty", c, "ScheduleSave">>
       [] p = "Dirty" /\ e = "SaveDue" -> Save(c, b)
       [] p = "Dirty" /\ e = "FileFinished" -> SaveSoon(c, b)
       [] p = "Clean" /\ e = "FileFinished" -> <<p, c, IF c /\ ~b THEN "Close" ELSE "None">>
@@ -121,5 +122,6 @@ UserPauses == <>[][~UserActs]_vars
 EditsAreStored == UserPauses => (unsaved ~> (~unsaved \/ phase = "SaveFailed" \/ closed))
 SavesEnd == phase = "Saving" ~> (phase # "Saving" \/ closed)
 CloseEnds == UserPauses => (closing ~> (closed \/ ~closing \/ reported))
+AnEditAfterAFailureIsSaved == [][phase = "SaveFailed" /\ UserEdits => timer']_vars
 RestoreEnds == phase = "Restoring" ~> (phase # "Restoring" \/ closed)
 ====

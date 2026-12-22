@@ -660,6 +660,26 @@ class RecoveryTest : public QObject {
         const auto sent = documentsOf(qvariant_cast<QList<SavedWorkspaceTab>>(saves.at(1).at(0)));
         QCOMPARE(sent.at(0).sql, QString("SELECT 1; -- later"));
     }
+    void anEditAfterAFailedSaveIsSaved() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        QTRY_COMPARE(saves.count(), 1);
+        recovery.failed(saves.at(0).at(2).toULongLong(), "Disk full");
+        editor->append(" -- later");
+        QTRY_COMPARE(saves.count(), 2);
+    }
     void aFailedRestoreStaysReportedWhenACloseIsCancelled() {
         QTabWidget tabs;
         auto add = [&] {

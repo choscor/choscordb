@@ -67,19 +67,20 @@ impl RecoveryState {
         file_busy: false,
     };
 
-    pub const ALL: [Self; 32] = {
-        let mut all = [Self::INITIAL; 32];
-        let mut index = 0;
-        while index < 32 {
-            all[index] = Self {
-                phase: RecoveryPhase::ALL[index / 4],
-                closing: index % 4 >= 2,
-                file_busy: index % 2 == 1,
-            };
-            index += 1;
-        }
-        all
-    };
+    pub fn all() -> Vec<Self> {
+        RecoveryPhase::ALL
+            .into_iter()
+            .flat_map(|phase| {
+                [(false, false), (false, true), (true, false), (true, true)].map(
+                    |(closing, file_busy)| Self {
+                        phase,
+                        closing,
+                        file_busy,
+                    },
+                )
+            })
+            .collect()
+    }
 
     pub fn restored(&self) -> bool {
         !matches!(
@@ -114,73 +115,102 @@ impl RecoveryEvent {
     ];
 }
 
+type Move = (RecoveryPhase, RecoveryEffect);
+
+impl RecoveryState {
+    fn save(&self) -> Move {
+        if self.file_busy {
+            (RecoveryPhase::Dirty, RecoveryEffect::None)
+        } else {
+            (RecoveryPhase::Saving, RecoveryEffect::SendSave)
+        }
+    }
+
+    fn save_soon(&self) -> Move {
+        if self.closing {
+            self.save()
+        } else {
+            (RecoveryPhase::Dirty, RecoveryEffect::ScheduleSave)
+        }
+    }
+
+    fn settle(&self) -> Move {
+        let effect = if self.closing && !self.file_busy {
+            RecoveryEffect::Close
+        } else {
+            RecoveryEffect::None
+        };
+        (RecoveryPhase::Clean, effect)
+    }
+
+    fn work_step(&self, event: RecoveryEvent) -> Option<Move> {
+        use RecoveryEffect as F;
+        use RecoveryEvent as E;
+        use RecoveryPhase as P;
+        Some(match (self.phase, event) {
+            (P::Unstarted, E::Start) | (P::RestoreFailed, E::Retry) => {
+                (P::Restoring, F::RequestRestore)
+            }
+            (P::Restoring, E::Restored) if self.closing => self.save(),
+            (P::Restoring, E::Restored) => (P::Clean, F::None),
+            (P::Restoring, E::Failed) => (P::RestoreFailed, F::None),
+            (P::Unstarted | P::RestoreFailed, E::StartEmpty) | (P::Dirty, E::FileFinished) => {
+                self.save_soon()
+            }
+            (P::Clean | P::Dirty, E::Change) => (P::Dirty, F::ScheduleSave),
+            (P::Saving | P::SavingOutdated, E::Change) => (P::SavingOutdated, F::None),
+            (P::SaveFailed, E::Change) if self.closing => (P::SaveFailed, F::None),
+            (P::SaveFailed, E::Change) => (P::Dirty, F::ScheduleSave),
+            (P::Dirty, E::SaveDue)
+            | (P::SavingOutdated, E::Saved)
+            | (P::Clean | P::Dirty | P::SaveFailed, E::Retry) => self.save(),
+            (P::Saving, E::Saved) | (P::Clean, E::FileFinished) => self.settle(),
+            (P::Saving | P::SavingOutdated, E::Failed) => (P::SaveFailed, F::None),
+            (phase, E::SaveDue | E::FileFinished) => (phase, F::None),
+            _ => return None,
+        })
+    }
+
+    fn request_close(&self) -> Move {
+        use RecoveryPhase as P;
+        match self.phase {
+            P::Unstarted | P::RestoreFailed if !self.closing => {
+                (self.phase, RecoveryEffect::ReportUnrestored)
+            }
+            P::Clean | P::Dirty | P::SaveFailed if !self.closing => self.save(),
+            phase => (phase, RecoveryEffect::None),
+        }
+    }
+
+    fn cancel_close(&self) -> Move {
+        use RecoveryPhase as P;
+        match self.phase {
+            P::Dirty | P::SaveFailed => (P::Dirty, RecoveryEffect::ScheduleSave),
+            P::RestoreFailed => (self.phase, RecoveryEffect::ReportUnrestored),
+            phase => (phase, RecoveryEffect::None),
+        }
+    }
+}
+
 pub fn step(
     state: &RecoveryState,
     event: &RecoveryEvent,
 ) -> Result<(RecoveryState, RecoveryEffect), RecoveryTransitionError> {
-    use RecoveryEffect as F;
-    use RecoveryEvent as E;
-    use RecoveryPhase as P;
-    let RecoveryState {
-        phase,
-        closing,
-        file_busy,
-    } = *state;
-    let save = if file_busy {
-        (P::Dirty, F::None)
-    } else {
-        (P::Saving, F::SendSave)
+    let (closing, moved) = match *event {
+        RecoveryEvent::RequestClose => (true, Some(state.request_close())),
+        RecoveryEvent::CancelClose => (false, Some(state.cancel_close())),
+        RecoveryEvent::CloseWithoutRecovery => (true, Some((state.phase, RecoveryEffect::Close))),
+        work => (state.closing, state.work_step(work)),
     };
-    let save_soon = if closing {
-        save
-    } else {
-        (P::Dirty, F::ScheduleSave)
-    };
-    let settled = if closing && !file_busy {
-        F::Close
-    } else {
-        F::None
-    };
-    let (closing, (phase, effect)) = match (phase, *event) {
-        (P::Unstarted, E::Start) | (P::RestoreFailed, E::Retry) => {
-            (closing, (P::Restoring, F::RequestRestore))
-        }
-        (P::Restoring, E::Restored) if closing => (closing, save),
-        (P::Restoring, E::Restored) => (closing, (P::Clean, F::None)),
-        (P::Restoring, E::Failed) => (closing, (P::RestoreFailed, F::None)),
-        (P::Unstarted | P::RestoreFailed, E::StartEmpty) | (P::Dirty, E::FileFinished) => {
-            (closing, save_soon)
-        }
-        (P::Clean | P::Dirty, E::Change) => (closing, (P::Dirty, F::ScheduleSave)),
-        (P::Saving | P::SavingOutdated, E::Change) => (closing, (P::SavingOutdated, F::None)),
-        (P::SaveFailed, E::Change) => (closing, (P::SaveFailed, F::None)),
-        (P::Dirty, E::SaveDue)
-        | (P::SavingOutdated, E::Saved)
-        | (P::Clean | P::Dirty | P::SaveFailed, E::Retry) => (closing, save),
-        (P::Saving, E::Saved) | (P::Clean, E::FileFinished) => (closing, (P::Clean, settled)),
-        (P::Saving | P::SavingOutdated, E::Failed) => (closing, (P::SaveFailed, F::None)),
-        (P::Unstarted | P::RestoreFailed, E::RequestClose) if !closing => {
-            (true, (phase, F::ReportUnrestored))
-        }
-        (P::Clean | P::Dirty | P::SaveFailed, E::RequestClose) if !closing => (true, save),
-        (_, E::RequestClose) => (true, (phase, F::None)),
-        (P::Dirty | P::SaveFailed, E::CancelClose) => (false, (P::Dirty, F::ScheduleSave)),
-        (P::RestoreFailed, E::CancelClose) => (false, (phase, F::ReportUnrestored)),
-        (_, E::CancelClose) => (false, (phase, F::None)),
-        (_, E::CloseWithoutRecovery) => (true, (phase, F::Close)),
-        (_, E::SaveDue | E::FileFinished) => (closing, (phase, F::None)),
-        _ => {
-            return Err(TransitionError {
-                state: *state,
-                event: *event,
-            });
-        }
-    };
+    let (phase, effect) = moved.ok_or(TransitionError {
+        state: *state,
+        event: *event,
+    })?;
     Ok((
         RecoveryState {
             phase,
             closing,
-            file_busy,
+            file_busy: state.file_busy,
         },
         effect,
     ))
