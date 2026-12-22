@@ -1,0 +1,44 @@
+{
+  "crates/core/src/profiles.rs": {
+    "delay": 1
+  },
+  "crates/diagnostics/src/service.rs": {
+    "delay": 2
+  },
+  "crates/driver-api/src/ssh_askpass.rs": {
+    "delay": 1
+  },
+  "crates/driver-api/src/ssh_shared.rs": {
+    "delay": 1
+  },
+  "crates/driver-api/src/ssh_trust_store.rs": {
+    "delay": 1
+  },
+  "crates/driver-duckdb/src/session.rs": {
+    "delay": 1
+  },
+  "crates/driver-mysql/src/runtime.rs": {
+    "delay": 1
+  },
+  "crates/update/src/linux_helper.rs": {
+    "delay": 4
+  },
+  "crates/update/src/readiness.rs": {
+    "delay": 1
+  },
+  "desktop/app/diagnostics_service.cpp": {
+    "delay": 1
+  },
+  "desktop/app/diagnostics_watchdog.cpp": {
+    "delay": 1
+  },
+  "desktop/app/main.cpp": {
+    "delay": 2
+  },
+  "desktop/design_system/tooltip/tooltip.cpp": {
+    "delay": 1
+  },
+  "desktop/tools/preview/preview_capture.cpp": {
+    "pump": 4
+  }
+}
