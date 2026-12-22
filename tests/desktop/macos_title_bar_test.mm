@@ -54,8 +54,12 @@ static bool waitForNativeState(const std::function<bool()>& ready) {
     QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
     poll.start(10);
     deadline.start(4000);
-    loop.exec();
-    return ready();
+    bool settled = false;
+    do {
+        loop.exec();
+        settled = ready();
+    } while (!settled && deadline.isActive());
+    return settled;
 }
 
 int main(int argc, char** argv) {
