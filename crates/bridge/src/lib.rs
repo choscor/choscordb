@@ -3279,11 +3279,14 @@ fn filter_value(kind: &str, value: String) -> std::result::Result<Option<Value>,
                     "Binary filter value must contain an even number of hexadecimal digits".into(),
                 );
             }
-            let bytes = (0..value.len())
-                .step_by(2)
-                .map(|index| {
-                    u8::from_str_radix(&value[index..index + 2], 16)
-                        .map_err(|_| "Invalid hexadecimal binary filter value".to_string())
+            let bytes = value
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|digits| {
+                    std::str::from_utf8(digits)
+                        .ok()
+                        .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+                        .ok_or_else(|| "Invalid hexadecimal binary filter value".to_string())
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Value::Binary(bytes)

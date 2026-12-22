@@ -102,6 +102,23 @@ fn result_view_commands_transport_typed_filters_sort_pages_and_clear() {
         vec![],
     );
     assert!(!invalid.accepted);
+
+    let split_character = apply_result_view(
+        &mut engine,
+        query.id,
+        vec![ffi::ResultFilterDto {
+            column: 0,
+            operation: "equals".into(),
+            value_kind: "binary".into(),
+            value: "a\u{e9}b".into(),
+        }],
+        vec![],
+    );
+    assert!(!split_character.accepted);
+    assert_eq!(
+        split_character.error,
+        "Invalid hexadecimal binary filter value"
+    );
 }
 #[test]
 fn invalid_inputs_return_outcomes_and_utf8_ranges_remain_bytes() {
