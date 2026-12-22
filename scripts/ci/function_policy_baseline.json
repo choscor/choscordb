@@ -276,7 +276,7 @@
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "edit_target lines": 131,
-    "load_inner lines": 358,
+    "load_inner lines": 257,
     "object_graph lines": 321,
     "result_cells lines": 163,
     "schema_graph lines": 85
