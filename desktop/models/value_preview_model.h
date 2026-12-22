@@ -7,7 +7,7 @@ namespace choscordb {
 class ValuePreviewModel final : public QAbstractTableModel {
   public:
     explicit ValuePreviewModel(QObject* parent = nullptr) : QAbstractTableModel(parent) {}
-    bool setChunk(QByteArray bytes, quint64 offset, quint64 totalBytes, bool binary);
+    bool setChunk(const QByteArray& bytes, quint64 offset, quint64 totalBytes, bool binary);
     void clear();
     quint64 nextOffset() const { return nextOffset_; }
     std::size_t residentBytes() const;

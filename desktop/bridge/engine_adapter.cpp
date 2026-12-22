@@ -63,7 +63,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             const auto it = d_->graphs.find(event.request_token);
             if (it != d_->graphs.end() && it->connection == event.id &&
                 it->object == fromRust(event.object)) {
-                const auto request = it.value();
+                const auto request = std::move(it.value());
                 d_->graphs.erase(it);
                 if (kind == "object_graph_failed") {
                     if (fromRust(event.error_kind) == "Unsupported") {
@@ -88,7 +88,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             if (it != d_->inspections.end() && it->connection == event.id &&
                 it->object ==
                     (kind.startsWith("ddl") ? fromRust(event.object) : fromRust(event.parent))) {
-                const auto request = it.value();
+                const auto request = std::move(it.value());
                 d_->inspections.erase(it);
                 ObjectInspection result;
                 result.pane = request.pane;
@@ -151,7 +151,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             d_->connections.remove(event.id);
             for (auto it = d_->graphs.begin(); it != d_->graphs.end();) {
                 if (it->connection == event.id) {
-                    const auto request = it.value();
+                    const auto request = std::move(it.value());
                     it = d_->graphs.erase(it);
                     emit objectGraphFailed(request.connection, request.object, request.token,
                                            tr("Connection disconnected"));
@@ -160,7 +160,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             }
             for (auto it = d_->inspections.begin(); it != d_->inspections.end();) {
                 if (it->connection == event.id) {
-                    const auto request = it.value();
+                    const auto request = std::move(it.value());
                     it = d_->inspections.erase(it);
                     emit objectInspectionFailed(request.connection, request.object, request.token,
                                                 tr("Connection disconnected"));
@@ -180,7 +180,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             if (!d_->shutdownHistoryError.isEmpty()) {
                 d_->closing = false;
                 emit shutdownFailed(
-                    tr("Some query history could not be saved: %1").arg(d_->shutdownHistoryError),
+                    tr("Some query history was not saved: %1").arg(d_->shutdownHistoryError),
                     false);
             } else {
                 shutdown();

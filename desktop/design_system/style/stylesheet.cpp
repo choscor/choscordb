@@ -157,7 +157,7 @@ QHash<QString, QString> styleTokens(const ResolvedTheme& theme) {
 }
 }
 
-QString resolveStyleTokens(QString sheet, const ResolvedTheme& theme) {
+QString resolveStyleTokens(const QString& sheet, const ResolvedTheme& theme) {
     const auto tokens = styleTokens(theme);
     const auto isNameChar = [](QChar c) {
         return (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9') || c == u'-';
@@ -197,7 +197,7 @@ QString applicationStyleSheet(const ResolvedTheme& theme) {
         QString sheet;
         for (const auto path : sharedCascade)
             sheet += loadStyleSheet(path);
-        latest.emplace(theme, resolveStyleTokens(std::move(sheet), theme));
+        latest.emplace(theme, resolveStyleTokens(sheet, theme));
     }
     return latest->second;
 }

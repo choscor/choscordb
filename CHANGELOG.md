@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.
+- A SQLite database with thousands of tables opens with much less memory work.
+- Closing the app or a connection now always deletes the temporary result files, and a closed result always releases its memory.
 - The menu bar has a new order: File, Edit, View, Query, Rows, Database, Window and Help. Rows and Database are new, and Window now shows on Windows and Linux. Export result is in File, the SQL text commands are in Query, and Workspace recovery is in Help. Items that cannot run now are gray.
 - View has new items for Saved queries, the views of a table and full screen. Database has Edit connection and Disconnect. Help opens the list of keyboard shortcuts.
 - Start page, SQL workspace, Object explorer, Refresh saved connections and Query preferences are no longer in the menu bar. Quick search opens the first three. Refresh sidebar (F5) also refreshes the saved connections.
@@ -13,6 +16,8 @@
 - Tab now leaves the number fields in a dialog, such as Port and Font size, and goes to the selected choice in a group, such as the database type. It also reaches the row filter, Add row and Export in a table tab, and the zoom buttons of a diagram.
 - The blue focus ring now shows around each field. In many fields, the ring was cut and only its corners showed.
 - Screen readers now read a name for each field in the dialogs.
+- Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
+- A statement without a result, such as INSERT or CREATE TABLE, no longer shows the error "invalid command input" after it succeeds.
 - An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.

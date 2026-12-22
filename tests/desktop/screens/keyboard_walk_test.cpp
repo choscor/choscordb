@@ -46,6 +46,7 @@ class KeyboardWalkTest final : public QObject {
         stage.settle();
         auto problems = choscordb::test::unnamedControls(stage.surface());
         problems << choscordb::test::keyboardProblems(stage.surface());
+        problems << choscordb::test::repeatedFailures(stage.window());
         if (!choscordb::test::comesToRest(stage.surface()))
             problems << "The screen repeats its layout and keeps the processor busy";
         if (stage.dialog()) {

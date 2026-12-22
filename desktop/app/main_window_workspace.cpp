@@ -67,6 +67,9 @@ namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
 using bridge_detail::utf8View;
+RecoveryHint connectionHint(const BridgeEvent& event) {
+    return EngineAdapter::failureHint(event, RecoveryHint::CheckConnection);
+}
 
 QString prepareSavedSqlDirectory(const QString& root) {
     if (!root.isValidUtf16())
@@ -141,8 +144,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             editor->openFile(path);
     });
     const auto savedDirectory = connectSavedSql(ui, storagePath);
-    auto promptSaveSql = [this, savedDirectory](QPointer<SqlEditor> editor, const QString& title,
-                                                const QString& suggested, bool createDirectory) {
+    auto promptSaveSql = [this, savedDirectory](const QPointer<SqlEditor>& editor,
+                                                const QString& title, const QString& suggested,
+                                                bool createDirectory) {
         auto showDialog = [this, editor, title, suggested] {
             if (!editor)
                 return;
@@ -314,7 +318,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             if (session) {
                 ordered.append(*session);
                 if (!firstUsable)
-                    firstUsable = *session;
+                    firstUsable = session;
             }
         }
         if (!browsingConnection_ || !ordered.contains(*browsingConnection_))
@@ -575,9 +579,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                      ++it) {
                     if (it->connection != event.id)
                         continue;
-                    const auto profileId = it.key();
-                    const auto pending = it.value();
-                    pendingBrowseProfiles_.erase(it);
+                    const auto profileId = QString(it.key());
+                    const auto pending = pendingBrowseProfiles_.take(profileId);
                     if (navigatorController_)
                         navigatorController_->removePendingConnection(pending.placeholder);
                     const bool selected = selectedProfileIds_.remove(profileId);
@@ -588,7 +591,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                         finishReconnect(false);
                     if (reconnecting || selected)
                         reportFailure(tr("Could not connect to %1").arg(pending.name), failure,
-                                      RecoveryHint::CheckConnection);
+                                      connectionHint(event));
                     break;
                 }
             } else if (kind == "disconnected") {

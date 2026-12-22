@@ -101,7 +101,7 @@ class DdlEditor final : public QPlainTextEdit {
 
   private:
     int gutterWidth() const {
-        const int digits = qMax(3, QString::number(blockCount()).size());
+        const int digits = qMax(3, int(QString::number(blockCount()).size()));
         return fontMetrics().horizontalAdvance(QString(digits, QLatin1Char('0'))) +
                design::spacing(design::Spacing::Three);
     }
@@ -634,7 +634,7 @@ void ObjectExplorer::requestPane() {
     if (tabs_->currentIndex() == 5) {
         pages_->setCurrentIndex(3);
         setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
-        emit dataRequested(*connection_, object_, label_,
+        emit dataRequested(connection_.value_or(0), object_, label_,
                            NavigatorModel::relationSubtype(properties_));
         updateFooter();
         return;
@@ -650,7 +650,7 @@ void ObjectExplorer::requestPane() {
         erd_->clearGraph();
         requestToken_ = nextRequestToken();
         applyPanelEvent(PanelEvent::Load, tr("%1 · Loading ERD…").arg(label_));
-        adapter_->loadObjectGraph(*connection_, object_, requestToken_);
+        adapter_->loadObjectGraph(connection_.value_or(0), object_, requestToken_);
         return;
     }
     pages_->setCurrentIndex(tabs_->currentIndex() == 3 ? 1 : 0);
@@ -658,7 +658,7 @@ void ObjectExplorer::requestPane() {
     applyPanelEvent(
         PanelEvent::Load,
         tr("%1 · Loading %2…").arg(label_, tabs_->tabText(tabs_->currentIndex()).toLower()));
-    adapter_->loadObjectInspection(*connection_, object_,
+    adapter_->loadObjectInspection(connection_.value_or(0), object_,
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
 }

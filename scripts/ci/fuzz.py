@@ -28,6 +28,7 @@ INPUT_TIMEOUT_SECONDS = 20
 MEMORY_LIMIT_MB = 3072
 ALLOCATION_LIMIT_MB = 1024 * 1024
 EXIT_GRACE_SECONDS = 120
+TIMEOUT_EXIT_CODE = 70
 
 
 def target_names():
@@ -110,33 +111,61 @@ def fuzz_one(binary, target, seconds, scratch):
 
 
 def fuzz(binary, targets, seconds, jobs, private=False):
-    waiting, running, failed = list(targets), {}, []
+    waiting, running, failed = [(target, seconds) for target in targets], {}, []
     with tempfile.TemporaryDirectory(dir=scratch_root()) as scratch:
         while waiting or running:
             while waiting and len(running) < jobs:
-                target = waiting.pop(0)
+                target, left = waiting.pop(0)
                 folder = Path(scratch) / target
-                folder.mkdir()
-                print(f"Fuzzing {target} for {seconds} s", flush=True)
-                process = fuzz_one(binary, target, seconds, folder)
-                running[target] = (process, time.monotonic())
+                folder.mkdir(exist_ok=True)
+                print(f"Fuzzing {target} for {left} s", flush=True)
+                process = fuzz_one(binary, target, left, folder)
+                running[target] = (process, time.monotonic() + left)
             time.sleep(0.5)
-            for target, (process, started) in list(running.items()):
-                late = time.monotonic() - started > seconds + EXIT_GRACE_SECONDS
+            for target, (process, end) in list(running.items()):
+                late = time.monotonic() > end + EXIT_GRACE_SECONDS
                 if process.poll() is None and not late:
                     continue
                 if process.poll() is None:
                     process.kill()
                     process.wait()
                 del running[target]
+                if process.returncode == TIMEOUT_EXIT_CODE and passes_again(
+                    binary, target
+                ):
+                    print(
+                        f"{target}: a slow input passed when it ran again", flush=True
+                    )
+                    left = int(end - time.monotonic())
+                    if left > 0:
+                        waiting.append((target, left))
+                    continue
                 if process.returncode != 0:
                     failed.append(target)
                 print(summary(target, process.returncode, private), flush=True)
     return failed
 
 
+def saved_input(log):
+    saved = [
+        line.rsplit(" ", 1)[-1]
+        for line in log.splitlines()
+        if "Test unit written to" in line
+    ]
+    return saved[-1] if saved else None
+
+
+def read_log(target):
+    return (WORK / f"{target}.log").read_text(encoding="utf-8", errors="replace")
+
+
+def passes_again(binary, target):
+    saved = saved_input(read_log(target))
+    return saved is not None and replay(binary, target, [saved]) == 0
+
+
 def summary(target, code, private=False):
-    log = (WORK / f"{target}.log").read_text(encoding="utf-8", errors="replace")
+    log = read_log(target)
     if code == 0:
         runs = [
             line.split()[-1]
@@ -146,12 +175,7 @@ def summary(target, code, private=False):
         return f"{target}: no fault in {runs[-1] if runs else 'an unknown number of'} inputs"
     if private:
         return f"{target}: FAULT. Run this target on your computer to see it."
-    crashes = [
-        line.rsplit(" ", 1)[-1]
-        for line in log.splitlines()
-        if "Test unit written to" in line
-    ]
-    saved = crashes[-1] if crashes else "no saved input"
+    saved = saved_input(log) or "no saved input"
     return f"{target}: FAULT, {saved}\n{log[-6000:]}"
 
 

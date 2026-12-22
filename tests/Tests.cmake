@@ -323,6 +323,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   choscordb_add_executable(choscordb-keyboard-walk-tests tests/desktop/screens/keyboard_walk_test.cpp tests/desktop/screens/keyboard_walk.cpp)
   target_link_libraries(choscordb-keyboard-walk-tests PRIVATE choscordb-desktop choscordb-screens Qt6::Test)
   choscordb_add_sharded_test(keyboard-walk 2)
+  choscordb_add_executable(choscordb-screen-pictures-tests tests/desktop/screens/screen_pictures_test.cpp tests/desktop/screens/picture_compare.cpp)
+  target_link_libraries(choscordb-screen-pictures-tests PRIVATE choscordb-desktop choscordb-screens Qt6::Test)
+  target_compile_definitions(choscordb-screen-pictures-tests PRIVATE
+    CHOSCORDB_APPROVED_PICTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/approved"
+    CHOSCORDB_SCREEN_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/screens/fonts/fonts.conf")
+  choscordb_add_sharded_test(screen-pictures 4)
 endif()
 choscordb_add_executable(choscordb-connection-safety-tests tests/desktop/connection_safety_test.cpp)
 target_link_libraries(choscordb-connection-safety-tests PRIVATE choscordb-desktop Qt6::Test)

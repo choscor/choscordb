@@ -3,6 +3,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <limits>
+#include <vector>
 namespace choscordb {
 struct NavigatorModel::Node {
     enum State { Unloaded, Loading, Loaded, Failed } state = Unloaded;
@@ -64,10 +65,14 @@ bool NavigatorModel::isBrowsable(const Node* value) const {
     return visible.value() || !hiddenBySystemSchema(value);
 }
 bool NavigatorModel::hiddenBySystemSchema(const Node* value) const {
-    if (value->systemSchema < 0)
-        value->systemSchema =
-            (value->parent && hiddenBySystemSchema(value->parent)) ||
-            EngineAdapter::systemSchemaNode(value->object.kind, value->object.name);
+    std::vector<const Node*> unresolved;
+    for (const auto* node = value; node && node->systemSchema < 0; node = node->parent)
+        unresolved.push_back(node);
+    for (; !unresolved.empty(); unresolved.pop_back()) {
+        const auto* node = unresolved.back();
+        node->systemSchema = (node->parent && node->parent->systemSchema > 0) ||
+                             EngineAdapter::systemSchemaNode(node->object.kind, node->object.name);
+    }
     return value->systemSchema > 0;
 }
 QString NavigatorModel::relationSubtype(const QVariantList& properties) {
@@ -160,9 +165,9 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
             return false;
         }
         remaining = budget;
-        snapshot.objects.push_back({owned(object.id), owned(object.name),
-                                    owned(object.qualifiedName), owned(object.kind),
-                                    object.hasChildren});
+        snapshot.objects.emplace_back(owned(object.id), owned(object.name),
+                                      owned(object.qualifiedName), owned(object.kind),
+                                      object.hasChildren);
         return true;
     };
     if (!visit(root))
@@ -584,7 +589,7 @@ bool NavigatorModel::failChildren(quint64 connection, const QString& parentObjec
     if (!value || value->state != Node::Loading || value->token != token)
         return false;
     value->state = Node::Failed;
-    value->error = error.isEmpty() ? tr("Could not load the metadata.") : error;
+    value->error = error;
     setStatus(value,
               value->cached ? RowStatusCause::ChildrenCachedFailed : RowStatusCause::ChildrenFailed,
               value->error);

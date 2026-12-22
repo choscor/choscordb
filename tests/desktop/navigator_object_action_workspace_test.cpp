@@ -187,7 +187,7 @@ void NavigatorSqlWorkspaceTest::objectActionsRenameAndDropThroughNavigator() {
     QVERIFY(objectsBusy && objectsBusy->isVisible());
     QVERIFY(!toast->accessibleDescription().contains("new.name"));
     connect(model, &NavigatorModel::childrenRequested, adapter, &EngineAdapter::loadMetadata);
-    const auto held = refreshRequested.last();
+    const auto held = refreshRequested.takeLast();
     adapter->loadMetadata(held.at(0).toULongLong(), held.at(1).toString(),
                           held.at(2).toULongLong());
     QTRY_VERIFY(group.data(NavigatorModel::ChildrenLoadedRole).toBool());
@@ -255,7 +255,7 @@ void NavigatorSqlWorkspaceTest::objectActionsRenameAndDropThroughNavigator() {
                 modal->close();
             return;
         }
-        dropDialogChecked = dialog->text().contains("DROP TABLE \"main\".\"new.name\"") &&
+        dropDialogChecked = dialog->text().contains(R"(DROP TABLE "main"."new.name")") &&
                             dialog->defaultButton() &&
                             dialog->defaultButton()->text() == QStringLiteral("Cancel");
         dialog->reject();
@@ -496,7 +496,7 @@ void NavigatorSqlWorkspaceTest::objectTruncateAndCopyScriptThroughNavigator() {
                 modal->close();
             return;
         }
-        truncateChecked = preview->toPlainText() == "DELETE FROM \"main\".\"items\";" &&
+        truncateChecked = preview->toPlainText() == R"(DELETE FROM "main"."items";)" &&
                           !dialog->findChild<QCheckBox*>("truncateObjectCascade") &&
                           !dialog->findChild<QCheckBox*>("truncateObjectRestartIdentity");
         confirm->click();
@@ -739,11 +739,12 @@ void NavigatorSqlWorkspaceTest::importCsvIntoTablesFromTheNavigator() {
     path->setText(failing);
     auto* preview = dialog->findChild<QTableView*>("tableImportPreview");
     QTRY_COMPARE(preview->model()->rowCount(), 2);
-    QComboBox* idSource = nullptr;
-    QTRY_VERIFY((idSource = dialog->findChild<QComboBox*>("tableImportSource_id")) &&
-                idSource->count() == 3);
+    const auto idSource = [dialog] {
+        return dialog->findChild<QComboBox*>("tableImportSource_id");
+    };
+    QTRY_VERIFY(idSource() && idSource()->count() == 3);
     QCOMPARE(preview->model()->index(1, 0).data().toString(), QString("NULL"));
-    QCOMPARE(idSource->currentData().toInt(), 1);
+    QCOMPARE(idSource()->currentData().toInt(), 1);
     QCOMPARE(dialog->findChild<QComboBox*>("tableImportSource_name")->currentData().toInt(), 0);
     QCOMPARE(dialog->findChild<QPlainTextEdit*>("tableImportSql")->toPlainText(),
              QString("INSERT INTO \"main\".\"items\" (\"id\", \"name\") VALUES (?, ?);"));
@@ -773,8 +774,8 @@ void NavigatorSqlWorkspaceTest::importCsvIntoTablesFromTheNavigator() {
     QVERIFY(dialog);
     QVERIFY(!dialog->findChild<QComboBox*>("tableImportConflict")->isVisibleTo(dialog));
     dialog->findChild<QLineEdit*>("tableImportPath")->setText(valid);
-    QCheckBox* includeId = nullptr;
-    QTRY_VERIFY((includeId = dialog->findChild<QCheckBox*>("tableImportInclude_1")));
+    QTRY_VERIFY(dialog->findChild<QCheckBox*>("tableImportInclude_1"));
+    auto* includeId = dialog->findChild<QCheckBox*>("tableImportInclude_1");
     QVERIFY(includeId->property("designRole").toString().isEmpty());
     for (const auto* name : {"tableImportHeader"}) {
         auto* control = dialog->findChild<QCheckBox*>(name);

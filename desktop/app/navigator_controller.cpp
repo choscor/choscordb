@@ -884,10 +884,16 @@ bool NavigatorController::isVisibleConnection(quint64 connection) const {
 }
 QList<TableExportObject> NavigatorController::loadedRelations(const QModelIndex& parent) const {
     QList<TableExportObject> relations;
-    if (!parent.data(NavigatorModel::ChildrenLoadedRole).toBool())
-        return relations;
-    for (int row = 0; row < model_->rowCount(parent); ++row) {
-        const auto child = model_->index(row, 0, parent);
+    QList<QModelIndex> pending;
+    const auto addChildren = [this, &pending](const QModelIndex& node) {
+        if (!node.data(NavigatorModel::ChildrenLoadedRole).toBool())
+            return;
+        for (int row = model_->rowCount(node) - 1; row >= 0; --row)
+            pending.append(model_->index(row, 0, node));
+    };
+    addChildren(parent);
+    while (!pending.isEmpty()) {
+        const auto child = pending.takeLast();
         const auto kind = child.data(NavigatorModel::KindRole).toString();
         const auto traits = EngineAdapter::objectKindTraits(kind);
         if (traits.relation)
@@ -896,7 +902,7 @@ QList<TableExportObject> NavigatorController::loadedRelations(const QModelIndex&
                  child.data(NavigatorModel::QualifiedNameRole).toString(), kind,
                  relationSubtype(child.data(NavigatorModel::PropertiesRole).toList())});
         else if (traits.searchDescends && !traits.connection)
-            relations.append(loadedRelations(child));
+            addChildren(child);
     }
     return relations;
 }

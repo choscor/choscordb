@@ -278,7 +278,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                 else {
                     preserveViewOnRefresh_ = false;
                     clearViewState();
-                    message(tr("Could not refresh the result: %1").arg(commandError_));
+                    showRefreshFailure(commandError_);
                 }
                 busy_ = query_.has_value();
                 executionFinished_ = !busy_;
@@ -443,9 +443,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             columns_.push_back(resultColumn(c));
         if (filterBar_)
             filterBar_->setColumns(columns_);
-        const bool inspectNow = queryConnection_ && !EngineAdapter::driverWorkflow(
-                                                         driverForConnection(*queryConnection_))
-                                                         .inspectAfterResult;
+        const bool inspectNow = queryConnection_ && !columns_.empty() && !inspectsAfterResult();
         if (!widgets_.objectReadOnly && inspectNow && !executedSql_.isEmpty()) {
             editQualifiedName_.clear();
             editReason_ = tr("Checking query edit eligibility…");
@@ -511,10 +509,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             connectionSqlModes_.insert(*queryConnection_, text(e.sql_mode));
         else if (queryConnection_)
             connectionSqlModes_.remove(*queryConnection_);
-        const bool inspectNow =
-            queryConnection_ && !e.has_more_results &&
-            EngineAdapter::driverWorkflow(driverForConnection(*queryConnection_))
-                .inspectAfterResult;
+        const bool inspectNow = !e.has_more_results && inspectsAfterResult();
         if (inspectNow) {
             inspectResultEdit();
             requestCellMetadata();
@@ -554,8 +549,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             preserveViewOnRefresh_ = false;
             viewRefreshQuery_.reset();
             clearViewState();
-            message(
-                tr("Could not refresh the result. The previous result view is no longer valid."));
+            showRefreshFailure(tr("The previous result view is no longer valid"));
         }
         cancellationPending_ = false;
         executionFinished_ = true;
@@ -564,8 +558,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         hasMore_ = false;
         const auto failure = failureText(e);
         message(failure);
-        if (EngineAdapter::queryTransition(documentState(resultEditor_), QueryEvent::Fail).allowed)
-            setExecutionState(QueryState::Failed, failure);
+        showQueryFailure(e, failure);
         finishStatement({}, failure);
         updateActions();
     }

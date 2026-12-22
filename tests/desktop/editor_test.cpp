@@ -85,9 +85,11 @@ class EditorTest : public QObject {
             const auto capture = editor.grab();
             const auto image = capture.toImage();
             const auto scale = capture.devicePixelRatio();
-            const auto left = editor.SendScintilla(QsciScintilla::SCI_POINTXFROMPOSITION, 0UL, 0L);
-            const auto right = editor.SendScintilla(QsciScintilla::SCI_POINTXFROMPOSITION, 0UL, 4L);
-            const auto lineHeight = editor.SendScintilla(QsciScintilla::SCI_TEXTHEIGHT, 0UL);
+            const auto left =
+                int(editor.SendScintilla(QsciScintilla::SCI_POINTXFROMPOSITION, 0UL, 0L));
+            const auto right =
+                int(editor.SendScintilla(QsciScintilla::SCI_POINTXFROMPOSITION, 0UL, 4L));
+            const auto lineHeight = int(editor.SendScintilla(QsciScintilla::SCI_TEXTHEIGHT, 0UL));
             int first = image.height(), last = -1;
             for (int y = 1; y < qRound(lineHeight * scale); ++y)
                 for (int x = qRound((left + 2) * scale); x < qRound(right * scale); ++x)
@@ -358,7 +360,7 @@ class EditorTest : public QObject {
         QTemporaryDir dir;
         QFile file(dir.filePath("large.sql"));
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(QByteArray(4 * 1024 * 1024, ' '));
+        file.write(QByteArray(qsizetype{4} * 1024 * 1024, ' '));
         file.close();
         auto* pool = QThreadPool::globalInstance();
         pool->waitForDone();

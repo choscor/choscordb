@@ -83,6 +83,16 @@ class QualityCommandTest(unittest.TestCase):
                     "unittest",
                     "discover",
                     "-s",
+                    "scripts/performance",
+                    "-p",
+                    "test_*.py",
+                ],
+                [
+                    quality.PYTHON,
+                    "-m",
+                    "unittest",
+                    "discover",
+                    "-s",
                     "scripts/release",
                     "-p",
                     "test_*.py",
@@ -146,7 +156,7 @@ class QualityCommandTest(unittest.TestCase):
 
     def test_each_gate_is_a_focused_stage(self):
         expected = {
-            "python-tests": 3,
+            "python-tests": 4,
             "rust-format": 1,
             "rust-check": 1,
             "rust-clippy": 1,

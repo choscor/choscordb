@@ -116,3 +116,64 @@ fn saved_children_never_show_as_current() {
         "Showing saved children. Could not load current children. Refresh to retry."
     );
 }
+
+#[test]
+fn each_kind_of_error_says_what_failed_and_what_to_do_next() {
+    use choscordb_driver_api::{
+        ErrorKind, RecoveryHint, failure_hint, failure_message, recovery_hint,
+    };
+    let next_step = |kind| recovery_hint(failure_hint(kind, RecoveryHint::Retry));
+    for kind in ErrorKind::ALL {
+        assert_eq!(ErrorKind::from_name(&format!("{kind:?}")), Some(kind));
+        let hint = failure_hint(kind, RecoveryHint::Retry);
+        for detail in ["", "server said no", "server said no."] {
+            let message = failure_message("Could not connect to Shop", detail, hint);
+            assert!(message.starts_with("Could not connect to Shop"));
+            assert!(message.ends_with(next_step(kind)), "{kind:?}: {message}");
+            assert!(!message.contains(".."), "{kind:?}: {message}");
+        }
+    }
+    assert_eq!(
+        next_step(ErrorKind::Authentication),
+        "Check the user name and the password, then retry."
+    );
+    assert_eq!(
+        next_step(ErrorKind::Tls),
+        "Check the SSL settings of the connection, then retry."
+    );
+    assert_eq!(
+        next_step(ErrorKind::Timeout),
+        "Check the network or set a longer timeout in Settings, then retry."
+    );
+    assert_eq!(ErrorKind::from_name("Unknown"), None);
+}
+
+#[test]
+fn a_reason_that_gives_the_next_step_gets_no_second_one() {
+    use choscordb_driver_api::{RecoveryHint, failure_message};
+    assert_eq!(
+        failure_message(
+            "Could not connect",
+            "The server refused. Check the server and the network.",
+            RecoveryHint::CheckConnection
+        ),
+        "Could not connect: The server refused. Check the server and the network."
+    );
+    assert_eq!(
+        failure_message(
+            "Could not connect",
+            "The server refused. Check that it runs there.",
+            RecoveryHint::CheckConnection
+        ),
+        "Could not connect: The server refused. Check that it runs there."
+    );
+    assert_eq!(
+        failure_message(
+            "Could not apply the changes",
+            "ERROR. Check constraint 'price' is violated.",
+            RecoveryHint::CheckValue
+        ),
+        "Could not apply the changes: ERROR. Check constraint 'price' is violated. \
+         Check the value and retry."
+    );
+}

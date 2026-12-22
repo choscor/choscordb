@@ -1047,10 +1047,6 @@ impl Budget {
         Ok(())
     }
 }
-fn push(output: &mut Vec<SchemaObject>, object: SchemaObject) {
-    output.reserve_exact(1);
-    output.push(object);
-}
 fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
     let mut budget = Budget::new();
     let mut output = Vec::new();
@@ -1063,10 +1059,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                 .map_err(normalize)?
                 .as_str()
                 .map_err(|_| limit())?;
-            push(
-                &mut output,
-                budget.object(&[name], None, name, &[name], ObjectKind::Database, true)?,
-            );
+            output.push(budget.object(&[name], None, name, &[name], ObjectKind::Database, true)?);
         }
         return Ok(output);
     };
@@ -1074,17 +1067,14 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
     match names.as_slice() {
         [schema] => {
             for (label, key) in [("Tables", "table"), ("Views", "view"), ("Indexes", "index")] {
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, "group", key],
-                        Some(&parent),
-                        label,
-                        &[schema],
-                        ObjectKind::Group,
-                        true,
-                    )?,
-                );
+                output.push(budget.object(
+                    &[schema, "group", key],
+                    Some(&parent),
+                    label,
+                    &[schema],
+                    ObjectKind::Group,
+                    true,
+                )?);
             }
             Ok(output)
         }
@@ -1141,7 +1131,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                             },
                         },
                     )?;
-                    push(&mut output, index);
+                    output.push(index);
                 }
                 return Ok(output);
             }
@@ -1162,21 +1152,18 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                     .map_err(normalize)?
                     .as_str()
                     .map_err(|_| limit())?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, name],
-                        Some(&parent),
-                        name,
-                        &[schema, name],
-                        if kind == "view" {
-                            ObjectKind::View
-                        } else {
-                            ObjectKind::Table
-                        },
-                        true,
-                    )?,
-                );
+                output.push(budget.object(
+                    &[schema, name],
+                    Some(&parent),
+                    name,
+                    &[schema, name],
+                    if kind == "view" {
+                        ObjectKind::View
+                    } else {
+                        ObjectKind::Table
+                    },
+                    true,
+                )?);
             }
             Ok(output)
         }
@@ -1243,19 +1230,16 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                         _ => "No",
                     },
                 )?;
-                push(&mut output, obj);
+                output.push(obj);
                 if pk > 0 {
-                    push(
-                        &mut output,
-                        budget.object(
-                            &[schema, table, "pk", &name],
-                            Some(&parent),
-                            &name,
-                            &[&name],
-                            ObjectKind::PrimaryKey,
-                            false,
-                        )?,
-                    );
+                    output.push(budget.object(
+                        &[schema, table, "pk", &name],
+                        Some(&parent),
+                        &name,
+                        &[&name],
+                        ObjectKind::PrimaryKey,
+                        false,
+                    )?);
                 }
             }
             let mut q = db
@@ -1264,29 +1248,23 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
             let mut rows = q.query(params![table, schema]).map_err(normalize)?;
             while let Some(r) = rows.next().map_err(normalize)? {
                 let name: String = r.get(0).map_err(normalize)?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, table, "index", &name],
+                output.push(budget.object(
+                    &[schema, table, "index", &name],
+                    Some(&parent),
+                    &name,
+                    &[schema, &name],
+                    ObjectKind::Index,
+                    false,
+                )?);
+                if r.get::<_, i64>(1).map_err(normalize)? != 0 {
+                    output.push(budget.object(
+                        &[schema, table, "unique", &name],
                         Some(&parent),
                         &name,
-                        &[schema, &name],
-                        ObjectKind::Index,
+                        &[&name],
+                        ObjectKind::UniqueKey,
                         false,
-                    )?,
-                );
-                if r.get::<_, i64>(1).map_err(normalize)? != 0 {
-                    push(
-                        &mut output,
-                        budget.object(
-                            &[schema, table, "unique", &name],
-                            Some(&parent),
-                            &name,
-                            &[&name],
-                            ObjectKind::UniqueKey,
-                            false,
-                        )?,
-                    );
+                    )?);
                 }
             }
             let mut q = db
@@ -1296,17 +1274,14 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
             while let Some(r) = rows.next().map_err(normalize)? {
                 let key = r.get::<_, i64>(0).map_err(normalize)?.to_string();
                 let name: String = r.get(1).map_err(normalize)?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, table, "fk", &key, &name],
-                        Some(&parent),
-                        &name,
-                        &[&name],
-                        ObjectKind::ForeignKey,
-                        false,
-                    )?,
-                );
+                output.push(budget.object(
+                    &[schema, table, "fk", &key, &name],
+                    Some(&parent),
+                    &name,
+                    &[&name],
+                    ObjectKind::ForeignKey,
+                    false,
+                )?);
             }
             let mut q = db
                 .prepare(&format!(
@@ -1331,7 +1306,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                 budget.available(&mut obj, "Timing", timing)?;
                 budget.available(&mut obj, "Event", event)?;
                 budget.available(&mut obj, "Definition", definition)?;
-                push(&mut output, obj);
+                output.push(obj);
             }
             for obj in &mut output {
                 let p = parts(&obj.id)?;

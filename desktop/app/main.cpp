@@ -22,6 +22,17 @@
 #endif
 #include <chrono>
 #include <future>
+#include <system_error>
+namespace {
+std::future<bool> startDiagnostics(choscordb::DiagnosticsService& diagnostics) {
+    try {
+        return std::async(std::launch::async, [&diagnostics] { return diagnostics.start(); });
+    } catch (const std::system_error&) {
+        return {};
+    }
+}
+}
+
 int main(int argc, char** argv) {
     const auto askpass = choscordb::ssh_askpass_exit_code();
     if (askpass >= 0)
@@ -60,12 +71,7 @@ int main(int argc, char** argv) {
     }
     const auto& dataDirectory = applicationData.path;
     choscordb::DiagnosticsService diagnostics(dataDirectory, app.applicationVersion());
-    std::future<bool> diagnosticsStartup;
-    try {
-        diagnosticsStartup =
-            std::async(std::launch::async, [&diagnostics] { return diagnostics.start(); });
-    } catch (...) {
-    }
+    auto diagnosticsStartup = startDiagnostics(diagnostics);
     choscordb::DiagnosticsWatchdog watchdog(&app, &diagnostics);
     const auto storagePath = QDir(dataDirectory).filePath("choscordb.sqlite");
     choscordb::MainWindow window(nullptr, storagePath, &diagnostics);

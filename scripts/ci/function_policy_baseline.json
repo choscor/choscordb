@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1670
+    "run lines": 1668
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 78
@@ -276,17 +276,14 @@
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "edit_target lines": 131,
-    "load_inner lines": 379,
+    "load_inner lines": 358,
     "object_graph lines": 321,
     "result_cells lines": 163,
     "schema_graph lines": 85
   },
-  "crates/driver-sqlite/src/object_data.rs": {
-    "open lines": 70
-  },
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
-    "execute lines": 251,
+    "execute lines": 222,
     "run lines": 160
   },
   "crates/export/src/chunked.rs": {
@@ -374,12 +371,12 @@
     "AppearanceController::AppearanceController lines": 100
   },
   "desktop/app/main.cpp": {
-    "main lines": 136
+    "main lines": 131
   },
   "desktop/app/main_window.cpp": {
-    "MainWindow::addEditor lines": 79,
+    "MainWindow::addEditor lines": 78,
     "MainWindow::makeObjectExplorer lines": 118,
-    "MainWindow::showScreen lines": 65
+    "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
     "MainWindow::showDiagnosticsExport lines": 211
@@ -399,18 +396,18 @@
     "MainWindow::requestObjectAction lines": 66
   },
   "desktop/app/main_window_pins.cpp": {
-    "MainWindow::initializePins lines": 301,
+    "MainWindow::initializePins lines": 293,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
     "MainWindow::activateQuickSearch lines": 167,
     "MainWindow::scanQuickSearchEditors lines": 74,
-    "MainWindow::showQuickSearch lines": 175,
+    "MainWindow::showQuickSearch lines": 173,
     "MainWindow::updateQuickObjectRows lines": 86,
     "MainWindow::updateQuickSearch lines": 119
   },
   "desktop/app/main_window_saved_sql.cpp": {
-    "MainWindow::connectSavedSql lines": 336
+    "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
     "MainWindow::buildUi lines": 639
@@ -445,14 +442,14 @@
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
     "QueryWorkspace::openCellEditor lines": 90,
-    "QueryWorkspace::saveCellEditor lines": 65
+    "QueryWorkspace::saveCellEditor lines": 64
   },
   "desktop/app/query_workspace_copy.cpp": {
     "QueryWorkspace::handleCopyEvent lines": 62,
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 406,
+    "QueryWorkspace::handleEvent lines": 399,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -476,7 +473,7 @@
     "drawCheckboxIndicator lines": 70
   },
   "desktop/design_system/column_row/column_row.cpp": {
-    "ColumnRowDelegate::paint lines": 66
+    "ColumnRowDelegate::paint lines": 62
   },
   "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp": {
     "ConfirmationDialog::prepareContent lines": 135
@@ -495,16 +492,16 @@
     "iconResourcePath lines": 91
   },
   "desktop/design_system/menu/embedded_popup.h": {
-    "EmbeddedPopup::eventFilter lines": 156
+    "EmbeddedPopup::eventFilter lines": 155
   },
   "desktop/design_system/metrics/metrics.cpp": {
-    "dimension lines": 73
+    "dimension lines": 70
   },
   "desktop/design_system/quick_search/quick_search_dialog.cpp": {
     "QuickSearchDialog::QuickSearchDialog lines": 86
   },
   "desktop/design_system/status_line/status_line.cpp": {
-    "StatusLine::fitContent lines": 132
+    "StatusLine::fitContent lines": 127
   },
   "desktop/design_system/style/stylesheet.cpp": {
     "styleTokens lines": 90

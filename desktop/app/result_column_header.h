@@ -132,7 +132,7 @@ class ResultColumnHeader final : public QHeaderView {
             const QFontMetrics secondaryMetrics(small);
             const auto textWidth = [&](const QString& candidate) {
                 const int primaryLength = type.isEmpty()
-                                              ? candidate.size()
+                                              ? int(candidate.size())
                                               : std::min(int(name.size()), int(candidate.size()));
                 return primaryMetrics.horizontalAdvance(candidate.left(primaryLength)) +
                        secondaryMetrics.horizontalAdvance(candidate.mid(primaryLength));
@@ -140,7 +140,7 @@ class ResultColumnHeader final : public QHeaderView {
             QString shown = label;
             if (textWidth(label) > available) {
                 int lower = 0;
-                int upper = label.size();
+                int upper = int(label.size());
                 while (lower < upper) {
                     const int middle = (lower + upper + 1) / 2;
                     if (textWidth(label.left(middle) + QChar(0x2026)) <= available)

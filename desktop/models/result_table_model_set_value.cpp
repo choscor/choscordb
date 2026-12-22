@@ -75,18 +75,19 @@ QString ResultTableModel::stageCells(std::vector<StagedCell> cells, GridHistoryA
         if (bytes)
             needed.binary(*bytes);
     }
-    const auto budgetError = tr("These values exceed the remaining edit memory budget. Change "
-                                "fewer cells or discard other staged edits.");
+    auto budgetError = tr("These values exceed the remaining edit memory budget. Change "
+                          "fewer cells or discard other staged edits.");
     if (needed.bytes > byteBudget_ - residentBytes_ - stagedBytes_ + released)
         return budgetError;
     if (cells.empty())
         return {};
     int top = rowCount(), bottom = -1, left = columnCount(), right = -1;
-    startStep();
+    auto& step = startStep();
     for (auto& cell : cells) {
         if (!stageCellAt(cell.row, cell.column, std::move(cell.value), {})) {
-            auto partial = std::exchange(recording_, std::nullopt);
-            replayChanges(partial->changes, true);
+            auto partial = std::move(step.changes);
+            recording_.reset();
+            replayChanges(partial, true);
             return budgetError;
         }
         top = std::min(top, cell.row);

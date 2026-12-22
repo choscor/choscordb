@@ -36,7 +36,7 @@ class CompletionServiceTest : public QObject {
     void malformedAndOversizedInputCannotReachCompletion() {
         choscordb::CompletionService service;
         QVERIFY(!service.complete(QString(QChar(0xd800)), 0, true).valid);
-        constexpr qsizetype bound = 16 * 1024 * 1024;
+        constexpr qsizetype bound = qsizetype{16} * 1024 * 1024;
         QVERIFY(!service.complete(QString(bound + 1, QChar('a')), 0, true).valid);
         QVERIFY(!service.complete(QString::fromUtf8("é"), 1, true).valid);
     }

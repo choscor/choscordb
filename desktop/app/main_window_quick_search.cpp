@@ -121,9 +121,8 @@ void MainWindow::showQuickSearch() {
                     quickHistoryClearToken_ = 0;
                     quickHistoryClearing_ = workspace_->adapter()->historyClearInProgress();
                     refreshQuickSearchIfOpen();
-                    quickHistoryError_ =
-                        tr("Could not clear the history: %1. %2")
-                            .arg(error, EngineAdapter::recoveryHint(RecoveryHint::Retry));
+                    quickHistoryError_ = EngineAdapter::failureMessage(
+                        tr("Could not clear the history"), error, RecoveryHint::Retry);
                     renderQuickSearch();
                     return;
                 }
@@ -131,9 +130,8 @@ void MainWindow::showQuickSearch() {
                     return;
                 quickHistoryToken_ = 0;
                 quickHistoryPending_ = false;
-                quickHistoryError_ =
-                    tr("Could not search the history: %1. %2")
-                        .arg(error, EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry));
+                quickHistoryError_ = EngineAdapter::failureMessage(
+                    tr("Could not search the history"), error, RecoveryHint::RefineOrRetry);
                 renderQuickSearch();
             });
         connect(workspace_->adapter(), &EngineAdapter::historyClearStarted, this,
@@ -642,8 +640,8 @@ void MainWindow::activateQuickSearch(const QString& id) {
         return;
     }
     bool navigated = false;
-    if (const auto found = quickObjectMatches_.constFind(id); found != quickObjectMatches_.cend()) {
-        const auto object = found.value();
+    if (quickObjectMatches_.contains(id)) {
+        const auto object = quickObjectMatches_.value(id);
         const quint64 connection = object.value(QStringLiteral("connection")).toULongLong();
         const QString objectId = object.value(QStringLiteral("objectId")).toString();
         const QString kind = object.value(QStringLiteral("kind")).toString();
@@ -749,8 +747,8 @@ void MainWindow::activateQuickSearch(const QString& id) {
                     .arg(EngineAdapter::recoveryHint(RecoveryHint::RetryFromHistory)));
         return;
     }
-    if (const auto found = quickEditorMatches_.constFind(id); found != quickEditorMatches_.cend()) {
-        const auto match = found.value();
+    if (quickEditorMatches_.contains(id)) {
+        const auto match = quickEditorMatches_.value(id);
         if (!match.editor || editors_->indexOf(match.editor) < 0 ||
             match.editor->revision() != match.revision) {
             updateQuickSearch(quickSearch_->query());

@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QItemSelectionModel>
 #include <QLineEdit>
+#include <QList>
 #include <QListWidget>
 #include <QMenu>
 #include <QSet>
@@ -111,31 +112,23 @@ void MainWindow::initializePins(const Ui& ui) {
         pinnedList_->setVisible(hasPins);
         if (!hasPins)
             return;
-        const auto updateRows = [this](auto&& self, const QModelIndex& parent) -> void {
+        int height = 0;
+        QList<QModelIndex> pending{QModelIndex{}};
+        while (!pending.isEmpty()) {
+            const auto parent = pending.takeLast();
             for (int row = 0; row < pinnedModel_->rowCount(parent); ++row) {
                 const auto child = pinnedModel_->index(row, 0, parent);
                 const bool hidden = !showsSidebarChild(child);
                 if (pinnedList_->isRowHidden(row, parent) != hidden)
                     pinnedList_->setRowHidden(row, parent, hidden);
-                if (!hidden && pinnedList_->isExpanded(child))
-                    self(self, child);
-            }
-        };
-        updateRows(updateRows, {});
-        const auto visibleHeight = [this](auto&& self, const QModelIndex& parent) -> int {
-            int height = 0;
-            for (int row = 0; row < pinnedModel_->rowCount(parent); ++row) {
-                if (pinnedList_->isRowHidden(row, parent))
+                if (hidden)
                     continue;
-                const auto child = pinnedModel_->index(row, 0, parent);
                 height += pinnedList_->sizeHintForIndex(child).height();
                 if (pinnedList_->isExpanded(child))
-                    height += self(self, child);
+                    pending.append(child);
             }
-            return height;
-        };
-        pinnedList_->setFixedHeight(visibleHeight(visibleHeight, {}) +
-                                    2 * pinnedList_->frameWidth());
+        }
+        pinnedList_->setFixedHeight(height + 2 * pinnedList_->frameWidth());
     };
     auto* pinnedGeometryTimer = new QTimer(pinnedList_);
     pinnedGeometryTimer->setSingleShot(true);

@@ -2,6 +2,7 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
@@ -180,16 +181,16 @@ struct QueryPreferenceLimits {
 };
 struct AppearanceLayout {
     AppearanceLayout();
-    quint32 version;
+    quint32 version = 0;
     QString theme;
-    quint32 navigatorWidth, historyHeight;
-    quint16 editorResultsSplit;
-    bool navigatorVisible, historyVisible;
-    quint8 sidebarTab;
+    quint32 navigatorWidth = 0, historyHeight = 0;
+    quint16 editorResultsSplit = 0;
+    bool navigatorVisible = false, historyVisible = false;
+    quint8 sidebarTab = 0;
     QList<QPair<QString, quint32>> resultColumnWidths;
-    qint32 x, y;
-    quint32 width, height;
-    bool maximized, hasScreenName;
+    qint32 x = 0, y = 0;
+    quint32 width = 0, height = 0;
+    bool maximized = false, hasScreenName = false;
     QString screenName;
 };
 struct SavedEditorDocument {
@@ -268,32 +269,6 @@ enum class RowStatusCause : uint8_t {
     Disconnected,
     ChildrenCached,
     ChildrenCachedFailed
-};
-enum class RecoveryHint : uint8_t {
-    Retry,
-    RetryQuery,
-    RefineOrRetry,
-    Refresh,
-    ActivatePin,
-    RetryFromNavigator,
-    RetryFromHistory,
-    OpenPreferences,
-    RetryOrResetAppearance,
-    RetryAppearanceBeforeSave,
-    RestoreConnection,
-    RefreshNavigator,
-    CheckConnection,
-    ReconnectAndRefresh,
-    RetryRecovery,
-    RetryConnection,
-    InspectSshServer,
-    UseApprovedKey,
-    RetryApproval,
-    ReconnectManually,
-    ReconnectAndRefreshNavigator,
-    CheckFile,
-    CheckValue,
-    CheckDataFirst
 };
 struct RowStatus {
     RowStatusKind kind = RowStatusKind::None;
@@ -542,10 +517,10 @@ struct RowLimitedSql {
     std::optional<quint32> applied;
 };
 struct SqlSelection {
-    bool valid;
-    quint64 start;
-    quint64 end;
-    bool confirmation;
+    bool valid = false;
+    quint64 start = 0;
+    quint64 end = 0;
+    bool confirmation = false;
     bool readsOnly = false;
 };
 struct PlannedStatement {
@@ -846,6 +821,7 @@ class EngineAdapter final : public QObject {
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);
+    static RecoveryHint failureHint(const BridgeEvent& event, RecoveryHint action);
     static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }

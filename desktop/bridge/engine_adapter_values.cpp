@@ -330,6 +330,14 @@ CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectManually);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectAndRefreshNavigator);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckFile);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckValue);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckCredentials);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckSsl);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckNetwork);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ChooseSupported);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReduceWork);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectQuery);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckDataFirst);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReportFault);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, EditCell);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, SetNull);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Paste);
@@ -457,6 +465,7 @@ CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Pending);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Planning);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Applying);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Failed);
+CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Unknown);
 CHOSCORDB_SAME_ENUMERATOR(TransactionPhase, TransactionPhaseDto, Inactive);
 CHOSCORDB_SAME_ENUMERATOR(TransactionPhase, TransactionPhaseDto, Active);
 CHOSCORDB_SAME_ENUMERATOR(TransactionPhase, TransactionPhaseDto, Ending);
@@ -467,6 +476,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, PlanFailed);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Apply);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Applied);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyFailed);
+CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyUnknown);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Discard);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Begin);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Commit);
@@ -674,12 +684,16 @@ QString EngineAdapter::sshTrustNote(SshTrustNote note) {
 }
 const QString& EngineAdapter::recoveryHint(RecoveryHint hint) {
     static const auto texts = [] {
-        std::array<QString, std::size_t(RecoveryHint::CheckValue) + 1> loaded;
+        std::array<QString, std::size_t(RecoveryHint::ReportFault) + 1> loaded;
         for (std::size_t i = 0; i < loaded.size(); ++i)
             loaded[i] = fromRust(recovery_hint_text(static_cast<RecoveryHintDto>(i)));
         return loaded;
     }();
     return texts.at(std::size_t(hint));
+}
+RecoveryHint EngineAdapter::failureHint(const BridgeEvent& event, RecoveryHint action) {
+    return static_cast<RecoveryHint>(
+        failure_next_step(rust::Str(event.error_kind), static_cast<RecoveryHintDto>(action)));
 }
 QString EngineAdapter::failureMessage(const QString& failure, const QString& detail,
                                       RecoveryHint hint) {

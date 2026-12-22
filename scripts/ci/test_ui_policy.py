@@ -540,7 +540,7 @@ class UiPolicyTest(unittest.TestCase):
             'message(tr("History clear failed: %1").arg(error));\n'
             'message(tr("Export failed. %1").arg(error));\n'
             'message(tr("Unable to open the file."));\n'
-            'message(tr("Could not clear the history: %1").arg(error));\n'
+            'reportFailure(tr("Could not clear the history"), error, hint);\n'
             'toast_->showToast(tr("Export failed"), body, ToastVariant::Danger);\n'
             'message(tr("Failed to load result page: %1").arg(error));\n'
         )
@@ -554,6 +554,24 @@ class UiPolicyTest(unittest.TestCase):
                 "desktop/widgets/sample.cpp:3: error sentence form (use Could not …)",
                 "desktop/widgets/sample.cpp:6: error sentence form (use Could not …)",
             ],
+        )
+
+    def test_rejects_a_failure_without_a_next_step(self):
+        source = (
+            'status->showError(tr("Could not load the value: %1").arg(error));\n'
+            'status->showError(tr("Could not open the folder."));\n'
+            'emit warningChanged(tr("Layout could not be saved: %1").arg(error));\n'
+            'reportFailure(tr("Could not connect to %1").arg(name), error, hint);\n'
+        )
+        temporary, root = self.fixture(source)
+        with temporary:
+            found = ui_policy.violations(root)
+        rule = (
+            "failure without a next step "
+            "(use reportFailure or EngineAdapter::failureMessage)"
+        )
+        self.assertEqual(
+            found, [f"desktop/widgets/sample.cpp:{line}: {rule}" for line in (1, 2, 3)]
         )
 
     def test_rejects_terms_that_the_term_list_does_not_permit(self):

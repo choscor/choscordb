@@ -61,7 +61,6 @@ class ModernUiTest final : public QObject {
     void savedProfileBadgesDistinguishDriversInBothThemes();
     void completedResultsKeepContentWidthsAndDisableCancel();
     void findFromHistoryReturnsToExistingSqlAndDoesNotCreateClosedDocuments();
-    void captureScreenFixtures();
     void newLayoutUsesReferenceProportionsAndPreservesSavedPlacement();
     void centralScreensPreserveDraftsAndLastCloseReturnsToStart();
     void startListsRealSavedProfilesAndConnectsWithoutExecuting();

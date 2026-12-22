@@ -585,7 +585,8 @@ void QueryWorkspace::readObjectData(quint64 connection, const QString& object, c
         clearViewState();
     }
     if (!query_)
-        message(tr("Could not read the object: %1").arg(commandError_));
+        message(EngineAdapter::failureMessage(tr("Could not read the object"), commandError_,
+                                              RecoveryHint::Refresh));
     if (query_) {
         editTargetToken_ = nextEditRequestToken();
         adapter_->inspectEditTarget(connection, object, editTargetToken_, time);
@@ -685,7 +686,8 @@ void QueryWorkspace::documentChanged() {
         widgets_.messages->setPlainText(saved.value("messages").toString());
         presentExecutionState(documentState(editor), saved.value("detail").toString(),
                               {saved.value("duration").toString(), saved.value("page").toString(),
-                               saved.value("rows").toString(), saved.value("memory").toString()},
+                               saved.value("rows").toString(), saved.value("memory").toString(),
+                               saved.value("nextStep").toString()},
                               source.isEmpty() ? documentTarget(editor) : source);
     }
     updateActions();
@@ -940,8 +942,8 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     resultOrigin_ = tr("%1 · %2").arg(title, editor->targetLabel());
     widgets_.messages->clear();
     message(tr("SQL result: %1").arg(resultOrigin_));
-    statementQueue_ = statements;
+    statementQueue_ = std::move(statements);
     statementEditor_ = editor;
-    submitStatement();
+    submitStatement(*connection);
 }
 }

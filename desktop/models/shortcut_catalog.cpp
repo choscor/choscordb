@@ -13,7 +13,7 @@ bool parseSequence(const QString& text, QKeySequence& sequence) {
     if (sequence.isEmpty())
         return false;
     for (int i = 0; i < sequence.count(); ++i)
-        if (sequence[i].key() == Qt::Key_unknown || sequence[i].key() == Qt::Key(0))
+        if (sequence[i].key() == Qt::Key_unknown || sequence[i].toCombined() == 0)
             return false;
     auto canonical = sequence.toString(QKeySequence::PortableText);
     auto requested = text.trimmed();

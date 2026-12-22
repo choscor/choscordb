@@ -136,44 +136,34 @@ jobs:
           path: build/sccache
           key: sccache-native-${{ github.sha }}
           restore-keys: sccache-native-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: qt
-        with:
-          path: |
-            build/ci/qt
-            build/ci/qscintilla
-          key: qt-ubuntu-24.04-${{ hashFiles('scripts/ci/desktop.py', 'scripts/ci/bootstrap_qscintilla.py', 'scripts/ci/requirements.txt') }}
-      - name: Install native and pinned build tools
+      - uses: ./.github/actions/linux-native
+      - name: Install the compiler cache and PostgreSQL 17
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential pkg-config libdbus-1-dev libssl-dev libgl-dev libegl-dev \
-            libcairo2 libfontconfig1-dev libfreetype-dev libx11-dev libx11-xcb-dev \
-            libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev libxcb-image0-dev \
-            libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev \
-            libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-util-dev \
-            libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxext-dev \
-            libxfixes-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev \
-            sccache
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-17
+          sudo apt-get install -y postgresql-17 sccache
           sudo install -d -m 1777 /var/run/postgresql
-          python -m pip install --requirement scripts/ci/requirements.txt
-      - name: Install Qt and verified QScintilla sources
-        if: steps.qt.outputs.cache-hit != 'true'
-        run: python scripts/ci/quality.py native-dependencies
       - name: Start owned PostgreSQL fixture
         run: |
           python3 scripts/integration/postgres_fixture.py start --bin-dir /usr/lib/postgresql/17/bin
           python3 scripts/integration/postgres_fixture.py env | jq --raw-output 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
       - name: Build and test the native app offscreen, with a live PostgreSQL server
         run: python scripts/ci/quality.py native-build native-tests
+      - name: Compare the memory and the blocked time of the app with the baseline
+        run: python scripts/ci/quality.py performance-app
       - name: Preserve PostgreSQL failure logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: postgres-17-native-logs
           path: build/integration/postgres/server.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Preserve the pictures of the changed screens
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-pictures
+          path: build/ci/native/screen-pictures
           if-no-files-found: ignore
           retention-days: 14
       - name: Show compiler cache statistics
