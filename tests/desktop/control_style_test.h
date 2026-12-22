@@ -15,6 +15,7 @@ class ControlStyleTest final : public QObject {
     void scrolledTextContextMenuCopiesTheClickedLink();
     void nativeToolbarContextMenuUsesCursor();
     void fontComboResizePreservesOwnerGeometry();
+    void labelsAndTooltipsShowMarkupAsText();
     void menuCheckmarkUsesTheSharedVectorPath();
     void treePointerSelectionDoesNotFrameTheEntireViewport();
     void comboPopupUsesOneBorderAndFilledSelection();
