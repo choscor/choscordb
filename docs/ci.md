@@ -301,7 +301,8 @@ The release gate also calls each other workflow.
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
-- Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
+- `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
+- Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.

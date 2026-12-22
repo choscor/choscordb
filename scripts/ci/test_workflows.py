@@ -366,12 +366,11 @@ def validate_coverage(coverage):
             (
                 report,
                 f"lcov2xml build/coverage/{report}",
+                f"scripts/ci/coverage_policy.py {job} build/coverage/{report}",
                 "actions/upload-artifact@",
                 "if-no-files-found: error",
             ),
         )
-    if re.search(r"fail-under|threshold", coverage, re.IGNORECASE):
-        raise AssertionError("coverage is artifact-only during baseline collection")
     cpp = yaml_block(coverage, "cpp", 2)
     require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
 
