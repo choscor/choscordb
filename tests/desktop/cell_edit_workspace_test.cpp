@@ -61,9 +61,10 @@ class CellEditWorkspaceTest : public QObject {
         const auto position = text->cursorRect().center();
         QMimeData mime;
         mime.setText("X\r\nY");
-        QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(text->viewport(), &enter);
-        QDropEvent drop(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDropEvent drop(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(text->viewport(), &drop);
         QVERIFY(!drop.isAccepted());
         QTest::keyClicks(text, "!");

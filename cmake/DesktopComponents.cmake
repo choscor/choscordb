@@ -57,7 +57,7 @@ choscordb_add_library(choscordb-design-system
 target_include_directories(choscordb-design-system PUBLIC desktop)
 target_link_libraries(choscordb-design-system PUBLIC Qt6::Widgets Qt6::Svg)
 if(UNIX AND NOT APPLE)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+  find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
   target_link_libraries(choscordb-design-system PRIVATE Qt6::DBus)
 endif()
 if(APPLE)

@@ -347,7 +347,7 @@ class PreferencesWorkspaceTest : public QObject {
         auto* select = dialog->findChild<QComboBox*>("appearanceTheme");
         QTRY_VERIFY(select->isEnabled());
         const auto rowTops = [select] {
-            select->showPopup();
+            QTest::keyClick(select, Qt::Key_Down, Qt::AltModifier);
             QList<int> tops;
             if (!QTest::qWaitFor([select] { return select->view()->isVisible(); }))
                 return tops;

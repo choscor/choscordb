@@ -11,7 +11,7 @@ import tomllib
 from bootstrap_qscintilla import macos_native_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
-QT_VERSION = "6.8.3"
+QT_VERSION = "6.12.1"
 
 
 def run(args, **kwargs):
@@ -26,6 +26,15 @@ def configuration():
     if system == "Darwin":
         return "mac", "clang_64", "macos"
     return "linux", "linux_gcc_64", "gcc_64"
+
+
+def qt_package(host, architecture):
+    if host != "windows":
+        return ["install-qt", host, "desktop", QT_VERSION, architecture]
+    release = f"qt6_{QT_VERSION.replace('.', '')}"
+    folder = f"{release}/{release}_{architecture.removeprefix('win64_')}"
+    package = f"qt.{release.replace('_', '.')}.{architecture}"
+    return ["install-tool", host, "desktop", folder, package]
 
 
 def main():
@@ -61,11 +70,7 @@ def main():
                 sys.executable,
                 "-m",
                 "aqt",
-                "install-qt",
-                host,
-                "desktop",
-                QT_VERSION,
-                architecture,
+                *qt_package(host, architecture),
                 "--outputdir",
                 str(tools / "qt"),
             ]

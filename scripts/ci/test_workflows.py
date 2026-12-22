@@ -299,7 +299,7 @@ def validate_coverage(coverage):
     if re.search(r"fail-under|threshold", coverage, re.IGNORECASE):
         raise AssertionError("coverage is artifact-only during baseline collection")
     cpp = yaml_block(coverage, "cpp", 2)
-    require_values(cpp, ("brew install llvm", "6.8.3/macos:"))
+    require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
 
 
 class WorkflowPolicyTests(unittest.TestCase):

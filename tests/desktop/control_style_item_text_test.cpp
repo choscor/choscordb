@@ -1,8 +1,10 @@
 #include "control_style_test.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/theme_manager.h"
+#include <QLabel>
 #include <QListWidget>
 #include <QStyle>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QtMath>
@@ -64,4 +66,27 @@ void ControlStyleTest::renderedItemTextKeepsTheItemPadding() {
     const int textLeft = qFloor(changedColumn / withText.devicePixelRatio());
     const int textMargin = view->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, view);
     QVERIFY2(textLeft >= spacing(leftPadding) + textMargin, qPrintable(QString::number(textLeft)));
+}
+
+void ControlStyleTest::labelsAndTooltipsShowMarkupAsText() {
+    const QString markup = "<img src='file:///missing.png'>name";
+    QWidget root;
+    QLabel detected(markup, &root);
+    QLabel rich(markup, &root);
+    rich.setTextFormat(Qt::RichText);
+    root.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&root));
+    QCOMPARE(detected.textFormat(), Qt::PlainText);
+    QCOMPARE(detected.text(), markup);
+    QCOMPARE(rich.textFormat(), Qt::RichText);
+
+    QToolTip::showText(root.mapToGlobal(QPoint(1, 1)), markup, &root);
+    QLabel* tip = nullptr;
+    for (auto* widget : QApplication::topLevelWidgets())
+        if (widget->inherits("QTipLabel"))
+            tip = qobject_cast<QLabel*>(widget);
+    QVERIFY(tip);
+    QCOMPARE(tip->textFormat(), Qt::PlainText);
+    QCOMPARE(tip->text(), markup);
+    QToolTip::hideText();
 }
