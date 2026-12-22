@@ -4,6 +4,8 @@
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "bridge/request_token.h"
+#include "bridge/rust_text.h"
+#include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/icons.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
@@ -309,6 +311,37 @@ class RecoveryTest : public QObject {
                  int(object.pane));
     }
 
+    void aReportedHistoryFailureDoesNotBlockTheNextClose() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("metadata.sqlite");
+        EngineAdapter adapter(nullptr, path);
+        QSignalSpy failed(&adapter, &EngineAdapter::shutdownFailed);
+        QSignalSpy ready(&adapter, &EngineAdapter::shutdownReady);
+        QStringList kinds;
+        connect(&adapter, &EngineAdapter::eventReady, this, [&](const BridgeEvent& event) {
+            kinds.append(bridge_detail::fromRust(event.kind));
+            if (kinds.last() == "schema")
+                adapter.fetchPage(event.id);
+        });
+        const auto connection = adapter.connectSqlite(path);
+        QVERIFY(connection);
+        QTRY_VERIFY(kinds.contains("connected"));
+        QVERIFY(adapter.execute(*connection,
+                                "CREATE TRIGGER refuse_history BEFORE INSERT ON query_history "
+                                "BEGIN SELECT RAISE(FAIL, 'refused'); END"));
+        QTRY_VERIFY(kinds.contains("query_finished"));
+        kinds.clear();
+        QVERIFY(adapter.execute(*connection,
+                                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
+                                "SELECT count(*) FROM n"));
+        QTRY_VERIFY(kinds.contains("schema"));
+        adapter.beginShutdown();
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(failed.constFirst().constFirst().toString().contains("history was not saved"));
+        adapter.beginShutdown();
+        QTRY_COMPARE(ready.count(), 1);
+        QCOMPARE(failed.count(), 1);
+    }
     void anInterruptedReconnectLetsTheUserConnectAgain_data() {
         QTest::addColumn<bool>("closeConnection");
         QTest::newRow("the user clears the connection") << false;
