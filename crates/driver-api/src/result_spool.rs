@@ -12,8 +12,6 @@ use std::{
 
 pub const SPOOL_BATCH_ROWS: usize = 256;
 pub const SPOOL_BATCH_BYTES: usize = 4 * 1024 * 1024;
-const MAX_INLINE_VALUE_BYTES: usize = 16 * 1024;
-const MAX_INLINE_ROW_BYTES: usize = 64 * 1024;
 const MAX_ENCODED_ROW_BYTES: usize = 4 * 1024 * 1024;
 
 pub struct SpooledSet {
@@ -79,6 +77,16 @@ fn limit() -> DriverError {
     DriverError::new(ErrorKind::ResourceLimit, "Result exceeds the memory budget")
 }
 
+struct Waiting(Option<Arc<Cancellation>>);
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if let Some(cancel) = &self.0 {
+            cancel.request();
+        }
+    }
+}
+
 pub struct RowWriter<'a> {
     file: &'a Mutex<File>,
     values: ValueSpool,
@@ -86,26 +94,7 @@ pub struct RowWriter<'a> {
 
 impl RowWriter<'_> {
     pub fn write(&mut self, mut row: Row) -> Result<()> {
-        let mut inline = 0usize;
-        for value in &mut row {
-            let too_large = |bytes: usize| {
-                bytes > MAX_INLINE_VALUE_BYTES
-                    || inline.saturating_add(bytes) > MAX_INLINE_ROW_BYTES
-            };
-            let deferred = match value {
-                Value::Text(text) | Value::Json(text) if too_large(text.len()) => {
-                    Some(self.values.store(text.as_bytes(), true)?)
-                }
-                Value::Binary(bytes) if too_large(bytes.len()) => {
-                    Some(self.values.store(bytes, false)?)
-                }
-                _ => None,
-            };
-            if let Some(deferred) = deferred {
-                *value = deferred;
-            }
-            inline = inline.saturating_add(value.estimated_bytes());
-        }
+        self.values.defer_large(&mut row)?;
         let bytes = row_codec::encode(&row)?;
         if bytes.len() > MAX_ENCODED_ROW_BYTES {
             return Err(limit());
@@ -182,6 +171,7 @@ impl ResultSpool {
         cancel: Arc<Cancellation>,
         independent: bool,
     ) -> Result<SpooledCursor> {
+        let mut waiting = Waiting(Some(cancel.clone()));
         loop {
             let changed = self.changed.notified();
             tokio::pin!(changed);
@@ -189,6 +179,7 @@ impl ResultSpool {
             let ready = {
                 let state = self.lock()?;
                 if let Some((0, failure)) = &state.failure {
+                    waiting.0 = None;
                     return Err(failure.clone());
                 }
                 state
@@ -198,6 +189,7 @@ impl ResultSpool {
                     .map(|set| set.columns.clone())
             };
             if let Some(columns) = ready {
+                waiting.0 = None;
                 return Ok(SpooledCursor {
                     shared: self.clone(),
                     columns,

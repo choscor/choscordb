@@ -1,14 +1,13 @@
 use crate::object::{Group, Key, Name, OracleObject, Relation, Routine, quote};
 use crate::session::{Guard, call};
 use choscordb_driver_api::{
-    Column, DriverError, ErrorKind, MetadataAvailability, MetadataPage, MetadataProperty, ObjectId,
-    ObjectKind, PRIMARY_KEY_POSITION, Result, SchemaObject,
+    CatalogWindow, Column, DriverError, ErrorKind, MAX_CATALOG_OBJECTS, MetadataAvailability,
+    MetadataPage, MetadataProperty, ObjectId, ObjectKind, PRIMARY_KEY_POSITION, Result,
+    SchemaObject, catalog_limit, catalog_page, labelled_properties,
 };
 use oracle::sql_type::ToSql;
 use std::sync::Arc;
 
-pub(crate) const MAX_OBJECTS: usize = 10_000;
-pub(crate) const MAX_TEXT: usize = 1024 * 1024;
 const MAX_DEFINITION: usize = 256 * 1024;
 
 macro_rules! table_filter {
@@ -131,13 +130,6 @@ fn member(group: Group, name: Name) -> (OracleObject, ObjectKind, bool) {
     }
 }
 
-pub(crate) fn limit() -> DriverError {
-    DriverError::new(
-        ErrorKind::ResourceLimit,
-        "Oracle metadata exceeds the display limit",
-    )
-}
-
 fn stale(what: &str) -> DriverError {
     DriverError::new(
         ErrorKind::StaleHandle,
@@ -159,7 +151,7 @@ pub(crate) fn text_rows(
     params: &[&dyn ToSql],
 ) -> oracle::Result<Vec<Texts>> {
     conn.query(sql, params)?
-        .take(MAX_OBJECTS + 1)
+        .take(MAX_CATALOG_OBJECTS + 1)
         .map(|row| texts(&row?))
         .collect()
 }
@@ -170,13 +162,13 @@ pub(crate) fn typed_rows<T: oracle::RowValue>(
     params: &[&dyn ToSql],
 ) -> oracle::Result<Vec<T>> {
     conn.query_as::<T>(sql, params)?
-        .take(MAX_OBJECTS + 1)
+        .take(MAX_CATALOG_OBJECTS + 1)
         .collect()
 }
 
 pub(crate) fn bounded<T>(rows: Vec<T>) -> Result<Vec<T>> {
-    if rows.len() > MAX_OBJECTS {
-        return Err(limit());
+    if rows.len() > MAX_CATALOG_OBJECTS {
+        return Err(catalog_limit());
     }
     Ok(rows)
 }
@@ -193,26 +185,6 @@ fn schema_exists(conn: &oracle::Connection, owner: &str) -> oracle::Result<bool>
     )
 }
 
-fn node(
-    target: &OracleObject,
-    parent: Option<&ObjectId>,
-    name: String,
-    qualified_name: String,
-    kind: ObjectKind,
-    has_children: bool,
-) -> SchemaObject {
-    SchemaObject {
-        id: target.id(),
-        parent: parent.cloned(),
-        name,
-        qualified_name,
-        kind,
-        has_children,
-        column: None,
-        properties: Vec::new(),
-    }
-}
-
 fn required(value: Option<String>) -> Result<String> {
     value.ok_or_else(|| {
         DriverError::new(
@@ -222,76 +194,13 @@ fn required(value: Option<String>) -> Result<String> {
     })
 }
 
-fn labelled(
-    labels: &[&str],
-    values: impl IntoIterator<Item = Option<String>>,
-) -> Vec<MetadataProperty> {
-    labels
-        .iter()
-        .zip(values)
-        .filter_map(|(label, value)| value.map(|value| MetadataProperty::available(label, value)))
-        .collect()
-}
-
-fn window<T>(items: Vec<T>, offset: u64, limit: u32) -> Result<(Vec<T>, Option<u64>)> {
-    let start = usize::try_from(offset)
-        .map_err(|_| DriverError::new(ErrorKind::InvalidInput, "Invalid metadata offset"))?;
-    let end = start.saturating_add(limit as usize);
-    let next = (end < items.len()).then_some(end as u64);
-    Ok((
-        items.into_iter().skip(start).take(limit as usize).collect(),
-        next,
-    ))
-}
-
-fn checked_page(objects: Vec<SchemaObject>, next_offset: Option<u64>) -> Result<MetadataPage> {
-    let bytes: usize = objects
-        .iter()
-        .map(|object| {
-            object.id.0.len()
-                + object.name.len()
-                + object.qualified_name.len()
-                + object
-                    .column
-                    .as_ref()
-                    .map_or(0, |column| column.database_type.len())
-                + object
-                    .properties
-                    .iter()
-                    .map(|property| {
-                        property.name.len() + property.value.len() + property.reason.len()
-                    })
-                    .sum::<usize>()
-        })
-        .sum();
-    if bytes > MAX_TEXT {
-        return Err(limit());
-    }
-    Ok(MetadataPage {
-        objects,
-        next_offset,
-    })
-}
-
-fn page_binds(offset: u64, limit: u32) -> Result<(i64, i64)> {
-    let offset = i64::try_from(offset)
-        .map_err(|_| DriverError::new(ErrorKind::InvalidInput, "Invalid metadata offset"))?;
-    Ok((offset, i64::from(limit) + 1))
-}
-
-fn paged(mut rows: Vec<Texts>, offset: u64, limit: u32) -> (Vec<Texts>, Option<u64>) {
-    let more = rows.len() > limit as usize;
-    rows.truncate(limit as usize);
-    (rows, more.then(|| offset.saturating_add(u64::from(limit))))
-}
-
 pub(crate) async fn load(
     conn: &Arc<oracle::Connection>,
     parent: Option<&ObjectId>,
 ) -> Result<Vec<SchemaObject>> {
-    let page = load_page(conn, parent, 0, MAX_OBJECTS as u32).await?;
+    let page = load_page(conn, parent, 0, MAX_CATALOG_OBJECTS as u32).await?;
     if page.next_offset.is_some() {
-        return Err(limit());
+        return Err(catalog_limit());
     }
     Ok(page.objects)
 }
@@ -302,14 +211,9 @@ pub(crate) async fn load_page(
     offset: u64,
     limit: u32,
 ) -> Result<MetadataPage> {
-    if limit == 0 || limit as usize > MAX_OBJECTS {
-        return Err(DriverError::new(
-            ErrorKind::InvalidInput,
-            "Invalid metadata page size",
-        ));
-    }
+    let window = CatalogWindow::new(offset, limit)?;
     let Some(parent) = parent else {
-        return schemas(conn, offset, limit).await;
+        return schemas(conn, window).await;
     };
     match OracleObject::parse(parent)? {
         OracleObject::Schema(owner) => {
@@ -324,33 +228,31 @@ pub(crate) async fn load_page(
             let groups = Group::ALL
                 .into_iter()
                 .map(|group| {
-                    node(
-                        &OracleObject::Group(owner.clone(), group),
+                    SchemaObject::node(
+                        OracleObject::Group(owner.clone(), group).id(),
                         Some(parent),
-                        group.label().into(),
-                        String::new(),
+                        group.label(),
+                        "",
                         ObjectKind::Group,
                         true,
                     )
                 })
                 .collect();
-            let (objects, next) = window(groups, offset, limit)?;
-            checked_page(objects, next)
+            let (objects, next) = window.slice(groups);
+            catalog_page(objects, next)
         }
-        OracleObject::Group(owner, group) => {
-            group_page(conn, parent, owner, group, offset, limit).await
-        }
+        OracleObject::Group(owner, group) => group_page(conn, parent, owner, group, window).await,
         OracleObject::Relation(table, _) => {
             let children = relation_children(conn, parent, table).await?;
-            let (objects, next) = window(children, offset, limit)?;
-            checked_page(objects, next)
+            let (objects, next) = window.slice(children);
+            catalog_page(objects, next)
         }
-        _ => checked_page(Vec::new(), None),
+        _ => catalog_page(Vec::new(), None),
     }
 }
 
-async fn schemas(conn: &Arc<oracle::Connection>, offset: u64, limit: u32) -> Result<MetadataPage> {
-    let (skip, take) = page_binds(offset, limit)?;
+async fn schemas(conn: &Arc<oracle::Connection>, window: CatalogWindow) -> Result<MetadataPage> {
+    let (skip, take) = (window.skip(), window.probe());
     let rows = call(conn, Guard::NONE, move |conn| {
         text_rows(
             conn,
@@ -359,25 +261,25 @@ async fn schemas(conn: &Arc<oracle::Connection>, offset: u64, limit: u32) -> Res
         )
     })
     .await?;
-    let (rows, next) = paged(rows, offset, limit);
+    let (rows, next) = window.split(rows);
     let objects = rows
         .into_iter()
         .map(|row| {
             let mut values = row.into_iter();
             let name = required(values.next().flatten())?;
-            let mut schema = node(
-                &OracleObject::Schema(name.clone()),
+            let mut schema = SchemaObject::node(
+                OracleObject::Schema(name.clone()).id(),
                 None,
                 name.clone(),
                 quote(&name),
                 ObjectKind::Schema,
                 true,
             );
-            schema.properties = labelled(&["Oracle maintained"], values);
+            schema.properties = labelled_properties(&["Oracle maintained"], values);
             Ok(schema)
         })
         .collect::<Result<Vec<_>>>()?;
-    checked_page(objects, next)
+    catalog_page(objects, next)
 }
 
 async fn group_page(
@@ -385,11 +287,10 @@ async fn group_page(
     parent: &ObjectId,
     owner: String,
     group: Group,
-    offset: u64,
-    limit: u32,
+    window: CatalogWindow,
 ) -> Result<MetadataPage> {
     let Catalog { sql, properties } = catalog(group);
-    let (skip, take) = page_binds(offset, limit)?;
+    let (skip, take) = (window.skip(), window.probe());
     let rows = call(conn, Guard::NONE, move |conn| {
         if !schema_exists(conn, &owner)? {
             return Ok(None);
@@ -398,7 +299,7 @@ async fn group_page(
     })
     .await?
     .ok_or_else(|| stale("schema"))?;
-    let (rows, next) = paged(rows, offset, limit);
+    let (rows, next) = window.split(rows);
     let objects = rows
         .into_iter()
         .map(|row| {
@@ -408,12 +309,19 @@ async fn group_page(
             let qualified = name.qualified();
             let label = name.name.clone();
             let (target, kind, has_children) = member(group, name);
-            let mut item = node(&target, Some(parent), label, qualified, kind, has_children);
-            item.properties = labelled(properties, values);
+            let mut item = SchemaObject::node(
+                target.id(),
+                Some(parent),
+                label,
+                qualified,
+                kind,
+                has_children,
+            );
+            item.properties = labelled_properties(properties, values);
             Ok(item)
         })
         .collect::<Result<Vec<_>>>()?;
-    checked_page(objects, next)
+    catalog_page(objects, next)
 }
 
 type ColumnRow = (
@@ -503,22 +411,22 @@ async fn relation_children(
         let mut values = row.into_iter();
         let owner = required(values.next().flatten())?;
         let index = Name::new(owner, required(values.next().flatten())?);
-        let mut item = node(
-            &OracleObject::Index(index.clone()),
+        let mut item = SchemaObject::node(
+            OracleObject::Index(index.clone()).id(),
             Some(parent),
             index.name.clone(),
             index.qualified(),
             ObjectKind::Index,
             false,
         );
-        item.properties = labelled(INDEX_PROPERTIES, values);
+        item.properties = labelled_properties(INDEX_PROPERTIES, values);
         children.push(item);
     }
     for row in bounded(rows.triggers)? {
         children.push(trigger_node(parent, row));
     }
-    if children.len() > MAX_OBJECTS {
-        return Err(limit());
+    if children.len() > MAX_CATALOG_OBJECTS {
+        return Err(catalog_limit());
     }
     Ok(children)
 }
@@ -591,8 +499,8 @@ fn column_node(parent: &ObjectId, table: &Name, row: ColumnRow) -> SchemaObject 
         precision,
         scale,
     );
-    let mut item = node(
-        &OracleObject::Column(table.clone(), name.clone()),
+    let mut item = SchemaObject::node(
+        OracleObject::Column(table.clone(), name.clone()).id(),
         Some(parent),
         name.clone(),
         format!("{}.{}", table.qualified(), quote(&name)),
@@ -690,8 +598,8 @@ fn key_node(parent: &ObjectId, table: &Name, key: KeyDefinition) -> SchemaObject
         Key::Foreign => ObjectKind::ForeignKey,
         Key::Unique => ObjectKind::UniqueKey,
     };
-    let mut item = node(
-        &OracleObject::Key(Name::new(table.owner.clone(), key.name.clone()), key.key),
+    let mut item = SchemaObject::node(
+        OracleObject::Key(Name::new(table.owner.clone(), key.name.clone()), key.key).id(),
         Some(parent),
         key.name.clone(),
         quote(&key.name),
@@ -725,8 +633,8 @@ pub(crate) fn trigger_definition(description: &str, when: Option<&str>, body: &s
 fn trigger_node(parent: &ObjectId, row: TriggerRow) -> SchemaObject {
     let (owner, name, trigger_type, event, status, description, when, body) = row;
     let trigger = Name::new(owner, name);
-    let mut item = node(
-        &OracleObject::Trigger(trigger.clone()),
+    let mut item = SchemaObject::node(
+        OracleObject::Trigger(trigger.clone()).id(),
         Some(parent),
         trigger.name.clone(),
         trigger.qualified(),
@@ -897,14 +805,5 @@ mod tests {
             member(Group::Packages, Name::new("S", "P")).0,
             OracleObject::Routine(Name::new("S", "P"), Routine::Package)
         );
-    }
-
-    #[test]
-    fn windows_slice_and_report_the_next_offset() {
-        assert_eq!(window(vec![1, 2, 3], 0, 2).unwrap(), (vec![1, 2], Some(2)));
-        assert_eq!(window(vec![1, 2, 3], 2, 2).unwrap(), (vec![3], None));
-        let rows = vec![vec![None]; 3];
-        assert_eq!(paged(rows.clone(), 10, 2).1, Some(12));
-        assert_eq!(paged(rows, 10, 3).1, None);
     }
 }

@@ -7,6 +7,8 @@ use std::hash::BuildHasher;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 const HEADER: u64 = 32;
+const MAX_INLINE_VALUE_BYTES: usize = 16 * 1024;
+const MAX_INLINE_ROW_BYTES: usize = 64 * 1024;
 static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 const MAGIC: u64 = 0x53514c53504f4f4c;
 struct Storage {
@@ -118,6 +120,27 @@ impl ValueSpool {
     }
     pub fn reader(&self) -> Arc<dyn DeferredReader> {
         self.reader.clone()
+    }
+    pub fn defer_large(&mut self, row: &mut [Value]) -> Result<()> {
+        let mut inline = 0usize;
+        for value in row {
+            let too_large = |bytes: usize| {
+                bytes > MAX_INLINE_VALUE_BYTES
+                    || inline.saturating_add(bytes) > MAX_INLINE_ROW_BYTES
+            };
+            let deferred = match value {
+                Value::Text(text) | Value::Json(text) if too_large(text.len()) => {
+                    Some(self.store(text.as_bytes(), true)?)
+                }
+                Value::Binary(bytes) if too_large(bytes.len()) => Some(self.store(bytes, false)?),
+                _ => None,
+            };
+            if let Some(deferred) = deferred {
+                *value = deferred;
+            }
+            inline = inline.saturating_add(value.estimated_bytes());
+        }
+        Ok(())
     }
     pub fn store(&mut self, bytes: &[u8], text: bool) -> Result<Value> {
         let mut storage = self.reader.storage.lock().map_err(|_| stale())?;

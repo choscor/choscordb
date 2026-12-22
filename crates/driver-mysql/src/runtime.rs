@@ -3,14 +3,6 @@ use std::sync::Mutex;
 
 static CONTROL_TRANSPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 static NATIVE_WORKERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
-struct Waiting(Option<Arc<Cancellation>>);
-impl Drop for Waiting {
-    fn drop(&mut self) {
-        if let Some(cancel) = &self.0 {
-            cancel.request();
-        }
-    }
-}
 fn cancelled() -> DriverError {
     error(ErrorKind::Cancelled, "MySQL query cancelled").with_code("1317")
 }
@@ -216,9 +208,7 @@ pub(super) async fn start(
             })
         }
     });
-    let mut waiting = Waiting(Some(cancel.clone()));
     let cursor = shared.results.open(cancel, independent).await;
-    waiting.0 = None;
     Ok((cursor, task))
 }
 

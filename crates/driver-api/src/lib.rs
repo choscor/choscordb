@@ -1,6 +1,8 @@
 mod bootstrap_transaction;
 mod cancellation;
 pub use cancellation::Cancellation;
+mod catalog;
+pub use catalog::*;
 mod databases;
 pub use databases::{
     DatabaseChoice, DatabaseList, DatabaseTargetField, MAX_DATABASE_CHOICES,
@@ -30,7 +32,12 @@ mod row_codec;
 mod row_import;
 mod row_status;
 mod schema_graph;
-pub use schema_graph::{MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES, SchemaGraphBuilder};
+pub use schema_graph::{
+    ForeignKeyPair, MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES, MAX_TABLE_GRAPH_KEYS,
+    SchemaGraphBuilder, TableRef, first_foreign_keys, graph_neighbours,
+};
+mod result_cells;
+pub use result_cells::{ResultCellColumn, ResultCellForeignKey, ResultCellTable};
 mod socks;
 mod socks_relay;
 pub use socks_relay::SocksRelay;

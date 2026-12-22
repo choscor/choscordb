@@ -1,3 +1,37 @@
+use crate::{EditQueryTarget, EditTarget};
+
+impl EditQueryTarget {
+    pub fn read_only(reason: &str) -> Self {
+        Self {
+            reason: reason.into(),
+            ..Default::default()
+        }
+    }
+    pub fn unproven() -> Self {
+        Self::read_only("Query shape cannot be proven editable")
+    }
+    pub fn resolve(target: EditTarget, sources: Vec<String>, result_columns: usize) -> Self {
+        let known = |source: &String| target.columns.iter().any(|column| column.name == *source);
+        let named = || sources.iter().filter(|source| !source.is_empty());
+        if target.columns.is_empty() || sources.len() != result_columns || !named().all(known) {
+            return Self::unproven();
+        }
+        if named().any(|source| sources.iter().filter(|other| *other == source).count() > 1) {
+            return Self::read_only("Duplicate source columns are ambiguous");
+        }
+        if target.key_columns.is_empty()
+            || target.key_columns.iter().any(|key| !sources.contains(key))
+        {
+            return Self::read_only("All stable key columns must be present");
+        }
+        Self {
+            target,
+            source_columns: sources,
+            reason: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Token {
     text: String,

@@ -2,12 +2,11 @@ use crate::metadata::{column_type, table_filter};
 use crate::object::{Key, Name, OracleObject, Relation};
 use crate::session::{Guard, call};
 use choscordb_driver_api::{
-    DriverError, ErrorKind, MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES,
-    MetadataAvailability, ObjectGraph, ObjectId, Result, SchemaGraphBuilder,
+    DriverError, ErrorKind, ForeignKeyPair, MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES,
+    ObjectGraph, ObjectId, Result, SchemaGraphBuilder, TableRef, first_foreign_keys,
+    graph_neighbours,
 };
 use std::sync::Arc;
-
-const MAX_EDGES: usize = 128;
 
 type ColumnRow = (
     String,
@@ -43,25 +42,30 @@ fn add_column(graph: &mut SchemaGraphBuilder, table: &ObjectId, row: ColumnRow) 
     graph.column(&table.0, &name, &database_type, primary > 0);
 }
 
-fn add_edge(graph: &mut SchemaGraphBuilder, row: EdgeRow) {
+fn pair(row: EdgeRow) -> ForeignKeyPair {
     let (owner, constraint, source, source_column, target_owner, target, target_column) = row;
-    graph.foreign_key(
-        &OracleObject::Key(Name::new(owner.clone(), constraint), Key::Foreign)
-            .id()
-            .0,
-        &table_id(&owner, &source).0,
-        &source_column,
-        &table_id(&target_owner, &target).0,
-        &target_column,
-    );
+    ForeignKeyPair {
+        constraint,
+        source: TableRef::new(owner, source),
+        source_column,
+        target: TableRef::new(target_owner, target),
+        target_column,
+    }
 }
 
-fn incomplete(graph: &mut ObjectGraph, reason: String) {
-    graph.availability = MetadataAvailability::Unavailable;
-    if graph.reason.is_empty() {
-        graph.reason = reason.clone();
-    }
-    graph.warnings.push(reason);
+fn add_edge(graph: &mut SchemaGraphBuilder, pair: ForeignKeyPair) {
+    graph.foreign_key(
+        &OracleObject::Key(
+            Name::new(pair.source.schema.clone(), pair.constraint),
+            Key::Foreign,
+        )
+        .id()
+        .0,
+        &table_id(&pair.source.schema, &pair.source.name).0,
+        &pair.source_column,
+        &table_id(&pair.target.schema, &pair.target.name).0,
+        &pair.target_column,
+    );
 }
 
 pub(crate) async fn load_object_graph(
@@ -146,7 +150,7 @@ async fn schema_graph(conn: &Arc<oracle::Connection>, owner: String) -> Result<O
         add_column(&mut graph, &table_id(&owner, &table), column);
     }
     for edge in rows.edges {
-        add_edge(&mut graph, edge);
+        add_edge(&mut graph, pair(edge));
     }
     Ok(graph.finish())
 }
@@ -159,38 +163,8 @@ fn too_large() -> DriverError {
 }
 
 struct TableRows {
-    edges: Vec<EdgeRow>,
-    columns: Vec<(Name, Vec<ColumnRow>)>,
-}
-
-pub(crate) fn neighbours(focus: &Name, edges: &[EdgeRow]) -> Vec<Name> {
-    let mut tables = vec![focus.clone()];
-    for (owner, _, source, _, target_owner, target, _) in edges {
-        for name in [Name::new(owner, source), Name::new(target_owner, target)] {
-            if !tables.contains(&name) {
-                tables.push(name);
-            }
-        }
-    }
-    tables
-}
-
-pub(crate) fn first_constraints(edges: Vec<EdgeRow>, limit: usize) -> (Vec<EdgeRow>, bool) {
-    let mut kept = Vec::new();
-    let mut constraints = 0usize;
-    let mut last: Option<(String, String)> = None;
-    for edge in edges {
-        let key = (edge.0.clone(), edge.1.clone());
-        if last.as_ref() != Some(&key) {
-            constraints += 1;
-            if constraints > limit {
-                return (kept, true);
-            }
-            last = Some(key);
-        }
-        kept.push(edge);
-    }
-    (kept, false)
+    pairs: Vec<ForeignKeyPair>,
+    columns: Vec<(TableRef, Vec<ColumnRow>)>,
 }
 
 async fn table_graph(conn: &Arc<oracle::Connection>, focus: Name) -> Result<ObjectGraph> {
@@ -207,27 +181,28 @@ async fn table_graph(conn: &Arc<oracle::Connection>, focus: Name) -> Result<Obje
             if found == 0 {
                 return Ok(None);
             }
-            let edges = conn
+            let pairs = conn
                 .query_as::<EdgeRow>(
                     &format!(
                         "{EDGE_SELECT}((k.owner=:1 AND k.table_name=:2) OR (rc.owner=:3 AND rc.table_name=:4)) ORDER BY k.owner, k.constraint_name, kc.position"
                     ),
                     &[&focus.owner, &focus.name, &focus.owner, &focus.name],
                 )?
+                .map(|row| row.map(pair))
                 .collect::<oracle::Result<Vec<_>>>()?;
             let mut columns = Vec::new();
-            for table in neighbours(&focus, &edges) {
+            for table in graph_neighbours(&focus.table(), &pairs) {
                 let rows = conn
                     .query_as::<ColumnRow>(
                         &format!(
                             "SELECT {COLUMN_SELECT} FROM all_tab_cols c WHERE c.owner=:1 AND c.table_name=:2 AND c.hidden_column='NO' ORDER BY c.column_id"
                         ),
-                        &[&table.owner, &table.name],
+                        &[&table.schema, &table.name],
                     )?
                     .collect::<oracle::Result<Vec<_>>>()?;
                 columns.push((table, rows));
             }
-            Ok(Some(TableRows { edges, columns }))
+            Ok(Some(TableRows { pairs, columns }))
         }
     })
     .await?
@@ -237,84 +212,23 @@ async fn table_graph(conn: &Arc<oracle::Connection>, focus: Name) -> Result<Obje
             "The ER diagram requires an available Oracle table",
         )
     })?;
-    let (edges, cut) = first_constraints(rows.edges, MAX_EDGES);
-    let kept = neighbours(&focus, &edges);
+    let (pairs, cut) = first_foreign_keys(rows.pairs);
+    let kept = graph_neighbours(&focus.table(), &pairs);
     let mut graph = SchemaGraphBuilder::default();
     for (table, columns) in rows.columns {
         if !kept.contains(&table) {
             continue;
         }
-        let id = table_id(&table.owner, &table.name);
-        if !graph.table(id.clone(), table.qualified()) {
+        let id = table_id(&table.schema, &table.name);
+        if !graph.table(id.clone(), Name::new(table.schema, table.name).qualified()) {
             break;
         }
         for column in columns {
             add_column(&mut graph, &id, column);
         }
     }
-    for edge in edges {
-        add_edge(&mut graph, edge);
+    for pair in pairs {
+        add_edge(&mut graph, pair);
     }
-    let mut graph = graph.finish();
-    if cut {
-        incomplete(
-            &mut graph,
-            format!(
-                "The table has more than {MAX_EDGES} direct foreign keys. The diagram shows the first {MAX_EDGES}."
-            ),
-        );
-    }
-    Ok(graph)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn edge(constraint: &str, source: &str, target: &str) -> EdgeRow {
-        (
-            "S".into(),
-            constraint.into(),
-            source.into(),
-            "X".into(),
-            "S".into(),
-            target.into(),
-            "ID".into(),
-        )
-    }
-
-    #[test]
-    fn one_hop_tables_start_at_the_focus_and_stay_unique() {
-        let focus = Name::new("S", "ORDERS");
-        let tables = neighbours(
-            &focus,
-            &[
-                edge("FK1", "ORDERS", "CUSTOMERS"),
-                edge("FK2", "LINES", "ORDERS"),
-                edge("FK3", "ORDERS", "ORDERS"),
-            ],
-        );
-        assert_eq!(
-            tables,
-            [
-                Name::new("S", "ORDERS"),
-                Name::new("S", "CUSTOMERS"),
-                Name::new("S", "LINES")
-            ]
-        );
-    }
-
-    #[test]
-    fn edge_limit_counts_constraints_not_column_pairs() {
-        let rows = vec![
-            edge("FK1", "A", "B"),
-            edge("FK1", "A", "B"),
-            edge("FK2", "A", "C"),
-            edge("FK3", "A", "D"),
-        ];
-        let (kept, cut) = first_constraints(rows.clone(), 2);
-        assert_eq!(kept, rows[..3]);
-        assert!(cut);
-        assert_eq!(first_constraints(rows.clone(), 3), (rows, false));
-    }
+    Ok(graph.finish_table(cut))
 }
