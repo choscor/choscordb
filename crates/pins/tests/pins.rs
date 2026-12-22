@@ -277,3 +277,40 @@ fn pins_are_removed_by_identity_or_profile() {
     assert_eq!(remove_profile_pins(&pins, "profile-b"), Some(vec![orders]));
     assert_eq!(remove_profile_pins(&pins, "profile-c"), None);
 }
+
+#[test]
+fn each_kind_of_pin_from_the_first_versions_loads() {
+    let directory = tempfile::tempdir().unwrap();
+    let kinds = [
+        "schema",
+        "table",
+        "view",
+        "index",
+        "sequence",
+        "function",
+        "column",
+        "primarykey",
+        "foreignkey",
+        "uniquekey",
+    ];
+    let pins: Vec<_> = kinds
+        .iter()
+        .map(|kind| {
+            serde_json::json!({
+                "profileId": "saved", "profileName": "Saved", "objectId": format!("pg:{kind}:1"),
+                "name": kind, "qualifiedName": format!("public.{kind}"), "kind": kind,
+                "parentObjectId": "pg:schema:1", "relationSubtype": "",
+                "ancestryIds": ["pg:schema:1"], "ancestryNames": ["public"], "unavailable": false,
+            })
+        })
+        .collect();
+    std::fs::write(
+        directory.path().join("profiles.sqlite.pins.json"),
+        serde_json::json!({"pins": pins, "version": 1}).to_string(),
+    )
+    .unwrap();
+    let loaded = PinStore::for_profile_storage(&directory.path().join("profiles.sqlite")).load();
+    assert_eq!(loaded.error, "");
+    let loaded: Vec<_> = loaded.pins.into_iter().map(|pin| pin.kind).collect();
+    assert_eq!(loaded, kinds);
+}

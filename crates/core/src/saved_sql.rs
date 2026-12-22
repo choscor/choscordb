@@ -7,7 +7,7 @@ use cap_std::fs::Dir;
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
     time::SystemTime,
@@ -317,7 +317,7 @@ pub fn create_saved_sql_folder(root: &Path, parent: &Path, name: &str) -> Result
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             Err("A folder or file with this name exists.".into())
         }
-        Err(error) => Err(error.to_string()),
+        Err(error) => Err(choscordb_driver_api::disk_failure(&error)),
     }
 }
 
@@ -337,7 +337,7 @@ pub enum SavedSqlMoveError {
     NotSavedEntry(String),
     #[error("{0}")]
     Document(#[from] DocumentIoError),
-    #[error("{0}")]
+    #[error("{}", choscordb_driver_api::disk_failure(.0))]
     Io(#[from] std::io::Error),
 }
 
@@ -390,9 +390,14 @@ fn ensure_free(directory: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn rename_without_replace(from: &Dir, to: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
+fn rename_without_replace(
+    from: &Dir,
+    old_name: &OsStr,
+    to: &Dir,
+    name: &OsStr,
+) -> Result<(), SavedSqlMoveError> {
     use rustix::fs::{RenameFlags, renameat_with};
-    renameat_with(from, name, to, name, RenameFlags::NOREPLACE).map_err(|error| {
+    renameat_with(from, old_name, to, name, RenameFlags::NOREPLACE).map_err(|error| {
         if error == rustix::io::Errno::EXIST {
             SavedSqlMoveError::NameConflict(shown_name(name))
         } else {
@@ -402,9 +407,14 @@ fn rename_without_replace(from: &Dir, to: &Dir, name: &OsStr) -> Result<(), Save
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn rename_without_replace(from: &Dir, to: &Dir, name: &OsStr) -> Result<(), SavedSqlMoveError> {
+fn rename_without_replace(
+    from: &Dir,
+    old_name: &OsStr,
+    to: &Dir,
+    name: &OsStr,
+) -> Result<(), SavedSqlMoveError> {
     ensure_free(to, name)?;
-    from.rename(name, to, name)?;
+    from.rename(old_name, to, name)?;
     Ok(())
 }
 
@@ -440,8 +450,24 @@ pub fn move_saved_sql_entry(
     }
     let to = open_saved_folder(&root_directory, target_folder)
         .map_err(|_| SavedSqlMoveError::TargetMissing)?;
-    rename_without_replace(&from, &to, name)?;
+    rename_without_replace(&from, name, &to, name)?;
     Ok(moved)
+}
+
+fn import_document(to: &Dir, name: &OsStr, bytes: &[u8]) -> Result<(), SavedSqlMoveError> {
+    let partial = OsString::from(format!(".choscordb-import-{}", uuid::Uuid::new_v4()));
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut file = to.open_with(&partial, &options)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = written
+        .map_err(SavedSqlMoveError::from)
+        .and_then(|()| rename_without_replace(to, &partial, to, name));
+    if result.is_err() {
+        to.remove_file(&partial)?;
+    }
+    result
 }
 
 pub fn import_saved_sql_files(
@@ -468,20 +494,7 @@ pub fn import_saved_sql_files(
     }
     let mut imported = Vec::with_capacity(documents.len());
     for (name, bytes) in documents {
-        let mut options = cap_std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        let mut file = to.open_with(name, &options).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                SavedSqlMoveError::NameConflict(shown_name(name))
-            } else {
-                error.into()
-            }
-        })?;
-        if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
-            drop(file);
-            to.remove_file(name)?;
-            return Err(error.into());
-        }
+        import_document(&to, name, &bytes)?;
         imported.push(root.join(target_folder).join(name));
     }
     Ok(imported)

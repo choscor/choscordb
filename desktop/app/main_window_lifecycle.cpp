@@ -176,8 +176,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                                            ? tr("Could not save workspace for recovery")
                                            : tr("Could not restore workspace");
                     toast->showPinnedToast(
-                        title,
-                        tr("Details: %1. Recovery actions: Help → Workspace recovery.").arg(error),
+                        title, tr("%1\nRecovery actions: Help → Workspace recovery.").arg(error),
                         ToastVariant::Danger);
                     startNew->setEnabled(!closing && !recovery_->isReady());
                     discardClose->setEnabled(closing);

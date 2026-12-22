@@ -10,7 +10,7 @@ pub use appearance::{
     MAX_WINDOW_DIMENSION, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ResultColumnWidth, SidebarTab,
     ThemeMode, WindowGeometry, WorkspaceLayout,
 };
-use choscordb_driver_api::{ConnectionOptions, Secret};
+use choscordb_driver_api::{ConnectionOptions, DISK_FULL, DISK_NOT_SAVED, Secret, disk_failure};
 pub use choscordb_driver_api::{OracleService, SshTunnel, TlsMode};
 pub use metadata_cache::{CachedChild, METADATA_CACHE_SECONDS};
 pub use preferences::{
@@ -74,6 +74,46 @@ pub enum StorageError {
     NewerSchema,
 }
 pub type Result<T> = std::result::Result<T, StorageError>;
+impl StorageError {
+    pub fn cause(&self) -> Option<String> {
+        use rusqlite::ErrorCode;
+        let cause = match self {
+            Self::PrivateFile(error) => return Some(disk_failure(error)),
+            Self::NewerSchema => {
+                "A newer version of ChoscorDB saved this data. Update ChoscorDB to open it."
+            }
+            Self::Database(error) => match error.sqlite_error_code()? {
+                ErrorCode::DiskFull => DISK_FULL,
+                ErrorCode::SystemIoFailure => DISK_NOT_SAVED,
+                ErrorCode::ReadOnly | ErrorCode::CannotOpen | ErrorCode::PermissionDenied => {
+                    "ChoscorDB cannot write to its data folder. Check the permissions of the folder, then try again."
+                }
+                ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => {
+                    "Another ChoscorDB window uses the data file. Try again."
+                }
+                ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => {
+                    "The ChoscorDB data file is damaged."
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(cause.into())
+    }
+    pub(crate) fn is_unwritable(&self) -> bool {
+        use rusqlite::ErrorCode;
+        matches!(self, Self::Database(error) if matches!(
+            error.sqlite_error_code(),
+            Some(ErrorCode::DiskFull | ErrorCode::SystemIoFailure | ErrorCode::ReadOnly)
+        ))
+    }
+    pub fn describe(&self, action: &str) -> String {
+        match self.cause() {
+            Some(cause) => format!("{action} {cause}"),
+            None => action.into(),
+        }
+    }
+}
 
 #[cfg(unix)]
 fn make_private(path: &Path) -> std::io::Result<()> {
@@ -483,6 +523,7 @@ impl Default for HistoryPolicy {
     }
 }
 
+const USER_AFTER_RETIRED_PASSWORD_FILE: &str = "postgres";
 const MARIADB_PROFILES_SCHEMA: i64 = 4;
 const ORACLE_PROFILES_SCHEMA: i64 = 5;
 const SQL_SERVER_PROFILES_SCHEMA: i64 = 6;
@@ -537,11 +578,10 @@ impl Storage {
         tx.commit()?;
         let mut store = Self { db };
         match store.history_policy() {
-            Ok(policy) => {
-                let tx = store.db.transaction()?;
-                prune(&tx, &policy, unix_now())?;
-                tx.commit()?;
-            }
+            Ok(policy) => match store.prune_history_by(&policy, unix_now()) {
+                Err(error) if error.is_unwritable() => {}
+                result => result?,
+            },
             Err(
                 StorageError::Encoding(_)
                 | StorageError::InvalidDocument
@@ -859,12 +899,15 @@ impl Storage {
         tx.commit()?;
         Ok(true)
     }
-    pub fn prune_history(&mut self, now: i64) -> Result<()> {
-        let policy = self.history_policy()?;
+    fn prune_history_by(&mut self, policy: &HistoryPolicy, now: i64) -> Result<()> {
         let tx = self.db.transaction()?;
-        prune(&tx, &policy, now)?;
+        prune(&tx, policy, now)?;
         tx.commit()?;
         Ok(())
+    }
+    pub fn prune_history(&mut self, now: i64) -> Result<()> {
+        let policy = self.history_policy()?;
+        self.prune_history_by(&policy, now)
     }
     pub fn history(&self, limit: u32, offset: u32) -> Result<Vec<HistoryEntry>> {
         self.history_policy()?;
@@ -1570,6 +1613,15 @@ fn encode_profile(profile: &ConnectionProfile) -> Result<String> {
     serde_json::to_writer(&mut bytes, profile)?;
     String::from_utf8(bytes).map_err(|_| StorageError::InvalidProfile)
 }
+fn without_retired_authentication(data: &str) -> Option<ConnectionProfile> {
+    let mut stored: serde_json::Value = serde_json::from_str(data).ok()?;
+    stored.as_object_mut()?.remove("authentication")?;
+    let user = stored.pointer_mut("/configuration/user")?;
+    if user == "" {
+        *user = USER_AFTER_RETIRED_PASSWORD_FILE.into();
+    }
+    serde_json::from_value(stored).ok()
+}
 fn decode_profile(row: &rusqlite::Row<'_>) -> Result<ConnectionProfile> {
     let data = row
         .get_ref(1)?
@@ -1578,8 +1630,9 @@ fn decode_profile(row: &rusqlite::Row<'_>) -> Result<ConnectionProfile> {
     if data.len() > MAX_PROFILE_BYTES {
         return Err(StorageError::ResourceLimit);
     }
-    let profile: ConnectionProfile =
-        serde_json::from_str(data).map_err(|_| StorageError::InvalidProfile)?;
+    let profile: ConnectionProfile = serde_json::from_str(data)
+        .or_else(|error| without_retired_authentication(data).ok_or(error))
+        .map_err(|_| StorageError::InvalidProfile)?;
     profile.validate()?;
     let id = row
         .get_ref(0)?

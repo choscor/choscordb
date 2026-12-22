@@ -355,6 +355,41 @@ mod engine_export {
         );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
+
+    #[test]
+    fn a_file_that_cannot_be_saved_names_its_own_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let (mut engine, connection) = setup(&source);
+        std::fs::create_dir_all(dir.path().join("people.csv/taken")).unwrap();
+        let targets = plan_table_export(&request(
+            "sqlite",
+            vec![
+                table("[\"main\",\"people\"]", "people"),
+                table("[\"main\",\"notes\"]", "notes"),
+            ],
+            TableExportFormat::Csv(CsvOptions::default()),
+            TableExportDestination::Folder {
+                path: dir.path().into(),
+                pattern: "{table}".into(),
+            },
+        ))
+        .unwrap();
+        engine.export_tables(connection, targets).unwrap();
+        let event = wait(&mut engine, |event| {
+            matches!(
+                event,
+                Event::TableExportProgress { .. }
+                    | Event::TableExportFinished { .. }
+                    | Event::TableExportFailed { .. }
+            )
+        });
+        assert!(
+            matches!(&event, Event::TableExportFailed { table, .. } if table == "main.people"),
+            "{event:?}"
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 }
 
 #[test]

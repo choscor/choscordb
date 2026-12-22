@@ -73,6 +73,10 @@ jobs:
     name: Sanitizers and timing stress
     needs: candidate
     uses: ./.github/workflows/dynamic-analysis.yml
+  crash:
+    name: Crash and full disk
+    needs: candidate
+    uses: ./.github/workflows/crash-tests.yml
   packages:
     name: Windows and Linux packages
     needs: candidate
@@ -94,7 +98,7 @@ jobs:
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, coverage, security, codeql, dynamic, packages, macpackage, mutation, fuzz]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, coverage, security, codeql, dynamic, crash, packages, macpackage, mutation, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
