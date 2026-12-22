@@ -171,10 +171,12 @@ void MainWindow::connectDiagnostics() {
         if (diagnostics_)
             diagnostics_->sampleMemory(editors_ ? editors_->count() : 0, true);
     });
-    connect(adapter, &EngineAdapter::commandFailed, this, [this](const QString&) {
+    const auto observeFailure = [this] {
         if (diagnostics_)
             diagnostics_->observeCommandFailure();
-    });
+    };
+    connect(adapter, &EngineAdapter::commandFailed, this, observeFailure);
+    connect(adapter, &EngineAdapter::internalFault, this, observeFailure);
     diagnostics_->sampleMemory(editors_ ? editors_->count() : 0);
     if (editors_)
         connect(editors_, &QTabWidget::currentChanged, this, [this](int) {

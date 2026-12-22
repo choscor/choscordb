@@ -736,6 +736,32 @@ async fn open_session(
     }
 }
 
+pub(crate) async fn supervise(
+    id: ConnectionId,
+    events: crate::event_channel::EventSender,
+    work: impl Future<Output = ()> + Send + 'static,
+) {
+    let Err(stopped) = tokio::spawn(work).await else {
+        return;
+    };
+    if !stopped.is_panic() {
+        return;
+    }
+    let failure = Event::OperationFailed {
+        connection: id,
+        error: DriverError::new(
+            ErrorKind::Internal,
+            "An internal fault closed this connection. The database can have the last change, \
+             so check your data. Then connect again.",
+        ),
+    };
+    for event in [failure, Event::Disconnected { connection: id }] {
+        if events.send(event).await.is_err() {
+            return;
+        }
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the actor passes each piece of connection state separately"

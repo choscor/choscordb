@@ -32,7 +32,7 @@ QuickSearchNeedle::~QuickSearchNeedle() = default;
 
 std::optional<int> QuickSearchNeedle::score(const QString& name) const {
     const auto bytes = name.toUtf8();
-    const int score = rust_->needle->score(utf8View(bytes));
+    const int score = quick_search_score(*rust_->needle, utf8View(bytes));
     return score < 0 ? std::nullopt : std::optional<int>(score);
 }
 
@@ -44,8 +44,8 @@ QuickSearchPlan QuickSearchNeedle::plan(const QList<QuickSearchDestination>& des
         rows.push_back({destinationKind(destination.kind), toRust(destination.group),
                         toRust(destination.title), toRust(destination.context),
                         toRust(destination.id)});
-    const auto result = rust_->needle->plan(
-        rust::Slice<const QuickSearchDestinationDto>(rows.data(), rows.size()),
+    const auto result = quick_search_plan(
+        *rust_->needle, rust::Slice<const QuickSearchDestinationDto>(rows.data(), rows.size()),
         static_cast<std::uint32_t>(editorRows), static_cast<std::uint32_t>(historyRows));
     QuickSearchPlan plan;
     plan.destinations.reserve(static_cast<qsizetype>(result.destinations.size()));
