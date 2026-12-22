@@ -619,7 +619,7 @@ fn column_node(parent: &ObjectId, table: &Name, row: ColumnRow) -> SchemaObject 
                 .unwrap_or("No default"),
         ),
         MetadataProperty::available(PRIMARY_KEY_POSITION, primary_position.unwrap_or(0)),
-        MetadataProperty::available("Identity", if identity == "YES" { "Yes" } else { "No" }),
+        MetadataProperty::flag("Identity", identity == "YES"),
         MetadataProperty::available(
             "Generated",
             if generated == "YES" { "Virtual" } else { "No" },

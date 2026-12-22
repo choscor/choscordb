@@ -277,6 +277,7 @@ bool ResultTableDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view,
 void configureDataTable(QTableView& table) {
     table.setShowGrid(false);
     table.setAlternatingRowColors(true);
+    table.horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     table.verticalHeader()->setDefaultAlignment(Qt::AlignCenter);
 }
 

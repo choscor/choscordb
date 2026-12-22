@@ -972,11 +972,11 @@ async fn object_inspection_reports_real_defaults_indexes_and_foreign_key_targets
     );
     assert_eq!(
         property(ObjectKind::Index, "label odd", "Unique"),
-        Some("true".into())
+        Some("Yes".into())
     );
     assert_eq!(
         property(ObjectKind::Index, "label odd", "Partial"),
-        Some("true".into())
+        Some("Yes".into())
     );
     assert_eq!(
         property(ObjectKind::Index, "label odd", "Columns"),

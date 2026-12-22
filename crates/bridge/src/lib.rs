@@ -782,6 +782,7 @@ pub mod ffi {
         history_incomplete: bool,
         history_clearing: bool,
         history_empty: bool,
+        no_results: bool,
         filtered: bool,
         recording_off: bool,
         policy_error: String,

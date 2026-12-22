@@ -31,6 +31,7 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
@@ -244,11 +245,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         fit->fitted = true;
     });
     followExecutionPane(workspace_, ui.result.views);
-    connect(workspace_, &QueryWorkspace::executionStateChanged, this,
-            [this, cancelButton](QueryState state) {
-                const bool active = EngineAdapter::queryPresentation(state).busy;
-                const bool restoreFocus = !active && cancelButton->hasFocus();
-                if (restoreFocus && editors_->currentWidget())
+    connect(qApp, &QApplication::focusChanged, this,
+            [this, toolbar = cancelButton->parentWidget()](QWidget* old, QWidget*) {
+                if (old && old->parentWidget() == toolbar && !old->isEnabled() &&
+                    editors_->currentWidget())
                     editors_->currentWidget()->setFocus();
             });
     auto* objectExplorer = makeObjectExplorer();
@@ -502,7 +502,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 menu->setAttribute(Qt::WA_DeleteOnClose);
                 auto* connectAction = menu->addAction(tr("Connect"));
                 connectAction->setObjectName("connectSavedConnection");
-                connectAction->setEnabled(!selectedProfileIds_.contains(profile.id) &&
+                connectAction->setEnabled(!session && !selectedProfileIds_.contains(profile.id) &&
                                           !pendingBrowseProfiles_.contains(profile.id));
                 connect(connectAction, &QAction::triggered, this,
                         [selectProfile, item] { selectProfile(item); });

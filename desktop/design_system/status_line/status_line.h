@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QString>
 #include <QWidget>
+#include <optional>
 
 class QLabel;
 class QPushButton;
@@ -45,6 +46,7 @@ class StatusLine final : public QWidget {
     void setAvailable(bool available);
     void setNeutral(bool neutral = true);
     void setMessage(const QString& message);
+    void clearNotice();
     void showNotice(const QString& message, int expiryMs);
     void setBusy(bool busy);
     void showInfo(const QString& message);
@@ -84,6 +86,7 @@ class StatusLine final : public QWidget {
     QString feedbackMessage_;
     QTimer* noticeExpiry_ = nullptr;
     QString notice_;
+    std::optional<State> noticeState_;
     State state_ = State::Neutral;
     bool refreshing_ = false;
 };

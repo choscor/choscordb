@@ -229,16 +229,20 @@ void ToastRegion::placeOverlay() {
     QRect card(qMax(0, overlayHost_->width() - this->width() - inset),
                qMax(0, overlayHost_->height() - this->height() - inset), this->width(),
                this->height());
-    const auto statusLines = overlayHost_->findChildren<design::StatusLine*>();
+    QList<QWidget*> obstacles;
+    for (auto* line : overlayHost_->findChildren<design::StatusLine*>())
+        obstacles.append(line);
+    if (auto* dialog = design::DialogPresentation::activeDialog(overlayHost_))
+        obstacles.append(dialog->findChildren<QWidget*>("dialogSectionsFooter"));
     for (bool moved = true; moved && card.top() > 0;) {
         moved = false;
-        for (const auto* line : statusLines) {
-            if (!line->isVisible())
+        for (const auto* obstacle : obstacles) {
+            if (!obstacle->isVisible())
                 continue;
-            const QRect lineRect(line->mapTo(overlayHost_.data(), QPoint()), line->size());
-            if (!lineRect.intersects(card))
+            const QRect area(obstacle->mapTo(overlayHost_.data(), QPoint()), obstacle->size());
+            if (!area.intersects(card))
                 continue;
-            card.moveBottom(qMax(card.height() - 1, lineRect.top() - inset - 1));
+            card.moveBottom(qMax(card.height() - 1, area.top() - inset - 1));
             moved = true;
         }
     }

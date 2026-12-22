@@ -76,12 +76,15 @@ void ResultFilterBar::submit() {
 }
 
 void ResultFilterBar::refreshActions() {
-    sql_->setEnabled(!busy_ && hasColumns_);
+    sql_->setReadOnly(busy_);
+    sql_->setEnabled(hasColumns_);
     apply_->setEnabled(!busy_ && hasColumns_);
     clear_->setEnabled(!busy_ && (!conditions().isEmpty() || !applied_.isEmpty()));
 }
 
 void ResultFilterBar::setBusy(bool busy) {
+    if (busy && (apply_->hasFocus() || clear_->hasFocus()))
+        sql_->setFocus();
     busy_ = busy;
     refreshActions();
 }

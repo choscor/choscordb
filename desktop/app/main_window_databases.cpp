@@ -39,6 +39,7 @@ void MainWindow::requestDatabases(bool forActions) {
     if (!databasePicker_) {
         databasePicker_ = new design::QuickSearchDialog(this);
         databasePicker_->setObjectName("databasePicker");
+        databasePicker_->setPurpose(tr("Switch database"), tr("Search databases…"));
         connect(databasePicker_, &design::QuickSearchDialog::queryChanged, this,
                 [this] { showDatabasePicker(databaseChoices_); });
         connect(databasePicker_, &design::QuickSearchDialog::activated, this,
@@ -95,9 +96,13 @@ void MainWindow::showDatabasePicker(const DatabaseList& list) {
                          choice.code == list.current ? tr("Current") : QString{}, choice.code,
                          design::Icon::Database});
     databasePicker_->setResults(rows);
-    databasePicker_->setStatus(
-        rows.isEmpty() ? list.choices.isEmpty() ? tr("No databases.") : tr("No matching databases.")
-                       : QString{});
+    using Kind = design::PanelStateKind;
+    if (!rows.isEmpty())
+        databasePicker_->setSearchState(Kind::Hidden, {}, false);
+    else if (list.choices.isEmpty())
+        databasePicker_->setSearchState(Kind::Empty, tr("No databases."), false);
+    else
+        databasePicker_->setSearchState(Kind::NoMatch, tr("No matching databases."), false);
 }
 
 void MainWindow::openDatabase(const QString& target) {
