@@ -13,7 +13,7 @@ use choscordb_update::{
 use std::{
     path::Path,
     sync::{
-        Mutex,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -39,6 +39,9 @@ pub struct RustUpdateSession {
 }
 
 impl RustUpdateSession {
+    fn state(&self) -> MutexGuard<'_, UpdateSessionState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
     pub(crate) fn unavailable(error: String) -> Self {
         Self {
             error,
@@ -96,7 +99,7 @@ pub fn update_session_new_failure_fixture(feed_url: &str) -> Box<RustUpdateSessi
 }
 
 pub fn update_session_begin_check(session: &RustUpdateSession) {
-    let mut state = session.state.lock().expect("updater state");
+    let mut state = session.state();
     state.cancellation.cancel();
     state.cancellation = CancellationToken::new();
 }
@@ -109,16 +112,11 @@ pub fn update_session_check(session: &RustUpdateSession, current_version: &str) 
             error: session.error.clone(),
         };
     };
-    let cancellation = session
-        .state
-        .lock()
-        .expect("updater state")
-        .cancellation
-        .clone();
+    let cancellation = session.state().cancellation.clone();
     match runtime.block_on(service.check(current_version, &cancellation)) {
         Ok(Some(checked)) => {
             let record = record_to_dto(checked.record().clone());
-            session.state.lock().expect("updater state").available = Some(checked);
+            session.state().available = Some(checked);
             UpdateCheckDto {
                 found: true,
                 record,
@@ -139,16 +137,11 @@ pub fn update_session_check(session: &RustUpdateSession, current_version: &str) 
 }
 
 pub fn update_session_cancel(session: &RustUpdateSession) {
-    session
-        .state
-        .lock()
-        .expect("updater state")
-        .cancellation
-        .cancel();
+    session.state().cancellation.cancel();
 }
 
 pub fn update_session_discard_staged(session: &RustUpdateSession) {
-    session.state.lock().expect("updater state").staged = None;
+    session.state().staged = None;
 }
 
 pub fn update_session_progress(session: &RustUpdateSession) -> UpdateProgressDto {
@@ -175,7 +168,7 @@ pub fn update_session_download(
         };
     };
     let (checked, cancellation) = {
-        let state = session.state.lock().expect("updater state");
+        let state = session.state();
         (state.available.clone(), state.cancellation.clone())
     };
     let Some(checked) = checked else {
@@ -186,7 +179,7 @@ pub fn update_session_download(
             error: "No authenticated update is available".into(),
         };
     };
-    session.state.lock().expect("updater state").staged = None;
+    session.state().staged = None;
     let staging = match session.platform.as_str() {
         "windows" => Ok(StagingLocation::for_windows_temp()),
         #[cfg(target_os = "linux")]
@@ -219,7 +212,7 @@ pub fn update_session_download(
     session.verifying.store(false, Ordering::Relaxed);
     match result {
         Ok(staged) => {
-            session.state.lock().expect("updater state").staged = Some((checked, staged));
+            session.state().staged = Some((checked, staged));
             UpdateDownloadDto {
                 success: true,
                 cancelled: false,
@@ -244,7 +237,7 @@ pub fn update_session_install(
 ) -> UpdateInstallDto {
     #[cfg(not(target_os = "linux"))]
     let _ = (appimage, invoked);
-    let staged = session.state.lock().expect("updater state").staged.take();
+    let staged = session.state().staged.take();
     let Some((checked, staged)) = staged else {
         return UpdateInstallDto {
             success: false,
@@ -270,7 +263,7 @@ pub fn update_session_install(
         Err(error) => {
             let invalid_package = matches!(error, InstallError::WindowsPackageInvalid);
             if !invalid_package {
-                session.state.lock().expect("updater state").staged = Some((checked, staged));
+                session.state().staged = Some((checked, staged));
             }
             return UpdateInstallDto {
                 success: false,

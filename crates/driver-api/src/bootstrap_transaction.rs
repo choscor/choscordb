@@ -9,60 +9,62 @@ pub enum Control {
 fn unsupported() -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, "Unsupported transaction control")
 }
+fn comment_length(comment: &[u8]) -> Result<usize> {
+    let mut length = 0;
+    let mut depth = 0;
+    loop {
+        match comment.get(length..) {
+            Some([b'/', b'*', ..]) => {
+                depth += 1;
+                length += 2;
+            }
+            Some([b'*', b'/', ..]) => {
+                depth -= 1;
+                length += 2;
+            }
+            Some([_, ..]) => length += 1,
+            _ => return Err(unsupported()),
+        }
+        if depth == 0 {
+            return Ok(length);
+        }
+    }
+}
 fn tokens(sql: &str) -> Result<Vec<String>> {
-    let bytes = sql.as_bytes();
-    let mut i = 0;
-    let mut words = Vec::new();
-    while i < bytes.len() {
-        if bytes[i].is_ascii_whitespace() {
-            i += 1;
+    let mut rest = sql.as_bytes();
+    let mut words: Vec<String> = Vec::new();
+    while let Some(first) = rest.first() {
+        let skipped = match rest {
+            [space, ..] if space.is_ascii_whitespace() => 1,
+            [b'-', b'-', ..] => rest.iter().take_while(|byte| **byte != b'\n').count(),
+            [b'/', b'*', ..] => comment_length(rest)?,
+            _ => 0,
+        };
+        if skipped > 0 {
+            rest = rest.get(skipped..).unwrap_or_default();
             continue;
         }
-        if bytes[i..].starts_with(b"--") {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        if bytes[i..].starts_with(b"/*") {
-            i += 2;
-            let mut depth = 1;
-            while i < bytes.len() && depth > 0 {
-                if bytes[i..].starts_with(b"/*") {
-                    depth += 1;
-                    i += 2;
-                } else if bytes[i..].starts_with(b"*/") {
-                    depth -= 1;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            if depth != 0 {
-                return Err(unsupported());
-            }
-            continue;
-        }
-        let start = i;
-        if bytes[i].is_ascii_alphabetic() {
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                i += 1;
-            }
+        let length = if first.is_ascii_alphabetic() {
+            rest.iter()
+                .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+                .count()
         } else {
-            i += 1;
-        }
-        words.push(String::from_utf8_lossy(&bytes[start..i]).to_ascii_uppercase());
-        if words.len() == 1
+            1
+        };
+        let (word, tail) = rest.split_at_checked(length).unwrap_or((rest, &[]));
+        rest = tail;
+        words.push(String::from_utf8_lossy(word).to_ascii_uppercase());
+        if let [only] = words.as_slice()
             && !matches!(
-                words[0].as_str(),
+                only.as_str(),
                 "BEGIN" | "START" | "COMMIT" | "END" | "ROLLBACK" | "ABORT" | "PREPARE"
             )
         {
             return Ok(words);
         }
-        if words.first().is_some_and(|word| word == "PREPARE")
-            && words.len() == 2
-            && words[1] != "TRANSACTION"
+        if let [first, second] = words.as_slice()
+            && first == "PREPARE"
+            && second != "TRANSACTION"
         {
             return Ok(words);
         }
@@ -78,23 +80,26 @@ fn tokens(sql: &str) -> Result<Vec<String>> {
     }
     Ok(words)
 }
+fn without_block_word<'a, 'b>(words: &'a [&'b str]) -> &'a [&'b str] {
+    match words {
+        ["WORK" | "TRANSACTION", rest @ ..] => rest,
+        rest => rest,
+    }
+}
 pub fn classify(sql: &str) -> Result<Control> {
     let words = tokens(sql)?;
     let text: Vec<&str> = words.iter().map(String::as_str).collect();
-    let Some(first) = text.first().copied() else {
+    let Some((&first, tail)) = text.split_first() else {
         return Ok(Control::Sql);
     };
     match first {
         "BEGIN" | "START" => {
-            let mut rest = &text[1..];
-            if first == "START" {
-                if rest.first() != Some(&"TRANSACTION") {
-                    return Err(unsupported());
-                }
-                rest = &rest[1..];
-            } else if matches!(rest.first(), Some(&"WORK" | &"TRANSACTION")) {
-                rest = &rest[1..];
-            }
+            let rest = if first == "START" {
+                tail.strip_prefix(&["TRANSACTION"])
+                    .ok_or_else(unsupported)?
+            } else {
+                without_block_word(tail)
+            };
             Ok(Control::Begin(characteristics(rest)?))
         }
         "ROLLBACK"
@@ -105,10 +110,7 @@ pub fn classify(sql: &str) -> Result<Control> {
             Ok(Control::Sql)
         }
         "COMMIT" | "END" | "ROLLBACK" | "ABORT" => {
-            let mut rest = &text[1..];
-            if matches!(rest.first(), Some(&"WORK" | &"TRANSACTION")) {
-                rest = &rest[1..];
-            }
+            let rest = without_block_word(tail);
             if !rest.is_empty() && rest != ["AND", "NO", "CHAIN"] && rest != ["AND", "CHAIN"] {
                 return Err(unsupported());
             }
@@ -125,48 +127,46 @@ pub fn classify(sql: &str) -> Result<Control> {
 fn characteristics(mut words: &[&str]) -> Result<TransactionCharacteristics> {
     let mut value = TransactionCharacteristics::default();
     while !words.is_empty() {
-        let consumed = match words {
-            ["ISOLATION", "LEVEL", "READ", "UNCOMMITTED", ..] => {
+        let rest = match words {
+            ["ISOLATION", "LEVEL", "READ", "UNCOMMITTED", rest @ ..] => {
                 value.isolation = Some(TransactionIsolation::ReadUncommitted);
-                4
+                rest
             }
-            ["ISOLATION", "LEVEL", "READ", "COMMITTED", ..] => {
+            ["ISOLATION", "LEVEL", "READ", "COMMITTED", rest @ ..] => {
                 value.isolation = Some(TransactionIsolation::ReadCommitted);
-                4
+                rest
             }
-            ["ISOLATION", "LEVEL", "REPEATABLE", "READ", ..] => {
+            ["ISOLATION", "LEVEL", "REPEATABLE", "READ", rest @ ..] => {
                 value.isolation = Some(TransactionIsolation::RepeatableRead);
-                4
+                rest
             }
-            ["ISOLATION", "LEVEL", "SERIALIZABLE", ..] => {
+            ["ISOLATION", "LEVEL", "SERIALIZABLE", rest @ ..] => {
                 value.isolation = Some(TransactionIsolation::Serializable);
-                3
+                rest
             }
-            ["READ", "ONLY", ..] => {
+            ["READ", "ONLY", rest @ ..] => {
                 value.read_only = Some(true);
-                2
+                rest
             }
-            ["READ", "WRITE", ..] => {
+            ["READ", "WRITE", rest @ ..] => {
                 value.read_only = Some(false);
-                2
+                rest
             }
-            ["DEFERRABLE", ..] => {
+            ["DEFERRABLE", rest @ ..] => {
                 value.deferrable = Some(true);
-                1
+                rest
             }
-            ["NOT", "DEFERRABLE", ..] => {
+            ["NOT", "DEFERRABLE", rest @ ..] => {
                 value.deferrable = Some(false);
-                2
+                rest
             }
             _ => return Err(unsupported()),
         };
-        words = &words[consumed..];
-        if words.first() == Some(&",") {
-            words = &words[1..];
-            if words.is_empty() {
-                return Err(unsupported());
-            }
-        }
+        words = match rest {
+            [","] => return Err(unsupported()),
+            [",", rest @ ..] => rest,
+            rest => rest,
+        };
     }
     Ok(value)
 }
