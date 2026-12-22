@@ -28,7 +28,7 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
 | A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
 
-The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`, `pin`) have the same check.
+The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`, `pin`, `recovery`) have the same check.
 Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
 
 ## How the check works
@@ -52,7 +52,7 @@ Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/recovery_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
 ```
 
 ### Coverage record
@@ -66,6 +66,7 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | export | `specs/export/Export.tla`, `transitions.json` | `export_machine.rs`: `step`, `present`, `present_import`, `present_sql_file`, `present_backup` | `state_machines/operations.rs` |
 | updater | `specs/updater/Updater.tla`, `transitions.json` | `updater_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 | profile_test | `specs/profile_test/ProfileTest.tla`, `transitions.json` | `profile_test_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
+| recovery | `specs/recovery/Recovery.tla`, `transitions.json` (`transitions`, `effects`) | `recovery_machine.rs`: `step`, `restored`, `editable`, `can_close`. The caller is `desktop/app/workspace_recovery.cpp` | `state_machines/recovery.rs`, `tests/desktop/recovery_test.cpp` |
 | pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
@@ -158,6 +159,8 @@ Write the new full commit hash in the two places above, in the same commit as th
 - `close_active` on a completed result whose cursor close fails sends `Failed` after `Completed`. The model frees the slot at `Completed`, so it does not have this step.
 - The model treats an unknown transaction state (`Ok(None)`) as an open transaction, as `CatalogRoute::follow` does. The `SwitchDatabase` arm blocks only `Ok(Some(true))`. Thus the model refuses a switch that the actor does when the driver reports an unknown state. The fake driver always reports a known state.
 - After a switch, the old catalog task can still run the reads in its queue on the old session. The model does not have the old catalog task.
+- `Recovery.tla` treats a save as one step that is stored or that fails. It does not model a process that stops during the storage write.
+- `Recovery.tla` proves that edits are stored after the user pauses. Each new edit starts the save timer again.
 - TLC runs with `-deadlock`, so it does not report deadlocks. The liveness properties report a run that cannot end.
 
 ## Last proof

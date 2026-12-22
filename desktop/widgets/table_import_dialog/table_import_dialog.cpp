@@ -54,6 +54,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     tableName_->setObjectName("tableImportTableName");
     conflict_->setObjectName("tableImportConflict");
     preview_->setObjectName("tableImportPreview");
+    preview_->setAccessibleName(tr("File preview"));
     mappingFields_->setObjectName("tableImportMapping");
     const auto defaults = EngineAdapter::tableImportDefaults();
     format_->setCurrentIndex(format_->findData(defaults.format));
@@ -116,12 +117,9 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
         base_.existing ? tr("Choose the file column for each table column.")
                        : tr("Choose the file columns and the names of the new columns."),
         body));
-    auto* mappingScroll = new QScrollArea(this);
+    auto* mappingScroll = design::DialogSections::createFormScroll(mappingFields_, this);
     mappingScroll->setObjectName("tableImportMappingScroll");
-    mappingScroll->setFrameShape(QFrame::NoFrame);
-    mappingScroll->setWidgetResizable(true);
     mappingScroll->viewport()->setAutoFillBackground(false);
-    mappingScroll->setWidget(mappingFields_);
     mappingFields_->setAutoFillBackground(false);
     mappingForm_ = new QFormLayout(mappingFields_);
     design::DialogSections::configureForm(mappingForm_);

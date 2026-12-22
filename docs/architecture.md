@@ -114,7 +114,7 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
-| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `crates/core/src/recovery_machine.rs`, `desktop/app/workspace_recovery.cpp` |
 | Menus and shortcuts | `desktop/app/main_window_menus.cpp`, `desktop/app/main_window_edit_commands.cpp`, `desktop/app/main_window_shortcuts.cpp` |
 
 ### Menus and shortcuts
@@ -235,12 +235,23 @@ Each machine has a TLA+ spec and a `transitions.json` table in `specs/<machine>/
 C++ keeps the typed state, asks Rust for the next state and shows the presentation.
 C++ does not compare state names and does not choose a tone or a failure message.
 
+`recovery_machine.rs` decides when the open tabs are restored and saved, and when the window can close.
+Its `step` function also returns one effect, for example `SendSave` or `Close`. C++ does the effect and adds no condition.
+`Recovery.tla` proves these promises:
+
+- Work that is not stored always has a timer, a save, a busy file or a visible error.
+- The window closes only when the last edit is stored and no file is still written.
+  The user can also discard the work.
+- An edit after a failed save starts the save timer again.
+- After the user stops, each edit is stored or the user sees an error, and each close ends.
+
 ### Verification
 
 Each spec has a `transitions.json` table in its directory.
 The table gives the states, the events, the transitions and the presentation.
 The Rust tests in `crates/core/tests/state_machines` compare `step` and `present` with the table.
 The panel table also has `settlements`: the state that `settle` selects for each combination of panel facts.
+The recovery table also has `effects`: the effect of each transition.
 `scripts/ci/tla.py check` makes TLC compare the same table with the spec and check the invariants and the liveness properties.
 If the Rust code, the table or the spec changes alone, one of these checks fails.
 

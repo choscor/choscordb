@@ -55,7 +55,7 @@ void ConfirmationDialog::refreshIcon() {
 bool ConfirmationDialog::event(QEvent* event) {
     if (event->type() == QEvent::LayoutRequest && heading_) {
         const auto result = QDialog::event(event);
-        if (isVisible()) {
+        if (isVisible() && (layout()->indexOf(heading_) < 0 || contentState() != preparedState_)) {
             prepareContent();
         }
         return result;
@@ -94,7 +94,35 @@ bool ConfirmationDialog::confirm(QWidget* parent, const QString& title, const QS
     dialog.exec();
     return dialog.clickedButton() == accept;
 }
+QStringList ConfirmationDialog::contentState() const {
+    const auto room =
+        parentWidget() ? parentWidget()->window()->size() : screen()->availableGeometry().size();
+    QStringList state = {windowTitle(), text(), informativeText(), QString::number(room.width()),
+                         QString::number(room.height())};
+    for (auto* button : buttons())
+        state << button->text() << QString::number(buttonRole(button))
+              << QString::number(button->isVisibleTo(this))
+              << button->property("confirmationConsequence").toString();
+    return state;
+}
+void ConfirmationDialog::createBody() {
+    bodyScroll_ = new QScrollArea(this);
+    bodyScroll_->setObjectName("confirmationBodyScroll");
+    bodyScroll_->setAccessibleName(tr("Message"));
+    bodyScroll_->setFrameShape(QFrame::NoFrame);
+    bodyScroll_->setWidgetResizable(true);
+    bodyScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    bodyScroll_->setAutoFillBackground(false);
+    bodyScroll_->viewport()->setAutoFillBackground(false);
+    bodyText_ = new design::Text;
+    bodyText_->setObjectName("confirmationBodyText");
+    bodyText_->setWordWrap(true);
+    bodyText_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    bodyScroll_->setWidget(bodyText_);
+    bodyText_->setAutoFillBackground(false);
+}
 void ConfirmationDialog::prepareContent() {
+    preparedState_ = contentState();
     const int padding = design::spacing(design::Spacing::Six);
     setContentsMargins(0, 0, 0, 0);
     if (auto* grid = qobject_cast<QGridLayout*>(layout())) {
@@ -105,21 +133,8 @@ void ConfirmationDialog::prepareContent() {
             heading_->setTextFormat(Qt::PlainText);
             heading_->setWordWrap(true);
         }
-        if (!bodyScroll_) {
-            bodyScroll_ = new QScrollArea(this);
-            bodyScroll_->setObjectName("confirmationBodyScroll");
-            bodyScroll_->setFrameShape(QFrame::NoFrame);
-            bodyScroll_->setWidgetResizable(true);
-            bodyScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            bodyScroll_->setAutoFillBackground(false);
-            bodyScroll_->viewport()->setAutoFillBackground(false);
-            bodyText_ = new design::Text;
-            bodyText_->setObjectName("confirmationBodyText");
-            bodyText_->setWordWrap(true);
-            bodyText_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            bodyScroll_->setWidget(bodyText_);
-            bodyText_->setAutoFillBackground(false);
-        }
+        if (!bodyScroll_)
+            createBody();
         const auto body =
             informativeText().isEmpty() ? text() : text() + "\n\n" + informativeText();
         bodyText_->setText(body);

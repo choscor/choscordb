@@ -7,9 +7,6 @@
   "crates/bridge/src/lib.rs": {
     "profile_with_session_timeout lines": 172
   },
-  "crates/bridge/src/preferences.rs": {
-    "command_id lines": 69
-  },
   "crates/bridge/src/structure_edit.rs": {
     "structure_grid lines": 65
   },
@@ -420,7 +417,7 @@
     "MainWindow::connectSavedSql lines": 336
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 640
+    "MainWindow::buildUi lines": 639
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 559
@@ -486,13 +483,13 @@
     "ColumnRowDelegate::paint lines": 66
   },
   "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp": {
-    "ConfirmationDialog::prepareContent lines": 147
+    "ConfirmationDialog::prepareContent lines": 135
   },
   "desktop/design_system/control_glyphs/control_glyphs.cpp": {
     "ControlGlyphOverlay::paintEvent lines": 68
   },
   "desktop/design_system/dialog_presentation/dialog_presentation.cpp": {
-    "DialogPresentation::eventFilter lines": 83
+    "DialogPresentation::eventFilter lines": 74
   },
   "desktop/design_system/history_row/history_row.cpp": {
     "RecentHistoryRowDelegate::paint lines": 72
@@ -502,7 +499,7 @@
     "iconResourcePath lines": 91
   },
   "desktop/design_system/menu/embedded_popup.h": {
-    "EmbeddedPopup::eventFilter lines": 161
+    "EmbeddedPopup::eventFilter lines": 156
   },
   "desktop/design_system/metrics/metrics.cpp": {
     "dimension lines": 73
@@ -577,16 +574,16 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 355
+    "PreferencesDialog::PreferencesDialog lines": 354
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
-    "ProfileDialog::ProfileDialog lines": 464
+    "ProfileDialog::ProfileDialog lines": 461
   },
   "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 106
+    "SshHostKeyDialog::SshHostKeyDialog lines": 100
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
     "SearchPanel::SearchPanel lines": 106,
@@ -594,16 +591,15 @@
     "SearchPanel::replaceAll lines": 61
   },
   "desktop/widgets/structure_editor/structure_editor.cpp": {
-    "StructureEditor::StructureEditor lines": 82
+    "StructureEditor::StructureEditor lines": 79
   },
   "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
     "TableExportDialog::TableExportDialog lines": 112
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
-    "TableImportDialog::TableImportDialog lines": 136
+    "TableImportDialog::TableImportDialog lines": 134
   },
   "desktop/widgets/value_detail_dialog/value_detail_dialog.cpp": {
-    "ValueDetailDialog::ValueDetailDialog lines": 61,
     "ValueDetailDialog::handleEvent lines": 61
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
