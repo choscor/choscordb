@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QTableView>
 #include <QTimer>
+#include <utility>
 
 namespace choscordb::design {
 namespace {
@@ -151,27 +152,22 @@ void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const 
     const auto change = index.data(CellChangeRole).toInt();
     if (change == int(CellChange::None))
         return;
-    const auto tint = change == int(CellChange::Deleted)    ? colors.dangerTint
-                      : change == int(CellChange::Inserted) ? colors.successTint
-                                                            : colors.warningTint;
-    const bool hovered = option.state & QStyle::State_MouseOver;
-    option.state &= ~QStyle::State_MouseOver;
-    painter.fillRect(option.rect, hovered ? composite(colors.tint, tint) : tint);
+    const auto [tint, tone] =
+        change == int(CellChange::Deleted)    ? std::pair(colors.dangerTint, colors.textDanger)
+        : change == int(CellChange::Inserted) ? std::pair(colors.successTint, colors.textSuccess)
+                                              : std::pair(colors.warningTint, colors.textWarning);
+    constexpr auto active = QStyle::State_Selected | QStyle::State_MouseOver;
+    const auto fill = composite(tint, colors.base);
+    painter.fillRect(option.rect,
+                     option.state & active ? composite(withOpacity(tone, 0.12), fill) : fill);
+    option.state &= ~active;
 }
 
 void paintCellChangeMark(QPainter& painter, const QRect& cell, const QModelIndex& index,
                          const Colors& colors) {
-    const auto change = index.data(CellChangeRole).toInt();
-    if (change == int(CellChange::Deleted)) {
+    if (index.data(CellChangeRole).toInt() == int(CellChange::Deleted))
         painter.fillRect(cell.left(), cell.center().y(), cell.width(), focusSpec().borderWidth,
                          colors.textDanger);
-        return;
-    }
-    if (change != int(CellChange::Changed))
-        return;
-    auto edge = cell;
-    edge.setWidth(focusSpec().ringWidth);
-    painter.fillRect(edge, colors.textWarning);
 }
 
 void ResultTableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,

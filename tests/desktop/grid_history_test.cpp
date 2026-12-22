@@ -219,6 +219,37 @@ class GridHistoryTest : public QObject {
         model->undoEdit();
         QCOMPARE(lineLength(0), 0);
     }
+    void selectedAndHoveredCellsKeepTheChangeColor() {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* model = qobject_cast<ResultTableModel*>(grid->model());
+        QVERIFY(model && load(*model));
+        focus(grid);
+        const auto colors = design::resolvedThemeForWidget(*grid).colors;
+        const auto fill = [&](int column) {
+            const auto cell = grid->visualRect(model->index(0, column));
+            return grid->viewport()->grab().toImage().pixelColor(cell.left() + 2, cell.top() + 2);
+        };
+        model->markRowsDeleted({0}, true);
+        grid->clearSelection();
+        const auto plain = fill(1);
+        QVERIFY(plain.red() > plain.green());
+        grid->setCurrentIndex(model->index(0, 1));
+        QVERIFY(grid->selectionModel()->isSelected(model->index(0, 1)));
+        const auto selected = fill(1);
+        QCOMPARE(selected, design::composite(design::withOpacity(colors.textDanger, 0.12), plain));
+        QVERIFY(selected != plain);
+        QCOMPARE(fill(0), plain);
+        model->undoEdit();
+        QVERIFY(model->setData(model->index(0, 1), QString("changed")));
+        grid->clearSelection();
+        QCOMPARE(fill(1), design::composite(colors.warningTint, colors.base));
+        const auto edge = grid->visualRect(model->index(0, 1)).topLeft() + QPoint(0, 2);
+        QCOMPARE(grid->viewport()->grab().toImage().pixelColor(edge), fill(1));
+    }
     void editMenuUndoFollowsTheFocus() {
         MainWindow window;
         window.show();

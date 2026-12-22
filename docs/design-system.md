@@ -192,6 +192,8 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   The message tells the cause and the correction. It does not show internal SQL.
 - **Deleted row:** `paintCellChangeMark` draws one continuous `text-kumo-danger` line through all cells of a deleted row.
   Do not use a strikeout font for each cell.
+- **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
+  Thus a deleted row is red in each cell. A changed cell has no border.
 - **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
 - **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 

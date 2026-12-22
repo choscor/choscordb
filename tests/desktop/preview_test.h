@@ -72,7 +72,7 @@ class PreviewTest final : public QObject {
     void choiceEditorSpecimenShowsRealControlInBothThemes();
     void typedTableDropdownAndLinkActionWorkThroughView();
     void resultTableActionTracksModelReplacement();
-    void changedCellsShowAnEdgeMarkAndInsertedRowsOnlyATint();
+    void changedCellsAndInsertedRowsShowOnlyATint();
     void dataTablesStripeRowsAndEndTheRowHeaderAtTheLastRow();
     void typedTableDropdownStagesSelection();
     void initTestCase();
