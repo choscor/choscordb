@@ -1,5 +1,7 @@
 #include "app/error_feedback.h"
 #include "app/main_window.h"
+#include "app/query_workspace.h"
+#include "design_system/dialog_presentation/dialog_presentation.h"
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
@@ -16,7 +18,7 @@ void MainWindow::reportFailure(const QString& failure, const QString& detail, Re
 void MainWindow::showInternalFaults() {
     connect(workspace_->adapter(), &EngineAdapter::internalFault, this,
             [this](const QString& error) {
-                auto* dialog = design::DialogPresentation::activeDialog(this);
+                QWidget* dialog = design::DialogPresentation::activeDialog(this);
                 showFailure(dialog ? dialog : this, error);
             });
 }
