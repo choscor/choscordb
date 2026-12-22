@@ -339,7 +339,7 @@ fn a_long_session_does_not_leak() {
 
 #[test]
 fn a_large_catalog_loads_in_pages() {
-    let tables = Level::current().pick(1_000, 2_500, 2_500);
+    let tables = Level::current().pick(1_000, 2_500, 10_000);
     let measure = Measure::start("catalog");
     let mut load = Load::new();
     let (_directory, database) = scratch();
