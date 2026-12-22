@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
+- DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
+- Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- The query plan fits each column to its text and hides the columns that a database does not supply.
 - Added SQL Server and Azure SQL connections with their own profile choice and logo. Run scripts with `GO` batches, browse and edit tables, import files, change table structures, and show DDL, ER diagrams and query plans. No client library is necessary.
 - Saving the first SQL Server connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - PostgreSQL connections now work with CockroachDB: a table opens, its DDL shows and the schema has its ER diagram. YugabyteDB is also tested.

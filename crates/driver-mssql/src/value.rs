@@ -1,4 +1,4 @@
-use choscordb_driver_api::{Column, Result, Value};
+use choscordb_driver_api::{Column, Result, Value, real_text};
 use mssql_tds::{
     datatypes::{
         column_values::{ColumnValues, SqlDateTime, SqlDateTime2, SqlDateTimeOffset, SqlTime},
@@ -299,7 +299,7 @@ pub(crate) fn text(value: ColumnValues) -> Option<String> {
         Value::Null => None,
         Value::Bool(value) => Some(u8::from(value).to_string()),
         Value::Integer(value) => Some(value.to_string()),
-        Value::Real(value) => Some(value.to_string()),
+        Value::Real(value) => Some(real_text(value)),
         Value::Decimal(text)
         | Value::Text(text)
         | Value::Date(text)

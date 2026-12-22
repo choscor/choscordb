@@ -4,6 +4,7 @@ use std::path::Path;
 
 pub const MAX_DATABASE_CHOICES: usize = 10_000;
 pub const SQLITE_DATABASE_EXTENSIONS: [&str; 3] = ["db", "sqlite", "sqlite3"];
+pub const DUCKDB_DATABASE_EXTENSIONS: [&str; 3] = ["duckdb", "ddb", "db"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DatabaseChoice {
@@ -25,7 +26,7 @@ pub enum DatabaseTargetField {
 
 pub fn database_target_field(driver: &str) -> Option<DatabaseTargetField> {
     match driver {
-        "sqlite" => Some(DatabaseTargetField::Path),
+        "sqlite" | "duckdb" => Some(DatabaseTargetField::Path),
         "postgres" | "mysql" | "mariadb" | "sqlserver" => Some(DatabaseTargetField::Database),
         _ => None,
     }
@@ -54,17 +55,17 @@ pub fn named_database_list(names: Vec<String>, current: String) -> Result<Databa
     })
 }
 
-pub fn sqlite_sibling_databases(current: &Path) -> Result<DatabaseList> {
+pub fn sibling_databases(current: &Path, extensions: &[&str]) -> Result<DatabaseList> {
     let path = current.to_str().ok_or_else(|| {
         DriverError::new(
             ErrorKind::InvalidInput,
-            "The SQLite database path is not valid Unicode.",
+            "The database path is not valid Unicode.",
         )
     })?;
     if path.is_empty() || path == ":memory:" || path.starts_with("file:") {
         return Err(DriverError::new(
             ErrorKind::Unsupported,
-            "Only a SQLite database file has sibling database files.",
+            "Only a database file has sibling database files.",
         ));
     }
     let folder = match current.parent() {
@@ -84,7 +85,7 @@ pub fn sqlite_sibling_databases(current: &Path) -> Result<DatabaseList> {
         let listed = file
             .extension()
             .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| SQLITE_DATABASE_EXTENSIONS.contains(&extension));
+            .is_some_and(|extension| extensions.contains(&extension));
         if !listed || !entry.file_type().map_err(io)?.is_file() {
             continue;
         }

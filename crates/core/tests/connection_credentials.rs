@@ -43,7 +43,7 @@ impl DatabaseDriver for Driver {
             | ConnectionOptions::Postgres { ssh_secret, .. }
             | ConnectionOptions::Oracle { ssh_secret, .. }
             | ConnectionOptions::SqlServer { ssh_secret, .. } => assert!(ssh_secret.is_none()),
-            ConnectionOptions::Sqlite { .. } => (),
+            ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => (),
         }
         choscordb_driver_sqlite::SqliteDriver
             .connect(ConnectionOptions::Sqlite {

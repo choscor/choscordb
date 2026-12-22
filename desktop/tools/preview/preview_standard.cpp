@@ -241,7 +241,8 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         list->setSelectionMode(QAbstractItemView::MultiSelection);
         for (const auto& driver :
              {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
-              QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver")}) {
+              QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
+              QStringLiteral("duckdb")}) {
             auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
             item->setData(NavigationProfileDelegate::DriverRole, driver);
             if (driver == "mysql")
@@ -254,10 +255,12 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
                 item->setToolTip("Oracle · O mark icon");
             if (driver == "sqlserver")
                 item->setToolTip("SQL Server · Lattice icon");
+            if (driver == "duckdb")
+                item->setToolTip("DuckDB · Duck icon");
         }
         list->setCurrentRow(1);
         list->item(0)->setSelected(true);
-        list->setFixedHeight(6 * dimension(Dimension::Row) + spacing(Spacing::One));
+        list->setFixedHeight(7 * dimension(Dimension::Row) + spacing(Spacing::One));
         layout->addWidget(list);
         layout->addStretch();
     } else if (id == "dock") {

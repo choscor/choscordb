@@ -356,6 +356,14 @@ impl PlsqlUnit {
     }
 }
 
+pub fn leading_word(sql: &str, dialect: SqlDialect) -> Option<String> {
+    scan(sql, dialect)
+        .0
+        .into_iter()
+        .next()
+        .map(|token| token.word)
+}
+
 pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
     let (tokens, mut ends, _) = scan(sql, dialect);
     if ends.last().copied() != Some(sql.len()) {

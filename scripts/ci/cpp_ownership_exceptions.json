@@ -26,7 +26,7 @@
   {
     "path": "desktop/tools/preview/preview_standard.cpp",
     "rule": "sql-text",
-    "sha256": "a36f0936ce8bd862dbc02e69c654e5468a4e8a26efbd9845288db688d4e29bdd",
+    "sha256": "a6972f3c6c3346d47e864639507d2909cbdb0647548e9a89b762c141d2c8d2bb",
     "reason": "The CREATE TABLE literal populates a synthetic read-only SQL-editor specimen. This developer gallery does not execute it or derive application SQL from it."
   },
   {

@@ -258,6 +258,6 @@ async fn socks4(stream: &mut TcpStream, proxy: &SocksProxy, host: &str, port: u1
 }
 
 pub fn profile_proxy_needs_password(driver: &str, options: &str) -> bool {
-    driver != "sqlite"
+    !matches!(driver, "sqlite" | "duckdb")
         && serde_json::from_str::<SocksProxy>(options).is_ok_and(|proxy| proxy.needs_password())
 }

@@ -1309,11 +1309,12 @@ impl DatabaseDriver for ProfileDriver {
 }
 async fn open_connection(
     driver: &dyn DatabaseDriver,
-    options: ConnectionOptions,
+    mut options: ConnectionOptions,
     read_only: bool,
 ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+    let opens_read_only = read_only && options.require_read_only();
     let mut connection = driver.connect(options).await?;
-    if read_only {
+    if read_only && !opens_read_only {
         lock_read_only(connection.as_mut()).await?;
     }
     Ok(connection)

@@ -62,6 +62,10 @@ pub fn create_template_unavailable(template: CreateTemplate, driver: &str) -> Op
         "oracle" => None,
         "sqlite" if matches!(template, CreateTemplate::Table | CreateTemplate::View) => None,
         "sqlite" => Some("SQLite does not support this object type."),
+        "duckdb" if template == CreateTemplate::Procedure => {
+            Some("DuckDB does not support procedures.")
+        }
+        "duckdb" => None,
         _ => Some("This connection does not support this object type."),
     }
 }
@@ -95,6 +99,7 @@ pub fn create_template(
                 "postgres" => "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
                 "oracle" => "id NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
                 "sqlite" => "id INTEGER PRIMARY KEY",
+                "duckdb" => "id BIGINT PRIMARY KEY",
                 "sqlserver" => "id BIGINT IDENTITY(1, 1) PRIMARY KEY",
                 _ => "id BIGINT AUTO_INCREMENT PRIMARY KEY",
             };
@@ -107,6 +112,9 @@ pub fn create_template(
         CreateTemplate::Function if oracle => format!(
             "CREATE OR REPLACE FUNCTION {prefix}new_function\nRETURN NUMBER\nIS\nBEGIN\n  RETURN 1;\nEND;\n/"
         ),
+        CreateTemplate::Function if driver == "duckdb" => {
+            format!("CREATE FUNCTION {prefix}new_function(value) AS value + 1;")
+        }
         CreateTemplate::Function if tsql => format!(
             "CREATE FUNCTION {prefix}new_function()\nRETURNS INT\nAS\nBEGIN\n  RETURN 1;\nEND;"
         ),

@@ -378,10 +378,22 @@ fn pasted_private_keys_must_be_bounded_text_without_nul() {
 #[test]
 fn driver_forms_describe_the_fields_each_driver_uses() {
     use choscordb_core::profile_draft::{DriverForm, driver_form};
-    assert_eq!(driver_form("sqlite"), DriverForm::default());
+    for (driver, file_example) in [
+        ("sqlite", "/path/to/database.sqlite"),
+        ("duckdb", "/path/to/database.duckdb"),
+    ] {
+        assert_eq!(
+            driver_form(driver),
+            DriverForm {
+                file_example,
+                ..DriverForm::default()
+            }
+        );
+    }
     assert_eq!(
         driver_form("postgres"),
         DriverForm {
+            file_example: "",
             server: true,
             user_optional: false,
             database_required: false,
@@ -395,6 +407,7 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
     assert_eq!(
         driver_form("mysql"),
         DriverForm {
+            file_example: "",
             server: true,
             user_optional: true,
             database_required: false,
@@ -409,6 +422,7 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
     assert_eq!(
         driver_form("oracle"),
         DriverForm {
+            file_example: "",
             server: true,
             user_optional: false,
             database_required: true,

@@ -50,6 +50,8 @@ FULL_SUITE_WORKFLOWS = (
     "compatible-servers-integration.yml",
     "coverage.yml",
     "cross-platform-release.yml",
+    "database-integration.yml",
+    "duckdb-integration.yml",
     "linux.yml",
     "oracle-integration.yml",
     "security.yml",
@@ -80,7 +82,7 @@ def validate_linux(linux):
         raise AssertionError(f"Linux checks must run {sorted(missing)}")
     require_values(
         yaml_block(linux, "native", 2),
-        ("quality.py native-build native-tests",),
+        ("postgres_fixture.py start", "quality.py native-build native-tests"),
     )
     require_values(
         yaml_block(linux, "gates", 2),
@@ -89,6 +91,8 @@ def validate_linux(linux):
             'commit_policy.py --base "origin/$BASE_REF"',
         ),
     )
+    if re.search(r"run:[^\n]*\$\{\{\s*github\.(?:event|base_ref)", linux):
+        raise AssertionError("pull request data must reach scripts through env")
     require_values(
         yaml_block(linux, "result", 2),
         (
@@ -111,44 +115,29 @@ def validate_action_pins(text):
 
 def validate_ci(ci):
     validate_change_triggers(ci)
-    quality = yaml_block(ci, "quality", 2)
     require_values(
-        quality,
-        (
-            "quality.py fast",
-            "github.com/rhysd/actionlint/cmd/actionlint@v1.7.7",
-            'echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"',
-            "cargo install cargo-deny --version 0.20.2 --locked",
-            "brew install clang-format",
-            "fetch-depth: 0",
-            "if: github.event_name == 'pull_request'",
-            'docs_policy.py --changed --base "origin/$BASE_REF"',
-            'commit_policy.py --base "origin/$BASE_REF"',
-            "PR_BODY: ${{ github.event.pull_request.body }}",
-            "BASE_REF: ${{ github.base_ref }}",
-        ),
-    )
-    if re.search(r"run:[^\n]*\$\{\{\s*github\.(?:event|base_ref)", quality):
-        raise AssertionError("pull request data must reach scripts through env")
-
-    platform = yaml_block(ci, "platform", 2)
-    require_values(
-        platform,
+        yaml_block(ci, "rust", 2),
         (
             "macos-15",
             "RUSTFLAGS: -D warnings",
+            "quality.py python-tests",
             "quality.py rust-check",
             "quality.py rust-clippy",
             "quality.py rust-tests",
+        ),
+    )
+    require_values(
+        yaml_block(ci, "native", 2),
+        (
+            "macos-15",
+            "RUSTFLAGS: -D warnings",
             "quality.py native-dependencies",
             "quality.py native-build",
             "quality.py native-tests",
         ),
     )
-
-    static = yaml_block(ci, "native-static-analysis", 2)
     require_values(
-        static,
+        yaml_block(ci, "native-static-analysis", 2),
         (
             "brew install llvm include-what-you-use",
             "choscordb-clang-tidy",
@@ -157,55 +146,55 @@ def validate_ci(ci):
             "continue-on-error: true",
         ),
     )
-
-    postgres = yaml_block(ci, "postgres-integration", 2)
-    require_values(
-        postgres,
-        (
-            "brew install postgresql@17",
-            "max-parallel: 1",
-            "postgres_fixture.py start",
-            "--include-ignored --test-threads=1",
-            "quality.py native-tests",
-        ),
-    )
-    mysql = yaml_block(ci, "mysql-integration", 2)
-    require_values(
-        mysql,
-        (
-            "brew install mysql@8.4",
-            "mysql_ci_fixture.py start",
-            "mysql_ci_fixture.py stop",
-        ),
-    )
-    mariadb = yaml_block(ci, "mariadb-integration", 2)
-    require_values(
-        mariadb,
-        (
-            "brew install mariadb@11.4",
-            'CHOSCORDB_MARIADB_PORT: "33307"',
-            "mysql_ci_fixture.py start --flavor mariadb",
-            "--test mariadb",
-            "if: failure()",
-            "mysql_ci_fixture.py stop --flavor mariadb",
-        ),
-    )
     if "cargo audit" in ci or re.search(r"retry|rerun-failed", ci, re.IGNORECASE):
         raise AssertionError(
             "required gates must not be duplicated or automatically retried"
         )
 
 
+def validate_databases(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "postgres-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "postgresql-17",
+            "postgres_fixture.py start",
+            "-p choscordb-driver-postgres --locked -- --include-ignored --test-threads=1",
+        ),
+    )
+    require_values(
+        yaml_block(workflow, "mysql-integration", 2),
+        ("runs-on: ubuntu-24.04", "image: mysql:8.4", "--include-ignored"),
+    )
+    require_values(
+        yaml_block(workflow, "mariadb-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: mariadb:11.4",
+            'CHOSCORDB_MARIADB_PORT: "33307"',
+            "--test mariadb",
+            "--include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the database jobs must not retry automatically")
+
+
 LIVE_SERVER_JOBS = {
-    "PostgreSQL": (("ci.yml", "postgres-integration"),),
-    "MySQL": (("ci.yml", "mysql-integration"), ("ci.yml", "mariadb-integration")),
-    "MariaDB": (("ci.yml", "mariadb-integration"),),
+    "PostgreSQL": (("database-integration.yml", "postgres-integration"),),
+    "MySQL": (
+        ("database-integration.yml", "mysql-integration"),
+        ("database-integration.yml", "mariadb-integration"),
+    ),
+    "MariaDB": (("database-integration.yml", "mariadb-integration"),),
     "Oracle": (("oracle-integration.yml", "oracle-integration"),),
     "SQL Server": (("sqlserver-integration.yml", "sqlserver-integration"),),
 }
 
 LINUX_SERVICE_WORKFLOWS = {
     "compatible-servers-integration.yml",
+    "database-integration.yml",
     "oracle-integration.yml",
     "sqlserver-integration.yml",
 }
@@ -286,6 +275,21 @@ def validate_compatible_servers(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the compatible servers job must not retry automatically")
+
+
+def validate_duckdb(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "duckdb-integration", 2),
+        (
+            "os: [ubuntu-24.04, macos-15, windows-2022]",
+            "--test driver_engine --locked -- --include-ignored",
+            "cargo test -p choscordb-driver-duckdb --locked -- --include-ignored",
+            "--test duckdb --locked -- --include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the DuckDB job must not retry automatically")
 
 
 def validate_security(security):
@@ -370,7 +374,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         postgres = '#[ignore = "requires disposable PostgreSQL fixture environment"]'
         workflows = {
-            "ci.yml": ci,
+            "database-integration.yml": ci,
             "oracle-integration.yml": (
                 "jobs:\n"
                 "  oracle-integration:\n"
@@ -410,6 +414,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             if name in (
                 "codeql.yml",
                 "cross-platform-release.yml",
+                "duckdb-integration.yml",
                 "linux.yml",
                 "security.yml",
             ):
@@ -419,6 +424,12 @@ class WorkflowPolicyTests(unittest.TestCase):
             with self.subTest(workflow=name):
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 self.assertTrue(runners)
+                if name == "coverage.yml":
+                    require_values(
+                        yaml_block(content, "rust", 2), ("runs-on: ubuntu-24.04",)
+                    )
+                    content = yaml_block(content, "cpp", 2)
+                    runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 self.assertEqual(set(runners), {"macos-15"})
                 self.assertNotIn("apt-get", content)
                 self.assertNotIn("services:", content)
@@ -487,11 +498,17 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
 
+    def test_databases_run_on_linux(self):
+        validate_databases(self.files["database-integration.yml"])
+
     def test_sqlserver_runs_in_a_linux_service_container(self):
         validate_sqlserver(self.files["sqlserver-integration.yml"])
 
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
+
+    def test_duckdb_runs_on_each_platform_with_the_published_engine(self):
+        validate_duckdb(self.files["duckdb-integration.yml"])
 
     def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
         validate_oracle(self.files["oracle-integration.yml"])
@@ -607,8 +624,8 @@ class WorkflowPolicyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             validate_ci(ci)
         commented_gate = self.files["ci.yml"].replace(
-            "run: python scripts/ci/quality.py fast",
-            "run: true # python scripts/ci/quality.py fast",
+            "run: python scripts/ci/quality.py rust-tests",
+            "run: true # python scripts/ci/quality.py rust-tests",
         )
         with self.assertRaises(AssertionError):
             validate_ci(commented_gate)

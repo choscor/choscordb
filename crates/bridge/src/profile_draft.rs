@@ -202,6 +202,7 @@ pub fn profile_driver_form(driver: &str) -> ffi::ProfileDriverFormDto {
     let form = profile_draft::driver_form(driver);
     ffi::ProfileDriverFormDto {
         server: form.server,
+        file_example: form.file_example.into(),
         user_optional: form.user_optional,
         database_required: form.database_required,
         database_help: form.database_help.into(),

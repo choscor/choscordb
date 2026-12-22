@@ -102,14 +102,14 @@ void ProfileDialog::addTabRow(Tab tab, const QString& label, QWidget* row, desig
         sections_->addFormRow(formLayout_, label, row, need);
 }
 
-QLabel* ProfileDialog::addHelpRow(Tab tab, const QString& text) {
+QLabel* ProfileDialog::addHelpRow(Tab tab, const QString& text, const QString& label) {
     auto* row = new QWidget(form_);
     auto* layout = new QVBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, design::spacing(design::Spacing::One));
     layout->setSpacing(design::spacing(design::Spacing::OneHalf));
     auto* help = new HelpText(text, row);
     layout->addWidget(help);
-    addTabRow(tab, {}, row);
+    addTabRow(tab, label, row);
     return help;
 }
 
@@ -206,8 +206,10 @@ void ProfileDialog::updateRowVisibility() {
         auto* row = rowFor(field);
         formLayout_->setRowVisible(row, applies && rowTabs_.value(row) == tab_);
     };
-    for (auto* row : sqliteRows_)
+    for (auto* row : fileRows_)
         show(row, !form.server);
+    show(engineText_, engine_.required);
+    show(engineAction_, !engine_.action.isEmpty());
     for (auto* row : serverRows_)
         show(row, form.server);
     show(connectBy_, form.server && !form.connectBy.isEmpty());

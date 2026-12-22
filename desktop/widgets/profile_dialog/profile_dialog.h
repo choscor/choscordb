@@ -12,6 +12,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QCheckBox;
+class QProgressBar;
 class QSpinBox;
 namespace choscordb {
 class SshHostKeyDialog;
@@ -47,7 +48,7 @@ class ProfileDialog final : public DialogShell {
     void updateTabs();
     void orderFocus();
     void addTabRow(Tab tab, const QString& label, QWidget* row, design::FieldNeed need = {});
-    QLabel* addHelpRow(Tab tab, const QString& text);
+    QLabel* addHelpRow(Tab tab, const QString& text, const QString& label = {});
     QWidget* fileRow(QLineEdit* field, const char* browseName, const QString& title);
     QWidget* hostPortRow(QWidget* host, QSpinBox* port);
     static void setChoices(QComboBox* box, const QList<CodeLabel>& choices);
@@ -56,6 +57,9 @@ class ProfileDialog final : public DialogShell {
     void setTlsDraft(const SavedProfile& profile);
     void readTlsDraft(SavedProfile& profile) const;
     void updateTlsControls();
+    void createEngineControls();
+    void showDriverEngine(const DriverEngine& engine);
+    void updateDriverEngine();
     bool isSaved(const QString& id) const;
     void updateTitle();
     void createTrustControls();
@@ -119,7 +123,12 @@ class ProfileDialog final : public DialogShell {
     QButtonGroup* tabs_ = nullptr;
     QHash<QWidget*, Tab> rowTabs_;
     QPointer<QWidget> focusBeforeWork_;
-    QList<QWidget*> sqliteRows_, serverRows_, sshRows_;
+    QList<QWidget*> fileRows_, serverRows_, sshRows_;
+    QLabel* engineText_ = nullptr;
+    QProgressBar* engineProgress_ = nullptr;
+    QPushButton* engineAction_ = nullptr;
+    QTimer* enginePoll_ = nullptr;
+    DriverEngine engine_;
     QLineEdit *name_, *path_, *host_, *database_, *user_, *password_;
     QComboBox *driver_, *connectBy_, *sshAuthentication_;
     QCheckBox *readOnly_, *saveCredentials_;

@@ -203,16 +203,35 @@ async fn run_plan(
             output.line(sql.clone()).await;
             super::sql_file::execute(connection, &sql, cancellation)
                 .await
-                .map_err(|error| match error.kind {
-                    ErrorKind::Cancelled => {
-                        DriverError::new(ErrorKind::Cancelled, stopped_message(request.direction))
-                    }
-                    _ => error,
-                })
+                .map_err(|error| stopped_error(error, request.direction))
+        }
+        BackupPlan::DriverCopy { file } => {
+            output
+                .line(format!("Copying the database to {}", file.display()))
+                .await;
+            let handle = connection.cancellation_handle();
+            let copy = connection.copy_database(&file);
+            tokio::pin!(copy);
+            let result = tokio::select! {
+                biased;
+                result = &mut copy => result,
+                _ = cancellation.cancelled() => {
+                    handle.cancel().await?;
+                    copy.await
+                }
+            };
+            result.map_err(|error| stopped_error(error, request.direction))
         }
         BackupPlan::Tool(command) => {
             run_tool(command, request.direction, output, cancellation, shutdown).await
         }
+    }
+}
+
+fn stopped_error(error: DriverError, direction: BackupDirection) -> DriverError {
+    match error.kind {
+        ErrorKind::Cancelled => DriverError::new(ErrorKind::Cancelled, stopped_message(direction)),
+        _ => error,
     }
 }
 
