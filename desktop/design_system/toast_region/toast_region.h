@@ -55,6 +55,7 @@ class ToastRegion final : public QLabel {
     void renderToast(const QString& title, const QString& body, ToastVariant variant,
                      int durationMs);
     void renderProgress(const QString& title, const QString& detail);
+    void clearContent();
     void clearVisibleNotice();
     void showNextNotice();
     void updateReadingPause();
