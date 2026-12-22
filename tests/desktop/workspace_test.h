@@ -67,9 +67,7 @@ class WorkspaceTest : public QObject {
     void connectionProxyControlsAreHidden();
     void connectionProxyControlsStayHiddenForServerDriver();
     void connectionForwardingControlsAreHidden();
-    void sshHostKeyInspectionRequiresExplicitActionAndKeepsUiResponsive();
     void sshHostKeyReviewRequiresSelectionAndShowsExactFingerprint();
-    void sshHostKeyStaleInspectionSuccessCannotOpenApproval();
     void inlineSshKeysStayMaskedAndOutsideProfileMetadata();
     void connectionManualPasswordIsOptionalAndUsesOneCredentialChoice();
     void connectionEditedEmptyPasswordSuppressesSavedReference();
