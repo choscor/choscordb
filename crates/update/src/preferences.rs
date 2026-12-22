@@ -16,7 +16,7 @@ pub enum UpdatePreferenceError {
     Malformed,
     #[error("Update preference file is too large")]
     TooLarge,
-    #[error("Could not access update settings: {0}")]
+    #[error("Could not access update settings: {}", choscordb_driver_api::disk_failure(.0))]
     Io(#[from] std::io::Error),
 }
 

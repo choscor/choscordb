@@ -109,7 +109,7 @@ fn failure(error: StorageError) -> DriverError {
     };
     DriverError::new(
         kind,
-        "Could not complete local workspace or history operation",
+        error.describe("Could not save or read the workspace, settings or history."),
     )
 }
 pub(crate) fn execute(storage: &mut Storage, command: Command) -> Result<Event, DriverError> {

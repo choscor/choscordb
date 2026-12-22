@@ -443,8 +443,10 @@ class WorkflowPolicyTests(unittest.TestCase):
         for name, content in self.files.items():
             if name in (
                 "codeql.yml",
+                "crash-tests.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
+                "fuzz.yml",
                 "linux.yml",
                 "mutation.yml",
                 "release-gate.yml",
@@ -648,6 +650,17 @@ class WorkflowPolicyTests(unittest.TestCase):
             list(range(1, int(stride.group(1)) + 1)),
         )
         self.assertNotRegex(dynamic.lower(), r"retry|rerun-failed")
+
+    def test_crash_tests_run_on_linux_with_more_seeds(self):
+        crash = self.files["crash-tests.yml"]
+        triggers = yaml_block(crash, "on")
+        require_values(triggers, ("schedule:", "workflow_dispatch:", "workflow_call:"))
+        self.assertNotIn("pull_request:", triggers)
+        job = yaml_block(crash, "crash", 2)
+        require_values(
+            job, ("runs-on: ubuntu-24.04", "strace", "quality.py crash-tests-long")
+        )
+        self.assertNotRegex(crash.lower(), r"retry|rerun-failed")
 
     def test_macos_cmake_prefix_paths_use_platform_separator(self):
         for name in ("ci.yml", "coverage.yml", "dynamic-analysis.yml"):

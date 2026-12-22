@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+choscordb-driver-api = { path = "../driver-api" }
 base64 = "0.22"
 ed25519-dalek = "2"
 flate2 = "1"

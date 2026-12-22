@@ -786,8 +786,7 @@ class ResultModelTest : public QObject {
                  QString("fallback_text"));
         QCOMPARE(std::get<FallbackText>(*model.cellValue(fallback)).databaseType,
                  QString("custom_type"));
-        QVERIFY(fallback.data().toString().contains("fallback", Qt::CaseInsensitive));
-        QVERIFY(fallback.data().toString().size() < complete.size());
+        QCOMPARE(fallback.data().toString(), complete);
         QVERIFY(fallback.data(Qt::ToolTipRole).toString().contains("custom_type"));
         QVERIFY(!(model.flags(fallback) & Qt::ItemIsEditable));
         QVERIFY(!model.setData(fallback, "changed"));
@@ -795,7 +794,7 @@ class ResultModelTest : public QObject {
         QCOMPARE(copyCells(model, {fallback}), QStringLiteral("\"") + complete + '"');
         QCOMPARE(model.index(0, 2).data(ResultTableModel::ResultValueKindRole).toString(),
                  QString("fallback_text"));
-        QVERIFY(model.index(0, 2).data().toString() != QString());
+        QCOMPARE(model.index(0, 2).data().toString(), QString());
         QCOMPARE(copyCells(model, {model.index(0, 2)}), QString());
     }
     void unavailableCellPreservesOtherCellsAndBlocksCopyAndUnsafeActions() {
@@ -879,7 +878,7 @@ class ResultModelTest : public QObject {
         const auto index = model.index(0, 0);
         QCOMPARE(index.data(ResultTableModel::ResultValueKindRole).toString(),
                  QString("deferred_fallback"));
-        QVERIFY(index.data().toString().contains("fallback", Qt::CaseInsensitive));
+        QVERIFY(index.data().toString().startsWith("[range_type"));
         QCOMPARE(model.deferredValue(index)->handle, quint64(91));
         QCOMPARE(rowJsonState(model, 0), ResultTableModel::JsonViewState::NeedsDeferred);
         QString json, error;

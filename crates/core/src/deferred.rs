@@ -30,7 +30,10 @@ impl Reader {
 struct SaveError(DriverError);
 impl From<std::io::Error> for SaveError {
     fn from(error: std::io::Error) -> Self {
-        Self(DriverError::new(ErrorKind::Io, error.to_string()))
+        Self(DriverError::new(
+            ErrorKind::Io,
+            choscordb_driver_api::disk_failure(&error),
+        ))
     }
 }
 impl From<DriverError> for SaveError {

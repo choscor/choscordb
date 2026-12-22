@@ -263,6 +263,14 @@ A deleted comment can change a lint result, for example `clippy::collapsible_if`
 The gate does not know shell heredocs, PowerShell here-strings or SQL dollar-quoted strings.
 Do not put `#` or `--` lines in these constructs.
 
+### crash-tests and crash-tests-long
+
+These stages are not in `fast`. The full level runs `crash-tests`, and the release level runs `crash-tests-long` with more seeds.
+They need Linux, `strace` and the permission to mount a small disk.
+A failure names the seed, the system call and its number.
+To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
+[Tests and fixtures](testing.md#crash-and-full-disk-tests) gives the rules that they check.
+
 ### tla-check and tla-traces
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
@@ -361,10 +369,12 @@ The release gate also calls each other workflow.
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
+| `crash-tests.yml` | Weekly, manual | Crash and full-disk tests with more seeds |
+| `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
-| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
 | `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
@@ -376,7 +386,8 @@ The release gate also calls each other workflow.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
 - `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
 - Do not add the Rust and C++ percentages together.
-- Sanitizers instrument first-party C++ only.
+- The sanitizers in `dynamic-analysis.yml` instrument first-party C++ only. `duckdb-integration.yml` instruments the unsafe Rust code that calls DuckDB, and `fuzz.yml` instruments all Rust code of the fuzz targets.
+- `fuzz.yml` names only the target that has a fault, because the logs are public. Read [Fuzz tests](testing.md#fuzz-tests) to find the fault on your computer.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.

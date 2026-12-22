@@ -33,3 +33,15 @@ fn unreadable_catalog_data_is_a_typed_error() {
         );
     }
 }
+
+#[test]
+fn an_object_that_returns_other_columns_asks_to_reopen_it() {
+    let conversation = recorded("mysql_server", "changed_columns");
+    let failure = converse(Protocol::Mysql, conversation)
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        failure.message,
+        "MySQL object schema changed; reopen the object"
+    );
+}
