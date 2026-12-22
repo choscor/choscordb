@@ -84,6 +84,43 @@ fn csv_without_a_header_names_columns_and_keeps_the_first_row() {
 }
 
 #[test]
+fn csv_reads_a_quoted_field_as_text_and_only_an_unquoted_field_as_null() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(
+        dir.path(),
+        "quoted.csv",
+        b"a,b\r\n\"\",\r\n\r\n\"x\"\"\",\"\"\"\"\r\n",
+    );
+    let data = read_import_file(&csv(path, CsvReadOptions::default()), ImportRead::All).unwrap();
+    assert_eq!(
+        data.rows,
+        vec![vec![text(""), None], vec![text("x\""), text("\"")]]
+    );
+    let path = write(dir.path(), "word.csv", b"a,b\n\"NULL\",NULL\n");
+    let options = CsvReadOptions {
+        null_text: "NULL".into(),
+        ..CsvReadOptions::default()
+    };
+    let data = read_import_file(&csv(path, options), ImportRead::All).unwrap();
+    assert_eq!(data.rows, vec![vec![text("NULL"), None]]);
+}
+
+#[test]
+fn csv_with_one_column_reads_an_empty_line_as_null() {
+    let dir = tempfile::tempdir().unwrap();
+    for body in ["a\r\n\"1\"\r\n\r\n\"2\"\r\n", "a\n1\n\n2\n"] {
+        let path = write(dir.path(), "one.csv", body.as_bytes());
+        let data =
+            read_import_file(&csv(path, CsvReadOptions::default()), ImportRead::All).unwrap();
+        assert_eq!(
+            data.rows,
+            vec![vec![text("1")], vec![None], vec![text("2")]],
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
 fn csv_rejects_a_row_with_a_different_field_count_and_names_the_row() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(dir.path(), "ragged.csv", b"a,b\n1,2\n3\n");

@@ -265,8 +265,9 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     QCOMPARE(first.tone, QString("brand"));
     QCOMPARE(first.color, QString("automatic"));
     dialog.show();
-    QCoreApplication::processEvents();
-    dialog.findChild<QPushButton*>("profileTabLabels")->click();
+    auto* tab = dialog.findChild<QPushButton*>("profileTabLabels");
+    QTRY_VERIFY(tab->isEnabled());
+    tab->click();
     auto* environment = dialog.findChild<QComboBox*>("profileEnvironment");
     auto* label = dialog.findChild<QLineEdit*>("profileEnvironmentLabel");
     auto* color = dialog.findChild<QComboBox*>("profileColor");
@@ -364,8 +365,9 @@ void WorkspaceTest::savedTlsClientIdentitySurvivesProfileEdit() {
     dialog.saveDraft(legacy);
     QTRY_COMPARE(saved.count(), 1);
     dialog.show();
-    QCoreApplication::processEvents();
-    dialog.findChild<QPushButton*>("profileTabSsl")->click();
+    auto* tab = dialog.findChild<QPushButton*>("profileTabSsl");
+    QTRY_VERIFY(tab->isEnabled());
+    tab->click();
     auto* secret = dialog.findChild<QLineEdit*>("profileTlsSecret");
     QVERIFY(secret->isVisibleTo(&dialog));
     secret->setText(QString(16384, QChar(0x00e9)));

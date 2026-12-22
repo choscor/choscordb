@@ -31,6 +31,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `pins` | Pin storage and pin identity. |
 | `diagnostics` | Local diagnostics with privacy limits. It never records SQL, row values or paths. |
 | `update` | Signed update metadata and package verification. |
+| `test-inputs` | Generates SQL text and table data for the property tests. Only tests use it. |
 | `core` | Composes the services and schedules I/O on per-connection actors. |
 | `bridge` | The CXX bridge and the composition root. |
 
@@ -156,6 +157,8 @@ This section keeps only the reasons that the code does not show.
   Thus the script makes the table again in its own database from a session on another database.
 - `INSERT IGNORE` also changes bad values into warnings.
   Thus the MySQL driver reads `SHOW WARNINGS` after a Skip statement and accepts only a duplicate key.
+- In a CSV import, a quoted field is always text. Only a field without quotes can be NULL. Thus an export and an import with the same options keep empty text and NULL apart.
+- An empty line in a CSV file with one column is a NULL row when the NULL text is empty. In other files, the import ignores empty lines.
 - An import counts each row statement that changed rows. Thus an update or a replace counts one row on each driver.
 
 ### SQL files, backup and restore
@@ -181,6 +184,11 @@ This section keeps only the reasons that the code does not show.
   When the next statement of Run all starts, the earlier statement keeps only the pages that it loaded.
 - The metadata cache does not keep children that the query session reads in a transaction or in an unknown state.
 - The metadata cache contains schema and object names. It does not contain credentials or row values.
+
+### SQL editor
+
+- `format_sql` reads its own output again and compares the tokens. If a token changed, it returns an error and the text stays the same.
+- SQL Server reads a line that contains only `GO` as a batch separator. Thus the formatter keeps a name such as `go` on the line of the text before it.
 
 ### Shortcuts
 

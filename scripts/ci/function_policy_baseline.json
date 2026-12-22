@@ -334,7 +334,7 @@
     "create_template lines": 70
   },
   "crates/sql-language/src/format.rs": {
-    "apply_row_limit lines": 123,
+    "apply_row_limit lines": 111,
     "lex lines": 125,
     "render lines": 126,
     "tsql_row_limit lines": 62

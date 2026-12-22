@@ -82,7 +82,7 @@
     "expect": 1
   },
   "crates/core/src/table_import.rs": {
-    "index": 4
+    "index": 3
   },
   "crates/core/src/trigger_script.rs": {
     "index": 3
@@ -276,7 +276,7 @@
   },
   "crates/sql-language/src/format.rs": {
     "expect": 4,
-    "index": 83
+    "index": 79
   },
   "crates/sql-language/src/highlight.rs": {
     "index": 11
@@ -286,10 +286,10 @@
   },
   "crates/sql-language/src/safety.rs": {
     "expect": 2,
-    "index": 5
+    "index": 2
   },
   "crates/sql-language/src/scanner.rs": {
-    "index": 52
+    "index": 51
   },
   "crates/sql-language/src/script.rs": {
     "index": 6

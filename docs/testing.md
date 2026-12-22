@@ -10,6 +10,7 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | Layer | Command | Scope |
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
+| Property | `cargo test --workspace --locked --test "*properties"` | Rules that must be true for each input. The inputs come from `crates/test-inputs`. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
 | Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
 
@@ -17,6 +18,24 @@ Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
 The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
+
+## Property tests
+
+A property test makes many inputs and examines one rule with each input.
+For example, the format of a statement must not change its result in SQLite.
+The `cargo test` command for the workspace runs these tests.
+
+`crates/test-inputs` makes the inputs. Use its strategies before you write a new one.
+Put a property test in a file whose name ends with `properties.rs`, and use `config()` for the number of inputs and the seed.
+The seed is constant, thus each run uses the same 1,000 inputs for each rule.
+To search with more inputs or different inputs, set these variables:
+
+```sh
+PROPTEST_CASES=20000 PROPTEST_RNG_SEED=7 cargo test -p choscordb-sql-language --test properties
+```
+
+When a rule fails, the test prints the smallest input that it found.
+Correct the engine, and add that input as a usual test.
 
 ## Dialog layout guard
 

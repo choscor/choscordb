@@ -192,3 +192,32 @@ fn block_comment_wraps_and_unwraps_and_refuses_nested_close() {
         Err(EditError::NestedBlockComment)
     );
 }
+
+#[test]
+fn block_comment_on_a_line_of_spaces_inserts_an_empty_comment_and_removes_it() {
+    let sql = "select 1;\n    \nselect 2;";
+    let edit = toggle_block_comment(sql, 12..12).unwrap();
+    assert_eq!(
+        edit,
+        TextEdit {
+            range: 14..14,
+            text: "/*  */".into()
+        }
+    );
+    assert_eq!(toggle_block_comment("/*  */", 0..0).unwrap().text, "");
+}
+
+#[test]
+fn line_comments_accept_lines_that_start_with_different_spaces() {
+    let sql = " select 1\n\u{a0}from t";
+    let edit = toggle_line_comment(sql, 0..sql.len()).unwrap();
+    assert_eq!(edit.text, "--  select 1\n-- \u{a0}from t");
+    let restored = toggle_line_comment(&edit.text, 0..edit.text.len()).unwrap();
+    assert_eq!(restored.text, sql);
+}
+
+#[test]
+fn array_subscripts_do_not_hide_the_next_statement() {
+    let sql = "SELECT a[b[1]] FROM t; SELECT 2";
+    assert_eq!(statement_ranges(sql, SqlDialect::Standard).len(), 2);
+}
