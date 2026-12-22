@@ -31,6 +31,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `pins` | Pin storage and pin identity. |
 | `diagnostics` | Local diagnostics with privacy limits. It never records SQL, row values or paths. |
 | `update` | Signed update metadata and package verification. |
+| `test-inputs` | Generates SQL text and table data for the property tests. Only tests use it. |
 | `core` | Composes the services and schedules I/O on per-connection actors. |
 | `bridge` | The CXX bridge and the composition root. |
 
