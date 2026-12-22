@@ -263,6 +263,23 @@ EngineAdapter::importTable(quint64 connection, const TableImportRequest& request
 QList<CodeLabel> EngineAdapter::sqlFileModes(const QString& driver) {
     return codeLabels(sql_file_modes(toRust(driver)));
 }
+bool EngineAdapter::hasTriggers(const QString& driver) {
+    return has_triggers(toRust(driver));
+}
+ClosingQuestion EngineAdapter::disconnectQuestion(const QString& driver, const QString& label,
+                                                  bool transactionOpen, bool active) {
+    const auto question =
+        disconnect_question(toRust(driver), toRust(label), transactionOpen, active);
+    return {fromRust(question.text), fromRust(question.action)};
+}
+ClosingQuestion EngineAdapter::closeConnectionsQuestion(const QStringList& drivers,
+                                                        bool transactionOpen) {
+    rust::Vec<rust::String> names;
+    for (const auto& driver : drivers)
+        names.push_back(toRust(driver));
+    const auto question = close_connections_question(std::move(names), transactionOpen);
+    return {fromRust(question.text), fromRust(question.action)};
+}
 QList<CodeLabel> EngineAdapter::savedSqlSorts() {
     return codeLabels(saved_sql_sorts());
 }
