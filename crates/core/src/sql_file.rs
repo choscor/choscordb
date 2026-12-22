@@ -15,6 +15,11 @@ pub enum SqlFileMode {
 
 impl SqlFileMode {
     pub const ALL: [Self; 3] = [Self::StopOnError, Self::ContinueOnError, Self::Transaction];
+    pub fn available(dialect: SqlDialect) -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(move |mode| *mode != Self::Transaction || dialect.has_transactions())
+    }
     pub fn code(self) -> &'static str {
         match self {
             Self::StopOnError => "stop",

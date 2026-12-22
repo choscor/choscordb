@@ -404,6 +404,7 @@ The release gate also calls each other workflow.
 | `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load and the sessions of four hours. |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
+| `clickhouse-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | ClickHouse 26.12 integration |
 | `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |

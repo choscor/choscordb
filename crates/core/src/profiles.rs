@@ -759,13 +759,7 @@ impl Engine {
                 _ = shutdown.wait_for(|s| *s) => return,
                 result = tokio::time::timeout(test_timeout, async {
                     let mut options = profile_options(&profile, secrets);
-                    if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. }
-                    | ConnectionOptions::SqlServer { ssh: Some(ssh), .. } = &mut options {
-                        ssh.options.share_tunnels = false;
-                    }
+                    open_own_tunnel(&mut options);
                     resolve_options(&commands, references, &mut options).await?;
                     open_connection(driver.as_ref(), options, read_only)
                         .await?
@@ -964,85 +958,76 @@ pub(super) async fn resolve(
         .map_err(|_| DriverError::new(ErrorKind::Io, "Credential worker stopped"))?
         .map(Some)
 }
+fn open_own_tunnel(options: &mut ConnectionOptions) {
+    if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
+    | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
+    | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
+    | ConnectionOptions::Oracle { ssh: Some(ssh), .. }
+    | ConnectionOptions::SqlServer { ssh: Some(ssh), .. }
+    | ConnectionOptions::ClickHouse { ssh: Some(ssh), .. } = options
+    {
+        ssh.options.share_tunnels = false;
+    }
+}
+
 fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> ConnectionOptions {
     let mut options = profile
         .configuration
         .connection_options(secrets.database, secrets.ssh);
     if let ConnectionOptions::Postgres {
-        tls_identity: Some(identity),
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
         ..
     }
     | ConnectionOptions::Mysql {
-        tls_identity: Some(identity),
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
         ..
     }
     | ConnectionOptions::Mariadb {
-        tls_identity: Some(identity),
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
         ..
     }
     | ConnectionOptions::Oracle {
-        tls_identity: Some(identity),
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
         ..
     }
     | ConnectionOptions::SqlServer {
-        tls_identity: Some(identity),
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
+        ..
+    }
+    | ConnectionOptions::ClickHouse {
+        tls_identity,
+        proxy_secret,
+        ssh_jump_secrets,
+        ssh_private_key,
+        ssh_jump_private_keys,
         ..
     } = &mut options
     {
-        identity.password = secrets.tls;
-    }
-    if let ConnectionOptions::Postgres { proxy_secret, .. }
-    | ConnectionOptions::Mysql { proxy_secret, .. }
-    | ConnectionOptions::Mariadb { proxy_secret, .. }
-    | ConnectionOptions::Oracle { proxy_secret, .. }
-    | ConnectionOptions::SqlServer { proxy_secret, .. } = &mut options
-    {
+        if let Some(identity) = tls_identity {
+            identity.password = secrets.tls;
+        }
         *proxy_secret = secrets.proxy;
-    }
-    if let ConnectionOptions::Postgres {
-        ssh_jump_secrets, ..
-    }
-    | ConnectionOptions::Mysql {
-        ssh_jump_secrets, ..
-    }
-    | ConnectionOptions::Mariadb {
-        ssh_jump_secrets, ..
-    }
-    | ConnectionOptions::Oracle {
-        ssh_jump_secrets, ..
-    }
-    | ConnectionOptions::SqlServer {
-        ssh_jump_secrets, ..
-    } = &mut options
-    {
         *ssh_jump_secrets = secrets.ssh_jumps;
-    }
-    if let ConnectionOptions::Postgres {
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Mysql {
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Mariadb {
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Oracle {
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::SqlServer {
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    } = &mut options
-    {
         *ssh_private_key = secrets.ssh_private_key;
         *ssh_jump_private_keys = secrets.ssh_jump_private_keys;
     }
@@ -1072,6 +1057,22 @@ impl CredentialReferences {
         }
     }
 }
+async fn resolve_hops(
+    commands: &mpsc::Sender<Command>,
+    references: &std::collections::BTreeMap<String, String>,
+    active: std::collections::BTreeSet<String>,
+    secrets: &mut std::collections::BTreeMap<String, Secret>,
+) -> Result<(), DriverError> {
+    secrets.retain(|id, _| active.contains(id));
+    for id in active {
+        let transient = secrets.remove(&id);
+        if let Some(secret) = resolve(commands, references.get(&id).cloned(), transient).await? {
+            secrets.insert(id, secret);
+        }
+    }
+    Ok(())
+}
+
 async fn resolve_options(
     commands: &mpsc::Sender<Command>,
     references: CredentialReferences,
@@ -1141,6 +1142,19 @@ async fn resolve_options(
         proxy,
         proxy_secret,
         ..
+    }
+    | ConnectionOptions::ClickHouse {
+        password,
+        ssh_secret,
+        ssh_private_key,
+        ssh_jump_secrets,
+        ssh_jump_private_keys,
+        ssh,
+        tls,
+        tls_identity,
+        proxy,
+        proxy_secret,
+        ..
     } = options
     {
         let transient_password = password.take();
@@ -1178,15 +1192,7 @@ async fn resolve_options(
                 .filter_map(|hop| hop.id.as_ref())
                 .cloned()
                 .collect();
-            ssh_jump_secrets.retain(|id, _| active.contains(id));
-            for id in active {
-                let transient = ssh_jump_secrets.remove(&id);
-                if let Some(secret) =
-                    resolve(commands, references.ssh_jumps.get(&id).cloned(), transient).await?
-                {
-                    ssh_jump_secrets.insert(id, secret);
-                }
-            }
+            resolve_hops(commands, &references.ssh_jumps, active, ssh_jump_secrets).await?;
             let inline: std::collections::BTreeSet<_> = settings
                 .options
                 .jump_hosts
@@ -1198,19 +1204,13 @@ async fn resolve_options(
                 .filter_map(|hop| hop.id.as_ref())
                 .cloned()
                 .collect();
-            ssh_jump_private_keys.retain(|id, _| inline.contains(id));
-            for id in inline {
-                let transient = ssh_jump_private_keys.remove(&id);
-                if let Some(key) = resolve(
-                    commands,
-                    references.ssh_jump_private_keys.get(&id).cloned(),
-                    transient,
-                )
-                .await?
-                {
-                    ssh_jump_private_keys.insert(id, key);
-                }
-            }
+            resolve_hops(
+                commands,
+                &references.ssh_jump_private_keys,
+                inline,
+                ssh_jump_private_keys,
+            )
+            .await?;
         } else {
             ssh_jump_secrets.clear();
             ssh_jump_private_keys.clear();
@@ -1241,7 +1241,8 @@ fn connection_budget(options: &ConnectionOptions) -> Duration {
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
         | ConnectionOptions::Oracle { ssh, .. }
-        | ConnectionOptions::SqlServer { ssh, .. } => {
+        | ConnectionOptions::SqlServer { ssh, .. }
+        | ConnectionOptions::ClickHouse { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })

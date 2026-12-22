@@ -92,6 +92,29 @@ fn sql_server_inserts_use_unicode_text_bits_and_hexadecimal_bytes() {
 }
 
 #[test]
+fn clickhouse_inserts_escape_backslashes_and_quotes() {
+    let format = ClipboardFormat::SqlInsert {
+        table: "\"db\".\"people\"".into(),
+        dialect: SqlDialect::ClickHouse,
+    };
+    let columns = ["id", r#"a\"b"#, "active", "photo"].map(String::from);
+    let rows = [vec![
+        Value::Integer(1),
+        Value::Text(r"O'Brien \ 界".into()),
+        Value::Bool(true),
+        Value::Binary(vec![0, 255]),
+    ]];
+    assert_eq!(
+        render_clipboard(&format, &columns, &rows).unwrap(),
+        concat!(
+            r#"INSERT INTO "db"."people" ("id", "a\\""b", "active", "photo") "#,
+            r"VALUES (1, 'O''Brien \\ 界', TRUE, unhex('00ff'));",
+            "\n"
+        )
+    );
+}
+
+#[test]
 fn sql_insert_rejects_a_missing_or_injected_table() {
     for table in [
         "",

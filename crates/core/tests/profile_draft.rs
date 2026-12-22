@@ -759,3 +759,38 @@ fn sql_server_drafts_offer_two_tls_modes_and_no_certificate_files() {
     assert_eq!(error.field, DraftField::Tls);
     assert!(error.message.contains("SQL Server"), "{}", error.message);
 }
+
+#[test]
+fn clickhouse_drafts_use_the_http_port_the_default_user_and_all_tls_modes() {
+    use choscordb_core::profile_draft::{TLS_MODES, driver_form};
+    let form = driver_form("clickhouse");
+    assert!(form.server && form.user_optional && form.certificate_files);
+    assert!(!form.database_required);
+    assert_eq!(form.tls_modes, &TLS_MODES);
+    assert!(form.tls_note.contains("8443"));
+    assert_eq!(
+        form.database_help,
+        "If empty, the connection opens the default database."
+    );
+    assert_eq!(default_port("clickhouse"), 8123);
+    assert_eq!(port_for_driver(5432, "clickhouse"), 8123);
+    assert_eq!(port_for_driver(8123, "mysql"), 3306);
+    assert_eq!(port_for_driver(8443, "clickhouse"), 8443);
+    let secrets = DraftSecrets::default();
+    let draft = ProfileDraft {
+        user: String::new(),
+        ..server("clickhouse")
+    };
+    assert_eq!(field(&draft, &secrets), None);
+    assert_eq!(with_defaults(draft.clone()).user, "default");
+    let error = field_error(
+        &ProfileDraft {
+            host: "/var/run/clickhouse.sock".into(),
+            ..draft
+        },
+        &secrets,
+    )
+    .unwrap();
+    assert_eq!(error.field, DraftField::Host);
+    assert!(error.message.starts_with("Host must be a hostname"));
+}

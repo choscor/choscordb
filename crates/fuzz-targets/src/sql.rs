@@ -24,6 +24,7 @@ const DIALECTS: &[SqlDialect] = &[
     SqlDialect::Oracle,
     SqlDialect::SqlServer,
     SqlDialect::Duckdb,
+    SqlDialect::ClickHouse,
 ];
 
 const OPTIONS: FormatOptions = FormatOptions {

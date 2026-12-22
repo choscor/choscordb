@@ -206,3 +206,25 @@ pub async fn duckdb() -> Server {
     )
     .await
 }
+
+pub async fn clickhouse() -> Server {
+    let address = address("CHOSCORDB_TEST_CLICKHOUSE");
+    let options = ConnectionOptions::ClickHouse {
+        host: address.host,
+        port: address.port,
+        database: address.database,
+        user: address.user,
+        password: Some(address.secret),
+        tls: TlsMode::Disable,
+        root_certificate: None,
+        proxy: None,
+        proxy_secret: None,
+        ssh_secret: None,
+        ssh_jump_secrets: Default::default(),
+        ssh_private_key: None,
+        ssh_jump_private_keys: Default::default(),
+        tls_identity: None,
+        ssh: None,
+    };
+    open(&choscordb_driver_clickhouse::ClickHouseDriver, options).await
+}

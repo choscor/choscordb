@@ -20,6 +20,19 @@ fn trimmed(sql: &str, range: Range<usize>) -> Range<usize> {
     range.start..range.end - (text.len() - text.trim_end().len())
 }
 
+fn held(dialect: SqlDialect, rest: &str, end: usize, open_batch: Option<usize>) -> bool {
+    match dialect {
+        SqlDialect::Oracle => slash_line(rest.as_bytes(), end - 1) && !rest[end..].contains('\n'),
+        SqlDialect::SqlServer => {
+            !rest[end..].contains('\n') || open_batch.is_some_and(|start| end > start)
+        }
+        SqlDialect::Standard
+        | SqlDialect::Duckdb
+        | SqlDialect::ClickHouse
+        | SqlDialect::Mysql(_) => false,
+    }
+}
+
 pub fn split_script(
     sql: &str,
     dialect: SqlDialect,
@@ -32,19 +45,7 @@ pub fn split_script(
     loop {
         let rest = &sql[position..];
         let scan = scan_script(rest, dialect, delimiter.as_bytes(), true);
-        let held = |end: usize| {
-            !at_end
-                && match dialect {
-                    SqlDialect::Oracle => {
-                        slash_line(rest.as_bytes(), end - 1) && !rest[end..].contains('\n')
-                    }
-                    SqlDialect::SqlServer => {
-                        !rest[end..].contains('\n')
-                            || scan.open_batch.is_some_and(|start| end > start)
-                    }
-                    SqlDialect::Standard | SqlDialect::Duckdb | SqlDialect::Mysql(_) => false,
-                }
-        };
+        let held = |end: usize| !at_end && held(dialect, rest, end, scan.open_batch);
         let terminator = match dialect {
             SqlDialect::SqlServer => 0,
             _ => delimiter.len(),

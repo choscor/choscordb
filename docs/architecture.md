@@ -19,6 +19,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
 | `driver-mssql` | SQL Server and Azure SQL driver over TDS, with disk-backed results and bounded pages. |
+| `driver-clickhouse` | ClickHouse driver over the HTTP interface, with disk-backed results and bounded pages. |
 | `driver-duckdb` | DuckDB driver over the DuckDB C API. The engine library is a separate download. |
 | `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
@@ -149,7 +150,7 @@ This section keeps only the reasons that the code does not show.
   The edit rules in `grid_edit.rs` accept the short name and the declared name of each type.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
-  DuckDB also only makes the plan.
+  DuckDB and ClickHouse also only make the plan.
   For Oracle and SQL Server, the driver reads the plan rows and does not run the statement.
 
 ### Object actions and DDL
@@ -162,6 +163,10 @@ This section keeps only the reasons that the code does not show.
   If the new session fails, the old session stays.
 - A PostgreSQL trigger definition starts with its trigger function. Thus Edit can change the function body.
 - MySQL and MariaDB read the columns and the triggers in one paged query, so the page offsets stay correct.
+- ClickHouse has no transactions. If a batch fails, the statements that ran before the failure stay.
+- A ClickHouse primary key is not unique, so it cannot identify one row.
+  Thus the grid can insert rows, but it cannot change or delete a row that is in the table.
+- ClickHouse has no foreign keys, so its table diagrams have no links.
 - DuckDB has no triggers. It renames a table only if the table has no index, and it cannot rename a sequence.
 - The SQLite and MySQL drivers put the schema name in each trigger definition.
   Thus Edit makes the trigger again in the schema of its table.

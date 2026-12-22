@@ -91,7 +91,11 @@ fn expected(column: &ColumnType) -> Vec<(String, String)> {
         .values
         .iter()
         .map(|sample| (sample.1.clone(), sample.2.clone()))
-        .chain([("null".into(), "NULL".into())])
+        .chain(
+            column
+                .null()
+                .map(|null| ("null".to_owned(), null.to_owned())),
+        )
         .collect()
 }
 
@@ -125,7 +129,7 @@ fn request(server: &Server, target: &EditTarget, rows: Vec<GridEditRow>) -> Grid
         qualified_name: target.qualified_name.clone(),
         parameter_style: target.parameter_style.clone(),
         reason: target.reason.clone(),
-        object_read_only: false,
+        object_read_only: !target.reason.is_empty(),
         columns: target
             .columns
             .iter()
@@ -204,9 +208,12 @@ async fn same(server: &mut Server, catalog: &Catalog, column: &ColumnType, path:
 }
 
 async fn clear(server: &mut Server) -> Check {
-    query(&mut *server.connection, &format!("DELETE FROM {COPY}"))
-        .await
-        .map(|_| ())
+    query(
+        &mut *server.connection,
+        &format!("DELETE FROM {COPY} WHERE id > 0"),
+    )
+    .await
+    .map(|_| ())
 }
 
 async fn edits(server: &mut Server, catalog: &Catalog, column: &ColumnType, rows: &[Row]) -> Check {
@@ -224,7 +231,12 @@ async fn edits(server: &mut Server, catalog: &Catalog, column: &ColumnType, rows
 
     let nulled = |row: &Row| vec![row[0].clone(), Value::Null];
     let binary = rows.iter().any(|row| matches!(row[1], Value::Binary(_)));
-    if !binary {
+    if binary {
+        return clear(server).await;
+    }
+    if catalog.inserts_only.is_some() {
+        clear(server).await?;
+    } else {
         let to_null = rows
             .iter()
             .map(|row| changed(nulled(row), Some(row.clone()), vec![false, true], false))
@@ -241,23 +253,23 @@ async fn edits(server: &mut Server, catalog: &Catalog, column: &ColumnType, rows
             .map(|row| changed(row.clone(), Some(row.clone()), vec![false, false], true))
             .collect();
         apply(server, &target, "delete a row", deleted).await?;
-        let typed = rows
-            .iter()
-            .map(|row| {
-                let value = match &row[1] {
-                    Value::Null => Value::Null,
-                    value => parse_grid_edit_value_checked(
-                        &target.columns[1].database_type,
-                        &shown(value).1,
-                    )?,
-                };
-                Ok(insert(&vec![row[0].clone(), value]))
-            })
-            .collect::<Check<Vec<_>>>()?;
-        apply(server, &target, "type the shown text", typed).await?;
-        if column.typed_as_text.is_none() {
-            same(server, catalog, column, "typing the shown text").await?;
-        }
+    }
+    let typed = rows
+        .iter()
+        .map(|row| {
+            let value = match &row[1] {
+                Value::Null => Value::Null,
+                value => parse_grid_edit_value_checked(
+                    &target.columns[1].database_type,
+                    &shown(value).1,
+                )?,
+            };
+            Ok(insert(&vec![row[0].clone(), value]))
+        })
+        .collect::<Check<Vec<_>>>()?;
+    apply(server, &target, "type the shown text", typed).await?;
+    if column.typed_as_text.is_none() {
+        same(server, catalog, column, "typing the shown text").await?;
     }
     clear(server).await
 }
@@ -341,8 +353,9 @@ async fn check(server: &mut Server, catalog: &Catalog, column: &ColumnType) -> V
     for table in [SOURCE, COPY] {
         let drop = format!("DROP TABLE IF EXISTS {table}");
         let create = format!(
-            "CREATE TABLE {table} (id INT NOT NULL PRIMARY KEY, v {} NULL)",
-            column.declared
+            "CREATE TABLE {table} (id INT NOT NULL PRIMARY KEY, v {} {})",
+            column.declared,
+            column.null().unwrap_or_default()
         );
         for sql in [drop, create] {
             if let Err(message) = query(&mut *server.connection, &sql).await {
@@ -352,7 +365,7 @@ async fn check(server: &mut Server, catalog: &Catalog, column: &ColumnType) -> V
         }
     }
     let literals = column.values.iter().map(|sample| sample.0.as_str());
-    for (id, literal) in (1..).zip(literals.chain(["NULL"])) {
+    for (id, literal) in (1..).zip(literals.chain(column.null())) {
         let sql = format!("INSERT INTO {SOURCE} (id, v) VALUES ({id}, {literal})");
         note(query(&mut *server.connection, &sql).await.map(|_| ()));
     }
@@ -494,4 +507,10 @@ async fn oracle_shows_every_column_type() {
 #[ignore = "requires the DuckDB engine"]
 async fn duckdb_shows_every_column_type() {
     show_every_type("duckdb", servers::duckdb().await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable ClickHouse server"]
+async fn clickhouse_shows_every_column_type() {
+    show_every_type("clickhouse", servers::clickhouse().await).await;
 }

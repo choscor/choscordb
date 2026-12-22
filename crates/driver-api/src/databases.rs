@@ -27,7 +27,9 @@ pub enum DatabaseTargetField {
 pub fn database_target_field(driver: &str) -> Option<DatabaseTargetField> {
     match driver {
         "sqlite" | "duckdb" => Some(DatabaseTargetField::Path),
-        "postgres" | "mysql" | "mariadb" | "sqlserver" => Some(DatabaseTargetField::Database),
+        "postgres" | "mysql" | "mariadb" | "sqlserver" | "clickhouse" => {
+            Some(DatabaseTargetField::Database)
+        }
         _ => None,
     }
 }

@@ -78,6 +78,18 @@ fn leaves_writes_subquery_limits_and_multiple_statements_unchanged() {
 }
 
 #[test]
+fn a_limit_follows_a_closing_parenthesis() {
+    assert_eq!(
+        limited("select * from t where a in (1, 2)", 5).0,
+        "select * from t where a in (1, 2) LIMIT 5"
+    );
+    assert_eq!(
+        limited("select * from f(1);", 5).0,
+        "select * from f(1) LIMIT 5;"
+    );
+}
+
+#[test]
 fn row_limit_choices_are_listed_by_rust() {
     assert_eq!(
         ROW_LIMIT_CHOICES,

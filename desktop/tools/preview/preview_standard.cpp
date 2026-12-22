@@ -28,6 +28,7 @@
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFrame>
+#include <QHash>
 #include <QHelpEvent>
 #include <QKeySequenceEdit>
 #include <QMainWindow>
@@ -65,6 +66,16 @@ class PreviewDocumentTabs final : public QTabWidget {
 };
 }
 
+namespace {
+QString navigationProfileToolTip(const QString& driver) {
+    static const QHash<QString, QString> tips{
+        {"mysql", "MySQL · Dolphin icon"},  {"mariadb", "MariaDB · Seal icon"},
+        {"oracle", "Oracle · O mark icon"}, {"sqlserver", "SQL Server · Lattice icon"},
+        {"duckdb", "DuckDB · Duck icon"},   {"clickhouse", "ClickHouse · Bars icon"},
+    };
+    return tips.value(driver);
+}
+}
 void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
     if (id == "numeric-fields") {
         auto* form = new QFormLayout;
@@ -242,25 +253,16 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         for (const auto& driver :
              {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
               QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
-              QStringLiteral("duckdb")}) {
+              QStringLiteral("duckdb"), QStringLiteral("clickhouse")}) {
             auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
             item->setData(NavigationProfileDelegate::DriverRole, driver);
-            if (driver == "mysql")
-                item->setToolTip("MySQL · Dolphin icon");
-            if (driver == "mariadb") {
-                item->setToolTip("MariaDB · Seal icon");
+            item->setToolTip(navigationProfileToolTip(driver));
+            if (driver == "mariadb")
                 item->setData(NavigationProfileDelegate::ToneRole, int(StatusTone::Danger));
-            }
-            if (driver == "oracle")
-                item->setToolTip("Oracle · O mark icon");
-            if (driver == "sqlserver")
-                item->setToolTip("SQL Server · Lattice icon");
-            if (driver == "duckdb")
-                item->setToolTip("DuckDB · Duck icon");
         }
         list->setCurrentRow(1);
         list->item(0)->setSelected(true);
-        list->setFixedHeight(7 * dimension(Dimension::Row) + spacing(Spacing::One));
+        list->setFixedHeight(8 * dimension(Dimension::Row) + spacing(Spacing::One));
         layout->addWidget(list);
         layout->addStretch();
     } else if (id == "dock") {

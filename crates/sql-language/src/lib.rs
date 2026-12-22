@@ -1,3 +1,4 @@
+mod clickhouse;
 mod completion;
 mod create_templates;
 mod statement_plan;
@@ -338,15 +339,55 @@ pub enum SqlDialect {
     Oracle,
     SqlServer,
     Duckdb,
+    ClickHouse,
 }
 impl SqlDialect {
     pub fn mysql() -> Self {
         Self::Mysql(MysqlSqlMode::default())
     }
+    pub fn has_transactions(self) -> bool {
+        !matches!(self, Self::ClickHouse)
+    }
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
             Self::Mysql(mode) => Some(mode),
-            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb => None,
+            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb | Self::ClickHouse => {
+                None
+            }
+        }
+    }
+    pub(crate) fn nested_comments(self) -> bool {
+        matches!(self, Self::Standard | Self::SqlServer | Self::ClickHouse)
+    }
+    pub(crate) fn dollar_quotes(self) -> bool {
+        matches!(self, Self::Standard | Self::ClickHouse)
+    }
+    pub(crate) fn hash_comment(self, bytes: &[u8], at: usize) -> bool {
+        match self {
+            Self::Mysql(_) => bytes.get(at) == Some(&b'#'),
+            Self::ClickHouse => clickhouse::hash_comment(bytes, at),
+            _ => false,
+        }
+    }
+    pub(crate) fn backslash_escapes(self, bytes: &[u8], open: usize) -> bool {
+        let Some((quote, before)) = bytes.get(..=open).and_then(<[u8]>::split_last) else {
+            return false;
+        };
+        match self {
+            Self::Mysql(mode) => {
+                !mode.no_backslash_escapes
+                    && (*quote == b'\'' || (*quote == b'"' && !mode.ansi_quotes))
+            }
+            Self::ClickHouse => true,
+            Self::Standard => {
+                *quote == b'\''
+                    && match before {
+                        [.., previous, b'e' | b'E'] => !previous.is_ascii_alphanumeric(),
+                        [b'e' | b'E'] => true,
+                        _ => false,
+                    }
+            }
+            Self::Oracle | Self::SqlServer | Self::Duckdb => false,
         }
     }
 }

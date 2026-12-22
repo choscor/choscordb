@@ -3,7 +3,7 @@ use choscordb_test_inputs::{config, sql_statement, sql_tokens};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
-const DIALECTS: [SqlDialect; 5] = [
+const DIALECTS: [SqlDialect; 6] = [
     SqlDialect::Standard,
     SqlDialect::Mysql(MysqlSqlMode {
         no_backslash_escapes: false,
@@ -13,6 +13,7 @@ const DIALECTS: [SqlDialect; 5] = [
     SqlDialect::Oracle,
     SqlDialect::SqlServer,
     SqlDialect::Duckdb,
+    SqlDialect::ClickHouse,
 ];
 const OPTIONS: FormatOptions = FormatOptions {
     indent: 2,

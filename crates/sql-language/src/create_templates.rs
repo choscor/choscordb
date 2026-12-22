@@ -66,8 +66,43 @@ pub fn create_template_unavailable(template: CreateTemplate, driver: &str) -> Op
             Some("DuckDB does not support procedures.")
         }
         "duckdb" => None,
+        "clickhouse" if template == CreateTemplate::Procedure => {
+            Some("ClickHouse does not support procedures.")
+        }
+        "clickhouse" => None,
         _ => Some("This connection does not support this object type."),
     }
+}
+
+fn clickhouse_template(template: CreateTemplate, prefix: &str) -> Option<String> {
+    match template {
+        CreateTemplate::Table => Some(format!(
+            "CREATE TABLE {prefix}new_table (\n  id UInt64,\n  created_at DateTime DEFAULT now()\n)\nENGINE = MergeTree\nORDER BY id;"
+        )),
+        CreateTemplate::Function => {
+            Some("CREATE FUNCTION new_function AS (value) -> value + 1;".into())
+        }
+        CreateTemplate::Schema => Some("CREATE DATABASE new_database;".into()),
+        CreateTemplate::View | CreateTemplate::Procedure => None,
+    }
+}
+
+fn parent_prefix(
+    template: CreateTemplate,
+    parent_kind: &str,
+    parent_qualified: &str,
+) -> Result<String, DriverError> {
+    let invalid = |message| DriverError::new(ErrorKind::InvalidInput, message);
+    let qualify = create_template_parent(parent_kind)
+        .ok_or_else(|| invalid("Select a connection, database or schema to create an object."))?;
+    if qualify && (parent_qualified.is_empty() || parent_qualified.contains('\0')) {
+        return Err(invalid("The selected schema has an invalid name."));
+    }
+    Ok(if qualify && template != CreateTemplate::Schema {
+        format!("{parent_qualified}.")
+    } else {
+        String::new()
+    })
 }
 
 pub fn create_template(
@@ -79,20 +114,15 @@ pub fn create_template(
     if let Some(reason) = create_template_unavailable(template, driver) {
         return Err(DriverError::new(ErrorKind::Unsupported, reason));
     }
-    let invalid = |message| DriverError::new(ErrorKind::InvalidInput, message);
-    let qualify = create_template_parent(parent_kind)
-        .ok_or_else(|| invalid("Select a connection, database or schema to create an object."))?;
-    if qualify && (parent_qualified.is_empty() || parent_qualified.contains('\0')) {
-        return Err(invalid("The selected schema has an invalid name."));
-    }
-    let prefix = if qualify && template != CreateTemplate::Schema {
-        format!("{parent_qualified}.")
-    } else {
-        String::new()
-    };
+    let prefix = parent_prefix(template, parent_kind, parent_qualified)?;
     let mysql = matches!(driver, "mysql" | "mariadb");
     let oracle = driver == "oracle";
     let tsql = driver == "sqlserver";
+    if driver == "clickhouse"
+        && let Some(sql) = clickhouse_template(template, &prefix)
+    {
+        return Ok(sql);
+    }
     Ok(match template {
         CreateTemplate::Table => {
             let key = match driver {

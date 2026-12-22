@@ -42,7 +42,8 @@ impl DatabaseDriver for Driver {
             | ConnectionOptions::Mariadb { ssh_secret, .. }
             | ConnectionOptions::Postgres { ssh_secret, .. }
             | ConnectionOptions::Oracle { ssh_secret, .. }
-            | ConnectionOptions::SqlServer { ssh_secret, .. } => assert!(ssh_secret.is_none()),
+            | ConnectionOptions::SqlServer { ssh_secret, .. }
+            | ConnectionOptions::ClickHouse { ssh_secret, .. } => assert!(ssh_secret.is_none()),
             ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => (),
         }
         choscordb_driver_sqlite::SqliteDriver

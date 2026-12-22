@@ -1,7 +1,7 @@
 # Build and run
 
 This page tells you how to build ChoscorDB from source, run it and run its tests.
-ChoscorDB has drivers for SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server and DuckDB.
+ChoscorDB has drivers for SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse and DuckDB.
 The DuckDB driver needs its engine library at run time. ChoscorDB downloads it in the connection dialog. Read the [DuckDB driver page](../crates/driver-duckdb/README.md).
 The Oracle driver needs Oracle Instant Client 19 or later at run time.
 Read the [Oracle driver page](../crates/driver-oracle/README.md) to install it.
@@ -113,7 +113,7 @@ Passwords and other secrets go to the credential store of the operating system.
 Run `python3 scripts/ci/quality.py light`.
 [Continuous integration and quality gates](ci.md) gives the stages and the focused commands.
 The test preset uses the Qt `offscreen` platform and real SQLite through Rust, CXX and Qt.
-The live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests need a fixture from [Tests and fixtures](testing.md).
+The live PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests need a fixture from [Tests and fixtures](testing.md).
 
 ## Headless smoke test on macOS
 
