@@ -165,7 +165,9 @@ struct ConnectionSlot {
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
 }
+type Unfinished = Box<dyn FnOnce(ExportId, DriverError) -> Event + Send>;
 struct ExportSlot {
+    unfinished: Unfinished,
     connection: ConnectionId,
     cancellation: choscordb_export::Cancellation,
 }
@@ -192,6 +194,7 @@ pub struct Engine {
     query_owners: HashMap<QueryId, ConnectionId>,
     exports: Arena<ExportSlot>,
     export_owners: HashMap<ConnectionId, ExportId>,
+    delayed: Option<Event>,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
     events_tx: crate::event_channel::EventSender,
@@ -287,6 +290,7 @@ impl Engine {
             query_owners: HashMap::new(),
             exports: Arena::default(),
             export_owners: HashMap::new(),
+            delayed: None,
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
             events_tx,
@@ -524,6 +528,11 @@ impl Engine {
         let permit = tx.try_reserve().map_err(map_send)?;
         let cancellation = choscordb_export::Cancellation::default();
         let id = self.exports.insert(ExportSlot {
+            unfinished: Box::new(move |export, error| Event::ExportFailed {
+                export,
+                query,
+                error,
+            }),
             connection,
             cancellation: cancellation.clone(),
         });
@@ -543,6 +552,7 @@ impl Engine {
     fn start_transfer(
         &mut self,
         connection: ConnectionId,
+        failed: impl FnOnce(ExportId, DriverError) -> Event + Send + 'static,
         command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
@@ -560,6 +570,7 @@ impl Engine {
             .map_err(map_send)?;
         let cancellation = choscordb_export::Cancellation::default();
         let id = self.exports.insert(ExportSlot {
+            unfinished: Box::new(failed),
             connection,
             cancellation: cancellation.clone(),
         });
@@ -574,37 +585,57 @@ impl Engine {
         connection: ConnectionId,
         targets: Vec<TableExportTarget>,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |export, cancellation| {
-            actor::Command::ExportTables {
+        self.start_transfer(
+            connection,
+            |export, error| Event::TableExportFailed {
+                export,
+                table: String::new(),
+                error,
+            },
+            |export, cancellation| actor::Command::ExportTables {
                 export,
                 targets,
                 cancellation,
-            }
-        })
+            },
+        )
     }
     pub fn import_table(
         &mut self,
         connection: ConnectionId,
         request: TableImportRequest,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |import, cancellation| {
-            actor::Command::ImportTable {
+        self.start_transfer(
+            connection,
+            |import, error| Event::TableImportFailed {
+                import,
+                row: None,
+                error,
+            },
+            |import, cancellation| actor::Command::ImportTable {
                 import,
                 request: Box::new(request),
                 cancellation,
-            }
-        })
+            },
+        )
     }
     pub fn run_sql_file(
         &mut self,
         connection: ConnectionId,
         request: SqlFileRun,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |run, cancellation| actor::Command::RunSqlFile {
-            run,
-            request,
-            cancellation,
-        })
+        self.start_transfer(
+            connection,
+            |run, error| Event::SqlFileFailed {
+                run,
+                statements: 0,
+                error,
+            },
+            |run, cancellation| actor::Command::RunSqlFile {
+                run,
+                request,
+                cancellation,
+            },
+        )
     }
     pub fn start_backup(
         &mut self,
@@ -612,12 +643,16 @@ impl Engine {
         request: BackupRequest,
     ) -> std::result::Result<ExportId, SubmitError> {
         let profile = self.profile_backups.get(&connection).cloned();
-        self.start_transfer(connection, |run, cancellation| actor::Command::Backup {
-            run,
-            request: Box::new(request),
-            cancellation,
-            profile,
-        })
+        self.start_transfer(
+            connection,
+            |run, error| Event::BackupFailed { run, error },
+            |run, cancellation| actor::Command::Backup {
+                run,
+                request: Box::new(request),
+                cancellation,
+                profile,
+            },
+        )
     }
     pub fn cancel_export(&self, export: ExportId) -> std::result::Result<(), SubmitError> {
         self.ensure_running()?;
@@ -1210,6 +1245,9 @@ impl Engine {
         if let Some(failed) = self.take_recovery_failure() {
             return Some(failed);
         }
+        if let Some(delayed) = self.delayed.take() {
+            return Some(delayed);
+        }
         let event = self.events.try_recv().ok()?;
         if matches!(
             &event,
@@ -1253,11 +1291,10 @@ impl Engine {
             }
             self.connection_profiles.remove(connection);
             self.profile_backups.remove(connection);
-            if let Some(export) = self.export_owners.remove(connection)
-                && let Some(slot) = self.exports.remove(export)
-            {
-                slot.cancellation.cancel();
-            }
+            let unfinished = self
+                .export_owners
+                .remove(connection)
+                .and_then(|export| Some((export, self.exports.remove(export)?)));
             let ids: Vec<_> = self
                 .query_owners
                 .iter()
@@ -1268,6 +1305,11 @@ impl Engine {
                 self.queries.remove(id);
                 self.query_owners.remove(&id);
                 self.query_count -= 1;
+            }
+            if let Some((export, slot)) = unfinished {
+                slot.cancellation.cancel();
+                self.delayed = Some(event);
+                return Some((slot.unfinished)(export, operation::connection_closing()));
             }
         }
         Some(event)

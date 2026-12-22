@@ -149,6 +149,9 @@ impl Connection for Session {
         _: QueryOptions,
         _: usize,
     ) -> Result<Box<dyn ResultCursor>> {
+        if sql.starts_with("PANIC") {
+            std::panic::resume_unwind(Box::new("fixture"));
+        }
         let stuck = sql.starts_with("STUCK");
         if stuck || sql.starts_with("SLOW") || sql.starts_with("VACUUM") {
             let stuck = stuck || self.server.lock().unwrap().stuck;
@@ -577,5 +580,42 @@ fn a_cancel_or_a_closed_connection_ends_each_job() {
                 fixture.disconnected();
             }
         }
+    }
+}
+
+#[test]
+fn a_job_that_an_internal_fault_stops_ends_with_a_failure() {
+    let mut fixture = Fixture::new();
+    fixture.start(SqlFileMode::StopOnError, "ADD 1;\nPANIC 2;\n");
+    let end = fixture.end();
+    assert!(
+        matches!(end, End::Failed(ErrorKind::Disconnected, _)),
+        "{end:?}"
+    );
+    fixture.disconnected();
+}
+
+#[test]
+fn a_job_that_waits_when_the_connection_closes_ends_with_a_failure() {
+    for job in [Job::Export, Job::Import, Job::Backup] {
+        let folder = tempfile::tempdir().unwrap();
+        let mut fixture = Fixture::new();
+        fixture
+            .engine
+            .execute(
+                fixture.connection,
+                "STUCK query".into(),
+                QueryOptions::default(),
+            )
+            .unwrap();
+        fixture.wait_until_a_statement_runs();
+        start_job(&mut fixture, job, folder.path());
+        fixture.engine.disconnect(fixture.connection).unwrap();
+        let end = fixture.end();
+        assert!(
+            matches!(end, End::Failed(ErrorKind::Disconnected, _)),
+            "{job:?}: {end:?}"
+        );
+        fixture.disconnected();
     }
 }
