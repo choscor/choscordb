@@ -7,6 +7,7 @@
 #include "design_system/modal_panel/modal_panel.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/switch/switch.h"
+#include "design_system/tabs/segmented_control.h"
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include <QCheckBox>
@@ -97,6 +98,15 @@ void populateDialogSections(QWidget* host, QVBoxLayout* layout) {
     auto* progressForm = progressSections->addForm();
     auto* progressName = new QLineEdit("Analytics", progressSections);
     progressSections->addFormRow(progressForm, "Name", progressName);
+    auto* progressTabs = new SegmentedControl(progressSections);
+    progressTabs->setObjectName("previewDialogTabs");
+    for (const auto& title : {QStringLiteral("General"), QStringLiteral("SSL")}) {
+        auto* tab = new Button(title, progressTabs);
+        progressTabs->addTextSegment(tab);
+        tab->setAutoExclusive(true);
+        tab->setChecked(progressTabs->segmentCount() == 1);
+    }
+    progressSections->bodyLayout()->addWidget(progressTabs);
     auto* progressStatus = progressSections->addStatusLine();
     progressStatus->setObjectName("previewDialogSectionsStatus");
     progressStatus->showProgress("Saving connection…");

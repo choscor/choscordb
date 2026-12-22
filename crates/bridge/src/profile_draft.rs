@@ -14,8 +14,10 @@ fn draft(dto: &ffi::ProfileDto) -> ProfileDraft {
         connect_by: dto.connect_by.clone(),
         user: dto.user.clone(),
         tls: dto.tls.clone(),
+        tls_enabled: dto.tls_enabled,
         root_certificate: dto.root_certificate.clone(),
         tls_client_identity: dto.tls_client_identity.clone(),
+        tls_client_key: dto.tls_client_key.clone(),
         credential_ref: dto.credential_ref.clone(),
         tls_credential_ref: dto.tls_credential_ref.clone(),
         proxy_options: dto.proxy_options.clone(),
@@ -51,8 +53,10 @@ fn apply(mut dto: ffi::ProfileDto, value: ProfileDraft) -> ffi::ProfileDto {
     dto.connect_by = value.connect_by;
     dto.user = value.user;
     dto.tls = value.tls;
+    dto.tls_enabled = value.tls_enabled;
     dto.root_certificate = value.root_certificate;
     dto.tls_client_identity = value.tls_client_identity;
+    dto.tls_client_key = value.tls_client_key;
     dto.credential_ref = value.credential_ref;
     dto.tls_credential_ref = value.tls_credential_ref;
     dto.proxy_options = value.proxy_options;
@@ -92,7 +96,9 @@ fn secrets(dto: &ffi::ProfileSecretDraftsDto) -> DraftSecrets<'_> {
 
 pub fn profile_draft_defaults(profile: ffi::ProfileDto) -> ffi::ProfileDto {
     let value = profile_draft::with_defaults(draft(&profile));
-    apply(profile, value)
+    let mut dto = apply(profile, value);
+    crate::profile_tags::fill_defaults(&mut dto);
+    dto
 }
 
 pub fn profile_draft_normalize(
@@ -207,7 +213,25 @@ pub fn profile_driver_form(driver: &str) -> ffi::ProfileDriverFormDto {
                 label: choice.label.into(),
             })
             .collect(),
+        certificate_files: form.certificate_files,
+        tls_modes: form
+            .tls_modes
+            .iter()
+            .map(|mode| ffi::ProfileTlsModeDto {
+                code: mode.code.into(),
+                label: mode.label.into(),
+                badge: mode.badge.into(),
+                help: mode.help.into(),
+                checks_certificate: mode.checks_certificate,
+                checks_host: mode.checks_host,
+            })
+            .collect(),
+        tls_note: form.tls_note.into(),
     }
+}
+
+pub fn profile_tls_off_help(driver: &str, tls: &str) -> String {
+    profile_draft::tls_off_help(driver, tls).into()
 }
 
 pub fn profile_has_saved_credentials(profile: &ffi::ProfileDto) -> bool {

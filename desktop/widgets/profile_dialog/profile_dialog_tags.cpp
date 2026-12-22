@@ -1,8 +1,6 @@
-#include "design_system/dialog_sections/dialog_sections.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QComboBox>
-#include <QFormLayout>
 #include <QLineEdit>
 namespace choscordb {
 void ProfileDialog::createTagControls() {
@@ -12,13 +10,10 @@ void ProfileDialog::createTagControls() {
         box->setObjectName(object);
         box->setAccessibleName(name);
         connect(box, &QComboBox::currentIndexChanged, this, [this] {
-            if (!filling_) {
-                dirty_ = true;
-                ++revision_;
-            }
+            touch();
             updateTagControls();
         });
-        sections_->addFormRow(formLayout_, name, box);
+        addTabRow(Tab::Labels, name, box);
         return box;
     };
     environment_ = combo("profileEnvironment", tr("Environment"), options.environments);
@@ -26,12 +21,8 @@ void ProfileDialog::createTagControls() {
     environmentLabel_->setObjectName("profileEnvironmentLabel");
     environmentLabel_->setAccessibleName(tr("Environment label"));
     environmentLabel_->setMaxLength(options.maxEnvironmentLabelBytes);
-    connect(environmentLabel_, &QLineEdit::textEdited, this, [this] {
-        dirty_ = true;
-        ++revision_;
-    });
-    environmentLabelRow_ = validated(environmentLabel_);
-    sections_->addFormRow(formLayout_, tr("Environment label"), environmentLabelRow_);
+    connect(environmentLabel_, &QLineEdit::textEdited, this, &ProfileDialog::touch);
+    addTabRow(Tab::Labels, tr("Environment label"), validated(environmentLabel_));
     color_ = combo("profileColor", tr("Color"), options.colors);
     safety_ = combo("profileSafety", tr("Safety"), options.safetyLevels);
     updateTagControls();
@@ -53,8 +44,6 @@ void ProfileDialog::readTagDraft(SavedProfile& value) const {
     value.safety = safety_->currentData().toString();
 }
 void ProfileDialog::updateTagControls() {
-    const bool labelled = environment_->currentData().toString() ==
-                          EngineAdapter::profileTagOptions().labelledEnvironment;
-    formLayout_->setRowVisible(environmentLabelRow_, labelled);
+    updateRowVisibility();
 }
 }

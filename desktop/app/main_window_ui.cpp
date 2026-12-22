@@ -257,7 +257,6 @@ MainWindow::Ui MainWindow::buildUi() {
     const int sidebarInset = design::spacing(design::Spacing::OneHalf);
     auto* sidebarPanels = new QStackedWidget(navBody);
     sidebarPanels->setObjectName("sidebarPanels");
-    QList<QAbstractButton*> sidebarTabButtons;
     for (const auto& tab : {QPair{QStringLiteral("sidebarConnections"), tr("Connections")},
                             QPair{QStringLiteral("sidebarSaved"), tr("Saved queries")},
                             QPair{QStringLiteral("sidebarHistory"), tr("Query history")}}) {
@@ -268,7 +267,7 @@ MainWindow::Ui MainWindow::buildUi() {
         button->setDesignIcon(tab.first == "sidebarConnections" ? design::Icon::Database
                               : tab.first == "sidebarSaved"     ? design::Icon::File
                                                                 : design::Icon::Code);
-        const int index = int(sidebarTabButtons.size());
+        const int index = sidebarTabs->segmentCount();
         connect(button, &QPushButton::clicked, sidebarPanels, [sidebarPanels, navBody, index] {
             sidebarPanels->setCurrentIndex(index);
             for (auto* other : navBody->findChildren<QPushButton*>()) {
@@ -280,9 +279,7 @@ MainWindow::Ui MainWindow::buildUi() {
             }
         });
         sidebarTabs->addSegment(button);
-        sidebarTabButtons.append(button);
     }
-    new ArrowKeyTabs(sidebarTabButtons, navBody);
     auto* sidebarTabsRow = new QHBoxLayout;
     sidebarTabsRow->setContentsMargins(sidebarInset, 0, sidebarInset, 0);
     sidebarTabsRow->addWidget(sidebarTabs);

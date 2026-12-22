@@ -25,6 +25,18 @@ pub(crate) fn parse(
     ))
 }
 
+pub(crate) fn fill_defaults(dto: &mut ffi::ProfileDto) {
+    if dto.environment.is_empty() {
+        dto.environment = ConnectionEnvironment::default().code().into();
+    }
+    if dto.color.is_empty() {
+        dto.color = ConnectionColor::default().code().into();
+    }
+    if dto.safety.is_empty() {
+        dto.safety = SafetyLevel::default().code().into();
+    }
+}
+
 pub(crate) fn tone_code(tone: Option<ConnectionTone>) -> &'static str {
     match tone {
         None => "",

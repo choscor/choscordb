@@ -325,7 +325,7 @@ class SecondaryDesignTest final : public QObject {
         QCOMPARE(port->value(), 3306);
         QVERIFY(dialog.findChild<QLineEdit*>("profileHost")->isVisible());
         QVERIFY(!dialog.findChild<QLineEdit*>("profilePath")->isVisible());
-        QVERIFY(dialog.findChild<QCheckBox*>("profileSshEnabled")->isVisible());
+        QVERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isVisible());
         auto* form = dialog.findChild<QFormLayout*>();
         QCOMPARE(
             qobject_cast<QLabel*>(
@@ -371,7 +371,7 @@ class SecondaryDesignTest final : public QObject {
         QCOMPARE(driver->currentData().toString(), QString("oracle"));
         QVERIFY(oracle->isChecked());
         QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 1521);
-        QVERIFY(dialog.findChild<QCheckBox*>("profileSshEnabled")->isVisible());
+        QVERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isVisible());
         QVERIFY(connectBy->isVisibleTo(&dialog));
         QVERIFY(!databaseHelp->isVisibleTo(&dialog));
         QCOMPARE(connectBy->count(), 2);
@@ -419,7 +419,7 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY(!dialog.findChild<QLineEdit*>("profilePath")->isVisible());
         auto* port = dialog.findChild<QSpinBox*>("profilePort");
         QCOMPARE(port->value(), 3306);
-        QVERIFY(dialog.findChild<QCheckBox*>("profileSshEnabled")->isVisible());
+        QVERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isVisible());
         auto* user = dialog.findChild<QLineEdit*>("profileUser");
         auto* database = dialog.findChild<QLineEdit*>("profileDatabase");
         QVERIFY(user && database);
@@ -441,6 +441,7 @@ class SecondaryDesignTest final : public QObject {
         QCOMPARE(caption(user), QString("Username"));
         QCOMPARE(databaseHelp->text(), QString("If empty, the database name is the username."));
         auto* ssh = dialog.findChild<QCheckBox*>("profileSshEnabled");
+        dialog.findChild<QPushButton*>("profileTabSsh")->click();
         ssh->setChecked(true);
         mysql->click();
         auto* mysqlSsh = dialog.findChild<QCheckBox*>("profileSshEnabled");
@@ -465,6 +466,7 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY(!identity->isVisible());
         QVERIFY(secret->isVisible());
         QVERIFY(secret->text().isEmpty());
+        dialog.findChild<QPushButton*>("profileTabGeneral")->click();
         QVERIFY(saveCredentials->isVisible());
         QVERIFY(!saveCredentials->isChecked());
         port->setValue(3307);
@@ -489,6 +491,7 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY(!enabled->isChecked());
         auto* host = dialog.findChild<QLineEdit*>("profileSshHost");
         QVERIFY(!host->isVisible());
+        dialog.findChild<QPushButton*>("profileTabSsh")->click();
         enabled->setChecked(true);
         QVERIFY(host->isVisible());
         host->setText("bastion.example");

@@ -396,6 +396,15 @@ void ToastRegion::showPinnedToast(const QString& title, const QString& body, Toa
     pinned_ = true;
     renderToast(title, body, variant, 0);
 }
+void ToastRegion::withdrawToast(const QString& title, const QString& body) {
+    const auto same = [&title, &body](const Notice& notice) {
+        return !notice.progress && notice.count == 0 && notice.title == title &&
+               notice.detail == body;
+    };
+    std::erase_if(queuedNotices_, same);
+    if (!pinned_ && currentNotice_ && !dismissing_ && same(*currentNotice_))
+        showNextNotice();
+}
 void ToastRegion::clearPinnedToast() {
     if (!pinned_)
         return;

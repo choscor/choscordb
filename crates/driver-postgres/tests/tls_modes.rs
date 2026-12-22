@@ -206,6 +206,7 @@ async fn certificate_authentication_requires_the_correct_client_identity() {
             *password = None;
             *tls_identity = passphrase.map(|p| TlsIdentity {
                 path: identity.clone().into(),
+                key_path: None,
                 password: Some(Secret::new(p)),
             });
         }
@@ -251,4 +252,52 @@ async fn root_certificate_bundle_loads_every_certificate() {
         .close()
         .await
         .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL fixture"]
+async fn a_pem_client_certificate_and_key_authenticate() {
+    let identity = std::path::PathBuf::from(
+        std::env::var_os("CHOSCORDB_TEST_POSTGRES_CLIENT_IDENTITY").unwrap(),
+    );
+    let mut settings = options(TlsMode::VerifyFull, "localhost", true);
+    if let ConnectionOptions::Postgres {
+        user,
+        password,
+        tls_identity,
+        ..
+    } = &mut settings
+    {
+        *user = "tls_client".into();
+        *password = None;
+        *tls_identity = Some(TlsIdentity {
+            path: identity.with_extension("crt"),
+            key_path: Some(identity.with_extension("key")),
+            password: None,
+        });
+    }
+    PostgresDriver
+        .connect(settings)
+        .await
+        .expect("valid PEM client certificate must authenticate")
+        .close()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL fixture"]
+async fn a_failed_server_check_names_its_cause() {
+    let failure = |mode, host: &str, trust| {
+        let settings = options(mode, host, trust);
+        async move {
+            let error = PostgresDriver.connect(settings).await.err().unwrap();
+            assert_eq!(error.kind, ErrorKind::Tls);
+            error.message
+        }
+    };
+    let untrusted = failure(TlsMode::VerifyCa, "localhost", false).await;
+    assert!(untrusted.contains("Choose its CA file"), "{untrusted}");
+    let host = failure(TlsMode::VerifyFull, "127.0.0.1", true).await;
+    assert!(host.contains("does not match the host name"), "{host}");
 }

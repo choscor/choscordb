@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
+- Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
+- A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
+- Errors in dialogs now have more space and rounded corners.
+- Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.
 - Undo and redo staged grid changes with toolbar buttons, Ctrl+Z and Ctrl+Shift+Z, or the Edit menu, in SQL results and object data. This includes cell edits, NULL, paste, added, duplicated, deleted and restored rows, and Discard. Applied changes are saved in the database and cannot be undone.
 - Each failure now shows one time and says what failed and what to do next. A failed command, connection or file shows one notification that stays until you close it, instead of a dialog or a line in Messages. A failed query stays in Messages, and a failed filter shows below the filter bar and keeps the previous result.
 - A filter error now names the wrong column or part and tells you how to correct it, without internal SQL, and the filter field gets a red border. The filter bar shows only while Results is open.

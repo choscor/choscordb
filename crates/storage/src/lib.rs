@@ -367,6 +367,8 @@ pub struct PostgresTls {
     pub root_certificate_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_identity_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_key_path: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1067,6 +1069,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1097,6 +1100,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1151,6 +1155,7 @@ impl ProfileConfiguration {
                 tls_identity: tls.client_identity_path.as_ref().map(|path| {
                     choscordb_driver_api::TlsIdentity {
                         path: path.into(),
+                        key_path: tls.client_key_path.as_ref().map(Into::into),
                         password: None,
                     }
                 }),
@@ -1382,6 +1387,9 @@ impl ConnectionProfile {
                 if let Some(path) = &tls.root_certificate_path {
                     validate_field(path, 16 * 1024)?;
                 }
+                if let Some(path) = &tls.client_key_path {
+                    validate_field(path, 16 * 1024)?;
+                }
             }
             ProfileConfiguration::Oracle {
                 proxy,
@@ -1439,6 +1447,9 @@ impl ConnectionProfile {
                     validate_field(path, 16 * 1024)?;
                 }
                 if let Some(path) = &tls.root_certificate_path {
+                    validate_field(path, 16 * 1024)?;
+                }
+                if let Some(path) = &tls.client_key_path {
                     validate_field(path, 16 * 1024)?;
                 }
             }

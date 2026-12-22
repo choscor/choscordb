@@ -18,6 +18,7 @@ Each token has the Kumo name and the exact Kumo Light and Dark value.
 The `code-*` colors come from the Shiki themes `github-light` (Light) and `vesper` (Dark), as Kumo `Code` uses them.
 `colors.cpp` contains only the Kumo tokens that a component uses.
 Two Kumo tokens can have the same value. This is the Kumo design.
+`segment-selected` is not a Kumo token. In Dark, the Kumo segment (`kumo-base`) and its track (`kumo-recessed`) are almost equal, and the selected tab is hard to see.
 
 | Token | Use |
 | --- | --- |
@@ -27,6 +28,7 @@ Two Kumo tokens can have the same value. This is the Kumo design.
 | `kumo-overlay` | Command palette backdrop and highlight |
 | `kumo-base` | Panels, editors, tables, fields, dialogs, popovers |
 | `kumo-control` | Fields, selects and text areas |
+| `segment-selected` | Selected tab in a segmented track |
 | `kumo-tint` | Hover and selected rows, hover fills |
 | `kumo-fill` | Pressed fills |
 | `kumo-contrast` | Checked checkbox and radio fill |
@@ -246,5 +248,10 @@ The shared cascade paints stock `QPushButton` controls with the same values.
   A read-only row with no value is hidden.
   `design::PathRow` makes each row that has a path field and a `Browse…` button.
 - **Validation:** The dialog validates when you click the primary action.
+- **Tabs:** A dialog with many settings shows them in text tabs of a `design::SegmentedControl` (`addTextSegment`).
+  Left and Right move between the tabs.
+  The fields that identify the item stay above the tabs. A field error opens the tab that has the field.
+  `DialogSections::alignFormLabels` keeps one label column on all tabs.
+- **Status line:** The status line of a dialog is a rounded band with inner space (`StatusLine::setInset`), as a Kumo banner.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

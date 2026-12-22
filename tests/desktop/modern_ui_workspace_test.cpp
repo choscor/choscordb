@@ -962,6 +962,7 @@ void ModernUiTest::profileFormCaptionsShowTheirWholeText() {
     auto* profile = window.findChild<choscordb::ProfileDialog*>();
     QVERIFY(profile);
     QTRY_VERIFY(profile->findChild<QPushButton*>("profileSave")->isEnabled());
+    profile->findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
     QCoreApplication::processEvents();
     const auto inkRight = [](const QImage& image) {
         const auto background = image.pixel(image.width() - 1, 0);

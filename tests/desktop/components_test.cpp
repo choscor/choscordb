@@ -76,7 +76,7 @@ class ComponentsTest final : public QObject {
             return image.pixelColor(qRound(x * scale), qRound(y * scale));
         };
         const auto colors = resolvedThemeForWidget(tabs).colors;
-        QCOMPARE(at(rect.left() + 8, rect.center().y()), colors.base);
+        QCOMPARE(at(rect.left() + 8, rect.center().y()), colors.segment);
         QCOMPARE(at(rect.center().x(), rect.top()), colors.recessed);
         QCOMPARE(at(rect.left(), rect.top() + spacing(Spacing::Half)), colors.recessed);
         tabs.setProperty("designTabVariant", "document");

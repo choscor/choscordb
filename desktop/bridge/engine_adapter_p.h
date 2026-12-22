@@ -31,8 +31,10 @@ inline ProfileDto profileDto(const SavedProfile& value) {
     dto.connect_by = toRust(value.connectBy);
     dto.user = toRust(value.user);
     dto.tls = toRust(value.tls);
+    dto.tls_enabled = value.tlsEnabled;
     dto.root_certificate = toRust(value.rootCertificate);
     dto.tls_client_identity = toRust(value.tlsClientIdentity);
+    dto.tls_client_key = toRust(value.tlsClientKey);
     dto.tls_credential_ref = toRust(value.tlsCredentialRef);
     dto.proxy_options = toRust(value.proxyOptions);
     dto.proxy_credential_ref = toRust(value.proxyCredentialRef);
@@ -56,6 +58,7 @@ inline ProfileDto profileDto(const SavedProfile& value) {
     dto.row_limit = value.rowLimit;
     return dto;
 }
+SavedProfile savedProfile(const ProfileDto& dto);
 inline ProfileDto withConnectionTimeout(const SavedProfile& profile, quint32 timeout) {
     auto dto = profileDto(profile);
     dto.session_connection_timeout_seconds = timeout;

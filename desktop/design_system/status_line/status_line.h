@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QMargins>
 #include <QPoint>
 #include <QPointer>
 #include <QString>
@@ -38,6 +39,7 @@ class StatusLine final : public QWidget {
     struct Content {
         QString source, outcome, duration, memory, page, rows;
     };
+    void setInset(const QMargins& outer = {});
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
     QWidget* pagingWidget() const { return paging_; }
@@ -56,6 +58,7 @@ class StatusLine final : public QWidget {
     void clearReport();
 
   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     bool event(QEvent* event) override;
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -70,6 +73,8 @@ class StatusLine final : public QWidget {
     void openDetails();
     Fields fields_;
     Content values_;
+    bool inset_ = false;
+    QMargins outer_;
     bool centered_ = false;
     bool configured_ = false;
     QList<QPoint> separators_;

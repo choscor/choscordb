@@ -18,6 +18,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-postgres` | PostgreSQL driver with server portals and bounded pages. |
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
+| `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
 | `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. |
 | `storage` | Local metadata and migrations. It never stores database credentials. |

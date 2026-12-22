@@ -32,6 +32,7 @@ void WorkspaceTest::inlineSshKeysStayMaskedAndOutsideProfileMetadata() {
     auto* auth = dialog.findChild<QComboBox*>("profileSshAuthentication");
     auth->setCurrentIndex(auth->findData("public_key"));
     source->setCurrentIndex(source->findData("inline"));
+    dialog.findChild<QPushButton*>("profileTabSsh")->click();
     QVERIFY(keyHelp->isVisibleTo(&dialog));
     const QString key = "-----BEGIN OPENSSH PRIVATE KEY-----\nprivate-key-material\n-----END "
                         "OPENSSH PRIVATE KEY-----\n";
