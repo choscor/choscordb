@@ -181,7 +181,7 @@ async fn run_file(
         phase = step(request.mode, phase, event).ok_or_else(|| {
             DriverError::new(
                 ErrorKind::Internal,
-                format!("The SQL file run cannot go from {phase:?} with {event:?}."),
+                format!("Could not continue the SQL file run after {phase:?} and {event:?}."),
             )
         })?;
         let work = match phase {
@@ -219,7 +219,7 @@ fn after(
         (SqlFilePhase::RollingBack, SqlFileEvent::Refused, Err(rollback), Some(first)) => {
             Some(with_note(
                 first,
-                &format!("The rollback also failed: {}", rollback.message),
+                &format!("Could not roll back the transaction: {}", rollback.message),
             ))
         }
         (SqlFilePhase::RollingBack, SqlFileEvent::Lost, Err(lost), Some(first)) => {

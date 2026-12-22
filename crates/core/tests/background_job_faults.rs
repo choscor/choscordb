@@ -356,7 +356,7 @@ fn check_end(mode: SqlFileMode, script: &[&str; 3], end: &End, server: &Server, 
         End::Failed(kind, message) => {
             if mode == SqlFileMode::Transaction {
                 assert!(server.saved.is_empty(), "{context}");
-                let told_open = message.contains("The rollback also failed");
+                let told_open = message.contains("Could not roll back the transaction");
                 assert_eq!(server.open, told_open, "{context}: {message}");
             }
             assert_eq!(server.broken, *kind == ErrorKind::Disconnected, "{context}");
