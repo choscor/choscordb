@@ -6,10 +6,7 @@ class ScreenPicturesTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() {
-        QVERIFY(QDir().mkpath(outputFolder()));
-        QApplication::setCursorFlashTime(0);
-    }
+    void initTestCase() { QVERIFY(QDir().mkpath(outputFolder())); }
     void lightMainScreensMatch_data() { addRows(choscordb::test::mainScreens()); }
     void lightMainScreensMatch() { compare("light"); }
     void darkMainScreensMatch_data() { addRows(choscordb::test::mainScreens()); }

@@ -348,7 +348,10 @@ void ControlStyleTest::selectedPaneTabKeepsAnOutlineInForcedContrast() {
     contrast.setColor(QPalette::WindowText, Qt::white);
     const ResolvedTheme theme{ResolvedAppearance::Dark, resolveForcedContrastColors(contrast),
                               true};
+    ControlStyle style;
     QWidget root;
+    root.setStyle(&style);
+    root.setProperty("designTheme", QVariant::fromValue(theme));
     root.setStyleSheet(applicationStyleSheet(theme));
     QTabBar tabs(&root);
     tabs.setExpanding(false);
