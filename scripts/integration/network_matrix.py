@@ -10,7 +10,6 @@ import pwd
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -671,15 +670,13 @@ def manifest(servers, certificates, ssh):
     }
 
 
-def run_tests(directory, servers, certificates, ssh):
-    path = directory / "manifest.json"
-    path.write_text(json.dumps(manifest(servers, certificates, ssh), indent=2))
+def run_tests(servers, certificates, ssh):
     environment = {
         name: value
         for name, value in os.environ.items()
         if name not in ("SSL_CERT_FILE", "SSL_CERT_DIR", TRUSTED_VARIABLE)
     }
-    environment[MANIFEST_VARIABLE] = str(path)
+    environment[MANIFEST_VARIABLE] = json.dumps(manifest(servers, certificates, ssh))
     command = [
         *("cargo", "test", "-p", "choscordb-core", "--locked", "--no-fail-fast"),
         *("--test", "ssl_matrix", "--test", "network_faults"),
@@ -744,14 +741,15 @@ def main():
             if failures:
                 raise SystemExit("\n".join(failures))
             if arguments.hold:
-                path = directory / "manifest.json"
-                path.write_text(
-                    json.dumps(manifest(servers, certificates, ssh), indent=2)
+                print("The servers run until you leave this shell.", flush=True)
+                servers_for_tests = json.dumps(manifest(servers, certificates, ssh))
+                subprocess.run(
+                    [os.environ.get("SHELL", "sh")],
+                    cwd=ROOT,
+                    env=os.environ | {MANIFEST_VARIABLE: servers_for_tests},
                 )
-                print(f"{MANIFEST_VARIABLE}={path}", flush=True)
-                sys.stdin.readline()
                 return 0
-            return run_tests(directory, servers, certificates, ssh)
+            return run_tests(servers, certificates, ssh)
         finally:
             ssh.remove()
             with ThreadPoolExecutor(len(servers)) as executor:

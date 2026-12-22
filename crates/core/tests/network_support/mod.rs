@@ -25,9 +25,9 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
 }
 
 pub fn manifest() -> serde_json::Value {
-    let path = std::env::var("CHOSCORDB_NETWORK_MATRIX")
+    let servers = std::env::var("CHOSCORDB_NETWORK_MATRIX")
         .expect("start the servers with scripts/integration/network_matrix.py");
-    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    serde_json::from_str(&servers).unwrap()
 }
 
 pub fn live_targets(manifest: &serde_json::Value) -> Vec<(String, Target)> {

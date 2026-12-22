@@ -206,16 +206,13 @@ class OracleServer:
 
 
 def run_tests(directory, server, home, wallets):
-    path = directory / "manifest.json"
-    path.write_text(
-        json.dumps(
-            {
-                "service": SERVICE,
-                "user": USER,
-                "password": PASSWORD,
-                "ports": server.ports(),
-            }
-        )
+    manifest = json.dumps(
+        {
+            "service": SERVICE,
+            "user": USER,
+            "password": PASSWORD,
+            "ports": server.ports(),
+        }
     )
     results = []
     for name, variables in (("trusted", {TRUSTED_VARIABLE: "1"}), ("other", {})):
@@ -225,7 +222,7 @@ def run_tests(directory, server, home, wallets):
         environment = {
             key: value for key, value in os.environ.items() if key != TRUSTED_VARIABLE
         } | {
-            MANIFEST_VARIABLE: str(path),
+            MANIFEST_VARIABLE: manifest,
             "ORACLE_HOME": str(home),
             "LD_LIBRARY_PATH": str(home / "lib"),
             "TNS_ADMIN": str(admin),

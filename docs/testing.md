@@ -565,8 +565,7 @@ python3 scripts/integration/oracle_ssl.py
 ```
 
 - To test some servers only, give their names, for example `network_matrix.py postgres mysql`.
-- To keep the servers for more than one test run, add `--hold`.
-  The command prints the variable that the tests need.
+- To keep the servers for more than one test run, add `--hold`. It opens a shell that has the servers in `CHOSCORDB_NETWORK_MATRIX`. Leave the shell to remove the servers.
 - If Docker Hub refuses a download, give a mirror, for example `--mirror mirror.gcr.io`.
 
 The scripts make new certificate authorities, certificates and SSH keys for each run.
