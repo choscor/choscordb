@@ -462,6 +462,52 @@ class RecoveryTest : public QObject {
         recovery.saved(saves.at(1).at(2).toULongLong());
         QTRY_COMPARE(closed.count(), 1);
     }
+    void laterSavesSendOnlyChangedSqlAndRetrySendsAll() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        const auto sent = [&saves] {
+            return documentsOf(qvariant_cast<QList<SavedWorkspaceTab>>(saves.last().at(0)));
+        };
+        const auto acknowledge = [&] { recovery.saved(saves.last().at(2).toULongLong()); };
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a"), sqlTab("b")}, 0);
+        auto* first = qobject_cast<SqlEditor*>(tabs.widget(0));
+        auto* second = qobject_cast<SqlEditor*>(tabs.widget(1));
+        first->setText("SELECT 1;");
+        second->setText("SELECT 2;");
+        recovery.flush();
+        QCOMPARE(sent().at(0).sql, QString("SELECT 1;"));
+        QCOMPARE(sent().at(1).sql, QString("SELECT 2;"));
+        acknowledge();
+
+        first->append(" -- edit");
+        recovery.flush();
+        QCOMPARE(saves.count(), 2);
+        QCOMPARE(sent().at(0).sql, QString("SELECT 1; -- edit"));
+        QVERIFY(!sent().at(0).sqlStored);
+        QVERIFY(sent().at(1).sqlStored);
+        QVERIFY(sent().at(1).sql.isEmpty());
+
+        second->append(" -- during save");
+        acknowledge();
+        QTRY_COMPARE(saves.count(), 3);
+        QVERIFY(sent().at(0).sqlStored);
+        QCOMPARE(sent().at(1).sql, QString("SELECT 2; -- during save"));
+
+        recovery.failed(saves.last().at(2).toULongLong(), "Disk full");
+        recovery.retry();
+        QCOMPARE(saves.count(), 4);
+        QCOMPARE(sent().at(0).sql, QString("SELECT 1; -- edit"));
+        QCOMPARE(sent().at(1).sql, QString("SELECT 2; -- during save"));
+    }
     void failurePreservesSnapshotAndCloseWaitsForLatestAcknowledgement() {
         QTabWidget tabs;
         auto add = [&] {

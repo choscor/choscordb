@@ -40,6 +40,7 @@ class StatusLine final : public QWidget {
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
     QWidget* pagingWidget() const { return paging_; }
+    void setLeadingWidget(QWidget* widget);
     State state() const { return state_; }
     void setAvailable(bool available);
     void setNeutral(bool neutral = true);
@@ -53,12 +54,14 @@ class StatusLine final : public QWidget {
     void clearReport();
 
   protected:
+    bool event(QEvent* event) override;
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
   private:
     void refreshAppearance();
+    [[nodiscard]] int leadingWidth() const;
     void fitContent(bool reserveDetails = false);
     void refreshContentDescription();
     void refreshDetailsVisibility();
@@ -69,6 +72,8 @@ class StatusLine final : public QWidget {
     bool configured_ = false;
     QList<QPoint> separators_;
     QWidget* paging_ = nullptr;
+    QWidget* leading_ = nullptr;
+    int leadingWidth_ = 0;
     QHBoxLayout* content_ = nullptr;
     QLabel* message_ = nullptr;
     Spinner* loading_ = nullptr;

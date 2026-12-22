@@ -4,13 +4,12 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
-#include "design_system/status_line/status_line.h"
+#include "design_system/field/path_row.h"
 #include "design_system/switch/switch.h"
 #include "design_system/table/table_style.h"
-#include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
-#include <QCloseEvent>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -32,8 +31,8 @@ using bridge_detail::fromRust;
 TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
                                      TableImportRequest request, const QString& targetName,
                                      QWidget* parent)
-    : DialogShell(parent), adapter_(adapter), connection_(connection), base_(std::move(request)),
-      path_(new QLineEdit(this)), browse_(new design::Button(tr("Browse…"), this)),
+    : TransferDialog(adapter, parent), connection_(connection), base_(std::move(request)),
+      path_(new QLineEdit(this)),
       format_(transferFormatChoices(EngineAdapter::tableImportFormats(), this)),
       encoding_(codeLabelChoices(EngineAdapter::tableImportEncodings(), this)),
       delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)), nullText_(new QLineEdit(this)),
@@ -41,13 +40,11 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
       conflict_(codeLabelChoices(EngineAdapter::tableImportConflicts(base_.driver), this)),
       previewModel_(new QStandardItemModel(this)), preview_(new QTableView(this)),
       mappingFields_(new QWidget(this)), sqlPreview_(new QPlainTextEdit(this)) {
-    setObjectName("tableImportDialog");
-    setWindowTitle(tr("Import data"));
-    setAppModal();
-    resize(design::dialogInitialSize(design::DialogSize::Profiles));
     path_->setObjectName("tableImportPath");
+    auto* pathRow = new design::PathRow(path_, this);
+    browse_ = pathRow->browse();
     browse_->setObjectName("tableImportBrowse");
-    browse_->setVariant(design::ButtonVariant::Outline);
+    validation_ = pathRow->validation();
     format_->setObjectName("tableImportFormat");
     encoding_->setObjectName("tableImportEncoding");
     delimiter_->setObjectName("tableImportDelimiter");
@@ -67,16 +64,10 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     header_->setChecked(defaults.header);
     conflict_->setCurrentIndex(conflict_->findData(defaults.conflict));
 
-    auto* sections = createSections();
-    auto* heading = new design::Text(tr("Import data"), sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close import"));
-    connect(dismiss, &QPushButton::clicked, this, &TableImportDialog::reject);
+    auto* sections = createFrame(QStringLiteral("tableImport"), tr("Import data"),
+                                 tr("Close import"), design::DialogSize::Profiles);
     auto* bodyLayout = sections->bodyLayout();
     auto* body = bodyLayout->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
     auto* scope = createDescription(base_.existing
                                         ? tr("Import rows into %1.").arg(targetName)
                                         : tr("Import rows into a new table in %1.").arg(targetName),
@@ -95,14 +86,6 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     bodyLayout->addLayout(split, 1);
 
     sourceForm_ = sections->addForm(settings);
-    auto* pathRow = new QWidget(this);
-    auto* pathLayout = new QHBoxLayout(pathRow);
-    pathLayout->setContentsMargins(0, 0, 0, 0);
-    pathLayout->setSpacing(design::spacing(design::Spacing::Two));
-    validation_ = new design::FieldValidation(path_, pathRow);
-    pathLayout->addWidget(validation_, 1);
-    pathLayout->addWidget(browse_, 0, Qt::AlignTop);
-    browse_->setParent(pathRow);
     sections->addFormRow(sourceForm_, tr("File"), pathRow);
     sections->addFormRow(sourceForm_, tr("Format"), format_);
     sections->addFormRow(sourceForm_, tr("Encoding"), encoding_);
@@ -147,19 +130,10 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     review->addWidget(createDescription(tr("SQL to execute for each row"), body));
     sqlPreview_->setObjectName("tableImportSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
-    sqlPreview_->setReadOnly(true);
-    sqlPreview_->setProperty("designRole", "codePreview");
-    sqlPreview_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    sqlPreview_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*sqlPreview_);
     review->addWidget(sqlPreview_, 1);
 
-    statusLine_ = sections->addStatusLine();
-    statusLine_->setObjectName("tableImportStatusLine");
-    cancel_ = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
-    cancel_->setObjectName("tableImportCancel");
-    start_ = sections->addAction(design::DialogActionRole::Primary, tr("Import"));
-    start_->setObjectName("tableImportStart");
+    createFooter(tr("Import"), tr("Import complete"));
 
     previewTimer_.setSingleShot(true);
     previewTimer_.setInterval(EngineAdapter::filterDelayMs());
@@ -178,27 +152,17 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
         updateReview();
     });
     connect(conflict_, &QComboBox::currentIndexChanged, this, &TableImportDialog::updateReview);
-    connect(start_, &QPushButton::clicked, this, &TableImportDialog::start);
-    connect(cancel_, &QPushButton::clicked, this, &TableImportDialog::reject);
     connect(browse_, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getOpenFileName(this, tr("Import file"), path_->text());
         if (!path.isEmpty())
             path_->setText(path);
     });
-    connect(adapter, &EngineAdapter::eventReady, this, &TableImportDialog::handleEvent);
     if (base_.existing) {
         targetToken_ = nextRequestToken();
         if (!adapter->inspectEditTarget(connection_, base_.objectId, targetToken_))
             targetError_ = tr("The table columns could not be loaded.");
     }
     refreshPreview();
-}
-TableImportDialog::~TableImportDialog() {
-    if (import_ && adapter_)
-        adapter_->cancelExport(*import_);
-}
-bool TableImportDialog::isRunning() const {
-    return EngineAdapter::importPresentation(state_).busy;
 }
 TableImportRequest TableImportDialog::request() const {
     auto request = base_;
@@ -301,25 +265,24 @@ void TableImportDialog::updateReview() {
                                                          keyColumns_, fileColumns_);
     sqlPreview_->setPlainText(review.valid ? review.sql : review.error);
 }
+Presentation TableImportDialog::presentation(ExportState state, const QString& detail) const {
+    return EngineAdapter::importPresentation(state, detail);
+}
+QList<QWidget*> TableImportDialog::inputs() const {
+    return {path_,     browse_, format_,    encoding_, delimiter_,    quote_,
+            nullText_, header_, tableName_, conflict_, mappingFields_};
+}
+bool TableImportDialog::canStart() const {
+    return !fileColumns_.isEmpty() && (!base_.existing || !tableColumns_.isEmpty());
+}
 void TableImportDialog::updateActions() {
-    const bool running = isRunning();
     const bool csv = format_->currentData(CsvOptionsRole).toBool();
-    for (QWidget* field : {static_cast<QWidget*>(delimiter_), static_cast<QWidget*>(quote_),
-                           static_cast<QWidget*>(nullText_), static_cast<QWidget*>(header_)})
+    for (QWidget* field : QList<QWidget*>{delimiter_, quote_, nullText_, header_})
         sourceForm_->setRowVisible(field, csv);
-    for (QWidget* field :
-         {static_cast<QWidget*>(path_), static_cast<QWidget*>(browse_),
-          static_cast<QWidget*>(format_), static_cast<QWidget*>(encoding_),
-          static_cast<QWidget*>(delimiter_), static_cast<QWidget*>(quote_),
-          static_cast<QWidget*>(nullText_), static_cast<QWidget*>(header_),
-          static_cast<QWidget*>(tableName_), static_cast<QWidget*>(conflict_), mappingFields_})
-        field->setEnabled(!running);
-    const bool targetReady = !base_.existing || !tableColumns_.isEmpty();
-    start_->setEnabled(adapter_ && !running && targetReady && !fileColumns_.isEmpty());
-    cancel_->setEnabled(state_ != ExportState::Cancelling);
+    TransferDialog::updateActions();
 }
 void TableImportDialog::start() {
-    if (!adapter_ || isRunning())
+    if (!adapter() || isRunning())
         return;
     if (!targetError_.isEmpty()) {
         validation_->setError(targetError_);
@@ -334,20 +297,8 @@ void TableImportDialog::start() {
     if (!apply(ExportEvent::Submit, tr("Reading the file…")))
         return;
     QString submitError;
-    import_ = adapter_->importTable(connection_, current, &submitError);
-    if (!import_) {
-        settle(ExportEvent::Fail, submitError);
-        return;
-    }
-    apply(ExportEvent::Start, tr("Reading the file…"));
-    updateActions();
-}
-void TableImportDialog::cancel() {
-    if (!import_ || state_ == ExportState::Cancelling || !adapter_)
-        return;
-    apply(ExportEvent::Cancel);
-    updateActions();
-    adapter_->cancelExport(*import_);
+    const auto started = adapter()->importTable(connection_, current, &submitError);
+    launched(started, submitError, tr("Reading the file…"));
 }
 void TableImportDialog::handleEvent(const BridgeEvent& value) {
     const auto kind = fromRust(value.kind);
@@ -369,76 +320,18 @@ void TableImportDialog::handleEvent(const BridgeEvent& value) {
         updateActions();
         return;
     }
-    if (!import_ || *import_ != value.id)
-        return;
+    TransferDialog::handleEvent(value);
+}
+void TableImportDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
     if (kind == "table_import_progress") {
-        if (state_ == ExportState::Running)
+        if (state() == ExportState::Running)
             showState(tr("Wrote %1 of %n row(s)…", nullptr, int(value.total_rows))
                           .arg(value.exported_rows));
     } else if (kind == "table_import_finished") {
         emit imported(connection_);
         settle(ExportEvent::Finish, tr("Imported %n row(s).", nullptr, int(value.exported_rows)));
     } else if (kind == "table_import_failed") {
-        if (fromRust(value.error_kind) == "Cancelled") {
-            if (state_ != ExportState::Cancelling)
-                apply(ExportEvent::Cancel);
-            settle(ExportEvent::CancelSettled);
-        } else {
-            settle(ExportEvent::Fail, fromRust(value.error));
-        }
-    }
-}
-bool TableImportDialog::apply(ExportEvent event, const QString& detail) {
-    const auto next = EngineAdapter::exportTransition(state_, event);
-    if (!next.allowed) {
-        statusLine_->setState(design::StatusLine::State::Error);
-        statusLine_->setMessage(next.error);
-        statusLine_->show();
-        return false;
-    }
-    state_ = next.state;
-    showState(detail);
-    return true;
-}
-void TableImportDialog::showState(const QString& detail) {
-    const auto shown = EngineAdapter::importPresentation(state_, detail);
-    statusLine_->setBusy(shown.busy);
-    statusLine_->setState(statusLineState(shown.tone));
-    statusLine_->setMessage(shown.message);
-    statusLine_->setVisible(!shown.message.isEmpty());
-}
-void TableImportDialog::settle(ExportEvent event, const QString& detail) {
-    import_.reset();
-    if (!apply(event, detail))
-        apply(ExportEvent::Fail, EngineAdapter::exportTransition(state_, event).error);
-    start_->setText(state_ == ExportState::Failed ? tr("Retry") : tr("Import"));
-    updateActions();
-    if (state_ == ExportState::Succeeded) {
-        closeAfter_ = false;
-        closeWithSuccess(tr("Import complete"), detail);
-        return;
-    }
-    if (closeAfter_) {
-        closeAfter_ = false;
-        if (state_ != ExportState::Failed)
-            hide();
-    }
-}
-void TableImportDialog::closeEvent(QCloseEvent* event) {
-    if (isRunning()) {
-        closeAfter_ = true;
-        cancel();
-        event->ignore();
-    } else {
-        QDialog::closeEvent(event);
-    }
-}
-void TableImportDialog::reject() {
-    if (isRunning()) {
-        closeAfter_ = true;
-        cancel();
-    } else {
-        DialogShell::reject();
+        settleFailure(value, fromRust(value.error));
     }
 }
 }

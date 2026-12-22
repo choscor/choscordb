@@ -163,6 +163,14 @@ void StatusLine::refreshContentDescription() {
     QAccessibleEvent changed(this, QAccessible::DescriptionChanged);
     QAccessible::updateAccessibility(&changed);
 }
+void StatusLine::setLeadingWidget(QWidget* widget) {
+    leading_ = widget;
+    leading_->setParent(this);
+    fitContent();
+}
+int StatusLine::leadingWidth() const {
+    return leading_ && !leading_->isHidden() ? leading_->sizeHint().width() : 0;
+}
 void StatusLine::fitContent(bool reserveDetails) {
     if (!configured_)
         return;
@@ -177,13 +185,20 @@ void StatusLine::fitContent(bool reserveDetails) {
         const int pagingWidth = previousWidth + nextWidth + (previousWidth && nextWidth ? gap : 0);
         right -= pagingWidth;
         paging_->setGeometry(right, margins.top(), pagingWidth, itemHeight);
-        setMinimumWidth(margins.left() + margins.right() + pagingWidth + 4 * gap +
-                        fontMetrics().horizontalAdvance(tr("Failed")) +
+        const int leading = leadingWidth();
+        setMinimumWidth(margins.left() + margins.right() + (leading ? leading + gap : 0) +
+                        pagingWidth + 4 * gap + fontMetrics().horizontalAdvance(tr("Failed")) +
                         2 * fontMetrics().horizontalAdvance(QStringLiteral("…")));
         right -= gap;
         paging_->show();
     }
     int left = margins.left();
+    leadingWidth_ = leadingWidth();
+    if (leadingWidth_ > 0) {
+        const int leadingHeight = qMin(itemHeight, leading_->sizeHint().height());
+        leading_->setGeometry(left, (height() - leadingHeight) / 2, leadingWidth_, leadingHeight);
+        left += leadingWidth_ + gap;
+    }
     if (property("busy").toBool()) {
         const int loadingWidth = loading_->sizeHint().width();
         loading_->setGeometry(left, margins.top(), loadingWidth, itemHeight);
@@ -411,6 +426,13 @@ void StatusLine::setBusy(bool busy) {
     loading_->setVisible(busy);
     refreshAppearance();
     fitContent();
+}
+
+bool StatusLine::event(QEvent* event) {
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::LayoutRequest && configured_ && leadingWidth() != leadingWidth_)
+        fitContent();
+    return handled;
 }
 
 void StatusLine::changeEvent(QEvent* event) {

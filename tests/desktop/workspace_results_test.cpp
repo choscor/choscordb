@@ -339,7 +339,7 @@ void WorkspaceTest::exportsMysqlInsertDialectThroughDialog() {
     auto* format = dialog->findChild<QComboBox*>("exportFormat");
     format->setCurrentIndex(format->findData("sql"));
     auto* dialect = dialog->findChild<QComboBox*>("exportDialect");
-    QVERIFY(dialect->findData("mysql") >= 0);
+    QCOMPARE(dialect->currentData().toString(), QString("sqlite"));
     dialect->setCurrentIndex(dialect->findData("mysql"));
     dialog->findChild<QLineEdit*>("exportTable")->setText("order`items");
     dialog->findChild<QPushButton*>("exportStart")->click();

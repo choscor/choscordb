@@ -8,6 +8,10 @@ struct TableExportFormatChoice {
     QString code, label;
     bool csvOptions = false, sqlOptions = false;
 };
+struct ResultExportErrors {
+    bool found = false;
+    QString destination, format, dialect, table;
+};
 struct TableExportObject {
     QString objectId, qualifiedName, kind, relationSubtype;
 };

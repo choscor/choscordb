@@ -182,11 +182,19 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   | Query result | The result grid and the status line metrics. |
   | Failed command, connection or file operation | A danger toast (`MainWindow::reportFailure`, `QueryWorkspace::reportFailure`). |
   | Blocked action | A warning toast (`MainWindow::reportNotice`, `QueryWorkspace::reportBlocked`). |
-  | Failed filter from the filter bar | The error text of the filter bar. The previous result stays. |
+  | Failed filter from the filter bar | The error text of the filter bar. The previous result stays. Messages has no filter bar. |
   | Success of a command | A success toast. |
   | Work or failure in a dialog | The dialog status line. |
 
 - **Failed status line:** A temporary notice does not cover the headline of a failed query.
+- **Field error:** `design::FieldValidation` shows each error of an input field.
+  The field gets a danger border, and one short message shows below it. The message goes away when the user changes the text.
+  The message tells the cause and the correction. It does not show internal SQL.
+- **Deleted row:** `paintCellChangeMark` draws one continuous `text-kumo-danger` line through all cells of a deleted row.
+  Do not use a strikeout font for each cell.
+- **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
+  Thus a deleted row is red in each cell. A changed cell has no border.
+- **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
 - **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 
 - **Loading:** The spinner shows each load in the place of its result.
@@ -226,6 +234,7 @@ The shared cascade paints stock `QPushButton` controls with the same values.
 - **Forms:** A placeholder shows only an example value.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
+  `design::PathRow` makes each row that has a path field and a `Browse…` button.
 - **Validation:** The dialog validates when you click the primary action.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

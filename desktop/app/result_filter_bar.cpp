@@ -1,5 +1,6 @@
 #include "app/result_filter_bar.h"
 #include "design_system/button/button.h"
+#include "design_system/field/field.h"
 #include "design_system/icons.h"
 #include "design_system/metrics/metrics.h"
 #include <QHBoxLayout>
@@ -32,21 +33,18 @@ ResultFilterBar::ResultFilterBar(QWidget* parent) : QWidget(parent) {
     sql_->setAccessibleName(tr("SQL filter expression"));
     sql_->setPlaceholderText(tr("id > 10 AND name LIKE 'A%'"));
     sql_->setToolTip(tr("A SQLite condition for the loaded results. Do not type WHERE."));
-    controls->addWidget(sql_, 1);
+    validation_ = new design::FieldValidation(sql_, this);
+    auto* error = validation_->findChild<QLabel*>();
+    error->setObjectName("resultFilterError");
+    error->setAccessibleName(tr("Filter validation"));
+    controls->addWidget(validation_, 1);
     apply_ = button("resultFilterApply", tr("Apply filters"), design::Icon::Search);
     clear_ = button("resultFilterClear", tr("Clear filters"), design::Icon::Close);
-    controls->addWidget(apply_);
-    controls->addWidget(clear_);
+    controls->addWidget(apply_, 0, Qt::AlignTop);
+    controls->addWidget(clear_, 0, Qt::AlignTop);
     root->addLayout(controls);
-    error_ = new QLabel(this);
-    error_->setObjectName("resultFilterError");
-    error_->setAccessibleName(tr("Filter validation"));
-    error_->setProperty("designRole", "fieldError");
-    error_->setTextFormat(Qt::PlainText);
-    error_->setWordWrap(true);
-    error_->hide();
-    root->addWidget(error_);
     connect(sql_, &QLineEdit::textChanged, this, &ResultFilterBar::refreshActions);
+    connect(sql_, &QLineEdit::textChanged, this, [this] { showValidationError({}); });
     connect(sql_, &QLineEdit::returnPressed, this, &ResultFilterBar::submit);
     connect(apply_, &QPushButton::clicked, this, &ResultFilterBar::submit);
     connect(clear_, &QPushButton::clicked, this, [this] {
@@ -105,7 +103,7 @@ void ResultFilterBar::markApplied(const QList<ResultFilterCondition>& filters) {
 void ResultFilterBar::loadDraft(const QList<ResultFilterCondition>& filters) {
     sql_->setText(!filters.isEmpty() && filters.first().operation == "sql" ? filters.first().value
                                                                            : QString{});
-    error_->hide();
+    showValidationError({});
     refreshActions();
 }
 
@@ -116,8 +114,9 @@ void ResultFilterBar::reset() {
 }
 
 void ResultFilterBar::showValidationError(const QString& error) {
-    error_->setText(error);
-    error_->setVisible(!error.isEmpty());
+    validation_->setError(error);
+    if (!error.isEmpty())
+        emit validationFailed();
 }
 
 void ResultFilterBar::restoreApplied() {

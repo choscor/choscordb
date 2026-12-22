@@ -117,6 +117,17 @@ void QueryWorkspace::presentLoadedResult(const QString& detail, bool hasResultPa
              ? tr("%1 in memory").arg(QLocale().formattedDataSize(qint64(model_->residentBytes())))
              : QString{}});
 }
+void QueryWorkspace::failReferenceFilter(const QString& failure) {
+    referenceFilterPending_ = false;
+    referenceFilterFailed_ = true;
+    currentPage_.reset();
+    hasMore_ = false;
+    setExecutionState(QueryState::Failed);
+    if (!filterBar_)
+        return;
+    filterBar_->setBusy(false);
+    filterBar_->showValidationError(tr("Could not filter the referenced rows: %1").arg(failure));
+}
 void QueryWorkspace::keepPreviousResult(const QString& failure) {
     const bool fromDraft = proposedFiltersFromDraft_ && filterBar_;
     if (fromDraft)

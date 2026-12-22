@@ -17,6 +17,7 @@
 #include "main_window_ready.h"
 #include "models/navigator_model.h"
 #include "screen_state_checks.h"
+#include "sharded_test_main.h"
 #include "tools/preview/preview_window.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -866,7 +867,9 @@ void ModernUiTest::captureScreenFixtures() {
     QVERIFY(manifest.write(QJsonDocument(metadata).toJson()) > 0);
 }
 
-QTEST_MAIN(ModernUiTest)
+int main(int argc, char** argv) {
+    return runShardedTests<ModernUiTest>(argc, argv);
+}
 
 void ModernUiTest::sidebarHeaderButtonHoverUsesHoverOverlay() {
     choscordb::MainWindow window;

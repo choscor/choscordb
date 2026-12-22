@@ -387,15 +387,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Run ChoscorDB's canonical local quality gates."
     )
-    parser.add_argument("stage", choices=["fast", "full", *STAGES])
+    parser.add_argument("stages", nargs="+", choices=["fast", "full", *STAGES])
     args = parser.parse_args(argv)
-    selected = (
-        FAST_STAGES
-        if args.stage == "fast"
-        else FULL_STAGES
-        if args.stage == "full"
-        else (args.stage,)
-    )
+    groups = {"fast": FAST_STAGES, "full": FULL_STAGES}
+    selected = [stage for name in args.stages for stage in groups.get(name, (name,))]
     try:
         for stage in selected:
             print(f"\n== {stage} ==", flush=True)

@@ -6,6 +6,42 @@ fn invalid(message: impl ToString) -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, message.to_string())
 }
 
+const CONDITION_START: &str = "SELECT CASE WHEN (";
+const MAX_LISTED_COLUMNS: usize = 6;
+
+fn condition_error(error: rusqlite::Error, condition: &str, columns: &[Column]) -> DriverError {
+    let rusqlite::Error::SqlInputError { msg, offset, .. } = error else {
+        return invalid(error);
+    };
+    let at_end = usize::try_from(offset)
+        .is_ok_and(|offset| offset >= CONDITION_START.len() + condition.trim_end().len());
+    invalid(if let Some(name) = msg.strip_prefix("no such column: ") {
+        let names = columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>();
+        let hint = match names.as_slice() {
+            [only] => format!("Use {only}."),
+            [first @ .., last] if names.len() <= MAX_LISTED_COLUMNS => {
+                format!("Use {} or {last}.", first.join(", "))
+            }
+            _ => "Use a column name from the result header.".to_owned(),
+        };
+        format!("No column has the name \"{name}\". {hint}")
+    } else if let Some(name) = msg.strip_prefix("no such function: ") {
+        format!("No filter function has the name \"{name}\". Use a SQLite function.")
+    } else if msg == "incomplete input" || (at_end && msg.ends_with("syntax error")) {
+        "The condition is not complete. Add the missing part at the end.".to_owned()
+    } else if let Some(token) = msg
+        .strip_prefix("near \"")
+        .and_then(|rest| rest.strip_suffix("\": syntax error"))
+    {
+        format!("The condition is not correct near \"{token}\". Correct it and retry.")
+    } else {
+        format!("The condition is not correct: {msg}. Correct it and retry.")
+    })
+}
+
 pub(crate) struct Predicates {
     database: Connection,
     expressions: Vec<Option<String>>,
@@ -118,7 +154,11 @@ impl Predicates {
                         FilterOperator::Sql => {
                             validate_expression(text)?;
                             reads.lock().expect("read tracking lock").clear();
-                            database.prepare(&format!("SELECT CASE WHEN ({text}) THEN 1 ELSE 0 END FROM __filter_schema")).map_err(invalid)?;
+                            database
+                                .prepare(&format!(
+                                    "{CONDITION_START}{text}) THEN 1 ELSE 0 END FROM __filter_schema"
+                                ))
+                                .map_err(|error| condition_error(error, text, columns))?;
                             let names = reads.lock().expect("read tracking lock");
                             used_columns = columns
                                 .iter()
@@ -376,4 +416,73 @@ fn validate_expression(text: &str) -> Result<(), DriverError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(condition: &str, names: &[&str]) -> String {
+        let columns = names
+            .iter()
+            .map(|name| Column {
+                name: (*name).into(),
+                database_type: String::new(),
+                precision: None,
+                scale: None,
+                timezone: None,
+                nullable: None,
+            })
+            .collect::<Vec<_>>();
+        let filter = FilterCondition {
+            column: 0,
+            operator: FilterOperator::Sql,
+            value: Some(Value::Text(condition.into())),
+        };
+        Predicates::new(&columns, &[filter], 1024 * 1024)
+            .err()
+            .expect("the condition must fail")
+            .message
+    }
+
+    #[test]
+    fn condition_errors_tell_the_cause_without_internal_sql() {
+        let names = ["id", "name", "city"];
+        for (condition, expected) in [
+            (
+                "missing = 1",
+                "No column has the name \"missing\". Use id, name or city.",
+            ),
+            (
+                "wrong(id) = 1",
+                "No filter function has the name \"wrong\". Use a SQLite function.",
+            ),
+            (
+                "id = ",
+                "The condition is not complete. Add the missing part at the end.",
+            ),
+            (
+                "id = = 1",
+                "The condition is not correct near \"=\". Correct it and retry.",
+            ),
+        ] {
+            let error = message(condition, &names);
+            assert!(error.contains(expected), "{condition}: {error}");
+        }
+        for condition in [
+            "missing = 1",
+            "id = (",
+            "id = = 1",
+            "abs() = 1",
+            "id IN (1",
+            "id) = 1",
+        ] {
+            let error = message(condition, &names);
+            assert!(!error.contains("__filter_schema"), "{condition}: {error}");
+            assert!(!error.contains("CASE WHEN"), "{condition}: {error}");
+        }
+        assert!(message("missing = 1", &["id"]).contains("Use id."));
+        let many = ["a", "b", "c", "d", "e", "f", "g"];
+        assert!(message("missing = 1", &many).contains("result header"));
+    }
 }
