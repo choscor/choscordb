@@ -1,74 +1,5 @@
 use crate::{BridgeEngine, ffi, submit};
 use choscordb_core::{EditorPreferences, ShortcutCommand, ShortcutOverride};
-fn command_id(command: ShortcutCommand) -> &'static str {
-    match command {
-        ShortcutCommand::NewQuery => "new_query",
-        ShortcutCommand::ChoscorDBFile => "open_sql_file",
-        ShortcutCommand::SaveSqlFile => "save_sql_file",
-        ShortcutCommand::Undo => "undo",
-        ShortcutCommand::Redo => "redo",
-        ShortcutCommand::Cut => "cut",
-        ShortcutCommand::Copy => "copy",
-        ShortcutCommand::Paste => "paste",
-        ShortcutCommand::Find => "find",
-        ShortcutCommand::Replace => "replace",
-        ShortcutCommand::FindNext => "find_next",
-        ShortcutCommand::FindPrevious => "find_previous",
-        ShortcutCommand::RunStatement => "run_statement",
-        ShortcutCommand::RunAll => "run_all",
-        ShortcutCommand::CancelQuery => "cancel_query",
-        ShortcutCommand::GridAddRow => "grid_add_row",
-        ShortcutCommand::GridDuplicateRow => "grid_duplicate_row",
-        ShortcutCommand::GridDeleteRows => "grid_delete_rows",
-        ShortcutCommand::GridRestoreRows => "grid_restore_rows",
-        ShortcutCommand::GridSetNull => "grid_set_null",
-        ShortcutCommand::GridEditCell => "grid_edit_cell",
-        ShortcutCommand::GridApplyEdits => "grid_apply_edits",
-        ShortcutCommand::GridDiscardEdits => "grid_discard_edits",
-        ShortcutCommand::CloseTab => "close_tab",
-        ShortcutCommand::EditorTabs => "editor_tabs",
-        ShortcutCommand::MinimizeWindow => "minimize_window",
-        ShortcutCommand::Refresh => "refresh",
-        ShortcutCommand::ToggleSidebar => "toggle_sidebar",
-        ShortcutCommand::FormatSql => "format_sql",
-        ShortcutCommand::MinifySql => "minify_sql",
-        ShortcutCommand::ToggleLineComment => "toggle_line_comment",
-        ShortcutCommand::ToggleBlockComment => "toggle_block_comment",
-        ShortcutCommand::GridChooseColumns => "grid_choose_columns",
-        ShortcutCommand::SwitchDatabase => "switch_database",
-        ShortcutCommand::GridUndo => "grid_undo",
-        ShortcutCommand::GridRedo => "grid_redo",
-        ShortcutCommand::SelectAll => "select_all",
-        ShortcutCommand::QuickSearch => "quick_search",
-        ShortcutCommand::ExplainStatement => "explain_statement",
-        ShortcutCommand::RunSqlFile => "run_sql_file",
-        ShortcutCommand::BackupDatabase => "backup_database",
-        ShortcutCommand::RestoreDatabase => "restore_database",
-        ShortcutCommand::ManageDatabases => "manage_databases",
-        ShortcutCommand::SwitchConnection => "switch_connection",
-        ShortcutCommand::ReloadTab => "reload_tab",
-        ShortcutCommand::PreviousPane => "previous_pane",
-        ShortcutCommand::NextPane => "next_pane",
-        ShortcutCommand::PreviousPage => "previous_page",
-        ShortcutCommand::NextPage => "next_page",
-        ShortcutCommand::ExportResult => "export_result",
-        ShortcutCommand::ToggleResults => "toggle_results",
-        ShortcutCommand::GridPasteCells => "grid_paste_cells",
-        ShortcutCommand::NextTab => "next_tab",
-        ShortcutCommand::PreviousTab => "previous_tab",
-        ShortcutCommand::ToggleFullScreen => "toggle_full_screen",
-        ShortcutCommand::OpenHelp => "open_help",
-        ShortcutCommand::SelectTab1 => "select_tab_1",
-        ShortcutCommand::SelectTab2 => "select_tab_2",
-        ShortcutCommand::SelectTab3 => "select_tab_3",
-        ShortcutCommand::SelectTab4 => "select_tab_4",
-        ShortcutCommand::SelectTab5 => "select_tab_5",
-        ShortcutCommand::SelectTab6 => "select_tab_6",
-        ShortcutCommand::SelectTab7 => "select_tab_7",
-        ShortcutCommand::SelectTab8 => "select_tab_8",
-        ShortcutCommand::SelectTab9 => "select_tab_9",
-    }
-}
 pub(crate) fn dto(value: EditorPreferences) -> ffi::EditorPreferencesDto {
     ffi::EditorPreferencesDto {
         version: value.version,
@@ -80,7 +11,7 @@ pub(crate) fn dto(value: EditorPreferences) -> ffi::EditorPreferencesDto {
             .shortcuts
             .into_iter()
             .map(|s| ffi::ShortcutOverrideDto {
-                command: command_id(s.command).into(),
+                command: s.command.id().into(),
                 sequence: s.sequence,
             })
             .collect(),
@@ -106,7 +37,7 @@ pub fn editor_preferences_set(
         for s in value.shortcuts {
             let command = ShortcutCommand::ALL
                 .into_iter()
-                .find(|c| command_id(*c) == s.command)
+                .find(|c| c.id() == s.command)
                 .ok_or_else(|| "Unknown shortcut command".to_string())?;
             shortcuts.push(ShortcutOverride {
                 command,

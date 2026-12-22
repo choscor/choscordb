@@ -98,12 +98,7 @@ class EmbeddedPopup final : public QObject {
         }
         if (watched == surface_ && event->type() == QEvent::Show) {
             if (surface_->isWindow()) {
-                const auto requested = surface_->pos();
-                if (origin_ && origin_->window() != owner_)
-                    bind(origin_, takeFocus_, deleteWithOrigin_);
-                attach(Qt::Widget);
-                surface_->move(requested);
-                surface_->show();
+                embedWindow();
                 return true;
             }
             updateTheme();
@@ -235,6 +230,16 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    void embedWindow() {
+        const auto requested = surface_->pos();
+        if (origin_ && origin_->window() != owner_) {
+            const QScopedValueRollback<bool> attaching(attaching_, true);
+            bind(origin_, takeFocus_, deleteWithOrigin_);
+        }
+        attach(Qt::Widget);
+        surface_->move(requested);
+        surface_->show();
+    }
     void attach(Qt::WindowType type) {
         const QScopedValueRollback<bool> attaching(attaching_, true);
         surface_->setParent(owner_, (surface_->windowFlags() & ~Qt::WindowType_Mask) | type);

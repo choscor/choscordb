@@ -144,7 +144,7 @@ ObjectErdWidget::ObjectErdWidget(QWidget* parent)
         button->setToolTip(label);
         button->setVariant(design::ButtonVariant::Outline);
         button->setButtonSize(design::ButtonSize::Small);
-        button->setFocusPolicy(Qt::NoFocus);
+        button->setFocusPolicy(Qt::TabFocus);
         controls->addWidget(button);
         return button;
     };

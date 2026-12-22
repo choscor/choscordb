@@ -1,0 +1,46 @@
+name: SSL and network matrix
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: network-matrix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  servers:
+    name: SSL, SSH and network faults
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev openssh-server pkg-config
+      - name: Build the tests
+        run: cargo test -p choscordb-core --locked --test ssl_matrix --test network_faults --test ssh_tunnels --no-run
+      - name: Test each server
+        run: python3 scripts/integration/network_matrix.py
+  oracle:
+    name: Oracle SSL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Build the tests
+        run: cargo test -p choscordb-core --locked --test oracle_ssl --no-run
+      - name: Test the Oracle listener
+        run: python3 scripts/integration/oracle_ssl.py

@@ -5,6 +5,7 @@
 
 class QFormLayout;
 class QHBoxLayout;
+class QScrollArea;
 class QVBoxLayout;
 class QString;
 
@@ -27,6 +28,7 @@ class DialogSections : public QWidget {
     StatusLine* addStatusLine();
     QFormLayout* addForm(QVBoxLayout* parentLayout = nullptr);
     static void configureForm(QFormLayout* form);
+    static QScrollArea* createFormScroll(QWidget* content, QWidget* parent);
     void addFormRow(QFormLayout* form, const QString& label, QWidget* field,
                     FieldNeed need = FieldNeed::Required);
     void relabelFormRow(QFormLayout* form, QWidget* field, const QString& label,

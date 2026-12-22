@@ -30,6 +30,7 @@ class ValueDetailDialog final : public DialogShell {
     void reject() override;
 
   private:
+    void configureTable();
     void request(quint64 offset, quint32 maxBytes = EngineAdapter::valueChunkBytes());
     void previousChunk();
     void sizeVisibleColumns();

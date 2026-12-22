@@ -64,9 +64,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     status_ = statusLine_->findChild<QLabel*>("statusMessage");
     status_->setObjectName("preferencesStatus");
     auto addPage = [pages](QWidget* page, const QString& title) {
-        auto* scroll = new QScrollArea(pages);
-        scroll->setWidgetResizable(true);
-        scroll->setFrameShape(QFrame::NoFrame);
+        auto* scroll = design::DialogSections::createFormScroll(page, pages);
         scroll->viewport()->setProperty("designSurface", "panel");
         page->setProperty("designSurface", "panel");
         page->setAttribute(Qt::WA_StyledBackground);
@@ -77,7 +75,6 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
             page->layout()->setContentsMargins(
                 design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four),
                 design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four));
-        scroll->setWidget(page);
         pages->addTab(scroll, title);
     };
 
@@ -136,6 +133,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     formatLayout->addWidget(formatIndent_);
     formatLayout->addWidget(formatUppercase_);
     formatLayout->addStretch();
+    formatRow->setFocusProxy(formatIndent_);
     sections->addFormRow(form, tr("Format indent"), formatRow);
     preview_ = new SqlEditor(editor);
     preview_->setObjectName("preferencesPreview");
@@ -211,6 +209,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         }
         auto* key = new QKeySequenceEdit(keyboard);
         key->setObjectName("shortcut_" + descriptor.id);
+        key->setAccessibleName(descriptor.label);
         key->setEnabled(descriptor.configurable);
         sequences_.append(key);
         auto* validation = new design::FieldValidation(key, keyboard);

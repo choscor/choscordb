@@ -35,13 +35,7 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
     setWindowTitle(tr("Value detail"));
     setModal(false);
     resize(design::dialogInitialSize(design::DialogSize::Detail));
-    table_->setObjectName("valuePreview");
-    table_->setModel(model_);
-    table_->setWordWrap(false);
-    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table_->horizontalHeader()->setStretchLastSection(false);
-    table_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    configureTable();
     auto* sections = createSections();
     auto* heading = new design::Text(tr("Value detail"), sections);
     heading->setTextStyle(design::TextStyle::Headline);
@@ -88,6 +82,17 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
                     fail(error);
             });
     updateActions();
+}
+void ValueDetailDialog::configureTable() {
+    table_->setObjectName("valuePreview");
+    table_->setAccessibleName(tr("Value content"));
+    table_->setTabKeyNavigation(false);
+    table_->setModel(model_);
+    table_->setWordWrap(false);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->horizontalHeader()->setStretchLastSection(false);
+    table_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 }
 ValueDetailDialog::~ValueDetailDialog() {
     dropChunk();

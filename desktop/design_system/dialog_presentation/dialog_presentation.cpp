@@ -1,7 +1,9 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/theme.h"
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QButtonGroup>
 #include <QDialog>
 #include <QEvent>
 #include <QGraphicsDropShadowEffect>
@@ -30,6 +32,31 @@ bool belongsToDialog(QWidget* widget, const QDialog& dialog) {
         widget = origin ? origin : widget->parentWidget();
     }
     return false;
+}
+QWidget* tabStop(QWidget* candidate, QWidget* start) {
+    if (candidate->focusProxy())
+        return nullptr;
+    const auto exclusiveGroup = [](QWidget* widget) -> QButtonGroup* {
+        const auto* button = qobject_cast<QAbstractButton*>(widget);
+        return button && button->group() && button->group()->exclusive() ? button->group()
+                                                                         : nullptr;
+    };
+    if (auto* group = exclusiveGroup(candidate); group && group->checkedButton())
+        return group == exclusiveGroup(start) ? nullptr : group->checkedButton();
+    return candidate->focusPolicy() & Qt::TabFocus ? candidate : nullptr;
+}
+void moveFocus(QDialog& dialog, bool backwards) {
+    auto* start = QApplication::focusWidget();
+    auto* const origin = start ? start : &dialog;
+    auto* next = origin;
+    do {
+        next = backwards ? next->previousInFocusChain() : next->nextInFocusChain();
+        auto* stop = tabStop(next, start);
+        if (stop && dialog.isAncestorOf(stop) && stop->isVisible() && stop->isEnabled()) {
+            stop->setFocus(backwards ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+            return;
+        }
+    } while (next != origin);
 }
 class Backdrop final : public QWidget {
   public:
@@ -284,16 +311,7 @@ bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
             if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
                 const bool backwards =
                     key->key() == Qt::Key_Backtab || key->modifiers().testFlag(Qt::ShiftModifier);
-                auto* start = QApplication::focusWidget();
-                auto* next = start ? start : &dialog_;
-                do {
-                    next = backwards ? next->previousInFocusChain() : next->nextInFocusChain();
-                    if (dialog_.isAncestorOf(next) && next->isVisible() && next->isEnabled() &&
-                        (next->focusPolicy() & Qt::TabFocus)) {
-                        next->setFocus(backwards ? Qt::BacktabFocusReason : Qt::TabFocusReason);
-                        break;
-                    }
-                } while (next != (start ? start : &dialog_));
+                moveFocus(dialog_, backwards);
                 return true;
             }
         }

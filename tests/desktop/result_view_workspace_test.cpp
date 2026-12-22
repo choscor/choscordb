@@ -131,7 +131,6 @@ class ResultViewWorkspaceTest : public QObject {
         const auto point = bar->tabRect(0).center();
         QHelpEvent help(QEvent::ToolTip, point, bar->mapToGlobal(point));
         QApplication::sendEvent(bar, &help);
-        QApplication::processEvents();
         auto* tooltip = window.findChild<QWidget*>("designTooltip");
         QVERIFY(tooltip && tooltip->isVisible());
         QCOMPARE(tooltip->accessibleName(), bar->tabText(0));

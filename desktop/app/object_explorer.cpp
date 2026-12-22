@@ -4,6 +4,7 @@
 #include "app/object_kind_icon.h"
 #include "app/object_pane_tabs.h"
 #include "app/object_structure_mode.h"
+#include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
@@ -864,8 +865,8 @@ void ObjectExplorer::installDataWidget(QWidget* widget) {
         header_->insertWidget(header_->indexOf(erd_->searchBar()), filters, 1);
         header_->addWidget(actions);
         dataHeaderActions_ = {filters, actions};
-        setTabOrder(tabs_->structureTabs(), filters);
-        setTabOrder(refresh_, actions);
+        orderTabsAfter(tabs_->structureTabs(), *filters);
+        orderTabsAfter(refresh_, *actions);
         dataFooter_ = objectData->footerWidget();
         if (dataFooter_) {
             widget->layout()->removeWidget(dataFooter_);

@@ -9,6 +9,11 @@
 - These shortcuts did nothing and now work: switch connection, refresh rows, next and previous view, next and previous page, export result, show results, and go to tab 1 to 9.
 - Changed keys: on macOS, Complete SQL is Option+Esc, Choose columns is Option+Command+C, Replace is Option+Command+F and Show results is Control+`. On Windows and Linux, the next and previous result pages are Alt+Page Down and Alt+Page Up, and Replace is always Ctrl+H. Manage databases has no key.
 - New keys: Ctrl+Tab and Ctrl+Shift+Tab change the tab from each part of the window, and F11 (Control+Command+F on macOS) changes to full screen. F1 opens the help on Windows and Linux.
+- F6 and Shift+F6 go to the next and the previous area of the window: sidebar, toolbar, tabs, editor and results. Before, the keyboard could not leave the SQL editor or a grid. The commands are in View, and you can change the keys.
+- Tab now leaves the number fields in a dialog, such as Port and Font size, and goes to the selected choice in a group, such as the database type. It also reaches the row filter, Add row and Export in a table tab, and the zoom buttons of a diagram.
+- The blue focus ring now shows around each field. In many fields, the ring was cut and only its corners showed.
+- Screen readers now read a name for each field in the dialogs.
+- An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
 - Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
@@ -26,6 +31,10 @@
 - The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
 - Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
 - A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- A failed connection now says why: the host is unknown, the port refuses the connection, the server does not answer, or the port belongs to a different server type. SSH failures say if the host key is not trusted, if it changed, or if the server refused the sign-in.
+- A connection that the server or the network drops now shows as disconnected, also during a query.
+- Fixed PostgreSQL: the query after a timeout or a stop could fail with "current transaction is aborted".
+- A client certificate that the server refuses, or a client key that does not belong to the certificate, now has a clear error.
 - The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
 - Errors in dialogs now have more space and rounded corners.
 - Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.

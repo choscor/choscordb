@@ -96,6 +96,8 @@ class MainWindow final : public QMainWindow {
     void addHelpCommands();
     void addScreenCommands();
     void addNavigationCommands();
+    void addAreaCommands();
+    QList<QWidget*> areas() const;
     void addTableViewMenu();
     void fillRowsMenu(QMenu& menu);
     void syncRowsMenu(QMenu& menu);
