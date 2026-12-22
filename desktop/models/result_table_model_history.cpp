@@ -43,8 +43,9 @@ void ResultTableModel::recordCell(int row, int column, const Cell& next) {
     if (current)
         bytes.add(current->bytes);
     recording_->bytes += bytes.bytes;
-    recording_->changes.push_back(CellChange{row, column, rows_[row][column],
-                                             current ? std::optional(*current) : std::nullopt});
+    recording_->changes.emplace_back(std::in_place_type<CellChange>, row, column,
+                                     rows_[row][column],
+                                     current ? std::optional(*current) : std::nullopt);
 }
 std::size_t ResultTableModel::rowBytes(int row) const {
     AllocationCounter bytes{std::numeric_limits<std::size_t>::max()};
@@ -59,7 +60,7 @@ void ResultTableModel::recordAddedRow() {
     if (!recording_)
         return;
     recording_->bytes += sizeof(EditChange) + rowBytes(rowCount() - 1);
-    recording_->changes.push_back(RowChange{rowCount() - 1, true, {}, {}});
+    recording_->changes.emplace_back(std::in_place_type<RowChange>, rowCount() - 1, true);
 }
 void ResultTableModel::exchangeCell(CellChange& change) {
     std::swap(rows_[change.row][change.column], change.value);
@@ -164,7 +165,7 @@ void ResultTableModel::discardEdits() {
             stagedBytes_ + sizeof(EditChange) + deleted_.size() / 8 +
             editedOriginals_.size() * (sizeof(Row) + columns_.size() * sizeof(Cell));
         exchangeStaged(change);
-        recording_->changes.push_back(std::move(change));
+        recording_->changes.emplace_back(std::in_place_type<StagedChange>, std::move(change));
     }
     finishStep(GridHistoryAction::Discard);
     emit pendingEditsChanged(false);

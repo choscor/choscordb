@@ -820,7 +820,7 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
             recording_->bytes += sizeof(EditChange) + rowBytes(row);
             RowChange change{row, true, {}, {}};
             exchangeRow(change);
-            recording_->changes.push_back(std::move(change));
+            recording_->changes.emplace_back(std::in_place_type<RowChange>, std::move(change));
         } else if (canDelete_ &&
                    (!deleted ||
                     std::none_of(rows_[row].begin(), rows_[row].end(), [this](const Cell& cell) {
@@ -830,7 +830,7 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
                 continue;
             exchangeDeleted(row);
             recording_->bytes += sizeof(EditChange);
-            recording_->changes.push_back(DeletedChange{row});
+            recording_->changes.emplace_back(std::in_place_type<DeletedChange>, row);
         }
     }
     finishStep(deleted ? GridHistoryAction::DeleteRows : GridHistoryAction::RestoreRows);
