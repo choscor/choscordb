@@ -229,3 +229,15 @@ fn each_pdf_page_renders_on_request() {
         "ChoscorDB cannot render the PDF document: the document is not valid."
     );
 }
+
+#[test]
+fn geometry_text_that_is_not_hexadecimal_is_an_unavailable_preview() {
+    for text in ["1\u{7bb}0", "€€", "+1+1", "zz"] {
+        let preview = value_preview(text.as_bytes(), false, "geometry");
+        assert_eq!(preview.kind, ValuePreviewKind::None, "{text}");
+        assert_eq!(
+            preview.summary,
+            "The geometry value is not hexadecimal WKB."
+        );
+    }
+}

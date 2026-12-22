@@ -31,8 +31,11 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `pins` | Pin storage and pin identity. |
 | `diagnostics` | Local diagnostics with privacy limits. It never records SQL, row values or paths. |
 | `update` | Signed update metadata and package verification. |
+| `test-inputs` | Generates SQL text and table data for the property tests. Only tests use it. |
 | `core` | Composes the services and schedules I/O on per-connection actors. |
 | `bridge` | The CXX bridge and the composition root. |
+| `fuzz-targets` | Test code only. It gives untrusted input to the other crates. ChoscorDB does not ship it. |
+| `bridge-guard` | The attribute macro that puts a fault guard around each bridge function. |
 
 `core` depends on `driver-api` only, not on a concrete driver.
 `bridge` creates the drivers and gives them to `core`.
@@ -47,6 +50,21 @@ The UI thread takes only converted events, so a large result page does not stop 
 `EventSignal` in `crates/core/src/event_channel.rs` wakes the UI when an event is ready. There is no timer, so an idle application does no work.
 One wake covers all events until the UI calls `drain_events`.
 The bridge sends each cell with a typed `CellKind`, so C++ does not parse cell text.
+
+### Internal faults
+
+A Rust panic that crosses the bridge would close the app.
+`#[guarded]` on the bridge module puts `guard` in `crates/bridge/src/fault.rs` around each bridge function. A new function gets the guard automatically.
+
+- If the result has an error field, the caller gets the fault as its error and shows it.
+- If the result has no error field, the app gets one `internal_fault` event. The main window shows it in the toast.
+- A result that controls SQL refuses the SQL after a fault. For example, the safety check returns `reject`.
+- A new result type needs an `AfterFault` implementation, or the build fails.
+- A new function that returns `String` must be in `error_text` or in `text`, or the build fails.
+  In `error_text`, an empty string means success, so the fault becomes the text.
+- `actor::supervise` ends a connection whose actor has a fault. The app shows one error, and the user can connect again.
+
+The guard cannot catch a stack overflow or a fault in C++.
 
 ### Connection sessions
 
@@ -156,6 +174,8 @@ This section keeps only the reasons that the code does not show.
   Thus the script makes the table again in its own database from a session on another database.
 - `INSERT IGNORE` also changes bad values into warnings.
   Thus the MySQL driver reads `SHOW WARNINGS` after a Skip statement and accepts only a duplicate key.
+- In a CSV import, a quoted field is always text. Only a field without quotes can be NULL. Thus an export and an import with the same options keep empty text and NULL apart.
+- An empty line in a CSV file with one column is a NULL row when the NULL text is empty. In other files, the import ignores empty lines.
 - An import counts each row statement that changed rows. Thus an update or a replace counts one row on each driver.
 
 ### SQL files, backup and restore
@@ -181,6 +201,11 @@ This section keeps only the reasons that the code does not show.
   When the next statement of Run all starts, the earlier statement keeps only the pages that it loaded.
 - The metadata cache does not keep children that the query session reads in a transaction or in an unknown state.
 - The metadata cache contains schema and object names. It does not contain credentials or row values.
+
+### SQL editor
+
+- `format_sql` reads its own output again and compares the tokens. If a token changed, it returns an error and the text stays the same.
+- SQL Server reads a line that contains only `GO` as a batch separator. Thus the formatter keeps a name such as `go` on the line of the text before it.
 
 ### Shortcuts
 

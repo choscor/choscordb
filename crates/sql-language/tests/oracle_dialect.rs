@@ -257,3 +257,32 @@ fn oracle_format_keeps_q_quotes_and_the_slash_line() {
     assert_eq!(edit.range, 0..sql.len() - 2);
     assert_eq!(edit.text, "SELECT q'[a ; b]' x FROM dual");
 }
+
+#[test]
+fn formatting_keeps_each_slash_line_between_statements() {
+    let sql = "SELECT 1 FROM dual\n/\nSELECT 4 / 2 FROM dual\n/\n";
+    let options = FormatOptions {
+        indent: 2,
+        uppercase_keywords: true,
+    };
+    for (style, expected) in [
+        (
+            FormatStyle::Pretty,
+            "SELECT\n  1\nFROM\n  dual\n/\nSELECT\n  4 / 2\nFROM\n  dual\n/",
+        ),
+        (
+            FormatStyle::Minify,
+            "SELECT 1 FROM dual\n/\nSELECT 4 / 2 FROM dual\n/",
+        ),
+    ] {
+        let formatted = format_sql(sql, ORACLE, options, style).unwrap();
+        assert_eq!(formatted, expected);
+        assert_eq!(texts(&formatted).len(), 2);
+    }
+}
+
+#[test]
+fn a_row_limit_does_not_apply_to_two_statements_with_a_slash_line() {
+    let sql = "SELECT 1 FROM dual\n/\nSELECT 2 FROM dual";
+    assert_eq!(apply_row_limit(sql, 10, ORACLE).applied, None);
+}

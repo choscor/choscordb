@@ -1,0 +1,1 @@
+{"query_block":{"select_id":1,"cost_info":{"query_cost":"1.00"},"nested_loop":[{"table":{"table_name":"t","access_type":"ALL","rows_examined_per_scan":1,"attached_condition":"x"}}]}}

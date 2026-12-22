@@ -21,6 +21,10 @@ pub(crate) struct Scan {
     pub(crate) open_batch: Option<usize>,
 }
 
+fn repeats_to_escape(close: u8, dialect: SqlDialect) -> bool {
+    close != b']' || dialect == SqlDialect::SqlServer
+}
+
 pub(crate) fn scan_script(
     sql: &str,
     dialect: SqlDialect,
@@ -105,7 +109,7 @@ pub(crate) fn scan_script(
                     i = (i + 2).min(b.len());
                 } else if b[i] == close {
                     i += 1;
-                    if i < b.len() && b[i] == close {
+                    if b.get(i) == Some(&close) && repeats_to_escape(close, dialect) {
                         i += 1;
                     } else {
                         closed = true;

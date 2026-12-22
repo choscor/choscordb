@@ -1,3 +1,4 @@
+use crate::csv_fields::{CsvField, CsvRecord, MarkedCsv, csv_record};
 use choscordb_driver_api::{
     DriverError, EditStatement, EditTarget, ErrorKind, GridEditDriver, ImportColumn,
     ImportConflict, ObjectId, RowImportError, create_import_table_sql, drop_import_table_sql,
@@ -123,7 +124,7 @@ impl<R: Read> Read for Latin1Reader<R> {
             let mut bytes = [0_u8; 8192];
             let count = self.source.read(&mut bytes)?;
             let mut encoded = [0_u8; 2];
-            for byte in &bytes[..count] {
+            for byte in bytes.iter().take(count) {
                 self.pending
                     .extend(char::from(*byte).encode_utf8(&mut encoded).as_bytes());
             }
@@ -221,28 +222,36 @@ fn read_csv(
         .quote(options.quote)
         .has_headers(false)
         .flexible(true)
-        .from_reader(reader);
+        .from_reader(MarkedCsv::new(reader, options.delimiter, options.quote));
     let mut columns = Vec::new();
     let mut width = None;
-    for (index, record) in reader.records().enumerate() {
+    let mut row = 0;
+    for record in reader.byte_records() {
         let record =
             record.map_err(|error| invalid(format!("The CSV file is not valid: {error}")))?;
-        let fields: Vec<&str> = record.iter().collect();
-        let Some(expected) = width else {
-            column_limit(fields.len())?;
-            width = Some(fields.len());
-            columns = (1..=fields.len())
-                .map(|position| match fields[position - 1].trim() {
-                    name if options.header && !name.is_empty() => name.to_owned(),
-                    _ => format!("column_{position}"),
-                })
-                .collect();
-            if !options.header && sink(csv_row(&fields, options))? == ImportFlow::Stop {
-                break;
+        let fields = match csv_record(&record).map_err(|_| invalid(UTF8_ERROR))? {
+            CsvRecord::Fields(fields) => fields,
+            CsvRecord::EmptyLine if width == Some(1) && options.null_text.is_empty() => {
+                vec![CsvField {
+                    text: "",
+                    quoted: false,
+                }]
             }
-            continue;
+            CsvRecord::EmptyLine => continue,
         };
-        let row = if options.header { index } else { index + 1 };
+        let expected = match width {
+            Some(expected) => expected,
+            None => {
+                column_limit(fields.len())?;
+                width = Some(fields.len());
+                columns = csv_columns(&fields, options);
+                if options.header {
+                    continue;
+                }
+                fields.len()
+            }
+        };
+        row += 1;
         if fields.len() != expected {
             return Err(row_error(
                 row - 1,
@@ -259,10 +268,23 @@ fn read_csv(
     Ok(columns)
 }
 
-fn csv_row(fields: &[&str], options: &CsvReadOptions) -> Vec<Option<String>> {
+fn csv_columns(fields: &[CsvField<'_>], options: &CsvReadOptions) -> Vec<String> {
     fields
         .iter()
-        .map(|field| (*field != options.null_text).then(|| (*field).to_owned()))
+        .enumerate()
+        .map(|(position, field)| match field.text.trim() {
+            name if options.header && !name.is_empty() => name.to_owned(),
+            _ => format!("column_{}", position + 1),
+        })
+        .collect()
+}
+
+fn csv_row(fields: &[CsvField<'_>], options: &CsvReadOptions) -> Vec<Option<String>> {
+    fields
+        .iter()
+        .map(|field| {
+            (field.quoted || field.text != options.null_text).then(|| field.text.to_owned())
+        })
         .collect()
 }
 
@@ -344,7 +366,13 @@ impl JsonColumns {
         }
         let mut values = vec![None; self.names.len()];
         for (name, value) in fields {
-            values[self.positions[&name]] = json_text(value);
+            if let Some(slot) = self
+                .positions
+                .get(&name)
+                .and_then(|position| values.get_mut(*position))
+            {
+                *slot = json_text(value);
+            }
         }
         Ok(values)
     }

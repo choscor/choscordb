@@ -27,6 +27,10 @@ void EngineAdapter::drainEvents() {
     {
         auto events = drain_events(*d_->engine);
         for (auto& event : events) {
+            if (event.kind == "internal_fault") {
+                emit internalFault(fromRust(event.error));
+                continue;
+            }
             if (event.has_lease) {
                 transfers.push_back(event.lease_id);
                 d_->transfers.insert(event.lease_id,

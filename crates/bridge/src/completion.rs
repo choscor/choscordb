@@ -1,5 +1,6 @@
 use crate::ffi;
 use choscordb_sql_language as language;
+#[derive(Default)]
 pub struct CompletionCatalog {
     items: Vec<language::Completion>,
     partial: bool,

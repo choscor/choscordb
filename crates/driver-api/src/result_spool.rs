@@ -31,6 +31,9 @@ pub struct SpoolState {
 }
 
 impl SpoolState {
+    fn set_mut(&mut self, set: usize) -> Result<&mut SpooledSet> {
+        self.sets.get_mut(set).ok_or_else(worker_failed)
+    }
     pub fn interrupt(&mut self, error: DriverError) {
         self.failure = Some((self.sets.len().saturating_sub(1), error));
     }
@@ -47,9 +50,9 @@ impl SpoolState {
             (set, failure)
         });
         if let Some((set, _)) = &self.failure
-            && *set > 0
+            && let Some(previous) = set.checked_sub(1).and_then(|set| self.sets.get_mut(set))
         {
-            self.sets[*set - 1].summary.has_more_results = true;
+            previous.summary.has_more_results = true;
         }
     }
 }
@@ -152,7 +155,7 @@ impl ResultSpool {
         rows: u64,
         write: impl FnOnce(&mut RowWriter<'_>) -> Result<()> + Send + 'static,
     ) -> Result<()> {
-        let file = self.lock()?.sets[set].file.clone();
+        let file = self.lock()?.set_mut(set)?.file.clone();
         let values = self.values.clone();
         tokio::task::spawn_blocking(move || {
             write(&mut RowWriter {
@@ -162,7 +165,7 @@ impl ResultSpool {
         })
         .await
         .map_err(|_| worker_failed())??;
-        self.lock()?.sets[set].count += rows;
+        self.lock()?.set_mut(set)?.count += rows;
         self.notify();
         Ok(())
     }
@@ -306,7 +309,7 @@ impl ResultCursor for SpooledCursor {
             let available = {
                 let state = self.shared.lock()?;
                 self.check_interruption(&state, self.set)?;
-                let set = &state.sets[self.set];
+                let set = state.sets.get(self.set).ok_or_else(worker_failed)?;
                 (set.count > self.position.saturating_add(u64::from(size.get()))
                     || set.done && (set.finalized || state.done || self.set + 1 < state.sets.len()))
                 .then(|| (set.file.clone(), set.count, set.done, set.columns.len()))
@@ -361,13 +364,14 @@ impl ResultCursor for SpooledCursor {
     fn summary(&self) -> QuerySummary {
         self.shared
             .lock()
-            .map(|state| {
-                let mut summary = state.sets[self.set].summary.clone();
+            .ok()
+            .and_then(|state| {
+                let mut summary = state.sets.get(self.set)?.summary.clone();
                 if self.independent {
                     summary.transaction_active = None;
                     summary.sql_mode = None;
                 }
-                summary
+                Some(summary)
             })
             .unwrap_or_default()
     }

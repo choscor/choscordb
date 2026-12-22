@@ -16,12 +16,12 @@ TextFilter::TextFilter(TextFilter&&) noexcept = default;
 TextFilter& TextFilter::operator=(TextFilter&&) noexcept = default;
 
 bool TextFilter::blank() const {
-    return rust_->query->blank();
+    return text_filter_blank(*rust_->query);
 }
 
 bool TextFilter::matches(const QString& text) const {
     const auto bytes = text.toUtf8();
-    return rust_->query->accepts(utf8View(bytes));
+    return text_filter_accepts(*rust_->query, utf8View(bytes));
 }
 
 struct TextFinder::Rust {
@@ -49,7 +49,7 @@ QList<TextSpan> TextFinder::findAll(const QString& source, int limit) const {
         return position;
     };
     for (const auto& range :
-         rust_->finder->find_all(utf8View(sourceBytes), static_cast<quint32>(limit))) {
+         text_finder_find_all(*rust_->finder, utf8View(sourceBytes), static_cast<quint32>(limit))) {
         const auto start = advance(range.start);
         spans.append({start, advance(range.end) - start, range.start, range.end - range.start});
     }

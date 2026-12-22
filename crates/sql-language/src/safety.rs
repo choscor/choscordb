@@ -129,9 +129,6 @@ fn oracle_confirmation_required(statement: &[&Token]) -> bool {
         || statement
             .first()
             .is_some_and(|first| ORACLE_CONFIRMED_STARTS.contains(&first.word.as_str()))
-        || statement
-            .windows(2)
-            .any(|pair| pair[0].depth == 0 && pair[0].word == "FOR" && pair[1].word == "UPDATE")
 }
 
 fn transaction_control_statement(sql: &str) -> bool {

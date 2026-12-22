@@ -166,7 +166,7 @@ The gate follows helper calls from a hot path into `EngineAdapter`.
 ### layer-policy
 
 Run `python3 scripts/ci/layer_policy.py --json`.
-`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` can depend on a `driver-*` crate.
+`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` and the test crate `fuzz-targets` can depend on a `driver-*` crate.
 The crate checks do not read `[dev-dependencies]`, because tests can create drivers.
 If two layers need the same type, move the type down.
 
@@ -217,6 +217,15 @@ The gate does not count the `?` operator of Rust.
 
 Run `python3 scripts/ci/source_inventory.py --json`.
 Delete the dead code, or merge the copies into one shared helper.
+
+### mutation
+
+Run `python3 scripts/ci/quality.py mutation`. It is not a `fast` stage, because it takes a few minutes.
+`cargo-mutants` changes one rule at a time in `safety.rs` and `reads_only.rs` of `sql-language`, and runs the tests again.
+These files decide which SQL needs a confirmation and which SQL only reads.
+Each `MISSED` line is a change that no test found. Add a test that fails on that change.
+If no test can find the change, the code has no effect, so delete it.
+When a new file gets a safety rule, add the file to `MUTATION_FILES` in `quality.py`.
 
 ### docs-policy
 
@@ -338,6 +347,7 @@ The release gate also calls each other workflow.
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
+| `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
 | `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
@@ -361,7 +371,7 @@ The release gate also calls each other workflow.
 | --- | --- |
 | Rust | `rust-toolchain.toml` |
 | Python, Java | Workflow files |
-| Qt, LLVM, actionlint, cargo-deny | `scripts/ci/quality.py` |
+| Qt, LLVM, actionlint, cargo-deny, cargo-mutants | `scripts/ci/quality.py` |
 | QScintilla | `scripts/ci/bootstrap_qscintilla.py` |
 | aqtinstall, CMake, Ninja, Ruff | `scripts/ci/requirements.txt` |
 | TLC (`tla2tools.jar`) | `scripts/ci/tla.py` |
