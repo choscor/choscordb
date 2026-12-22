@@ -281,12 +281,9 @@
     "result_cells lines": 163,
     "schema_graph lines": 85
   },
-  "crates/driver-sqlite/src/object_data.rs": {
-    "open lines": 70
-  },
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
-    "execute lines": 251,
+    "execute lines": 222,
     "run lines": 160
   },
   "crates/export/src/chunked.rs": {

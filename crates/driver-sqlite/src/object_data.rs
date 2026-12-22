@@ -58,34 +58,7 @@ pub(super) async fn open(
                     let statement = db
                         .prepare(&format!("{prepare} LIMIT 0"))
                         .map_err(normalize)?;
-                    let mut bytes = std::mem::size_of::<Vec<Column>>();
-                    if statement
-                        .column_count()
-                        .saturating_mul(std::mem::size_of::<Column>())
-                        > max
-                    {
-                        return Err(limit());
-                    }
-                    for column in statement.columns() {
-                        bytes = bytes
-                            .saturating_add(std::mem::size_of::<Column>())
-                            .saturating_add(column.name().len())
-                            .saturating_add(column.decl_type().unwrap_or("").len());
-                        if bytes > max {
-                            return Err(limit());
-                        }
-                    }
-                    let columns = statement
-                        .columns()
-                        .map(|column| Column {
-                            name: column.name().into(),
-                            database_type: column.decl_type().unwrap_or("").into(),
-                            precision: None,
-                            scale: None,
-                            timezone: None,
-                            nullable: None,
-                        })
-                        .collect();
+                    let columns = crate::columns::columns(&statement, max)?;
                     Ok((
                         columns,
                         ValueSpool::new()?,
