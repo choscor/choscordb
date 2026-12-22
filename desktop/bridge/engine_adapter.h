@@ -649,9 +649,14 @@ class EngineAdapter final : public QObject {
     bool cancelResultView(quint64 query);
     bool clearResultView(quint64 query);
     bool cancelQuery(quint64 query);
-    std::optional<quint64> startExportDialect(quint64 query, const QString& path,
-                                              const QString& format, const QStringList& table,
-                                              const QString& dialect);
+    static QList<TableExportFormatChoice> resultExportFormats();
+    static QList<CodeLabel> resultExportDialects();
+    QString resultExportDialect(quint64 query) const;
+    static ResultExportErrors resultExportErrors(const QString& path, const QString& format,
+                                                 const QStringList& table, const QString& dialect);
+    std::optional<quint64> startResultExport(quint64 query, const QString& path,
+                                             const QString& format, const QStringList& table,
+                                             const QString& dialect);
     void cancelExport(quint64 id);
     static QList<TableExportFormatChoice> tableExportFormats();
     static QList<CodeLabel> tableExportLineBreaks();
@@ -815,7 +820,6 @@ class EngineAdapter final : public QObject {
     static bool navigatorObjectVisible(const QString& driver, bool showSystemSchemas,
                                        const QString& qualifiedName);
     static bool systemSchemaNode(const QString& kind, const QString& name);
-    static QString sqlExportTableError(const QStringList& table);
     static bool systemSchemasHidden(const QString& driver, bool showSystemSchemas);
     static RunAllStep runAllStep(bool stopOnFirstError, bool failed);
     static bool appearanceThemeValid(const QString& theme);

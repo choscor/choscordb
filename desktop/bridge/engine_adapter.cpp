@@ -685,24 +685,6 @@ bool EngineAdapter::cancelQuery(quint64 query) {
         emit commandFailed(fromRust(reply.error));
     return reply.accepted;
 }
-std::optional<quint64> EngineAdapter::startExportDialect(quint64 query, const QString& path,
-                                                         const QString& format,
-                                                         const QStringList& table,
-                                                         const QString& dialect) {
-    rust::Vec<rust::String> parts;
-    for (const auto& part : table)
-        parts.push_back(toRust(part));
-    const auto destination = path.toUtf8();
-    const auto encoding = format.toUtf8();
-    const auto dialectBytes = dialect.toUtf8();
-    auto reply = start_export_dialect(*d_->engine, query, utf8View(destination), utf8View(encoding),
-                                      std::move(parts), utf8View(dialectBytes));
-    if (!reply.accepted) {
-        emit exportSubmissionFailed(query, fromRust(reply.error));
-        return std::nullopt;
-    }
-    return reply.id;
-}
 void EngineAdapter::cancelExport(quint64 id) {
     auto reply = cancel_export(*d_->engine, id);
     if (!reply.accepted)

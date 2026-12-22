@@ -7,6 +7,7 @@
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
+#include "widgets/screen_state/screen_state.h"
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -24,7 +25,9 @@ namespace {
 using bridge_detail::fromRust;
 }
 ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
-    : TransferDialog(adapter, parent), format_(new QComboBox(this)), dialect_(new QComboBox(this)),
+    : TransferDialog(adapter, parent),
+      format_(transferFormatChoices(EngineAdapter::resultExportFormats(), this)),
+      dialect_(codeLabelChoices(EngineAdapter::resultExportDialects(), this)),
       destination_(new QLineEdit(this)), schema_(new QLineEdit(this)), table_(new QLineEdit(this)),
       sqlFields_(new QWidget(this)), browse_(new design::Button(tr("Browse…"), this)),
       scope_(createDescription({}, this)) {
@@ -33,14 +36,6 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     schema_->setObjectName("exportSchema");
     table_->setObjectName("exportTable");
     dialect_->setObjectName("exportDialect");
-    format_->addItem(tr("CSV"), "csv");
-    format_->addItem(tr("JSON"), "json");
-    format_->addItem(tr("JSON Lines"), "jsonl");
-    format_->addItem(tr("Excel"), "xlsx");
-    format_->addItem(tr("SQL INSERT"), "sql");
-    dialect_->addItem(tr("SQLite"), "sqlite");
-    dialect_->addItem(tr("PostgreSQL"), "postgres");
-    dialect_->addItem(tr("MySQL"), "mysql");
     auto* sections = createFrame(QStringLiteral("export"), tr("Export results"), tr("Close export"),
                                  design::DialogSize::Form);
     auto* bodyLayout = sections->bodyLayout();
@@ -54,7 +49,8 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     auto* sqlLayout = new QVBoxLayout(sqlFields_);
     sqlLayout->setContentsMargins(0, 0, 0, 0);
     auto* sqlForm = sections->addForm(sqlLayout);
-    sections->addFormRow(sqlForm, tr("SQL dialect"), dialect_);
+    dialectValidation_ = new design::FieldValidation(dialect_, this);
+    sections->addFormRow(sqlForm, tr("SQL dialect"), dialectValidation_);
     sections->addFormRow(sqlForm, tr("Schema"), schema_, design::FieldNeed::Optional);
     tableValidation_ = new design::FieldValidation(table_, this);
     sections->addFormRow(sqlForm, tr("Table"), tableValidation_);
@@ -69,6 +65,8 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     connect(format_, &QComboBox::currentIndexChanged, this, &ExportDialog::updateActions);
     connect(format_, &QComboBox::currentIndexChanged, this,
             [this] { formatValidation_->setError({}); });
+    connect(dialect_, &QComboBox::currentIndexChanged, this,
+            [this] { dialectValidation_->setError({}); });
     connect(destination_, &QLineEdit::textChanged, this, &ExportDialog::updateActions);
     connect(destination_, &QLineEdit::textChanged, this,
             [this] { destinationValidation_->setError({}); });
@@ -93,6 +91,9 @@ void ExportDialog::setQuery(quint64 query) {
         return;
     clearQuery();
     query_ = query;
+    const int dialect = adapter() ? dialect_->findData(adapter()->resultExportDialect(query)) : -1;
+    if (dialect >= 0)
+        dialect_->setCurrentIndex(dialect);
     updateActions();
 }
 void ExportDialog::setResultViewActive(bool active) {
@@ -124,7 +125,7 @@ bool ExportDialog::canStart() const {
     return query_.has_value();
 }
 void ExportDialog::updateActions() {
-    sqlFields_->setVisible(format_->currentData().toString() == "sql");
+    sqlFields_->setVisible(format_->currentData(SqlOptionsRole).toBool());
     TransferDialog::updateActions();
 }
 void ExportDialog::start() {
@@ -140,14 +141,13 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
                                         const QStringList& table, const QString& dialect) {
     if (!adapter() || !query_ || isRunning())
         return;
-    const auto tableError = format == "sql" ? EngineAdapter::sqlExportTableError(table) : QString{};
-    if (path.isEmpty() || format_->findData(format) < 0 || !tableError.isEmpty()) {
-        destinationValidation_->setError(path.isEmpty() ? tr("Choose a destination.") : QString{});
-        formatValidation_->setError(format_->findData(format) < 0 ? tr("Choose a supported format.")
-                                                                  : QString{});
-        tableValidation_->setError(tableError);
+    const auto errors = EngineAdapter::resultExportErrors(path, format, table, dialect);
+    destinationValidation_->setError(errors.destination);
+    formatValidation_->setError(errors.format);
+    dialectValidation_->setError(errors.dialect);
+    tableValidation_->setError(errors.table);
+    if (errors.found)
         return;
-    }
     const auto query = *query_;
     const auto token = ++submissionToken_;
     destination_->setText(path);
@@ -193,7 +193,7 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
                 submissionError_.clear();
                 showState(tr("Starting export…"));
                 const auto started =
-                    adapter()->startExportDialect(query, path, format, table, dialect);
+                    adapter()->startResultExport(query, path, format, table, dialect);
                 if (query_ != query || submissionToken_ != token ||
                     state() != ExportState::Submitting) {
                     if (started && adapter())
