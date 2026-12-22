@@ -369,7 +369,7 @@ class NoticesTest(unittest.TestCase):
             if r["relationshipType"] == "CONTAINS"
             and "/icons/" in files[r["relatedSpdxElement"]]
         }
-        self.assertEqual(len(icons), 41)
+        self.assertEqual(len(icons), 43)
         self.assertEqual(icons["caret-up-down.svg"], "Phosphor Icons")
         self.assertEqual(icons["grid-four.svg"], "Phosphor Icons")
         self.assertEqual(icons["arrow-up.svg"], "Phosphor Icons")

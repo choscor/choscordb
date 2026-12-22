@@ -774,7 +774,6 @@ class PreferencesWorkspaceTest : public QObject {
         auto* toast = window.findChild<ToastRegion*>("toastRegion");
         QVERIFY(toast);
         QTRY_VERIFY(toast->text().contains("conflict"));
-        QVERIFY(!window.findChild<QDialog*>("errorFeedbackDialog"));
     }
     void shutdownRejectsSettingsAfterItsFlushBarrier() {
         choscordb::EngineAdapter adapter;

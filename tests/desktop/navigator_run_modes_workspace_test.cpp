@@ -3,6 +3,7 @@
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "navigator_sql_workspace_test.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -49,7 +50,6 @@ void NavigatorSqlWorkspaceTest::runModesRunCurrentStatementOrWholeDocument() {
     QTRY_COMPARE(cell(), QString("2"));
     QTRY_VERIFY(runButton->isEnabled());
     QVERIFY(!next->isEnabled());
-    auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
     editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
     runAll->trigger();
     auto* statementTabs = window.findChild<QTabBar*>("sqlStatementResultTabs");
@@ -64,9 +64,8 @@ void NavigatorSqlWorkspaceTest::runModesRunCurrentStatementOrWholeDocument() {
     QVERIFY(!next->isEnabled());
     editor->setText("-- only a comment");
     editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
-    messages->clear();
     runAll->trigger();
-    QTRY_VERIFY(messages->toPlainText().contains("No executable statement in the document."));
+    QTRY_VERIFY(toastMessage(&window).contains("No executable statement in the document."));
 }
 
 void NavigatorSqlWorkspaceTest::runAllShowsOneResultTabPerStatement() {
@@ -156,7 +155,7 @@ void NavigatorSqlWorkspaceTest::statusLineShowsTheTargetOfEachDocument() {
     auto* source = window.findChild<QLabel*>("executionSummary");
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     QVERIFY(first && source);
-    QTRY_VERIFY(source->toolTip().contains("Disconnected. Choose a SQL target."));
+    QTRY_VERIFY(source->toolTip().contains("Disconnected. Connect and run a query"));
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
     const auto alpha = directory.filePath("alpha.sqlite");
     const auto beta = directory.filePath("beta.sqlite");
@@ -229,7 +228,6 @@ void NavigatorSqlWorkspaceTest::changeConnectionMenuRebindsOnlyIdleSqlTabs() {
     QCOMPARE(editor->targetLabel(), beta);
     auto* run = window.findChild<QAction*>("runStatement");
     auto* cancel = window.findChild<QPushButton*>("cancelQueryButton");
-    auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
     QTRY_VERIFY(run->isEnabled());
     editor->setText("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE "
                     "x<100000000) SELECT sum(x) FROM n");
@@ -240,10 +238,9 @@ void NavigatorSqlWorkspaceTest::changeConnectionMenuRebindsOnlyIdleSqlTabs() {
     change = openMenu();
     QVERIFY(change);
     QVERIFY(change->actions().at(1)->isChecked());
-    messages->clear();
     change->actions().at(0)->trigger();
     QCOMPARE(editor->connectionTarget(), std::optional<quint64>(betaId));
-    QVERIFY(messages->toPlainText().contains(
+    QVERIFY(toastMessage(&window).contains(
         "Finish or cancel the active query before changing its connection."));
     cancel->click();
     QTRY_VERIFY(run->isEnabled());
@@ -291,7 +288,7 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QVERIFY(tree->columnWidth(0) >=
             tree->fontMetrics().horizontalAdvance(tree->topLevelItem(0)->text(0)));
     QVERIFY(tree->isColumnHidden(2));
-    QCOMPARE(status->text(), QString("1 step(s). The statement did not run."));
+    QCOMPARE(status->text(), QString("1 step. The statement did not run."));
     sheet->findChild<QPushButton*>("queryPlanClose")->click();
     QTRY_VERIFY(!sheet->isVisible());
     editor->setText("SELECT count(*) FROM t;");

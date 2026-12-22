@@ -255,6 +255,7 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
     auto* objectData = new ObjectDataWorkspace(workspace_, explorer);
     preferences_->addGrid(objectData->results());
+    objectResults_ = objectData->results();
     explorer->installDataWidget(objectData);
     connect(explorer, &ObjectExplorer::dataRequested, objectData, &ObjectDataWorkspace::openObject);
     connect(objectData, &ObjectDataWorkspace::foreignKeyRequested, this,
@@ -513,14 +514,14 @@ SqlEditor* MainWindow::addEditor() {
                 if (!error.isEmpty()) {
                     if (editor->property("savedSqlOpen").toBool())
                         return;
-                    reportError(tr("Could not open the file: %1").arg(error));
+                    reportFailure(tr("Could not open the file"), error, RecoveryHint::CheckFile);
                 } else
                     editors_->setTabText(editors_->indexOf(editor), QFileInfo(path).fileName());
             });
     connect(editor, &SqlEditor::fileSaved, this,
             [this, editor](const QString& path, const QString& error) {
                 if (!error.isEmpty()) {
-                    reportError(tr("Could not save the file: %1").arg(error));
+                    reportFailure(tr("Could not save the file"), error, RecoveryHint::CheckFile);
                 } else {
                     editors_->setTabText(editors_->indexOf(editor),
                                          QFileInfo(path).fileName() +

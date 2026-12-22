@@ -2,6 +2,7 @@
 #include "app/query_workspace.h"
 #include "design_system/menu/embedded_popup.h"
 #include "models/result_table_model.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -107,9 +108,7 @@ class ResultGridHeaderTest : public QObject {
         QVERIFY(!header->isSectionHidden(0));
         chooseColumn(grid, "a");
         QVERIFY(!header->isSectionHidden(0));
-        QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")
-                    ->toPlainText()
-                    .contains("The result must show at least one column"));
+        QVERIFY(toastMessage(&window).contains("The result must show at least one column"));
         chooseColumn(grid, "Show all columns");
         QVERIFY(!header->isSectionHidden(1));
     }

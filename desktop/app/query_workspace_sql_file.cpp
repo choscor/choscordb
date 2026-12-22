@@ -7,7 +7,7 @@ namespace choscordb {
 void QueryWorkspace::runSqlFile() {
     const auto connection = selectedConnection();
     if (!connection || !connectionAvailable(*connection)) {
-        message(tr("Connect to a database to run a SQL file."));
+        reportBlocked(tr("Connect to a database to run a SQL file."));
         return;
     }
     const auto source = connectionSource(*connection);
@@ -23,8 +23,8 @@ void QueryWorkspace::runSqlFile() {
 void QueryWorkspace::backupDatabase(bool restore) {
     const auto connection = selectedConnection();
     if (!connection || !connectionAvailable(*connection)) {
-        message(restore ? tr("Connect to a database to restore a backup.")
-                        : tr("Connect to a database to back it up."));
+        reportBlocked(restore ? tr("Connect to a database to restore a backup.")
+                              : tr("Connect to a database to back it up."));
         return;
     }
     const auto source = connectionSource(*connection);

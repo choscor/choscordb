@@ -25,6 +25,7 @@ QLabel* createFieldError(QWidget* parent) {
     auto* label = new QLabel(parent);
     label->setProperty("state", "error");
     label->setProperty("designRole", "fieldError");
+    label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
     label->hide();
     return label;

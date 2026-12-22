@@ -163,14 +163,22 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
 - **Focus:** The 2px `kumo-brand` ring shows only for focus from the keyboard.
   Item views set the keyboard focus flag on each row, so the flag alone does not show keyboard focus.
   Painted rows use `showsKeyboardFocus` (`field/focus_indicator.h`) to read the window attribute.
+  A combo box has only the field focus frame.
+- **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
+  A field that starts work becomes read-only and keeps the focus. If a query toolbar control becomes disabled, the editor gets the focus.
+- **Status line notice:** `StatusLine::showNotice` is neutral. When the notice ends, the line shows its state and tone again.
 - **Previous and next:** A page control (result pager, history pager) shows only the chevron icons. The tooltip gives the label.
   A control that moves between items (find, value detail) shows a chevron icon and its text label.
 - **Primary button icon:** A dialog footer button shows text only. It has no icon.
 - **Toast title:** The title of a success toast names the result, for example `SQL generated` or `Object renamed`.
   The title of a warning or an error toast is the severity: `Warning` or `Error`.
+  Rust removes a first sentence from the toast body when it only repeats the title.
   Do not use `Success` as a title.
 - **Danger toast:** A danger toast stays until the user closes it.
+  A new danger toast replaces a visible success toast. The earlier errors stay behind it, and the title gives their number.
+  When the user closes the danger toast, the earlier error shows again.
 - **One outcome, one place:** A success or a warning outcome shows only in a toast.
+  A failure shows one time, in the location that the table gives. Do not send the same failure to two locations.
   A dialog status line shows only work in progress, errors and the neutral cancelled state.
   If no toast host is available, the status line keeps the outcome.
 - **Event locations:** Each class of event has one location.
@@ -179,14 +187,28 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   | --- | --- |
   | Query failure | The Messages pane has the full text. The status line has only the headline and the recovery hint. |
   | Query result | The result grid and the status line metrics. |
-  | Failed command or file operation | The shared error dialog (`MainWindow::reportError`). |
-  | Background error or blocked action | A replacing toast (`MainWindow::reportNotice`). |
+  | Failed command, connection or file operation | A danger toast (`MainWindow::reportFailure`, `QueryWorkspace::reportFailure`). |
+  | Blocked action | A warning toast (`MainWindow::reportNotice`, `QueryWorkspace::reportBlocked`). |
+  | Failed filter from the filter bar | The error text of the filter bar. The previous result stays. Messages has no filter bar. |
   | Success of a command | A success toast. |
-  | Work in a dialog | The dialog status line. |
+  | Work or failure in a dialog | The dialog status line. |
+
+- **Failed status line:** A temporary notice does not cover the headline of a failed query.
+- **Field error:** `design::FieldValidation` shows each error of an input field.
+  The field gets a danger border, and one short message shows below it. The message goes away when the user changes the text.
+  The message tells the cause and the correction. It does not show internal SQL.
+- **Deleted row:** `paintCellChangeMark` draws one continuous `text-kumo-danger` line through all cells of a deleted row.
+  Do not use a strikeout font for each cell.
+- **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
+  Thus a deleted row is red in each cell. A changed cell has no border.
+- **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
+- **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 
 - **Loading:** The spinner shows each load in the place of its result.
   A navigator row shows the `IconSmall` `Loader` mark, because a row has no space for a spinner.
 - **Row status:** The status text is only in the tooltip and the accessible description, never in the name.
+- **Quick search:** Without results, the placeholder takes the place of the list, and the dialog keeps its height.
+  Call `setPurpose` when the dialog searches one type of item, for example databases.
 - **Panel state:** `design::createPanelStateText` makes the one centered placeholder of a panel.
   Rust gives its text and kind.
   It has no card, border or fill, so it does not look like a field in a narrow pane.

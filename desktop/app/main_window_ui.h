@@ -86,6 +86,8 @@ struct MainWindow::Ui {
     design::Button* deleteResultRows{};
     design::Button* restoreResultRows{};
     design::Button* nullResultCell{};
+    design::Button* undoResultEdit{};
+    design::Button* redoResultEdit{};
     design::Button* discardResultEdits{};
     design::Button* applyResultEdits{};
     QWidget* resultEditBar{};

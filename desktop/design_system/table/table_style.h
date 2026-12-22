@@ -67,7 +67,7 @@ class ResultTableDelegate final : public QStyledItemDelegate {
 
 void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const QModelIndex& index,
                          const Colors& colors);
-void paintCellChangeEdge(QPainter& painter, const QRect& cell, const QModelIndex& index,
+void paintCellChangeMark(QPainter& painter, const QRect& cell, const QModelIndex& index,
                          const Colors& colors);
 void configureDataTable(QTableView& table);
 void fitColumnsToContents(QTableView& table);

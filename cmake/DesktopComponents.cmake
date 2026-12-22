@@ -93,6 +93,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/models/result_table_model.cpp
   desktop/models/result_table_model_copy_bridge.cpp
   desktop/models/result_table_model_set_value.cpp
+  desktop/models/result_table_model_history.cpp
   desktop/models/result_table_model_json_bridge.cpp
   desktop/models/navigator_model.cpp
   desktop/models/value_preview_model.cpp
@@ -151,6 +152,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/editor_preferences.cpp
   desktop/app/main_window.cpp
   desktop/app/error_feedback.cpp
+  desktop/app/query_workspace_feedback.cpp
   desktop/app/main_window_feedback.cpp
   desktop/app/main_window_diagnostics.cpp
   desktop/app/main_window_databases.cpp

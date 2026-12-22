@@ -214,6 +214,7 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
     }
     const TextFilter match(filter_->text());
     const auto limitReached = [this] {
+        revealSearchMatches();
         resetSearch();
         searchStateGeneration_ = searchGeneration_;
         searchFinished_ = true;
@@ -259,6 +260,16 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
             searchStack_.push_back({model_->index(row, 0, current)});
     }
     searchFinished_ = true;
+    revealSearchMatches();
+    finishSearch(
+        !searchError_.isEmpty()
+            ? tr("Search incomplete: %1. %2")
+                  .arg(searchError_, EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry))
+        : searchIncomplete_ ? tr("Search incomplete. %1")
+                                  .arg(EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry))
+                            : QString{});
+}
+void NavigatorController::revealSearchMatches() {
     QSet<QModelIndex> ancestors;
     for (const auto& found : std::exchange(searchMatches_, {})) {
         for (auto ancestor = QModelIndex(found).parent(); ancestor.isValid();
@@ -271,13 +282,6 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
                 tree_->expand(visibleAncestor);
         }
     }
-    finishSearch(
-        !searchError_.isEmpty()
-            ? tr("Search incomplete: %1. %2")
-                  .arg(searchError_, EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry))
-        : searchIncomplete_ ? tr("Search incomplete. %1")
-                                  .arg(EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry))
-                            : QString{});
 }
 void NavigatorController::finishSearch(const QString& notice) {
     emit searchBusyChanged(false);

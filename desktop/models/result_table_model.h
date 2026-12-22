@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bridge/grid_edit_types.h"
 #include "bridge/result_cell.h"
 #include <QAbstractTableModel>
 #include <QByteArray>
@@ -11,11 +12,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <variant>
 #include <vector>
 namespace choscordb {
+class GridEditHistory;
 struct ResultCellMetadata {
     QString sourceColumn;
     QString sourceObject;
@@ -94,14 +97,10 @@ class ResultTableModel final : public QAbstractTableModel {
     };
     static std::size_t defaultBytes();
     explicit ResultTableModel(QObject* parent = nullptr, std::size_t byteBudget = defaultBytes());
+    ~ResultTableModel() override;
     std::size_t residentBytes() const { return residentBytes_; }
     std::size_t byteBudget() const { return byteBudget_; }
-    bool setByteBudget(std::size_t bytes) {
-        if (bytes < residentBytes_ + stagedBytes_)
-            return false;
-        byteBudget_ = bytes;
-        return true;
-    }
+    bool setByteBudget(std::size_t bytes);
     struct PreparedPage {
         std::vector<ResultColumn> columns;
         std::vector<Row> rows;
@@ -144,6 +143,11 @@ class ResultTableModel final : public QAbstractTableModel {
     void markDeleted(const QModelIndexList& selection, bool deleted);
     void markRowsDeleted(std::vector<int> rows, bool deleted);
     void discardEdits();
+    void clearAppliedEdits();
+    QString undoLabel() const;
+    QString redoLabel() const;
+    QModelIndex undoEdit();
+    QModelIndex redoEdit();
     bool hasPendingEdits() const;
     bool canInsert() const { return canInsert_; }
     bool canDelete() const { return canDelete_; }
@@ -164,7 +168,8 @@ class ResultTableModel final : public QAbstractTableModel {
         int row = 0, column = 0;
         Cell value;
     };
-    QString stageCells(std::vector<StagedCell> cells);
+    QString stageCells(std::vector<StagedCell> cells,
+                       GridHistoryAction action = GridHistoryAction::EditCell);
     bool omitInsertedCell(const QModelIndex& index);
     const std::vector<bool>& inserted() const { return inserted_; }
     const std::vector<bool>& deleted() const { return deleted_; }
@@ -214,7 +219,46 @@ class ResultTableModel final : public QAbstractTableModel {
     void stageValue(int row, int column, Cell value, QString display, std::size_t bytes);
     bool stageNull(int row, int column);
     bool stageCellAt(int row, int column, Cell value, const QString& expression);
-    void eraseInsertedRow(int row);
+    struct CellChange {
+        int row = 0, column = 0;
+        Cell value;
+        std::optional<CellEdit> edit;
+    };
+    struct RowChange {
+        int row = 0;
+        bool present = false;
+        Row cells;
+        std::vector<std::pair<std::size_t, CellEdit>> edits;
+    };
+    struct DeletedChange {
+        int row = 0;
+    };
+    struct StagedChange {
+        bool discarded = false;
+        std::map<std::size_t, Row> changedRows;
+        std::vector<Row> addedRows;
+        std::unordered_map<quint64, CellEdit> edits;
+        std::vector<bool> deleted;
+        std::size_t insertedCount = 0, deletedCount = 0, stagedBytes = 0;
+    };
+    using EditChange = std::variant<CellChange, RowChange, DeletedChange, StagedChange>;
+    struct EditStep {
+        std::vector<EditChange> changes;
+        std::size_t bytes = 0;
+    };
+    void startStep();
+    void finishStep(GridHistoryAction action);
+    void recordCell(int row, int column, const Cell& next);
+    void recordAddedRow();
+    std::size_t rowBytes(int row) const;
+    void exchangeCell(CellChange& change);
+    void exchangeRow(RowChange& change);
+    void exchangeDeleted(int row);
+    void exchangeStaged(StagedChange& change);
+    void shiftEdits(std::size_t from, bool down);
+    QModelIndex replayStep(quint64 id, bool backward);
+    QModelIndex replayChanges(std::vector<EditChange>& changes, bool backward);
+    void clearHistory();
     void preserveOriginal(int row);
     bool linkable(int row, int column) const;
     void applyCellMetadata(std::vector<ResultCellMetadata> metadata);
@@ -237,6 +281,9 @@ class ResultTableModel final : public QAbstractTableModel {
     QHash<int, int> sortRanks_;
     bool canInsert_ = false, canDelete_ = false;
     quint64 firstRow_ = 0;
+    std::unique_ptr<GridEditHistory> history_;
+    std::unordered_map<quint64, std::vector<EditChange>> steps_;
+    std::optional<EditStep> recording_;
     std::size_t byteBudget_;
     std::size_t residentBytes_ = 0;
     std::size_t stagedBytes_ = 0;

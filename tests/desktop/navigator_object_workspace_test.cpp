@@ -881,7 +881,7 @@ void NavigatorSqlWorkspaceTest::generationOpensDraftOnExistingSavedConnectionWit
     QTRY_COMPARE(profiles->findChild<QListWidget*>("profileList")->count(), 1);
     QTRY_VERIFY(save->isEnabled());
     auto* savedNotice = window.findChild<choscordb::ToastRegion*>("toastRegion");
-    QVERIFY(savedNotice && savedNotice->text().contains("Connection saved."));
+    QVERIFY(savedNotice && savedNotice->text().contains("Connection saved"));
     savedNotice->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(savedNotice->isHidden());
     profiles->selectProfile(profile.id);
@@ -958,7 +958,7 @@ void NavigatorSqlWorkspaceTest::generationOpensDraftOnExistingSavedConnectionWit
     tabs->setCurrentWidget(original);
     auto* connectionNotice = window.findChild<choscordb::ToastRegion*>("toastRegion");
     QVERIFY(connectionNotice);
-    QVERIFY(connectionNotice->text().contains("Connected."));
+    QVERIFY(connectionNotice->text().contains("Connected"));
     connectionNotice->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(connectionNotice->isHidden());
     auto* select = menu.findChild<QAction*>("generate_select");
