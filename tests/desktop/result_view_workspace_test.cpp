@@ -12,6 +12,7 @@
 #include "design_system/table/table_style.h"
 #include "design_system/theme.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
 #include "toast_checks.h"
@@ -57,7 +58,7 @@ class ResultViewWorkspaceTest : public QObject {
         QTimer::singleShot(0, grid, [label] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            const auto actions = menu->actions();
+            const auto actions = menuActions(menu);
             menu->close();
             for (auto* action : actions) {
                 if (action->text() == label) {
@@ -525,7 +526,7 @@ class ResultViewWorkspaceTest : public QObject {
         QTRY_VERIFY(queryCompleted(summaryState(summary)));
         grid->selectionModel()->select(grid->model()->index(0, 0),
                                        QItemSelectionModel::ClearAndSelect);
-        triggerTableAction(grid, "Copy selected rows");
+        triggerTableAction(grid, "Selected rows");
         QTRY_COMPARE(QApplication::clipboard()->text(), QString("4\tALPHA"));
         QTRY_VERIFY(next->isEnabled());
         next->click();

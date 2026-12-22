@@ -35,7 +35,6 @@
 #include <QPersistentModelIndex>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QShortcut>
 #include <QSignalBlocker>
 #include <QTableView>
 #include <QTimer>
@@ -56,7 +55,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     widgets_.grid->verticalHeader()->setContextMenuPolicy(Qt::PreventContextMenu);
     connect(widgets_.grid->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
         ++selectionGeneration_;
-        updateSetNullAction();
+        updateSelectionActions();
         updateGridActions();
     });
     setupGridCommands();
@@ -71,8 +70,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(querySettings_, &QuerySettingsController::readyChanged, this,
             [this](bool) { updateActions(); });
     connect(querySettings_, &QuerySettingsController::failed, this, [this](const QString& error) {
-        reportFailure(tr("Could not use the query preferences"), error,
-                      RecoveryHint::OpenPreferences);
+        reportFailure(tr("Could not use the query settings"), error, RecoveryHint::OpenPreferences);
     });
     connect(adapter_, &EngineAdapter::historyWriteFailed, this,
             [this](quint64, const QString& error) {
@@ -245,65 +243,43 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     if (widgets_.previousPage)
         connect(widgets_.previousPage, &QPushButton::clicked, this,
                 [this] { loadResultPage(false); });
-    auto* copy = new QShortcut(QKeySequence::Copy, widgets_.grid);
-    copy->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(copy, &QShortcut::activated, this, [this] { copyResult(0); });
     widgets_.grid->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(
-        widgets_.grid, &QTableView::customContextMenuRequested, this, [this](const QPoint& point) {
-            QMenu menu(widgets_.grid);
-            menu.setToolTipsVisible(true);
-            const bool current = widgets_.grid->model() == model_ &&
-                                 widgets_.grid->selectionModel() &&
-                                 widgets_.grid->selectionModel()->model() == model_;
-            const bool selected = current && widgets_.grid->selectionModel()->hasSelection();
-            const QPersistentModelIndex clicked = widgets_.grid->indexAt(point);
-            menuTarget_ = current ? clicked : QPersistentModelIndex();
-            updateGridActions();
-            menu.addAction(gridAction(GridCommand::EditCell));
-            menu.addSeparator();
-            appendQuickFilterActions(menu, clicked);
-            appendJsonViewActions(menu, clicked, current);
-            menu.addSeparator();
-            const QStringList names = {"copySelectedCells", "copySelectedRows", "copyCurrentPage"};
-            const QStringList labels = {tr("Copy selected cells"), tr("Copy selected rows"),
-                                        tr("Copy current page")};
-            for (int scope = 0; scope < 3; ++scope) {
-                auto* action = menu.addAction(labels[scope]);
-                action->setObjectName(names[scope]);
-                action->setEnabled(scope == 2 ? current && model_->rowCount() > 0 &&
-                                                    model_->columnCount() > 0
-                                              : selected);
-                connect(action, &QAction::triggered, this, [this, scope] { copyResult(scope); });
-            }
-            auto* copyAs = menu.addMenu(tr("Copy selected rows as"));
-            copyAs->setObjectName("copyRowsAs");
-            copyAs->setEnabled(selected);
-            for (const auto& format : EngineAdapter::copyFormats()) {
-                auto* action = copyAs->addAction(format.label);
-                action->setObjectName(QStringLiteral("copyRowsAs_") + format.code);
-                connect(action, &QAction::triggered, this,
-                        [this, code = format.code] { copyResult(1, code); });
-            }
-            if (widgets_.addRow) {
+    connect(widgets_.grid, &QTableView::customContextMenuRequested, this,
+            [this](const QPoint& point) {
+                QMenu menu(widgets_.grid);
+                menu.setToolTipsVisible(true);
+                const bool current = widgets_.grid->model() == model_ &&
+                                     widgets_.grid->selectionModel() &&
+                                     widgets_.grid->selectionModel()->model() == model_;
+                const bool selected = current && widgets_.grid->selectionModel()->hasSelection();
+                const QPersistentModelIndex clicked = widgets_.grid->indexAt(point);
+                menuTarget_ = current ? clicked : QPersistentModelIndex();
+                updateGridActions();
+                menu.addAction(gridAction(GridCommand::EditCell));
+                if (widgets_.addRow)
+                    appendSetValueMenu(menu, clicked, current);
+                appendQuickFilterActions(menu, clicked);
                 menu.addSeparator();
-                menu.addAction(gridAction(GridCommand::PasteCells));
-                appendSetValueActions(menu, clicked, current);
-                for (auto command :
-                     {GridCommand::DuplicateRow, GridCommand::AddRow, GridCommand::DeleteRows,
-                      GridCommand::RestoreRows, GridCommand::SetNull, GridCommand::Undo,
-                      GridCommand::Redo, GridCommand::ApplyEdits, GridCommand::DiscardEdits})
-                    menu.addAction(gridAction(command));
-            }
-            menu.addSeparator();
-            menu.addAction(widgets_.cancel);
-            const QPointer<QueryWorkspace> self(this);
-            design::execContextMenu(menu, widgets_.grid->viewport()->mapToGlobal(point));
-            if (!self)
-                return;
-            menuTarget_.reset();
-            updateGridActions();
-        });
+                menu.addAction(gridAction(GridCommand::Copy));
+                appendCopyMenu(menu, current, selected);
+                if (widgets_.addRow) {
+                    menu.addAction(gridAction(GridCommand::PasteCells));
+                    menu.addSeparator();
+                    for (auto command : {GridCommand::AddRow, GridCommand::DuplicateRow,
+                                         GridCommand::DeleteRows, GridCommand::RestoreRows})
+                        menu.addAction(gridAction(command));
+                }
+                menu.addSeparator();
+                appendJsonViewActions(menu, clicked, current);
+                if (widgets_.addRow)
+                    appendSaveValueAction(menu, clicked, current);
+                const QPointer<QueryWorkspace> self(this);
+                design::execContextMenu(menu, widgets_.grid->viewport()->mapToGlobal(point));
+                if (!self)
+                    return;
+                menuTarget_.reset();
+                updateGridActions();
+            });
     updateActions();
 }
 QueryWorkspace::~QueryWorkspace() {
@@ -772,9 +748,8 @@ void QueryWorkspace::updateActions() {
     widgets_.cancel->setEnabled(!cancellationPending_ && query_.has_value() &&
                                 (busy_ || fetching_ || viewBusy_ || executionModeToken_ != 0) &&
                                 queryAvailable() && !cancelling);
-    widgets_.cancel->setText(cancelling
-                                 ? EngineAdapter::queryPresentation(QueryState::Cancelling).message
-                                 : tr("Cancel query"));
+    widgets_.cancel->setText(
+        cancelling ? EngineAdapter::queryPresentation(QueryState::Cancelling).message : tr("Stop"));
     if (widgets_.exportResult)
         widgets_.exportResult->setEnabled(displayedResult && query_ && currentPage_ && !inFlight &&
                                           queryAvailable());
@@ -793,7 +768,7 @@ void QueryWorkspace::updateActions() {
     gridAction(GridCommand::RestoreRows)
         ->setEnabled(displayedResult && idle && model_->hasDeletedRows());
     setNullAvailable_ = !inFlight && !editabilityPlanning_ && displayedResult;
-    updateSetNullAction();
+    updateSelectionActions();
     if (widgets_.applyEdits)
         widgets_.applyEdits->setEnabled(model_->hasPendingEdits() && !inFlight &&
                                         !editabilityPlanning_ &&
@@ -855,8 +830,10 @@ void QueryWorkspace::updatePendingChanges(bool displayedResult) {
     }
     bar->setVisible(pending);
 }
-void QueryWorkspace::updateSetNullAction() {
+void QueryWorkspace::updateSelectionActions() {
     const auto* selection = widgets_.grid->selectionModel();
+    gridAction(GridCommand::Copy)
+        ->setEnabled(selection && selection->hasSelection() && model_->columnCount() > 0);
     gridAction(GridCommand::SetNull)
         ->setEnabled(widgets_.addRow && setNullAvailable_ && selection &&
                      model_->hasEditableCell(selection->selection()));

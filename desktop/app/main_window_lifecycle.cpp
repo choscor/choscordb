@@ -56,12 +56,6 @@ QString historyPreview(const QString& sql, quint32 maxChars, bool markTruncation
 }
 
 void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
-    const auto fileMenu = ui.fileMenu;
-    const auto newQuery = ui.newQuery;
-    const auto open = ui.open;
-    const auto save = ui.save;
-    const auto quit = ui.quit;
-    const auto editMenu = ui.editMenu;
     const auto navigator = ui.navigator;
     const auto sidebarPanels = ui.sidebarPanels;
     const auto savedConnections = ui.savedConnections;
@@ -74,7 +68,6 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
     const auto splitter = ui.splitter;
     const auto workspaceTabs = ui.workspaceTabs;
     const auto toolbarHost = ui.toolbarHost;
-    const auto searchActions = ui.searchActions;
     const auto toast = ui.toast;
     if (!storagePath.isEmpty()) {
         recovery_ = new WorkspaceRecoveryController(editors_, [this] { return addEditor(); }, this);
@@ -92,9 +85,8 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
             explorer->selectPane(int(EngineAdapter::savedObjectPane(tab.pane)));
             return explorer;
         });
-        auto* recoveryMenu = new QMenu(tr("Workspace recovery"), fileMenu);
-        recoveryMenu->setObjectName("workspaceRecoveryMenu");
-        fileMenu->insertMenu(quit, recoveryMenu);
+        auto* recoveryMenu = findChild<QMenu*>("workspaceRecoveryMenu", Qt::FindDirectChildrenOnly);
+        recoveryMenu->menuAction()->setVisible(true);
         auto* retry = recoveryMenu->addAction(tr("Retry workspace recovery"));
         retry->setObjectName("retryWorkspaceRecovery");
         auto* startNew = recoveryMenu->addAction(tr("Start new workspace"));
@@ -146,13 +138,10 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
             hideRecovery();
         });
         connect(recovery_, &WorkspaceRecoveryController::mutationEnabled, this,
-                [newQuery, open, save, editMenu, searchActions](bool enabled) {
-                    editMenu->setEnabled(enabled);
-                    for (auto* action : searchActions)
-                        action->setEnabled(enabled);
-                    newQuery->setEnabled(enabled);
-                    open->setEnabled(enabled);
-                    save->setEnabled(enabled);
+                [this](bool enabled) {
+                    documentsEditable_ = enabled;
+                    findChild<QMenu*>("editMenu")->setEnabled(enabled);
+                    syncTabCommands();
                 });
         connect(recovery_, &WorkspaceRecoveryController::restoreTabsRequested,
                 workspace_->adapter(), &EngineAdapter::restoreWorkspaceTabs);
@@ -188,7 +177,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                                            : tr("Could not restore workspace");
                     toast->showPinnedToast(
                         title,
-                        tr("Details: %1. Recovery actions: File → Workspace recovery.").arg(error),
+                        tr("Details: %1. Recovery actions: Help → Workspace recovery.").arg(error),
                         ToastVariant::Danger);
                     startNew->setEnabled(!closing && !recovery_->isReady());
                     discardClose->setEnabled(closing);

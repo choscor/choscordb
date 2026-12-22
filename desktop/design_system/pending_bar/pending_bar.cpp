@@ -48,10 +48,10 @@ Button* PendingBar::addStep(const QString& label, const char* name, bool redo) {
     return button;
 }
 Button* PendingBar::addDiscard(const char* name) {
-    return add(tr("Discard"), tr("Discard"), name);
+    return add(tr("Discard"), tr("Discard changes…"), name);
 }
 Button* PendingBar::addApply(const char* name) {
-    auto* button = add(tr("Apply…"), tr("Apply…"), name);
+    auto* button = add(tr("Apply…"), tr("Apply changes…"), name);
     button->setVariant(ButtonVariant::Default);
     return button;
 }

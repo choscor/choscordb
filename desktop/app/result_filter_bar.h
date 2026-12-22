@@ -26,6 +26,7 @@ class ResultFilterBar final : public QWidget {
     void restoreApplied();
     void showValidationError(const QString& error);
     bool inUse() const;
+    void focusExpression();
 
   signals:
     void applyRequested(const QList<choscordb::ResultFilterCondition>& conditions);

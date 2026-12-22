@@ -74,7 +74,7 @@ The reason is necessary.
 | result page | One block of rows in the result grid. | chunk |
 | history | The saved list of the queries that you ran. | log |
 | recovery | The restore of unsaved SQL editor text after ChoscorDB stops unexpectedly. | autosave |
-| preferences | The settings dialog of ChoscorDB. | settings, options |
+| settings | The settings dialog of ChoscorDB. | preferences, options |
 | quick search | The dialog that finds database objects by name. | finder |
 | diagnostics bundle | The local file that collects logs and system data for a support report. | crash report |
 | export | Write result rows to a file. | download, dump |

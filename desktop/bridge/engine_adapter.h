@@ -82,6 +82,10 @@ struct HistoryPolicy {
 struct ShortcutOverride {
     QString command, sequence;
 };
+struct ShortcutDefault {
+    QString command, sequence;
+    quint8 group = 0;
+};
 struct EditorPreferences {
     EditorPreferences();
     quint32 version;
@@ -613,6 +617,8 @@ class EngineAdapter final : public QObject {
     bool getHiddenColumns(const QString& context, quint64 token);
     bool setHiddenColumns(const QString& context, const QStringList& hidden, quint64 token);
     static EditorPreferenceLimits editorPreferenceLimits();
+    static QStringList displacedShortcutDefaults(const QList<ShortcutDefault>& defaults,
+                                                 const QList<ShortcutOverride>& custom);
     bool getEditorPreferences(quint64 token);
     bool setEditorPreferences(const EditorPreferences& preferences, quint64 token);
     bool getAppearanceLayout(quint64 token);

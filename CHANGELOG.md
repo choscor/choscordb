@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- The menu bar has a new order: File, Edit, View, Query, Rows, Database, Window and Help. Rows and Database are new, and Window now shows on Windows and Linux. Export result is in File, the SQL text commands are in Query, and Workspace recovery is in Help. Items that cannot run now are gray.
+- View has new items for Saved queries, the views of a table and full screen. Database has Edit connection and Disconnect. Help opens the list of keyboard shortcuts.
+- Start page, SQL workspace, Object explorer, Refresh saved connections and Query preferences are no longer in the menu bar. Quick search opens the first three. Refresh sidebar (F5) also refreshes the saved connections.
+- Preferences is now Settings, Cancel query is now Stop, and Editor tabs is now All tabs.
+- These shortcuts did nothing and now work: switch connection, refresh rows, next and previous view, next and previous page, export result, show results, and go to tab 1 to 9.
+- Changed keys: on macOS, Complete SQL is Option+Esc, Choose columns is Option+Command+C, Replace is Option+Command+F and Show results is Control+`. On Windows and Linux, the next and previous result pages are Alt+Page Down and Alt+Page Up, and Replace is always Ctrl+H. Manage databases has no key.
+- New keys: Ctrl+Tab and Ctrl+Shift+Tab change the tab from each part of the window, and F11 (Control+Command+F on macOS) changes to full screen. F1 opens the help on Windows and Linux.
+- Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
+- The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
+- Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
 - Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
 - DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
 - Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.

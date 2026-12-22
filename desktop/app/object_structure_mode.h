@@ -30,6 +30,7 @@ class ObjectStructureMode final : public QWidget {
     design::Button* editButton() const { return edit_; }
     design::PendingBar* pendingBar() const { return pending_; }
     void setDriverResolver(std::function<QString(quint64)> resolver);
+    void reviewChanges();
     void setShortcuts(const QList<QKeySequence>& review, const QList<QKeySequence>& discard);
     void setObject(std::optional<quint64> connection, const QString& objectId, const QString& kind,
                    const QVariantList& properties, bool blocked);

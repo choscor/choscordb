@@ -559,8 +559,8 @@ class UiPolicyTest(unittest.TestCase):
     def test_rejects_terms_that_the_term_list_does_not_permit(self):
         temporary, root = self.fixture(
             'menu->addAction(tr("Disconnect selected session"));\n'
-            'status->setText(tr("New settings apply to new queries."));\n'
-            'menu->addAction(tr("Query preferences…"));\n'
+            'status->setText(tr("New preferences apply to new queries."));\n'
+            'menu->addAction(tr("Query settings…"));\n'
             'button->setText(tr("Save profile"));\n'
             'label->setText(tr("Edit the connection profile"));\n'
         )
@@ -570,11 +570,11 @@ class UiPolicyTest(unittest.TestCase):
             found,
             [
                 "desktop/widgets/sample.cpp:1: term not in the term list "
-                "(use connection or preferences)",
+                "(use connection or settings)",
                 "desktop/widgets/sample.cpp:2: term not in the term list "
-                "(use connection or preferences)",
+                "(use connection or settings)",
                 "desktop/widgets/sample.cpp:4: term not in the term list "
-                "(use connection or preferences)",
+                "(use connection or settings)",
             ],
         )
 
@@ -586,7 +586,7 @@ class UiPolicyTest(unittest.TestCase):
             (source / "lib.rs").write_text(
                 'Presentation::busy("Saving profile…");\n'
                 'finished("Connection saved", detail);\n'
-                'error("Invalid SSH tunnel settings");\n'
+                'error("Invalid SSH tunnel preferences");\n'
                 'error("PostgreSQL connection failed; check the server");\n'
                 'error("Could not connect to PostgreSQL.");\n'
                 'db.execute("INSERT INTO settings(key) VALUES (?1)");\n'
@@ -594,7 +594,7 @@ class UiPolicyTest(unittest.TestCase):
                 encoding="utf-8",
             )
             found = ui_policy.violations(root)
-        term = "term not in the term list (use connection or preferences)"
+        term = "term not in the term list (use connection or settings)"
         self.assertEqual(
             found,
             [

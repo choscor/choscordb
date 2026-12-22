@@ -61,7 +61,9 @@ void QueryWorkspace::appendJsonViewActions(QMenu& menu, const QPersistentModelIn
     current = current && jsonResultCurrent();
     const bool validTarget = current && clicked.isValid() && clicked.model() == model_ &&
                              clicked.row() >= 0 && clicked.row() < model_->rowCount();
-    auto* viewCell = menu.addAction(tr("View cell as JSON"));
+    auto* view = menu.addMenu(tr("View as JSON"));
+    view->setObjectName("viewAsJson");
+    auto* viewCell = view->addAction(tr("Cell"));
     viewCell->setObjectName("viewCellJson");
     viewCell->setEnabled(false);
     connect(viewCell, &QAction::triggered, this, [this, clicked] {
@@ -69,7 +71,7 @@ void QueryWorkspace::appendJsonViewActions(QMenu& menu, const QPersistentModelIn
             widgets_.grid->selectionModel() && widgets_.grid->selectionModel()->model() == model_)
             openJsonView(JsonViewMode::Cell, clicked.row(), clicked.column());
     });
-    auto* viewRow = menu.addAction(tr("View row as JSON"));
+    auto* viewRow = view->addAction(tr("Row"));
     viewRow->setObjectName("viewRowJson");
     viewRow->setEnabled(false);
     if (validTarget) {
@@ -139,9 +141,10 @@ void QueryWorkspace::appendJsonViewActions(QMenu& menu, const QPersistentModelIn
         current && model_->rowCount() > 0 && model_->columnCount() > 0
             ? QPersistentModelIndex(model_->index(0, 0))
             : QPersistentModelIndex{};
-    auto* viewTable = menu.addAction(tr("View table as JSON"));
+    auto* viewTable = view->addAction(tr("Table"));
     viewTable->setObjectName("viewTableJson");
     viewTable->setEnabled(pageMarker.isValid());
+    view->menuAction()->setEnabled(validTarget || pageMarker.isValid());
     connect(viewTable, &QAction::triggered, this, [this, pageMarker] {
         if (pageMarker.isValid() && pageMarker.model() == model_ &&
             widgets_.grid->model() == model_ && widgets_.grid->selectionModel() &&

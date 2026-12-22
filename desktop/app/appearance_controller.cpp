@@ -227,7 +227,7 @@ void AppearanceController::applyPreview() {
 }
 void AppearanceController::stageReset() {
     if (!loaded_ || token_) {
-        emit warningChanged(tr("Appearance preferences are still loading or saving. %1")
+        emit warningChanged(tr("Appearance settings are still loading or saving. %1")
                                 .arg(EngineAdapter::recoveryHint(RecoveryHint::Retry)));
         return;
     }

@@ -33,7 +33,7 @@ class CellEditSqlWorkspaceTest : public QObject {
             const auto actions = menu->actions();
             menu->close();
             if (actions.size() < 2 || actions[0]->objectName() != "editCell" ||
-                actions[0]->text() != QStringLiteral("Edit cell…") || !actions[1]->isSeparator() ||
+                actions[0]->text() != QStringLiteral("Edit cell…") || !actions[1]->menu() ||
                 !actions[0]->isEnabled())
                 return;
             actions[0]->trigger();
@@ -52,8 +52,8 @@ class CellEditSqlWorkspaceTest : public QObject {
             const auto actions = menu->actions();
             menu->close();
             matches = actions.size() >= 2 && actions[0]->objectName() == "editCell" &&
-                      actions[0]->text() == QStringLiteral("Edit cell…") &&
-                      actions[1]->isSeparator() && actions[0]->isEnabled() == enabled;
+                      actions[0]->text() == QStringLiteral("Edit cell…") && actions[1]->menu() &&
+                      actions[0]->isEnabled() == enabled;
         });
         grid->customContextMenuRequested(position);
         return matches;

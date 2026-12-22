@@ -16,16 +16,21 @@
 #include <QTableView>
 
 namespace choscordb {
-void QueryWorkspace::appendSetValueActions(QMenu& menu, const QPersistentModelIndex& clicked,
-                                           bool current) {
+void QueryWorkspace::appendSetValueMenu(QMenu& menu, const QPersistentModelIndex& clicked,
+                                        bool current) {
     const bool writable = current && clicked.isValid() && queryConnection_ &&
                           model_->cellWritable(clicked.row(), clicked.column());
     auto* setValue = menu.addMenu(tr("Set value"));
     setValue->setObjectName("setValueMenu");
-    setValue->setEnabled(writable);
+    auto* setNull = gridAction(GridCommand::SetNull);
+    setValue->menuAction()->setEnabled(writable || setNull->isEnabled());
+    setValue->addAction(setNull);
     for (const auto& kind : EngineAdapter::setValueKinds()) {
+        if (kind.code == QLatin1String("null"))
+            continue;
         auto* action = setValue->addAction(kind.label);
         action->setObjectName(QStringLiteral("setValue_") + kind.code);
+        action->setEnabled(writable);
         connect(action, &QAction::triggered, this,
                 [this, clicked, code = kind.code] { setCellValue(clicked, code); });
     }
@@ -37,6 +42,9 @@ void QueryWorkspace::appendSetValueActions(QMenu& menu, const QPersistentModelIn
     load->setObjectName("loadCellFile");
     load->setEnabled(writable && EngineAdapter::gridBinaryColumn(type));
     connect(load, &QAction::triggered, this, [this, clicked] { loadCellFile(clicked); });
+}
+void QueryWorkspace::appendSaveValueAction(QMenu& menu, const QPersistentModelIndex& clicked,
+                                           bool current) {
     const auto value = current && clicked.isValid() ? model_->cellValue(clicked) : std::nullopt;
     auto* save = menu.addAction(tr("Save value to file…"));
     save->setObjectName("saveCellFile");

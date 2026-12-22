@@ -3,6 +3,7 @@
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "navigator_sql_workspace_test.h"
 #include "toast_checks.h"
 #include "widgets/editor_completion/editor_completion.h"
@@ -371,7 +372,7 @@ bool triggerSavedMenu(QTreeWidget* list, const QPoint& point, const char* name) 
         auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
         if (!menu)
             return;
-        auto* action = menu->findChild<QAction*>(name);
+        auto* action = menuAction(menu, name);
         menu->close();
         if (action) {
             action->trigger();

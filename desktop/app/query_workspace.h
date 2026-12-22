@@ -103,9 +103,10 @@ class QueryWorkspace final : public QObject {
         ChooseColumns,
         PasteCells,
         Undo,
-        Redo
+        Redo,
+        Copy
     };
-    static constexpr std::size_t GridCommandCount = 12;
+    static constexpr std::size_t GridCommandCount = 13;
     static QList<ShortcutDescriptor> gridShortcuts();
     explicit QueryWorkspace(Widgets widgets, QObject* parent = nullptr);
     ~QueryWorkspace() override;
@@ -129,10 +130,12 @@ class QueryWorkspace final : public QObject {
     void refreshProfileTag(const SavedProfile& profile);
     bool switchDatabase(quint64 connection, const SavedProfile& profile);
     std::optional<quint64> selectedConnection() const;
-    void runSqlFile();
+    void runSqlFile(std::optional<quint64> connection);
     void stepResultPage(bool next);
     void exportResult();
-    void backupDatabase(bool restore);
+    bool canStepPage(bool next) const;
+    bool canExport() const;
+    void backupDatabase(std::optional<quint64> connection, bool restore);
     void showProfiles(const QString& profileId = {});
     void manageSavedProfile(const QString& profileId, const QString& action);
     void disconnectConnection(quint64 connection);
@@ -173,8 +176,13 @@ class QueryWorkspace final : public QObject {
     QueryState executionState() const { return executionState_; }
     void setGridShortcut(const QString& id, const QKeySequence& primary);
     QList<QKeySequence> gridShortcutKeys(GridCommand command) const;
-    bool runFocusedGridCommand(GridCommand command);
-    void fillRowsMenu(QMenu& menu);
+    static QString gridCommandId(GridCommand command);
+    void describeGridCommand(GridCommand command, QAction& action, bool available) const;
+    bool gridCommandEnabled(GridCommand command) const;
+    void runGridCommand(GridCommand command);
+    void reviewEdits();
+    QTableView* gridView() const { return widgets_.grid; }
+    void focusFilter();
     void formatSql(bool minify, quint8 indent, bool uppercaseKeywords);
     void toggleSqlComment(bool block);
     void setColumnContext(const QString& context);
@@ -254,14 +262,13 @@ class QueryWorkspace final : public QObject {
     void continueWithoutEdits(std::function<void()> action);
     void loadResultPage(bool next);
     void setupGridCommands();
-    void runGridCommand(GridCommand command);
     void updateGridActions();
     void updateShortcutToolTips();
     void replayGridEdit(GridCommand command);
     QAction* gridAction(GridCommand command) const;
     QString gridBlockedReason(GridCommand command) const;
     std::optional<GridCommand> gridCommandForKey(QKeyCombination key) const;
-    bool commitInlineEditor(QWidget* editor);
+    bool commitInlineEditor(QWidget* part);
     void duplicateRow(const QModelIndex& index);
     void discardStagedEdits();
     QModelIndex gridTarget() const;
@@ -272,7 +279,9 @@ class QueryWorkspace final : public QObject {
     void activateForeignKey(const QModelIndex& index);
     void setupResultViewControls();
     void setupColumnChooser();
-    void appendSetValueActions(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendSetValueMenu(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendSaveValueAction(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendCopyMenu(QMenu& menu, bool current, bool selected);
     void setCellValue(const QPersistentModelIndex& index, const QString& kind);
     void pasteCells(const QModelIndex& target);
     void loadCellFile(const QPersistentModelIndex& index);
@@ -335,7 +344,7 @@ class QueryWorkspace final : public QObject {
     bool connectionCanDisconnect(quint64 connection) const;
     void updateActions();
     [[nodiscard]] QString gridActionName(GridCommand command) const;
-    void updateSetNullAction();
+    void updateSelectionActions();
     void updateResultHeader(bool displayedResult, bool inFlight);
     void updatePendingChanges(bool displayedResult);
     bool queryAvailable() const;

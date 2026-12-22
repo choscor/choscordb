@@ -10,6 +10,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
 #include "toast_checks.h"
@@ -47,7 +48,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QTimer::singleShot(0, grid, [label] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            const auto actions = menu->actions();
+            const auto actions = menuActions(menu);
             menu->close();
             for (auto* action : actions) {
                 if (action->text() == label) {
@@ -117,7 +118,7 @@ class ObjectDataWorkspaceTest : public QObject {
                     popup->close();
                 QFAIL("Row context menu did not open");
             }
-            auto* action = menu->findChild<QAction*>("viewRowJson");
+            auto* action = menuAction(menu, "viewRowJson");
             const bool enabled =
                 action && QTest::qWaitFor([action] { return action->isEnabled(); });
             menu->close();
@@ -170,7 +171,7 @@ class ObjectDataWorkspaceTest : public QObject {
                         popup->close();
                     return;
                 }
-                auto* action = menu->findChild<QAction*>(actionName);
+                auto* action = menuAction(menu, actionName);
                 enabled = action && QTest::qWaitFor([action] { return action->isEnabled(); });
                 menu->close();
                 if (enabled)
@@ -387,31 +388,20 @@ class ObjectDataWorkspaceTest : public QObject {
             for (auto* action : actions)
                 if (!action->isSeparator())
                     labels << action->text();
-            QCOMPARE(labels, QStringList({"Edit cell…",
-                                          "Quick filter",
-                                          "View cell as JSON",
-                                          "View row as JSON",
-                                          "View table as JSON",
-                                          "Copy selected cells",
-                                          "Copy selected rows",
-                                          "Copy current page",
-                                          "Copy selected rows as",
-                                          "Paste",
-                                          "Set value",
-                                          "Save value to file…",
-                                          "Duplicate row",
-                                          "Add row",
-                                          "Delete rows",
-                                          "Restore rows",
-                                          "Set NULL",
-                                          "Undo",
-                                          "Redo",
-                                          "Apply…",
-                                          "Discard",
-                                          "Cancel query"}));
-            for (auto* action : actions)
-                if (!action->isSeparator())
-                    QVERIFY(!action->isEnabled());
+            QCOMPARE(labels,
+                     QStringList({"Edit cell…", "Set value", "Quick filter", "Copy", "Copy as",
+                                  "Paste", "Add row", "Duplicate row", "Delete rows",
+                                  "Restore rows", "View as JSON", "Save value to file…"}));
+            for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson",
+                                     "copySelectedRows", "copyCurrentPage", "objectDataSetNull"})
+                QVERIFY2(menuAction(menu, name), name);
+            for (auto* action : actions) {
+                if (action->isSeparator() || !action->isEnabled())
+                    continue;
+                QVERIFY2(action->menu(), qPrintable(action->text()));
+                for (auto* item : menuActions(action->menu()))
+                    QVERIFY2(item->isSeparator() || !item->isEnabled(), qPrintable(item->text()));
+            }
         });
         grid->customContextMenuRequested(QPoint(10, 10));
         for (const char* name : {"objectDataExport", "objectDataApply"}) {

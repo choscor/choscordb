@@ -2,6 +2,7 @@
 #include "design_system/control_style.h"
 #include "design_system/menu/menu.h"
 #include "design_system/theme_manager.h"
+#include "menu_actions.h"
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -940,7 +941,7 @@ void ControlStyleTest::scrolledTextContextMenuCopiesTheClickedLink() {
             if (candidate->isVisible())
                 menu = candidate;
         QVERIFY(menu);
-        auto* copy = menu->findChild<QAction*>("link-copy");
+        auto* copy = menuAction(menu, "link-copy");
         QVERIFY(copy);
         const bool enabled = copy->isEnabled();
         QApplication::clipboard()->clear();

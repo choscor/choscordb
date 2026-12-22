@@ -3,6 +3,7 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "object_pane_support.h"
 #include "screen_state_checks.h"
 #include "widgets/object_erd_widget.h"
@@ -88,7 +89,7 @@ class ObjectExplorerDdlTest final : public QObject {
         QVERIFY(menu);
         auto action = [&](const QString& code) {
             emit menu->aboutToShow();
-            return menu->findChild<QAction*>("objectTrigger_" + code);
+            return menuAction(menu, "objectTrigger_" + code);
         };
         table->setCurrentIndex(QModelIndex());
         QVERIFY(action("create")->isEnabled());
