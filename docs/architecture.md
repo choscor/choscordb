@@ -259,6 +259,13 @@ Its `step` function also returns one effect, for example `SendSave` or `Close`. 
 - An edit after a failed save starts the save timer again.
 - After the user stops, each edit is stored or the user sees an error, and each close ends.
 
+`signal_machine.rs` decides when the engine wakes the window to read its events.
+The window reads at most 64 events in one turn. `Signal.tla` proves these promises:
+
+- The window shows each event that the engine sends, one time and in order, until the app closes.
+- A full reader wakes again after it makes space.
+- Wakes do not collect while the window is busy.
+
 ### Verification
 
 Each spec has a `transitions.json` table in its directory.

@@ -122,6 +122,7 @@ pub mod quick_filter;
 pub mod recovery_machine;
 mod result_predicate;
 mod result_view;
+mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;
 pub use choscordb_storage::{

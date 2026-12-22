@@ -1,0 +1,13 @@
+{
+  "states": ["Idle", "Raised", "Delivered", "Closed"],
+  "events": ["Raise", "Wake", "Acknowledge", "Close"],
+  "transitions": [
+    ["Delivered", "Acknowledge", "Idle"],
+    ["Delivered", "Close", "Closed"],
+    ["Idle", "Close", "Closed"],
+    ["Idle", "Raise", "Raised"],
+    ["Raised", "Acknowledge", "Idle"],
+    ["Raised", "Close", "Closed"],
+    ["Raised", "Wake", "Delivered"]
+  ]
+}

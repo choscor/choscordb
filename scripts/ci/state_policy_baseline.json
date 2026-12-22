@@ -2,9 +2,6 @@
   "crates/core/src/csv_fields.rs": {
     "State enum": 1
   },
-  "crates/core/src/event_channel.rs": {
-    "Phase enum": 1
-  },
   "crates/driver-api/src/structure_grid.rs": {
     "StructureGridState enum": 1
   },
