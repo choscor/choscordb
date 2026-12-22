@@ -78,6 +78,33 @@ fn oracle_sends_the_bare_statement_to_the_driver_plan_and_keeps_the_refusals() {
 }
 
 #[test]
+fn sql_server_plans_come_from_the_driver_and_keep_exact_costs() {
+    assert_eq!(
+        explain_sql(GridEditDriver::SqlServer, " SELECT 1; ").unwrap(),
+        ExplainRequest::DriverPlan("SELECT 1".into())
+    );
+    let rows = vec![vec![
+        Value::Integer(0),
+        Value::Text("Table Scan".into()),
+        Value::Text("db.dbo.t".into()),
+        Value::Decimal("0.0033".into()),
+        Value::Integer(12),
+        Value::Text("WHERE:(\n  [id]=1)".into()),
+    ]];
+    assert_eq!(
+        parse_explain(GridEditDriver::SqlServer, &rows).unwrap(),
+        [node(
+            0,
+            "Table Scan",
+            "db.dbo.t",
+            "0.0033",
+            "12",
+            "WHERE:( [id]=1)"
+        )]
+    );
+}
+
+#[test]
 fn oracle_plan_rows_map_to_plan_nodes_in_order() {
     let rows = vec![
         vec![

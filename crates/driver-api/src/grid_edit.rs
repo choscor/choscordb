@@ -6,6 +6,7 @@ pub enum GridEditDriver {
     Postgres,
     Mysql,
     Oracle,
+    SqlServer,
 }
 
 impl GridEditDriver {
@@ -15,6 +16,7 @@ impl GridEditDriver {
             "postgres" => Some(Self::Postgres),
             "mysql" | "mariadb" => Some(Self::Mysql),
             "oracle" => Some(Self::Oracle),
+            "sqlserver" => Some(Self::SqlServer),
             _ => None,
         }
     }
@@ -181,6 +183,7 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
     let valid_style = match request.driver {
         GridEditDriver::Postgres => request.parameter_style == "$",
         GridEditDriver::Sqlite | GridEditDriver::Mysql => request.parameter_style == "?",
+        GridEditDriver::SqlServer => request.parameter_style == "@P",
         GridEditDriver::Oracle => false,
     };
     let delimiter = identifier_delimiter(request.driver) as u8;
@@ -328,6 +331,7 @@ fn push_param(
         Value::Binary(bytes) if bytes.len() > crate::MAX_GRID_BINARY_BYTES => {
             return Err(GridEditError::BinaryReviewLimit);
         }
+        Value::Null if driver == GridEditDriver::SqlServer => return Ok("NULL".into()),
         _ => {}
     }
     let bound = match value {
@@ -359,10 +363,10 @@ pub(crate) fn typed_text(text: String, database_type: &str) -> Value {
 }
 
 pub(crate) fn placeholder(driver: GridEditDriver, position: usize) -> String {
-    if driver == GridEditDriver::Postgres {
-        format!("${position}")
-    } else {
-        "?".into()
+    match driver {
+        GridEditDriver::Postgres => format!("${position}"),
+        GridEditDriver::SqlServer => format!("@P{position}"),
+        _ => "?".into(),
     }
 }
 
@@ -371,7 +375,18 @@ fn null_safe_equal(driver: GridEditDriver) -> Result<&'static str, GridEditError
         GridEditDriver::Sqlite => Ok(" IS "),
         GridEditDriver::Postgres => Ok(" IS NOT DISTINCT FROM "),
         GridEditDriver::Mysql => Ok(" <=> "),
+        GridEditDriver::SqlServer => Ok(" = "),
         GridEditDriver::Oracle => Err(GridEditError::DriverUnsupported),
+    }
+}
+
+fn cell_expression(driver: GridEditDriver, expression: GridCellExpression) -> &'static str {
+    match (driver, expression) {
+        (GridEditDriver::SqlServer, GridCellExpression::CurrentDate)
+        | (GridEditDriver::SqlServer, GridCellExpression::CurrentTime) => {
+            GridCellExpression::CurrentTimestamp.sql()
+        }
+        _ => expression.sql(),
     }
 }
 
@@ -423,7 +438,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                 }
                 names.push(quoted(&column.name, delimiter)?);
                 values.push(match expression {
-                    Some(expression) => expression.sql().to_owned(),
+                    Some(expression) => cell_expression(request.driver, expression).to_owned(),
                     None => push_param(
                         &mut statement,
                         &mut parameter_types,
@@ -466,7 +481,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                         {
                             return Err(GridEditError::DefaultUnsupported);
                         }
-                        Some(expression) => expression.sql().to_owned(),
+                        Some(expression) => cell_expression(request.driver, expression).to_owned(),
                         None => push_param(
                             &mut statement,
                             &mut parameter_types,
@@ -507,10 +522,16 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                             column,
                             request.driver,
                         )?;
-                        predicates.push(format!(
-                            "{}{operator}{placeholder}",
-                            quoted(&column.name, delimiter)?
-                        ));
+                        let name = quoted(&column.name, delimiter)?;
+                        predicates.push(match (request.driver, value) {
+                            (GridEditDriver::SqlServer, Value::Null) => {
+                                format!("{name} IS NULL")
+                            }
+                            (GridEditDriver::SqlServer, _) => {
+                                crate::tsql::matches(&name, &column.database_type, &placeholder)?
+                            }
+                            _ => format!("{name}{operator}{placeholder}"),
+                        });
                     }
                 }
             }

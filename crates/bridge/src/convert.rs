@@ -1205,6 +1205,23 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             dto.tls = tls_code(&tls).into();
             ssh
         }
+        choscordb_core::ProfileConfiguration::SqlServer {
+            proxy,
+            host,
+            port,
+            database,
+            user,
+            tls,
+            ssh,
+        } => {
+            dto.proxy_options = proxy_options(proxy);
+            dto.host = host;
+            dto.port = port;
+            dto.database = database;
+            dto.user = user;
+            dto.tls = tls_code(&tls).into();
+            ssh
+        }
     };
     if let Some(ssh) = ssh {
         dto.ssh_enabled = true;

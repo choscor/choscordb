@@ -233,6 +233,7 @@ impl EventSink {
             "mysql" => choscordb_diagnostics::Driver::MySQL,
             "mariadb" => choscordb_diagnostics::Driver::MariaDB,
             "oracle" => choscordb_diagnostics::Driver::Oracle,
+            "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -673,7 +674,8 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. } => {
+        | ConnectionOptions::Oracle { ssh, .. }
+        | ConnectionOptions::SqlServer { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })

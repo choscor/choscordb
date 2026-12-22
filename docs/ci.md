@@ -218,7 +218,7 @@ One pull request from `next` into `main` then runs the full suite one time for t
 | Pull request into | Checks that run |
 | --- | --- |
 | `next`, or another work branch | `quick.yml`, `codeql.yml` and `security.yml`, all on Linux |
-| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
+| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `sqlserver-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
 
 To merge a batch:
 
@@ -249,6 +249,7 @@ To merge a batch:
 | `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
+| `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 - The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=13.0`. This does not prove that ChoscorDB starts on macOS 13.

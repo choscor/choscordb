@@ -1,5 +1,5 @@
 use crate::{
-    CancelHandle, Cancellation, Column, DeferredReader, DriverError, ErrorKind, PageSize,
+    CancelHandle, CancelSignal, Column, DeferredReader, DriverError, ErrorKind, PageSize,
     QuerySummary, Result, ResultCursor, ResultPage, Row, Value, ValueSpool, row_codec,
     row_estimated_bytes,
 };
@@ -77,7 +77,7 @@ fn limit() -> DriverError {
     DriverError::new(ErrorKind::ResourceLimit, "Result exceeds the memory budget")
 }
 
-struct Waiting(Option<Arc<Cancellation>>);
+struct Waiting(Option<Arc<CancelSignal>>);
 
 impl Drop for Waiting {
     fn drop(&mut self) {
@@ -168,7 +168,7 @@ impl ResultSpool {
     }
     pub async fn open(
         self: &Arc<Self>,
-        cancel: Arc<Cancellation>,
+        cancel: Arc<CancelSignal>,
         independent: bool,
     ) -> Result<SpooledCursor> {
         let mut waiting = Waiting(Some(cancel.clone()));
@@ -214,7 +214,7 @@ pub struct SpooledCursor {
     position: u64,
     offset: u64,
     page: u64,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
     independent: bool,
     closed: bool,
 }

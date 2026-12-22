@@ -61,6 +61,14 @@ void WorkspaceTest::sslTabShowsOnlyTheFieldsThatTheModeUses() {
     QVERIFY(shown("profileTlsNote"));
     QVERIFY(!shown("profileRootCertificate"));
     QVERIFY(!shown("profileTlsClientIdentity"));
+    dialog.findChild<QPushButton*>("profileDriverSqlServer")->click();
+    modes.clear();
+    for (int index = 0; index < mode->count(); ++index)
+        modes.append(mode->itemData(index).toString());
+    QCOMPARE(modes, QStringList({"require", "verify_full"}));
+    QVERIFY(shown("profileTlsNote"));
+    QVERIFY(!shown("profileRootCertificate"));
+    QVERIFY(!shown("profileTlsClientIdentity"));
     dialog.findChild<QPushButton*>("profileDriverSqlite")->click();
     QVERIFY(!shown("profileTabSsl"));
     QVERIFY(!shown("profileTabSsh"));

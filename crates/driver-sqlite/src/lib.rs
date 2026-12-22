@@ -79,13 +79,13 @@ struct CancellationState {
     generation: u64,
     cancelled_generation: Option<u64>,
 }
-struct Cancellation {
+struct CancelSignal {
     generation: std::sync::Mutex<CancellationState>,
     interrupt: rusqlite::InterruptHandle,
     requested: Arc<AtomicBool>,
 }
 struct QueryCancellation {
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     generation: u64,
 }
 #[async_trait]
@@ -108,7 +108,7 @@ impl CancelHandle for QueryCancellation {
 }
 struct SqliteConnection {
     client: Client,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
     path: std::path::PathBuf,
 }
 struct Cursor {

@@ -18,6 +18,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-postgres` | PostgreSQL driver with server portals and bounded pages. |
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
+| `driver-mssql` | SQL Server and Azure SQL driver over TDS, with disk-backed results and bounded pages. |
 | `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
 | `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. |
@@ -99,7 +100,7 @@ This section keeps only the reasons that the code does not show.
 - A Set value expression goes into the statement without a parameter, so the review shows it.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
-  For Oracle, the driver reads the plan rows and does not run the statement.
+  For Oracle and SQL Server, the driver reads the plan rows and does not run the statement.
 
 ### Object actions and DDL
 

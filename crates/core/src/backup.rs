@@ -336,6 +336,11 @@ impl BackupTarget {
                     "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.",
                 );
             }
+            ConnectionOptions::SqlServer { .. } => {
+                return Self::Unavailable(
+                    "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.",
+                );
+            }
             ConnectionOptions::Postgres {
                 proxy,
                 host,

@@ -11,11 +11,11 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL and Oracle tests that need a running server. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle and SQL Server tests that need a running server. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL, MySQL and Oracle tests.
+The usual test runs skip the live PostgreSQL, MySQL, Oracle and SQL Server tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 ## Dialog layout guard
@@ -223,6 +223,26 @@ If this variable is not set, the live Oracle tests do not run.
 
    ```sh
    cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
+   ```
+
+## SQL Server fixture
+
+The SQL Server tests need a disposable SQL Server 2022.
+`CHOSCORDB_TEST_SQLSERVER` names the server as `user/password@host:port/database`.
+If this variable is not set, the live SQL Server tests do not run.
+
+1. Start the `mcr.microsoft.com/mssql/server:2022-latest` container and create the test database, with the commands in the [SQL Server driver page](../crates/driver-mssql/README.md).
+2. Set `CHOSCORDB_TEST_SQLSERVER`.
+3. Run the driver tests:
+
+   ```sh
+   cargo test -p choscordb-driver-mssql --locked -- --include-ignored --test-threads=1
+   ```
+
+4. Run the core tests:
+
+   ```sh
+   cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
    ```
 
 ### MySQL fixtures in Docker

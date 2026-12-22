@@ -759,7 +759,8 @@ impl Engine {
                     if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
                     | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
                     | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
-                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. } = &mut options {
+                    | ConnectionOptions::Oracle { ssh: Some(ssh), .. }
+                    | ConnectionOptions::SqlServer { ssh: Some(ssh), .. } = &mut options {
                         ssh.options.share_tunnels = false;
                     }
                     resolve_options(&commands, references, &mut options).await?;
@@ -977,6 +978,10 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     | ConnectionOptions::Oracle {
         tls_identity: Some(identity),
         ..
+    }
+    | ConnectionOptions::SqlServer {
+        tls_identity: Some(identity),
+        ..
     } = &mut options
     {
         identity.password = secrets.tls;
@@ -984,7 +989,8 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     if let ConnectionOptions::Postgres { proxy_secret, .. }
     | ConnectionOptions::Mysql { proxy_secret, .. }
     | ConnectionOptions::Mariadb { proxy_secret, .. }
-    | ConnectionOptions::Oracle { proxy_secret, .. } = &mut options
+    | ConnectionOptions::Oracle { proxy_secret, .. }
+    | ConnectionOptions::SqlServer { proxy_secret, .. } = &mut options
     {
         *proxy_secret = secrets.proxy;
     }
@@ -998,6 +1004,9 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ssh_jump_secrets, ..
     }
     | ConnectionOptions::Oracle {
+        ssh_jump_secrets, ..
+    }
+    | ConnectionOptions::SqlServer {
         ssh_jump_secrets, ..
     } = &mut options
     {
@@ -1019,6 +1028,11 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
         ..
     }
     | ConnectionOptions::Oracle {
+        ssh_private_key,
+        ssh_jump_private_keys,
+        ..
+    }
+    | ConnectionOptions::SqlServer {
         ssh_private_key,
         ssh_jump_private_keys,
         ..
@@ -1098,6 +1112,19 @@ async fn resolve_options(
         ..
     }
     | ConnectionOptions::Oracle {
+        password,
+        ssh_secret,
+        ssh_private_key,
+        ssh_jump_secrets,
+        ssh_jump_private_keys,
+        ssh,
+        tls,
+        tls_identity,
+        proxy,
+        proxy_secret,
+        ..
+    }
+    | ConnectionOptions::SqlServer {
         password,
         ssh_secret,
         ssh_private_key,
@@ -1208,7 +1235,8 @@ fn connection_budget(options: &ConnectionOptions) -> Duration {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. } => {
+        | ConnectionOptions::Oracle { ssh, .. }
+        | ConnectionOptions::SqlServer { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })

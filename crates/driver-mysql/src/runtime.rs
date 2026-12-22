@@ -6,7 +6,7 @@ static NATIVE_WORKERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_ne
 fn cancelled() -> DriverError {
     error(ErrorKind::Cancelled, "MySQL query cancelled").with_code("1317")
 }
-async fn admit(cancel: &Cancellation) -> Result<tokio::sync::SemaphorePermit<'static>> {
+async fn admit(cancel: &CancelSignal) -> Result<tokio::sync::SemaphorePermit<'static>> {
     tokio::select! { biased;
         _ = cancel.wait() => Err(cancelled()),
         permit = NATIVE_WORKERS.acquire() => permit.map_err(|_| error(ErrorKind::Internal, "MySQL memory admission closed")),
@@ -26,7 +26,7 @@ pub(super) struct Start {
     pub options: QueryOptions,
     pub max: usize,
     pub expected: Option<Vec<Column>>,
-    pub cancel: Arc<Cancellation>,
+    pub cancel: Arc<CancelSignal>,
     pub independent: bool,
     pub spool: ValueSpool,
     pub transport: Arc<tokio::sync::OwnedSemaphorePermit>,
@@ -225,7 +225,7 @@ async fn produce(
     max: usize,
     expected: Option<Vec<Column>>,
     shared: &Arc<Shared>,
-    cancel: &Arc<Cancellation>,
+    cancel: &Arc<CancelSignal>,
 ) -> Result<()> {
     if max < std::mem::size_of::<Vec<Column>>() {
         return Err(limit());
@@ -334,7 +334,7 @@ async fn produce_statement(
     stmt: Option<mysql_async::Statement>,
     options: &QueryOptions,
     max: usize,
-    shape: (Option<Vec<Column>>, bool, &Arc<Cancellation>, bool),
+    shape: (Option<Vec<Column>>, bool, &Arc<CancelSignal>, bool),
     shared: &Arc<Shared>,
 ) -> Result<()> {
     let (expected, more_statements, cancel, transaction_started) = shape;

@@ -288,6 +288,35 @@ fn keys_add_and_drop_with_the_syntax_of_each_driver() {
 }
 
 #[test]
+fn sql_server_uses_its_own_column_and_rename_statements() {
+    let people = table(GridEditDriver::SqlServer, "\"dbo\".\"people\"");
+    let changes = [
+        change(
+            K::AddColumn,
+            &[("name", "email"), ("type", "nvarchar(255)")],
+        ),
+        change(
+            K::ChangeColumn,
+            &[
+                ("column", "name"),
+                ("name", "full_name"),
+                ("nullability", "not_null"),
+            ],
+        ),
+        change(K::DropKey, &[("key", "people_team")]),
+    ];
+    assert_eq!(
+        plan(&people, &changes),
+        [
+            "ALTER TABLE \"dbo\".\"people\" ADD \"email\" nvarchar(255)",
+            "ALTER TABLE \"dbo\".\"people\" ALTER COLUMN \"name\" varchar(50) NOT NULL",
+            "EXEC sp_rename N'\"dbo\".\"people\".\"name\"', N'full_name', N'COLUMN'",
+            "ALTER TABLE \"dbo\".\"people\" DROP CONSTRAINT \"people_team\"",
+        ]
+    );
+}
+
+#[test]
 fn a_new_table_collects_columns_keys_and_indexes_into_create_statements() {
     let teams = table(GridEditDriver::Postgres, "\"public\".\"teams\"");
     let new_table = teams.with(StructureTable {

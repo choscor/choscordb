@@ -5,12 +5,12 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-pub struct Cancellation {
+pub struct CancelSignal {
     cancelled: AtomicBool,
     changed: tokio::sync::Notify,
 }
 
-impl Cancellation {
+impl CancelSignal {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             cancelled: AtomicBool::new(false),
@@ -38,7 +38,7 @@ impl Cancellation {
 }
 
 #[async_trait]
-impl CancelHandle for Cancellation {
+impl CancelHandle for CancelSignal {
     async fn cancel(&self) -> Result<()> {
         self.request();
         Ok(())

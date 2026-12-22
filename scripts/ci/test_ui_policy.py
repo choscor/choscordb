@@ -427,6 +427,7 @@ class UiPolicyTest(unittest.TestCase):
             'menu->addAction(tr("Check for Updates…"));\n'
             'menu->addAction(tr("Close to the right"));\n'
             'format->addItem(tr("JSON Lines"));\n'
+            'driver->addItem(tr("SQL Server"));\n'
             'label->setText(tr("Open Data to read an object."));\n'
             'menu->addAction(tr("About ChoscorDB"));\n'
         )

@@ -1,5 +1,7 @@
 use choscordb_driver_api::{ErrorKind, Secret, TlsIdentity, TlsMode};
-use choscordb_tls_material::{TlsPolicy, client_identity, root_certificates, ssl_unavailable};
+use choscordb_tls_material::{
+    TlsPolicy, TrustedRoots, client_identity, root_certificates, ssl_unavailable,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -121,18 +123,27 @@ fn a_ca_file_gives_every_certificate_and_rejects_other_content() {
 
 #[test]
 fn a_failed_handshake_names_its_cause_and_the_fix() {
-    let explain = |mode, custom_roots, detail: &str| {
-        let error = TlsPolicy { mode, custom_roots }.handshake_failure(detail);
+    let explain = |mode, roots, detail: &str| {
+        let error = TlsPolicy { mode, roots }.handshake_failure(detail);
         assert_eq!(error.kind, ErrorKind::Tls);
         error.message
     };
     let untrusted = "certificate verify failed (self-signed certificate)";
-    assert!(explain(TlsMode::VerifyCa, false, untrusted).contains("Choose its CA file"));
-    assert!(explain(TlsMode::VerifyCa, true, untrusted).contains("did not sign"));
+    assert!(
+        explain(
+            TlsMode::VerifyCa,
+            TrustedRoots::SystemUntilFileChosen,
+            untrusted
+        )
+        .contains("Choose its CA file")
+    );
+    assert!(
+        explain(TlsMode::VerifyCa, TrustedRoots::ChosenFile, untrusted).contains("did not sign")
+    );
     assert!(
         explain(
             TlsMode::VerifyFull,
-            true,
+            TrustedRoots::ChosenFile,
             "certificate verify failed (hostname mismatch)"
         )
         .contains("does not match the host name")
@@ -140,14 +151,30 @@ fn a_failed_handshake_names_its_cause_and_the_fix() {
     assert!(
         explain(
             TlsMode::VerifyFull,
-            true,
+            TrustedRoots::ChosenFile,
             "certificate verify failed (certificate has expired)"
         )
         .contains("expired")
     );
     assert_eq!(
-        explain(TlsMode::Require, false, "handshake failure"),
+        explain(
+            TlsMode::Require,
+            TrustedRoots::SystemOnly,
+            "handshake failure"
+        ),
         "Could not open the SSL connection: handshake failure"
+    );
+    assert!(
+        explain(TlsMode::VerifyFull, TrustedRoots::SystemOnly, untrusted)
+            .contains("Add its authority to the system certificates")
+    );
+    assert_eq!(
+        explain(
+            TlsMode::VerifyFull,
+            TrustedRoots::SystemOnly,
+            "certificate verify failed (hostname mismatch)"
+        ),
+        "The server certificate does not match the host name. Check the host."
     );
     assert!(ssl_unavailable().message.contains("does not support SSL"));
 }

@@ -1,6 +1,6 @@
 mod bootstrap_transaction;
 mod cancellation;
-pub use cancellation::Cancellation;
+pub use cancellation::CancelSignal;
 mod catalog;
 pub use catalog::*;
 mod databases;
@@ -52,10 +52,13 @@ mod ssh_options;
 mod ssh_process;
 mod structure_edit;
 mod structure_grid;
+mod tcp_route;
+pub use tcp_route::{TcpRoute, TcpRouteOptions};
 mod transaction;
 mod value_codec;
 mod value_spool;
 pub use value_spool::ValueSpool;
+mod tsql;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,
@@ -70,6 +73,7 @@ pub use row_status::{
     TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
+pub use tsql::*;
 pub use value_codec::{ValueReader, ValueWriter, read_value, write_value};
 pub use workflow::{DriverWorkflow, driver_workflow};
 mod ssh_proxy;

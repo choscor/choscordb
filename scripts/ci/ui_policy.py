@@ -97,7 +97,7 @@ INSTRUCTION_VERB = re.compile(
 )
 SEARCH_VERB = re.compile(r"(?:Filter|Find|Search|Replace)\b")
 TRANSLATED_LABEL = re.compile(r'\btr\(\s*"((?:[^"\\]|\\.)*)"')
-PROPER_LABEL_PHRASES = ("JSON Lines",)
+PROPER_LABEL_PHRASES = ("JSON Lines", "SQL Server")
 MNEMONIC_LABEL = re.compile(r'\btr\(\s*"[^"]*&[A-Za-z]')
 EM_DASH_SEPARATOR = re.compile(r'"[^"]* — [^"]*"|" — "|"\\u2014"')
 GENERIC_SUCCESS_TITLE = re.compile(

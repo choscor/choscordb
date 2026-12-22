@@ -6,7 +6,7 @@ use tokio_postgres::GenericClient;
 pub(super) struct Stop {
     cancelled: AtomicBool,
     running: tokio::sync::Mutex<ReadActivity>,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
 }
 #[derive(Default)]
 struct ReadActivity {
@@ -83,7 +83,7 @@ fn cancelled() -> DriverError {
 }
 pub(super) async fn open(
     client: Client,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     object: &ObjectId,
     max: usize,
 ) -> Result<Box<dyn ResultCursor>> {

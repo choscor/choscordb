@@ -68,7 +68,7 @@ pub(super) fn run(
     path: std::path::PathBuf,
     read_only: bool,
     mut rx: mpsc::Receiver<Command>,
-    ready: oneshot::Sender<Result<Arc<Cancellation>>>,
+    ready: oneshot::Sender<Result<Arc<CancelSignal>>>,
 ) {
     let uri = path.to_str().filter(|path| path.starts_with("file:"));
     let read_only = if let Some(uri) = uri {
@@ -112,7 +112,7 @@ pub(super) fn run(
         }
     };
     let requested = Arc::new(AtomicBool::new(false));
-    let cancel = Arc::new(Cancellation {
+    let cancel = Arc::new(CancelSignal {
         generation: std::sync::Mutex::new(CancellationState::default()),
         interrupt: db.get_interrupt_handle(),
         requested: requested.clone(),

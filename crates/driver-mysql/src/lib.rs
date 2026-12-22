@@ -16,7 +16,7 @@ fn reserve_transport() -> Result<Arc<tokio::sync::OwnedSemaphorePermit>> {
     TRANSPORTS.clone().try_acquire_owned().map(Arc::new).map_err(|_| error(ErrorKind::ResourceLimit, "MySQL native transport budget is full; close an unused MySQL connection or object tab"))
 }
 use choscordb_driver_api::*;
-use choscordb_tls_material::TlsPolicy;
+use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use flavor::Flavor;
 use mysql_async::{Conn, Opts, OptsBuilder, prelude::Queryable};
 use std::{sync::Arc, time::Duration};
@@ -101,7 +101,7 @@ impl Sessions {
             objects: Objects::default(),
             opts: self.opts,
             tls: self.tls.clone(),
-            next: Cancellation::new(),
+            next: CancelSignal::new(),
             pending: None,
             active: None,
             _tunnel: self.tunnel,
@@ -129,9 +129,9 @@ struct MysqlConnection {
     objects: Objects,
     opts: Opts,
     tls: TlsPolicy,
-    next: Arc<Cancellation>,
+    next: Arc<CancelSignal>,
     pending: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
-    active: Option<Arc<Cancellation>>,
+    active: Option<Arc<CancelSignal>>,
     _tunnel: Option<Arc<ssh::Tunnel>>,
     _proxy: Option<Arc<proxy::Tunnel>>,
     transport: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
@@ -313,7 +313,7 @@ async fn connect_native(
     tokio::time::timeout(connect_timeout, async move {
         let policy = TlsPolicy {
             mode: if unix_socket { TlsMode::Disable } else { tls },
-            custom_roots: root_certificate.is_some(),
+            roots: TrustedRoots::for_file(root_certificate.as_ref()),
         };
         let ssl = tls::options(policy.mode.clone(), root_certificate, tls_identity).await?;
         if fresh && let Some(settings) = &ssh {
@@ -551,7 +551,7 @@ impl Connection for MysqlConnection {
                 "Result schema exceeds memory budget",
             ));
         }
-        let cancel = std::mem::replace(&mut self.next, Cancellation::new());
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
         if cancel.is_cancelled() {
             return Err(error(ErrorKind::Cancelled, "MySQL query cancelled"));
         }
@@ -675,7 +675,7 @@ impl Connection for MysqlConnection {
             sql,
             columns: schema,
             max,
-            cancel: Cancellation::new(),
+            cancel: CancelSignal::new(),
             inner: None,
             opts: self.opts.clone(),
             tls: self.tls.clone(),
@@ -861,7 +861,7 @@ struct ObjectCursor {
     sql: String,
     columns: Vec<Column>,
     max: usize,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
     inner: Option<SpooledCursor>,
     opts: Opts,
     tls: TlsPolicy,

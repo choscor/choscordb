@@ -5,6 +5,7 @@ pub enum SqlDialect {
     Postgres,
     Mysql,
     Oracle,
+    SqlServer,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -14,6 +15,7 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Postgres => Self::Postgres,
             GridEditDriver::Mysql => Self::Mysql,
             GridEditDriver::Oracle => Self::Oracle,
+            GridEditDriver::SqlServer => Self::SqlServer,
         }
     }
 }
@@ -230,6 +232,7 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
 pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
     Ok(match value {
         Value::Null => "NULL".into(),
+        Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
         Value::Bool(v) => if *v { "TRUE" } else { "FALSE" }.into(),
         Value::Integer(v) => v.to_string(),
         Value::Real(v) if v.is_finite() => v.to_string(),
@@ -244,6 +247,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
             SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
             SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
+            SqlDialect::SqlServer => format!("0x{}", hex(v)),
         },
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { .. } | Value::DeferredFallback { .. } => {
@@ -268,6 +272,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
                 SqlDialect::Sqlite | SqlDialect::Mysql | SqlDialect::Oracle => {
                     format!("'{}'", value.replace('\'', "''"))
                 }
+                SqlDialect::SqlServer => format!("N'{}'", value.replace('\'', "''")),
                 SqlDialect::Postgres => {
                     format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
                 }

@@ -204,7 +204,8 @@ impl choscordb_driver_api::DatabaseDriver for Driver {
             ConnectionOptions::Postgres { proxy_secret, .. }
             | ConnectionOptions::Mysql { proxy_secret, .. }
             | ConnectionOptions::Mariadb { proxy_secret, .. }
-            | ConnectionOptions::Oracle { proxy_secret, .. } => proxy_secret,
+            | ConnectionOptions::Oracle { proxy_secret, .. }
+            | ConnectionOptions::SqlServer { proxy_secret, .. } => proxy_secret,
             ConnectionOptions::Sqlite { .. } => None,
         };
         self.seen

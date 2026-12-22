@@ -74,7 +74,9 @@ fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
         Some(GridEditDriver::Sqlite) => Err(unsupported(
             "SQLite keeps each database in its own file. Create, rename or delete the file instead.",
         )),
-        Some(driver @ (GridEditDriver::Postgres | GridEditDriver::Mysql)) => Ok(driver),
+        Some(
+            driver @ (GridEditDriver::Postgres | GridEditDriver::Mysql | GridEditDriver::SqlServer),
+        ) => Ok(driver),
         Some(GridEditDriver::Oracle) | None => {
             Err(unsupported("This connection cannot manage databases."))
         }
@@ -85,7 +87,11 @@ fn name(driver: GridEditDriver, text: &str) -> Result<String, DriverError> {
     if text.trim().is_empty() {
         return Err(invalid("Enter a database name."));
     }
-    if text.len() > 63 {
+    if driver == GridEditDriver::SqlServer {
+        if text.encode_utf16().count() > 128 {
+            return Err(invalid("A database name has at most 128 characters."));
+        }
+    } else if text.len() > 63 {
         return Err(invalid("A database name has at most 63 bytes."));
     }
     quote_import_identifier(driver, text)
@@ -123,6 +129,16 @@ pub fn plan_database_action(request: &DatabaseActionRequest) -> Result<String, D
                         sql.push_str(&format!(" COLLATE {collation}"));
                     }
                 }
+                GridEditDriver::SqlServer => {
+                    if encoding.is_some() {
+                        return Err(unsupported(
+                            "SQL Server has no database encoding. Enter a collation instead.",
+                        ));
+                    }
+                    if let Some(collation) = collation {
+                        sql.push_str(&format!(" COLLATE {collation}"));
+                    }
+                }
                 _ => {
                     if encoding.is_some() || collation.is_some() {
                         sql.push_str(" TEMPLATE template0");
@@ -151,7 +167,11 @@ pub fn plan_database_action(request: &DatabaseActionRequest) -> Result<String, D
                     "Enter a new name that is different from the old name.",
                 ));
             }
-            Ok(format!("ALTER DATABASE {quoted} RENAME TO {new_name};"))
+            Ok(if driver == GridEditDriver::SqlServer {
+                format!("ALTER DATABASE {quoted} MODIFY NAME = {new_name};")
+            } else {
+                format!("ALTER DATABASE {quoted} RENAME TO {new_name};")
+            })
         }
         DatabaseActionKind::Drop => {
             if request.name == request.current {

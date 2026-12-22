@@ -203,8 +203,8 @@ pub fn profile_driver_form(driver: &str) -> ffi::ProfileDriverFormDto {
     ffi::ProfileDriverFormDto {
         server: form.server,
         user_optional: form.user_optional,
-        database_selects_server: form.database_selects_server,
         database_required: form.database_required,
+        database_help: form.database_help.into(),
         connect_by: form
             .connect_by
             .iter()

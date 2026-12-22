@@ -1,5 +1,5 @@
 use crate::error::{from_oracle, worker_failed};
-use choscordb_driver_api::{Cancellation, DriverError, ErrorKind, Result};
+use choscordb_driver_api::{CancelSignal, DriverError, ErrorKind, Result};
 use std::sync::Arc;
 use tokio::time::Instant;
 
@@ -10,7 +10,7 @@ pub(crate) enum Interrupt {
 }
 
 pub(crate) struct Guard<'a> {
-    pub(crate) cancel: Option<&'a Cancellation>,
+    pub(crate) cancel: Option<&'a CancelSignal>,
     pub(crate) deadline: Option<Instant>,
 }
 
@@ -21,7 +21,7 @@ impl Guard<'_> {
     };
 }
 
-async fn cancelled(cancel: Option<&Cancellation>) {
+async fn cancelled(cancel: Option<&CancelSignal>) {
     match cancel {
         Some(cancel) => cancel.wait().await,
         None => std::future::pending().await,

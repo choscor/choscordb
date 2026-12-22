@@ -344,6 +344,29 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY2(brown, "The MariaDB choice shows the MariaDB seal");
     }
 
+    void sqlServerProfileChoiceUsesServerFieldsAndDefaultPort() {
+        using namespace choscordb;
+        EngineAdapter adapter;
+        ProfileDialog dialog(&adapter);
+        dialog.show();
+        auto* driver = dialog.findChild<QComboBox*>("profileDriver");
+        QTRY_VERIFY(driver->isEnabled());
+        auto* sqlServer = dialog.findChild<QPushButton*>("profileDriverSqlServer");
+        QVERIFY(sqlServer);
+        sqlServer->click();
+        QCOMPARE(driver->currentData().toString(), QString("sqlserver"));
+        QVERIFY(sqlServer->isChecked());
+        QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 1433);
+        QCOMPARE(dialog.findChild<QLabel*>("profileDatabaseHelp")->text(),
+                 QString("If empty, the connection opens the master database."));
+        QVERIFY(dialog.findChild<QLineEdit*>("profileHost")->isVisible());
+        QVERIFY(dialog.findChild<QLineEdit*>("profileDatabase")->isVisible());
+        QVERIFY(!dialog.findChild<QLineEdit*>("profilePath")->isVisible());
+        QVERIFY(!dialog.findChild<QComboBox*>("profileConnectBy")->isVisibleTo(&dialog));
+        QVERIFY(dialog.findChild<QPushButton*>("profileTabSsl")->isVisible());
+        QVERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isVisible());
+    }
+
     void oracleProfileChoiceConnectsByServiceNameOrSid() {
         using namespace choscordb;
         EngineAdapter adapter;

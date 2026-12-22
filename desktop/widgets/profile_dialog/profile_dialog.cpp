@@ -9,6 +9,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "design_system/wrap_layout/wrap_layout.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QButtonGroup>
@@ -16,7 +17,6 @@
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGuiApplication>
-#include <QHBoxLayout>
 #include <QHideEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -76,10 +76,11 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     driver_->addItem(tr("MySQL"), "mysql");
     driver_->addItem(tr("MariaDB"), "mariadb");
     driver_->addItem(tr("Oracle"), "oracle");
+    driver_->addItem(tr("SQL Server"), "sqlserver");
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
-    auto* drivers = new QHBoxLayout(driverRow);
+    auto* drivers = new design::WrapLayout(driverRow);
     drivers->setContentsMargins(0, 0, 0, 0);
     drivers->setSpacing(design::spacing(design::Spacing::Two));
     driverChoices_ = new QButtonGroup(this);
@@ -101,8 +102,8 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("MySQL"), "profileDriverMysql", 2);
     choice(tr("MariaDB"), "profileDriverMariadb", 3);
     choice(tr("Oracle"), "profileDriverOracle", 4);
+    choice(tr("SQL Server"), "profileDriverSqlServer", 5);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
-    drivers->addStretch(1);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
     auto line = [this](const char* object) {
         auto* edit = new QLineEdit(form_);

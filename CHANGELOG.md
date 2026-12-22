@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added SQL Server and Azure SQL connections with their own profile choice and logo. Run scripts with `GO` batches, browse and edit tables, import files, change table structures, and show DDL, ER diagrams and query plans. No client library is necessary.
+- Saving the first SQL Server connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
 - Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
 - A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.

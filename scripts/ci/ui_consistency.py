@@ -64,6 +64,7 @@ DESIGN_NON_VISUAL = {
     "PreviewWindow",
     "RowMark",
     "ThemeManager",
+    "WrapLayout",
 }
 STRUCTURAL_CONTROLS = {
     "QDialogButtonBox",

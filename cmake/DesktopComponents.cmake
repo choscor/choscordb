@@ -33,6 +33,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/right_sheet/right_sheet.cpp
   desktop/design_system/select/select_popup.cpp
   desktop/design_system/separator/separator.cpp
+  desktop/design_system/wrap_layout/wrap_layout.cpp
   desktop/design_system/panel_state/panel_state.cpp
   desktop/design_system/spinner/spinner.cpp
   desktop/design_system/status_line/status_line.cpp
