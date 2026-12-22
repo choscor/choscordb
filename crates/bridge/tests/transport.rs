@@ -1368,7 +1368,6 @@ fn row_status_policy_carries_kind_retry_and_message() {
     assert_eq!(filter_delay_milliseconds(), 150);
     assert_eq!(layout_save_delay_milliseconds(), 300);
     assert_eq!(tab_count_sample_milliseconds(), 1_000);
-    assert_eq!(pin_reveal_retry_milliseconds(), 50);
     assert_eq!(recovery_save_delay_milliseconds(), 350);
     assert_eq!(completion_delay_milliseconds(), 60);
     assert_eq!(json_menu_retry_milliseconds(), 20);

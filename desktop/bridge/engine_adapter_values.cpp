@@ -274,7 +274,6 @@ CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ChildrenLoading);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ChildrenFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionUnavailable);
-CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionNotReady);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionDeselected);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, RevealFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ObjectUnavailable);
@@ -438,6 +437,18 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Rollback);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Ended);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, EndFailed);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Disconnect);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Idle);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Connecting);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Locating);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Shown);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Failed);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Open);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, NavigatorReady);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Found);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ObjectMissing);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, LookupFailed);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ConnectionLost);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Close);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Idle);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Testing);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Succeeded);
@@ -572,6 +583,14 @@ Transition<GridEditState> EngineAdapter::gridEditTransition(GridEditState state,
              static_cast<TransactionPhase>(next.state.transaction)},
             fromRust(next.error)};
 }
+Presentation EngineAdapter::pinPresentation(PinState state, const QString& detail) {
+    const auto bytes = detail.toUtf8();
+    return fromDto(pin_presentation(static_cast<PinStateDto>(state), utf8View(bytes)));
+}
+Transition<PinState> EngineAdapter::pinTransition(PinState state, PinEvent event) {
+    return fromDto<PinState>(
+        pin_transition(static_cast<PinStateDto>(state), static_cast<PinEventDto>(event)));
+}
 Transition<ProfileTestState> EngineAdapter::profileTestTransition(ProfileTestState state,
                                                                   ProfileTestEvent event) {
     return fromDto<ProfileTestState>(profile_test_transition(
@@ -637,10 +656,6 @@ int EngineAdapter::layoutSaveDelayMs() {
 }
 int EngineAdapter::tabCountSampleMs() {
     static const int milliseconds = int(tab_count_sample_milliseconds());
-    return milliseconds;
-}
-int EngineAdapter::pinRevealRetryMs() {
-    static const int milliseconds = int(pin_reveal_retry_milliseconds());
     return milliseconds;
 }
 int EngineAdapter::recoverySaveDelayMs() {

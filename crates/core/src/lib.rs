@@ -99,6 +99,7 @@ pub use recovery::{
 pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
+pub mod pin_machine;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;
@@ -1166,10 +1167,10 @@ impl Engine {
     pub fn memory_usage(&self) -> MemoryUsage {
         self.memory.usage()
     }
-    pub fn try_event(&mut self) -> Option<Event> {
     pub fn event_signal(&self) -> Arc<EventSignal> {
         self.events_tx.signal().clone()
     }
+    pub fn try_event(&mut self) -> Option<Event> {
         if let Some(failed) = self.take_recovery_failure() {
             return Some(failed);
         }

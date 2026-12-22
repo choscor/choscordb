@@ -237,7 +237,6 @@ enum class RowStatusCause : uint8_t {
     ChildrenFailed,
     ConnectionFailed,
     ConnectionUnavailable,
-    ConnectionNotReady,
     ConnectionDeselected,
     RevealFailed,
     ObjectUnavailable,
@@ -453,6 +452,16 @@ enum class GridEditEvent : uint8_t {
     Ended,
     EndFailed,
     Disconnect
+};
+enum class PinState : uint8_t { Idle, Connecting, Locating, Shown, Failed };
+enum class PinEvent : uint8_t {
+    Open,
+    NavigatorReady,
+    Found,
+    ObjectMissing,
+    LookupFailed,
+    ConnectionLost,
+    Close
 };
 enum class ProfileTestState : uint8_t {
     Idle,
@@ -787,6 +796,8 @@ class EngineAdapter final : public QObject {
     static Transition<UpdaterState> updaterTransition(UpdaterState state, UpdaterEvent event);
     static Presentation gridEditPresentation(GridEditState state, const QString& detail = {});
     static Transition<GridEditState> gridEditTransition(GridEditState state, GridEditEvent event);
+    static Presentation pinPresentation(PinState state, const QString& detail = {});
+    static Transition<PinState> pinTransition(PinState state, PinEvent event);
     static Presentation profileTestPresentation(ProfileTestState state, const QString& detail = {});
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
@@ -800,7 +811,6 @@ class EngineAdapter final : public QObject {
     static int savedSqlDragExpandMs();
     static int layoutSaveDelayMs();
     static int tabCountSampleMs();
-    static int pinRevealRetryMs();
     static int recoverySaveDelayMs();
     static int completionDelayMs();
     static int jsonMenuRetryMs();
@@ -901,7 +911,12 @@ class EngineAdapter final : public QObject {
     void metadataSubmissionFailed(quint64 connection, const QString& parent, quint64 token,
                                   const QString& error);
 
+  protected:
+    bool event(QEvent* event) override;
+
   private:
+    void waitForEvents();
+    void drainEvents();
     void requestMetadataPage(quint64 connection, const QString& parent, quint64 requestToken,
                              quint64 offset, bool fresh);
     void trackHistoryClears();
@@ -911,12 +926,7 @@ class EngineAdapter final : public QObject {
     struct Private;
     std::unique_ptr<Private> d_;
 };
-  protected:
-    bool event(QEvent* event) override;
-
 }
-    void waitForEvents();
-    void drainEvents();
 
 Q_DECLARE_METATYPE(choscordb::SavedProfile)
 Q_DECLARE_METATYPE(choscordb::SshHostKeyCandidate)

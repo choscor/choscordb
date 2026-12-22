@@ -164,16 +164,14 @@ void MainWindow::initializePins(const Ui& ui) {
                 const auto root = pinnedModel_->index(row, 0);
                 const auto key = pinnedModel_->pinKey(root);
                 if (!pinnedList_->isExpanded(root) || pinnedModel_->sourceIndex(root).isValid() ||
-                    pendingExpansionKeys_.contains(key) || pinExpansionErrors_.contains(key))
+                    pinExpansions_.contains(key) || pinExpansionErrors_.contains(key))
                     continue;
                 const auto* pin = pinFor(pins_, pinRows_, key);
                 if (!pin || pin->unavailable || !selectedProfileIds_.contains(pin->profileId) ||
                     !selectedSessionIds_.contains(pin->profileId))
                     continue;
-                pendingExpansionKeys_.insert(key);
-                pinExpansionRebinding_.insert(key);
-                pinExpansionConnectionIds_.insert(key, selectedSessionIds_.value(pin->profileId));
-                ++pinExpansionGenerations_[key];
+                pinExpansions_.insert(key,
+                                      openPinFlow(selectedSessionIds_.value(pin->profileId), true));
                 pinnedModel_->setStatus(key,
                                         EngineAdapter::rowStatus(RowStatusCause::ChildrenLoading));
             }
@@ -192,12 +190,8 @@ void MainWindow::initializePins(const Ui& ui) {
                 if (!pinnedModel_->isPinnedRoot(index))
                     return;
                 const auto key = pinnedModel_->pinKey(index);
-                pendingExpansionKeys_.remove(key);
-                pinExpansionInFlight_.remove(key);
-                pinExpansionRebinding_.remove(key);
+                pinExpansions_.remove(key);
                 pinExpansionErrors_.remove(key);
-                pinExpansionConnectionIds_.remove(key);
-                ++pinExpansionGenerations_[key];
                 pinnedModel_->setResolved(key, {});
                 renderPins();
             });
@@ -223,11 +217,16 @@ void MainWindow::initializePins(const Ui& ui) {
                 showPresentationToast(this, *pinsLoadFailure_);
                 updatePinnedGeometry();
             });
-    loadWatcher->setFuture(QtConcurrent::run(&pinIoPool_, [store = pinStore_] {
-        QString error;
-        auto loaded = store.load(&error);
-        return std::make_pair(std::move(loaded), std::move(error));
-    }));
+    connect(workspace_->adapter(), &EngineAdapter::profilesReady, loadWatcher,
+            [this, loadWatcher](quint64 token, const QList<SavedProfile>&) {
+                if (token != profileListToken_ || std::exchange(pinsRequested_, true))
+                    return;
+                loadWatcher->setFuture(QtConcurrent::run(&pinIoPool_, [store = pinStore_] {
+                    QString error;
+                    auto loaded = store.load(&error);
+                    return std::make_pair(std::move(loaded), std::move(error));
+                }));
+            });
     navigatorController_->setPinStateResolver(
         [this](const QModelIndex& index) -> std::optional<bool> {
             const auto connection = index.data(NavigatorModel::ConnectionRole).toULongLong();
@@ -345,10 +344,25 @@ void MainWindow::initializePins(const Ui& ui) {
     connect(workspace_, &QueryWorkspace::connectionReady, this, [this](quint64) {
         QTimer::singleShot(0, this, [this] {
             renderPins();
-            tryRevealPendingPin();
-            tryExpandPendingPins();
+            continuePins();
         });
     });
+    auto* continueTimer = new QTimer(this);
+    continueTimer->setSingleShot(true);
+    connect(continueTimer, &QTimer::timeout, this, &MainWindow::continuePins);
+    const auto scheduleContinue = [continueTimer] {
+        if (!continueTimer->isActive())
+            continueTimer->start(0);
+    };
+    connect(navigatorController_, &NavigatorController::selectedConnectionsChanged, continueTimer,
+            scheduleContinue);
+    connect(navigatorController_, &NavigatorController::browsingVisibilityChanged, continueTimer,
+            scheduleContinue);
+    connect(navigatorController_->model(), &QAbstractItemModel::rowsInserted, continueTimer,
+            [scheduleContinue](const QModelIndex& parent) {
+                if (!parent.isValid())
+                    scheduleContinue();
+            });
     connect(savedConnectionsList_, &QListWidget::itemClicked, this,
             [this](QListWidgetItem*) { renderPins(); });
     connect(savedConnectionsList_, &QListWidget::itemActivated, this,
@@ -356,14 +370,13 @@ void MainWindow::initializePins(const Ui& ui) {
     connect(
         workspace_->adapter(), &EngineAdapter::eventReady, this, [this](const BridgeEvent& event) {
             if (event.kind == "connection_failed") {
-                for (const auto& key : pendingExpansionKeys_.values()) {
-                    if (!pinExpansionConnectionIds_.contains(key) ||
-                        pinExpansionConnectionIds_.value(key) != event.id)
+                for (const auto& key : pinExpansions_.keys()) {
+                    auto flow = pinExpansions_.value(key);
+                    if (flow.connection != event.id || !movePin(flow, PinEvent::ConnectionLost))
                         continue;
-                    pendingExpansionKeys_.remove(key);
-                    pinExpansionInFlight_.remove(key);
+                    pinExpansions_.remove(key);
                     const auto status = EngineAdapter::rowStatus(RowStatusCause::ConnectionFailed);
-                    if (pinExpansionRebinding_.remove(key)) {
+                    if (flow.rebinding) {
                         failPinExpansion(key, status, true);
                         continue;
                     }
@@ -373,14 +386,14 @@ void MainWindow::initializePins(const Ui& ui) {
             }
             if (event.kind == "connection_failed" || event.kind == "disconnected")
                 renderPins();
-            if (!pendingPinKey_.isEmpty() && event.kind == "connection_failed") {
-                const auto* pin = pinFor(pins_, pinRows_, pendingPinKey_);
-                if (pin && !selectedProfileIds_.contains(pin->profileId) &&
-                    !pendingBrowseProfiles_.contains(pin->profileId) &&
-                    !selectedSessionIds_.contains(pin->profileId)) {
-                    pendingPinKey_.clear();
-                    pinStartAttempts_ = 0;
-                }
+            if (!openingPinKey_.isEmpty() &&
+                (event.kind == "connection_failed" || event.kind == "disconnected")) {
+                const auto* pin = pinFor(pins_, pinRows_, openingPinKey_);
+                if (openingPin_.connection == event.id ||
+                    (pin && !selectedProfileIds_.contains(pin->profileId) &&
+                     !pendingBrowseProfiles_.contains(pin->profileId) &&
+                     !selectedSessionIds_.contains(pin->profileId)))
+                    closeOpeningPin();
             }
         });
 }
@@ -402,18 +415,14 @@ void MainWindow::renderPins() {
         return;
     for (auto it = pinExpansionErrors_.begin(); it != pinExpansionErrors_.end();)
         it = pinRows_.contains(it.key()) ? std::next(it) : pinExpansionErrors_.erase(it);
-    if (!pendingPinKey_.isEmpty() && !pinRows_.contains(pendingPinKey_))
-        pendingPinKey_.clear();
-    for (const auto& key : pendingExpansionKeys_.values()) {
+    if (!openingPinKey_.isEmpty() && !pinRows_.contains(openingPinKey_))
+        closeOpeningPin();
+    for (const auto& key : pinExpansions_.keys()) {
         const auto* found = pinFor(pins_, pinRows_, key);
         if (found && (selectedProfileIds_.contains(found->profileId) ||
                       pendingBrowseProfiles_.contains(found->profileId)))
             continue;
-        pendingExpansionKeys_.remove(key);
-        pinExpansionInFlight_.remove(key);
-        pinExpansionRebinding_.remove(key);
-        pinExpansionConnectionIds_.remove(key);
-        ++pinExpansionGenerations_[key];
+        pinExpansions_.remove(key);
         pinExpansionErrors_.insert(key,
                                    EngineAdapter::rowStatus(RowStatusCause::ConnectionDeselected));
     }
@@ -440,7 +449,7 @@ void MainWindow::renderPins() {
                            : liveHidden ? RowStatusCause::Hidden
                                         : RowStatusCause::Disconnected;
         const auto key = pinnedModel_->pinKey(pinnedModel_->index(static_cast<int>(row), 0));
-        if (!pendingExpansionKeys_.contains(key)) {
+        if (!pinExpansions_.contains(key)) {
             const auto error = pinExpansionErrors_.constFind(key);
             pinnedModel_->setStatus(key, error != pinExpansionErrors_.cend()
                                              ? error.value()
@@ -451,22 +460,46 @@ void MainWindow::renderPins() {
     }
 }
 
+bool MainWindow::movePin(PinFlow& flow, PinEvent event) {
+    const auto next = EngineAdapter::pinTransition(flow.state, event);
+    if (next.allowed)
+        flow.state = next.state;
+    return next.allowed;
+}
+
+MainWindow::PinFlow MainWindow::openPinFlow(std::optional<quint64> connection, bool rebinding) {
+    PinFlow flow{.generation = ++pinGeneration_, .connection = connection, .rebinding = rebinding};
+    movePin(flow, PinEvent::Open);
+    return flow;
+}
+
+bool MainWindow::locatingPin(const PinFlow& flow, quint64 generation) const {
+    return flow.generation == generation && flow.state == PinState::Locating;
+}
+
+void MainWindow::continuePins() {
+    tryRevealPendingPin();
+    tryExpandPendingPins();
+}
+
+void MainWindow::closeOpeningPin() {
+    movePin(openingPin_, PinEvent::Close);
+    openingPinKey_.clear();
+}
+
 void MainWindow::expandPin(const QString& key) {
     const auto* found = pinFor(pins_, pinRows_, key);
     if (!found || found->unavailable)
         return;
-    pendingExpansionKeys_.insert(key);
+    const auto profileId = found->profileId;
+    pinExpansions_.insert(key, openPinFlow());
     pinExpansionErrors_.remove(key);
-    pinExpansionConnectionIds_.remove(key);
-    pinExpansionRebinding_.remove(key);
-    ++pinExpansionGenerations_[key];
-    pinExpansionAttempts_.remove(key);
     pinnedModel_->setResolved(key, {});
     pinnedModel_->setStatus(key, EngineAdapter::rowStatus(RowStatusCause::ChildrenLoading));
     const bool blocked = databaseClosePending_ || !workspace_->navigationAllowed() ||
                          workspace_->hasPendingEdits() || !reconnectProfile_;
-    if (blocked || !reconnectProfile_(found->profileId)) {
-        pendingExpansionKeys_.remove(key);
+    if (blocked || !reconnectProfile_(profileId)) {
+        pinExpansions_.remove(key);
         const auto status = EngineAdapter::rowStatus(RowStatusCause::ConnectionUnavailable);
         pinExpansionErrors_.insert(key, status);
         pinnedModel_->setStatus(key, status);
@@ -474,102 +507,80 @@ void MainWindow::expandPin(const QString& key) {
             reportNotice(status.message);
         return;
     }
-    if (pendingBrowseProfiles_.contains(found->profileId) &&
-        pendingBrowseProfiles_.value(found->profileId).connection)
-        pinExpansionConnectionIds_.insert(
-            key, *pendingBrowseProfiles_.value(found->profileId).connection);
-    else if (selectedSessionIds_.contains(found->profileId))
-        pinExpansionConnectionIds_.insert(key, selectedSessionIds_.value(found->profileId));
+    if (const auto flow = pinExpansions_.find(key); flow != pinExpansions_.end()) {
+        const auto browse = pendingBrowseProfiles_.constFind(profileId);
+        if (browse != pendingBrowseProfiles_.cend() && browse->connection)
+            flow->connection = browse->connection;
+        else if (selectedSessionIds_.contains(profileId))
+            flow->connection = selectedSessionIds_.value(profileId);
+    }
     tryExpandPendingPins();
 }
 
 void MainWindow::tryExpandPendingPins() {
     if (!pinnedModel_ || !navigatorController_)
         return;
-    const auto keys = pendingExpansionKeys_.values();
-    for (const auto& key : keys) {
-        if (pinExpansionInFlight_.contains(key))
+    for (const auto& key : pinExpansions_.keys()) {
+        const auto flow = pinExpansions_.value(key);
+        if (flow.state != PinState::Connecting)
             continue;
         const auto* found = pinFor(pins_, pinRows_, key);
         if (!found) {
-            pendingExpansionKeys_.remove(key);
+            pinExpansions_.remove(key);
             continue;
         }
         if (!selectedSessionIds_.contains(found->profileId))
             continue;
         const auto connection = selectedSessionIds_.value(found->profileId);
-        const auto generation = pinExpansionGenerations_.value(key);
+        const auto generation = flow.generation;
         const auto pin = *found;
-        pinExpansionInFlight_.insert(key);
-        if (navigatorController_->resolveObject(
-                connection, pin.ancestryIds, pin.objectId, pin.kind, pin.qualifiedName,
-                pin.relationSubtype,
-                [this, key, generation, profileId = pin.profileId, connection,
-                 rebinding = pinExpansionRebinding_.contains(key)](
-                    NavigatorController::RevealResult result, const QString& reason,
-                    const QModelIndex& source) {
-                    if (generation != pinExpansionGenerations_.value(key) ||
-                        !pendingExpansionKeys_.contains(key) ||
-                        !selectedProfileIds_.contains(profileId) ||
-                        selectedSessionIds_.value(profileId) != connection)
-                        return;
-                    pinExpansionInFlight_.remove(key);
-                    pendingExpansionKeys_.remove(key);
-                    pinExpansionRebinding_.remove(key);
-                    pinExpansionAttempts_.remove(key);
-                    if (result == NavigatorController::RevealResult::Found &&
-                        pinnedModel_->setResolved(key, source)) {
-                        pinnedModel_->setStatus(
-                            key, EngineAdapter::rowStatus(RowStatusCause::Connected));
-                        for (int row = 0; row < pinnedModel_->rowCount(); ++row) {
-                            const auto root = pinnedModel_->index(row, 0);
-                            if (pinnedModel_->pinKey(root) == key &&
-                                pinnedModel_->canFetchMore(root))
-                                pinnedModel_->fetchMore(root);
-                        }
-                        return;
+        const auto current = [this, key, generation, profileId = pin.profileId, connection] {
+            return locatingPin(pinExpansions_.value(key), generation) &&
+                   selectedProfileIds_.contains(profileId) &&
+                   selectedSessionIds_.value(profileId) == connection;
+        };
+        const bool started = navigatorController_->resolveObject(
+            connection, pin.ancestryIds, pin.objectId, pin.kind, pin.qualifiedName,
+            pin.relationSubtype,
+            [this, key, current](NavigatorController::RevealResult result, const QString& reason,
+                                 const QModelIndex& source) {
+                if (!current())
+                    return;
+                auto finished = pinExpansions_.take(key);
+                using Result = NavigatorController::RevealResult;
+                if (result == Result::Found && pinnedModel_->setResolved(key, source)) {
+                    movePin(finished, PinEvent::Found);
+                    pinnedModel_->setStatus(key,
+                                            EngineAdapter::rowStatus(RowStatusCause::Connected));
+                    for (int row = 0; row < pinnedModel_->rowCount(); ++row) {
+                        const auto root = pinnedModel_->index(row, 0);
+                        if (pinnedModel_->pinKey(root) == key && pinnedModel_->canFetchMore(root))
+                            pinnedModel_->fetchMore(root);
                     }
-                    if (result == NavigatorController::RevealResult::Unavailable) {
-                        auto updated = pins_;
-                        for (auto& entry : updated)
-                            if (PinStore::identityKey(entry) == key)
-                                entry.unavailable = true;
-                        savePinsAsync(std::move(updated),
-                                      tr("Could not save unavailable pin state: %1"), rebinding);
-                    }
-                    failPinExpansion(key,
-                                     EngineAdapter::rowStatus(
-                                         result == NavigatorController::RevealResult::Unavailable
-                                             ? RowStatusCause::ObjectUnavailable
-                                             : RowStatusCause::RevealFailed,
-                                         reason),
-                                     rebinding);
-                },
-                [this, key, generation, profileId = pin.profileId, connection] {
-                    return generation == pinExpansionGenerations_.value(key) &&
-                           pendingExpansionKeys_.contains(key) &&
-                           selectedProfileIds_.contains(profileId) &&
-                           selectedSessionIds_.value(profileId) == connection;
-                },
-                !pinExpansionRebinding_.contains(key)))
+                    return;
+                }
+                const bool missing = result == Result::Unavailable;
+                movePin(finished, missing ? PinEvent::ObjectMissing : PinEvent::LookupFailed);
+                if (missing)
+                    markPinUnavailable(key, finished.rebinding);
+                failPinExpansion(key,
+                                 EngineAdapter::rowStatus(missing
+                                                              ? RowStatusCause::ObjectUnavailable
+                                                              : RowStatusCause::RevealFailed,
+                                                          reason),
+                                 finished.rebinding);
+            },
+            current, !flow.rebinding);
+        if (!started)
             continue;
-        pinExpansionInFlight_.remove(key);
-        if (++pinExpansionAttempts_[key] >= 20) {
-            pendingExpansionKeys_.remove(key);
-            failPinExpansion(key, EngineAdapter::rowStatus(RowStatusCause::ConnectionNotReady),
-                             pinExpansionRebinding_.remove(key));
-            continue;
-        }
-        QTimer::singleShot(EngineAdapter::pinRevealRetryMs(), this, [this, key, generation] {
-            if (pendingExpansionKeys_.contains(key) &&
-                pinExpansionGenerations_.value(key) == generation)
-                tryExpandPendingPins();
-        });
+        auto& locating = pinExpansions_[key];
+        movePin(locating, PinEvent::NavigatorReady);
+        locating.connection = connection;
     }
 }
 
 void MainWindow::activatePin(const QString& key) {
-    if (!pendingPinKey_.isEmpty())
+    if (!openingPinKey_.isEmpty())
         return;
     const auto* found = pinFor(pins_, pinRows_, key);
     if (!found)
@@ -589,18 +600,15 @@ void MainWindow::activatePin(const QString& key) {
         return;
     }
     clearPinActivationStatus(this, key);
-    ++pinActivationGeneration_;
-    pinRevealInFlight_ = false;
-    pendingPinKey_ = key;
-    pinStartAttempts_ = 0;
     if (!reconnectProfile_) {
-        pendingPinKey_.clear();
         showPinActivationStatus(this, key, tr("The saved connection for this pin was not found."),
                                 ToastVariant::Danger);
         return;
     }
+    openingPinKey_ = key;
+    openingPin_ = openPinFlow();
     if (!reconnectProfile_(found->profileId)) {
-        pendingPinKey_.clear();
+        closeOpeningPin();
         return;
     }
     renderPins();
@@ -608,87 +616,75 @@ void MainWindow::activatePin(const QString& key) {
 }
 
 void MainWindow::tryRevealPendingPin() {
-    if (pendingPinKey_.isEmpty() || !navigatorController_ || pinRevealInFlight_)
+    if (openingPinKey_.isEmpty() || !navigatorController_ ||
+        openingPin_.state != PinState::Connecting)
         return;
-    const auto* found = pinFor(pins_, pinRows_, pendingPinKey_);
+    const auto* found = pinFor(pins_, pinRows_, openingPinKey_);
     if (!found) {
-        pendingPinKey_.clear();
+        closeOpeningPin();
         return;
     }
-    if (!selectedProfileIds_.contains(found->profileId))
-        return;
-    if (!selectedSessionIds_.contains(found->profileId))
+    if (!selectedProfileIds_.contains(found->profileId) ||
+        !selectedSessionIds_.contains(found->profileId))
         return;
     const auto connection = selectedSessionIds_.value(found->profileId);
-    const auto key = pendingPinKey_;
-    const auto generation = pinActivationGeneration_;
+    const auto key = openingPinKey_;
     const auto pin = *found;
-    pinRevealInFlight_ = true;
-    if (navigatorController_->revealObject(
-            connection, pin.ancestryIds, pin.objectId, pin.kind, pin.qualifiedName,
-            pin.relationSubtype,
-            [this, key, generation, pin, connection](NavigatorController::RevealResult result,
-                                                     const QString& reason) {
-                if (generation != pinActivationGeneration_ || pendingPinKey_ != key)
-                    return;
-                pinRevealInFlight_ = false;
-                pendingPinKey_.clear();
-                pinStartAttempts_ = 0;
-                if (result == NavigatorController::RevealResult::Found) {
-                    clearPinActivationStatus(this, key);
-                    auto* tree = findChild<QTreeView*>("databaseNavigator");
-                    const auto selected = tree ? tree->currentIndex() : QModelIndex{};
-                    const auto selectedKind = selected.data(NavigatorModel::KindRole).toString();
-                    const int pane = EngineAdapter::objectKindTraits(pin.kind).detailPane;
-                    if (pane >= 0 && EngineAdapter::objectKindTraits(selectedKind).relation &&
-                        !EngineAdapter::sidebarChildVisible(selectedKind, pin.kind) &&
-                        selected.data(NavigatorModel::ObjectIdRole).toString() ==
-                            pin.parentObjectId &&
-                        !pin.ancestryIds.isEmpty() &&
-                        pin.ancestryIds.last() == pin.parentObjectId) {
-                        openObjectTab(connection, pin.parentObjectId,
-                                      selected.data(NavigatorModel::QualifiedNameRole).toString(),
-                                      selectedKind,
-                                      selected.data(NavigatorModel::PropertiesRole).toList(), pane);
-                    }
-                    return;
-                }
-                if (result == NavigatorController::RevealResult::Unavailable) {
-                    auto updated = pins_;
-                    for (auto& entry : updated)
-                        if (PinStore::identityKey(entry) == key)
-                            entry.unavailable = true;
-                    savePinsAsync(std::move(updated),
-                                  tr("Could not save unavailable pin state: %1"));
-                }
-                showPinActivationStatus(
-                    this, key,
-                    result == NavigatorController::RevealResult::Unavailable
-                        ? reason
-                        : tr("%1 %2").arg(reason,
-                                          EngineAdapter::recoveryHint(RecoveryHint::ActivatePin)),
-                    ToastVariant::Danger);
-            },
-            [this, key, generation] {
-                return generation == pinActivationGeneration_ && pendingPinKey_ == key;
-            })) {
-        pinStartAttempts_ = 0;
+    const auto current = [this, generation = openingPin_.generation] {
+        return locatingPin(openingPin_, generation);
+    };
+    const bool started = navigatorController_->revealObject(
+        connection, pin.ancestryIds, pin.objectId, pin.kind, pin.qualifiedName, pin.relationSubtype,
+        [this, key, current, pin, connection](NavigatorController::RevealResult result,
+                                              const QString& reason) {
+            if (!current())
+                return;
+            using Result = NavigatorController::RevealResult;
+            movePin(openingPin_, result == Result::Found         ? PinEvent::Found
+                                 : result == Result::Unavailable ? PinEvent::ObjectMissing
+                                                                 : PinEvent::LookupFailed);
+            openingPinKey_.clear();
+            if (result == Result::Found) {
+                clearPinActivationStatus(this, key);
+                openPinnedDetail(pin, connection);
+                return;
+            }
+            if (result == Result::Unavailable)
+                markPinUnavailable(key);
+            showPinActivationStatus(
+                this, key,
+                result == Result::Unavailable
+                    ? reason
+                    : EngineAdapter::pinPresentation(openingPin_.state, reason).message,
+                ToastVariant::Danger);
+        },
+        current);
+    if (!started)
         return;
-    }
-    pinRevealInFlight_ = false;
-    if (++pinStartAttempts_ >= 20) {
-        pendingPinKey_.clear();
-        pinStartAttempts_ = 0;
-        showPinActivationStatus(this, key,
-                                tr("The connection is not ready. %1")
-                                    .arg(EngineAdapter::recoveryHint(RecoveryHint::ActivatePin)),
-                                ToastVariant::Danger);
-        return;
-    }
-    QTimer::singleShot(EngineAdapter::pinRevealRetryMs(), this, [this, key] {
-        if (pendingPinKey_ == key)
-            tryRevealPendingPin();
-    });
+    movePin(openingPin_, PinEvent::NavigatorReady);
+    openingPin_.connection = connection;
+}
+
+void MainWindow::openPinnedDetail(const PinRecord& pin, quint64 connection) {
+    auto* tree = findChild<QTreeView*>("databaseNavigator");
+    const auto selected = tree ? tree->currentIndex() : QModelIndex{};
+    const auto selectedKind = selected.data(NavigatorModel::KindRole).toString();
+    const int pane = EngineAdapter::objectKindTraits(pin.kind).detailPane;
+    if (pane >= 0 && EngineAdapter::objectKindTraits(selectedKind).relation &&
+        !EngineAdapter::sidebarChildVisible(selectedKind, pin.kind) &&
+        selected.data(NavigatorModel::ObjectIdRole).toString() == pin.parentObjectId &&
+        !pin.ancestryIds.isEmpty() && pin.ancestryIds.last() == pin.parentObjectId)
+        openObjectTab(connection, pin.parentObjectId,
+                      selected.data(NavigatorModel::QualifiedNameRole).toString(), selectedKind,
+                      selected.data(NavigatorModel::PropertiesRole).toList(), pane);
+}
+
+void MainWindow::markPinUnavailable(const QString& key, bool background) {
+    auto updated = pins_;
+    for (auto& entry : updated)
+        if (PinStore::identityKey(entry) == key)
+            entry.unavailable = true;
+    savePinsAsync(std::move(updated), tr("Could not save unavailable pin state: %1"), background);
 }
 
 void MainWindow::failPinExpansion(const QString& key, const RowStatus& status, bool rebinding) {

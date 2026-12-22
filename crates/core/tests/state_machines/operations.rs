@@ -1,4 +1,4 @@
-use choscordb_core::{export_machine, profile_test_machine, updater_machine};
+use choscordb_core::{export_machine, pin_machine, profile_test_machine, updater_machine};
 use choscordb_driver_api::{Body, Tone};
 
 #[test]
@@ -86,6 +86,21 @@ fn success_toasts_name_their_result() {
             "The keychain is locked."
         )),
         "Connection saved"
+    );
+}
+
+#[test]
+fn pin_step_and_presentation_match_the_spec() {
+    use pin_machine::{PinEvent, PinState, present, step};
+    let table = crate::table::load("pin");
+    table.assert_step(&PinState::ALL, &PinEvent::ALL, step);
+    table.assert_present(&PinState::ALL, |state| present(state, ""));
+    assert_eq!(
+        present(&PinState::Failed, "The connection failed.").message,
+        format!(
+            "The connection failed. {}",
+            choscordb_driver_api::recovery_hint(choscordb_driver_api::RecoveryHint::ActivatePin)
+        )
     );
 }
 

@@ -1,0 +1,27 @@
+{
+  "states": ["Idle", "Connecting", "Locating", "Shown", "Failed"],
+  "events": ["Open", "NavigatorReady", "Found", "ObjectMissing", "LookupFailed", "ConnectionLost", "Close"],
+  "transitions": [
+    ["Connecting", "Close", "Idle"],
+    ["Connecting", "ConnectionLost", "Failed"],
+    ["Connecting", "NavigatorReady", "Locating"],
+    ["Failed", "Close", "Idle"],
+    ["Failed", "Open", "Connecting"],
+    ["Idle", "Close", "Idle"],
+    ["Idle", "Open", "Connecting"],
+    ["Locating", "Close", "Idle"],
+    ["Locating", "ConnectionLost", "Failed"],
+    ["Locating", "Found", "Shown"],
+    ["Locating", "LookupFailed", "Failed"],
+    ["Locating", "ObjectMissing", "Failed"],
+    ["Shown", "Close", "Idle"],
+    ["Shown", "Open", "Connecting"]
+  ],
+  "presentation": {
+    "Idle": {"tone": "Neutral", "busy": false, "body": "None", "pane": "Unchanged", "toast": false},
+    "Connecting": {"tone": "Neutral", "busy": true, "body": "None", "pane": "Unchanged", "toast": false},
+    "Locating": {"tone": "Neutral", "busy": true, "body": "None", "pane": "Unchanged", "toast": false},
+    "Shown": {"tone": "Neutral", "busy": false, "body": "None", "pane": "Unchanged", "toast": false},
+    "Failed": {"tone": "Error", "busy": false, "body": "None", "pane": "Unchanged", "toast": false}
+  }
+}

@@ -191,7 +191,6 @@ pub fn row_status_policy(cause: ffi::RowStatusCauseDto, detail: &str) -> ffi::Ro
         Dto::ChildrenFailed => Cause::ChildrenFailed,
         Dto::ConnectionFailed => Cause::ConnectionFailed,
         Dto::ConnectionUnavailable => Cause::ConnectionUnavailable,
-        Dto::ConnectionNotReady => Cause::ConnectionNotReady,
         Dto::ConnectionDeselected => Cause::ConnectionDeselected,
         Dto::RevealFailed => Cause::RevealFailed,
         Dto::ObjectUnavailable => Cause::ObjectUnavailable,
@@ -268,10 +267,6 @@ pub fn layout_save_delay_milliseconds() -> u32 {
 
 pub fn tab_count_sample_milliseconds() -> u32 {
     choscordb_driver_api::TAB_COUNT_SAMPLE_MILLISECONDS
-}
-
-pub fn pin_reveal_retry_milliseconds() -> u32 {
-    choscordb_driver_api::PIN_REVEAL_RETRY_MILLISECONDS
 }
 
 pub fn recovery_save_delay_milliseconds() -> u32 {

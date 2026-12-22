@@ -28,7 +28,7 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
 | A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
 
-The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`) have the same check.
+The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_test`, `pin`) have the same check.
 Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
 
 ## How the check works
@@ -52,7 +52,7 @@ Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/actor.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
 ```
 
 ### Coverage record
@@ -66,6 +66,7 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | export | `specs/export/Export.tla`, `transitions.json` | `export_machine.rs`: `step`, `present`, `present_import`, `present_sql_file`, `present_backup` | `state_machines/operations.rs` |
 | updater | `specs/updater/Updater.tla`, `transitions.json` | `updater_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 | profile_test | `specs/profile_test/ProfileTest.tla`, `transitions.json` | `profile_test_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
+| pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
 
