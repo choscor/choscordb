@@ -557,7 +557,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 menu->setAttribute(Qt::WA_DeleteOnClose);
                 auto* connectAction = menu->addAction(tr("Connect"));
                 connectAction->setObjectName("connectSavedConnection");
-                connectAction->setEnabled(!selectedProfileIds_.contains(profile.id) &&
+                connectAction->setEnabled(!session && !selectedProfileIds_.contains(profile.id) &&
                                           !pendingBrowseProfiles_.contains(profile.id));
                 connect(connectAction, &QAction::triggered, this,
                         [selectProfile, item] { selectProfile(item); });

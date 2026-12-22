@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QScopedValueRollback>
+#include <QStyle>
 #include <QWidget>
 
 namespace choscordb::design::detail {
@@ -112,7 +113,7 @@ class EmbeddedPopup final : public QObject {
                     QPoint(x, parent->y() + parent->actionGeometry(parent->activeAction()).top() -
                                   menuShadowMargin());
             }
-            const QSize size = surface_->size().boundedTo(owner_->size());
+            const QSize size = fittingSize();
             surface_->setMinimumSize(0, 0);
             surface_->resize(size);
             const int inset = cursor.isValid() || bar ? menuShadowMargin() : 0;
@@ -211,6 +212,25 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    void setCompact(QMenu* menu, bool compact) {
+        if (menu->property("compact").toBool() == compact)
+            return;
+        menu->setProperty("compact", compact);
+        menu->style()->unpolish(menu);
+        menu->style()->polish(menu);
+        QEvent changed(QEvent::StyleChange);
+        QApplication::sendEvent(menu, &changed);
+    }
+    QSize fittingSize() {
+        if (auto* menu = qobject_cast<QMenu*>(surface_.data())) {
+            setCompact(menu, false);
+            if (menu->sizeHint().height() > owner_->height()) {
+                setCompact(menu, true);
+                return menu->sizeHint().boundedTo(owner_->size());
+            }
+        }
+        return surface_->size().boundedTo(owner_->size());
+    }
     void updateTheme() {
         if (!origin_ || updatingTheme_)
             return;

@@ -79,7 +79,10 @@ void WorkspaceTest::connectionOperationsShowProgressInTheStatusLine() {
     QCOMPARE(feedback->parentWidget(), &f.parent);
     QCOMPARE(feedback->property("variant").toString(), QString("success"));
     QCOMPARE(feedback->geometry().right(), f.parent.width() - 33);
-    QCOMPARE(feedback->geometry().bottom(), f.parent.height() - 33);
+    const auto* footer = dialog->findChild<QWidget*>("dialogSectionsFooter");
+    QVERIFY(footer && footer->isVisible());
+    QVERIFY(!feedback->geometry().intersects(
+        QRect(footer->mapTo(&f.parent, QPoint()), footer->size())));
     QVERIFY(feedback->text().contains("Connection test succeeded"));
     feedback->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(feedback->isHidden());

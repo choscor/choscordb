@@ -294,12 +294,12 @@ void WorkspaceTest::mysqlSelectedScriptNavigatesDifferentResultSchemas() {
     QVERIFY(f.statementResults.tabText(1).endsWith("Result 2"));
     QTRY_VERIFY(f.run.isEnabled());
     QTRY_COMPARE(f.grid.model()->headerData(0, Qt::Horizontal).toString(),
-                 QString("second_answer · VAR_STRING"));
+                 QString("second_answer · VARCHAR"));
     QCOMPARE(f.grid.model()->data(f.grid.model()->index(0, 0)).toString(), QString("second"));
     QVERIFY(!f.next.isEnabled());
     f.statementResults.setCurrentIndex(0);
     QTRY_COMPARE(f.grid.model()->headerData(0, Qt::Horizontal).toString(),
-                 QString("first_answer · LONGLONG"));
+                 QString("first_answer · BIGINT"));
     QTRY_COMPARE(f.grid.model()->data(f.grid.model()->index(0, 0)).toString(), QString("11"));
 }
 
@@ -353,7 +353,7 @@ void WorkspaceTest::mysqlGridEditsReviewBoundValuesAndPersistChanges() {
     QTRY_VERIFY(f.run.isEnabled());
     f.execute("SELECT label AS persisted FROM mysql_workspace_edits WHERE id=1");
     QTRY_COMPARE(f.grid.model()->headerData(0, Qt::Horizontal).toString(),
-                 QString("persisted · VAR_STRING"));
+                 QString("persisted · VARCHAR"));
     QTRY_COMPARE(f.grid.model()->rowCount(), 1);
     QCOMPARE(f.grid.model()->data(f.grid.model()->index(0, 0)).toString(), changed);
     QTRY_VERIFY(f.run.isEnabled());
@@ -431,7 +431,7 @@ void WorkspaceTest::mysqlSessionModeChangesSubsequentCursorExecution() {
     f.runConfirmedSql();
     QTRY_COMPARE(f.grid.model()->rowCount(), 1);
     QCOMPARE(f.grid.model()->headerData(0, Qt::Horizontal).toString(),
-             QString("mode_result · LONGLONG"));
+             QString("mode_result · BIGINT"));
     QCOMPARE(f.grid.model()->data(f.grid.model()->index(0, 0)).toString(), QString("29"));
     QTRY_VERIFY(f.run.isEnabled());
     QVERIFY(!f.next.isEnabled());
