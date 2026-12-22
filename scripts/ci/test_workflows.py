@@ -53,6 +53,7 @@ FULL_SUITE_WORKFLOWS = (
     "database-integration.yml",
     "duckdb-integration.yml",
     "linux.yml",
+    "macos-package.yml",
     "oracle-integration.yml",
     "security.yml",
     "sqlserver-integration.yml",
@@ -456,7 +457,8 @@ class WorkflowPolicyTests(unittest.TestCase):
                     )
                     content = yaml_block(content, "cpp", 2)
                     runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
-                self.assertEqual(set(runners), {"macos-15"})
+                runner = "macos-26" if name == "macos-package.yml" else "macos-15"
+                self.assertEqual(set(runners), {runner})
                 self.assertNotIn("apt-get", content)
                 self.assertNotIn("services:", content)
 

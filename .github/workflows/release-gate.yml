@@ -75,10 +75,14 @@ jobs:
     uses: ./.github/workflows/cross-platform-release.yml
     with:
       tag: ${{ github.ref_name }}
+  macpackage:
+    name: macOS package
+    needs: candidate
+    uses: ./.github/workflows/macos-package.yml
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, coverage, security, codeql, dynamic, packages]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, coverage, security, codeql, dynamic, packages, macpackage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
