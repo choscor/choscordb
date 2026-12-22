@@ -485,6 +485,7 @@ fn recovery_transport_preserves_typed_documents_and_policy_without_connecting() 
         id: "tab-1".into(),
         title: "Recovered SQL".into(),
         sql: "SELECT '🦀é';".into(),
+        sql_stored: false,
         has_profile: true,
         profile_id: "saved-profile".into(),
         has_file: true,
