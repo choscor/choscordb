@@ -43,9 +43,9 @@ void QueryWorkspace::appendCopyMenu(QMenu& menu, bool current, bool selected) {
     copyAs->setObjectName("copyRowsAs");
     const bool page = current && model_->rowCount() > 0 && model_->columnCount() > 0;
     copyAs->menuAction()->setEnabled(page);
-    const auto add = [this, copyAs](const QString& name, const QString& text, bool enabled,
+    const auto add = [this, copyAs](const QString& name, const QString& label, bool enabled,
                                     int scope, const QString& format) {
-        auto* action = copyAs->addAction(text);
+        auto* action = copyAs->addAction(label);
         action->setObjectName(name);
         action->setEnabled(enabled);
         connect(action, &QAction::triggered, this,

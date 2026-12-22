@@ -110,7 +110,7 @@ Passwords and other secrets go to the credential store of the operating system.
 
 ## Verify a change
 
-Run `python3 scripts/ci/quality.py fast`.
+Run `python3 scripts/ci/quality.py light`.
 [Continuous integration and quality gates](ci.md) gives the stages and the focused commands.
 The test preset uses the Qt `offscreen` platform and real SQLite through Rust, CXX and Qt.
 The live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests need a fixture from [Tests and fixtures](testing.md).

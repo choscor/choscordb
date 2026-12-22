@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 FEED = "choscordb-appcast.xml"
+GATE = "release-gate.yml"
 
 
 def version_tuple(value):
@@ -155,6 +156,11 @@ def publish(
     def preflight():
         if store.tag_commit(tag) != manifest["source_commit"]:
             raise ValueError("remote tag does not match verified source commit")
+        if not store.gate_passed(manifest["source_commit"]):
+            raise ValueError(
+                "the release gate did not pass for the source commit; "
+                f"run the {GATE} workflow on the release tag"
+            )
         releases = store.releases()
         for release in releases:
             if release["draft"] or release["prerelease"]:
@@ -277,6 +283,17 @@ class GitHubStore:
                 break
             obj = self.api("git/tags/" + obj["sha"])["object"]
         raise ValueError("remote tag does not resolve to a commit")
+
+    def gate_passed(self, commit):
+        runs = self.api(
+            f"actions/workflows/{GATE}/runs?head_sha={commit}"
+            "&event=workflow_dispatch&per_page=100"
+        )["workflow_runs"]
+        runs = [run for run in runs if run["head_sha"] == commit]
+        if not runs:
+            return False
+        newest = max(runs, key=lambda run: run["run_number"])
+        return newest["status"] == "completed" and newest["conclusion"] == "success"
 
     def releases(self):
         records = []

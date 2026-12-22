@@ -35,6 +35,24 @@ class CppPortabilityTest(unittest.TestCase):
             [f"desktop/widgets/sample.cpp:{line}: {message}" for line in (1, 2, 3)],
         )
 
+    def test_rejects_a_name_that_hides_a_using_declaration(self):
+        source = (
+            "using query_workspace_detail::text;\n"
+            "const auto add = [this](const QString& text, bool enabled) {};\n"
+            "const auto label = text(event.error);\n"
+            "show(first, text(second));\n"
+        )
+        result = self.check(source)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "desktop/widgets/sample.cpp:2: a variable named text hides the name "
+                "from the using declaration and fails MSVC C4459 (rename it)"
+            ],
+        )
+        self.assertEqual(self.check(source.partition("\n")[2]).returncode, 0)
+
     def test_accepts_data_calls_and_other_names(self):
         result = self.check(
             "auto* mime = new QMimeData;\n"

@@ -14,8 +14,9 @@ The maintainer makes the changes and opens the pull requests.
 
 ## Checks
 
-Run `python3 scripts/ci/quality.py fast` before each change.
-For a C++ or desktop change, also run `full`.
+Run `python3 scripts/ci/quality.py light` before each pull request.
+For a C++ or desktop change, also build the app and run the CTest targets that the change affects.
+Open the pull request into `next`. The full suite runs when a batch goes into `main`.
 [Continuous integration and quality gates](docs/ci.md) gives the commands, the stages and the fixes.
 If a tool is missing, `quality.py` shows its install command.
 The feed signature tests need OpenSSL 3 on `PATH`. On macOS, install `openssl@3`.
