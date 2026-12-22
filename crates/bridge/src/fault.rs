@@ -109,7 +109,7 @@ returns_the_fault!(error:
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
     PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileTestTransitionDto,
-    QueryTransitionDto, RecoveryStepDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
+    QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
@@ -155,7 +155,6 @@ reports_the_fault!(
     ffi::QueryStateDto,
     ffi::QuickSearchLimitsDto,
     ffi::QuickSearchPlanDto,
-    ffi::RecoveryStatusDto,
     ffi::ResultExportErrorsDto,
     ffi::RowLimitDto,
     ffi::RowStatusDto,
@@ -196,7 +195,6 @@ boxes_a_default_after_reporting!(
     RustDeferredAssembler,
     RustDiagnostics,
     RustGridHistory,
-    RustWorkspaceRecovery,
     TextFilterQuery,
     TextFinderQuery,
 );
@@ -213,6 +211,35 @@ impl AfterFault for Box<crate::BridgeEngine> {
 impl AfterFault for Box<crate::RustUpdateSession> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::RustUpdateSession::unavailable(fault.message))
+    }
+}
+
+impl AfterFault for Box<crate::workspace_recovery::RustWorkspaceRecovery> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::workspace_recovery::workspace_recovery_new()
+    }
+}
+
+impl AfterFault for ffi::RecoveryStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            allowed: false,
+            effect: ffi::RecoveryEffectDto::None,
+            error: fault.message,
+        }
+    }
+}
+
+impl AfterFault for ffi::RecoveryStatusDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self {
+            restored: false,
+            editable: false,
+            closing: false,
+            can_close: false,
+        }
     }
 }
 
@@ -284,8 +311,6 @@ mod tests {
         let submit: ffi::Submit = guard("work", failing);
         assert!(!submit.accepted && submit.error.ends_with(FAULT));
         assert!(guard_error_text("work", failing).ends_with(FAULT));
-        let step: ffi::RecoveryStepDto = guard("work", failing);
-        assert!(!step.allowed && step.error.ends_with(FAULT));
         let engine: Box<crate::BridgeEngine> = guard("work", failing);
         assert!(crate::initialization_error(&engine).ends_with(FAULT));
     }

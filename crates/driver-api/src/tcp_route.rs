@@ -1,10 +1,8 @@
 use crate::{
-    DriverError, ErrorKind, Result, Secret, SocksProxy, SocksRelay, SshForward, SshLocalForward,
-    SshTunnel, tcp_host, validate_socks_secret,
+    DriverError, ErrorKind, Result, Secret, ServerAddress, SocksProxy, SocksRelay, SshForward,
+    SshLocalForward, SshTunnel, tcp_host, validate_socks_secret,
 };
 use std::{collections::BTreeMap, net::Ipv4Addr, sync::Arc, time::Duration};
-
-const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct TcpRouteOptions {
     pub host: String,
@@ -22,11 +20,17 @@ pub struct TcpRoute {
     pub host: String,
     pub port: u16,
     forwarded: bool,
-    _tunnel: Option<Arc<SshLocalForward>>,
+    tunnel: Option<Arc<SshLocalForward>>,
     _relay: Option<Arc<SocksRelay>>,
 }
 
 impl TcpRoute {
+    pub fn take_failure(&self) -> Option<DriverError> {
+        self.tunnel
+            .as_ref()
+            .and_then(|tunnel| tunnel.take_failure())
+    }
+
     pub fn forwarded(&self) -> bool {
         self.forwarded
     }
@@ -51,12 +55,18 @@ impl TcpRouteOptions {
         Ok(self)
     }
 
+    pub fn server_address(&self, product: &'static str) -> ServerAddress {
+        ServerAddress::routed(
+            product,
+            &self.host,
+            self.port,
+            self.ssh.as_ref(),
+            self.proxy.as_ref(),
+        )
+    }
+
     pub fn connect_timeout(&self) -> Duration {
-        self.ssh
-            .as_ref()
-            .map_or(DIRECT_CONNECT_TIMEOUT, |settings| {
-                Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-            })
+        SshTunnel::connect_timeout(self.ssh.as_ref())
     }
 
     pub async fn open(self, fresh: bool) -> Result<TcpRoute> {
@@ -100,7 +110,7 @@ impl TcpRouteOptions {
                 host: address.ip().to_string(),
                 port: address.port(),
                 forwarded: true,
-                _tunnel: Some(tunnel),
+                tunnel: Some(tunnel),
                 _relay: None,
             });
         }
@@ -111,7 +121,7 @@ impl TcpRouteOptions {
                 host: Ipv4Addr::LOCALHOST.to_string(),
                 port: relay.port(),
                 forwarded: true,
-                _tunnel: None,
+                tunnel: None,
                 _relay: Some(relay),
             });
         }
@@ -119,7 +129,7 @@ impl TcpRouteOptions {
             host,
             port,
             forwarded: false,
-            _tunnel: None,
+            tunnel: None,
             _relay: None,
         })
     }

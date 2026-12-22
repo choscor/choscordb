@@ -18,6 +18,15 @@ const TRUST_MARKERS: [&str; 6] = [
     "unknown ca",
 ];
 
+const CLIENT_CERTIFICATE_ALERTS: [&str; 6] = [
+    "alert unknown ca",
+    "alert bad certificate",
+    "alert certificate required",
+    "alert certificate expired",
+    "alert certificate revoked",
+    "alert certificate unknown",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrustedRoots {
     #[default]
@@ -49,9 +58,23 @@ pub fn ssl_unavailable() -> DriverError {
     )
 }
 
+pub fn client_certificate_refused(detail: &str) -> Option<DriverError> {
+    let lower = detail.to_lowercase();
+    CLIENT_CERTIFICATE_ALERTS
+        .iter()
+        .any(|alert| lower.contains(alert))
+        .then(|| {
+            DriverError::new(
+                ErrorKind::Tls,
+                "The server did not accept the client certificate. Choose a certificate and a key that this server trusts on the SSL tab.",
+            )
+        })
+}
+
 impl TlsPolicy {
     pub fn handshake_failure(&self, detail: &str) -> DriverError {
-        DriverError::new(ErrorKind::Tls, self.explain(detail))
+        client_certificate_refused(detail)
+            .unwrap_or_else(|| DriverError::new(ErrorKind::Tls, self.explain(detail)))
     }
 
     fn explain(&self, detail: &str) -> String {

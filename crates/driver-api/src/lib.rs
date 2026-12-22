@@ -45,6 +45,8 @@ pub use schema_graph::{
 };
 mod result_cells;
 pub use result_cells::{ResultCellColumn, ResultCellForeignKey, ResultCellTable};
+mod server_address;
+pub use server_address::{ServerAddress, ServerRoute};
 mod socks;
 mod socks_relay;
 pub use socks_relay::SocksRelay;
@@ -52,6 +54,8 @@ mod sqlite_uri;
 mod ssh_askpass;
 mod ssh_command;
 mod ssh_context;
+#[cfg(unix)]
+mod ssh_failure;
 mod ssh_forward;
 mod ssh_identity;
 mod ssh_local;

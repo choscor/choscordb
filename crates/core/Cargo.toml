@@ -40,6 +40,11 @@ choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+native-tls = "0.2"
+openssl = "0.10"
+tokio-native-tls = "0.3"
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
 rustix = { version = "1", features = ["fs"] }
