@@ -234,6 +234,7 @@ void WorkspaceTest::previousPageUsesSharedHotCache() {
     const auto before = f.workspace.adapter()->cacheUsage();
     QVERIFY(before.residentBytes > 0);
     f.previous.click();
+    QVERIFY(f.cancel.isEnabled());
     QTRY_COMPARE(f.grid.model()->rowCount(), 1000);
     QVERIFY(f.workspace.adapter()->cacheUsage().hits > before.hits);
     QVERIFY(f.workspace.adapter()->memoryUsage().used >=

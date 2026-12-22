@@ -181,6 +181,9 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(widgets_.grid, &QTableView::activated, this, openDetail);
     connect(model_, &ResultTableModel::pendingEditsChanged, this,
             &QueryWorkspace::pendingEditsChanged);
+    connect(model_, &ResultTableModel::cellEditRejected, this, [this](const QString& reason) {
+        reportFailure(tr("Could not change the cell"), reason, RecoveryHint::CheckValue);
+    });
     connect(model_, &ResultTableModel::pendingEditsChanged, this, [this](bool) {
         clearReport();
         ++editPolicyGeneration_;
@@ -785,7 +788,7 @@ void QueryWorkspace::updateActions() {
     }
     const bool cancelling = executionState_ == QueryState::Cancelling;
     widgets_.cancel->setEnabled(!cancellationPending_ && query_.has_value() &&
-                                (busy_ || viewBusy_ || executionModeToken_ != 0) &&
+                                (busy_ || fetching_ || viewBusy_ || executionModeToken_ != 0) &&
                                 queryAvailable() && !cancelling);
     widgets_.cancel->setText(cancelling
                                  ? EngineAdapter::queryPresentation(QueryState::Cancelling).message

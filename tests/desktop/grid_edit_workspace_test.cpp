@@ -487,6 +487,37 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(toastMessage(&window).isEmpty());
         QVERIFY(!model->hasPendingEdits());
     }
+    void aRejectedCellValueShowsOneReasonAndLeavesTheCellUnchanged() {
+        choscordb::MainWindow window;
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
+        choscordb::ResultColumn column{};
+        column.name = "id";
+        column.databaseType = "integer";
+        QVERIFY(model->setPage({column}, {{qint64(1)}}, 0));
+        model->setEditableColumns({true}, true, true, {false});
+        QSignalSpy rejected(model, &choscordb::ResultTableModel::cellEditRejected);
+        focusGrid(grid);
+        const auto cell = model->index(0, 0);
+        grid->setCurrentIndex(cell);
+        grid->edit(cell);
+        auto* editor = qobject_cast<QLineEdit*>(grid->indexWidget(cell));
+        QVERIFY(editor);
+        editor->setText("seven");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(rejected.count(), 1);
+        QVERIFY(!rejected.constFirst().constFirst().toString().isEmpty());
+        QTRY_VERIFY(toastMessage(&window).contains("Could not change the cell"));
+        QVERIFY(toastMessage(&window).contains(rejected.constFirst().constFirst().toString()));
+        QVERIFY(!choscordb::design::DialogPresentation::activeDialog());
+        QCOMPARE(cell.data().toString(), QString("1"));
+        QVERIFY(!model->hasPendingEdits());
+        QVERIFY(model->undoLabel().isEmpty());
+        QVERIFY(model->setData(cell, QString("7")));
+        QVERIFY(model->hasPendingEdits());
+        QCOMPARE(rejected.count(), 1);
+    }
     void editChangedDuringPlanningNeverReviewsStaleSnapshot() {
         choscordb::MainWindow window;
         window.show();

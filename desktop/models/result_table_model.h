@@ -184,6 +184,7 @@ class ResultTableModel final : public QAbstractTableModel {
 
   signals:
     void pendingEditsChanged(bool pending);
+    void cellEditRejected(const QString& reason);
 
   private:
     struct CopyShape {
