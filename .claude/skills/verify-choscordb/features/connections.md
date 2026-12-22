@@ -30,7 +30,7 @@ Preconditions:
 - **Choose SQLite.** Run `$V ax focus --id profileDriverSqlite` and `$V ax key space`. The `profilePath` field (`Database file`) and `profileReadOnly` show; the host rows hide.
 - **Enter name and file.** Run `$V ax focus --id profileName`, `$V ax key cmd+a delete`, `$V ax type "Verify demo"`, then `$V ax focus --id profilePath`, `$V ax key cmd+a delete`, `$V ax type "$SEED"`. `$V ax find --id profilePath` shows the path as `value`.
 - **Before shot.** Run `$V shot connections-create-sidebar-02-filled`.
-- **Save and connect.** Choose `Save & connect`. Run `$V ax press --id profileSaveConnect`. The dialog closes. `$V wait --id savedConnections --contains "Verify demo"` and `$V wait --id executionSummary --contains "Verify demo"` both pass. A toast reads `Connection saved.`
+- **Save and connect.** Choose `Save & connect`. Run `$V ax press --id profileSaveConnect`. The dialog closes. `$V wait --id savedConnections --contains "Verify demo"` and `$V wait --id queryConnectionButton --contains "Verify demo"` both pass. A toast reads `Connection saved.`
 - **Select in sidebar.** Run `$V ax focus --id savedConnections --role AXList` and `$V ax key space`. The row description changes from `Hidden from the object navigator` to `Shown in the object navigator`, and `databaseNavigator` gets a `Verify demo` root.
 - **Proof.** Run `$V shot connections-create-sidebar-03-saved` and `$V store --save connections-create-sidebar-04-profiles "select id, json_extract(data,'$.name') name, json_extract(data,'$.configuration') configuration, json_extract(data,'$.credential_ref') credential_ref from connection_profiles"`. One row: name `Verify demo`, driver `sqlite`, the seed path, `read_only` false, `credential_ref` null.
 

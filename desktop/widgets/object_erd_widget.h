@@ -23,6 +23,7 @@ class ObjectErdWidget final : public QWidget {
     void setGraph(const ObjectGraph& graph, const QString& selectedId);
     void clearGraph();
     const ObjectGraph& graph() const { return graph_; }
+    QWidget* searchBar() const { return searchBar_; }
     qreal zoomFactor() const;
     void fitGraph();
 
@@ -47,6 +48,7 @@ class ObjectErdWidget final : public QWidget {
     QGraphicsView* view_;
     QGraphicsScene* scene_;
     QLabel* zoomLevel_ = nullptr;
+    QWidget* searchBar_ = nullptr;
     FilterField* search_ = nullptr;
     QLabel* matches_ = nullptr;
     QHash<QString, QGraphicsRectItem*> boxes_;

@@ -10,6 +10,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/right_sheet/right_sheet.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
@@ -782,30 +783,15 @@ void QueryWorkspace::updateActions() {
     if (widgets_.previousPage)
         widgets_.previousPage->setEnabled(displayedResult && query_ && currentPage_ &&
                                           *currentPage_ > 0 && !inFlight && queryAvailable());
-    if (widgets_.editReason) {
-        widgets_.editReason->setText(readOnlyReason());
-        widgets_.editReason->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
-                                        !model_->canInsert());
-    }
-    if (widgets_.editBar)
-        widgets_.editBar->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
-                                     (model_->canInsert() || model_->canDelete() ||
-                                      model_->hasEditableColumn() || model_->hasPendingEdits()));
+    updateResultHeader(displayedResult, inFlight);
+    const bool idle = !inFlight && !editabilityPlanning_;
     if (widgets_.addRow)
-        widgets_.addRow->setEnabled(model_->canInsert() && !inFlight && !editabilityPlanning_);
-    if (widgets_.addRow)
-        widgets_.addRow->setToolTip(model_->canInsert() ? widgets_.addRow->accessibleName()
-                                                        : readOnlyReason());
-    const bool canRemoveRows = model_->canDelete() || model_->hasInsertedRows();
-    if (widgets_.deleteRows)
-        widgets_.deleteRows->setEnabled(canRemoveRows && model_->rowCount() && !inFlight &&
-                                        !editabilityPlanning_);
-    if (widgets_.deleteRows)
-        widgets_.deleteRows->setToolTip(canRemoveRows ? widgets_.deleteRows->accessibleName()
-                                                      : readOnlyReason());
-    if (widgets_.restoreRows)
-        widgets_.restoreRows->setEnabled(!inFlight && !editabilityPlanning_ &&
-                                         model_->hasDeletedRows());
+        widgets_.addRow->setEnabled(model_->canInsert() && idle);
+    gridAction(GridCommand::DeleteRows)
+        ->setEnabled(displayedResult && (model_->canDelete() || model_->hasInsertedRows()) &&
+                     model_->rowCount() && idle);
+    gridAction(GridCommand::RestoreRows)
+        ->setEnabled(displayedResult && idle && model_->hasDeletedRows());
     setNullAvailable_ = !inFlight && !editabilityPlanning_ && displayedResult;
     updateSetNullAction();
     if (widgets_.applyEdits)
@@ -823,21 +809,57 @@ void QueryWorkspace::updateActions() {
                                       !model_->redoLabel().isEmpty());
     emit activityChanged(inFlight);
     if (!displayedResult) {
-        for (auto* button :
-             {widgets_.addRow, widgets_.deleteRows, widgets_.restoreRows, widgets_.setNull,
-              widgets_.undoEdit, widgets_.redoEdit, widgets_.applyEdits, widgets_.discardEdits})
+        for (auto* button : {widgets_.addRow, widgets_.undoEdit, widgets_.redoEdit,
+                             widgets_.applyEdits, widgets_.discardEdits})
             if (button)
                 button->setEnabled(false);
     }
+    updatePendingChanges(displayedResult);
     updateGridActions();
     updateShortcutToolTips();
 }
-void QueryWorkspace::updateSetNullAction() {
-    if (!widgets_.setNull)
+void QueryWorkspace::updateResultHeader(bool displayedResult, bool inFlight) {
+    const bool columns = model_->columnCount() > 0;
+    const auto show = [displayedResult, inFlight](QWidget* control, bool wanted) {
+        if (control)
+            control->setVisible(displayedResult && (wanted || (inFlight && !control->isHidden())));
+    };
+    const bool editable = model_->canInsert() || model_->canDelete() ||
+                          model_->hasEditableColumn() || model_->hasPendingEdits();
+    show(widgets_.addRow, query_ && columns && editable);
+    if (widgets_.editReason) {
+        const auto reason = readOnlyReason();
+        widgets_.editReason->setToolTip(reason);
+        widgets_.editReason->setAccessibleDescription(reason);
+        widgets_.editReason->setVisible(displayedResult && query_ && columns &&
+                                        !model_->canInsert());
+    }
+    if (!widgets_.header)
         return;
+    show(filterBar_, filterBar_->inUse());
+    show(widgets_.exportResult, query_ && columns);
+    widgets_.header->setVisible(columns || !widgets_.messages->document()->isEmpty() ||
+                                filterBar_->inUse());
+}
+void QueryWorkspace::updatePendingChanges(bool displayedResult) {
+    auto* bar = widgets_.pendingChanges;
+    if (!bar)
+        return;
+    const bool pending =
+        displayedResult && (model_->hasPendingEdits() || !model_->undoLabel().isEmpty() ||
+                            !model_->redoLabel().isEmpty());
+    if (pending) {
+        const auto changes = model_->pendingChanges();
+        bar->setSummary(
+            EngineAdapter::pendingChangesText(changes.edited, changes.added, changes.deleted));
+    }
+    bar->setVisible(pending);
+}
+void QueryWorkspace::updateSetNullAction() {
     const auto* selection = widgets_.grid->selectionModel();
-    widgets_.setNull->setEnabled(setNullAvailable_ && selection &&
-                                 model_->hasEditableCell(selection->selection()));
+    gridAction(GridCommand::SetNull)
+        ->setEnabled(widgets_.addRow && setNullAvailable_ && selection &&
+                     model_->hasEditableCell(selection->selection()));
 }
 void QueryWorkspace::execute(RunScope scope) {
     if (widgets_.objectReadOnly)

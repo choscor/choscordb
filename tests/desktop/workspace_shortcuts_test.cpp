@@ -2,11 +2,13 @@
 #include "app/editor_preferences.h"
 #include "app/main_window.h"
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "models/shortcut_catalog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTabBar>
@@ -188,20 +190,42 @@ class WorkspaceShortcutsTest : public QObject {
         for (const auto& row : picker->results())
             marked += row.id == QString::number(current) && row.context == "Current";
         QCOMPARE(marked, 1);
+        auto* button = window.findChild<QPushButton*>("queryConnectionButton");
+        QTRY_COMPARE(button->text(), *workspace->liveConnectionLabel(current));
         emit picker->activated(QString::number(other));
         QTRY_COMPARE(editor->connectionTarget(), std::optional<quint64>(other));
+        QTRY_COMPARE(button->text(), *workspace->liveConnectionLabel(other));
+        QTRY_VERIFY(!picker->isVisible());
+        button->click();
+        QTRY_VERIFY(picker->isVisible());
+        picker->close();
     }
     void objectPanesStepOverHiddenPanes() {
         choscordb::EngineAdapter adapter;
         choscordb::ObjectExplorer explorer(&adapter);
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         explorer.restoreObject(std::nullopt, R"(["main","v"])", "main.v", "view");
         QVERIFY(!tabs->isTabVisible(4));
-        explorer.selectPane(3);
-        explorer.stepPane(1);
-        QCOMPARE(tabs->currentIndex(), 5);
+        explorer.selectPane(5);
+        const QList<int> order{0, 1, 2, 6, 3, 3};
+        for (const int pane : order) {
+            explorer.stepPane(1);
+            QCOMPARE(tabs->currentIndex(), pane);
+        }
         explorer.stepPane(-1);
-        QCOMPARE(tabs->currentIndex(), 3);
+        QCOMPARE(tabs->currentIndex(), 6);
+        QVERIFY(tabs->structureTabs()->isVisibleTo(&explorer));
+        explorer.selectPane(3);
+        QVERIFY(!tabs->structureTabs()->isVisibleTo(&explorer));
+        tabs->viewTabs()->setCurrentIndex(1);
+        QCOMPARE(tabs->currentIndex(), 6);
+        explorer.restoreObject(std::nullopt, R"(["main","s"])", "main.s", "sequence");
+        QCOMPARE(tabs->tabText(0), QString("Details"));
+        QCOMPARE(tabs->currentIndex(), 0);
+        QVERIFY(!tabs->structureTabs()->isVisibleTo(&explorer));
+        QVERIFY(!tabs->isTabVisible(5));
+        explorer.restoreObject(std::nullopt, R"(["main","v"])", "main.v", "view");
+        QVERIFY(tabs->structureTabs()->isVisibleTo(&explorer));
         QCOMPARE(explorer.reload(), QString("Reconnect this tab before you reload it."));
     }
 };

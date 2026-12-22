@@ -2,6 +2,7 @@
 #include "app/main_window_widgets.h"
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
@@ -227,7 +228,7 @@ void SchemaSidebarWorkspaceTest::columnRowsShowDeclaredTypesWithoutLosingTheirNa
 
     QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, tree->visualRect(longRow).center());
     QCOMPARE(tree->currentIndex(), QModelIndex(longRow));
-    auto* panes = window.findChild<QTabBar*>("objectTabs");
+    auto* panes = window.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     QVERIFY(panes && tabs);
     QCOMPARE(panes->currentIndex(), 0);

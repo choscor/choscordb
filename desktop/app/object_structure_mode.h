@@ -11,22 +11,24 @@ class QAction;
 class QMenu;
 class QModelIndex;
 class QStandardItemModel;
-class QTabBar;
 class QTableView;
 namespace choscordb {
 namespace design {
 class Button;
+class PendingBar;
 }
 class EngineAdapter;
+class ObjectPaneTabs;
 class StructureEditor;
 class StructureGridEditing;
 class ObjectStructureMode final : public QWidget {
     Q_OBJECT
   public:
-    ObjectStructureMode(EngineAdapter* adapter, QTabBar* panes, QTableView* grid,
+    ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs* panes, QTableView* grid,
                         QStandardItemModel* model, QWidget* parent);
     StructureGridEditing* grid() const { return grid_; }
-    QWidget* headerActions() const;
+    design::Button* editButton() const { return edit_; }
+    design::PendingBar* pendingBar() const { return pending_; }
     void setDriverResolver(std::function<QString(quint64)> resolver);
     void setShortcuts(const QList<QKeySequence>& review, const QList<QKeySequence>& discard);
     void setObject(std::optional<quint64> connection, const QString& objectId, const QString& kind,
@@ -44,7 +46,7 @@ class ObjectStructureMode final : public QWidget {
     void review();
     void refresh();
     QPointer<EngineAdapter> adapter_;
-    QTabBar* panes_;
+    ObjectPaneTabs* panes_;
     std::function<QString(quint64)> driverResolver_;
     std::optional<quint64> connection_;
     QString objectId_, unavailable_;
@@ -52,6 +54,7 @@ class ObjectStructureMode final : public QWidget {
     bool relation_ = false;
     StructureEditor* editor_ = nullptr;
     StructureGridEditing* grid_ = nullptr;
+    design::PendingBar* pending_ = nullptr;
     design::Button* edit_ = nullptr;
     design::Button* review_ = nullptr;
     design::Button* discard_ = nullptr;

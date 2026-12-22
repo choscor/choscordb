@@ -10,6 +10,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
 #include "design_system/panel_state/panel_state.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/switch/switch.h"
@@ -380,7 +381,6 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         auto* source = new Text({}, available);
         auto* outcome = new Text({}, available);
         auto* duration = new Text({}, available);
-        auto* memory = new Text({}, available);
         auto* page = new Text({}, available);
         auto* rows = new Text({}, available);
         auto* previous = new Button({}, available);
@@ -389,7 +389,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         previous->setAccessibleName("Previous page");
         next->setObjectName("previewStatusNext");
         next->setAccessibleName("Next page");
-        available->configure({source, outcome, duration, memory, page, rows, previous, next});
+        available->configure({source, outcome, duration, page, rows, previous, next});
         available->setContent(
             {"orders", "Completed", "Executed in 12 ms", "4 KiB visible", "Page 1", "25 rows"},
             StatusLine::State::Success);
@@ -419,6 +419,21 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         tagged->setLeadingWidget(tag);
         tagged->setContent({{}, "Completed", {}, {}, {}, {}}, StatusLine::State::Success);
         layout->addWidget(tagged);
+        auto* pending = new StatusLine(host);
+        pending->setObjectName("previewStatusPending");
+        auto* pendingOutcome = new Text({}, pending);
+        auto* pendingRows = new Text({}, pending);
+        pending->configure({nullptr, pendingOutcome, nullptr, nullptr, pendingRows});
+        auto* changes = new PendingBar("previewPendingBar", "previewPendingSummary", pending);
+        changes->addStep("Undo", "previewPendingUndo", false)->setEnabled(true);
+        changes->addStep("Redo", "previewPendingRedo", true);
+        changes->addDiscard("previewPendingDiscard")->setEnabled(true);
+        changes->addApply("previewPendingApply")->setEnabled(true);
+        changes->setSummary("2 changes · 1 edited, 1 deleted");
+        changes->show();
+        pending->setPendingWidget(changes);
+        pending->setContent({{}, "Completed", {}, {}, {}, "6 rows"}, StatusLine::State::Success);
+        layout->addWidget(pending);
         auto* loading = new StatusLine(host);
         loading->setObjectName("previewStatusLoading");
         loading->setNeutral();

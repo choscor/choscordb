@@ -1,4 +1,5 @@
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/theme_manager.h"
@@ -56,7 +57,7 @@ class ObjectErdNavigationTest final : public QObject {
         explorer.resize(900, 600);
         explorer.show();
         explorer.openObject(*connection, R"(["main"])", "main", "database");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QCOMPARE(tabs->tabText(0), QString("Details"));
         QVERIFY(tabs->isTabVisible(3));
         QVERIFY(tabs->isTabVisible(4));
@@ -92,9 +93,9 @@ class ObjectErdNavigationTest final : public QObject {
         QVERIFY(ordersBox->rect().left() > customersBox->rect().right());
         QCOMPARE(notesBox->rect().left(), customersBox->rect().left());
         QVERIFY(notesBox->rect().top() > customersBox->rect().bottom());
-        auto* search = erd->findChild<QLineEdit*>("objectErdSearch");
+        auto* search = explorer.findChild<QLineEdit*>("objectErdSearch");
         QVERIFY(search && search->isVisible());
-        auto* matches = erd->findChild<QLabel*>("objectErdMatches");
+        auto* matches = explorer.findChild<QLabel*>("objectErdMatches");
         QTest::keyClicks(search, "ord");
         QTRY_COMPARE(matches->text(), QString("1 table(s) match"));
         QVERIFY(ordersBox->isSelected());

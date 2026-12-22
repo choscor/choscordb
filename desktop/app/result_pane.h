@@ -2,30 +2,30 @@
 #include "app/query_workspace.h"
 #include <functional>
 
-class QHBoxLayout;
 class QLabel;
 class QPlainTextEdit;
 class QStackedWidget;
+class QTabBar;
 class QTableView;
 class QWidget;
 namespace choscordb {
 namespace design {
 class Button;
+class PendingBar;
 class StatusLine;
 class Text;
 }
+class ResultFilterBar;
 struct GridEditBarNames {
-    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
+    const char *bar, *summary, *undoEdit, *redoEdit, *discardEdits, *applyEdits;
 };
 struct GridEditBar {
-    QWidget* bar;
-    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
+    design::PendingBar* bar;
+    design::Button *undoEdit, *redoEdit, *discardEdits, *applyEdits;
 };
 struct ResultPaneNames {
-    const char *views, *grid, *messages, *header, *tabs, *footer, *summary, *outcome, *duration,
-        *page, *rows, *visibleSize, *previous, *next, *exportResult, *editReason;
+    const char *views, *grid, *messages, *footer, *summary, *outcome, *duration, *page, *rows,
+        *previous, *next, *exportResult, *editReason, *addRow, *rowCommands;
     GridEditBarNames edits;
 };
 struct ResultPaneText {
@@ -35,11 +35,11 @@ struct ResultPaneWidgets {
     QStackedWidget* views{};
     QTableView* grid{};
     QPlainTextEdit* messages{};
-    QWidget* header{};
-    QHBoxLayout* headerLayout{};
     design::StatusLine* footer{};
-    design::Text *summary{}, *outcome{}, *duration{}, *page{}, *rows{}, *visibleSize{};
-    design::Button *previous{}, *next{}, *exportResult{};
+    design::Text *summary{}, *outcome{}, *duration{}, *page{}, *rows{};
+    design::Button *previous{}, *next{}, *exportResult{}, *addRow{};
+    ResultFilterBar* filter{};
+    QString rowCommands;
     GridEditBar edits{};
     QLabel* editReason{};
     QueryWorkspace::Widgets workspaceWidgets(QAction* run, QAction* runAll, QAction* cancel,
@@ -48,6 +48,7 @@ struct ResultPaneWidgets {
                                              QWidget* dialogParent) const;
 };
 ResultPaneWidgets createResultPane(const ResultPaneNames& names, const ResultPaneText& text,
-                                   QWidget* parent, QWidget* actionParent = nullptr);
+                                   QWidget* parent, QWidget* actionParent);
+QTabBar* createResultTabs(QStackedWidget* views, const char* name, QWidget* parent);
 void followExecutionPane(QueryWorkspace* workspace, QStackedWidget* views);
 }

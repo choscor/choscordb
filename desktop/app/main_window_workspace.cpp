@@ -194,6 +194,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         run, runAll, cancel, newConnection,
         [this] { return qobject_cast<SqlEditor*>(editors_->currentWidget()); }, this);
     widgets.storagePath = storagePath;
+    widgets.header = ui.resultHeader;
     widgets.rowLimit = ui.rowLimit;
     widgets.safetyLevel = ui.safetyLevel;
     widgets.connectionTag = ui.connectionTag;
@@ -203,6 +204,15 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     widgets.connectionToneLine = ui.connectionToneLine;
     workspace_ = new QueryWorkspace(std::move(widgets), this);
     preferences_->addGrid(workspace_);
+    const auto fillRows = [this, rows = ui.rowsMenu] {
+        auto* results = currentGridWorkspace();
+        rows->menuAction()->setEnabled(results != nullptr);
+        if (results)
+            results->fillRowsMenu(*rows);
+    };
+    connect(ui.editMenu, &QMenu::aboutToShow, this, fillRows);
+    connect(ui.rowsMenu, &QMenu::aboutToShow, this, fillRows);
+    fillRows();
     connect(workspace_, &QueryWorkspace::foreignKeyRequested, this, &MainWindow::openReferencedRow);
     const auto widths = resultColumnWidths_;
     struct GridFit {
@@ -245,11 +255,12 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         fit->fitted = true;
     });
     followExecutionPane(workspace_, ui.result.views);
-    connect(qApp, &QApplication::focusChanged, this,
-            [this, toolbar = cancelButton->parentWidget()](QWidget* old, QWidget*) {
-                if (old && old->parentWidget() == toolbar && !old->isEnabled() &&
-                    editors_->currentWidget())
-                    editors_->currentWidget()->setFocus();
+    auto* toolbar = cancelButton->parentWidget();
+    connect(qApp, &QApplication::focusChanged, toolbar,
+            [toolbar, tabs = QPointer<QTabWidget>(editors_)](QWidget* old, QWidget*) {
+                if (old && tabs && toolbar->isVisible() && toolbar->isAncestorOf(old) &&
+                    !(old->isEnabled() && old->isVisible()) && tabs->currentWidget())
+                    tabs->currentWidget()->setFocus();
             });
     auto* objectExplorer = makeObjectExplorer();
     objectExplorer->hide();

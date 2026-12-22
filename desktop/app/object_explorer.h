@@ -8,9 +8,9 @@
 #include <functional>
 #include <optional>
 class QAction;
+class QHBoxLayout;
 class QMenu;
 class QPushButton;
-class QTabBar;
 class QTimer;
 class QTableView;
 class QStandardItemModel;
@@ -24,6 +24,7 @@ class StatusLine;
 }
 class EngineAdapter;
 class ObjectErdWidget;
+class ObjectPaneTabs;
 class ObjectStructureMode;
 struct ObjectGraph;
 struct ObjectInspection;
@@ -65,6 +66,7 @@ class ObjectExplorer final : public QWidget {
     void structureChanged(quint64 connection, const QString& objectId);
 
   private:
+    void showPanes();
     void requestPane();
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
@@ -79,7 +81,8 @@ class ObjectExplorer final : public QWidget {
     void showStatus(const QString& text, Tone tone, bool busy);
     void showOperationNotice(const QString& text);
     EngineAdapter* adapter_;
-    QTabBar* tabs_;
+    ObjectPaneTabs* tabs_;
+    QHBoxLayout* header_;
     QTableView* table_;
     QStandardItemModel* model_;
     QStackedWidget* pages_;

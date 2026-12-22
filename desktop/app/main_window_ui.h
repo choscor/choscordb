@@ -17,7 +17,6 @@ class QTableView;
 class QToolBar;
 class QTreeView;
 class QWidget;
-class QComboBox;
 namespace choscordb {
 class FilterField;
 class SavedSqlTree;
@@ -72,9 +71,11 @@ struct MainWindow::Ui {
     main_window_detail::WorkspaceTabs* workspaceTabs{};
     QWidget* toolbarHost{};
     ResultPaneWidgets result{};
+    QWidget* resultHeader{};
     QTabBar* statementResults{};
     QAction* stopOnFirstError{};
-    QComboBox* rowLimit{};
+    QMenu* rowLimit{};
+    QMenu* rowsMenu{};
     QMenu* safetyLevel{};
     QAction* explain{};
     QLabel* connectionTag{};

@@ -1,11 +1,7 @@
 #include "app/result_filter_bar.h"
-#include "design_system/button/button.h"
 #include "design_system/field/field.h"
-#include "design_system/icons.h"
-#include "design_system/metrics/metrics.h"
-#include <QHBoxLayout>
+#include "widgets/filter_field/filter_field.h"
 #include <QLabel>
-#include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -14,40 +10,23 @@ ResultFilterBar::ResultFilterBar(QWidget* parent) : QWidget(parent) {
     setObjectName("resultFilterBar");
     setAccessibleName(tr("Result filters"));
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::OneHalf),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::OneHalf));
-    auto* controls = new QHBoxLayout;
-    const auto button = [this](const QString& name, const QString& label, design::Icon icon) {
-        auto* result = new design::Button({}, this);
-        result->setObjectName(name);
-        result->setAccessibleName(label);
-        result->setToolTip(label);
-        result->setDesignIcon(icon);
-        result->setButtonSize(design::ButtonSize::Icon);
-        result->setVariant(design::ButtonVariant::Outline);
-        return result;
-    };
-    sql_ = new QLineEdit(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    sql_ = new FilterField(this);
     sql_->setObjectName("resultFilterSql");
     sql_->setAccessibleName(tr("SQL filter expression"));
-    sql_->setPlaceholderText(tr("id > 10 AND name LIKE 'A%'"));
-    sql_->setToolTip(tr("A SQLite condition for the loaded results. Do not type WHERE."));
+    sql_->setPlaceholderText(tr("Filter rows, for example total > 100…"));
+    sql_->setToolTip(
+        tr("A SQLite condition for the loaded results. Do not type WHERE. Return applies it."));
+    clear_ = sql_->findChild<QPushButton*>();
+    clear_->setObjectName("resultFilterClear");
     validation_ = new design::FieldValidation(sql_, this);
     auto* error = validation_->findChild<QLabel*>();
     error->setObjectName("resultFilterError");
     error->setAccessibleName(tr("Filter validation"));
-    controls->addWidget(validation_, 1);
-    apply_ = button("resultFilterApply", tr("Apply filters"), design::Icon::Search);
-    clear_ = button("resultFilterClear", tr("Clear filters"), design::Icon::Close);
-    controls->addWidget(apply_, 0, Qt::AlignTop);
-    controls->addWidget(clear_, 0, Qt::AlignTop);
-    root->addLayout(controls);
-    connect(sql_, &QLineEdit::textChanged, this, &ResultFilterBar::refreshActions);
+    root->addWidget(validation_);
     connect(sql_, &QLineEdit::textChanged, this, [this] { showValidationError({}); });
     connect(sql_, &QLineEdit::returnPressed, this, &ResultFilterBar::submit);
-    connect(apply_, &QPushButton::clicked, this, &ResultFilterBar::submit);
-    connect(clear_, &QPushButton::clicked, this, [this] {
+    connect(sql_, &FilterField::cleared, this, [this] {
         loadDraft({});
         emit clearRequested();
     });
@@ -78,13 +57,10 @@ void ResultFilterBar::submit() {
 void ResultFilterBar::refreshActions() {
     sql_->setReadOnly(busy_);
     sql_->setEnabled(hasColumns_);
-    apply_->setEnabled(!busy_ && hasColumns_);
-    clear_->setEnabled(!busy_ && (!conditions().isEmpty() || !applied_.isEmpty()));
+    clear_->setEnabled(!busy_);
 }
 
 void ResultFilterBar::setBusy(bool busy) {
-    if (busy && (apply_->hasFocus() || clear_->hasFocus()))
-        sql_->setFocus();
     busy_ = busy;
     refreshActions();
 }
@@ -118,8 +94,10 @@ void ResultFilterBar::reset() {
 
 void ResultFilterBar::showValidationError(const QString& error) {
     validation_->setError(error);
-    if (!error.isEmpty())
-        emit validationFailed();
+}
+
+bool ResultFilterBar::inUse() const {
+    return hasColumns_ || !sql_->text().isEmpty() || !validation_->error().isEmpty();
 }
 
 void ResultFilterBar::restoreApplied() {

@@ -29,7 +29,6 @@ class StatusLine final : public QWidget {
         QLabel* source = nullptr;
         QLabel* outcome = nullptr;
         QLabel* duration = nullptr;
-        QLabel* memory = nullptr;
         QLabel* page = nullptr;
         QLabel* rows = nullptr;
         QPushButton* previous = nullptr;
@@ -42,6 +41,7 @@ class StatusLine final : public QWidget {
     void setContent(const Content& content, State state);
     QWidget* pagingWidget() const { return paging_; }
     void setLeadingWidget(QWidget* widget);
+    void setPendingWidget(QWidget* widget);
     State state() const { return state_; }
     void setAvailable(bool available);
     void setNeutral(bool neutral = true);
@@ -64,6 +64,7 @@ class StatusLine final : public QWidget {
   private:
     void refreshAppearance();
     [[nodiscard]] int leadingWidth() const;
+    [[nodiscard]] int pendingWidth() const;
     void fitContent(bool reserveDetails = false);
     void refreshContentDescription();
     void refreshDetailsVisibility();
@@ -76,6 +77,8 @@ class StatusLine final : public QWidget {
     QWidget* paging_ = nullptr;
     QWidget* leading_ = nullptr;
     int leadingWidth_ = 0;
+    QWidget* pending_ = nullptr;
+    int pendingWidth_ = 0;
     QHBoxLayout* content_ = nullptr;
     QLabel* message_ = nullptr;
     Spinner* loading_ = nullptr;

@@ -13,6 +13,7 @@
 #include <limits>
 #include <new>
 #include <numeric>
+#include <unordered_set>
 namespace choscordb {
 namespace {
 using result_model_detail::AllocationCounter;
@@ -827,6 +828,13 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
     }
     finishStep(deleted ? GridHistoryAction::DeleteRows : GridHistoryAction::RestoreRows);
     emit pendingEditsChanged(hasPendingEdits());
+}
+ResultTableModel::PendingChanges ResultTableModel::pendingChanges() const {
+    std::unordered_set<std::size_t> edited;
+    for (const auto& [key, staged] : edits_)
+        if (const auto row = cellKeyRow(key); !inserted_[row] && !deleted_[row])
+            edited.insert(row);
+    return {edited.size(), insertedCount_, deletedCount_};
 }
 bool ResultTableModel::hasPendingEdits() const {
     return !edits_.empty() || insertedCount_ != 0 || deletedCount_ != 0;

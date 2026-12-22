@@ -100,6 +100,14 @@ void Button::setDesignIcon(Icon role) {
                                     dimension(Dimension::Icon)));
     setButtonSize(size_);
 }
+void Button::setTrailingIcon(Icon icon) {
+    trailingIcon_ = icon;
+    setButtonSize(size_);
+    update();
+}
+int Button::trailingWidth() const {
+    return trailingIcon_ ? iconPixels(size_) + iconGap(size_) : 0;
+}
 void Button::setVariant(ButtonVariant variant) {
     variant_ = variant;
     if (variant_ == ButtonVariant::Link)
@@ -161,7 +169,8 @@ QSize Button::sizeHint() const {
     const bool leading = loading_ || !icon().isNull();
     const int left = leading ? leadingIconPadding(size_) : buttonPadding(size_);
     return {qCeil(QFontMetricsF(buttonFont(size_)).horizontalAdvance(text())) + left +
-                buttonPadding(size_) + 2 + (leading ? iconPixels(size_) + iconGap(size_) : 0),
+                buttonPadding(size_) + 2 + (leading ? iconPixels(size_) + iconGap(size_) : 0) +
+                trailingWidth(),
             height};
 }
 QStyle::State Button::visualState() const {
@@ -334,9 +343,11 @@ void Button::paintEvent(QPaintEvent*) {
     const int left = hasLeading ? leadingIconPadding(size_) : buttonPadding(size_);
     const auto label = painter.fontMetrics().elidedText(
         text(), Qt::ElideRight,
-        qMax(0, width() - left - buttonPadding(size_) - 2 - (hasLeading ? pixels + gap : 0)));
+        qMax(0, width() - left - buttonPadding(size_) - 2 - (hasLeading ? pixels + gap : 0) -
+                    trailingWidth()));
     const int textWidth = iconOnly ? 0 : painter.fontMetrics().horizontalAdvance(label);
-    const int contentWidth = textWidth + (hasLeading ? pixels + (textWidth ? gap : 0) : 0);
+    const int contentWidth =
+        textWidth + (hasLeading ? pixels + (textWidth ? gap : 0) : 0) + trailingWidth();
     int x = (width() - contentWidth) / 2;
     if (loading_) {
         painter.setBrush(Qt::NoBrush);
@@ -358,6 +369,9 @@ void Button::paintEvent(QPaintEvent*) {
     if (!iconOnly)
         painter.drawText(QRect(x, 0, textWidth, height()), Qt::AlignCenter | Qt::TextShowMnemonic,
                          label);
+    if (trailingIcon_)
+        themedIcon(*trailingIcon_, foreground, pixels)
+            .paint(&painter, QRect(x + textWidth + gap, (height() - pixels) / 2, pixels, pixels));
 }
 Button* createDismissButton(const QString& accessibleName, QWidget* parent) {
     auto* dismiss = new Button({}, parent);

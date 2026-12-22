@@ -1,8 +1,10 @@
 #include "app/editor_preferences.h"
 #include "app/main_window.h"
+#include "app/object_data_workspace.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
 #include "bridge/text_filter.h"
+#include "design_system/button/button.h"
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -13,10 +15,17 @@ namespace choscordb {
 bool MainWindow::replayFocusedGridEdit(bool redo) {
     const auto command =
         redo ? QueryWorkspace::GridCommand::Redo : QueryWorkspace::GridCommand::Undo;
-    for (auto* results : {workspace_, objectResults_.data()})
-        if (results && results->runFocusedGridCommand(command))
-            return true;
-    return false;
+    auto* results = currentGridWorkspace();
+    return results && results->runFocusedGridCommand(command);
+}
+QueryWorkspace* MainWindow::currentGridWorkspace() const {
+    if (!editors_)
+        return nullptr;
+    const auto* object = qobject_cast<ObjectExplorer*>(editors_->currentWidget());
+    if (!object)
+        return workspace_;
+    const auto* table = object->findChild<ObjectDataWorkspace*>();
+    return table && table->isVisibleTo(object) ? table->results() : nullptr;
 }
 void MainWindow::addNavigationShortcuts(QMenu* viewMenu) {
     viewMenu->addSeparator();
@@ -34,8 +43,16 @@ void MainWindow::addNavigationShortcuts(QMenu* viewMenu) {
     const auto explorer = [this] {
         return qobject_cast<ObjectExplorer*>(editors_->currentWidget());
     };
-    add("switch_connection", tr("Switch connection…"), QKeySequence("Ctrl+Shift+K"),
-        [this] { showConnectionPicker(); });
+    auto* switchConnection = add("switch_connection", tr("Switch connection…"),
+                                 QKeySequence("Ctrl+Shift+K"), [this] { showConnectionPicker(); });
+    connect(connectionButton_, &QPushButton::clicked, switchConnection, &QAction::trigger);
+    const auto describe = [this, switchConnection] {
+        connectionButton_->setToolTip(
+            tr("Switch connection") + " · " +
+            switchConnection->shortcut().toString(QKeySequence::NativeText));
+    };
+    connect(switchConnection, &QAction::changed, connectionButton_, describe);
+    describe();
     add("reload_tab", tr("Reload tab"), QKeySequence("Ctrl+R"), [this, explorer] {
         if (auto* object = explorer()) {
             if (const auto reason = object->reload(); !reason.isEmpty())
@@ -52,12 +69,18 @@ void MainWindow::addNavigationShortcuts(QMenu* viewMenu) {
         if (auto* object = explorer())
             object->stepPane(1);
     });
-    add("previous_page", tr("Previous result page"), QKeySequence("Ctrl+Alt+Left"),
-        [this] { workspace_->stepResultPage(false); });
-    add("next_page", tr("Next result page"), QKeySequence("Ctrl+Alt+Right"),
-        [this] { workspace_->stepResultPage(true); });
-    add("export_result", tr("Export result…"), QKeySequence("Ctrl+Shift+E"),
-        [this] { workspace_->exportResult(); });
+    add("previous_page", tr("Previous result page"), QKeySequence("Ctrl+Alt+Left"), [this] {
+        if (auto* results = currentGridWorkspace())
+            results->stepResultPage(false);
+    });
+    add("next_page", tr("Next result page"), QKeySequence("Ctrl+Alt+Right"), [this] {
+        if (auto* results = currentGridWorkspace())
+            results->stepResultPage(true);
+    });
+    add("export_result", tr("Export result…"), QKeySequence("Ctrl+Shift+E"), [this] {
+        if (auto* results = currentGridWorkspace())
+            results->exportResult();
+    });
     auto* results = add("toggle_results", tr("Show results"), QKeySequence("Ctrl+`"), [this] {
         resultsHidden_ = !resultsHidden_;
         if (sqlResultArea_)
@@ -77,6 +100,19 @@ void MainWindow::addNavigationShortcuts(QMenu* viewMenu) {
 QKeySequence MainWindow::replaceShortcut() {
     return QKeySequence::keyBindings(QKeySequence::Replace).isEmpty() ? QKeySequence()
                                                                       : QKeySequence("Ctrl+H");
+}
+void MainWindow::syncConnectionButton() {
+    const auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());
+    if (!editor)
+        return;
+    const auto target = editor->connectionTarget();
+    const auto label = target ? workspace_->liveConnectionLabel(*target) : std::nullopt;
+    const auto text = label.value_or(tr("Choose connection"));
+    if (connectionButton_->text() == text)
+        return;
+    connectionButton_->setText(text);
+    connectionButton_->setAccessibleName(label ? tr("Connection: %1").arg(*label) : text);
+    connectionButton_->updateGeometry();
 }
 void MainWindow::showConnectionPicker() {
     auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());

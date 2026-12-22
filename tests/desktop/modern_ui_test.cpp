@@ -3,6 +3,7 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
@@ -244,16 +245,16 @@ void ModernUiTest::resultActionsUseIconsInPaneHeaderAndFootersOnlyContainPaginat
     QVERIFY(toolbar && paneHeader && footer);
 
     const auto buttons = footer->findChildren<QPushButton*>();
-    QCOMPARE(buttons.size(), 2);
+    QCOMPARE(buttons.size(), 6);
     QVERIFY(footer->isAncestorOf(window.findChild<QPushButton*>("previousPage")));
     QVERIFY(footer->isAncestorOf(window.findChild<QPushButton*>("nextPage")));
-    for (const char* name : {"queryResultAddRow", "queryResultDeleteRows", "queryResultRestoreRows",
-                             "queryResultSetNull", "queryResultDiscardEdits",
-                             "queryResultApplyEdits", "exportResult"}) {
+    for (const char* name : {"queryResultUndoEdit", "queryResultRedoEdit",
+                             "queryResultDiscardEdits", "queryResultApplyEdits"})
+        QVERIFY2(footer->isAncestorOf(window.findChild<QPushButton*>(name)), name);
+    for (const char* name : {"queryResultAddRow", "exportResult"}) {
         auto* button = window.findChild<QPushButton*>(name);
         QVERIFY(button);
         QVERIFY2(paneHeader->isAncestorOf(button) && !toolbar->isAncestorOf(button), name);
-        QVERIFY(button->text().isEmpty());
         QVERIFY(!button->icon().isNull());
         QVERIFY(!button->accessibleName().isEmpty());
         QVERIFY(!button->toolTip().isEmpty());
@@ -290,10 +291,9 @@ void ModernUiTest::recoveryKeepsUnavailableToolbarActionsDisabled() {
     window.findChild<QAction*>("cancelRecoveryClose")->trigger();
     QVERIFY(save->isEnabled());
     for (const char* name : {"runStatementButton", "cancelQueryButton", "queryResultAddRow",
-                             "queryResultDeleteRows", "queryResultApplyEdits", "exportResult"}) {
+                             "queryResultApplyEdits", "exportResult"}) {
         auto* button = window.findChild<QPushButton*>(name);
-        QCOMPARE(button->isVisible(), button->objectName() == "runStatementButton" ||
-                                          button->objectName() == "exportResult");
+        QCOMPARE(button->isVisible(), button->objectName() == "runStatementButton");
         QVERIFY2(!button->isEnabled(), name);
     }
 }
@@ -790,7 +790,7 @@ void ModernUiTest::captureScreenFixtures() {
             auto* metadata = explorer->findChild<QTableView*>("objectMetadata");
             QTRY_COMPARE(metadata->model()->rowCount(), 9);
             capture("object-columns");
-            auto* panes = explorer->findChild<QTabBar*>("objectTabs");
+            auto* panes = explorer->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
             auto* objectStatus = explorer->findChild<QLabel*>("objectStatus");
             panes->setCurrentIndex(1);
             QTRY_COMPARE(objectPanelState(objectStatus), choscordb::PanelState::Ready);

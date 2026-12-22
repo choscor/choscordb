@@ -4,7 +4,6 @@
 #include <QWidget>
 #include <vector>
 
-class QLineEdit;
 class QPushButton;
 
 namespace choscordb::design {
@@ -12,6 +11,7 @@ class FieldValidation;
 }
 
 namespace choscordb {
+class FilterField;
 class ResultFilterBar final : public QWidget {
     Q_OBJECT
   public:
@@ -25,18 +25,17 @@ class ResultFilterBar final : public QWidget {
     void markApplied(const QList<ResultFilterCondition>& conditions);
     void restoreApplied();
     void showValidationError(const QString& error);
+    bool inUse() const;
 
   signals:
     void applyRequested(const QList<choscordb::ResultFilterCondition>& conditions);
     void clearRequested();
-    void validationFailed();
 
   private:
     void submit();
     void loadDraft(const QList<ResultFilterCondition>& conditions);
     void refreshActions();
-    QLineEdit* sql_;
-    QPushButton* apply_;
+    FilterField* sql_;
     QPushButton* clear_;
     design::FieldValidation* validation_;
     bool busy_ = false;

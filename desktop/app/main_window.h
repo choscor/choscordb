@@ -288,8 +288,10 @@ class MainWindow final : public QMainWindow {
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
     design::ThemeManager* theme_ = nullptr;
     QueryWorkspace* workspace_ = nullptr;
-    QPointer<QueryWorkspace> objectResults_;
+    design::Button* connectionButton_ = nullptr;
     bool replayFocusedGridEdit(bool redo);
+    QueryWorkspace* currentGridWorkspace() const;
+    void syncConnectionButton();
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

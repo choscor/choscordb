@@ -1,6 +1,7 @@
 #include "app/main_window.h"
 #include "app/object_data_workspace.h"
 #include "app/object_explorer.h"
+#include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "confirmation_checks.h"
 #include "design_system/button/button.h"
@@ -71,13 +72,9 @@ class QuickFilterWorkspaceTest : public QObject {
         QCoreApplication::processEvents();
         auto* toolbar = data.findChild<QWidget*>("objectDataToolbar");
         QVERIFY(toolbar);
-        const auto buttons = toolbar->findChildren<choscordb::design::Button*>();
-        QVERIFY(!buttons.isEmpty());
-        for (auto* button : buttons) {
-            QCOMPARE(button->height(),
+        for (const char* name : {"objectDataAddRow", "objectDataExport", "objectDataCancel"})
+            QCOMPARE(data.findChild<QPushButton*>(name)->height(),
                      choscordb::design::dimension(choscordb::design::Dimension::ControlSmall));
-            QCOMPARE(button->width(), button->height());
-        }
     }
     void explorerDataButtonsMatchRefreshAndCenterOnTheTabs() {
         choscordb::MainWindow window;
@@ -90,16 +87,17 @@ class QuickFilterWorkspaceTest : public QObject {
         explorer.selectPane(5);
         explorer.show();
         QCoreApplication::processEvents();
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* toolbar = explorer.findChild<QWidget*>("objectDataToolbar");
         auto* refresh = explorer.findChild<QPushButton*>("objectRefresh");
         QVERIFY(tabs && toolbar && refresh);
-        for (auto* button : toolbar->findChildren<choscordb::design::Button*>()) {
+        for (const char* name : {"objectDataAddRow", "objectDataExport", "objectDataCancel"}) {
+            auto* button = explorer.findChild<QPushButton*>(name);
             if (!button->isVisible())
                 continue;
             QCOMPARE(button->height(), refresh->height());
             QCOMPARE(button->mapTo(&explorer, button->rect().center()).y(),
-                     tabs->mapTo(&explorer, tabs->rect().center()).y());
+                     tabs->viewTabs()->mapTo(&explorer, tabs->viewTabs()->rect().center()).y());
         }
     }
     void init() {
@@ -338,17 +336,6 @@ class QuickFilterWorkspaceTest : public QObject {
         QTRY_COMPARE(summaryState(object_->findChild<QLabel*>("objectDataSummary")),
                      choscordb::QueryState::Idle);
         QVERIFY(filter_->text().isEmpty());
-        QVERIFY(!object_->findChild<QPushButton*>("resultFilterApply")->isEnabled());
-    }
-    void filterBarButtonsMatchTheFilterField() {
-        auto* refresh = object_->findChild<choscordb::design::Button*>("objectRefresh");
-        QVERIFY(refresh);
-        for (const auto* name : {"resultFilterApply", "resultFilterClear"}) {
-            auto* button = object_->findChild<choscordb::design::Button*>(name);
-            QVERIFY2(button, name);
-            QCOMPARE(button->variant(), refresh->variant());
-            QCOMPARE(button->sizeHint().height(), filter_->sizeHint().height());
-        }
     }
     void replacingResultBeforeActivationKeepsNewResultUnfiltered() {
         auto* workspace = object_->findChild<choscordb::QueryWorkspace*>();

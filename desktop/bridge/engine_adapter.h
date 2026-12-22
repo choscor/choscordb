@@ -814,6 +814,8 @@ class EngineAdapter final : public QObject {
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }
     static QString gridEditNote(GridEditNote note);
+    static QString changeCountText(quint64 count);
+    static QString pendingChangesText(quint64 edited, quint64 added, quint64 deleted);
     static QString sshTrustNote(SshTrustNote note);
     static Presentation profileOperationPresentation(ProfileOperation operation,
                                                      const QString& detail = {});

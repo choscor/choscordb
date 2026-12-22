@@ -149,6 +149,10 @@ class ResultTableModel final : public QAbstractTableModel {
     QModelIndex undoEdit();
     QModelIndex redoEdit();
     bool hasPendingEdits() const;
+    struct PendingChanges {
+        quint64 edited = 0, added = 0, deleted = 0;
+    };
+    PendingChanges pendingChanges() const;
     bool canInsert() const { return canInsert_; }
     bool canDelete() const { return canDelete_; }
     bool hasEditableColumn() const;
@@ -208,6 +212,7 @@ class ResultTableModel final : public QAbstractTableModel {
     static quint64 cellKey(std::size_t row, std::size_t column) {
         return (quint64(row) << 32) | quint64(column);
     }
+    static std::size_t cellKeyRow(quint64 key) { return std::size_t(key >> 32); }
     const CellEdit* edit(std::size_t row, std::size_t column) const;
     std::size_t editBytes(int row, int column) const;
     static std::size_t editCharge(const Cell& value, const QString& display);

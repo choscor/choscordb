@@ -19,6 +19,12 @@
 #include <QToolBar>
 #include <QtTest>
 
+static QAction* rowLimitAction(const QMenu* menu, quint32 rows) {
+    for (auto* action : menu->actions())
+        if (action->data().toUInt() == rows)
+            return action;
+    return nullptr;
+}
 class SqlTextCommandsTest : public QObject {
     Q_OBJECT
     static choscordb::SqlEditor* openEditor(choscordb::MainWindow& window) {
@@ -110,7 +116,7 @@ class SqlTextCommandsTest : public QObject {
         auto* menu = window.findChild<QMenu*>("queryOptionsMenu");
         auto* switchDatabase = window.findChild<QAction*>("command_switch_database");
         QVERIFY(button && button->isVisible() && menu && switchDatabase);
-        QCOMPARE(menu->actions().value(0), switchDatabase);
+        QVERIFY(menu->actions().contains(switchDatabase));
         QCOMPARE(switchDatabase->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_K));
         auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
         QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -219,16 +225,16 @@ class SqlTextCommandsTest : public QObject {
         QVERIFY(editor);
         auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
         auto* run = window.findChild<QAction*>("runStatement");
-        auto* limit = window.findChild<QComboBox*>("rowLimit");
+        auto* limit = window.findChild<QMenu*>("rowLimitMenu");
         QVERIFY(limit);
-        QVERIFY(!limit->isEnabled());
+        QVERIFY(!limit->menuAction()->isEnabled());
         workspace->connectSqlite(":memory:");
         QTRY_VERIFY(run->isEnabled());
-        QVERIFY(limit->isEnabled());
-        const auto index = limit->findData(100u);
-        QVERIFY(index > 0);
-        limit->setCurrentIndex(index);
-        emit limit->activated(index);
+        QVERIFY(limit->menuAction()->isEnabled());
+        QCOMPARE(limit->title(), QString("Row limit: No limit"));
+        QVERIFY(rowLimitAction(limit, 100));
+        rowLimitAction(limit, 100)->trigger();
+        QCOMPARE(limit->title(), QString("Row limit: 100 rows"));
         editor->setText("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < "
                         "500) SELECT x FROM n");
         run->trigger();
@@ -236,8 +242,8 @@ class SqlTextCommandsTest : public QObject {
         QTRY_COMPARE(grid->model()->rowCount(), 100);
         QTRY_COMPARE(window.findChild<QLabel*>("executionRows")->text(),
                      QString("100 rows · limited to 100 rows"));
-        limit->setCurrentIndex(0);
-        emit limit->activated(0);
+        limit->actions().first()->trigger();
+        QCOMPARE(limit->title(), QString("Row limit: No limit"));
         run->trigger();
         QTRY_COMPARE(window.findChild<QLabel*>("executionRows")->text(), QString("500 rows"));
     }
@@ -257,12 +263,10 @@ class SqlTextCommandsTest : public QObject {
         QTRY_COMPARE(saved.count(), 1);
         QVERIFY(workspace->connectSavedProfile(
             saved.takeFirst().at(1).value<choscordb::SavedProfile>()));
-        auto* limit = window.findChild<QComboBox*>("rowLimit");
-        QTRY_VERIFY(limit->isEnabled());
-        QCOMPARE(limit->currentData().toUInt(), 300u);
-        const auto index = limit->findData(1000u);
-        limit->setCurrentIndex(index);
-        emit limit->activated(index);
+        auto* limit = window.findChild<QMenu*>("rowLimitMenu");
+        QTRY_VERIFY(limit->menuAction()->isEnabled());
+        QVERIFY(rowLimitAction(limit, 300)->isChecked());
+        rowLimitAction(limit, 1000)->trigger();
         QTRY_COMPARE(saved.count(), 1);
         const auto stored = saved.takeFirst().at(1).value<choscordb::SavedProfile>();
         QCOMPARE(stored.id, QString("limited"));

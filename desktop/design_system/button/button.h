@@ -16,6 +16,7 @@ class Button : public QPushButton {
   public:
     explicit Button(const QString& text, QWidget* parent = nullptr);
     void setDesignIcon(Icon icon);
+    void setTrailingIcon(Icon icon);
     void setIcon(const QIcon& icon);
     void setButtonContext(ButtonContext context);
     [[nodiscard]] ButtonContext buttonContext() const;
@@ -37,7 +38,10 @@ class Button : public QPushButton {
     void animateHover(qreal target);
     [[nodiscard]] qreal hoverAmount(bool hover) const;
 
+    [[nodiscard]] int trailingWidth() const;
+
     std::optional<Icon> designIcon_;
+    std::optional<Icon> trailingIcon_;
     QVariantAnimation* hoverAnimation_ = nullptr;
     QIcon paintedIcon_;
     QColor paintedIconColor_;

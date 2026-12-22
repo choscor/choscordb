@@ -8,6 +8,7 @@
 #include "app/main_window_widgets.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
+#include "app/result_filter_bar.h"
 #include "app/result_pane.h"
 #include "design_system/button/button.h"
 #include "design_system/button_group/button_group.h"
@@ -33,7 +34,6 @@
 #include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
-#include <QComboBox>
 #include <QDesktopServices>
 #include <QDockWidget>
 #include <QHBoxLayout>
@@ -129,6 +129,8 @@ MainWindow::Ui MainWindow::buildUi() {
     editorAction("cut", tr("Cut"), QKeySequence::Cut, &SqlEditor::cut, editorOnly);
     editorAction("copy", tr("Copy"), QKeySequence::Copy, &SqlEditor::copy, editorOnly);
     editorAction("paste", tr("Paste"), QKeySequence::Paste, &SqlEditor::paste, editorOnly);
+    auto* rowsMenu = editMenu->addMenu(tr("Rows"));
+    rowsMenu->setObjectName("rowsMenu");
     auto* queryMenu = menuBar()->addMenu(tr("&Query"));
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
@@ -484,7 +486,7 @@ MainWindow::Ui MainWindow::buildUi() {
     runMode->setMenu(runMenu);
     runGroup->addButton(runButton);
     runGroup->addButton(runMode);
-    toolbar->addWidget(runGroup);
+    auto* runSlot = toolbar->addWidget(runGroup);
     connect(runButton, &QPushButton::clicked, run, &QAction::trigger);
     connect(run, &QAction::changed, runButton, [run, runButton, runMode] {
         runButton->setEnabled(run->isEnabled());
@@ -495,23 +497,27 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* cancel = queryMenu->addAction(tr("Cancel query"));
     cancel->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period));
     cancel->setEnabled(false);
-    auto* cancelButton = new design::Button({}, toolbar);
+    auto* cancelButton = new design::Button(tr("Stop"), toolbar);
     cancelButton->setDesignIcon(design::Icon::Cancel);
     cancelButton->setToolTip(cancel->text());
     cancelButton->setObjectName("cancelQueryButton");
     cancelButton->setAccessibleName(cancel->text());
-    cancelButton->setButtonSize(design::ButtonSize::IconSmall);
+    cancelButton->setButtonSize(design::ButtonSize::Small);
     cancelButton->setVariant(design::ButtonVariant::Outline);
+    cancelButton->setMinimumWidth(runGroup->sizeHint().width());
     cancelButton->setEnabled(false);
     auto* cancelSlot = toolbar->addWidget(cancelButton);
     const auto connectionToolbar = buildConnectionToolbar(toolbar);
+    connectionButton_ = connectionToolbar.connection;
     cancelSlot->setVisible(false);
     connect(cancelButton, &QPushButton::clicked, cancel, &QAction::trigger);
-    connect(cancel, &QAction::changed, cancelButton, [cancel, cancelButton, cancelSlot] {
+    connect(cancel, &QAction::changed, cancelButton, [cancel, cancelButton, cancelSlot, runSlot] {
         cancelButton->setEnabled(cancel->isEnabled());
+        runSlot->setVisible(!cancel->isEnabled());
         cancelSlot->setVisible(cancel->isEnabled());
         cancelButton->setAccessibleName(cancel->text());
-        cancelButton->setToolTip(cancel->text());
+        cancelButton->setToolTip(cancel->text() + " · " +
+                                 cancel->shortcut().toString(QKeySequence::NativeText));
     });
     auto* querySettings = queryMenu->addAction(tr("Query preferences…"));
     querySettings->setObjectName("querySettings");
@@ -687,44 +693,58 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* resultAreaLayout = new QVBoxLayout(resultArea);
     resultAreaLayout->setContentsMargins(0, 0, 0, 0);
     resultAreaLayout->setSpacing(0);
+    auto* header = new QWidget(resultArea);
+    header->setObjectName("sqlResultPaneHeader");
     const auto pane = createResultPane(
         {.views = "sqlResultViews",
          .grid = "queryResults",
          .messages = "queryMessages",
-         .header = "sqlResultPaneHeader",
-         .tabs = "sqlResultPaneTabs",
          .footer = "sqlResultFooter",
          .summary = "executionSummary",
          .outcome = "executionStateCompact",
          .duration = "executionDuration",
          .page = "executionPage",
          .rows = "executionRows",
-         .visibleSize = "executionVisibleSize",
          .previous = "previousPage",
          .next = "nextPage",
          .exportResult = "exportResult",
          .editReason = "queryResultEditReason",
-         .edits = {"queryResultEditBar", "queryResultAddRow", "queryResultDeleteRows",
-                   "queryResultRestoreRows", "queryResultSetNull", "queryResultUndoEdit",
+         .addRow = "queryResultAddRow",
+         .rowCommands = "queryResult",
+         .edits = {"queryResultEditBar", "queryResultEditSummary", "queryResultUndoEdit",
                    "queryResultRedoEdit", "queryResultDiscardEdits", "queryResultApplyEdits"}},
-        {tr("Query results"), tr("Query messages"), tr("Disconnected")}, resultArea);
+        {tr("Query results"), tr("Query messages"), tr("Disconnected")}, resultArea, header);
     pane.summary->setAccessibleName(
         tr("Execution status: %1").arg(EngineAdapter::queryPresentation(QueryState::Idle).message));
     pane.outcome->setText(tr("Disconnected"));
     pane.grid->horizontalHeader()->setResizeContentsPrecision(50);
     pane.grid->verticalHeader()->setResizeContentsPrecision(50);
-    auto* statementResults = new QTabBar(pane.header);
+    auto* resultTabs = createResultTabs(pane.views, "sqlResultPaneTabs", header);
+    auto* statementResults = new QTabBar(header);
     statementResults->setObjectName("sqlStatementResultTabs");
     statementResults->setAccessibleName(tr("Statement results"));
     statementResults->setExpanding(false);
-    setTabOrder(pane.header->findChild<QTabBar*>("sqlResultPaneTabs"), statementResults);
-    setTabOrder(pane.edits.applyEdits, pane.grid);
-    pane.headerLayout->addWidget(statementResults);
-    pane.headerLayout->addStretch(1);
-    pane.headerLayout->addWidget(pane.exportResult);
-    pane.headerLayout->addWidget(pane.edits.bar);
-    pane.headerLayout->addWidget(pane.editReason);
-    resultAreaLayout->addWidget(pane.header);
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(
+        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
+        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
+    headerLayout->setSpacing(design::spacing(design::Spacing::Two));
+    headerLayout->addWidget(resultTabs);
+    headerLayout->addWidget(statementResults);
+    headerLayout->addWidget(pane.filter, 1);
+    headerLayout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding));
+    headerLayout->addWidget(pane.editReason);
+    headerLayout->addWidget(pane.addRow);
+    headerLayout->addWidget(pane.exportResult);
+    QWidget* previous = resultTabs;
+    for (QWidget* next :
+         {static_cast<QWidget*>(statementResults), static_cast<QWidget*>(pane.filter),
+          static_cast<QWidget*>(pane.addRow), static_cast<QWidget*>(pane.exportResult),
+          static_cast<QWidget*>(pane.grid)}) {
+        setTabOrder(previous, next);
+        previous = next;
+    }
+    resultAreaLayout->addWidget(header);
     resultAreaLayout->addWidget(pane.views, 1);
     const auto footerRow = buildResultFooterRow(pane.footer);
     resultAreaLayout->addWidget(footerRow.row);
@@ -781,6 +801,8 @@ MainWindow::Ui MainWindow::buildUi() {
         if (editors_->isEnabled() && editors_->currentWidget() && showScreen(Screen::Sql))
             completion_->requestCompletion();
     });
+    connectionToolbar.queryOptions->addMenu(connectionToolbar.rowLimit);
+    connectionToolbar.queryOptions->addSeparator();
     connectionToolbar.queryOptions->addAction(addSqlTextActions(editMenu));
     connectionToolbar.queryOptions->addMenu(connectionToolbar.safetyLevel);
     connectionToolbar.queryOptions->addSeparator();
@@ -880,9 +902,11 @@ MainWindow::Ui MainWindow::buildUi() {
         .workspaceTabs = workspaceTabs,
         .toolbarHost = toolbarHost,
         .result = pane,
+        .resultHeader = header,
         .statementResults = statementResults,
         .stopOnFirstError = stopOnFirstError,
         .rowLimit = connectionToolbar.rowLimit,
+        .rowsMenu = rowsMenu,
         .safetyLevel = connectionToolbar.safetyLevel,
         .explain = explain,
         .connectionTag = footerRow.connectionTag,

@@ -350,8 +350,8 @@ class ObjectDataWorkspaceTest : public QObject {
         model->setEditableColumns({false}, true, canDelete);
         QVERIFY(model->addRow());
         grid->setCurrentIndex(model->index(1, 0));
-        QVERIFY(data.findChild<QPushButton*>("objectDataDeleteRows")->isEnabled());
-        QVERIFY(!data.findChild<QPushButton*>("objectDataRestoreRows")->isEnabled());
+        QVERIFY(data.findChild<QAction*>("objectDataDeleteRows")->isEnabled());
+        QVERIFY(!data.findChild<QAction*>("objectDataRestoreRows")->isEnabled());
         triggerTableAction(grid, "Delete rows");
         QCOMPARE(model->rowCount(), 1);
         QCOMPARE(model->index(0, 0).data().toString(), QString("existing"));
@@ -368,13 +368,13 @@ class ObjectDataWorkspaceTest : public QObject {
         auto* footer = data.footerWidget();
         QCOMPARE(QString::fromLatin1(footer->metaObject()->className()),
                  QString("choscordb::design::StatusLine"));
-        QCOMPARE(footer->findChildren<QPushButton*>().size(), 2);
+        QCOMPARE(footer->findChildren<QPushButton*>().size(), 6);
+        QVERIFY(data.findChild<QWidget*>("objectDataEditBar")->isHidden());
         auto* grid = data.findChild<QTableView*>("objectDataResults");
-        for (const char* name : {"objectDataAddRow", "objectDataDeleteRows",
-                                 "objectDataRestoreRows", "objectDataSetNull"}) {
-            QVERIFY2(!data.findChild<QPushButton*>(name)->isVisible(), name);
-            QVERIFY2(!data.findChild<QPushButton*>(name)->isEnabled(), name);
-        }
+        QVERIFY(!data.findChild<QPushButton*>("objectDataAddRow")->isVisible());
+        for (const char* name :
+             {"objectDataDeleteRows", "objectDataRestoreRows", "objectDataSetNull"})
+            QVERIFY2(!data.findChild<QAction*>(name)->isEnabled(), name);
         auto* editReason = data.findChild<QLabel*>("objectDataEditReason");
         QVERIFY(editReason && !editReason->isVisible());
         QVERIFY(!footer->isAncestorOf(editReason));
@@ -417,14 +417,12 @@ class ObjectDataWorkspaceTest : public QObject {
         for (const char* name : {"objectDataExport", "objectDataApply"}) {
             auto* button = data.findChild<QPushButton*>(name);
             QVERIFY(button);
-            QVERIFY(!footer->isAncestorOf(button));
-            QVERIFY(button->text().isEmpty());
-            QVERIFY(!button->icon().isNull());
+            QCOMPARE(footer->isAncestorOf(button), button->objectName() == "objectDataApply");
             QVERIFY(!button->accessibleName().isEmpty());
             QVERIFY(!button->toolTip().isEmpty());
             QCOMPARE(button->isVisible(), button->objectName() == "objectDataExport");
-            QVERIFY(button->parentWidget()->mapTo(&data, QPoint()).y() <
-                    grid->mapTo(&data, QPoint()).y());
+            QCOMPARE(button->mapTo(&data, QPoint()).y() < grid->mapTo(&data, QPoint()).y(),
+                     button->objectName() == "objectDataExport");
         }
     }
     void explorerHidesDataActionsOnOtherPanes() {
@@ -454,7 +452,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QVERIFY(dataFooter->isVisible());
         QVERIFY(!footer->isVisible());
         QCOMPARE(dataFooter->height(), footer->height());
-        QCOMPARE(dataFooter->findChildren<QPushButton*>().size(), 2);
+        QCOMPARE(dataFooter->findChildren<QPushButton*>().size(), 6);
         for (const char* name : {"objectOpenQuery", "objectGenerateSql", "objectDataCancel"}) {
             auto* control = explorer.findChild<QWidget*>(name);
             QVERIFY2(!control || control->isHidden(), name);
@@ -515,10 +513,10 @@ class ObjectDataWorkspaceTest : public QObject {
         auto* grid = data.findChild<QTableView*>("objectDataResults");
         QTRY_COMPARE(grid->model()->rowCount(), 1);
         auto* add = data.findChild<QPushButton*>("objectDataAddRow");
-        auto* remove = data.findChild<QPushButton*>("objectDataDeleteRows");
+        auto* remove = data.findChild<QAction*>("objectDataDeleteRows");
         QTRY_VERIFY(add->isEnabled());
         QVERIFY(!remove->isEnabled());
-        QVERIFY(remove->toolTip().contains("Binary"));
+        QTRY_VERIFY(remove->toolTip().contains("Binary"));
         QVERIFY(!(grid->model()->flags(grid->model()->index(0, 1)) & Qt::ItemIsEditable));
     }
     void omittedInsertUsesDefaultAndSetNullStaysDistinct() {
@@ -551,7 +549,7 @@ class ObjectDataWorkspaceTest : public QObject {
         triggerTableAction(grid, "Add row");
         QVERIFY(grid->model()->setData(grid->model()->index(1, 0), QString("4")));
         grid->setCurrentIndex(grid->model()->index(1, 1));
-        auto* setNull = data.findChild<QPushButton*>("objectDataSetNull");
+        auto* setNull = data.findChild<QAction*>("objectDataSetNull");
         QTRY_VERIFY(setNull->isEnabled());
         triggerTableAction(grid, "Set NULL");
         QVERIFY(grid->model()->index(1, 1).data(Qt::UserRole).toBool());
@@ -614,7 +612,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QTRY_VERIFY(data.findChild<QPushButton*>("objectDataAddRow")->isEnabled());
         auto* filterBar = data.findChild<QWidget*>("resultFilterBar");
         filterBar->findChild<QLineEdit*>("resultFilterSql")->setText("id > 0");
-        filterBar->findChild<QPushButton*>("resultFilterApply")->click();
+        emit filterBar->findChild<QLineEdit*>("resultFilterSql")->returnPressed();
         QVERIFY(!filterBar->findChild<QListWidget*>("resultFilterConditions"));
         QTRY_VERIFY(queryCompleted(summaryState(data.findChild<QLabel*>("objectDataSummary"))));
         QTRY_VERIFY(data.findChild<QPushButton*>("objectDataAddRow")->isEnabled());

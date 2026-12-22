@@ -21,6 +21,7 @@ class ObjectDataWorkspace final : public QWidget {
     void resolvePendingEdits(QueryWorkspace::EditsResolved done);
     QWidget* footerWidget() const { return footer_; }
     QWidget* toolbarWidget() const { return toolbar_; }
+    QWidget* actionsWidget() const { return actions_; }
   signals:
     void busyChanged(bool busy);
     void foreignKeyRequested(quint64 connection, const QString& object, const QString& label,
@@ -35,6 +36,7 @@ class ObjectDataWorkspace final : public QWidget {
     QueryWorkspace* result_ = nullptr;
     QWidget* footer_ = nullptr;
     QWidget* toolbar_ = nullptr;
+    QWidget* actions_ = nullptr;
     QString initialFilter_;
     QWidget* history_ = nullptr;
     QComboBox* timeMode_ = nullptr;

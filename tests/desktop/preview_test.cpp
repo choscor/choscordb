@@ -842,6 +842,10 @@ void PreviewTest::statusLineSpecimenUsesSharedSurfaceInBothThemes() {
         QCOMPARE(neutral->height(), available->height());
         QCOMPARE(unavailable->height(), available->height());
         QVERIFY(available->findChild<QPushButton*>("previewStatusNext"));
+        auto* pending = host->findChild<StatusLine*>("previewStatusPending");
+        QVERIFY(pending);
+        QVERIFY(pending->findChild<QWidget*>("previewPendingBar")->isVisibleTo(pending));
+        QVERIFY(pending->findChild<QPushButton*>("previewPendingApply")->isEnabled());
         auto* loadingLine = host->findChild<StatusLine*>("previewStatusLoading");
         QVERIFY(loadingLine);
         auto* loading = loadingLine->findChild<choscordb::design::Spinner*>("statusLoadingIcon");

@@ -217,9 +217,6 @@ class GridEditWorkspaceTest : public QObject {
             labels.insert(row.id, row.label);
         const QList<std::array<const char*, 3>> commands = {
             {"grid_add_row", "queryResultAddRow", "objectDataAddRow"},
-            {"grid_delete_rows", "queryResultDeleteRows", "objectDataDeleteRows"},
-            {"grid_restore_rows", "queryResultRestoreRows", "objectDataRestoreRows"},
-            {"grid_set_null", "queryResultSetNull", "objectDataSetNull"},
             {"grid_undo", "queryResultUndoEdit", "objectDataUndoEdit"},
             {"grid_redo", "queryResultRedoEdit", "objectDataRedoEdit"},
             {"grid_discard_edits", "queryResultDiscardEdits", "objectDataDiscardEdits"},
@@ -229,6 +226,14 @@ class GridEditWorkspaceTest : public QObject {
             QCOMPARE(window.findChild<QPushButton*>(sqlName)->accessibleName(), labels.value(id));
             QCOMPARE(data.findChild<QPushButton*>(dataName)->accessibleName(), labels.value(id));
         }
+        for (const auto& [id, name] : {std::pair{"grid_delete_rows", "DeleteRows"},
+                                       std::pair{"grid_restore_rows", "RestoreRows"},
+                                       std::pair{"grid_set_null", "SetNull"}}) {
+            QCOMPARE(window.findChild<QAction*>(QString("queryResult") + name)->text(),
+                     labels.value(id));
+            QCOMPARE(data.findChild<QAction*>(QString("objectData") + name)->text(),
+                     labels.value(id));
+        }
         QCOMPARE(window.findChild<QPushButton*>("exportResult")->accessibleName(),
                  data.findChild<QPushButton*>("objectDataExport")->accessibleName());
         auto* cancel = window.findChild<QPushButton*>("cancelQueryButton");
@@ -237,12 +242,8 @@ class GridEditWorkspaceTest : public QObject {
                  cancel->accessibleName());
         for (auto* addRow : {data.findChild<QPushButton*>("objectDataAddRow"),
                              window.findChild<QPushButton*>("queryResultAddRow")}) {
-            auto* row = qobject_cast<QBoxLayout*>(addRow->parentWidget()->layout());
-            QVERIFY(row);
-            const int at = row->indexOf(addRow);
-            QCOMPARE(at, 1);
-            auto* separator = qobject_cast<QFrame*>(row->itemAt(0)->widget());
-            QVERIFY(separator && separator->objectName() == "toolbarSeparator");
+            QCOMPARE(addRow->text(), QString("Row"));
+            QVERIFY(!addRow->icon().isNull());
         }
         QVERIFY(window.findChild<QWidget*>("queryResultEditBar")
                     ->isAncestorOf(window.findChild<QPushButton*>("queryResultApplyEdits")));
@@ -423,8 +424,34 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(model->setPage({column}, {{QString("a")}}, 0));
         openMenu();
         QCOMPARE(shown.value("queryResultAddRow")->toolTip(), QString("This result is read only."));
-        QTRY_COMPARE(window.findChild<QPushButton*>("queryResultDeleteRows")->toolTip(),
-                     QString("This result is read only."));
+        QCOMPARE(window.findChild<QAction*>("queryResultDeleteRows")->toolTip(),
+                 QString("This result is read only."));
+    }
+    void editMenuRowsGroupRunsTheCommandsOfTheCurrentGrid() {
+        choscordb::MainWindow window;
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* rows = window.findChild<QMenu*>("rowsMenu");
+        QVERIFY(rows);
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* model = editablePage(grid);
+        QVERIFY(model);
+        grid->setCurrentIndex(model->index(0, 1));
+        emit rows->aboutToShow();
+        QStringList labels;
+        for (auto* action : rows->actions())
+            labels << action->text().section('\t', 0, 0);
+        QCOMPARE(labels, QStringList({"Add row", "Duplicate row", "Delete rows", "Restore rows",
+                                      "Set NULL"}));
+        const int before = model->rowCount();
+        rows->findChild<QAction*>("rows_grid_add_row")->trigger();
+        QCOMPARE(model->rowCount(), before + 1);
+        grid->setCurrentIndex(model->index(0, 1));
+        emit rows->aboutToShow();
+        rows->findChild<QAction*>("rows_grid_delete_rows")->trigger();
+        QVERIFY(model->deleted()[0]);
+        emit rows->aboutToShow();
+        rows->findChild<QAction*>("rows_grid_restore_rows")->trigger();
+        QVERIFY(!model->deleted()[0]);
     }
     void editKeyOpensInlineEditorAndKeypadOrShiftedKeysRunCommands() {
         choscordb::MainWindow window;
@@ -757,11 +784,8 @@ class GridEditWorkspaceTest : public QObject {
         auto* grid = data.findChild<QTableView*>("objectDataResults");
         QTRY_COMPARE(grid->model()->rowCount(), 2);
         QTRY_VERIFY(grid->model()->flags(grid->model()->index(0, 1)) & Qt::ItemIsEditable);
-        for (const char* name : {"objectDataAddRow", "objectDataDeleteRows", "objectDataApply"}) {
-            auto* action = explorer.findChild<QPushButton*>(name);
-            QVERIFY(!action->toolTip().isEmpty());
-            QVERIFY(action->text().isEmpty());
-        }
+        for (const char* name : {"objectDataAddRow", "objectDataApply"})
+            QVERIFY(!explorer.findChild<QPushButton*>(name)->toolTip().isEmpty());
         QVERIFY(!(grid->model()->flags(grid->model()->index(0, 0)) & Qt::ItemIsEditable));
         grid->setSelectionMode(QAbstractItemView::MultiSelection);
         grid->selectRow(0);

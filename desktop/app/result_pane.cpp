@@ -1,8 +1,9 @@
 #include "app/result_pane.h"
 #include "app/result_column_header.h"
+#include "app/result_filter_bar.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
-#include "design_system/separator/separator.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -19,7 +20,7 @@
 namespace choscordb {
 namespace {
 QLabel* createEditReasonLabel(const char* name, QWidget* parent) {
-    auto* label = new design::Text({}, parent);
+    auto* label = new design::Text(QueryWorkspace::tr("Read-only"), parent);
     label->setTextStyle(design::TextStyle::Callout);
     label->setProperty("designRole", "description");
     label->setObjectName(name);
@@ -27,42 +28,29 @@ QLabel* createEditReasonLabel(const char* name, QWidget* parent) {
     label->hide();
     return label;
 }
-GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names) {
-    auto* bar = new QWidget(parent);
-    bar->setObjectName(names.bar);
-    auto* layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::One));
-    layout->addWidget(design::createToolbarSeparator(bar));
-    const auto button = [bar, layout](const QString& label, const char* name, design::Icon icon) {
-        auto* button = new design::Button({}, bar);
-        button->setObjectName(name);
-        button->setAccessibleName(label);
-        button->setToolTip(label);
-        button->setDesignIcon(icon);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setEnabled(false);
-        layout->addWidget(button);
-        return button;
-    };
-    auto* addRow = button(QueryWorkspace::tr("Add row"), names.addRow, design::Icon::Add);
-    auto* deleteRows =
-        button(QueryWorkspace::tr("Delete rows"), names.deleteRows, design::Icon::Trash);
-    auto* restoreRows =
-        button(QueryWorkspace::tr("Restore rows"), names.restoreRows, design::Icon::Refresh);
-    auto* setNull = button(QueryWorkspace::tr("Set NULL"), names.setNull, design::Icon::Prohibit);
-    auto* undoEdit = button(QueryWorkspace::tr("Undo"), names.undoEdit, design::Icon::Undo);
-    auto* redoEdit = button(QueryWorkspace::tr("Redo"), names.redoEdit, design::Icon::Redo);
-    auto* discardEdits =
-        button(QueryWorkspace::tr("Discard"), names.discardEdits, design::Icon::Cancel);
-    auto* applyEdits = button(QueryWorkspace::tr("Apply…"), names.applyEdits, design::Icon::Check);
-    bar->hide();
-    return {bar,      addRow,   deleteRows,   restoreRows, setNull,
-            undoEdit, redoEdit, discardEdits, applyEdits};
+design::Button* createAddRow(const char* name, QWidget* parent) {
+    auto* button = new design::Button(QueryWorkspace::tr("Row"), parent);
+    button->setObjectName(name);
+    button->setAccessibleName(QueryWorkspace::tr("Add row"));
+    button->setToolTip(button->accessibleName());
+    button->setDesignIcon(design::Icon::Add);
+    button->setVariant(design::ButtonVariant::Outline);
+    button->setButtonSize(design::ButtonSize::Small);
+    button->setEnabled(false);
+    button->hide();
+    return button;
+}
+GridEditBar createGridEditBar(design::StatusLine* footer, const GridEditBarNames& names) {
+    auto* bar = new design::PendingBar(names.bar, names.summary, footer);
+    footer->setPendingWidget(bar);
+    auto* undoEdit = bar->addStep(QueryWorkspace::tr("Undo"), names.undoEdit, false);
+    auto* redoEdit = bar->addStep(QueryWorkspace::tr("Redo"), names.redoEdit, true);
+    auto* discardEdits = bar->addDiscard(names.discardEdits);
+    return {bar, undoEdit, redoEdit, discardEdits, bar->addApply(names.applyEdits)};
 }
 
-QTabBar* createTabs(QStackedWidget* views, const char* name, QWidget* parent) {
+}
+QTabBar* createResultTabs(QStackedWidget* views, const char* name, QWidget* parent) {
     auto* tabs = new QTabBar(parent);
     tabs->setObjectName(name);
     tabs->setAccessibleName(QueryWorkspace::tr("Result panes"));
@@ -74,6 +62,7 @@ QTabBar* createTabs(QStackedWidget* views, const char* name, QWidget* parent) {
     QObject::connect(views, &QStackedWidget::currentChanged, tabs, &QTabBar::setCurrentIndex);
     return tabs;
 }
+namespace {
 QTableView* createGrid(const char* name, const QString& label, QWidget* parent) {
     auto* grid = new QTableView(parent);
     grid->setObjectName(name);
@@ -113,14 +102,6 @@ ResultPaneWidgets createResultPane(const ResultPaneNames& names, const ResultPan
     pane.views->addWidget(page);
     pane.views->addWidget(pane.messages);
 
-    pane.header = new QWidget(parent);
-    pane.header->setObjectName(names.header);
-    pane.headerLayout = new QHBoxLayout(pane.header);
-    pane.headerLayout->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
-    pane.headerLayout->addWidget(createTabs(pane.views, names.tabs, pane.header));
-
     pane.footer = new design::StatusLine(parent);
     pane.footer->setObjectName(names.footer);
     const auto label = [&pane](const char* name) {
@@ -131,7 +112,6 @@ ResultPaneWidgets createResultPane(const ResultPaneNames& names, const ResultPan
     pane.summary = label(names.summary);
     pane.outcome = label(names.outcome);
     pane.duration = label(names.duration);
-    pane.visibleSize = label(names.visibleSize);
     pane.page = label(names.page);
     pane.rows = label(names.rows);
     const auto button = [](const char* name, const QString& title, QWidget* host) {
@@ -144,17 +124,19 @@ ResultPaneWidgets createResultPane(const ResultPaneNames& names, const ResultPan
     };
     pane.previous = button(names.previous, QueryWorkspace::tr("Previous page"), pane.footer);
     pane.next = button(names.next, QueryWorkspace::tr("Next page"), pane.footer);
-    pane.footer->configure({pane.summary, pane.outcome, pane.duration, pane.visibleSize, pane.page,
-                            pane.rows, pane.previous, pane.next});
+    pane.footer->configure({pane.summary, pane.outcome, pane.duration, pane.page, pane.rows,
+                            pane.previous, pane.next});
     pane.footer->setContent({{}, text.idle, {}, {}, {}, {}}, design::StatusLine::State::Neutral);
 
-    auto* actions = actionParent ? actionParent : pane.header;
-    pane.exportResult = button(names.exportResult, QueryWorkspace::tr("Export…"), actions);
+    pane.rowCommands = names.rowCommands;
+    pane.filter = new ResultFilterBar(actionParent);
+    pane.editReason = createEditReasonLabel(names.editReason, actionParent);
+    pane.addRow = createAddRow(names.addRow, actionParent);
+    pane.exportResult = button(names.exportResult, QueryWorkspace::tr("Export…"), actionParent);
     pane.exportResult->setVariant(design::ButtonVariant::Outline);
     pane.exportResult->setButtonSize(design::ButtonSize::IconSmall);
     pane.exportResult->setDesignIcon(design::Icon::Export);
-    pane.edits = createGridEditBar(actions, names.edits);
-    pane.editReason = createEditReasonLabel(names.editReason, actions);
+    pane.edits = createGridEditBar(pane.footer, names.edits);
     return pane;
 }
 QueryWorkspace::Widgets ResultPaneWidgets::workspaceWidgets(
@@ -172,21 +154,19 @@ QueryWorkspace::Widgets ResultPaneWidgets::workspaceWidgets(
             .dialogParent = dialogParent,
             .previousPage = previous,
             .exportResult = exportResult,
-            .addRow = edits.addRow,
-            .deleteRows = edits.deleteRows,
-            .setNull = edits.setNull,
+            .addRow = addRow,
             .applyEdits = edits.applyEdits,
             .discardEdits = edits.discardEdits,
-            .restoreRows = edits.restoreRows,
             .outcome = outcome,
             .durationMetric = duration,
             .pageMetric = page,
             .rowsMetric = rows,
-            .visibleSizeMetric = visibleSize,
             .editReason = editReason,
-            .editBar = edits.bar,
+            .pendingChanges = edits.bar,
             .undoEdit = edits.undoEdit,
-            .redoEdit = edits.redoEdit};
+            .redoEdit = edits.redoEdit,
+            .filter = filter,
+            .rowCommands = rowCommands};
 }
 void followExecutionPane(QueryWorkspace* workspace, QStackedWidget* views) {
     QObject::connect(workspace, &QueryWorkspace::executionStateChanged, views,
