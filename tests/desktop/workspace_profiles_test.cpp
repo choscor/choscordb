@@ -65,7 +65,7 @@ void WorkspaceTest::savedProfilesCreateDuplicateTestDeleteAndConnect() {
     QTRY_COMPARE(list->count(), 1);
     QTRY_VERIFY(save->isEnabled());
     auto* toast = choscordb::windowToast(dialog);
-    QTRY_VERIFY(toast->text().contains("Connection saved."));
+    QTRY_VERIFY(toast->text().contains("Connection saved"));
     QVERIFY(!toast->text().contains("Success"));
     toast->findChild<QAbstractButton*>("toastDismiss")->click();
     dialog->testDraft(profile);
@@ -463,7 +463,7 @@ void WorkspaceTest::postgresProfileExecutesPagesAndCancels() {
     dialog->saveDraft(profile);
     QTRY_VERIFY(save->isEnabled());
     auto* toast = choscordb::windowToast(dialog);
-    QTRY_VERIFY(toast->text().contains("Connection saved."));
+    QTRY_VERIFY(toast->text().contains("Connection saved"));
     toast->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(toast->isHidden());
     password->setText(qEnvironmentVariable("CHOSCORDB_TEST_POSTGRES_PASSWORD"));

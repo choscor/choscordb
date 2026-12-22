@@ -467,11 +467,14 @@ class ResultViewWorkspaceTest : public QObject {
         bar.markApplied(bar.conditions());
         QVERIFY(!bar.findChild<QListWidget*>("resultFilterConditions"));
         sql->setText("name = 'Bob'");
+        apply->setFocus();
         bar.setBusy(true);
-        QVERIFY(!sql->isEnabled());
+        QVERIFY(sql->isEnabled() && sql->isReadOnly());
+        QCOMPARE(bar.focusWidget(), sql);
         QVERIFY(!apply->isEnabled());
         bar.setColumns({column});
         bar.setBusy(false);
+        QVERIFY(!sql->isReadOnly());
         bar.restoreApplied();
         QCOMPARE(sql->text(), QString("name LIKE 'B%' OR name = 'Alice'"));
         QVERIFY(clear->isEnabled());

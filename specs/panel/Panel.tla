@@ -35,6 +35,20 @@ Body(s) == CASE s \in {"Ready", "Incomplete"} -> "Content"
 Toast(s) == FALSE
 Presentation == {<<s, Tone(s), Busy(s), Body(s), "Unchanged", Toast(s)>> : s \in States}
 
+\* A screen that has no event stream reports facts. `settle` in panel_machine.rs picks one state.
+Facts == [failed : BOOLEAN, work : BOOLEAN, loaded : BOOLEAN, rows : BOOLEAN,
+          filtered : BOOLEAN, disconnected : BOOLEAN]
+Settle(f) == CASE f.failed -> "Failed"
+               [] ~f.failed /\ f.work -> "Loading"
+               [] ~f.failed /\ ~f.work /\ f.disconnected -> "Disconnected"
+               [] ~f.failed /\ ~f.work /\ ~f.disconnected /\ ~f.loaded -> "Idle"
+               [] ~f.failed /\ ~f.work /\ ~f.disconnected /\ f.loaded /\ f.rows -> "Ready"
+               [] ~f.failed /\ ~f.work /\ ~f.disconnected /\ f.loaded /\ ~f.rows /\ f.filtered
+                    -> "NoMatch"
+               [] OTHER -> "Empty"
+Settlements == {<<f.failed, f.work, f.loaded, f.rows, f.filtered, f.disconnected, Settle(f)>> :
+                f \in Facts}
+
 VARIABLES state, failed
 vars == <<state, failed>>
 
@@ -53,5 +67,11 @@ BusyNeutral == Busy(state) => Tone(state) = "Neutral"
 FailureNeverShowsEmpty == failed => state = "Failed" /\ Body(state) = "FailedPlaceholder"
 OutcomeHasOneLocation == ~Toast(state)
 NoMatchIsNotEmpty == state = "NoMatch" => Body(state) # "Empty"
+FactsShowEachFailure == \A f \in Facts : f.failed <=> Settle(f) = "Failed"
+FactsAreBusyOnlyForWork == \A f \in Facts : Busy(Settle(f)) => f.work
+FactsShowEmptyOnlyAfterALoad ==
+    \A f \in Facts : Settle(f) \in {"Empty", "NoMatch"} =>
+        f.loaded /\ ~f.rows /\ ~f.failed /\ ~f.work /\ ~f.disconnected
+FactsNameTheFilter == \A f \in Facts : Settle(f) = "NoMatch" => f.filtered
 LoadingEnds == state = "Loading" ~> state # "Loading"
 ====

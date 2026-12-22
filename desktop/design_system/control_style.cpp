@@ -95,6 +95,8 @@ int ControlStyle::styleHint(StyleHint hint, const QStyleOption* option, const QW
         return 0;
     if (hint == SH_DialogButtonLayout)
         return QDialogButtonBox::MacLayout;
+    if (hint == SH_DialogButtonBox_ButtonsHaveIcons)
+        return 0;
     if (hint == SH_UnderlineShortcut)
         return 0;
     return QProxyStyle::styleHint(hint, option, widget, returnData);

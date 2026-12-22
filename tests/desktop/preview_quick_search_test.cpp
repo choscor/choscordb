@@ -279,8 +279,8 @@ void PreviewTest::quickSearchShowsTheKeysThatItAccepts() {
     const auto native = [](QKeyCombination key) {
         return QKeySequence(key).toString(QKeySequence::NativeText);
     };
-    QCOMPARE(keys, QStringList({native(Qt::Key_Up) + native(Qt::Key_Down), native(Qt::Key_Return),
-                                native(Qt::Key_Escape)}));
+    QCOMPARE(keys,
+             QStringList({QStringLiteral("↑↓"), native(Qt::Key_Return), native(Qt::Key_Escape)}));
     QCOMPARE(actions, QStringList({"Select", "Open", "Close"}));
     dialog.reject();
 }

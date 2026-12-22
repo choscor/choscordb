@@ -30,6 +30,7 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
@@ -299,11 +300,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 if (pane != ResultPane::Unchanged)
                     results->setCurrentIndex(pane == ResultPane::Messages ? 1 : 0);
             });
-    connect(workspace_, &QueryWorkspace::executionStateChanged, this,
-            [this, cancelButton](QueryState state) {
-                const bool active = EngineAdapter::queryPresentation(state).busy;
-                const bool restoreFocus = !active && cancelButton->hasFocus();
-                if (restoreFocus && editors_->currentWidget())
+    connect(qApp, &QApplication::focusChanged, this,
+            [this, toolbar = cancelButton->parentWidget()](QWidget* old, QWidget*) {
+                if (old && old->parentWidget() == toolbar && !old->isEnabled() &&
+                    editors_->currentWidget())
                     editors_->currentWidget()->setFocus();
             });
     auto* objectExplorer = makeObjectExplorer();

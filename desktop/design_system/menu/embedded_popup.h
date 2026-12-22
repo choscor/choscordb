@@ -96,6 +96,11 @@ class EmbeddedPopup final : public QObject {
                 requested = button->mapTo(
                     owner_, QPoint(-menuShadowMargin(),
                                    button->height() + spacing(Spacing::Two) - menuShadowMargin()));
+            auto* bar = qobject_cast<QMenuBar*>(origin_.data());
+            if (bar && !cursor.isValid() && bar->activeAction())
+                requested =
+                    bar->mapTo(owner_, bar->actionGeometry(bar->activeAction()).bottomLeft()) -
+                    QPoint(menuShadowMargin(), menuShadowMargin() - 1);
             if (auto* parent = qobject_cast<QMenu*>(origin_.data());
                 !cursor.isValid() && parent && parent->isVisible()) {
                 const int right = parent->geometry().right() - 2 * menuShadowMargin() + 3;
@@ -110,7 +115,7 @@ class EmbeddedPopup final : public QObject {
             const QSize size = surface_->size().boundedTo(owner_->size());
             surface_->setMinimumSize(0, 0);
             surface_->resize(size);
-            const int inset = cursor.isValid() ? menuShadowMargin() : 0;
+            const int inset = cursor.isValid() || bar ? menuShadowMargin() : 0;
             surface_->move(qBound(-inset, requested.x(), owner_->width() - size.width() + inset),
                            qBound(-inset, requested.y(), owner_->height() - size.height() + inset));
             surface_->raise();

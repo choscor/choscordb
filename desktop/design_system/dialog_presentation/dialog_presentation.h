@@ -25,6 +25,7 @@ class DialogPresentation final : public QObject {
 
   private:
     void center();
+    [[nodiscard]] bool contains(const QWidget* widget) const;
     void scheduleCenter();
     QDialog& dialog_;
     Placement placement_;
@@ -32,6 +33,7 @@ class DialogPresentation final : public QObject {
     QPointer<QWidget> anchor_;
     QPointer<QWidget> backdrop_;
     QPointer<QWidget> previousFocus_;
+    QPointer<QWidget> outsideFocus_;
     bool centerPending_ = false;
     bool active_ = false;
 };

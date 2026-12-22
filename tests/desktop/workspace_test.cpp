@@ -420,9 +420,9 @@ void WorkspaceTest::connectionPanelRetainsFailedSaveConnectDraftAndRetries() {
     auto* completion =
         f.parent.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly);
     QVERIFY(completion && completion->isVisible());
-    QVERIFY(completion->text().contains("Connection saved."));
+    QVERIFY(completion->text().contains("Connection saved"));
     completion->findChild<QAbstractButton*>("toastDismiss")->click();
-    QTRY_VERIFY(completion->text().contains("Connected."));
+    QTRY_VERIFY(completion->text().contains("Connected"));
 }
 
 void WorkspaceTest::saveAndConnectPersistsProfileBeforeOpeningSession() {

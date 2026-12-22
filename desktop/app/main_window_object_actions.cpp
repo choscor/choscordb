@@ -90,6 +90,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     const bool named = action != QStringLiteral("truncate");
     const auto truncate = ObjectActionSql::truncateTraits(base.driver);
     DialogShell dialog(this);
+    dialog.setAppModal();
     dialog.setObjectName(action + "ObjectDialog");
     dialog.resize(design::dialogInitialSize(design::DialogSize::Short));
     const QString title = action == QStringLiteral("rename")  ? tr("Rename %1").arg(displayKind)
@@ -194,6 +195,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
         connect(option, &QCheckBox::toggled, &dialog, update);
     update();
     if (named) {
+        validation->setError({});
         name->setFocus();
         name->selectAll();
     }
