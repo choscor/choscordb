@@ -137,6 +137,7 @@ ResultPaneWidgets createResultPane(const ResultPaneNames& names, const ResultPan
     pane.exportResult->setButtonSize(design::ButtonSize::IconSmall);
     pane.exportResult->setDesignIcon(design::Icon::Export);
     pane.edits = createGridEditBar(pane.footer, names.edits);
+    pane.edits.bar->returnFocusTo(pane.grid);
     return pane;
 }
 QueryWorkspace::Widgets ResultPaneWidgets::workspaceWidgets(

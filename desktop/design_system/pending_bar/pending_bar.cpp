@@ -1,8 +1,10 @@
 #include "design_system/pending_bar/pending_bar.h"
 #include "design_system/button/button.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/text/text.h"
 #include <QHBoxLayout>
+#include <QPointer>
 
 namespace choscordb::design {
 PendingBar::PendingBar(const char* name, const char* summaryName, QWidget* parent)
@@ -17,6 +19,9 @@ PendingBar::PendingBar(const char* name, const char* summaryName, QWidget* paren
     layout_->addWidget(summary_);
     layout_->addSpacing(spacing(Spacing::One));
     hide();
+}
+void PendingBar::returnFocusTo(QWidget* target) {
+    moveLostFocus(this, [target = QPointer<QWidget>(target)] { return target.data(); });
 }
 void PendingBar::setSummary(const QString& summary) {
     if (summary_->text() == summary)

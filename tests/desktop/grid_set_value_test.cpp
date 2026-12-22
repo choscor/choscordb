@@ -83,6 +83,7 @@ class GridSetValueTest : public QObject {
                 &choscordb::ObjectDataWorkspace::openObject);
         explorer.restoreObject(connection, R"(["main","stamped"])", "stamped", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");
@@ -175,6 +176,7 @@ class GridSetValueTest : public QObject {
                 &choscordb::ObjectDataWorkspace::openObject);
         explorer.restoreObject(connection, R"(["main","people"])", "people", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");

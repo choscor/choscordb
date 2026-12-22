@@ -316,6 +316,7 @@ class GridEditWorkspaceTest : public QObject {
         explorer.restoreObject(editor->connectionTarget().value_or(0), R"(["main","keyed_rows"])",
                                "keyed_rows", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");
@@ -779,6 +780,7 @@ class GridEditWorkspaceTest : public QObject {
                 &choscordb::ObjectExplorer::setOperationBusy);
         explorer.restoreObject(connection, R"(["main","editable_rows"])", "editable_rows", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");

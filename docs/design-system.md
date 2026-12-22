@@ -165,6 +165,9 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
 - **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
   A field that starts work becomes read-only and keeps the focus.
   If a query toolbar control becomes disabled or hidden, the editor gets the focus.
+  If a control in the bar for unsaved changes becomes disabled or hidden, the grid gets the focus.
+  If another control of an object tab becomes disabled or hidden, the open pane gets the focus.
+  `moveLostFocus` (`field/focus_indicator.h`) does this.
 - **Status line notice:** `StatusLine::showNotice` is neutral. When the notice ends, the line shows its state and tone again.
 - **Previous and next:** A page control (result pager, history pager) shows only the chevron icons. The tooltip gives the label.
   A control that moves between items (find, value detail) shows a chevron icon and its text label.

@@ -174,6 +174,32 @@ class DesignSystemTest final : public QObject {
         line.setContent({{}, "Completed", {}, {}, {}, "6 rows"}, StatusLine::State::Success);
         QTRY_VERIFY(outcome.isVisible());
     }
+    void pendingBarReturnsItsLostFocus() {
+        using namespace choscordb::design;
+        QWidget host;
+        QVBoxLayout layout(&host);
+        QPushButton first("First", &host), content("Content", &host);
+        PendingBar bar("pendingBar", "pendingSummary", &host);
+        auto* undo = bar.addStep("Undo", "pendingUndo", false);
+        auto* discard = bar.addDiscard("pendingDiscard");
+        for (QWidget* widget : std::initializer_list<QWidget*>{&first, &content, &bar})
+            layout.addWidget(widget);
+        bar.returnFocusTo(&content);
+        undo->setEnabled(true);
+        discard->setEnabled(true);
+        bar.show();
+        host.show();
+        host.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&host));
+        undo->setFocus();
+        QTRY_VERIFY(undo->hasFocus());
+        undo->setEnabled(false);
+        QTRY_VERIFY(content.hasFocus());
+        discard->setFocus();
+        QTRY_VERIFY(discard->hasFocus());
+        bar.hide();
+        QTRY_VERIFY(content.hasFocus());
+    }
     void structuredStatusRetainsDetailsPagingAndTransientFeedback() {
         using namespace choscordb::design;
         StatusLine line;

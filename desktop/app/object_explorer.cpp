@@ -10,6 +10,7 @@
 #include "bridge/sql_highlight.h"
 #include "bridge/template_service.h"
 #include "design_system/button/button.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/menu/menu.h"
 #include "design_system/panel_state/panel_state.h"
 #include "design_system/pending_bar/pending_bar.h"
@@ -232,6 +233,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     table_->verticalHeader()->setResizeContentsPrecision(50);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    design::moveLostFocus(this, [pages = pages_] { return pages->currentWidget(); });
     pages_->addWidget(table_);
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
@@ -881,8 +883,6 @@ void ObjectExplorer::updateFooter() {
     erd_->searchBar()->setVisible(tabs_->currentIndex() == 4 && connection_ &&
                                   EngineAdapter::objectKindTraits(kind_).schemaDiagram);
     const bool refreshShown = !dataVisible || !operationBusy_;
-    if (!refreshShown && refresh_->hasFocus())
-        pages_->currentWidget()->setFocus();
     refresh_->setVisible(refreshShown);
     setRefreshEnabled(refreshAllowed());
 }

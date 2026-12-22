@@ -152,7 +152,8 @@ void MainWindow::renderConnectionPicker() {
     if (!rows.isEmpty())
         connectionPicker_->setSearchState(Kind::Hidden, {}, false);
     else if (live.isEmpty())
-        connectionPicker_->setSearchState(Kind::Empty, tr("No open connections."), false);
+        connectionPicker_->setSearchState(
+            Kind::Empty, tr("No open connections.\nOpen a connection from the sidebar."), false);
     else
         connectionPicker_->setSearchState(Kind::NoMatch, tr("No matching connections."), false);
 }

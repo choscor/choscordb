@@ -9,6 +9,7 @@ class PendingBar final : public QWidget {
     Q_OBJECT
   public:
     PendingBar(const char* name, const char* summaryName, QWidget* parent);
+    void returnFocusTo(QWidget* target);
     void setSummary(const QString& summary);
     Button* addStep(const QString& label, const char* name, bool redo);
     Button* addDiscard(const char* name);

@@ -16,6 +16,7 @@
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/icons.h"
 #include "design_system/menu/menu.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
@@ -256,12 +257,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     });
     followExecutionPane(workspace_, ui.result.views);
     auto* toolbar = cancelButton->parentWidget();
-    connect(qApp, &QApplication::focusChanged, toolbar,
-            [toolbar, tabs = QPointer<QTabWidget>(editors_)](QWidget* old, QWidget*) {
-                if (old && tabs && toolbar->isVisible() && toolbar->isAncestorOf(old) &&
-                    !(old->isEnabled() && old->isVisible()) && tabs->currentWidget())
-                    tabs->currentWidget()->setFocus();
-            });
+    design::moveLostFocus(toolbar, [toolbar, tabs = QPointer<QTabWidget>(editors_)]() -> QWidget* {
+        return tabs && toolbar->isVisible() ? tabs->currentWidget() : nullptr;
+    });
     auto* objectExplorer = makeObjectExplorer();
     objectExplorer->hide();
     initialObjectExplorer_ = objectExplorer;
