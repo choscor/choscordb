@@ -375,7 +375,7 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     if (eventKind == QStringLiteral("edit_failed")) {
         reportFailure(
             tr("Could not %1 %2 %3").arg(action.action, action.displayKind, action.qualifiedName),
-            fromRust(event.error), RecoveryHint::Retry);
+            fromRust(event.error), EngineAdapter::failureHint(event, RecoveryHint::Retry));
         return;
     }
     if (workspace_->driverForConnection(action.connection).isEmpty()) {

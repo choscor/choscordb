@@ -644,6 +644,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-crash-tests"
+version = "0.2.1"
+dependencies = [
+ "async-trait",
+ "choscordb-core",
+ "choscordb-credentials",
+ "choscordb-driver-api",
+ "choscordb-export",
+ "choscordb-pins",
+ "choscordb-storage",
+ "choscordb-update",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "choscordb-credentials"
 version = "0.2.1"
 dependencies = [
@@ -858,6 +875,7 @@ name = "choscordb-storage"
 version = "0.1.0"
 dependencies = [
  "choscordb-driver-api",
+ "flate2",
  "rusqlite",
  "serde",
  "serde_json",
@@ -894,6 +912,7 @@ name = "choscordb-update"
 version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
+ "choscordb-driver-api",
  "ed25519-dalek",
  "flate2",
  "reqwest",

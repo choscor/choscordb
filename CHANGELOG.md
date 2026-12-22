@@ -16,6 +16,7 @@
 - Tab now leaves the number fields in a dialog, such as Port and Font size, and goes to the selected choice in a group, such as the database type. It also reaches the row filter, Add row and Export in a table tab, and the zoom buttons of a diagram.
 - The blue focus ring now shows around each field. In many fields, the ring was cut and only its corners showed.
 - Screen readers now read a name for each field in the dialogs.
+- Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
 - An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
@@ -48,6 +49,11 @@
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
 - Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
+- Fixed all saved connections that disappeared after an update when one of them used a password file or a password command from ChoscorDB 0.1.4 to 0.1.6. The connections show again. Enter the user name and the password of that connection one time.
+- ChoscorDB now starts and shows your tabs and connections when the disk is full.
+- An error about a full disk, a damaged data file or data from a newer ChoscorDB version now says so and tells you what to do.
+- A SQL file that you import into Saved queries is now complete or not there, also when ChoscorDB stops during the import.
+- When an export of more than one table fails, the error now names the correct table.
 - Fixed a crash when you use Toggle block comment on a line that has only spaces.
 - Importing a CSV file now keeps empty text apart from NULL: a quoted field is always text, and only a field without quotes can be NULL. In a file with one column, an empty line is NULL when the NULL text is empty.
 - Format SQL and Minify SQL now keep the `/` line between two selected Oracle statements, so the statements stay separate.

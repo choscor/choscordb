@@ -40,6 +40,18 @@ void QueryWorkspace::clearReport() {
     if (!notice_.isEmpty())
         clearNotice(widgets_.dialogParent, std::exchange(notice_, QString{}));
 }
+void QueryWorkspace::showQueryFailure(const BridgeEvent& event, const QString& failure) {
+    if (!EngineAdapter::queryTransition(documentState(resultEditor_), QueryEvent::Fail).allowed)
+        return;
+    ExecutionMetrics outcome;
+    outcome.nextStep = EngineAdapter::failureMessage(
+        tr("Failed"), {}, EngineAdapter::failureHint(event, RecoveryHint::CorrectQuery));
+    setExecutionState(QueryState::Failed, failure, outcome);
+}
+void QueryWorkspace::showRefreshFailure(const QString& reason) {
+    message(EngineAdapter::failureMessage(tr("Could not refresh the result"), reason,
+                                          RecoveryHint::RetryQuery));
+}
 void QueryWorkspace::handleCommandFailure(const QString& error) {
     const auto* owner = adapter_->commandOwner();
     if (owner != this) {
@@ -50,7 +62,8 @@ void QueryWorkspace::handleCommandFailure(const QString& error) {
     commandError_ = error;
     if (fetching_) {
         busy_ = fetching_ = false;
-        message(tr("Could not load the result page: %1").arg(error));
+        message(EngineAdapter::failureMessage(tr("Could not load the result page"), error,
+                                              RecoveryHint::RetryQuery));
         setExecutionState(QueryState::Failed);
     }
     updateActions();
@@ -80,9 +93,11 @@ void QueryWorkspace::handleConnectionFailure(const BridgeEvent& event) {
         if (kind == "connection_failed")
             reportFailure(name.isEmpty() ? tr("Could not keep the connection open")
                                          : tr("Could not connect to %1").arg(name),
-                          failure, RecoveryHint::CheckConnection);
+                          failure,
+                          EngineAdapter::failureHint(event, RecoveryHint::CheckConnection));
         else
-            reportFailure(tr("Could not complete the request"), failure, RecoveryHint::Retry);
+            reportFailure(tr("Could not complete the request"), failure,
+                          EngineAdapter::failureHint(event, RecoveryHint::Retry));
     }
     if (kind == "connection_failed") {
         connectionProfiles_.remove(event.id);
@@ -115,7 +130,8 @@ void QueryWorkspace::presentLoadedResult(const QString& detail, bool hasResultPa
          rowMetric.join(QStringLiteral(" · ")),
          hasResultPage
              ? tr("%1 in memory").arg(QLocale().formattedDataSize(qint64(model_->residentBytes())))
-             : QString{}});
+             : QString{},
+         {}});
 }
 void QueryWorkspace::failReferenceFilter(const QString& failure) {
     referenceFilterPending_ = false;
@@ -126,7 +142,8 @@ void QueryWorkspace::failReferenceFilter(const QString& failure) {
     if (!filterBar_)
         return;
     filterBar_->setBusy(false);
-    filterBar_->showValidationError(tr("Could not filter the referenced rows: %1").arg(failure));
+    filterBar_->showValidationError(EngineAdapter::failureMessage(
+        tr("Could not filter the referenced rows"), failure, RecoveryHint::Refresh));
 }
 void QueryWorkspace::keepPreviousResult(const QString& failure) {
     const bool fromDraft = proposedFiltersFromDraft_ && filterBar_;

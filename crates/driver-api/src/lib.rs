@@ -14,6 +14,7 @@ pub use databases::{
     sibling_databases,
 };
 mod clr_geometry;
+mod disk_failure;
 mod driver;
 mod edit_query;
 mod edit_value;
@@ -84,7 +85,8 @@ pub use row_status::{
     JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
     RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
     RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
-    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
+    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
+    row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;
@@ -99,6 +101,7 @@ mod value;
 pub use bootstrap_transaction::{
     Control as PostgresTransactionControl, classify as postgres_transaction_control,
 };
+pub use disk_failure::{DISK_FULL, DISK_NOT_SAVED, disk_failure};
 pub use driver::*;
 pub use edit_query::*;
 pub use edit_value::*;

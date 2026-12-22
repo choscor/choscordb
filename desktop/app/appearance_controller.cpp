@@ -19,6 +19,7 @@
 
 namespace choscordb {
 namespace {
+constexpr auto failureMessage = &EngineAdapter::failureMessage;
 AppearanceLayout defaultLayout() {
     return AppearanceLayout{};
 }
@@ -116,18 +117,18 @@ AppearanceController::AppearanceController(design::ThemeManager* theme, EngineAd
                     loaded_ = true;
                     automaticAllowed_ = false;
                     emit readyChanged(true);
-                    persistentWarning_ =
-                        tr("Appearance could not be loaded: %1. %2")
-                            .arg(error,
-                                 EngineAdapter::recoveryHint(RecoveryHint::RetryOrResetAppearance));
+                    persistentWarning_ = failureMessage(tr("Could not load the appearance"), error,
+                                                        RecoveryHint::RetryOrResetAppearance);
                     emit warningChanged(persistentWarning_);
                 } else if (request == Request::Save)
                     emit saveFinished(false, error);
                 else if (request == Request::Reset)
-                    emit warningChanged(tr("Could not reset the appearance: %1").arg(error));
+                    emit warningChanged(failureMessage(tr("Could not reset the appearance"), error,
+                                                       RecoveryHint::Retry));
                 else if (request == Request::AutomaticSave) {
                     dirty_ = true;
-                    emit warningChanged(tr("Layout could not be saved: %1").arg(error));
+                    emit warningChanged(failureMessage(tr("Could not save the layout"), error,
+                                                       RecoveryHint::Retry));
                 }
                 if (flushRequested_) {
                     flushRequested_ = false;

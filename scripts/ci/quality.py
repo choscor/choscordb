@@ -165,6 +165,14 @@ def comment_policy():
     run_command([PYTHON, "scripts/ci/comment_policy.py"])
 
 
+def crash_tests():
+    run_command([PYTHON, "scripts/ci/crash_tests.py", "main"])
+
+
+def crash_tests_long():
+    run_command([PYTHON, "scripts/ci/crash_tests.py", "release"])
+
+
 def tla_check():
     run_command([PYTHON, "scripts/ci/tla.py", "check"])
 
@@ -430,6 +438,8 @@ STAGES = {
     "rust-check": rust_check,
     "rust-clippy": rust_clippy,
     "rust-tests": rust_tests,
+    "crash-tests": crash_tests,
+    "crash-tests-long": crash_tests_long,
     "tla-check": tla_check,
     "tla-traces": tla_traces,
     "cargo-deny": cargo_deny,

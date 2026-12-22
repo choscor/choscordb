@@ -38,8 +38,14 @@ impl Cancellation {
 fn cancelled() -> DriverError {
     DriverError::new(ErrorKind::Cancelled, "Export cancelled")
 }
-fn io_error() -> DriverError {
-    DriverError::new(ErrorKind::Io, "Export destination write failed")
+fn io_error(error: &std::io::Error) -> DriverError {
+    DriverError::new(
+        ErrorKind::Io,
+        format!("Could not write the export file: {}", disk_failure(error)),
+    )
+}
+fn writer_stopped() -> DriverError {
+    DriverError::new(ErrorKind::Internal, "The export writer stopped")
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
@@ -109,8 +115,8 @@ impl FileSink {
         self.commands
             .send(FileCommand::Write(chunk, tx))
             .await
-            .map_err(|_| io_error())?;
-        rx.await.map_err(|_| io_error())?
+            .map_err(|_| writer_stopped())?;
+        rx.await.map_err(|_| writer_stopped())?
     }
     pub async fn create(destination: PathBuf) -> Result<Self> {
         let (tx, mut rx) = mpsc::channel(2);
@@ -122,52 +128,64 @@ impl FileSink {
                     .parent()
                     .filter(|p| !p.as_os_str().is_empty())
                     .unwrap_or_else(|| std::path::Path::new("."));
-                let mut temporary = match tempfile::Builder::new()
+                let temporary = match tempfile::Builder::new()
                     .prefix(".choscordb-export-")
                     .tempfile_in(parent)
                 {
                     Ok(f) => f,
-                    Err(_) => {
-                        send_reply(ready_tx, Err(io_error()));
+                    Err(error) => {
+                        send_reply(ready_tx, Err(io_error(&error)));
                         return;
                     }
                 };
                 if ready_tx.send(Ok(())).is_err() {
                     return;
                 }
-                while let Some(command) = rx.blocking_recv() {
-                    match command {
-                        FileCommand::Write(bytes, reply) => {
-                            send_reply(reply, temporary.write_all(&bytes).map_err(|_| io_error()));
-                        }
-                        FileCommand::Finish(reply) => {
-                            let result = temporary
-                                .as_file()
-                                .sync_all()
-                                .map_err(|_| io_error())
-                                .and_then(|()| {
-                                    temporary
-                                        .persist(&destination)
-                                        .map(|_| ())
-                                        .map_err(|_| io_error())
-                                });
-                            send_reply(reply, result);
-                            return;
-                        }
-                        FileCommand::Abort(reply) => {
-                            drop(temporary);
-                            send_reply(reply, ());
-                            return;
-                        }
-                    }
-                }
+                write_commands(temporary, &destination, &mut rx);
             })
-            .map_err(|_| io_error())?;
-        ready_rx.await.map_err(|_| io_error())??;
+            .map_err(|error| io_error(&error))?;
+        ready_rx.await.map_err(|_| writer_stopped())??;
         Ok(Self {
             commands: tx,
             buffer: Vec::with_capacity(FILE_CHUNK_BYTES),
         })
+    }
+}
+fn write_commands(
+    mut temporary: tempfile::NamedTempFile,
+    destination: &std::path::Path,
+    commands: &mut mpsc::Receiver<FileCommand>,
+) {
+    while let Some(command) = commands.blocking_recv() {
+        match command {
+            FileCommand::Write(bytes, reply) => {
+                send_reply(
+                    reply,
+                    temporary
+                        .write_all(&bytes)
+                        .map_err(|error| io_error(&error)),
+                );
+            }
+            FileCommand::Finish(reply) => {
+                let result = temporary
+                    .as_file()
+                    .sync_all()
+                    .map_err(|error| io_error(&error))
+                    .and_then(|()| {
+                        temporary
+                            .persist(destination)
+                            .map(|_| ())
+                            .map_err(|error| io_error(&error.error))
+                    });
+                send_reply(reply, result);
+                return;
+            }
+            FileCommand::Abort(reply) => {
+                drop(temporary);
+                send_reply(reply, ());
+                return;
+            }
+        }
     }
 }
 #[async_trait]
@@ -191,8 +209,8 @@ impl ExportSink for FileSink {
         self.commands
             .send(FileCommand::Finish(tx))
             .await
-            .map_err(|_| io_error())?;
-        rx.await.map_err(|_| io_error())?
+            .map_err(|_| writer_stopped())?;
+        rx.await.map_err(|_| writer_stopped())?
     }
     async fn abort(&mut self) {
         let (tx, rx) = oneshot::channel();

@@ -200,7 +200,10 @@ impl Storage {
         let preferences: EditorPreferences = serde_json::from_value(stored)?;
         preferences.validate()?;
         if migrate {
-            self.write_editor_preferences(&preferences)?;
+            match self.write_editor_preferences(&preferences) {
+                Err(error) if error.is_unwritable() => {}
+                result => result?,
+            }
         }
         Ok(preferences)
     }
