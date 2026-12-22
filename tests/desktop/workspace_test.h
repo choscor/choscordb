@@ -58,6 +58,7 @@ class WorkspaceTest : public QObject {
     void driverChoicesAreSquareLogoButtonsWithTheNameOnHover();
     void connectionDraftUsesTheSharedDiscardPrompt();
     void sslTabShowsOnlyTheFieldsThatTheModeUses();
+    void duckDbOffersItsEngineAndReportsAFailedDownloadInItsRow();
     void sslSettingsAreSavedAndTurningSslOffForgetsThem();
     void fieldErrorsOpenTheTabThatHasTheField();
     void arrowKeysMoveBetweenTheConnectionTabs();

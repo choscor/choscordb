@@ -208,6 +208,27 @@ class ReleaseCLI(unittest.TestCase):
         self.assertIn("CHANGELOG", result.stderr)
 
 
+class SigningTest(unittest.TestCase):
+    def test_only_the_app_may_load_libraries_from_other_developers(self):
+        import macos
+        import plistlib
+
+        self.assertEqual(
+            plistlib.loads(macos.ENTITLEMENTS.read_bytes()),
+            {"com.apple.security.cs.disable-library-validation": True},
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "choscordb.app"
+            (app / "Contents/Frameworks/QtCore.framework").mkdir(parents=True)
+            with patch("macos.run") as run:
+                macos.sign(app, "IDENTITY")
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn("--entitlements", commands[0])
+        self.assertEqual(commands[1][-1], app)
+        self.assertIn(macos.ENTITLEMENTS, commands[1])
+
+
 @unittest.skipUnless(
     platform.system() == "Darwin" and platform.machine() == "arm64",
     "Production host contract requires Apple Silicon macOS",

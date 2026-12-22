@@ -49,6 +49,7 @@ FULL_SUITE_WORKFLOWS = (
     "compatible-servers-integration.yml",
     "coverage.yml",
     "cross-platform-release.yml",
+    "duckdb-integration.yml",
     "oracle-integration.yml",
     "sqlserver-integration.yml",
 )
@@ -291,6 +292,21 @@ def validate_compatible_servers(workflow):
         raise AssertionError("the compatible servers job must not retry automatically")
 
 
+def validate_duckdb(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "duckdb-integration", 2),
+        (
+            "os: [ubuntu-24.04, macos-15, windows-2022]",
+            "--test driver_engine --locked -- --include-ignored",
+            "cargo test -p choscordb-driver-duckdb --locked -- --include-ignored",
+            "--test duckdb --locked -- --include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the DuckDB job must not retry automatically")
+
+
 def validate_security(security):
     validate_change_triggers(security)
     dependency = yaml_block(security, "dependency-review", 2)
@@ -413,6 +429,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             if name in (
                 "codeql.yml",
                 "cross-platform-release.yml",
+                "duckdb-integration.yml",
                 "quick.yml",
                 "security.yml",
             ):
@@ -492,6 +509,9 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
+
+    def test_duckdb_runs_on_each_platform_with_the_published_engine(self):
+        validate_duckdb(self.files["duckdb-integration.yml"])
 
     def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
         validate_oracle(self.files["oracle-integration.yml"])

@@ -218,7 +218,7 @@ One pull request from `next` into `main` then runs the full suite one time for t
 | Pull request into | Checks that run |
 | --- | --- |
 | `next`, or another work branch | `quick.yml`, `codeql.yml` and `security.yml`, all on Linux |
-| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `sqlserver-integration.yml`, `compatible-servers-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
+| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `sqlserver-integration.yml`, `duckdb-integration.yml`, `compatible-servers-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
 
 To merge a batch:
 
@@ -250,6 +250,7 @@ To merge a batch:
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 

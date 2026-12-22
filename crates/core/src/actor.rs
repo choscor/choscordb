@@ -234,6 +234,7 @@ impl EventSink {
             "mariadb" => choscordb_diagnostics::Driver::MariaDB,
             "oracle" => choscordb_diagnostics::Driver::Oracle,
             "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
+            "duckdb" => choscordb_diagnostics::Driver::DuckDB,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -680,7 +681,9 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })
         }
-        ConnectionOptions::Sqlite { .. } => Duration::from_secs(15),
+        ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => {
+            Duration::from_secs(15)
+        }
     }
 }
 

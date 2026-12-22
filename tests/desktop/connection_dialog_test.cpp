@@ -808,7 +808,7 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
           std::pair{"profileDriverMysql", "MySQL"}, std::pair{"profileDriverMariadb", "MariaDB"},
           std::pair{"profileDriverOracle", "Oracle"},
           std::pair{"profileDriverSqlServer", "SQL Server"},
-          std::pair{"profileDriverSqlite", "SQLite"}}) {
+          std::pair{"profileDriverSqlite", "SQLite"}, std::pair{"profileDriverDuckdb", "DuckDB"}}) {
         auto* button = dialog.findChild<choscordb::design::Button*>(object);
         QVERIFY2(button && button->isVisible(), object);
         QVERIFY(button->text().isEmpty());
@@ -822,7 +822,7 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
     }
     auto* row = dialog.findChild<QWidget*>("profileDriverChoices");
     auto* first = dialog.findChild<QPushButton*>("profileDriverPostgres");
-    auto* last = dialog.findChild<QPushButton*>("profileDriverSqlite");
+    auto* last = dialog.findChild<QPushButton*>("profileDriverDuckdb");
     QCOMPARE(last->y(), first->y());
     dialog.resize(560, 440);
     QTRY_VERIFY(last->y() > first->geometry().bottom());

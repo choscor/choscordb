@@ -16,7 +16,7 @@ const NO_STRUCTURE: &str = "This connection cannot edit table structures.";
 fn structure_dialect(name: &str) -> Result<&'static dyn StructureDialect, String> {
     static DRIVERS: OnceLock<Vec<Arc<dyn DatabaseDriver>>> = OnceLock::new();
     DRIVERS
-        .get_or_init(crate::drivers)
+        .get_or_init(|| crate::drivers(&crate::driver_engine::DriverEngines::default()))
         .iter()
         .find(|driver| driver.id() == name)
         .and_then(|driver| driver.structure_dialect())

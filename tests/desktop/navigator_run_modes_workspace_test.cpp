@@ -288,6 +288,9 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QTRY_COMPARE(tree->topLevelItemCount(), 1);
     QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("SEARCH t USING INDEX t_a"),
              qPrintable(tree->topLevelItem(0)->text(0)));
+    QVERIFY(tree->columnWidth(0) >=
+            tree->fontMetrics().horizontalAdvance(tree->topLevelItem(0)->text(0)));
+    QVERIFY(tree->isColumnHidden(2));
     QCOMPARE(status->text(), QString("1 step(s). The statement did not run."));
     sheet->findChild<QPushButton*>("queryPlanClose")->click();
     QTRY_VERIFY(!sheet->isVisible());

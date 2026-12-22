@@ -1,13 +1,17 @@
+mod blocking_call;
 mod bootstrap_transaction;
+pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
 pub use cancellation::CancelSignal;
 mod catalog;
 pub use catalog::*;
+mod civil_time;
+pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
 mod databases;
 pub use databases::{
-    DatabaseChoice, DatabaseList, DatabaseTargetField, MAX_DATABASE_CHOICES,
-    SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
-    sqlite_sibling_databases,
+    DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,
+    MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
+    sibling_databases,
 };
 mod driver;
 mod edit_query;

@@ -1,8 +1,11 @@
+mod component;
+mod fetch;
 mod install;
 mod network;
 mod preferences;
 mod readiness;
 use base64::Engine as _;
+pub use component::{Component, ComponentInstaller, ComponentPhase, ComponentStatus};
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 pub use install::{
     InstallCommand, InstallError, launch_prepared_install, prepare_windows_install,

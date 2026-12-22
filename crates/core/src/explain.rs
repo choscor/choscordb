@@ -49,7 +49,7 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
         return Err("The statement is already an EXPLAIN statement.".into());
     }
     let prefix = match driver {
-        GridEditDriver::Postgres => "EXPLAIN (FORMAT JSON)",
+        GridEditDriver::Postgres | GridEditDriver::Duckdb => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
         GridEditDriver::Sqlite => "EXPLAIN QUERY PLAN",
         GridEditDriver::Oracle | GridEditDriver::SqlServer => {
@@ -64,7 +64,7 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
     match driver {
         GridEditDriver::Sqlite => sqlite_plan(rows, &mut nodes)?,
         GridEditDriver::Postgres => {
-            let plans = json_cell(rows)?;
+            let plans = json_cell(rows, 0)?;
             for plan in plans.as_array().ok_or(UNREADABLE)? {
                 let root = plan
                     .get("Plan")
@@ -74,9 +74,15 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
             }
         }
         GridEditDriver::Mysql => {
-            let plan = json_cell(rows)?;
+            let plan = json_cell(rows, 0)?;
             for (key, value) in plan.as_object().ok_or(UNREADABLE)? {
                 mysql_node(key, value, 0, &mut nodes)?;
+            }
+        }
+        GridEditDriver::Duckdb => {
+            let plans = json_cell(rows, 1)?;
+            for root in plans.as_array().ok_or(UNREADABLE)? {
+                duckdb_node(root, 0, &mut nodes)?;
             }
         }
         GridEditDriver::Oracle | GridEditDriver::SqlServer => driver_plan(rows, &mut nodes)?,
@@ -109,10 +115,10 @@ fn integer(value: &Value) -> Option<i64> {
     }
 }
 
-fn json_cell(rows: &[Row]) -> Result<Json, String> {
+fn json_cell(rows: &[Row], column: usize) -> Result<Json, String> {
     let text = rows
         .first()
-        .and_then(|row| row.first())
+        .and_then(|row| row.get(column))
         .and_then(text)
         .ok_or(UNREADABLE)?;
     serde_json::from_str(text).map_err(|_| UNREADABLE.into())
@@ -254,6 +260,58 @@ fn postgres_node(
         .flatten()
     {
         postgres_node(child.as_object().ok_or(UNREADABLE)?, depth + 1, nodes)?;
+    }
+    Ok(())
+}
+
+fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+    let plan = plan.as_object().ok_or(UNREADABLE)?;
+    let operation = plan
+        .get("name")
+        .and_then(Json::as_str)
+        .ok_or(UNREADABLE)?
+        .trim();
+    let mut target = String::new();
+    let mut rows = String::new();
+    let mut detail = Vec::new();
+    for (key, value) in plan
+        .get("extra_info")
+        .and_then(Json::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let value = match value {
+            Json::Array(values) => values
+                .iter()
+                .map(|value| scalar(Some(value)))
+                .collect::<Vec<_>>()
+                .join(", "),
+            value => scalar(Some(value)),
+        };
+        match key.as_str() {
+            "Table" => target = value,
+            "Estimated Cardinality" => rows = value,
+            _ => detail.push(format!("{key}: {value}")),
+        }
+    }
+    push(
+        nodes,
+        PlanNode {
+            depth,
+            operation: operation.into(),
+            target,
+            cost: String::new(),
+            rows,
+            detail: detail.join("; "),
+        },
+    )?;
+    for child in plan
+        .get("children")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+    {
+        duckdb_node(child, depth + 1, nodes)?;
     }
     Ok(())
 }

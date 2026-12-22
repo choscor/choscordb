@@ -1,17 +1,16 @@
+use crate::fetch::{Fetch, FetchError, https_from};
 use crate::{
     UpdateError, UpdateRecord, parse_signed_update_metadata, verify_update_file_with_cancel,
 };
 #[cfg(target_os = "linux")]
 use std::path::Component;
 use std::{
-    io::Write,
     path::{Path, PathBuf},
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
 
 const MAX_FEED_BYTES: usize = 32_768;
-const MAX_PACKAGE_REDIRECTS: usize = 10;
 
 #[derive(Debug, thiserror::Error)]
 pub enum NetworkError {
@@ -352,7 +351,7 @@ impl UpdateNetworkService {
         if !allowed_package_url(&original) {
             return Err(NetworkError::DownloadFailed);
         }
-        let mut url = self.package_override.clone().unwrap_or(original);
+        let url = self.package_override.clone().unwrap_or(original);
         let (prefix, suffix) = if self.platform == "linux" {
             (".ChoscorDB-update-", ".AppImage")
         } else {
@@ -363,56 +362,20 @@ impl UpdateNetworkService {
             .suffix(suffix)
             .tempfile_in(&staging.directory)
             .map_err(|_| NetworkError::StagingUnavailable)?;
-        let mut response = None;
-        for redirects in 0..=MAX_PACKAGE_REDIRECTS {
-            let request = self.client.get(url.clone());
-            let next = tokio::select! {
-                _ = cancel.cancelled() => return Err(NetworkError::Cancelled),
-                result = request.send() => result.map_err(|_| NetworkError::DownloadFailed)?,
-            };
-            if !next.status().is_redirection() {
-                response = Some(next);
-                break;
-            }
-            if redirects == MAX_PACKAGE_REDIRECTS {
-                return Err(NetworkError::DownloadFailed);
-            }
-            let location = next
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|value| value.to_str().ok())
-                .ok_or(NetworkError::DownloadFailed)?;
-            url = url
-                .join(location)
-                .map_err(|_| NetworkError::DownloadFailed)?;
-            if !allowed_package_url(&url) {
-                return Err(NetworkError::DownloadFailed);
-            }
+        Fetch {
+            client: &self.client,
+            allowed: allowed_package_url,
+            max_bytes: update.record.size,
+            cancel,
         }
-        let mut response = response.ok_or(NetworkError::DownloadFailed)?;
-        if response.status() != reqwest::StatusCode::OK {
-            return Err(NetworkError::DownloadFailed);
-        }
-        let mut received = 0u64;
-        loop {
-            let chunk = tokio::select! {
-                _ = cancel.cancelled() => return Err(NetworkError::Cancelled),
-                result = response.chunk() => result.map_err(|_| NetworkError::DownloadFailed)?,
-            };
-            let Some(chunk) = chunk else {
-                break;
-            };
-            received = received
-                .checked_add(chunk.len() as u64)
-                .ok_or(NetworkError::DownloadFailed)?;
-            if received > update.record.size {
-                return Err(NetworkError::DownloadFailed);
-            }
-            file.write_all(&chunk)
-                .map_err(|_| NetworkError::DownloadFailed)?;
+        .to_file(url, file.as_file_mut(), |received| {
             progress(received, update.record.size);
-        }
-        file.flush().map_err(|_| NetworkError::DownloadFailed)?;
+        })
+        .await
+        .map_err(|error| match error {
+            FetchError::Cancelled => NetworkError::Cancelled,
+            FetchError::Failed | FetchError::Write(_) => NetworkError::DownloadFailed,
+        })?;
         let path = file.into_temp_path();
         if cancel.is_cancelled() {
             return Err(NetworkError::Cancelled);
@@ -454,22 +417,11 @@ fn absolute_clean(path: &Path) -> Option<PathBuf> {
 }
 
 fn client() -> Result<reqwest::Client, NetworkError> {
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|_| NetworkError::FeedUnavailable)
+    crate::fetch::client().map_err(|_| NetworkError::FeedUnavailable)
 }
 
 fn allowed_package_url(url: &url::Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && matches!(
-            url.host_str(),
-            Some("github.com" | "release-assets.githubusercontent.com")
-        )
+    https_from(url, &["github.com", "release-assets.githubusercontent.com"])
 }
 
 #[cfg(test)]

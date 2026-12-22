@@ -127,6 +127,7 @@ fn valid_name(name: &str, driver: &str, is_new: bool) -> bool {
         }
         "postgres" => name.len() <= 63,
         "sqlserver" => name.encode_utf16().count() <= 128,
+        "duckdb" => true,
         "sqlite" => !is_new || !name.to_ascii_lowercase().starts_with("sqlite_"),
         _ => false,
     }
@@ -158,6 +159,14 @@ fn quoted_part(input: &str, position: &mut usize) -> Option<String> {
         return Some(part);
     }
     None
+}
+
+fn named_id_prefix(driver: &str) -> Option<&'static str> {
+    match driver {
+        "sqlserver" => Some("mssql"),
+        "duckdb" => Some("duckdb"),
+        _ => None,
+    }
 }
 
 pub(crate) fn identity(
@@ -200,11 +209,11 @@ pub(crate) fn identity(
         }
         return Some((schema, name));
     }
-    if driver == "sqlserver" {
+    if let Some(prefix) = named_id_prefix(driver) {
         let mut parts = object_id.split(':');
-        let ("mssql", "table" | "view" | "sequence") = (parts.next()?, parts.next()?) else {
+        if parts.next()? != prefix || !matches!(parts.next()?, "table" | "view" | "sequence") {
             return None;
-        };
+        }
         let schema = unescape_object_part(parts.next()?)?;
         let name = unescape_object_part(parts.next()?)?;
         let valid = parts.next().is_none()
@@ -240,11 +249,11 @@ pub fn object_action_availability(
     }
     if !matches!(
         driver,
-        "sqlite" | "postgres" | "mysql" | "mariadb" | "sqlserver"
+        "sqlite" | "postgres" | "mysql" | "mariadb" | "sqlserver" | "duckdb"
     ) {
         return Err("This connection does not support this action.");
     }
-    if kind == "sequence" && !matches!(driver, "mariadb" | "sqlserver") {
+    if kind == "sequence" && !matches!(driver, "mariadb" | "sqlserver" | "duckdb") {
         return Err("This connection does not support sequence actions.");
     }
     if !matches!(
@@ -263,6 +272,9 @@ pub fn object_action_availability(
         ObjectAction::Rename if driver == "sqlserver" && kind == "view" => Err(
             "SQL Server keeps the old name in the definition of a renamed view. Drop the view and create it again.",
         ),
+        ObjectAction::Rename if driver == "duckdb" && kind == "sequence" => {
+            Err("DuckDB does not support renaming sequences.")
+        }
         ObjectAction::Truncate { .. } | ObjectAction::Clone { .. }
             if kind != "table" || !relation_subtype.is_empty() =>
         {
@@ -270,6 +282,9 @@ pub fn object_action_availability(
         }
         ObjectAction::Clone { .. } if driver == "sqlite" => {
             Err("SQLite cannot clone a table with its keys and indexes.")
+        }
+        ObjectAction::Clone { .. } if driver == "duckdb" => {
+            Err("DuckDB cannot clone a table with its keys and indexes.")
         }
         ObjectAction::Clone { .. } if driver == "sqlserver" => {
             Err("SQL Server cannot clone a table with its keys and indexes.")
@@ -396,7 +411,7 @@ pub fn prepare_object_action(
     };
     let new_object_id = if driver == "postgres" {
         object_id.to_owned()
-    } else if driver == "sqlserver" {
+    } else if named_id_prefix(driver).is_some() {
         let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
         format!("{owner}:{}", escape_object_part(target_name))
     } else {

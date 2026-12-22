@@ -678,3 +678,44 @@ fn sql_server_actions_read_the_driver_object_id() {
         ))
     );
 }
+
+#[test]
+fn duckdb_actions_read_the_driver_object_id() {
+    let run = |action, kind: &str, id: &str, name: &str| {
+        prepare_object_action(action, "duckdb", kind, id, "untrusted", name, "")
+    };
+    let renamed = run(
+        ObjectAction::Rename,
+        "view",
+        "duckdb:view:s%3A1:v",
+        "new:name",
+    )
+    .unwrap();
+    assert_eq!(
+        renamed.sql,
+        "ALTER VIEW \"s:1\".\"v\" RENAME TO \"new:name\";"
+    );
+    assert_eq!(renamed.new_object_id, "duckdb:view:s%3A1:new%3Aname");
+    assert_eq!(
+        run(ObjectAction::Drop, "sequence", "duckdb:sequence:main:s", "")
+            .unwrap()
+            .sql,
+        "DROP SEQUENCE \"main\".\"s\";"
+    );
+    assert_eq!(
+        run(truncate(false, false), "table", "duckdb:table:main:t", "")
+            .unwrap()
+            .sql,
+        "TRUNCATE TABLE \"main\".\"t\";"
+    );
+    assert!(
+        run(
+            ObjectAction::Rename,
+            "sequence",
+            "duckdb:sequence:main:s",
+            "r"
+        )
+        .is_err()
+    );
+    assert!(run(ObjectAction::Drop, "table", "mssql:table:main:t", "").is_err());
+}

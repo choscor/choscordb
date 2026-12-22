@@ -16,6 +16,8 @@ pub use deferred_assembler::{
 pub use event_forwarder::EVENT_DRAIN_BUDGET;
 mod diagnostics;
 mod document_io;
+mod driver_engine;
+pub use driver_engine::{driver_engine_cancel, driver_engine_download, driver_engine_status};
 mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
@@ -782,8 +784,18 @@ pub mod ffi {
         checks_certificate: bool,
         checks_host: bool,
     }
+    #[derive(Default)]
+    struct DriverEngineDto {
+        required: bool,
+        busy: bool,
+        failed: bool,
+        percent: u8,
+        text: String,
+        action: String,
+    }
     struct ProfileDriverFormDto {
         server: bool,
+        file_example: String,
         user_optional: bool,
         database_required: bool,
         database_help: String,
@@ -2406,6 +2418,9 @@ pub mod ffi {
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
+        fn driver_engine_status(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
+        fn driver_engine_download(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
+        fn driver_engine_cancel(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
         fn ssh_known_hosts_path_error(path: &str) -> String;
@@ -2810,6 +2825,7 @@ pub fn ssh_askpass_exit_code() -> i32 {
 pub struct BridgeEngine {
     events: Option<event_forwarder::EventForwarder>,
     engine: Option<Engine>,
+    driver_engines: driver_engine::DriverEngines,
     error: String,
     leases: Arc<Mutex<Arena<choscordb_core::PageLease>>>,
 }
@@ -2838,7 +2854,9 @@ pub fn new_engine_with_storage(path: &str) -> Box<BridgeEngine> {
         ..Default::default()
     })
 }
-pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
+pub(crate) fn drivers(
+    engines: &driver_engine::DriverEngines,
+) -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
     vec![
         Arc::new(choscordb_driver_sqlite::SqliteDriver),
         Arc::new(choscordb_driver_postgres::PostgresDriver),
@@ -2846,18 +2864,21 @@ pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
         Arc::new(choscordb_driver_mysql::MariadbDriver),
         Arc::new(choscordb_driver_oracle::OracleDriver),
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
+        Arc::new(engines.duckdb_driver()),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
-    let result = catch_unwind(|| {
+    let driver_engines = driver_engine::DriverEngines::new(config.storage_path.as_deref());
+    let drivers = drivers(&driver_engines);
+    let result = catch_unwind(AssertUnwindSafe(|| {
         let credentials: Arc<dyn choscordb_credentials::CredentialStore> =
             if config.storage_path.is_some() {
                 Arc::new(choscordb_credentials::NativeCredentialStore::new())
             } else {
                 Arc::new(choscordb_credentials::UnavailableStore)
             };
-        Engine::new_with_credentials(config, drivers(), credentials)
-    });
+        Engine::new_with_credentials(config, drivers, credentials)
+    }));
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
@@ -2867,6 +2888,7 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
+                driver_engines,
                 leases,
                 error: String::new(),
             })
@@ -2874,6 +2896,7 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
         _ => Box::new(BridgeEngine {
             events: None,
             engine: None,
+            driver_engines: driver_engine::DriverEngines::default(),
             leases: Arc::default(),
             error: "Application engine initialization failed".into(),
         }),
@@ -3570,6 +3593,11 @@ fn profile_with_session_timeout(
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
         ProfileConfiguration::Sqlite {
+            path: dto.path,
+            read_only: dto.read_only,
+        }
+    } else if dto.driver == "duckdb" {
+        ProfileConfiguration::Duckdb {
             path: dto.path,
             read_only: dto.read_only,
         }

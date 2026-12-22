@@ -559,6 +559,7 @@ dependencies = [
  "choscordb-credentials",
  "choscordb-diagnostics",
  "choscordb-driver-api",
+ "choscordb-driver-duckdb",
  "choscordb-driver-mssql",
  "choscordb-driver-mysql",
  "choscordb-driver-oracle",
@@ -588,6 +589,7 @@ dependencies = [
  "choscordb-credentials",
  "choscordb-diagnostics",
  "choscordb-driver-api",
+ "choscordb-driver-duckdb",
  "choscordb-driver-mssql",
  "choscordb-driver-mysql",
  "choscordb-driver-oracle",
@@ -650,6 +652,19 @@ dependencies = [
  "tokio",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "choscordb-driver-duckdb"
+version = "0.2.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "choscordb-sql-language",
+ "libloading",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -816,10 +831,12 @@ version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
+ "flate2",
  "reqwest",
  "rustix",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1506,6 +1523,16 @@ name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -2342,6 +2369,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043"
 dependencies = [
  "pkg-config",
+]
+
+[[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link",
 ]
 
 [[package]]
@@ -4054,6 +4091,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

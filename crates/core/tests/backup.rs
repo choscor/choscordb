@@ -130,13 +130,17 @@ fn requests_reject_bad_paths() {
         new(backup, "/tmp/a.dump", "bin"),
         "Enter the full path of the tool folder."
     );
-    assert_eq!(BackupFamily::from_driver("duckdb"), None);
-    assert_eq!(
-        BackupFamily::Sqlite.unavailable(BackupDirection::Restore),
-        Some(
-            "ChoscorDB cannot restore over an open SQLite database. Open the backup file as a new connection."
-        )
-    );
+    assert_eq!(BackupFamily::from_driver("unknown"), None);
+    for (driver, family, name) in [
+        ("sqlite", BackupFamily::Sqlite, "SQLite"),
+        ("duckdb", BackupFamily::Duckdb, "DuckDB"),
+    ] {
+        assert_eq!(BackupFamily::from_driver(driver), Some(family));
+        assert_eq!(
+            family.unavailable(BackupDirection::Restore),
+            Some(format!("ChoscorDB cannot restore over an open {name} database. Open the backup file as a new connection.").as_str())
+        );
+    }
 }
 
 #[test]

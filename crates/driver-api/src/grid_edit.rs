@@ -7,6 +7,7 @@ pub enum GridEditDriver {
     Mysql,
     Oracle,
     SqlServer,
+    Duckdb,
 }
 
 impl GridEditDriver {
@@ -17,6 +18,7 @@ impl GridEditDriver {
             "mysql" | "mariadb" => Some(Self::Mysql),
             "oracle" => Some(Self::Oracle),
             "sqlserver" => Some(Self::SqlServer),
+            "duckdb" => Some(Self::Duckdb),
             _ => None,
         }
     }
@@ -181,7 +183,7 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         return result;
     }
     let valid_style = match request.driver {
-        GridEditDriver::Postgres => request.parameter_style == "$",
+        GridEditDriver::Postgres | GridEditDriver::Duckdb => request.parameter_style == "$",
         GridEditDriver::Sqlite | GridEditDriver::Mysql => request.parameter_style == "?",
         GridEditDriver::SqlServer => request.parameter_style == "@P",
         GridEditDriver::Oracle => false,
@@ -364,7 +366,7 @@ pub(crate) fn typed_text(text: String, database_type: &str) -> Value {
 
 pub(crate) fn placeholder(driver: GridEditDriver, position: usize) -> String {
     match driver {
-        GridEditDriver::Postgres => format!("${position}"),
+        GridEditDriver::Postgres | GridEditDriver::Duckdb => format!("${position}"),
         GridEditDriver::SqlServer => format!("@P{position}"),
         _ => "?".into(),
     }
@@ -373,7 +375,7 @@ pub(crate) fn placeholder(driver: GridEditDriver, position: usize) -> String {
 fn null_safe_equal(driver: GridEditDriver) -> Result<&'static str, GridEditError> {
     match driver {
         GridEditDriver::Sqlite => Ok(" IS "),
-        GridEditDriver::Postgres => Ok(" IS NOT DISTINCT FROM "),
+        GridEditDriver::Postgres | GridEditDriver::Duckdb => Ok(" IS NOT DISTINCT FROM "),
         GridEditDriver::Mysql => Ok(" <=> "),
         GridEditDriver::SqlServer => Ok(" = "),
         GridEditDriver::Oracle => Err(GridEditError::DriverUnsupported),

@@ -314,6 +314,10 @@ pub enum ProfileConfiguration {
         path: String,
         read_only: bool,
     },
+    Duckdb {
+        path: String,
+        read_only: bool,
+    },
     Mysql {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         proxy: Option<choscordb_driver_api::SocksProxy>,
@@ -481,6 +485,7 @@ impl Default for HistoryPolicy {
 const MARIADB_PROFILES_SCHEMA: i64 = 4;
 const ORACLE_PROFILES_SCHEMA: i64 = 5;
 const SQL_SERVER_PROFILES_SCHEMA: i64 = 6;
+const DUCKDB_PROFILES_SCHEMA: i64 = 7;
 
 pub struct Storage {
     db: Connection,
@@ -506,7 +511,7 @@ impl Storage {
             [],
             |r| r.get(0),
         )?;
-        if version > SQL_SERVER_PROFILES_SCHEMA {
+        if version > DUCKDB_PROFILES_SCHEMA {
             return Err(StorageError::NewerSchema);
         }
         if version == 0 {
@@ -1015,6 +1020,7 @@ impl ProfileConfiguration {
     pub fn driver_id(&self) -> &'static str {
         match self {
             Self::Sqlite { .. } => "sqlite",
+            Self::Duckdb { .. } => "duckdb",
             Self::Mysql { .. } => "mysql",
             Self::Mariadb { .. } => "mariadb",
             Self::Oracle { .. } => "oracle",
@@ -1027,12 +1033,13 @@ impl ProfileConfiguration {
             Self::Mariadb { .. } => Some(MARIADB_PROFILES_SCHEMA),
             Self::Oracle { .. } => Some(ORACLE_PROFILES_SCHEMA),
             Self::SqlServer { .. } => Some(SQL_SERVER_PROFILES_SCHEMA),
+            Self::Duckdb { .. } => Some(DUCKDB_PROFILES_SCHEMA),
             Self::Sqlite { .. } | Self::Mysql { .. } | Self::Postgres { .. } => None,
         }
     }
     pub fn ssh(&self) -> Option<&SshTunnel> {
         match self {
-            Self::Sqlite { .. } => None,
+            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
             Self::Mysql { ssh, .. }
             | Self::Mariadb { ssh, .. }
             | Self::Oracle { ssh, .. }
@@ -1042,7 +1049,7 @@ impl ProfileConfiguration {
     }
     pub fn proxy(&self) -> Option<&choscordb_driver_api::SocksProxy> {
         match self {
-            Self::Sqlite { .. } => None,
+            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
             Self::Mysql { proxy, .. }
             | Self::Mariadb { proxy, .. }
             | Self::Oracle { proxy, .. }
@@ -1057,6 +1064,10 @@ impl ProfileConfiguration {
     ) -> ConnectionOptions {
         match self {
             Self::Sqlite { path, read_only } => ConnectionOptions::Sqlite {
+                path: path.into(),
+                read_only: *read_only,
+            },
+            Self::Duckdb { path, read_only } => ConnectionOptions::Duckdb {
                 path: path.into(),
                 read_only: *read_only,
             },
@@ -1386,6 +1397,7 @@ impl ConnectionProfile {
                         .map_err(|_| StorageError::InvalidProfile)?;
                 }
             }
+            ProfileConfiguration::Duckdb { path, .. } => validate_field(path, 16 * 1024)?,
             ProfileConfiguration::Mysql {
                 proxy,
                 host,
