@@ -12,6 +12,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/history_model.h"
+#include "screen_state_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/profile_dialog/profile_dialog.h"
@@ -220,6 +221,15 @@ void WorkspaceTest::shownResultPageRaisesNoLeaseFailure() {
     f.execute("SELECT 1 AS a, 2 AS b");
     QTRY_COMPARE(f.grid.model()->rowCount(), 1);
     QTRY_VERIFY(f.workspace.adapter()->memoryUsage().used <= 2 * 1024 * 1024);
+    QCOMPARE(failures.count(), 0);
+}
+
+void WorkspaceTest::statementWithoutColumnsRaisesNoFailure() {
+    WorkspaceFixture f;
+    QTRY_VERIFY(f.run.isEnabled());
+    QSignalSpy failures(f.workspace.adapter(), &choscordb::EngineAdapter::commandFailed);
+    f.execute("CREATE TABLE notes(id INTEGER)");
+    QTRY_VERIFY(queryCompleted(f.workspace.executionState()));
     QCOMPARE(failures.count(), 0);
 }
 

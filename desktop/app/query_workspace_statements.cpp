@@ -261,8 +261,12 @@ void QueryWorkspace::syncStatementTabs() {
     }
 }
 
+bool QueryWorkspace::inspectsAfterResult() const {
+    return queryConnection_ &&
+           EngineAdapter::driverWorkflow(driverForConnection(*queryConnection_)).inspectAfterResult;
+}
 void QueryWorkspace::inspectResultEdit() {
-    if (widgets_.objectReadOnly || executedSql_.isEmpty() || !queryConnection_)
+    if (widgets_.objectReadOnly || executedSql_.isEmpty() || !queryConnection_ || columns_.empty())
         return;
     editTargetToken_ = nextEditRequestToken();
     QStringList names;
