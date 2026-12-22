@@ -21,7 +21,7 @@
       "peak_rss_bytes": 17420288
     },
     "catalog": {
-      "allocated_bytes": 20513633,
+      "allocated_bytes": 15768689,
       "instructions": 403472174,
       "peak_heap_bytes": 2712547,
       "peak_rss_bytes": 17838080

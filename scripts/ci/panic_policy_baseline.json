@@ -204,7 +204,7 @@
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "expect": 8,
-    "index": 10,
+    "index": 9,
     "unwrap": 1
   },
   "crates/export/src/chunked.rs": {

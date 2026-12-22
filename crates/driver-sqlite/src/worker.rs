@@ -175,8 +175,8 @@ pub(super) fn run(
                 hooks.interrupt_when(None);
             }
             Command::Object(operation) => operation(&db, &hooks),
-            Command::Metadata(parent, r) => {
-                send_reply(r, metadata::load(&db, parent));
+            Command::Metadata(parent, window, r) => {
+                send_reply(r, metadata::load(&db, parent, window));
             }
             Command::ObjectGraph(object, r) => {
                 send_reply(r, metadata::object_graph(&db, &object));
@@ -501,9 +501,9 @@ fn execute(
             Command::Object(operation) => {
                 hooks.paused(|| operation(db, hooks));
             }
-            Command::Metadata(parent, reply) => {
+            Command::Metadata(parent, window, reply) => {
                 hooks.paused(|| {
-                    send_reply(reply, metadata::load(db, parent));
+                    send_reply(reply, metadata::load(db, parent, window));
                 });
             }
             Command::ObjectGraph(object, reply) => {
