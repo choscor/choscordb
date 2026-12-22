@@ -129,13 +129,13 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         connect(cancelClose, &QAction::triggered, this, [this, hideRecovery, workspaceTabs] {
             updateInstall_ = {};
             appearanceCloseApproved_ = false;
-            recovery_->cancelClose();
             workspaceTabs->workspaceBar()->setProperty("recoveryActive", false);
             workspaceTabs->workspaceBar()->setHeaderVisible(
                 qobject_cast<SqlEditor*>(editors_->currentWidget()) != nullptr);
             if (!editors_->count())
                 screens_->setCurrentIndex(static_cast<int>(Screen::Start));
             hideRecovery();
+            recovery_->cancelClose();
         });
         connect(recovery_, &WorkspaceRecoveryController::mutationEnabled, this,
                 [this](bool enabled) {

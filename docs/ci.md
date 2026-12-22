@@ -166,7 +166,7 @@ The gate follows helper calls from a hot path into `EngineAdapter`.
 ### layer-policy
 
 Run `python3 scripts/ci/layer_policy.py --json`.
-`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` can depend on a `driver-*` crate.
+`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` and the test crate `fuzz-targets` can depend on a `driver-*` crate.
 The crate checks do not read `[dev-dependencies]`, because tests can create drivers.
 If two layers need the same type, move the type down.
 

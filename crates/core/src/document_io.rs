@@ -68,13 +68,16 @@ pub fn read_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, Docu
         .strip_prefix(root)
         .map_err(|_| DocumentIoError::InvalidSavedPath)?;
     if !is_sql_path(path)
-        || relative.as_os_str().is_empty()
         || relative
             .components()
             .any(|component| !matches!(component, Component::Normal(_)))
     {
         return Err(DocumentIoError::InvalidSavedPath);
     }
+    let mut folders = relative.components();
+    let name = folders
+        .next_back()
+        .ok_or(DocumentIoError::InvalidSavedPath)?;
     #[cfg(unix)]
     {
         use rustix::fs::{CWD, Mode, OFlags, openat};
@@ -82,8 +85,7 @@ pub fn read_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, Docu
         let directory_flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW;
         let mut directory =
             openat(CWD, root, directory_flags, Mode::empty()).map_err(std::io::Error::from)?;
-        let components: Vec<_> = relative.components().collect();
-        for component in &components[..components.len() - 1] {
+        for component in folders {
             directory = openat(
                 &directory,
                 component.as_os_str(),
@@ -94,7 +96,7 @@ pub fn read_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, Docu
         }
         let file = openat(
             &directory,
-            components.last().unwrap().as_os_str(),
+            name.as_os_str(),
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
             Mode::empty(),
         )
@@ -104,8 +106,7 @@ pub fn read_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, Docu
     #[cfg(windows)]
     {
         let mut directory = open_saved_root(root)?;
-        let components: Vec<_> = relative.components().collect();
-        for component in &components[..components.len() - 1] {
+        for component in folders {
             directory = directory
                 .open_dir_nofollow(component.as_os_str())
                 .map_err(|_| DocumentIoError::InvalidSavedPath)?;
@@ -113,7 +114,7 @@ pub fn read_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, Docu
         let mut options = cap_std::fs::OpenOptions::new();
         options.read(true).follow(FollowSymlinks::No);
         let file = directory
-            .open_with(components.last().unwrap().as_os_str(), &options)
+            .open_with(name.as_os_str(), &options)
             .map_err(|_| DocumentIoError::InvalidSavedPath)?;
         read_open_sql_document(file.into_std())
     }

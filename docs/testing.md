@@ -11,6 +11,7 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
 | Property | `cargo test --workspace --locked --test "*properties"` | Rules that must be true for each input. The inputs come from `crates/test-inputs`. |
+| Fuzz | `python3 scripts/ci/fuzz.py run` | Damaged input for the Rust code that reads data from files and servers. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
 | Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
 
@@ -37,6 +38,49 @@ PROPTEST_CASES=20000 PROPTEST_RNG_SEED=7 cargo test -p choscordb-sql-language --
 When a rule fails, the test prints the smallest input that it found.
 Correct the engine, and add that input as a usual test.
 
+## Fuzz tests
+
+A fuzz test gives damaged and random input to the code and looks for a panic, a memory error or a hang.
+It covers the input that ChoscorDB does not control: SQL text, server replies, server values, imported files, saved app files and database files.
+
+- `crates/fuzz-targets/src/` contains one target for each kind of input.
+- `crates/fuzz-targets/corpus/<target>/` contains the saved inputs. `cargo test -p choscordb-fuzz-targets` runs each saved input one time in some seconds.
+- `fuzz/` contains the libFuzzer program. It is not part of the workspace, thus the usual builds do not compile it.
+
+To look for new faults for 60 seconds in each target, on Linux or macOS:
+
+```sh
+python3 scripts/ci/fuzz.py run --seconds 60
+python3 scripts/ci/fuzz.py run --seconds 600 sql_text value_preview
+```
+
+The first build takes some minutes. The script writes its files to `build/fuzz/`.
+If the script finds a fault, it shows the panic and the path of the input.
+
+1. Run the input again with `python3 scripts/ci/fuzz.py replay <target> <input>`.
+2. Write a small test with that input in the crate that has the fault.
+3. Fix the fault.
+4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
+
+If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
+
+The `postgres_server`, `mysql_server` and `sql_server` targets use a local program that acts as the server.
+It sends recorded replies to the real driver, and the fuzz test changes these replies.
+To record the replies of a new version, start a disposable server without encryption and run:
+
+```sh
+CHOSCORDB_FUZZ_RECORD_TARGET=postgres_server CHOSCORDB_FUZZ_RECORD_PORT=5432 \
+CHOSCORDB_FUZZ_RECORD_USER=tester CHOSCORDB_FUZZ_RECORD_PASSWORD= \
+CHOSCORDB_FUZZ_RECORD_DATABASE=postgres CHOSCORDB_FUZZ_RECORD_SCHEMA=shop \
+CHOSCORDB_FUZZ_RECORD_FOLDER=/tmp/recorded \
+cargo test -p choscordb-fuzz-targets --test record -- --ignored
+```
+
+Use sample data only, because a recording contains the data that the server sends.
+
+To add the useful new inputs to the corpus, run `python3 scripts/ci/fuzz.py minimize`.
+Then copy the small files that you want from `build/fuzz/minimized/`.
+
 ## Dialog layout guard
 
 Each native test that links `choscordb-desktop` also links the dialog layout guard.
@@ -45,6 +89,26 @@ It fails a test when a dialog cuts text, clips a field or a scroll area, overflo
 
 To see each dialog, set `CHOSCORDB_DIALOG_CAPTURE_DIR` to a folder and run `ctest`.
 The guard writes a PNG file for each dialog to that folder.
+
+## Keyboard and screen reader walk
+
+`keyboard-walk` opens each screen and dialog of the application. It runs on Linux only.
+The list of screens is in `tests/desktop/screens/`: `main_screens.cpp` for the window and `dialog_screens.cpp` for the dialogs.
+When you add a screen or a dialog, add it to the list.
+
+On each screen, the test makes sure of these points:
+
+- Each control has a name for a screen reader.
+- Tab, Shift+Tab and F6 together reach each control, and no control keeps the keyboard.
+- A field shows its full focus ring.
+- The layout comes to rest. A layout that repeats uses the processor all the time.
+- Escape closes a dialog, and the focus goes back to the control that had it.
+
+To check one screen, start the test program with the name of the screen:
+
+```sh
+QT_QPA_PLATFORM=offscreen build/dev/choscordb-keyboard-walk-tests dialogsAreNamedAndReachable:restore
+```
 
 ## Sharded native tests
 

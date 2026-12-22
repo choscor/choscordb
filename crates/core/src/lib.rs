@@ -115,6 +115,7 @@ pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;
 pub mod quick_filter;
+pub mod recovery_machine;
 mod result_predicate;
 mod result_view;
 mod ssh_trust;
