@@ -508,7 +508,10 @@ class WorkflowPolicyTests(unittest.TestCase):
             with self.subTest(workflow=name):
                 self.assertRegex(text, r"(?m)^permissions:\n  contents: read$")
                 self.assertNotIn("permissions: write-all", text)
-                self.assertEqual(text.count("runs-on:"), text.count("timeout-minutes:"))
+                self.assertEqual(
+                    text.count("runs-on:"),
+                    len(re.findall(r"(?m)^    timeout-minutes:", text)),
+                )
                 self.assertIn("concurrency:", text)
                 self.assertIn("cancel-in-progress: true", text)
                 for checkout in re.finditer(r"uses:\s*actions/checkout@", text):
