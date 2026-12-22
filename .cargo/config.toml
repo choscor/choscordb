@@ -1,3 +1,4 @@
+include = [{ path = "compiler-cache.toml", optional = true }]
+
 [build]
-rustc-wrapper = "scripts/dev/compiler-cache"
 incremental = false

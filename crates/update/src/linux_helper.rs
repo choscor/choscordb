@@ -206,18 +206,18 @@ pub fn run_linux_helper(request: &LinuxHelperRequest) -> Result<u32, InstallErro
         .and_then(|pid| i32::try_from(pid).ok())
         .map(ProcessHandle::open);
     let mut identified = false;
-    if let (Some(pid), Some(handle)) = (child_pid, child.as_ref()) {
-        if handle.valid() {
-            for _ in 0..50 {
-                if handle.state() != ProcessState::Running {
-                    break;
-                }
-                if has_readiness_environment(pid, &ready_path) {
-                    identified = true;
-                    break;
-                }
-                thread::sleep(Duration::from_millis(100));
+    if let (Some(pid), Some(handle)) = (child_pid, child.as_ref())
+        && handle.valid()
+    {
+        for _ in 0..50 {
+            if handle.state() != ProcessState::Running {
+                break;
             }
+            if has_readiness_environment(pid, &ready_path) {
+                identified = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
         }
     }
     let ready = identified
