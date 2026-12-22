@@ -231,7 +231,13 @@ struct ProfileTlsMode {
     QString code, label, badge, help;
     bool checksCertificate = false, checksHost = false;
 };
+struct DriverEngine {
+    bool required = false, busy = false, failed = false;
+    int percent = 0;
+    QString text, action;
+};
 struct ProfileDriverForm {
+    QString fileExample;
     bool server = false, userOptional = false, databaseRequired = false;
     QString databaseHelp;
     QList<CodeLabel> connectBy;
@@ -653,6 +659,9 @@ class EngineAdapter final : public QObject {
                                                   const ProfileSecretDrafts& secrets);
     static quint16 profilePortForDriver(quint16 port, const QString& driver);
     static ProfileDriverForm profileDriverForm(const QString& driver);
+    DriverEngine driverEngine(const QString& driver) const;
+    DriverEngine downloadDriverEngine(const QString& driver);
+    DriverEngine cancelDriverEngine(const QString& driver);
     static QString profileTlsOffHelp(const QString& driver, const QString& tls);
     static bool profileHasSavedCredentials(const SavedProfile& profile);
     static QString sshKnownHostsPathError(const QString& path);

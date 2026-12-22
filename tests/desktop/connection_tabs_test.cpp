@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -76,6 +77,41 @@ void WorkspaceTest::sslTabShowsOnlyTheFieldsThatTheModeUses() {
     QVERIFY(shown("profilePath"));
     QCOMPARE(dialog.findChild<QScrollArea*>("profileFormScroll")->horizontalScrollBar()->maximum(),
              0);
+}
+
+void WorkspaceTest::duckDbOffersItsEngineAndReportsAFailedDownloadInItsRow() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    choscordb::EngineAdapter adapter(nullptr, directory.filePath("metadata.sqlite"));
+    choscordb::ProfileDialog dialog(&adapter);
+    dialog.show();
+    auto* save = dialog.findChild<QPushButton*>("profileSave");
+    QTRY_VERIFY(save->isEnabled());
+    auto* text = dialog.findChild<QLabel*>("profileEngineText");
+    auto* action = dialog.findChild<QPushButton*>("profileEngineAction");
+    dialog.findChild<QPushButton*>("profileDriverSqlite")->click();
+    QVERIFY(!text->isVisibleTo(&dialog));
+    QVERIFY(!action->isVisibleTo(&dialog));
+    dialog.findChild<QPushButton*>("profileDriverDuckdb")->click();
+    QVERIFY(text->isVisibleTo(&dialog));
+    QVERIFY(dialog.findChild<QLineEdit*>("profilePath")->isVisibleTo(&dialog));
+    if (adapter.driverEngine("duckdb").action.isEmpty())
+        QSKIP("DuckDB has no engine for this platform");
+    QCOMPARE(action->text(), QString("Download engine"));
+    QVERIFY(action->isVisibleTo(&dialog));
+    QMap<const char*, QByteArray> network;
+    for (const auto* name : {"HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"}) {
+        network.insert(name, qgetenv(name));
+        qputenv(name, QByteArray(name).toLower() == "no_proxy" ? "" : "http://127.0.0.1:1");
+    }
+    action->click();
+    QTRY_COMPARE(action->text(), QString("Try again"));
+    for (const auto& [name, value] : network.asKeyValueRange())
+        qputenv(name, value);
+    QVERIFY(text->text().startsWith("Could not install the DuckDB engine"));
+    QCOMPARE(text->property("designRole").toString(), QString("fieldError"));
+    QVERIFY(!dialog.findChild<QWidget*>("profileEngineProgress")->isVisibleTo(&dialog));
+    QVERIFY(save->isEnabled());
 }
 
 void WorkspaceTest::sslSettingsAreSavedAndTurningSslOffForgetsThem() {

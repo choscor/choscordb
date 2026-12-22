@@ -222,6 +222,7 @@ pub fn tls_off_help(driver: &str, code: &str) -> &'static str {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DriverForm {
     pub server: bool,
+    pub file_example: &'static str,
     pub user_optional: bool,
     pub database_required: bool,
     pub database_help: &'static str,
@@ -237,6 +238,11 @@ pub fn driver_form(driver: &str) -> DriverForm {
     let sql_server = driver == "sqlserver";
     DriverForm {
         server: server(driver),
+        file_example: match driver {
+            "sqlite" => "/path/to/database.sqlite",
+            "duckdb" => "/path/to/database.duckdb",
+            _ => "",
+        },
         user_optional: mysql,
         database_required: oracle,
         database_help: match driver {
@@ -470,14 +476,15 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
     if draft.name.len() > MAX_NAME_BYTES || draft.name.contains('\0') {
         return error(DraftField::Name, "Connection name is invalid or too long.");
     }
-    if draft.driver == "sqlite" {
+    if !driver_form(&draft.driver).file_example.is_empty() {
         if draft.path.trim().is_empty() {
             return error(DraftField::Path, "Enter a database file path or :memory:.");
         }
         if draft.path.len() > MAX_PATH_BYTES || draft.path.contains('\0') {
             return error(DraftField::Path, "Database path is invalid or too long.");
         }
-        if draft.path.starts_with("file:")
+        if draft.driver == "sqlite"
+            && draft.path.starts_with("file:")
             && choscordb_driver_api::validate_sqlite_uri(&draft.path, draft.read_only).is_err()
         {
             return error(DraftField::Path, "Enter a valid SQLite file URI.");

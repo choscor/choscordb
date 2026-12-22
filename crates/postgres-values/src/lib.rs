@@ -1,5 +1,9 @@
-use choscordb_driver_api::{DriverError, ErrorKind, Result, Value};
+use choscordb_driver_api::{
+    DriverError, ErrorKind, Result, Value, push_civil_date, push_clock_time,
+};
 use std::fmt::Write;
+
+const DAYS_FROM_1970_TO_2000: i64 = 10_957;
 fn malformed() -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, "Malformed PostgreSQL binary value")
 }
@@ -250,40 +254,8 @@ fn temporal(oid: u32, b: &[u8], max: usize) -> Result<Value> {
     Ok(Value::Timestamp(s))
 }
 fn time(s: &mut String, micros: i64) {
-    let seconds = micros / 1_000_000;
-    write!(
-        s,
-        "{:02}:{:02}:{:02}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60
-    )
-    .unwrap();
-    let fraction = micros % 1_000_000;
-    if fraction != 0 {
-        write!(s, ".{fraction:06}").unwrap();
-        while s.ends_with('0') {
-            s.pop();
-        }
-    }
+    push_clock_time(s, micros / 1_000_000, (micros % 1_000_000) as u32, 6);
 }
 fn date(s: &mut String, days: i64) -> bool {
-    let z = days + 10_957 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let mut year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = mp + if mp < 10 { 3 } else { -9 };
-    year += i64::from(month <= 2);
-    let bc = year <= 0;
-    write!(
-        s,
-        "{:04}-{month:02}-{day:02}",
-        if bc { 1 - year } else { year }
-    )
-    .unwrap();
-    bc
+    push_civil_date(s, days + DAYS_FROM_1970_TO_2000)
 }

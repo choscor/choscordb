@@ -77,6 +77,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     driver_->addItem(tr("MariaDB"), "mariadb");
     driver_->addItem(tr("Oracle"), "oracle");
     driver_->addItem(tr("SQL Server"), "sqlserver");
+    driver_->addItem(tr("DuckDB"), "duckdb");
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
@@ -104,6 +105,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("Oracle"), "profileDriverOracle", 4);
     choice(tr("SQL Server"), "profileDriverSqlServer", 5);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
+    choice(tr("DuckDB"), "profileDriverDuckdb", 6);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
     auto line = [this](const char* object) {
         auto* edit = new QLineEdit(form_);
@@ -126,14 +128,14 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     connect(name_, &QLineEdit::textChanged, this, [this] { nameValidation_->setError({}); });
     path_ = line("profilePath");
     path_->setAccessibleName(tr("Database file"));
-    path_->setPlaceholderText(tr("/path/to/database.sqlite"));
-    auto* pathRow = fileRow(path_, "profileBrowse", tr("SQLite database"));
+    auto* pathRow = fileRow(path_, "profileBrowse", tr("database file"));
     addTabRow(Tab::General, tr("Database file"), pathRow);
     readOnly_ = design::createSwitch(tr("Open read-only"), form_);
     readOnly_->setObjectName("profileReadOnly");
     addTabRow(Tab::General, {}, readOnly_);
     auto* readOnlyHelp = addHelpRow(Tab::General, tr("Browse without changes to the file."));
-    sqliteRows_ = {pathRow, readOnly_, readOnlyHelp};
+    fileRows_ = {pathRow, readOnly_, readOnlyHelp};
+    createEngineControls();
     host_ = line("profileHost");
     host_->setPlaceholderText(tr("localhost"));
     host_->setToolTip(

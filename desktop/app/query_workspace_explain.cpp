@@ -43,6 +43,7 @@ void QueryWorkspace::explainStatement() {
         planTree_->setHeaderLabels(
             {tr("Step"), tr("Object"), tr("Cost"), tr("Rows"), tr("Detail")});
         planTree_->header()->setStretchLastSection(true);
+        planTree_->header()->setResizeContentsPrecision(200);
         planTree_->setUniformRowHeights(true);
         planSheet_->setBody(planTree_);
         planStatus_ = planSheet_->sections()->addStatusLine();
@@ -83,20 +84,26 @@ void QueryWorkspace::handleExplainEvent(const BridgeEvent& event) {
         return;
     }
     QList<QTreeWidgetItem*> parents;
+    QList<bool> filled(planTree_->columnCount(), false);
     for (const auto& node : event.plan) {
         const auto depth = static_cast<qsizetype>(node.depth);
         parents.resize(std::min(parents.size(), depth));
         QStringList columns{fromRust(node.operation), fromRust(node.target), fromRust(node.cost),
                             fromRust(node.rows), fromRust(node.detail)};
+        for (qsizetype column = 0; column < columns.size(); ++column)
+            filled[column] = filled[column] || !columns[column].isEmpty();
         auto* item = parents.isEmpty() ? new QTreeWidgetItem(planTree_, columns)
                                        : new QTreeWidgetItem(parents.last(), columns);
         if (!parents.isEmpty())
             parents.last()->setExpanded(true);
         parents.push_back(item);
     }
-    for (int column = 0; column + 1 < planTree_->columnCount(); ++column)
-        // perf-ok: a plan holds one row for each step of one statement.
-        planTree_->resizeColumnToContents(column);
+    for (int column = 0; column < planTree_->columnCount(); ++column) {
+        planTree_->setColumnHidden(column, !filled[column]);
+        if (filled[column])
+            // perf-ok: a plan holds one row for each step of one statement.
+            planTree_->resizeColumnToContents(column);
+    }
     const auto steps =
         event.plan.size() == 1 ? tr("1 step.") : tr("%1 steps.").arg(event.plan.size());
     planStatus_->showInfo(tr("%1 The statement did not run.").arg(steps));

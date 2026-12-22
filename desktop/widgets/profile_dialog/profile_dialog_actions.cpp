@@ -162,6 +162,8 @@ void ProfileDialog::updateDriver() {
                               form.databaseRequired ? design::FieldNeed::Required
                                                     : design::FieldNeed::Optional);
     databaseHelp_->setText(form.databaseHelp);
+    path_->setPlaceholderText(form.fileExample);
+    updateDriverEngine();
     updateTrustControls();
     if (auto* choice = driverChoices_->button(driver_->currentIndex()))
         choice->setChecked(true);

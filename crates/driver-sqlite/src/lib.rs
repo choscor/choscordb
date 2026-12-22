@@ -170,7 +170,7 @@ impl Connection for SqliteConnection {
     }
     async fn list_databases(&mut self) -> Result<choscordb_driver_api::DatabaseList> {
         let path = self.path.clone();
-        tokio::task::spawn_blocking(move || choscordb_driver_api::sqlite_sibling_databases(&path))
+        tokio::task::spawn_blocking(move || sibling_databases(&path, &SQLITE_DATABASE_EXTENSIONS))
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "SQLite file listing stopped"))?
     }

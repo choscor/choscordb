@@ -122,9 +122,25 @@ pub struct TlsIdentity {
     pub password: Option<Secret>,
 }
 
+impl ConnectionOptions {
+    pub fn require_read_only(&mut self) -> bool {
+        match self {
+            Self::Duckdb { read_only, .. } => {
+                *read_only = true;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum ConnectionOptions {
     Sqlite {
+        path: std::path::PathBuf,
+        read_only: bool,
+    },
+    Duckdb {
         path: std::path::PathBuf,
         read_only: bool,
     },

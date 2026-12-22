@@ -1144,7 +1144,8 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
     };
     dto.driver = value.configuration.driver_id().into();
     let ssh = match value.configuration {
-        choscordb_core::ProfileConfiguration::Sqlite { path, read_only } => {
+        choscordb_core::ProfileConfiguration::Sqlite { path, read_only }
+        | choscordb_core::ProfileConfiguration::Duckdb { path, read_only } => {
             dto.path = path;
             dto.read_only = read_only;
             None
