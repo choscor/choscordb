@@ -6,6 +6,8 @@ pub use data_directory::{
 };
 pub mod connection_machine;
 mod deferred;
+mod event_channel;
+pub use event_channel::EventSignal;
 mod document_io;
 mod metadata_cache;
 mod saved_sql;
@@ -171,7 +173,7 @@ pub struct Engine {
     export_owners: HashMap<ConnectionId, ExportId>,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
-    events_tx: mpsc::Sender<Event>,
+    events_tx: crate::event_channel::EventSender,
     events: mpsc::Receiver<Event>,
     shutdown: watch::Sender<bool>,
     config: EngineConfig,
@@ -230,7 +232,7 @@ impl Engine {
             .worker_threads(2)
             .enable_all()
             .build()?;
-        let (events_tx, events) = mpsc::channel(config.event_capacity);
+        let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
         let mut registry = HashMap::new();
         for driver in drivers {
@@ -1165,6 +1167,9 @@ impl Engine {
         self.memory.usage()
     }
     pub fn try_event(&mut self) -> Option<Event> {
+    pub fn event_signal(&self) -> Arc<EventSignal> {
+        self.events_tx.signal().clone()
+    }
         if let Some(failed) = self.take_recovery_failure() {
             return Some(failed);
         }

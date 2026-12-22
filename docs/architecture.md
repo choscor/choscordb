@@ -41,6 +41,8 @@ Read [Build and run](build.md) for the build integration.
 
 `crates/bridge/src/event_forwarder.rs` converts core events to bridge events on one engine task.
 The UI thread takes only converted events, so a large result page does not stop it.
+`EventSignal` in `crates/core/src/event_channel.rs` wakes the UI when an event is ready. There is no timer, so an idle application does no work.
+One wake covers all events until the UI calls `drain_events`.
 The bridge sends each cell with a typed `CellKind`, so C++ does not parse cell text.
 
 ### Connection sessions

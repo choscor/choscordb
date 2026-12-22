@@ -2771,6 +2771,10 @@ pub mod ffi {
         ) -> SqlRange;
         fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> SqlGateDto;
     }
+        type EventWaiter;
+        fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter>;
+        fn wait_for_events(waiter: &EventWaiter) -> bool;
+        fn stop_waiting(waiter: &EventWaiter);
 }
 
 pub fn ssh_askpass_exit_code() -> i32 {
@@ -2829,9 +2833,13 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
-            let events = engine
-                .runtime_handle()
-                .map(|runtime| event_forwarder::EventForwarder::new(&runtime, leases.clone()));
+            let events = engine.runtime_handle().map(|runtime| {
+                event_forwarder::EventForwarder::new(
+                    &runtime,
+                    leases.clone(),
+                    engine.event_signal(),
+                )
+            });
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
@@ -3178,11 +3186,29 @@ pub fn sql_execution_range(
     cursor: u64,
     selection_start: u64,
     selection_end: u64,
+pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
+
+pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
+    let signal = engine
+        .engine
+        .as_ref()
+        .map(Engine::event_signal)
+        .unwrap_or_default();
+    Box::new(EventWaiter(signal))
+}
+pub fn wait_for_events(waiter: &EventWaiter) -> bool {
+    catch_unwind(AssertUnwindSafe(|| waiter.0.wait())).unwrap_or(false)
+}
+pub fn stop_waiting(waiter: &EventWaiter) {
+    waiter.0.close();
+}
+
     scope: ffi::ExecutionScope,
     driver: &str,
     sql_mode: &str,
 ) -> ffi::SqlRange {
     use choscordb_sql_language as language;
+        core.event_signal().acknowledge();
     catch_unwind(|| {
         let scope = match scope {
             ffi::ExecutionScope::All => language::ExecutionScope::All,

@@ -911,7 +911,12 @@ class EngineAdapter final : public QObject {
     struct Private;
     std::unique_ptr<Private> d_;
 };
+  protected:
+    bool event(QEvent* event) override;
+
 }
+    void waitForEvents();
+    void drainEvents();
 
 Q_DECLARE_METATYPE(choscordb::SavedProfile)
 Q_DECLARE_METATYPE(choscordb::SshHostKeyCandidate)
