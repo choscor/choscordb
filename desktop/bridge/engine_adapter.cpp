@@ -177,11 +177,11 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
         }
         if (kind == "history_flushed" && d_->shutdownToken == event.request_token) {
             d_->shutdownToken.reset();
-            if (!d_->shutdownHistoryError.isEmpty()) {
+            const auto historyError = std::exchange(d_->shutdownHistoryError, QString());
+            if (!historyError.isEmpty()) {
                 d_->closing = false;
-                emit shutdownFailed(
-                    tr("Some query history was not saved: %1").arg(d_->shutdownHistoryError),
-                    false);
+                emit shutdownFailed(tr("Some query history was not saved: %1").arg(historyError),
+                                    false);
             } else {
                 shutdown();
                 emit shutdownReady();

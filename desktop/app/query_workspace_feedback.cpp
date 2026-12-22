@@ -82,9 +82,7 @@ void QueryWorkspace::handleConnectionFailure(const BridgeEvent& event) {
         executionModeConnection_.reset();
         executionModeEditor_.clear();
     }
-    const auto name = pendingConnections_.take(event.id);
-    const auto editor = connectionAttemptEditors_.take(event.id);
-    const auto previous = connectionAttemptStatus_.take(event.id);
+    const auto name = endConnectionAttempt(event.id);
     const bool reportHere = unreportedConnections_.remove(event.id) || name.isEmpty();
     if (kind == "bridge_failed" && workInFlight()) {
         message(failure);
@@ -99,23 +97,30 @@ void QueryWorkspace::handleConnectionFailure(const BridgeEvent& event) {
             reportFailure(tr("Could not complete the request"), failure,
                           EngineAdapter::failureHint(event, RecoveryHint::Retry));
     }
-    if (kind == "connection_failed") {
-        connectionProfiles_.remove(event.id);
-        connectionDrivers_.remove(event.id);
-        connectionSources_.remove(event.id);
-        connectionSqlModes_.remove(event.id);
-        connectionTags_.remove(event.id);
-        connectionRowLimits_.remove(event.id);
-        databaseSwitches_.remove(event.id);
-        disconnecting_.remove(event.id);
-        if (!name.isEmpty()) {
-            if (editor)
-                editor->setProperty("resultStatus", previous);
-            if (editor == widgets_.currentEditor())
-                documentChanged();
-        }
-    }
+    if (kind == "connection_failed")
+        forgetConnection(event.id);
     updateActions();
+}
+void QueryWorkspace::forgetConnection(quint64 connection) {
+    connectionProfiles_.remove(connection);
+    connectionDrivers_.remove(connection);
+    connectionSources_.remove(connection);
+    connectionSqlModes_.remove(connection);
+    connectionTags_.remove(connection);
+    connectionRowLimits_.remove(connection);
+    databaseSwitches_.remove(connection);
+    disconnecting_.remove(connection);
+}
+QString QueryWorkspace::endConnectionAttempt(quint64 connection) {
+    const auto name = pendingConnections_.take(connection);
+    const auto editor = connectionAttemptEditors_.take(connection);
+    const auto previous = connectionAttemptStatus_.take(connection);
+    if (!name.isEmpty() && editor) {
+        editor->setProperty("resultStatus", previous);
+        if (editor == widgets_.currentEditor())
+            documentChanged();
+    }
+    return name;
 }
 void QueryWorkspace::presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows) {
     QStringList rowMetric;

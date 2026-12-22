@@ -108,7 +108,7 @@ returns_the_fault!(error:
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
-    PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileTestTransitionDto,
+    PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,

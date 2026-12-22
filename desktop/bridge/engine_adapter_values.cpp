@@ -496,6 +496,23 @@ CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ObjectMissing);
 CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, LookupFailed);
 CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ConnectionLost);
 CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Close);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, Ready);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, Loading);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, Changing);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, ChangingToConnect);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, LoadingToConnect);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, Testing);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormState, ProfileFormStateDto, Connecting);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Load);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Change);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, ChangeToConnect);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Test);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Connect);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Stored);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Listed);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Finished);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Failed);
+CHOSCORDB_SAME_ENUMERATOR(ProfileFormEvent, ProfileFormEventDto, Close);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Idle);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Testing);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Succeeded);
@@ -637,6 +654,11 @@ Presentation EngineAdapter::pinPresentation(PinState state, const QString& detai
 Transition<PinState> EngineAdapter::pinTransition(PinState state, PinEvent event) {
     return fromDto<PinState>(
         pin_transition(static_cast<PinStateDto>(state), static_cast<PinEventDto>(event)));
+}
+Transition<ProfileFormState> EngineAdapter::profileFormTransition(ProfileFormState state,
+                                                                  ProfileFormEvent event) {
+    return fromDto<ProfileFormState>(profile_form_transition(
+        static_cast<ProfileFormStateDto>(state), static_cast<ProfileFormEventDto>(event)));
 }
 Transition<ProfileTestState> EngineAdapter::profileTestTransition(ProfileTestState state,
                                                                   ProfileTestEvent event) {

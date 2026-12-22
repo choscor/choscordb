@@ -123,7 +123,7 @@ QWidget* ProfileDialog::fileRow(QLineEdit* field, const char* browseName, const 
         const auto revision = revision_;
         const auto token = token_;
         const auto path = QFileDialog::getOpenFileName(this, title, field->text());
-        if (path.isEmpty() || busy_ || revision_ != revision || token_ != token)
+        if (path.isEmpty() || busy() || revision_ != revision || token_ != token)
             return;
         field->setText(path);
         touch();

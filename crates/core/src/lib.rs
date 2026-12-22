@@ -117,6 +117,7 @@ pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
 pub mod pin_machine;
+pub mod profile_form_machine;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;

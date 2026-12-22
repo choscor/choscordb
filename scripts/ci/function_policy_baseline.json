@@ -433,7 +433,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 399,
+    "QueryWorkspace::handleEvent lines": 393,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -547,7 +547,7 @@
     "PreferencesDialog::PreferencesDialog lines": 354
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
-    "ProfileDialog::ProfileDialog lines": 456
+    "ProfileDialog::ProfileDialog lines": 290
   },
   "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
     "ProfileDialog::createTrustControls lines": 104

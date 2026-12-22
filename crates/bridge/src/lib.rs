@@ -86,9 +86,9 @@ pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
     panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    profile_operation_presentation, profile_test_presentation, profile_test_transition,
-    query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation, updater_transition,
+    profile_form_transition, profile_operation_presentation, profile_test_presentation,
+    profile_test_transition, query_presentation, query_result_state, query_transition,
+    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -1219,6 +1219,7 @@ pub mod ffi {
         ConnectionClosed,
         ProfileMissing,
         ListRefreshFailed,
+        FailedAfterClose,
     }
     #[derive(Debug)]
     enum SshTrustNoteDto {
@@ -1277,6 +1278,36 @@ pub mod ffi {
     struct PinTransitionDto {
         allowed: bool,
         state: PinStateDto,
+        error: String,
+    }
+    #[derive(Debug, Default)]
+    enum ProfileFormStateDto {
+        #[default]
+        Ready,
+        Loading,
+        Changing,
+        ChangingToConnect,
+        LoadingToConnect,
+        Testing,
+        Connecting,
+    }
+    #[derive(Debug)]
+    enum ProfileFormEventDto {
+        Load,
+        Change,
+        ChangeToConnect,
+        Test,
+        Connect,
+        Stored,
+        Listed,
+        Finished,
+        Failed,
+        Close,
+    }
+    #[derive(Default)]
+    struct ProfileFormTransitionDto {
+        allowed: bool,
+        state: ProfileFormStateDto,
         error: String,
     }
     #[derive(Debug, Default)]
@@ -2518,6 +2549,10 @@ pub mod ffi {
         ) -> GridEditTransitionDto;
         fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
         fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
+        fn profile_form_transition(
+            state: ProfileFormStateDto,
+            event: ProfileFormEventDto,
+        ) -> ProfileFormTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,

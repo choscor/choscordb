@@ -67,7 +67,7 @@ pub fn step(
         (S::AwaitingTrust, E::Approve) => Ok(S::Trusting),
         (S::Trusting, E::Approved) => Ok(S::Trusted),
         (S::AwaitingTrust, E::Reject) => Ok(S::Idle),
-        (_, E::Edit) if restartable || *state == S::AwaitingTrust => Ok(S::Idle),
+        (_, E::Edit) => Ok(S::Idle),
         _ => Err(TransitionError {
             state: *state,
             event: *event,
@@ -147,6 +147,7 @@ pub enum ProfileOperation {
     ConnectionClosed,
     ProfileMissing,
     ListRefreshFailed,
+    FailedAfterClose,
 }
 
 pub fn present_operation(operation: ProfileOperation, detail: &str) -> Presentation {
@@ -162,6 +163,9 @@ pub fn present_operation(operation: ProfileOperation, detail: &str) -> Presentat
         O::Deleted => finished("Connection deleted", detail),
         O::Connected => finished("Connected", ""),
         O::Failed => Presentation::idle(detail.trim()).with_tone(Tone::Error),
+        O::FailedAfterClose => Presentation::idle(detail.trim())
+            .with_tone(Tone::Error)
+            .with_toast(ToastVariant::Error, "Could not change the saved connection"),
         O::ConnectUnsubmitted => {
             Presentation::idle("Connection could not be submitted.").with_tone(Tone::Error)
         }

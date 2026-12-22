@@ -75,7 +75,62 @@ class WorkspaceShortcutsTest : public QObject {
         QTRY_VERIFY(window.findChild<QAction*>("newQuery")->isEnabled());
     }
 
+    static QStringList unavailable(QMenu* menu, QList<QAction*>& commands) {
+        QStringList names;
+        emit menu->aboutToShow();
+        for (auto* action : menu->actions()) {
+            if (action->menu())
+                names << unavailable(action->menu(), commands);
+            else if (!action->isSeparator() && !action->isEnabled()) {
+                names << action->objectName();
+                commands << action;
+            }
+        }
+        emit menu->aboutToHide();
+        return names;
+    }
+
   private slots:
+    void aCommandThatIsNotAvailableDoesNothing_data() {
+        QTest::addColumn<bool>("sqlTab");
+        QTest::newRow("no tab") << false;
+        QTest::newRow("a query without a connection") << true;
+    }
+    void aCommandThatIsNotAvailableDoesNothing() {
+        QFETCH(bool, sqlTab);
+        QTemporaryDir folder;
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(ready(window));
+        auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+        if (sqlTab) {
+            window.findChild<QAction*>("newQuery")->trigger();
+            QCOMPARE(tabs->count(), 1);
+        }
+        const auto count = tabs->count();
+        QStringList opened;
+        QTimer watch;
+        connect(&watch, &QTimer::timeout, this, [&opened, &window] {
+            for (auto* dialog : window.findChildren<QDialog*>())
+                if (dialog->isVisible()) {
+                    opened << dialog->objectName() + dialog->windowTitle();
+                    dialog->reject();
+                }
+        });
+        watch.start(5);
+        QList<QAction*> commands;
+        QStringList names;
+        for (auto* action : window.menuBar()->actions())
+            names << unavailable(action->menu(), commands);
+        QVERIFY(names.contains("runSqlFile"));
+        QVERIFY(names.contains("backupDatabase"));
+        for (auto* command : commands) {
+            command->trigger();
+            QTest::qWait(10);
+            QVERIFY2(opened.isEmpty(),
+                     qPrintable(command->objectName() + " opened " + opened.join(", ")));
+            QCOMPARE(tabs->count(), count);
+        }
+    }
     void everyMenuHasTheApprovedItemsInOrder() {
         QTemporaryDir folder;
         choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));

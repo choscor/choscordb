@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "A closed dialog connects after its save.",
+    "find": "s \\in {\"Changing\", \"ChangingToConnect\"} /\\ e = \"Close\" -> \"Changing\"",
+    "replace": "s \\in {\"Changing\", \"ChangingToConnect\"} /\\ e = \"Close\" -> s"
+  },
+  {
+    "fault": "A closed dialog connects after its list.",
+    "find": "s \\in {\"Loading\", \"LoadingToConnect\"} /\\ e = \"Close\" -> \"Loading\"",
+    "replace": "s \\in {\"Loading\", \"LoadingToConnect\"} /\\ e = \"Close\" -> s"
+  },
+  {
+    "fault": "An attempt continues after the dialog closes.",
+    "find": "/\\ secret' = \"None\" /\\ attempt' = FALSE",
+    "replace": "/\\ secret' = \"None\" /\\ attempt' = attempt"
+  },
+  {
+    "fault": "A failure keeps the previous connection.",
+    "find": "/\\ waiting # \"None\" /\\ Fire(\"Failed\") /\\ ShowWanted",
+    "replace": "/\\ waiting # \"None\" /\\ Fire(\"Failed\") /\\ UNCHANGED <<form, secret>>"
+  },
+  {
+    "fault": "A closed dialog keeps a password.",
+    "find": "/\\ secret' = \"None\" /\\ attempt' = FALSE",
+    "replace": "/\\ secret' = secret /\\ attempt' = FALSE"
+  },
+  {
+    "fault": "An abandoned test keeps the form busy.",
+    "find": "s \\in {\"Ready\", \"Testing\", \"Connecting\"} /\\ e = \"Close\" -> \"Ready\"",
+    "replace": "s \\in {\"Ready\", \"Testing\", \"Connecting\"} /\\ e = \"Close\" -> IF s = \"Testing\" THEN \"Testing\" ELSE \"Ready\""
+  },
+  {
+    "fault": "Work never ends.",
+    "find": "/\\ WF_vars(Answer)",
+    "replace": ""
+  }
+]

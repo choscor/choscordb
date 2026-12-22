@@ -872,6 +872,7 @@ void NavigatorSqlWorkspaceTest::generationOpensDraftOnExistingSavedConnectionWit
     savedNotice->findChild<QAbstractButton*>("toastDismiss")->click();
     QTRY_VERIFY(savedNotice->isHidden());
     profiles->selectProfile(profile.id);
+    QTRY_VERIFY(save->isEnabled());
     profiles->findChild<QPushButton*>("profileConnect")->click();
     QTRY_COMPARE(connected.count(), 1);
     profiles->hide();

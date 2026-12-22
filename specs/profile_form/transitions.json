@@ -1,0 +1,30 @@
+{
+  "states": ["Ready", "Loading", "Changing", "ChangingToConnect", "LoadingToConnect", "Testing", "Connecting"],
+  "events": ["Load", "Change", "ChangeToConnect", "Test", "Connect", "Stored", "Listed", "Finished", "Failed", "Close"],
+  "transitions": [
+    ["Changing", "Close", "Changing"],
+    ["Changing", "Failed", "Ready"],
+    ["Changing", "Stored", "Loading"],
+    ["ChangingToConnect", "Close", "Changing"],
+    ["ChangingToConnect", "Failed", "Ready"],
+    ["ChangingToConnect", "Stored", "LoadingToConnect"],
+    ["Connecting", "Close", "Ready"],
+    ["Connecting", "Failed", "Ready"],
+    ["Connecting", "Finished", "Ready"],
+    ["Loading", "Close", "Loading"],
+    ["Loading", "Failed", "Ready"],
+    ["Loading", "Listed", "Ready"],
+    ["LoadingToConnect", "Close", "Loading"],
+    ["LoadingToConnect", "Failed", "Ready"],
+    ["LoadingToConnect", "Listed", "Connecting"],
+    ["Ready", "Change", "Changing"],
+    ["Ready", "ChangeToConnect", "ChangingToConnect"],
+    ["Ready", "Close", "Ready"],
+    ["Ready", "Connect", "Connecting"],
+    ["Ready", "Load", "Loading"],
+    ["Ready", "Test", "Testing"],
+    ["Testing", "Close", "Ready"],
+    ["Testing", "Failed", "Ready"],
+    ["Testing", "Finished", "Ready"]
+  ]
+}
