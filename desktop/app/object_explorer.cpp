@@ -475,6 +475,7 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
         connection_ = connection;
         label_ = label;
         properties_ = properties;
+        showPanes();
         reconnect_->setEnabled(false);
         updateActions();
         updateFooter();
@@ -541,6 +542,8 @@ void ObjectExplorer::showPanes() {
     QList<bool> visible;
     for (int pane = 0; pane < tabs_->count(); ++pane)
         visible.append(pane == 0 || paneVisible(kind_, pane));
+    if (connection_ && !EngineAdapter::hasTriggers(structure_->driver(*connection_)))
+        visible[int(ObjectInspectionPane::Triggers)] = false;
     tabs_->setPanes(visible, basicObject(kind_));
 }
 void ObjectExplorer::selectPane(int index) {

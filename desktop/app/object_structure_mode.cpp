@@ -70,6 +70,9 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs*
 void ObjectStructureMode::setDriverResolver(std::function<QString(quint64)> resolver) {
     driverResolver_ = std::move(resolver);
 }
+QString ObjectStructureMode::driver(quint64 connection) const {
+    return driverResolver_ ? driverResolver_(connection) : QString();
+}
 void ObjectStructureMode::setShortcuts(const QList<QKeySequence>& review,
                                        const QList<QKeySequence>& discard) {
     reviewAction_->setShortcuts(review);
@@ -106,7 +109,7 @@ QString ObjectStructureMode::begin() {
             return reason;
         StructureTable table;
         const auto connection = connection_.value_or(0);
-        table.driver = driverResolver_(connection);
+        table.driver = driver(connection);
         if (table.driver.isEmpty())
             return tr("The driver of this connection is not known.");
         editor_ = new StructureEditor(adapter_, connection, std::move(table), objectId_, this);
