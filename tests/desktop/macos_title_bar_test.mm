@@ -79,6 +79,11 @@ int main(int argc, char** argv) {
     if (!native || !theme) {
         return 1;
     }
+    auto* appearance = window.findChild<choscordb::AppearanceController*>();
+    if (!appearance || !waitForNativeState([&] { return appearance->canSave(); })) {
+        qCritical("Appearance layout must load before the theme and layout checks");
+        return 1;
+    }
     for (const auto mode :
          {choscordb::design::ThemeMode::Dark, choscordb::design::ThemeMode::Light}) {
         theme->setMode(mode);
@@ -148,11 +153,6 @@ int main(int argc, char** argv) {
             "transitions (fullSafe=%d, normalSafe=%d, mask=%lu, margin=%d, entered=%d, exited=%d)",
             fullScreenSafe, windowedSafe, static_cast<unsigned long>(native.styleMask),
             window.contentsMargins().top(), entered, exited);
-        return 1;
-    }
-    auto* appearance = window.findChild<choscordb::AppearanceController*>();
-    if (!appearance || !waitForNativeState([&] { return appearance->canSave(); })) {
-        qCritical("Appearance layout must load before the layout reset check");
         return 1;
     }
     QObject::disconnect(appearance, &choscordb::AppearanceController::flushReady, &window, nullptr);
