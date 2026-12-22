@@ -113,15 +113,6 @@ pub(crate) fn unavailable(database_type: &str, reason: &str) -> DriverError {
 pub(crate) fn unsafe_fallback() -> DriverError {
     invalid("Cannot export a fallback value as a SQL literal")
 }
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    const HEX: &[u8] = b"0123456789abcdef";
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        s.push(HEX[(b >> 4) as usize] as char);
-        s.push(HEX[(b & 15) as usize] as char);
-    }
-    s
-}
 fn quoted(value: &str) -> String {
     serde_json::to_string(value).expect("string serialization is infallible")
 }
@@ -176,7 +167,7 @@ pub(crate) fn plain(value: &Value) -> Result<String> {
         | Value::Timestamp(v)
         | Value::Uuid(v)
         | Value::Json(v) => v.clone(),
-        Value::Binary(v) => format!("\\x{}", hex(v)),
+        Value::Binary(v) => format!("\\x{}", lowercase_hex(v)),
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { text, .. } => text.clone(),
         Value::DeferredFallback { .. } => {
@@ -198,7 +189,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         }
         Value::Real(v) => format!("{{\"float\":{}}}", quoted(&real_text(*v))),
         Value::Decimal(v) => format!("{{\"decimal\":{}}}", quoted(v)),
-        Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&hex(v))),
+        Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&lowercase_hex(v))),
         Value::Json(v) => format!("{{\"json\":{}}}", quoted(v)),
         Value::FallbackText {
             text,
@@ -261,7 +252,7 @@ fn text_literal(value: &str, dialect: SqlDialect) -> Result<String> {
     if dialect == SqlDialect::Mysql {
         return Ok(format!(
             "CONVERT(X'{}' USING utf8mb4)",
-            hex(value.as_bytes())
+            lowercase_hex(value.as_bytes())
         ));
     }
     if value.contains('\0') && dialect != SqlDialect::ClickHouse {
@@ -293,11 +284,11 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         }
         Value::Decimal(_) => return Err(invalid("Invalid exact decimal representation")),
         Value::Binary(v) => match dialect {
-            SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
-            SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
-            SqlDialect::Duckdb | SqlDialect::ClickHouse => format!("unhex('{}')", hex(v)),
-            SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
-            SqlDialect::SqlServer => format!("0x{}", hex(v)),
+            SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", lowercase_hex(v)),
+            SqlDialect::Postgres => format!("decode('{}', 'hex')", lowercase_hex(v)),
+            SqlDialect::Duckdb | SqlDialect::ClickHouse => format!("unhex('{}')", lowercase_hex(v)),
+            SqlDialect::Oracle => format!("HEXTORAW('{}')", lowercase_hex(v)),
+            SqlDialect::SqlServer => format!("0x{}", lowercase_hex(v)),
         },
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { .. } | Value::DeferredFallback { .. } => {
