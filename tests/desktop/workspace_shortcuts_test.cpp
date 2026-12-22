@@ -77,16 +77,20 @@ class WorkspaceShortcutsTest : public QObject {
 
     static QStringList unavailable(QMenu* menu, QList<QAction*>& commands) {
         QStringList names;
-        emit menu->aboutToShow();
-        for (auto* action : menu->actions()) {
-            if (action->menu())
-                names << unavailable(action->menu(), commands);
-            else if (!action->isSeparator() && !action->isEnabled()) {
-                names << action->objectName();
-                commands << action;
+        QList<QMenu*> menus{menu};
+        for (qsizetype index = 0; index < menus.size(); ++index) {
+            emit menus.at(index)->aboutToShow();
+            for (auto* action : menus.at(index)->actions()) {
+                if (action->menu())
+                    menus << action->menu();
+                else if (!action->isSeparator() && !action->isEnabled()) {
+                    names << action->objectName();
+                    commands << action;
+                }
             }
         }
-        emit menu->aboutToHide();
+        while (!menus.isEmpty())
+            emit menus.takeLast()->aboutToHide();
         return names;
     }
 

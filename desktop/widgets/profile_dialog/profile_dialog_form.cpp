@@ -180,8 +180,8 @@ void ProfileDialog::selectProfile(const QString& id) {
 }
 
 void ProfileDialog::showRequested() {
-    if (requested_) {
-        const auto id = *std::exchange(requested_, std::nullopt);
+    if (const auto requested = std::exchange(requested_, std::nullopt)) {
+        const auto& id = *requested;
         const auto found = std::find_if(profiles_.cbegin(), profiles_.cend(),
                                         [&id](const auto& profile) { return profile.id == id; });
         if (found != profiles_.cend()) {

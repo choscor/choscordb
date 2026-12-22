@@ -28,13 +28,13 @@ QByteArray zipMember(const QString& path, const QByteArray& wanted) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    std::array<char, 30> header;
+    std::array<char, 30> header{};
     while (file.read(header.data(), header.size()) == qint64(header.size()) &&
            qFromLittleEndian<quint32>(header.data()) == 0x04034b50) {
         const auto size = qFromLittleEndian<quint32>(header.data() + 18);
         const auto name = file.read(qFromLittleEndian<quint16>(header.data() + 26));
         file.skip(qFromLittleEndian<quint16>(header.data() + 28));
-        const auto contents = file.read(size);
+        auto contents = file.read(size);
         if (contents.size() != qsizetype(size))
             return {};
         if (name == wanted)
