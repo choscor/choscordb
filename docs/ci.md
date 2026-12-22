@@ -258,6 +258,7 @@ To merge a batch:
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
 - On a pull request, CI also runs `commit_policy.py` against the base branch. It rejects a subject that is not a Conventional Commit.
+  It permits the temporary merge commit that GitHub makes for a pull request. That commit does not go into a branch.
 - CodeQL uses `build-mode: none`, so it does not build the app. Swift is out of scope, because the only Swift file is a verify helper script.
 - CodeQL runs on `ubuntu-24.04`, because it needs no macOS tool. GitHub cancels a job that gets no macOS runner.
 
