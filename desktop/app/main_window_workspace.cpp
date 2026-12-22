@@ -32,7 +32,6 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QAction>
-#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
