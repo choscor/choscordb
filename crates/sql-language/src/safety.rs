@@ -1,5 +1,5 @@
 use crate::SqlDialect;
-use crate::scanner::{PlsqlUnit, Token, scan};
+use crate::scanner::{PlsqlUnit, Token, scan, tokens_in};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Safety {
     Ordinary,
@@ -79,7 +79,7 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
         {
             return Safety::ConfirmationRequired;
         }
-        let statement: Vec<_> = tokens.iter().filter(|t| range.contains(&t.start)).collect();
+        let statement: Vec<_> = tokens_in(&tokens, range).iter().collect();
         if tsql && tsql_confirmation_required(&statement) {
             return Safety::ConfirmationRequired;
         }

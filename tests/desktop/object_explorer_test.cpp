@@ -448,7 +448,7 @@ class ObjectExplorerTest final : public QObject {
         explorer.show();
         QSignalSpy inspections(&adapter, &EngineAdapter::objectInspectionReady);
         QSignalSpy failures(&adapter, &EngineAdapter::objectInspectionFailed);
-        explorer.restoreObject(*connection, R"(["main","restored"])", "restored");
+        explorer.restoreObject(connection, R"(["main","restored"])", "restored");
         explorer.selectPane(3);
         auto* footer = explorer.findChild<QWidget*>("objectFooter");
         design::ThemeManager theme;
@@ -616,7 +616,7 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(tabs);
         tabs->setCurrentIndex(3);
         QTRY_VERIFY(inspections.count() >= 2);
-        const int reads = inspections.count();
+        const auto reads = inspections.count();
         explorer.openObject(*connection, identity, "account");
         QCOMPARE(tabs->currentIndex(), 3);
         QTest::qWait(50);
@@ -651,7 +651,7 @@ class ObjectExplorerTest final : public QObject {
         explorer.show();
         QSignalSpy generated(&explorer, &ObjectExplorer::sqlGenerated);
         explorer.openObject(*connection, R"(["main","account","index","account_id_idx"])",
-                            "\"main\".\"account_id_idx\"", "index");
+                            R"("main"."account_id_idx")", "index");
         auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
         QVERIFY(tabs);
@@ -672,7 +672,7 @@ class ObjectExplorerTest final : public QObject {
         ObjectExplorer explorer(&adapter);
         explorer.show();
         explorer.openObject(
-            19, "pg:function:42", "\"public\".\"compute\"(integer)", "function",
+            19, "pg:function:42", R"("public"."compute"(integer))", "function",
             {QVariantMap{{"name", "Language"}, {"value", "sql"}, {"availability", "available"}},
              QVariantMap{{"name", "Source"},
                          {"availability", "unsupported"},
@@ -709,7 +709,7 @@ class ObjectExplorerTest final : public QObject {
         explorer.show();
         QSignalSpy inspection(&adapter, &EngineAdapter::objectInspectionReady);
         QSignalSpy data(&explorer, &ObjectExplorer::dataRequested);
-        explorer.openObject(*connection, R"(["main","account"])", "\"main\".\"account\"");
+        explorer.openObject(*connection, R"(["main","account"])", R"("main"."account")");
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
         auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QCOMPARE(tabs->count(), 7);
@@ -866,14 +866,14 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(connection);
         QTRY_VERIFY(connected);
         auto create =
-            adapter.execute(*connection, "CREATE TABLE \"a.b\"(\"col name\" TEXT, other INTEGER)");
+            adapter.execute(*connection, R"(CREATE TABLE "a.b"("col name" TEXT, other INTEGER))");
         QVERIFY(create);
         adapter.fetchPage(*create);
         QTRY_COMPARE(finished, 1);
         ObjectExplorer explorer(&adapter);
         explorer.resize(640, 480);
         explorer.show();
-        explorer.openObject(*connection, R"(["main","a.b"])", "\"main\".\"a.b\"");
+        explorer.openObject(*connection, R"(["main","a.b"])", R"("main"."a.b")");
         QTRY_COMPARE(explorer.findChild<QTableView*>("objectMetadata")->model()->rowCount(), 2);
         QSignalSpy generated(&explorer, &ObjectExplorer::sqlGenerated);
         auto* open = explorer.findChild<QPushButton*>("objectOpenQuery");

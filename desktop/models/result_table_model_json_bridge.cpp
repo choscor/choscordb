@@ -2,6 +2,7 @@
 #include "bridge/rust_text.h"
 #include "models/result_table_model.h"
 #include <algorithm>
+#include <cstdint>
 
 namespace choscordb {
 std::size_t ResultTableModel::defaultBytes() {
@@ -25,7 +26,7 @@ ColumnDto transportColumn(const ResultColumn& value, bool& validUnicode) {
     result.has_scale = value.scale.has_value();
     result.scale = value.scale.value_or(0);
     result.timezone = transportString(value.timezone, validUnicode);
-    result.nullability = value.nullable ? (*value.nullable ? 1 : 0) : -1;
+    result.nullability = std::int8_t(value.nullable ? (*value.nullable ? 1 : 0) : -1);
     return result;
 }
 

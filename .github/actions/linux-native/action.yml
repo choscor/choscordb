@@ -2,7 +2,7 @@ name: Install the Linux build tools
 description: Installs the Qt build libraries, the pinned Python tools, Qt, QScintilla and, on request, LLVM 23
 inputs:
   llvm:
-    description: Install LLVM 23 from apt.llvm.org and put its tools first on PATH
+    description: Install the LLVM 23 release and put its tools first on PATH
     default: 'false'
 runs:
   using: composite
@@ -14,14 +14,6 @@ runs:
           build/ci/qt
           build/ci/qscintilla
         key: qt-ubuntu-24.04-${{ hashFiles('scripts/ci/desktop.py', 'scripts/ci/bootstrap_qscintilla.py', 'scripts/ci/requirements.txt') }}
-    - name: Add the LLVM 23 package source
-      if: inputs.llvm == 'true'
-      shell: bash
-      run: |
-        curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key |
-          sudo tee /etc/apt/keyrings/apt.llvm.org.asc > /dev/null
-        echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" |
-          sudo tee /etc/apt/sources.list.d/llvm-23.list
     - name: Install the Qt build libraries and the pinned Python tools
       shell: bash
       run: |
@@ -35,12 +27,32 @@ runs:
           libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxext-dev \
           libxfixes-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev
         python -m pip install --requirement scripts/ci/requirements.txt
-    - name: Install LLVM 23
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.llvm == 'true'
+      id: llvm
+      with:
+        path: build/ci/llvm
+        key: llvm-23.1.8-ubuntu-24.04
+    - name: Install the verified LLVM 23 tools
+      if: inputs.llvm == 'true' && steps.llvm.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        LLVM_ARCHIVE: LLVM-23.1.8-Linux-X64.tar.xz
+        LLVM_SHA256: 086f7f95f2273575072ad9adaabb5336eaa81ea3a9636543c08ef956de4e3d9e
+      run: |
+        curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$LLVM_ARCHIVE" \
+          "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/$LLVM_ARCHIVE"
+        echo "$LLVM_SHA256  $RUNNER_TEMP/$LLVM_ARCHIVE" | sha256sum --check --strict
+        mkdir -p build/ci/llvm
+        xz --decompress --stdout --threads=0 "$RUNNER_TEMP/$LLVM_ARCHIVE" |
+          tar --extract --directory build/ci/llvm --strip-components=1 --wildcards \
+            '*/bin/clang' '*/bin/clang-23' '*/bin/clang++' '*/bin/clang-tidy' \
+            '*/bin/llvm-cov' '*/bin/llvm-profdata' '*/lib/clang/*'
+        rm "$RUNNER_TEMP/$LLVM_ARCHIVE"
+    - name: Put the LLVM 23 tools first on PATH
       if: inputs.llvm == 'true'
       shell: bash
-      run: |
-        sudo apt-get install -y clang-23 clang-tidy-23 libclang-rt-23-dev llvm-23
-        echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+      run: echo "$GITHUB_WORKSPACE/build/ci/llvm/bin" >> "$GITHUB_PATH"
     - name: Install Qt and verified QScintilla sources
       if: steps.qt.outputs.cache-hit != 'true'
       shell: bash

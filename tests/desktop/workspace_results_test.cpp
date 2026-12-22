@@ -126,7 +126,7 @@ void WorkspaceTest::byteLimitedPagesUseStoredRowOffsets() {
         total += f.grid.model()->rowCount();
     }
     QCOMPARE(total, 600);
-    for (int page = starts.size() - 2; page >= 0; --page) {
+    for (int page = int(starts.size()) - 2; page >= 0; --page) {
         f.previous.click();
         QTRY_COMPARE(f.grid.model()->headerData(0, Qt::Vertical).toString(),
                      QString::number(starts[page]));
@@ -166,7 +166,7 @@ void WorkspaceTest::visiblePageRemainsBudgetedAfterCoreQueryRelease() {
     f.workspace.adapter()->releaseQuery(*query);
     QTRY_COMPARE(f.workspace.adapter()->memoryUsage().source, quint64(0));
     QVERIFY(f.workspace.adapter()->memoryUsage().used > 0);
-    QVERIFY(f.workspace.adapter()->memoryUsage().used < 1024 * 1024);
+    QVERIFY(f.workspace.adapter()->memoryUsage().used < quint64{1024} * 1024);
     QCOMPARE(f.grid.model()->data(f.grid.model()->index(0, 0)).toString(), QString("42"));
 }
 
@@ -181,9 +181,9 @@ void WorkspaceTest::repeatedPagingReleasesReplacedViews() {
         QTRY_COMPARE(f.grid.model()->rowCount(), 1);
         f.previous.click();
         QTRY_COMPARE(f.grid.model()->rowCount(), 1000);
-        QTRY_VERIFY(f.workspace.adapter()->memoryUsage().used < 2 * 1024 * 1024);
+        QTRY_VERIFY(f.workspace.adapter()->memoryUsage().used < quint64{2} * 1024 * 1024);
     }
-    QVERIFY(f.workspace.adapter()->memoryUsage().peak <= 64 * 1024 * 1024);
+    QVERIFY(f.workspace.adapter()->memoryUsage().peak <= quint64{64} * 1024 * 1024);
 }
 
 void WorkspaceTest::nestedEventLoopKeepsLiveTransferReserved() {
@@ -220,7 +220,7 @@ void WorkspaceTest::shownResultPageRaisesNoLeaseFailure() {
     QSignalSpy failures(f.workspace.adapter(), &choscordb::EngineAdapter::commandFailed);
     f.execute("SELECT 1 AS a, 2 AS b");
     QTRY_COMPARE(f.grid.model()->rowCount(), 1);
-    QTRY_VERIFY(f.workspace.adapter()->memoryUsage().used <= 2 * 1024 * 1024);
+    QTRY_VERIFY(f.workspace.adapter()->memoryUsage().used <= quint64{2} * 1024 * 1024);
     QCOMPARE(failures.count(), 0);
 }
 
@@ -270,7 +270,7 @@ void WorkspaceTest::deferredCellOpensBoundedDetailAndClosesOnNewQuery() {
     next->click();
     QTRY_VERIFY(preview->model()->rowCount() > 0);
     QTRY_VERIFY(preview->model()->data(preview->model()->index(0, 0)).toULongLong() > 0);
-    QVERIFY(f.workspace.adapter()->memoryUsage().used < 2 * 1024 * 1024);
+    QVERIFY(f.workspace.adapter()->memoryUsage().used < quint64{2} * 1024 * 1024);
     QVERIFY(dialog->grab().save("native-value-detail.png"));
     f.execute("SELECT 7");
     QTRY_VERIFY(!dialog->isVisible());

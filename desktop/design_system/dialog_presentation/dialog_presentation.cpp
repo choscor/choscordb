@@ -17,6 +17,7 @@
 #include <QPainterPath>
 #include <QSet>
 #include <QTimer>
+#include <ranges>
 
 namespace choscordb::design {
 namespace {
@@ -101,7 +102,7 @@ class Backdrop final : public QWidget {
                 effect->setBlurRadius(layer.blur * 2);
                 effect->setOffset(layer.x, layer.y);
                 auto color = layer.color;
-                color.setAlphaF(layer.opacity);
+                color.setAlphaF(float(layer.opacity));
                 effect->setColor(color);
                 item->setGraphicsEffect(effect);
                 scene.render(&shadowPainter, rect(), rect());
@@ -158,9 +159,9 @@ bool DialogPresentation::contains(const QWidget* widget) const {
     return widget == &dialog_ || dialog_.isAncestorOf(widget);
 }
 QDialog* DialogPresentation::activeDialog(QWidget* owner) {
-    for (auto i = activeDialogs.crbegin(); i != activeDialogs.crend(); ++i) {
-        if (*i && (*i)->isVisible() && (!owner || (*i)->window() == owner->window()))
-            return *i;
+    for (const auto& dialog : std::ranges::reverse_view(activeDialogs)) {
+        if (dialog && dialog->isVisible() && (!owner || dialog->window() == owner->window()))
+            return dialog;
     }
     return QApplication::activeModalWidget()
                ? qobject_cast<QDialog*>(QApplication::activeModalWidget())

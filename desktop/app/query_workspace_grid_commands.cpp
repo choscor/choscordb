@@ -15,10 +15,10 @@ namespace choscordb {
 namespace {
 using GridCommand = QueryWorkspace::GridCommand;
 struct GridCommandSpec {
-    const char* id;
-    const char* label;
-    const char* sequence;
-    const char* name;
+    const char* id = nullptr;
+    const char* label = nullptr;
+    const char* sequence = nullptr;
+    const char* name = nullptr;
     bool configurable = true;
 };
 #ifdef Q_OS_MACOS

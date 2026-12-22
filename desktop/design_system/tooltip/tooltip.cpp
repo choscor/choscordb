@@ -186,7 +186,7 @@ class TooltipSurface final : public QWidget {
             for (int step = 0; step < layer.blur; ++step) {
                 const qreal grow = step - layer.blur / 2.0;
                 auto tint = layer.color;
-                tint.setAlphaF(layer.opacity / layer.blur);
+                tint.setAlphaF(float(layer.opacity / layer.blur));
                 painter.setBrush(tint);
                 painter.drawRoundedRect(cast.adjusted(-grow, -grow, grow, grow),
                                         qMax(0.0, rounding + grow), qMax(0.0, rounding + grow));

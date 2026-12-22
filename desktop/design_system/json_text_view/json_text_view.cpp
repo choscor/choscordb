@@ -43,8 +43,8 @@ class JsonSyntaxHighlighter final : public QSyntaxHighlighter {
         auto matches = tokens.globalMatch(line);
         while (matches.hasNext()) {
             const auto match = matches.next();
-            const int start = match.capturedStart();
-            const int end = match.capturedEnd();
+            const int start = int(match.capturedStart());
+            const int end = int(match.capturedEnd());
             const QStringView token(line.constData() + start, end - start);
             Token kind = Number;
             if (token.startsWith(QLatin1Char('"'))) {

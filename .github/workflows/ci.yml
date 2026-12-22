@@ -71,7 +71,7 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       CC: clang-23
-      CXX: clang++-23
+      CXX: clang++
       CMAKE_PREFIX_PATH: ${{ github.workspace }}/build/ci/qt/6.12.1/gcc_64:${{ github.workspace }}/build/ci/qscintilla
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -87,9 +87,8 @@ jobs:
         run: sudo apt-get install -y iwyu
       - name: Configure LLVM analysis
         run: cmake --preset clang-tidy
-      - name: Baseline strict clang-tidy profile
-        continue-on-error: true
-        run: cmake --build --preset clang-tidy --target choscordb-clang-tidy
+      - name: Strict clang-tidy profile
+        run: cmake --build --preset clang-tidy --target choscordb-clang-tidy -- -k 0
       - name: Compile self-contained public headers
         run: cmake --build --preset clang-tidy --target choscordb-header-check
       - name: Run advisory Include-What-You-Use

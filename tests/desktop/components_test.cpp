@@ -671,7 +671,7 @@ class ComponentsTest final : public QObject {
         QCOMPARE(button.height(), 36);
         Button customIcon("Run");
         customIcon.setButtonSize(ButtonSize::Small);
-        customIcon.setIcon(themedIcon(Icon::Run, Qt::black, 16));
+        customIcon.setCustomIcon(themedIcon(Icon::Run, Qt::black, 16));
         QCOMPARE(customIcon.height(), 26);
     }
     void semanticButtonIconFollowsLiveThemeAndVariant() {
@@ -717,7 +717,7 @@ class ComponentsTest final : public QObject {
         theme.setMode(ThemeMode::Light);
         theme.applyTo(host);
         Button button("Done", &host);
-        button.setIcon(themedIcon(Icon::Add, QColor("#fafafa"), 16));
+        button.setCustomIcon(themedIcon(Icon::Add, QColor("#fafafa"), 16));
         button.resize(button.sizeHint());
         const auto natural = button.grab().toImage();
         button.resize(button.width() + 40, button.height());

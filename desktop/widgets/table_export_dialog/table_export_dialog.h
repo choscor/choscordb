@@ -47,6 +47,6 @@ class TableExportDialog final : public TransferDialog {
     QListWidget* tables_;
     design::FieldValidation* tablesValidation_ = nullptr;
     design::FieldValidation* optionsValidation_ = nullptr;
-    design::FieldValidation* validation_;
+    design::FieldValidation* validation_ = nullptr;
 };
 }

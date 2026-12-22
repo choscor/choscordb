@@ -360,7 +360,8 @@ bool QuickSearchDialog::eventFilter(QObject* watched, QEvent* event) {
         if (watched == input_ && (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up)) {
             if (!results_.isEmpty()) {
                 const int delta = key->key() == Qt::Key_Down ? 1 : -1;
-                list_->setCurrentRow(qBound(0, list_->currentRow() + delta, results_.size() - 1));
+                list_->setCurrentRow(
+                    qBound(0, list_->currentRow() + delta, int(results_.size()) - 1));
             }
             return true;
         }

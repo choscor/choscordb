@@ -104,7 +104,7 @@ struct EngineAdapter::Private {
     std::optional<quint64> shutdownToken;
     QString shutdownHistoryError;
     struct Transfer {
-        quint64 reserved;
+        quint64 reserved = 0;
         std::optional<quint64> retainedPayload;
         bool retainedWhole = false;
         bool released = false;

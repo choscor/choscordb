@@ -131,7 +131,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsUtf8TextAndIgnoresReplacedResult(
     QVERIFY(!copy->isEnabled());
     QVERIFY(text->toPlainText().isEmpty());
     QTRY_COMPARE(model->index(0, 0).data().toString(), QString("fresh"));
-    QTRY_VERIFY(workspace->adapter()->memoryUsage().used < 2 * 1024 * 1024);
+    QTRY_VERIFY(workspace->adapter()->memoryUsage().used < quint64{2} * 1024 * 1024);
 }
 
 void NavigatorSqlWorkspaceTest::sqlRowJsonDoesNotChangeDatabaseContents() {
@@ -387,12 +387,12 @@ void NavigatorSqlWorkspaceTest::searchLoadsCollapsedGroupsOnlyForSelectedConnect
             [&](quint64 connection, const QString& parent, quint64 token) {
                 std::vector<choscordb::NavigatorObject> objects;
                 if (parent.isEmpty())
-                    objects.push_back({"schema", "public", "public", "schema", true});
+                    objects.emplace_back("schema", "public", "public", "schema", true);
                 else if (parent == "schema")
-                    objects.push_back({"group", "Tables", "", "group", true});
+                    objects.emplace_back("group", "Tables", "", "group", true);
                 else if (parent == "group")
-                    objects.push_back({"table", connection == 11 ? "needle one" : "needle two",
-                                       "public.needle", "table", false});
+                    objects.emplace_back("table", connection == 11 ? "needle one" : "needle two",
+                                         "public.needle", "table", false);
                 navigator.model()->applyChildren(connection, parent, token, std::move(objects));
             });
     filter.setText("needle");
@@ -615,8 +615,7 @@ void NavigatorSqlWorkspaceTest::objectDataKeepsCancelPaneVisibleUntilAcknowledge
     QVERIFY(create);
     workspace->adapter()->fetchPage(*create);
     QTRY_COMPARE(finished, 1);
-    emit window.objectContextSelected(connection, R"(["main","slow"])", "\"main\".\"slow\"",
-                                      "view");
+    emit window.objectContextSelected(connection, R"(["main","slow"])", R"("main"."slow")", "view");
     auto* explorer = qobject_cast<choscordb::ObjectExplorer*>(
         window.findChild<QTabWidget*>("editorTabs")->currentWidget());
     QVERIFY(explorer);
@@ -889,7 +888,7 @@ void NavigatorSqlWorkspaceTest::generationOpensDraftOnExistingSavedConnectionWit
                 ++finished;
         },
         Qt::DirectConnection);
-    auto query = adapter->execute(id, "CREATE TABLE \"a.b\" (\"col name\" TEXT)");
+    auto query = adapter->execute(id, R"(CREATE TABLE "a.b" ("col name" TEXT))");
     QVERIFY(query);
     adapter->fetchPage(*query);
     QTRY_COMPARE(finished, 1);
