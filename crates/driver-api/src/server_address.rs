@@ -167,6 +167,10 @@ impl ServerAddress {
     }
 }
 
+fn reset_socket_refused_an_option(error: &io::Error) -> bool {
+    cfg!(target_os = "macos") && error.raw_os_error().is_some()
+}
+
 fn io_cause(error: &io::Error) -> Cause {
     use io::ErrorKind as Io;
     if error.to_string().contains(LOOKUP_TEXT)
@@ -189,6 +193,7 @@ fn io_cause(error: &io::Error) -> Cause {
         | Io::BrokenPipe
         | Io::UnexpectedEof
         | Io::NotConnected => Cause::Closed,
+        Io::InvalidInput if reset_socket_refused_an_option(error) => Cause::Closed,
         _ => Cause::AnotherProtocol,
     }
 }
@@ -196,6 +201,18 @@ fn io_cause(error: &io::Error) -> Cause {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn an_option_that_a_reset_socket_refuses_is_a_closed_connection_on_macos() {
+        const EINVAL: i32 = 22;
+        let expected = if cfg!(target_os = "macos") {
+            Cause::Closed
+        } else {
+            Cause::AnotherProtocol
+        };
+        assert!(io_cause(&io::Error::from_raw_os_error(EINVAL)) == expected);
+    }
 
     fn server(host: &str, route: ServerRoute) -> ServerAddress {
         ServerAddress::new("MySQL", host, 3306, route)

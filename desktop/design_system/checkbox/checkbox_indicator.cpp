@@ -1,4 +1,5 @@
 #include "design_system/checkbox/checkbox_indicator.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/style/scoped_theme.h"
 #include "design_system/switch/switch_indicator.h"
 #include "design_system/theme.h"
@@ -54,10 +55,10 @@ bool drawCheckboxIndicator(QStyle::PrimitiveElement element, const QStyleOption*
             painter->setOpacity(0.5);
         const bool checked = option->state.testFlag(QStyle::State_On);
         const auto colors = indicatorColors(widget, true);
-        const auto circle = QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5);
-        painter->setPen(QPen(checked ? colors.checkedRing : colors.ring, 1));
+        const auto frame = pixelFrame(*painter, option->rect);
+        painter->setPen(QPen(checked ? colors.checkedRing : colors.ring, frame.line));
         painter->setBrush(checked ? colors.checked : colors.rest);
-        painter->drawEllipse(circle);
+        painter->drawEllipse(frame.center());
         if (checked) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(colors.mark);
@@ -83,11 +84,11 @@ bool drawCheckboxIndicator(QStyle::PrimitiveElement element, const QStyleOption*
                         option->state.testFlag(QStyle::State_NoChange);
         const bool mixed = option->state.testFlag(QStyle::State_NoChange);
         const auto colors = indicatorColors(widget, false);
-        const auto rectangle = QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5);
+        const auto frame = pixelFrame(*painter, option->rect);
         const qreal rounding = radius(Radius::Small);
-        painter->setPen(QPen(on ? colors.checkedRing : colors.ring, 1));
+        painter->setPen(QPen(on ? colors.checkedRing : colors.ring, frame.line));
         painter->setBrush(on ? colors.checked : colors.rest);
-        painter->drawRoundedRect(rectangle, rounding, rounding);
+        painter->drawRoundedRect(frame.center(), rounding, rounding);
         if (on) {
             const QRectF box(option->rect);
             const qreal glyph = box.width() * 0.75;
