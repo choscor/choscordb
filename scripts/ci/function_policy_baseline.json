@@ -37,8 +37,7 @@
   },
   "crates/core/src/lib.rs": {
     "Engine::execute_source lines": 79,
-    "Engine::new_with_credentials lines": 67,
-    "Engine::try_event lines": 66
+    "Engine::new_with_credentials lines": 66
   },
   "crates/core/src/object_action.rs": {
     "identity complexity": 16,
@@ -398,7 +397,7 @@
     "MainWindow::buildUi lines": 639
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 559
+    "MainWindow::connectWorkspace lines": 519
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,

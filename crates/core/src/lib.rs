@@ -26,6 +26,7 @@ pub use saved_sql::{
     set_saved_sql_keyword,
 };
 mod hot_cache;
+mod jobs;
 pub use hot_cache::CacheUsage;
 mod memory;
 pub use memory::{LEASE_BOOKKEEPING_BYTES, MemoryUsage, PageLease, PageMemoryConfig, lease_fits};
@@ -165,12 +166,6 @@ struct ConnectionSlot {
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
 }
-type Unfinished = Box<dyn FnOnce(ExportId, DriverError) -> Event + Send>;
-struct ExportSlot {
-    unfinished: Unfinished,
-    connection: ConnectionId,
-    cancellation: choscordb_export::Cancellation,
-}
 struct QuerySlot {
     connection: ConnectionId,
     page_size: PageSize,
@@ -192,9 +187,7 @@ pub struct Engine {
     connection_count: usize,
     query_count: usize,
     query_owners: HashMap<QueryId, ConnectionId>,
-    exports: Arena<ExportSlot>,
-    export_owners: HashMap<ConnectionId, ExportId>,
-    delayed: Option<Event>,
+    jobs: jobs::Jobs,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
     events_tx: crate::event_channel::EventSender,
@@ -288,9 +281,7 @@ impl Engine {
             connection_count: 0,
             query_count: 0,
             query_owners: HashMap::new(),
-            exports: Arena::default(),
-            export_owners: HashMap::new(),
-            delayed: None,
+            jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
             events_tx,
@@ -516,7 +507,7 @@ impl Engine {
         self.ensure_running()?;
         let slot = self.queries.get(query).ok_or(SubmitError::StaleHandle)?;
         let connection = slot.connection;
-        if self.export_owners.contains_key(&connection) {
+        if self.jobs.is_busy(connection) {
             return Err(SubmitError::ResourceLimit);
         }
         let released = slot.released.subscribe();
@@ -526,17 +517,13 @@ impl Engine {
             .ok_or(SubmitError::StaleHandle)?;
         let tx = slot.commands.clone();
         let permit = tx.try_reserve().map_err(map_send)?;
-        let cancellation = choscordb_export::Cancellation::default();
-        let id = self.exports.insert(ExportSlot {
-            unfinished: Box::new(move |export, error| Event::ExportFailed {
-                export,
-                query,
-                error,
-            }),
-            connection,
-            cancellation: cancellation.clone(),
-        });
-        self.export_owners.insert(connection, id);
+        let (id, cancellation) =
+            self.jobs
+                .start(connection, move |export, error| Event::ExportFailed {
+                    export,
+                    query,
+                    error,
+                });
         permit.send(actor::Request {
             command: actor::Command::Export {
                 export: id,
@@ -556,7 +543,7 @@ impl Engine {
         command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
-        if self.export_owners.contains_key(&connection) {
+        if self.jobs.is_busy(connection) {
             return Err(SubmitError::ResourceLimit);
         }
         let slot = self
@@ -568,13 +555,7 @@ impl Engine {
             .clone()
             .try_reserve_owned()
             .map_err(map_send)?;
-        let cancellation = choscordb_export::Cancellation::default();
-        let id = self.exports.insert(ExportSlot {
-            unfinished: Box::new(failed),
-            connection,
-            cancellation: cancellation.clone(),
-        });
-        self.export_owners.insert(connection, id);
+        let (id, cancellation) = self.jobs.start(connection, failed);
         permit.send(actor::Request {
             command: command(id, cancellation),
         });
@@ -656,10 +637,9 @@ impl Engine {
     }
     pub fn cancel_export(&self, export: ExportId) -> std::result::Result<(), SubmitError> {
         self.ensure_running()?;
-        self.exports
-            .get(export)
+        self.jobs
+            .cancellation(export)
             .ok_or(SubmitError::StaleHandle)?
-            .cancellation
             .cancel();
         Ok(())
     }
@@ -1245,7 +1225,7 @@ impl Engine {
         if let Some(failed) = self.take_recovery_failure() {
             return Some(failed);
         }
-        if let Some(delayed) = self.delayed.take() {
+        if let Some(delayed) = self.jobs.take_delayed() {
             return Some(delayed);
         }
         let event = self.events.try_recv().ok()?;
@@ -1268,21 +1248,7 @@ impl Engine {
         ) {
             self.advance_recovery();
         }
-        if let Event::ExportFinished { export, .. }
-        | Event::ExportFailed { export, .. }
-        | Event::TableExportFinished { export, .. }
-        | Event::TableExportFailed { export, .. }
-        | Event::TableImportFinished { import: export, .. }
-        | Event::TableImportFailed { import: export, .. }
-        | Event::SqlFileFinished { run: export, .. }
-        | Event::SqlFileFailed { run: export, .. }
-        | Event::BackupFinished { run: export }
-        | Event::BackupFailed { run: export, .. } = &event
-            && let Some(slot) = self.exports.remove(*export)
-        {
-            self.export_owners.remove(&slot.connection);
-        }
-
+        self.jobs.observe(&event);
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {
@@ -1291,10 +1257,6 @@ impl Engine {
             }
             self.connection_profiles.remove(connection);
             self.profile_backups.remove(connection);
-            let unfinished = self
-                .export_owners
-                .remove(connection)
-                .and_then(|export| Some((export, self.exports.remove(export)?)));
             let ids: Vec<_> = self
                 .query_owners
                 .iter()
@@ -1306,11 +1268,7 @@ impl Engine {
                 self.query_owners.remove(&id);
                 self.query_count -= 1;
             }
-            if let Some((export, slot)) = unfinished {
-                slot.cancellation.cancel();
-                self.delayed = Some(event);
-                return Some((slot.unfinished)(export, operation::connection_closing()));
-            }
+            return Some(self.jobs.end_before(*connection, event));
         }
         Some(event)
     }
