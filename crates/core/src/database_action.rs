@@ -74,6 +74,9 @@ fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
         Some(GridEditDriver::Sqlite) => Err(unsupported(
             "SQLite keeps each database in its own file. Create, rename or delete the file instead.",
         )),
+        Some(GridEditDriver::Duckdb) => Err(unsupported(
+            "DuckDB keeps each database in its own file. Create, rename or delete the file instead.",
+        )),
         Some(
             driver @ (GridEditDriver::Postgres | GridEditDriver::Mysql | GridEditDriver::SqlServer),
         ) => Ok(driver),

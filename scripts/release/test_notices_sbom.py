@@ -369,7 +369,7 @@ class NoticesTest(unittest.TestCase):
             if r["relationshipType"] == "CONTAINS"
             and "/icons/" in files[r["relatedSpdxElement"]]
         }
-        self.assertEqual(len(icons), 42)
+        self.assertEqual(len(icons), 43)
         self.assertEqual(icons["caret-up-down.svg"], "Phosphor Icons")
         self.assertEqual(icons["grid-four.svg"], "Phosphor Icons")
         self.assertEqual(icons["arrow-up.svg"], "Phosphor Icons")
@@ -385,6 +385,7 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(icons["mariadb.svg"], "ChoscorDB")
         self.assertEqual(icons["oracle.svg"], "ChoscorDB")
         self.assertEqual(icons["sqlserver.svg"], "devicon")
+        self.assertEqual(icons["duckdb.svg"], "ChoscorDB")
         unknown = self.stage / "choscordb.app/Contents/Resources/icons/mystery.svg"
         unknown.write_bytes(b"unreviewed")
         self.refresh_manifest()

@@ -51,6 +51,12 @@ using engine_adapter_detail::profileDto;
 using engine_adapter_detail::savedProfile;
 using engine_adapter_detail::secretDraftsDto;
 using engine_adapter_detail::utf8View;
+namespace {
+DriverEngine driverEngineValue(const DriverEngineDto& engine) {
+    return {engine.required, engine.busy,           engine.failed,
+            engine.percent,  fromRust(engine.text), fromRust(engine.action)};
+}
+}
 SavedProfile EngineAdapter::profileDraftDefaults(const SavedProfile& profile) {
     return savedProfile(profile_draft_defaults(profileDto(profile)));
 }
@@ -74,6 +80,7 @@ ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
     const auto form = profile_driver_form(utf8View(bytes));
     ProfileDriverForm value;
     value.server = form.server;
+    value.fileExample = fromRust(form.file_example);
     value.userOptional = form.user_optional;
     value.databaseRequired = form.database_required;
     value.databaseHelp = fromRust(form.database_help);
@@ -85,6 +92,18 @@ ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
         value.tlsModes.append({fromRust(mode.code), fromRust(mode.label), fromRust(mode.badge),
                                fromRust(mode.help), mode.checks_certificate, mode.checks_host});
     return value;
+}
+DriverEngine EngineAdapter::driverEngine(const QString& driver) const {
+    const auto bytes = driver.toUtf8();
+    return driverEngineValue(driver_engine_status(*d_->engine, utf8View(bytes)));
+}
+DriverEngine EngineAdapter::downloadDriverEngine(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    return driverEngineValue(driver_engine_download(*d_->engine, utf8View(bytes)));
+}
+DriverEngine EngineAdapter::cancelDriverEngine(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    return driverEngineValue(driver_engine_cancel(*d_->engine, utf8View(bytes)));
 }
 QString EngineAdapter::profileTlsOffHelp(const QString& driver, const QString& tls) {
     const auto driverBytes = driver.toUtf8();

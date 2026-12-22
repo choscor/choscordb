@@ -59,6 +59,10 @@ fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
         Some(GridEditDriver::Mysql) => Ok(TriggerDialect::Mysql),
         Some(GridEditDriver::Sqlite) => Ok(TriggerDialect::Sqlite),
         Some(GridEditDriver::SqlServer) => Ok(TriggerDialect::SqlServer),
+        Some(GridEditDriver::Duckdb) => Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "DuckDB does not support triggers.",
+        )),
         Some(GridEditDriver::Oracle) | None => Err(DriverError::new(
             ErrorKind::Unsupported,
             "This connection cannot manage triggers.",

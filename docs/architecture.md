@@ -19,6 +19,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
 | `driver-mssql` | SQL Server and Azure SQL driver over TDS, with disk-backed results and bounded pages. |
+| `driver-duckdb` | DuckDB driver over the DuckDB C API. The engine library is a separate download. |
 | `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
 | `sql-language` | SQL editor services, for example the scanner. Positions are UTF-8 byte offsets. |
@@ -90,6 +91,7 @@ This section keeps only the reasons that the code does not show.
 | Table import | `crates/core/src/table_import.rs`, `crates/driver-api/src/row_import.rs` |
 | Run a SQL file | `crates/core/src/sql_file.rs`, `crates/sql-language/src/script.rs` |
 | Backup and restore | `crates/core/src/backup.rs` |
+| Download of the DuckDB engine | `crates/update/src/component.rs`, `crates/driver-duckdb/src/library.rs`, `crates/bridge/src/driver_engine.rs` |
 | Saved queries | `crates/core/src/saved_sql.rs` |
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
@@ -108,6 +110,7 @@ This section keeps only the reasons that the code does not show.
   Thus a new page or an applied change set clears the history.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
+  DuckDB also only makes the plan.
   For Oracle and SQL Server, the driver reads the plan rows and does not run the statement.
 
 ### Object actions and DDL
@@ -120,6 +123,7 @@ This section keeps only the reasons that the code does not show.
   If the new session fails, the old session stays.
 - A PostgreSQL trigger definition starts with its trigger function. Thus Edit can change the function body.
 - MySQL and MariaDB read the columns and the triggers in one paged query, so the page offsets stay correct.
+- DuckDB has no triggers. It renames a table only if the table has no index, and it cannot rename a sequence.
 - The SQLite and MySQL drivers put the schema name in each trigger definition.
   Thus Edit makes the trigger again in the schema of its table.
 

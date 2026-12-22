@@ -1,0 +1,16 @@
+[package]
+name = "choscordb-driver-duckdb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lints]
+workspace = true
+[dependencies]
+choscordb-driver-api = { path = "../driver-api" }
+choscordb-sql-language = { path = "../sql-language" }
+async-trait = "0.1"
+libloading = "0.9"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+[dev-dependencies]
+tempfile = "3"

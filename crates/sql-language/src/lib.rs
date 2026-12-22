@@ -40,7 +40,7 @@ pub use completion::{
 };
 pub use editor::{ExecutionScope, execution_range};
 pub use safety::{Safety, classify, parse};
-pub use scanner::statement_ranges;
+pub use scanner::{leading_word, statement_ranges};
 pub use templates::{
     MAX_TEMPLATE_BYTES, MAX_TEMPLATE_COLUMNS, NameError, TemplateKind, navigator_template,
     qualified_name, quote_identifier, template, template_from_qualified,
@@ -337,6 +337,7 @@ pub enum SqlDialect {
     Mysql(MysqlSqlMode),
     Oracle,
     SqlServer,
+    Duckdb,
 }
 impl SqlDialect {
     pub fn mysql() -> Self {
@@ -345,7 +346,7 @@ impl SqlDialect {
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
             Self::Mysql(mode) => Some(mode),
-            Self::Standard | Self::Oracle | Self::SqlServer => None,
+            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb => None,
         }
     }
 }

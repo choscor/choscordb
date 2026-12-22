@@ -141,6 +141,9 @@ No automatic key rotation is available.
 The output must be a new directory under `build/`.
 `--version X.Y.Z` is optional and must match `Cargo.toml`.
 No production mode skips the code signature or notarization.
+`scripts/release/ChoscorDB.entitlements` permits the app to load libraries from other developers.
+The DuckDB engine needs this, because the DuckDB developers sign it, not ChoscorDB.
+ChoscorDB loads the engine only if its SHA-256 is equal to the value in `crates/driver-duckdb/src/library.rs`.
 `package` refuses missing tools, a bad dependency hash, a missing certificate, notary profile or Sparkle key, and a Pages feed that is not live.
 `verify` checks the signatures, notarization, Gatekeeper, architecture, minimum OS, feed metadata and hashes.
 Keep the staged app and the dependency tools for verification and publication.

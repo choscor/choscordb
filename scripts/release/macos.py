@@ -31,6 +31,7 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
+ENTITLEMENTS = Path(__file__).with_name("ChoscorDB.entitlements")
 LOG_DIRECTORY = None
 
 
@@ -491,7 +492,7 @@ def check_bundle(app, version, key, feed):
 
 
 def sign(app, identity):
-    def code(path):
+    def code(path, *options):
         run(
             [
                 "codesign",
@@ -500,6 +501,7 @@ def sign(app, identity):
                 identity,
                 "--options",
                 "runtime",
+                *options,
                 "--timestamp",
                 path,
             ]
@@ -519,7 +521,7 @@ def sign(app, identity):
     ]
     for bundle in sorted(bundles, key=lambda p: len(p.parts), reverse=True):
         code(bundle)
-    code(app)
+    code(app, "--entitlements", ENTITLEMENTS)
 
 
 def notarize(artifact, profile, logs):

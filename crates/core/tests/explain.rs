@@ -582,3 +582,27 @@ mod driver_plan {
         assert_eq!(error.message, PLAN_UNSUPPORTED);
     }
 }
+
+#[test]
+fn duckdb_plans_read_the_json_in_the_second_column() {
+    assert_eq!(
+        explain_sql(GridEditDriver::Duckdb, "FROM t;").unwrap(),
+        ExplainRequest::Query("EXPLAIN (FORMAT JSON) FROM t".into())
+    );
+    let plan = r#"[{"name": "HASH_JOIN ", "children": [{"name": "SEQ_SCAN", "children": [],
+        "extra_info": {"Table": "db.main.t", "Filters": ["a>5", "b<2"], "Estimated Cardinality": "200"}}],
+        "extra_info": {"Join Type": "INNER", "Estimated Cardinality": "40"}}]"#;
+    let rows = vec![vec![
+        Value::Text("physical_plan".into()),
+        Value::Text(plan.into()),
+    ]];
+    assert_eq!(
+        parse_explain(GridEditDriver::Duckdb, &rows).unwrap(),
+        [
+            node(0, "HASH_JOIN", "", "", "40", "Join Type: INNER"),
+            node(1, "SEQ_SCAN", "db.main.t", "", "200", "Filters: a>5, b<2"),
+        ]
+    );
+    let text_only = vec![vec![Value::Text("physical_plan".into())]];
+    assert!(parse_explain(GridEditDriver::Duckdb, &text_only).is_err());
+}

@@ -312,6 +312,12 @@ pub trait Connection: Send {
     fn read_only_session_sql(&self) -> Option<&'static str> {
         None
     }
+    async fn copy_database(&mut self, _file: &std::path::Path) -> Result<()> {
+        Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "This driver cannot copy its database to a file.",
+        ))
+    }
     async fn idle_transaction_state(&mut self) -> Result<Option<IdleTransactionState>> {
         Ok(None)
     }

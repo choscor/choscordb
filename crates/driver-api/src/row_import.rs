@@ -39,7 +39,9 @@ impl ImportConflict {
     pub fn supported(self, driver: GridEditDriver) -> bool {
         match driver {
             GridEditDriver::Sqlite | GridEditDriver::Mysql => true,
-            GridEditDriver::Postgres | GridEditDriver::SqlServer => self != Self::Replace,
+            GridEditDriver::Postgres | GridEditDriver::SqlServer | GridEditDriver::Duckdb => {
+                self != Self::Replace
+            }
             GridEditDriver::Oracle => false,
         }
     }
@@ -91,7 +93,8 @@ pub fn row_import_driver(driver: GridEditDriver) -> Result<GridEditDriver, RowIm
         GridEditDriver::Sqlite
         | GridEditDriver::Postgres
         | GridEditDriver::Mysql
-        | GridEditDriver::SqlServer => Ok(driver),
+        | GridEditDriver::SqlServer
+        | GridEditDriver::Duckdb => Ok(driver),
         GridEditDriver::Oracle => Err(RowImportError::UnsupportedDriver),
     }
 }

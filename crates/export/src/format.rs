@@ -6,6 +6,7 @@ pub enum SqlDialect {
     Mysql,
     Oracle,
     SqlServer,
+    Duckdb,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -16,6 +17,7 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Mysql => Self::Mysql,
             GridEditDriver::Oracle => Self::Oracle,
             GridEditDriver::SqlServer => Self::SqlServer,
+            GridEditDriver::Duckdb => Self::Duckdb,
         }
     }
 }
@@ -246,6 +248,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Binary(v) => match dialect {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
             SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
+            SqlDialect::Duckdb => format!("unhex('{}')", hex(v)),
             SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
             SqlDialect::SqlServer => format!("0x{}", hex(v)),
         },
@@ -269,7 +272,10 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
                 return Err(invalid("SQL text literal contains NUL"));
             }
             match dialect {
-                SqlDialect::Sqlite | SqlDialect::Mysql | SqlDialect::Oracle => {
+                SqlDialect::Sqlite
+                | SqlDialect::Mysql
+                | SqlDialect::Oracle
+                | SqlDialect::Duckdb => {
                     format!("'{}'", value.replace('\'', "''"))
                 }
                 SqlDialect::SqlServer => format!("N'{}'", value.replace('\'', "''")),
