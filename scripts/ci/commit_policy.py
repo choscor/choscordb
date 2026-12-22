@@ -23,7 +23,7 @@ CONVENTIONAL = re.compile(
     rf"^(?:{'|'.join(TYPES)})(?:\([a-z0-9][a-z0-9._/-]*\))?!?: \S"
 )
 MERGE = re.compile(
-    r"^Merge (?:(?:branch|pull request|remote-tracking branch) \S"
+    r"^Merge (?:(?:branch|commit|pull request|remote-tracking branch) \S"
     r"|[0-9a-f]{40} into [0-9a-f]{40}$)"
 )
 

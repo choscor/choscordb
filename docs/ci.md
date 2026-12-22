@@ -306,7 +306,7 @@ python3 scripts/ci/commit_policy.py --base origin/<base>
 Each subject in `<base>..HEAD` must use Conventional Commits: `<type>(<scope>): <subject>` or `<type>: <subject>`.
 The scope is optional. A `!` before the colon is permitted.
 The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `style` and `test`.
-A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
+A subject that starts with `Merge branch`, `Merge commit`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
 This check needs a base ref, so it is not a `fast` stage.
 
 ## Performance budgets

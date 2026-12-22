@@ -63,6 +63,7 @@ class CommitPolicyTest(unittest.TestCase):
 
     def test_merge_subjects_pass(self):
         self.commit("Merge branch 'feat/oracle-driver' into integration/overnight")
+        self.commit(f"Merge commit '{'a' * 40}' into next")
         self.commit("Merge pull request #43 from choscor/release/v0.2.0")
         self.assertEqual(self.subjects(), [])
 
