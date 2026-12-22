@@ -98,7 +98,7 @@ void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value
         settle(ExportEvent::Fail,
                tr("%1 %n statement(s) failed.", nullptr, int(value.exported_tables)).arg(summary));
     } else if (kind == "sql_file_failed") {
-        const auto detail = QStringLiteral("%1 %2").arg(fromRust(value.error), summary);
+        const auto detail = QStringLiteral("%1 %2").arg(summary, fromRust(value.error));
         settleFailure(value, detail, detail);
     }
 }

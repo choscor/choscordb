@@ -7,11 +7,11 @@ use choscordb_core::{
     plan_database_action, plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
-    ConnectionId, ConnectionOptions, DatabaseDriver, EditBatch, GridCellExpression, GridEditColumn,
-    GridEditDriver, GridEditRequest, GridEditRow, ImportConflict, MetadataAvailability, ObjectId,
-    ObjectKind, PageSize, QueryOptions, SchemaObject, Secret, SetValueKind, SetValueOutcome,
-    StructureChange, StructureChangeKind, StructureColumn, StructureTable, TlsMode, Value,
-    grid_set_value, plan_grid_edits, plan_structure,
+    ConnectionId, ConnectionOptions, DatabaseDriver, EditBatch, ErrorKind, GridCellExpression,
+    GridEditColumn, GridEditDriver, GridEditRequest, GridEditRow, ImportConflict,
+    MetadataAvailability, ObjectId, ObjectKind, PageSize, QueryOptions, SchemaObject, Secret,
+    SetValueKind, SetValueOutcome, StructureChange, StructureChangeKind, StructureColumn,
+    StructureTable, TlsMode, Value, grid_set_value, plan_grid_edits, plan_structure,
 };
 use choscordb_driver_postgres::PostgresDriver;
 use choscordb_sql_language::{SqlDialect, statement_ranges};
@@ -269,6 +269,72 @@ fn a_sql_file_stops_at_the_failed_line_or_rolls_back_the_transaction() {
         Value::Integer(2)
     );
     applied(&mut engine, connection, "DROP TABLE sql_file_rows", 9);
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL fixture environment"]
+fn a_sql_file_tells_the_truth_about_its_commit_and_its_session() {
+    let (mut engine, connection) = connect();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("script.sql");
+    let mut run = |mode, script: &str| {
+        std::fs::write(&file, script).unwrap();
+        engine
+            .run_sql_file(
+                connection,
+                SqlFileRun {
+                    file: file.clone(),
+                    dialect: SqlDialect::Standard,
+                    mode,
+                },
+            )
+            .unwrap();
+        let end = until(&mut engine, |event| {
+            matches!(
+                event,
+                Event::SqlFileFinished { .. } | Event::SqlFileFailed { .. }
+            )
+        });
+        let session = until(&mut engine, |event| {
+            matches!(
+                event,
+                Event::TransactionState { .. } | Event::Disconnected { .. }
+            )
+        });
+        let open = match session {
+            Event::TransactionState { active, .. } => Some(active),
+            _ => None,
+        };
+        (end, open)
+    };
+    let failed = |end: &Event, kind: ErrorKind, text: &str| {
+        assert!(
+            matches!(end, Event::SqlFileFailed { error, .. }
+                if error.kind == kind && error.message.contains(text)),
+            "{end:?}"
+        );
+    };
+    let (end, open) = run(
+        SqlFileMode::Transaction,
+        "CREATE TEMP TABLE late (id integer UNIQUE DEFERRABLE INITIALLY DEFERRED);\n\
+         INSERT INTO late VALUES (1), (1);\n",
+    );
+    failed(&end, ErrorKind::Query, "The transaction was rolled back.");
+    assert_eq!(open, Some(false));
+
+    let (end, open) = run(SqlFileMode::StopOnError, "BEGIN;\nSELECT 1;\n");
+    assert!(matches!(end, Event::SqlFileFinished { .. }), "{end:?}");
+    assert_eq!(open, Some(true));
+    let (end, open) = run(SqlFileMode::Transaction, "SELECT 1;\n");
+    failed(&end, ErrorKind::InvalidInput, "open transaction");
+    assert_eq!(open, Some(true));
+
+    let (end, open) = run(
+        SqlFileMode::ContinueOnError,
+        "ROLLBACK;\nSELECT pg_terminate_backend(pg_backend_pid());\nSELECT 1;\n",
+    );
+    failed(&end, ErrorKind::Disconnected, "Line 2: ");
+    assert_eq!(open, None);
 }
 
 #[test]

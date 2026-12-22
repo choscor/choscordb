@@ -241,7 +241,7 @@ target_link_libraries(choscordb-value-preview-model-tests PRIVATE choscordb-desk
 add_test(NAME value-preview-model COMMAND choscordb-value-preview-model-tests)
 set_tests_properties(value-preview-model PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 choscordb_add_executable(choscordb-recovery-tests tests/desktop/recovery_test.cpp)
-target_link_libraries(choscordb-recovery-tests PRIVATE choscordb-desktop Qt6::Test)
+target_link_libraries(choscordb-recovery-tests PRIVATE choscordb-desktop Qt6::Network Qt6::Test)
 add_test(NAME recovery COMMAND choscordb-recovery-tests)
 set_tests_properties(recovery PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 choscordb_add_executable(choscordb-workspace-tests tests/desktop/workspace_test.cpp tests/desktop/workspace_test.h tests/desktop/workspace_results_test.cpp tests/desktop/workspace_profiles_test.cpp tests/desktop/connection_dialog_test.cpp tests/desktop/connection_tabs_test.cpp tests/desktop/ssh_inline_key_test.cpp tests/desktop/ssh_host_key_test.cpp desktop/app/updater_disabled.cpp)

@@ -1,0 +1,17 @@
+[
+  {
+    "fault": "A missing object counts as shown.",
+    "find": "e \\in {\"ObjectMissing\", \"LookupFailed\"} /\\ s = \"Locating\" -> \"Failed\"",
+    "replace": "e \\in {\"ObjectMissing\", \"LookupFailed\"} /\\ s = \"Locating\" -> \"Shown\""
+  },
+  {
+    "fault": "A lost connection is ignored.",
+    "find": "e = \"ConnectionLost\" /\\ s \\in Working -> \"Failed\"",
+    "replace": "e = \"ConnectionLost\" /\\ s \\in Working -> s"
+  },
+  {
+    "fault": "A lookup never ends.",
+    "find": "/\\ WF_vars(Settle)",
+    "replace": ""
+  }
+]

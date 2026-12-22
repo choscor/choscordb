@@ -1,0 +1,17 @@
+[
+  {
+    "fault": "A disconnect during a save counts as not saved.",
+    "find": "[] e = \"Applying\" -> \"Unknown\"",
+    "replace": "[] e = \"Applying\" -> \"Failed\""
+  },
+  {
+    "fault": "An unknown save counts as not saved.",
+    "find": "<<\"Unknown\", t>>",
+    "replace": "<<\"Failed\", t>>"
+  },
+  {
+    "fault": "A save counts as done before the server answers.",
+    "find": "(ev = \"Applied\" => saved)",
+    "replace": "TRUE"
+  }
+]

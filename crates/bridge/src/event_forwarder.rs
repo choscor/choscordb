@@ -72,3 +72,55 @@ pub(crate) fn failed() -> ffi::BridgeEvent {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn assert_wakes(signal: &Arc<EventSignal>, reason: &str) {
+        let (woken, wake) = std::sync::mpsc::channel();
+        let waiting = signal.clone();
+        std::thread::spawn(move || woken.send(waiting.wait()));
+        assert_eq!(
+            wake.recv_timeout(Duration::from_secs(30)),
+            Ok(true),
+            "{reason}"
+        );
+        signal.acknowledge();
+    }
+
+    #[test]
+    fn a_full_reader_wakes_again_after_it_makes_space() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let signal = Arc::<EventSignal>::default();
+        let mut forwarder = EventForwarder::new(runtime.handle(), Arc::default(), signal.clone());
+        let tokens: Vec<u64> = (1..=EVENT_DRAIN_BUDGET as u64).collect();
+        for &request_token in &tokens {
+            assert!(forwarder.has_capacity());
+            forwarder
+                .send(Event::HistoryFlushed { request_token })
+                .unwrap();
+        }
+        assert!(!forwarder.has_capacity());
+        assert!(forwarder.take().unwrap().is_empty());
+
+        runtime.block_on(async {
+            while forwarder.ready.lock().unwrap().len() < EVENT_DRAIN_BUDGET {
+                tokio::task::yield_now().await;
+            }
+        });
+        assert_wakes(&signal, "converted events must wake the reader");
+        let shown: Vec<u64> = forwarder
+            .take()
+            .unwrap()
+            .iter()
+            .map(|event| event.request_token)
+            .collect();
+        assert_eq!(shown, tokens);
+        assert!(forwarder.has_capacity());
+        assert_wakes(&signal, "events that waited for space must wake the reader");
+    }
+}

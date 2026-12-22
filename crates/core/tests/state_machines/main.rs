@@ -5,4 +5,5 @@ mod operations;
 mod panel;
 mod query;
 mod recovery;
+mod sql_file;
 mod table;

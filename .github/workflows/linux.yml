@@ -62,8 +62,8 @@ jobs:
           python scripts/ci/quality.py
           cpp-format cpp-size qt-test-policy cpp-portability cpp-ownership
           qss-lint ui-policy ui-consistency perf-policy layer-policy drop-policy
-          panic-policy wait-policy function-policy source-inventory docs-policy
-          comment-policy python-lint python-format
+          panic-policy wait-policy state-policy function-policy source-inventory
+          docs-policy comment-policy python-lint python-format
           actionlint python-tests rust-format cargo-deny
       - name: Check that owning docs follow code changes
         if: github.event_name == 'pull_request'
@@ -103,7 +103,7 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           python3 scripts/ci/tla.py install
       - name: Run Clippy, the Rust tests and the state machine checks
-        run: python3 scripts/ci/quality.py rust-clippy rust-tests tla-check tla-traces
+        run: python3 scripts/ci/quality.py rust-clippy rust-tests tla-check tla-traces tla-faults
       - name: Stop the engine at each write, fail each write and fill a small disk
         run: python3 scripts/ci/quality.py crash-tests
       - name: Show compiler cache statistics

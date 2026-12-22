@@ -1,0 +1,42 @@
+[
+  {
+    "fault": "Cancel after failed save does not save.",
+    "find": "CASE p \\in {\"Dirty\", \"SaveFailed\"} -> <<\"Dirty\", FALSE, \"ScheduleSave\">>",
+    "replace": "CASE p = \"Dirty\" -> <<\"Dirty\", FALSE, \"ScheduleSave\">>"
+  },
+  {
+    "fault": "Cancel after failed restore is silent.",
+    "find": "<<p, FALSE, \"ReportUnrestored\">>",
+    "replace": "<<p, FALSE, \"None\">>"
+  },
+  {
+    "fault": "Close during file write.",
+    "find": "[] p = \"Saving\" /\\ e = \"Saved\" -> <<\"Clean\", c, IF c /\\ ~b THEN",
+    "replace": "[] p = \"Saving\" /\\ e = \"Saved\" -> <<\"Clean\", c, IF c THEN"
+  },
+  {
+    "fault": "Edit during save is forgotten.",
+    "find": "<<\"SavingOutdated\", c, \"None\">>",
+    "replace": "<<\"Saving\", c, \"None\">>"
+  },
+  {
+    "fault": "File end does not resume.",
+    "find": "[] p = \"Dirty\" /\\ e = \"FileFinished\" -> SaveSoon(c, b)",
+    "replace": "[] p = \"Dirty\" /\\ e = \"FileFinished\" -> <<p, c, \"None\">>"
+  },
+  {
+    "fault": "Clean close waits forever.",
+    "find": "[] p = \"Clean\" /\\ e = \"FileFinished\" -> <<p, c, IF c /\\ ~b THEN \"Close\" ELSE \"None\">>",
+    "replace": "[] p = \"Clean\" /\\ e = \"FileFinished\" -> <<p, c, \"None\">>"
+  },
+  {
+    "fault": "Outdated save counts as clean.",
+    "find": "[] p = \"SavingOutdated\" /\\ e = \"Saved\" -> Save(c, b)",
+    "replace": "[] p = \"SavingOutdated\" /\\ e = \"Saved\" -> <<\"Clean\", c, IF c THEN \"Close\" ELSE \"None\">>"
+  },
+  {
+    "fault": "No save after a failure.",
+    "find": "IF c THEN <<p, c, \"None\">> ELSE <<\"Dirty\", c, \"ScheduleSave\">>",
+    "replace": "<<p, c, \"None\">>"
+  }
+]

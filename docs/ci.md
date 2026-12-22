@@ -37,11 +37,11 @@ It runs each gate that needs no build. Then it runs these stages only for the cr
 
 - Clippy for each changed crate and for each crate that depends on it.
 - The tests of each changed crate.
-- The TLA+ stages for a change in `specs/` or `crates/core`.
+- The TLA+ stages for a change in `specs/` or `crates/core`. `tla-faults` tests only the changed models.
 - `cargo-deny` for a change of the Cargo dependencies.
 
 `fast` runs the same gates and the Rust stages for the whole workspace.
-`full` runs `fast`, then `native-build` and `native-tests`.
+`full` runs `fast`, then `tla-faults`, `native-build` and `native-tests`.
 Run `native-dependencies` one time before `full`.
 It installs the pinned Qt and QScintilla in `build/ci`, and the native stages never use `build/dev`.
 
@@ -65,6 +65,7 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `drop-policy` | Rust code that drops an error through a lint suppression or an underscore binding. |
 | `panic-policy` | Rust library code that can panic and stop the app. |
 | `wait-policy` | App code that waits for a fixed time. |
+| `state-policy` | Stateful code that has no checked model. |
 | `function-policy` | The length of each function, and the complexity of code that can change or lose data. |
 | `source-inventory` | Dead and copied native code. |
 | `docs-policy` | Documentation links, the code map and sentence length. |
@@ -103,6 +104,7 @@ A marker without a reason does not count.
 | `drop-policy` | None | `scripts/ci/drop_policy_baseline.json` |
 | `panic-policy` | None | `scripts/ci/panic_policy_baseline.json` |
 | `wait-policy` | None | `scripts/ci/wait_policy_baseline.json` |
+| `state-policy` | None | `scripts/ci/state_policy_baseline.json` |
 | `function-policy` | None | `scripts/ci/function_policy_baseline.json` |
 | `cpp-ownership` | `// ui-budget: <reason>` for a UI number that is equal to a Rust limit | `scripts/ci/cpp_ownership_exceptions.json` |
 | `source-inventory` | None | `EXCEPTIONS` in `scripts/ci/source_inventory.py` |
@@ -117,7 +119,7 @@ Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smal
 ## Gates
 
 Each gate prints one line for each finding.
-To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `panic_policy.py`, `wait_policy.py`, `function_policy.py`, `source_inventory.py` or `docs_policy.py`.
+To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `panic_policy.py`, `wait_policy.py`, `state_policy.py`, `function_policy.py`, `source_inventory.py` or `docs_policy.py`.
 `ui-policy` also makes sure that the design system builds each style sheet in `style/stylesheet.cpp`.
 
 ### cpp-size
@@ -180,7 +182,7 @@ Propagate the error with `?`. If a rollback fails after a first error, return th
 
 ### Baselines that only go down
 
-`drop-policy`, `panic-policy`, `wait-policy` and `function-policy` use a baseline file.
+`drop-policy`, `panic-policy`, `wait-policy`, `state-policy` and `function-policy` use a baseline file.
 The baseline records the sites that existed when the gate started.
 A change must not add a site or make a recorded function larger.
 When you remove a site or make a function smaller, the gate also fails until the baseline agrees.
@@ -203,6 +205,19 @@ A fixed wait is too short on a slow computer and too long on a fast computer.
 Wait for the event: a signal, a channel, a `Condvar` or a process exit.
 A time limit is not a fixed wait. Use `tokio::time::timeout`, or `sleep_until` with the deadline.
 The gate also counts `processEvents`, because a nested event loop turn can delete the caller.
+
+### state-policy
+
+Run `python3 scripts/ci/state_policy.py --json`.
+The gate finds these types of stateful code:
+
+- A `<family>_machine.rs` file without a model in `specs/<family>`.
+- A model whose `transitions.json` no Rust test loads. Such a model can become different from the code.
+- An `enum` with a name that ends in `State` or `Phase`, outside a `*_machine.rs` file.
+- A C++ file with more than 3 `bool` members. Two flags can disagree, but one state cannot.
+
+Put the states and the step function in a Rust state machine. Then add its model, its table and its conformance test.
+The gate reads names. It cannot find state that has a different name, so a reviewer must look for it.
 
 ### function-policy
 
@@ -271,11 +286,14 @@ A failure names the seed, the system call and its number.
 To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
 [Tests and fixtures](testing.md#crash-and-full-disk-tests) gives the rules that they check.
 
-### tla-check and tla-traces
+### tla-check, tla-traces and tla-faults
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
 Exit code 2 means that Java or the jar is missing. The message gives the install command.
 Exit code 1 means that TLC found a violation, a table differs from its spec, or TLC rejected a trace.
+`tla-faults` changes each model as `specs/<family>/faults.json` tells it, and TLC must reject each changed model.
+If a model accepts a fault, its properties are too weak. Add the property that must find the fault.
+Add one fault for each new property. `find` must match the model one time.
 [Architecture](architecture.md#state-machines) gives the machines and the checks.
 
 ## Add a check for each new error

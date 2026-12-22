@@ -158,7 +158,75 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(len(set(works)), 2)
 
 
+class FaultTests(unittest.TestCase):
+    FAULT = {"fault": "The run succeeds.", "find": "Failed", "replace": "Done"}
+
+    def run_with(self, faults, returncode=12, stdout="", names=(), spec="Failed\n"):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            family = root / "specs/sql_file"
+            family.mkdir(parents=True)
+            (family / "SqlFile.tla").write_text(spec, encoding="utf-8")
+            (family / "SqlFile.cfg").write_text("", encoding="utf-8")
+            if faults is not None:
+                (family / "faults.json").write_text(json.dumps(faults))
+            specs = []
+
+            def run(java, jar, work, module, config):
+                specs.append((work / f"{module}.tla").read_text(encoding="utf-8"))
+                return mock.Mock(returncode=returncode, stdout=stdout)
+
+            with (
+                mock.patch.object(tla, "require_tools", return_value=("java", "jar")),
+                mock.patch.object(tla, "run_tlc", side_effect=run),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                tla.faults(root, names)
+            return specs
+
+    def test_a_rejected_fault_passes(self):
+        for code in (tla.TLC_SAFETY_VIOLATION, tla.TLC_LIVENESS_VIOLATION):
+            self.assertEqual(self.run_with([self.FAULT], code), ["Done\n"])
+        self.run_with([self.FAULT], 151, "The invariant of A is equal to FALSE")
+
+    def test_a_model_that_accepts_a_fault_or_cannot_run_fails(self):
+        for code in (0, 150, 151):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(tla.CheckFailed, "The run succeeds"):
+                    self.run_with([self.FAULT], code)
+
+    def test_a_fault_must_match_the_model_one_time(self):
+        for spec in ("", "Failed Failed"):
+            with self.subTest(spec=spec):
+                with self.assertRaisesRegex(tla.CheckFailed, "one time"):
+                    self.run_with([self.FAULT], spec=spec)
+
+    def test_each_family_needs_faults(self):
+        for faults, message in (
+            (None, "is missing"),
+            ([], "has no faults"),
+            ([{"fault": "x"}], "each fault needs"),
+        ):
+            with self.subTest(faults=faults):
+                with self.assertRaisesRegex(tla.CheckFailed, message):
+                    self.run_with(faults)
+
+    def test_an_unknown_family_fails(self):
+        with self.assertRaisesRegex(tla.CheckFailed, "no family lamp"):
+            self.run_with([self.FAULT], names=["lamp"])
+
+
 class RepositoryTests(unittest.TestCase):
+    def test_each_planted_fault_matches_its_model(self):
+        for config in tla.family_configs(ROOT):
+            family = config.parent
+            spec = family / f"{tla.family_module(family)}.tla"
+            for fault in tla.planted_faults(family):
+                with self.subTest(family=family.name, fault=fault["fault"]):
+                    self.assertNotEqual(
+                        tla.faulty_spec(spec, fault), spec.read_text(encoding="utf-8")
+                    )
+
     def test_each_spec_family_has_a_config_and_a_transition_table(self):
         configs = tla.family_configs(ROOT)
         families = {config.parent.name for config in configs}

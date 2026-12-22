@@ -182,6 +182,9 @@ class MainWindow final : public QMainWindow {
     std::optional<quint64> browsingConnection_;
     QSet<QString> selectedProfileIds_;
     QHash<QString, PendingBrowse> pendingBrowseProfiles_;
+    PendingBrowse takePendingBrowse(const QString& profileId);
+    void retirePendingBrowse(const QString& profileId);
+    QString pendingProfile(quint64 connection) const;
     QHash<quint64, QString> sessionProfileIds_;
     QHash<QString, quint64> selectedSessionIds_;
     QSet<quint64> retiredBrowseConnections_;

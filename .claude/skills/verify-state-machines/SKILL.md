@@ -52,7 +52,7 @@ Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/signal_machine.rs crates/core/src/sql_file_machine.rs crates/core/src/actor/sql_file.rs crates/core/src/operation.rs crates/core/src/event_channel.rs crates/bridge/src/event_forwarder.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
 ```
 
 ### Coverage record
@@ -69,6 +69,8 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | recovery | `specs/recovery/Recovery.tla`, `transitions.json` (`transitions`, `effects`) | `recovery_machine.rs`: `step`, `restored`, `editable`, `can_close`. The caller is `desktop/app/workspace_recovery.cpp` | `state_machines/recovery.rs`, `tests/desktop/recovery_test.cpp` |
 | history | `specs/history/History.tla`, `transitions.json` | `grid_history.rs`: `record`, `undo`, `redo`, `clear`. The caller is `desktop/models/result_table_model_history.cpp`. The spec has the byte limit but not the limit of 200 steps, which has a unit test | `state_machines/history.rs`, `tests/desktop/grid_history_test.cpp` |
 | component | `specs/component/Component.tla`, `transitions.json` | `crates/update/src/component_machine.rs`: `step`. `component.rs`: `start`, `supervise`, `cancel`, `install` | Unit tests in `component_machine.rs` and `component.rs` |
+| sql_file | `specs/sql_file/SqlFile.tla`, `transitions.json` | `sql_file_machine.rs`: `step`. `actor/sql_file.rs`: `run_file`, `run_statement`. `operation.rs`: `Stops`. The spec does not model a `COMMIT` that the file contains | `state_machines/sql_file.rs`, `crates/core/tests/background_job_faults.rs` |
+| signal | `specs/signal/Signal.tla`, `transitions.json` | `signal_machine.rs`: `step`. `event_channel.rs`: `EventSignal`, `EventSender`. `crates/bridge/src/event_forwarder.rs`: `send`, `take`. `crates/bridge/src/lib.rs`: `drain_events`. `desktop/bridge/engine_adapter_events.cpp`: `waitForEvents` | Unit tests in `signal_machine.rs` and `event_channel.rs`, `crates/bridge/tests` |
 | pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
@@ -89,7 +91,7 @@ These model steps map to code:
 
 ## Run the check
 
-`docs/ci.md` (section "tla-check and tla-traces") gives the TLC install command and the exit codes of `tla.py`.
+`docs/ci.md` (section "tla-check, tla-traces and tla-faults") gives the TLC install command and the exit codes of `tla.py`.
 Run the full check from the repository root. It takes about one minute after a build.
 
 ```sh
@@ -127,6 +129,7 @@ Change the Rust code, the table and the spec in one commit.
 1. Change the Rust `step`, `present` or actor code.
 2. Run `cargo test -p choscordb-core --locked --test state_machines`. Read which rows differ.
 3. Change `specs/<family>/transitions.json` to the new rows. Keep the rows sorted as they are.
+   Then add one fault for each new property to `specs/<family>/faults.json` and run `python3 scripts/ci/tla.py faults <family>`.
 4. Change the `Step` operator (or `Presentation`, or `ReadSession`) in the spec to agree with the table.
 5. If the change adds a state or an event, add it to `States` or `Events` in the spec. Also add it to the table and to `ALL` in Rust.
 6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`. Add an action to `Connection.tla`, and add a trace test.

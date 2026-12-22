@@ -80,6 +80,24 @@ QString prepareSavedSqlDirectory(const QString& root) {
 
 }
 
+MainWindow::PendingBrowse MainWindow::takePendingBrowse(const QString& profileId) {
+    const auto pending = pendingBrowseProfiles_.take(profileId);
+    if (navigatorController_ && pending.placeholder)
+        navigatorController_->removePendingConnection(pending.placeholder);
+    if (!reconnectingProfile_.isEmpty() && reconnectingProfile_ == profileId)
+        finishReconnect(false);
+    return pending;
+}
+void MainWindow::retirePendingBrowse(const QString& profileId) {
+    if (const auto pending = takePendingBrowse(profileId); pending.connection)
+        retiredBrowseConnections_.insert(*pending.connection);
+}
+QString MainWindow::pendingProfile(quint64 connection) const {
+    for (auto it = pendingBrowseProfiles_.cbegin(); it != pendingBrowseProfiles_.cend(); ++it)
+        if (it->connection == connection)
+            return it.key();
+    return {};
+}
 void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto newQuery = ui.newQuery;
     const auto open = ui.open;
@@ -339,13 +357,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             for (const auto& profile : profiles)
                 surviving.insert(profile.id);
             for (const auto& id : selectedProfileIds_)
-                if (!surviving.contains(id) && pendingBrowseProfiles_.contains(id)) {
-                    const auto pending = pendingBrowseProfiles_.take(id);
-                    if (pending.connection)
-                        retiredBrowseConnections_.insert(*pending.connection);
-                    if (navigatorController_)
-                        navigatorController_->removePendingConnection(pending.placeholder);
-                }
+                if (!surviving.contains(id))
+                    retirePendingBrowse(id);
             for (auto it = selectedSessionIds_.begin(); it != selectedSessionIds_.end();)
                 if (!surviving.contains(it.key()))
                     it = selectedSessionIds_.erase(it);
@@ -398,13 +411,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             [this, refreshProfiles, syncVisible](quint64, const QString& id, const QString&) {
                 selectedProfileIds_.remove(id);
                 selectedSessionIds_.remove(id);
-                if (pendingBrowseProfiles_.contains(id)) {
-                    const auto pending = pendingBrowseProfiles_.take(id);
-                    if (pending.connection)
-                        retiredBrowseConnections_.insert(*pending.connection);
-                    if (navigatorController_)
-                        navigatorController_->removePendingConnection(pending.placeholder);
-                }
+                retirePendingBrowse(id);
                 syncVisible();
                 refreshProfiles();
             });
@@ -414,13 +421,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
         if (selectedProfileIds_.remove(profile.id)) {
             selectedSessionIds_.remove(profile.id);
-            if (pendingBrowseProfiles_.contains(profile.id)) {
-                const auto pending = pendingBrowseProfiles_.take(profile.id);
-                if (pending.connection)
-                    retiredBrowseConnections_.insert(*pending.connection);
-                if (navigatorController_)
-                    navigatorController_->removePendingConnection(pending.placeholder);
-            }
+            retirePendingBrowse(profile.id);
             syncVisible();
             return;
         }
@@ -453,9 +454,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 pendingBrowseProfiles_[profile.id].connection = submitted;
             return;
         }
-        pendingBrowseProfiles_.remove(profile.id);
-        if (navigatorController_)
-            navigatorController_->removePendingConnection(placeholder);
+        takePendingBrowse(profile.id);
         selectedProfileIds_.remove(profile.id);
         syncVisible();
         if (submissionError_.isEmpty())
@@ -552,9 +551,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         if (pendingBrowseProfiles_.contains(profileId) &&
             (!pendingBrowseProfiles_.value(profileId).connection ||
              pendingBrowseProfiles_.value(profileId).connection == id)) {
-            const auto pending = pendingBrowseProfiles_.take(profileId);
-            if (navigatorController_)
-                navigatorController_->removePendingConnection(pending.placeholder);
+            takePendingBrowse(profileId);
             selectedAttempt = true;
         } else if (pendingBrowseProfiles_.contains(profileId)) {
             return;
@@ -572,44 +569,25 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         workspace_->adapter(), &EngineAdapter::eventReady, this,
         [this, syncVisible](const BridgeEvent& event) {
             const auto kind = fromRust(event.kind);
-            if (kind == "connection_failed") {
-                const auto failure = query_workspace_detail::failureText(event);
-                retiredBrowseConnections_.remove(event.id);
-                for (auto it = pendingBrowseProfiles_.begin(); it != pendingBrowseProfiles_.end();
-                     ++it) {
-                    if (it->connection != event.id)
-                        continue;
-                    const auto profileId = QString(it.key());
-                    const auto pending = pendingBrowseProfiles_.take(profileId);
-                    if (navigatorController_)
-                        navigatorController_->removePendingConnection(pending.placeholder);
-                    const bool selected = selectedProfileIds_.remove(profileId);
-                    if (selected)
-                        syncVisible();
-                    const bool reconnecting = reconnectingProfile_ == profileId;
-                    if (reconnecting)
-                        finishReconnect(false);
-                    if (reconnecting || selected)
-                        reportFailure(tr("Could not connect to %1").arg(pending.name), failure,
+            const bool failed = kind == "connection_failed";
+            if (failed || kind == "disconnected")
+                if (const auto profileId = pendingProfile(event.id); !profileId.isEmpty()) {
+                    const auto name = pendingBrowseProfiles_.value(profileId).name;
+                    takePendingBrowse(profileId);
+                    selectedProfileIds_.remove(profileId);
+                    syncVisible();
+                    if (failed)
+                        reportFailure(tr("Could not connect to %1").arg(name),
+                                      query_workspace_detail::failureText(event),
                                       connectionHint(event));
-                    break;
-                }
-            } else if (kind == "disconnected") {
-                for (auto it = pendingBrowseProfiles_.cbegin(); it != pendingBrowseProfiles_.cend();
-                     ++it) {
-                    if (it->connection == event.id && reconnectingProfile_ == it.key()) {
-                        finishReconnect(false);
+                    else
                         reportFailure(tr("The connection closed before it was ready"), {},
                                       RecoveryHint::ReconnectManually);
-                        break;
-                    }
                 }
+            if (failed) {
+                retiredBrowseConnections_.remove(event.id);
+            } else if (kind == "disconnected") {
                 const auto profileId = sessionProfileIds_.take(event.id);
-                if (!profileId.isEmpty() && reconnectingProfile_ == profileId) {
-                    finishReconnect(false);
-                    reportFailure(tr("The connection closed before it was ready"), {},
-                                  RecoveryHint::ReconnectManually);
-                }
                 retiredBrowseConnections_.remove(event.id);
                 if (!profileId.isEmpty() && selectedSessionIds_.value(profileId) == event.id) {
                     selectedSessionIds_.remove(profileId);
