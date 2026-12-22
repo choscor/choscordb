@@ -196,6 +196,9 @@ QString EngineAdapter::gridRowInsertError(qsizetype rows) {
     return fromRust(grid_row_insert_error_policy(
         static_cast<quint32>(std::clamp<qsizetype>(rows, 0, std::numeric_limits<quint32>::max()))));
 }
+QString EngineAdapter::realText(double value) {
+    return fromRust(real_text(value));
+}
 std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& databaseType,
                                                       const QString& text, QString* error) {
     const auto typeBytes = databaseType.toUtf8();

@@ -749,6 +749,7 @@ class EngineAdapter final : public QObject {
     static bool foreignKeyValueFilterable(const Cell& value);
     static std::optional<QString> foreignKeyPredicate(const QString& targetColumn,
                                                       const Cell& value);
+    static QString realText(double value);
     static std::optional<Cell> parseGridEditValue(const QString& databaseType, const QString& text,
                                                   QString* error = nullptr);
     static const GridCellPolicy& gridCellPolicy(GridCell kind);

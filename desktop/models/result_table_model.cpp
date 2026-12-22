@@ -41,7 +41,7 @@ QString valueText(const Cell& cell) {
             else if constexpr (std::is_same_v<T, qint64>)
                 return QString::number(value);
             else if constexpr (std::is_same_v<T, double>)
-                return QString::number(value, 'g', 17);
+                return EngineAdapter::realText(value);
             else if constexpr (std::is_same_v<T, DecimalValue>)
                 return value.text;
             else if constexpr (std::is_same_v<T, QString>)
@@ -210,6 +210,7 @@ QVariant ResultTableModel::data(const QModelIndex& index, int role) const {
 }
 void ResultTableModel::multiData(const QModelIndex& index, QModelRoleDataSpan roleDataSpan) const {
     const bool valid = validIndex(index);
+    // perf-ok: Rust formats one visible number, which has a fixed size.
     for (auto& roleData : roleDataSpan)
         roleData.setData(valid ? cellData(index.row(), index.column(), roleData.role())
                                : QVariant());

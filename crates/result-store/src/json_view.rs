@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use choscordb_driver_api::{Column, Value};
+use choscordb_driver_api::{Column, Value, real_text};
 use std::collections::{BTreeMap, HashSet};
 
 pub const MAX_JSON_VIEW_BYTES: usize = 16 * 1024 * 1024;
@@ -285,56 +285,6 @@ fn pretty_json(
     Ok(())
 }
 
-fn real_literal(value: f64) -> std::result::Result<String, JsonViewError> {
-    if !value.is_finite() {
-        return Err(JsonViewError::NonFinite);
-    }
-    if value == 0.0 {
-        return Ok("0".into());
-    }
-    let encoded = format!("{value:.16e}");
-    let (mantissa, exponent) = encoded.split_once('e').ok_or(JsonViewError::InvalidInput)?;
-    let exponent = exponent
-        .parse::<i32>()
-        .map_err(|_| JsonViewError::InvalidInput)?;
-    let negative = mantissa.starts_with('-');
-    let mut digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    while digits.len() > 1 && digits.ends_with('0') {
-        digits.pop();
-    }
-    let rendered = if !(-4..17).contains(&exponent) {
-        let (first, rest) = digits.split_at(1);
-        let significand = if rest.is_empty() {
-            first.to_owned()
-        } else {
-            format!("{first}.{rest}")
-        };
-        format!(
-            "{significand}e{}{abs:02}",
-            if exponent < 0 { '-' } else { '+' },
-            abs = exponent.abs()
-        )
-    } else {
-        let point = exponent + 1;
-        if point <= 0 {
-            format!("0.{}{}", "0".repeat((-point) as usize), digits)
-        } else if point as usize >= digits.len() {
-            format!("{}{}", digits, "0".repeat(point as usize - digits.len()))
-        } else {
-            format!(
-                "{}.{}",
-                &digits[..point as usize],
-                &digits[point as usize..]
-            )
-        }
-    };
-    Ok(if negative {
-        format!("-{rendered}")
-    } else {
-        rendered
-    })
-}
-
 fn append_cell(
     output: &mut Builder,
     cell: &Value,
@@ -345,7 +295,8 @@ fn append_cell(
         Value::Null => output.push("null"),
         Value::Bool(value) => output.push(if *value { "true" } else { "false" }),
         Value::Integer(value) => output.push(&value.to_string()),
-        Value::Real(value) => output.push(&real_literal(*value)?),
+        Value::Real(value) if value.is_finite() => output.push(&real_text(*value)),
+        Value::Real(_) => Err(JsonViewError::NonFinite),
         Value::Decimal(value) => output.quoted(value),
         Value::Unavailable { .. } => Err(JsonViewError::Unavailable),
         Value::FallbackText {

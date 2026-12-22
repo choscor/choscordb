@@ -78,6 +78,7 @@ pub use screen_state::{
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
+pub use choscordb_driver_api::real_text;
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
@@ -2034,6 +2035,7 @@ pub mod ffi {
         fn appearance_layout_default() -> AppearanceLayoutDto;
         fn json_cell_readiness_policy(
             column: ColumnDto,
+        fn real_text(value: f64) -> String;
             cell: CellDto,
             valid_unicode: bool,
         ) -> String;
