@@ -374,7 +374,7 @@ The release gate also calls each other workflow.
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
 | `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, app performance budgets, one result |
-| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests, native static analysis |
+| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests. Linux: native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
@@ -394,6 +394,8 @@ The release gate also calls each other workflow.
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
+- C++ coverage and static analysis run on Linux. They do not examine the Objective-C++ files (`*.mm`). The macOS native job compiles and tests those files.
+- `.github/actions/linux-native` installs the Linux build libraries, Qt and LLVM 23 for each native Linux job.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
 - `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
