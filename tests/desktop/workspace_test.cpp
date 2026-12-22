@@ -35,10 +35,13 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollBar>
+#include <QSemaphore>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 #include <QtTest>
@@ -327,12 +330,27 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     QTRY_VERIFY(f.run.isEnabled());
     QStringList shown;
     bool invalidated = false;
+    auto* pool = QThreadPool::globalInstance();
+    const int threads = pool->maxThreadCount();
+    QSemaphore pageBuildAllowed;
+    bool pageBuildHeld = false;
+    const auto restorePool = qScopeGuard([&] {
+        pageBuildAllowed.release();
+        pool->waitForDone();
+        pool->setMaxThreadCount(threads);
+    });
+    pool->setMaxThreadCount(1);
     auto* adapter = f.workspace.adapter();
     connect(adapter, &choscordb::EngineAdapter::eventReady, &f.parent,
             [&](const choscordb::BridgeEvent& event) {
+                if (event.kind == "schema" && !pageBuildHeld) {
+                    pageBuildHeld = true;
+                    pool->start([&pageBuildAllowed] { pageBuildAllowed.acquire(); });
+                }
                 if (event.kind != "stored_page" || invalidated)
                     return;
                 invalidated = true;
+                const auto buildPage = qScopeGuard([&] { pageBuildAllowed.release(); });
                 if (!cancel) {
                     f.workspace.invalidateResult();
                     return;
