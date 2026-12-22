@@ -627,7 +627,9 @@ dependencies = [
  "csv",
  "fs2",
  "hayro",
+ "native-tls",
  "nix",
+ "openssl",
  "peak_alloc",
  "proptest",
  "rusqlite",
@@ -637,6 +639,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-native-tls",
  "uuid",
 ]
 

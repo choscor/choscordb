@@ -15,3 +15,7 @@ The delta also adds two methods that save round trips:
 - `Transaction::bind_and_query_portal_with_result_formats` sends Bind and the
   first Execute of a portal together, and returns the portal and the rows of
   that Execute.
+
+`cancel_query_raw` now waits until the server closes the cancel connection, as
+`libpq` does. Before, a late cancel could stop the `ROLLBACK` that follows a
+timeout, and the next statement failed with "current transaction is aborted".

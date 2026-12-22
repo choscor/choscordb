@@ -15,15 +15,42 @@ pub(crate) fn invalidate(key: [u8; 32]) -> Result<()> {
     }
     Ok(())
 }
+#[derive(Clone, Default)]
+struct Failure(Arc<Mutex<Option<DriverError>>>);
+impl Failure {
+    fn keep<T>(&self, result: Result<T>) -> Option<T> {
+        match result {
+            Ok(value) => Some(value),
+            Err(error) => {
+                if let Ok(mut failure) = self.0.lock() {
+                    *failure = Some(error);
+                }
+                None
+            }
+        }
+    }
+}
 pub struct SshLocalForward {
     address: SocketAddr,
     _admission: Option<tokio::sync::SemaphorePermit<'static>>,
     worker: tokio::task::JoinHandle<()>,
+    failure: Failure,
     _slot: Option<Arc<Slot>>,
+}
+fn copy_secrets(values: &BTreeMap<String, Secret>) -> Arc<BTreeMap<String, Secret>> {
+    Arc::new(
+        values
+            .iter()
+            .map(|(id, value)| (id.clone(), Secret::new(value.expose())))
+            .collect(),
+    )
 }
 impl SshLocalForward {
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+    pub fn take_failure(&self) -> Option<DriverError> {
+        self.failure.0.lock().ok()?.take()
     }
     pub fn port(&self) -> u16 {
         self.address.port()
@@ -114,16 +141,10 @@ impl SshLocalForward {
         let host = host.to_owned();
         let secret = secret.map(|value| Arc::new(Secret::new(value.expose())));
         let private_key = private_key.map(|value| Arc::new(Secret::new(value.expose())));
-        let copy = |values: &BTreeMap<String, Secret>| {
-            Arc::new(
-                values
-                    .iter()
-                    .map(|(id, value)| (id.clone(), Secret::new(value.expose())))
-                    .collect::<BTreeMap<_, _>>(),
-            )
-        };
-        let hops = copy(hops);
-        let hop_keys = copy(hop_keys);
+        let hops = copy_secrets(hops);
+        let hop_keys = copy_secrets(hop_keys);
+        let failure = Failure::default();
+        let reported = failure.clone();
         let worker = tokio::spawn(async move {
             let mut clients = tokio::task::JoinSet::new();
             loop {
@@ -131,7 +152,7 @@ impl SshLocalForward {
                     accepted=listener.accept()=>{
                         let Ok((socket,_))=accepted else{break;};
                         if clients.len()>=32{drop(socket);continue;}
-                        let settings=settings.clone();let host=host.clone();let secret=secret.clone();let private_key=private_key.clone();let hops=hops.clone();let hop_keys=hop_keys.clone();
+                        let settings=settings.clone();let host=host.clone();let secret=secret.clone();let private_key=private_key.clone();let hops=hops.clone();let hop_keys=hop_keys.clone();let reported=reported.clone();
                         clients.spawn(async move{
                             let prepare=SshForward::open_channel_with_keys(&settings,secret.as_deref(),&hops,private_key.as_deref(),&hop_keys,&host,port);
                             tokio::pin!(prepare);let mut peek=[0];
@@ -139,7 +160,7 @@ impl SshLocalForward {
                                 result=&mut prepare=>result,
                                 ready=socket.peek(&mut peek)=>{if !matches!(ready,Ok(n)if n>0){return;}prepare.await}
                             };
-                            let Ok(stream)=result else{return;};
+                            let Some(stream)=reported.keep(result) else{return;};
                             let(mut a,mut b)=socket.into_split();let(mut c,mut d)=tokio::io::split(stream);
                             tokio::select!{_=tokio::io::copy(&mut a,&mut d)=>{},_=tokio::io::copy(&mut c,&mut b)=>{}}
                         });
@@ -152,6 +173,7 @@ impl SshLocalForward {
             address,
             _admission: admission,
             worker,
+            failure,
             _slot: slot.clone(),
         });
         if let Some(owner) = &mut owner {

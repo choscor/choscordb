@@ -1,4 +1,4 @@
-use choscordb_driver_api::{DriverError, ErrorKind};
+use choscordb_driver_api::{DriverError, ErrorKind, ServerAddress};
 use choscordb_tls_material::TlsPolicy;
 use mssql_tds::error::{Error, SqlErrorInfo};
 
@@ -77,7 +77,19 @@ pub(crate) fn from_tds(error: Error) -> DriverError {
     DriverError::new(kind, error.to_string())
 }
 
-pub(crate) fn while_connecting(error: Error, tls: &TlsPolicy) -> DriverError {
+pub(crate) fn while_connecting(
+    error: Error,
+    tls: &TlsPolicy,
+    server: &ServerAddress,
+) -> DriverError {
+    match &error {
+        Error::Io(cause) => return server.connection_failure(cause),
+        Error::ConnectionError(text) => return server.text_failure(text),
+        Error::ConnectionClosed(_) => return server.closed_early(),
+        Error::TimeoutError(_) => return server.timed_out(),
+        Error::ProtocolError(text) => return server.text_failure(text),
+        _ => {}
+    }
     let mut error = from_tds(error);
     if error.kind == ErrorKind::Tls {
         return tls.handshake_failure(&error.message);
@@ -131,6 +143,7 @@ pub(crate) fn schema_limit() -> DriverError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use choscordb_driver_api::ServerRoute;
 
     fn info(number: u32, class: i32, message: &str, line: i32, procedure: &str) -> SqlErrorInfo {
         SqlErrorInfo {
@@ -178,10 +191,15 @@ mod tests {
     fn transport_failures_are_connection_failures_during_login() {
         let refused = || Error::Io(std::io::ErrorKind::ConnectionReset.into());
         assert_eq!(from_tds(refused()).kind, ErrorKind::Disconnected);
+        let server = ServerAddress::new("SQL Server", "db.example", 1433, ServerRoute::Direct);
         assert_eq!(
-            while_connecting(refused(), &TlsPolicy::default()).kind,
+            while_connecting(refused(), &TlsPolicy::default(), &server).kind,
             ErrorKind::Connection
         );
+        let late = Error::TimeoutError(mssql_tds::error::TimeoutErrorType::String("late".into()));
+        let late = while_connecting(late, &TlsPolicy::default(), &server);
+        assert_eq!(late.kind, ErrorKind::Timeout);
+        assert!(late.message.contains("did not answer in time"));
         assert_eq!(from_tds(Error::CertificateExpired).kind, ErrorKind::Tls);
     }
 }
