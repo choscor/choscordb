@@ -120,6 +120,7 @@ def validate_ci(ci):
         (
             "macos-15",
             "RUSTFLAGS: -D warnings",
+            "brew install openssl@3",
             "quality.py python-tests",
             "quality.py rust-check",
             "quality.py rust-clippy",
