@@ -22,6 +22,7 @@ mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
 mod grid_history;
+mod result_page;
 pub use grid_history::{
     RustGridHistory, grid_history_clear, grid_history_labels, grid_history_new,
     grid_history_record, grid_history_redo, grid_history_undo,
@@ -75,12 +76,15 @@ mod screen_state;
 pub use screen_state::{
     export_presentation, export_transition, grid_edit_note, grid_edit_presentation,
     grid_edit_transition, import_presentation, panel_observation, panel_presentation,
-    panel_transition, profile_operation_presentation, profile_test_presentation,
-    profile_test_transition, query_presentation, query_result_state, query_transition,
-    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
+    panel_transition, pin_presentation, pin_transition, profile_operation_presentation,
+    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
+    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
+    updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
+pub use choscordb_core::clone_object_name;
+pub use choscordb_driver_api::{real_text, saved_object_pane};
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
@@ -97,11 +101,13 @@ pub use grid_edit::{
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
+pub use object_action::object_lookup_request_limit;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
     render_json_cell_policy, render_json_page_policy, render_json_row_policy,
 };
+pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
 mod profile_tags;
@@ -300,11 +306,18 @@ pub mod ffi {
         sorts: Vec<ResultSortDto>,
         error: String,
     }
+    #[derive(Default)]
     struct ResultFilterDto {
         column: u32,
         operation: String,
         value_kind: String,
         value: String,
+    }
+    #[derive(Default)]
+    struct ResultFilterDraftDto {
+        valid: bool,
+        condition: ResultFilterDto,
+        error: String,
     }
     struct EditStatementDto {
         sql: String,
@@ -817,7 +830,6 @@ pub mod ffi {
         ChildrenFailed,
         ConnectionFailed,
         ConnectionUnavailable,
-        ConnectionNotReady,
         ConnectionDeselected,
         RevealFailed,
         ObjectUnavailable,
@@ -1134,6 +1146,29 @@ pub mod ffi {
     struct GridEditTransitionDto {
         allowed: bool,
         state: GridEditStateDto,
+        error: String,
+    }
+    #[derive(Debug)]
+    enum PinStateDto {
+        Idle,
+        Connecting,
+        Locating,
+        Shown,
+        Failed,
+    }
+    #[derive(Debug)]
+    enum PinEventDto {
+        Open,
+        NavigatorReady,
+        Found,
+        ObjectMissing,
+        LookupFailed,
+        ConnectionLost,
+        Close,
+    }
+    struct PinTransitionDto {
+        allowed: bool,
+        state: PinStateDto,
         error: String,
     }
     #[derive(Debug)]
@@ -2058,6 +2093,7 @@ pub mod ffi {
             value: CellDto,
         ) -> ForeignKeyPredicateDto;
         fn parse_grid_edit_value_policy(database_type: &str, text: &str) -> ParsedGridEditValueDto;
+        fn real_text(value: f64) -> String;
         fn navigator_object_visible_policy(
             driver: &str,
             show_system_schemas: bool,
@@ -2242,7 +2278,6 @@ pub mod ffi {
         fn filter_delay_milliseconds() -> u32;
         fn layout_save_delay_milliseconds() -> u32;
         fn tab_count_sample_milliseconds() -> u32;
-        fn pin_reveal_retry_milliseconds() -> u32;
         fn recovery_save_delay_milliseconds() -> u32;
         fn completion_delay_milliseconds() -> u32;
         fn json_menu_retry_milliseconds() -> u32;
@@ -2290,6 +2325,8 @@ pub mod ffi {
             state: GridEditStateDto,
             event: GridEditEventDto,
         ) -> GridEditTransitionDto;
+        fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
+        fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
@@ -2708,6 +2745,11 @@ pub mod ffi {
             filters: Vec<ResultFilterDto>,
             sorts: Vec<ResultSortDto>,
         ) -> Submit;
+        fn page_shape_error(event: &BridgeEvent, columns: u64) -> String;
+        fn result_filter_draft(expression: &str) -> ResultFilterDraftDto;
+        fn saved_object_pane(pane: u32) -> u32;
+        fn object_lookup_request_limit() -> u32;
+        fn clone_object_name(source: &str) -> String;
         fn result_sort_toggle(
             sorts: Vec<ResultSortDto>,
             column: u32,
@@ -2831,6 +2873,10 @@ pub mod ffi {
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
+        type EventWaiter;
+        fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter>;
+        fn wait_for_events(waiter: &EventWaiter) -> bool;
+        fn stop_waiting(waiter: &EventWaiter);
         fn release_page_lease(engine: &mut BridgeEngine, lease: u64) -> Submit;
         fn shrink_page_lease(engine: &mut BridgeEngine, lease: u64, payload_bytes: u64) -> Submit;
         fn memory_usage(engine: &BridgeEngine) -> MemoryUsageDto;
@@ -2920,9 +2966,13 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
-            let events = engine
-                .runtime_handle()
-                .map(|runtime| event_forwarder::EventForwarder::new(&runtime, leases.clone()));
+            let events = engine.runtime_handle().map(|runtime| {
+                event_forwarder::EventForwarder::new(
+                    &runtime,
+                    leases.clone(),
+                    engine.event_signal(),
+                )
+            });
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
@@ -3247,11 +3297,29 @@ pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
         Ok(0)
     })
 }
+pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
+
+pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
+    let signal = engine
+        .engine
+        .as_ref()
+        .map(Engine::event_signal)
+        .unwrap_or_default();
+    Box::new(EventWaiter(signal))
+}
+pub fn wait_for_events(waiter: &EventWaiter) -> bool {
+    catch_unwind(AssertUnwindSafe(|| waiter.0.wait())).unwrap_or(false)
+}
+pub fn stop_waiting(waiter: &EventWaiter) {
+    waiter.0.close();
+}
+
 pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     catch_unwind(AssertUnwindSafe(|| {
         let (Some(core), Some(forwarder)) = (engine.engine.as_mut(), engine.events.as_mut()) else {
             return vec![];
         };
+        core.event_signal().acknowledge();
         while forwarder.has_capacity() {
             let Some(event) = core.try_event() else {
                 break;

@@ -8,7 +8,7 @@ use choscordb_driver_api::{
     DriverError, EDITS_NEED_NO_TRANSACTION, EditBatchSummary, EditColumn, EditQueryTarget,
     EditStatement, EditStream, EditTarget, ErrorKind, ObjectId, Result, ResultCellColumn,
     ResultCellForeignKey, ResultCellMetadata, ResultCellTable, SimpleSelect, TableRef, Value,
-    simple_select,
+    real_text, simple_select,
 };
 
 const EDIT_STATEMENTS: [u32; 4] = [2, 3, 5, 30];
@@ -190,7 +190,7 @@ fn parameter(value: &Value) -> Result<Parameter<'_>> {
         Value::Null => Parameter::Null,
         Value::Bool(value) => Parameter::Boolean(*value),
         Value::Integer(value) => Parameter::Integer(*value),
-        Value::Real(value) => Parameter::Owned(value.to_string()),
+        Value::Real(value) => Parameter::Owned(real_text(*value)),
         Value::Binary(value) => Parameter::Bytes(value),
         Value::Text(value)
         | Value::Decimal(value)

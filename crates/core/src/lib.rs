@@ -6,6 +6,8 @@ pub use data_directory::{
 };
 pub mod connection_machine;
 mod deferred;
+mod event_channel;
+pub use event_channel::EventSignal;
 mod document_io;
 mod metadata_cache;
 mod saved_sql;
@@ -31,8 +33,8 @@ mod table_export;
 mod table_import;
 pub use object_action::{
     ObjectAction, ObjectActionStatement, ObjectScript, ObjectScriptText, SCRIPT_SELECT_ROWS,
-    TruncateTraits, object_action_availability, object_display_identity, object_script,
-    object_script_availability, prepare_object_action, truncate_traits,
+    TruncateTraits, clone_object_name, object_action_availability, object_display_identity,
+    object_script, object_script_availability, prepare_object_action, truncate_traits,
 };
 pub use result_export::{
     RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
@@ -107,6 +109,7 @@ pub use recovery::{
 pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
+pub mod pin_machine;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;
@@ -136,8 +139,8 @@ use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
 use choscordb_driver_api::*;
 pub use protocol::*;
 pub use result_view::{
-    FilterCondition, FilterOperator, MAX_SORT_KEYS, ResultSort, SortDirection, toggle_sort,
-    validate_sorts, value_matches,
+    FilterCondition, FilterOperator, MAX_SORT_KEYS, ResultSort, SortDirection, sql_filter_draft,
+    toggle_sort, validate_sorts, value_matches,
 };
 use std::{
     collections::HashMap,
@@ -183,7 +186,7 @@ pub struct Engine {
     export_owners: HashMap<ConnectionId, ExportId>,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
-    events_tx: mpsc::Sender<Event>,
+    events_tx: crate::event_channel::EventSender,
     events: mpsc::Receiver<Event>,
     shutdown: watch::Sender<bool>,
     config: EngineConfig,
@@ -242,7 +245,7 @@ impl Engine {
             .worker_threads(2)
             .enable_all()
             .build()?;
-        let (events_tx, events) = mpsc::channel(config.event_capacity);
+        let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
         let mut registry = HashMap::new();
         for driver in drivers {
@@ -1187,6 +1190,9 @@ impl Engine {
     }
     pub fn memory_usage(&self) -> MemoryUsage {
         self.memory.usage()
+    }
+    pub fn event_signal(&self) -> Arc<EventSignal> {
+        self.events_tx.signal().clone()
     }
     pub fn try_event(&mut self) -> Option<Event> {
         if let Some(failed) = self.take_recovery_failure() {

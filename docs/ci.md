@@ -210,31 +210,34 @@ The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `
 A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
 This check needs a base ref, so it is not a `fast` stage.
 
-## Quick checks and batches
+## Batches
 
-A small pull request goes into the branch `next` and gets the quick checks only.
-One pull request from `next` into `main` then runs the full suite one time for the batch.
+A small pull request goes into the branch `next` immediately. No workflow runs for it.
+One pull request into `main` then runs the full suite one time for the batch.
 
 | Pull request into | Checks that run |
 | --- | --- |
-| `next`, or another work branch | `quick.yml`, `codeql.yml` and `security.yml`, all on Linux |
-| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `sqlserver-integration.yml`, `duckdb-integration.yml`, `compatible-servers-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
+| `next`, or another work branch | None. Run the gates and the applicable tests on your computer first. |
+| `main` | The full suite: each workflow in the table below that has a pull request trigger |
 
 To merge a batch:
 
-1. Merge the small pull requests into `next`.
-2. Open a pull request from `next` into `main` only when the batch is ready. Each later push to `next` starts the full suite again.
-3. If a check fails, fix it with a small pull request into `next`.
-4. Merge with a merge commit. A squash makes the two branches diverge.
-5. Move `next` to the new `main` with `git push origin origin/main:next`.
+1. Merge the small pull requests into `next`. Fix a conflict in the pull request.
+2. Make a branch from the tip of `next`, and open a pull request from it into `main`.
+   Thus `next` can take more changes, and they do not start the full suite again.
+3. If a check fails, push the fix to the batch branch.
+   Then merge the batch branch into `next`.
+4. Merge the pull request with a merge commit. A squash makes the branches diverge.
+5. Merge `main` into `next`.
 
 - An urgent fix can go directly into `main`. It then runs the full suite alone.
-- Quick checks do not find a failure that occurs only on macOS or Windows, or only with a live database. The batch finds it.
-- `Quick checks passed` is the one result to require on `next`. It fails if a job fails, is cancelled or does not run.
-- `scripts/ci/change_scope.py` skips the Rust and native jobs only when a change touches documentation only.
-- `test_workflows.py` makes sure that the quick jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
+- The batch finds a failure later than a check on each pull request. The commits on `next` show which change caused it.
+- `Linux checks passed` is one result for all Linux jobs. It fails if a job fails, is cancelled or does not run.
+- `scripts/ci/change_scope.py` skips the Rust and native Linux jobs only when a change touches documentation only.
+- `test_workflows.py` makes sure that the Linux jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
+- It also makes sure that a pull request or a push starts a workflow only on `main` or `master`.
 - The full suite has no path filter, because a required check that does not start blocks the merge.
-- Only a push to `next` writes the compiler cache, so a pull request cannot fill the cache storage.
+- Only a push to `main` writes the compiler cache, so a pull request cannot fill the cache storage.
 
 ## Workflows
 
@@ -242,11 +245,11 @@ To merge a batch:
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `quick.yml` | Pull requests into other branches than `main` or `master`, pushes to `next`, manual | Change scope, repository gates, Rust, native build and tests, one result |
+| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, one result |
 | `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Deterministic quality, Rust and native, native static analysis, PostgreSQL 17 integration, MySQL 8.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
-| `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
-| `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
+| `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
+| `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
@@ -254,7 +257,7 @@ To merge a batch:
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
-- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=13.0`. This does not prove that ChoscorDB starts on macOS 13.
+- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
 - Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
@@ -284,7 +287,7 @@ Dependabot proposes weekly updates for Cargo, pip and GitHub Actions. It never m
 
 `scripts/ci/bootstrap_qscintilla.py` builds QScintilla from the pinned Riverbank source archive into an isolated prefix.
 It does not change the system Qt installation.
-To build it for a local Qt 6.8 or later, run:
+To build it for a local Qt 6.12 or later, run:
 
 ```sh
 python3 scripts/ci/bootstrap_qscintilla.py \

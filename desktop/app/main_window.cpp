@@ -31,6 +31,8 @@
 #include <QStyleHints>
 #include <QTabWidget>
 #include <QTimer>
+#include <memory>
+#include <optional>
 #include <utility>
 
 int qInitResources_resources();
@@ -72,9 +74,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     completion_ = new EditorCompletionController(objectKindIcon, this);
     setWindowTitle(tr("ChoscorDB"));
 #ifdef Q_OS_MACOS
-#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
-#endif
     connect(theme_, &design::ThemeManager::themeChanged, this, [this] { updateNativeTitleBar(); });
 #endif
     setWindowIcon(design::themedIcon(design::Icon::AppMark, theme_->resolvedTheme().colors.brand,
@@ -105,14 +105,54 @@ void MainWindow::finishClose(QCloseEvent* event) {
         event->accept();
     }
 }
-void MainWindow::closeEvent(QCloseEvent* event) {
+void MainWindow::closeDocument(QWidget* document) {
+    auto* editor = qobject_cast<SqlEditor*>(document);
+    if (editor && editor->isModified() &&
+        !ConfirmationDialog::confirm(
+            this, tr("Discard changes?"), tr("The changes in this query are not saved."),
+            tr("Discard changes"), ConfirmationDialog::Consequence::Destructive))
+        return;
+    if (!allowDocumentChange())
+        return;
+    editors_->removeTab(editors_->indexOf(document));
+    document->deleteLater();
+    if (!editors_->count())
+        showScreen(Screen::Start);
+    if (recovery_)
+        recovery_->changed();
+}
+bool MainWindow::resolveObjectChanges() {
+    struct Outcome {
+        std::optional<bool> resolved;
+        bool waiting = false;
+    };
     for (int i = 0; i < editors_->count(); ++i) {
         auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-        if (object && !object->resolvePendingChanges()) {
+        if (!object)
+            continue;
+        const auto outcome = std::make_shared<Outcome>();
+        object->resolvePendingChanges([this, outcome](bool resolved) {
+            outcome->resolved = resolved;
+            if (!outcome->waiting)
+                return;
+            if (resolved)
+                close();
+            else
+                updateInstall_ = {};
+        });
+        if (outcome->resolved == true)
+            continue;
+        outcome->waiting = !outcome->resolved;
+        if (!outcome->waiting)
             updateInstall_ = {};
-            event->ignore();
-            return;
-        }
+        return false;
+    }
+    return true;
+}
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (!resolveObjectChanges()) {
+        event->ignore();
+        return;
     }
     if (appearance_ && !appearanceCloseApproved_ && !appearance_->flush()) {
         event->ignore();

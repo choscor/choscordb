@@ -25,7 +25,9 @@ mod metadata_policy;
 mod options;
 mod oracle_service;
 mod presentation;
+mod real_text;
 mod reply;
+pub use real_text::real_text;
 pub use reply::send_reply;
 mod result_spool;
 pub use result_spool::{
@@ -71,10 +73,9 @@ pub use presentation::{
 pub use row_status::{
     COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
     JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
-    PIN_REVEAL_RETRY_MILLISECONDS, RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS,
-    RecoveryHint, RetryAction, RowStatus, RowStatusCause, RowStatusKind,
-    SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS, TAB_COUNT_SAMPLE_MILLISECONDS,
-    TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
+    RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
+    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;
@@ -106,7 +107,7 @@ pub use metadata_policy::*;
 pub use object_data_time::*;
 pub use object_kind::{
     NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_traits,
-    sidebar_child_visible,
+    saved_object_pane, sidebar_child_visible,
 };
 pub use options::*;
 pub use oracle_service::*;

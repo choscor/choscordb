@@ -1,4 +1,4 @@
-use crate::Value;
+use crate::{Value, real_text};
 
 fn normalized_decimal(text: &str) -> Option<(String, i32)> {
     if text.len() > 1024 * 1024 {
@@ -76,62 +76,11 @@ fn exact_decimal_for_navigation(text: &str) -> bool {
     real.is_finite() && normalized_decimal(&real.to_string()) == Some(normalized)
 }
 
-fn real_literal(value: f64) -> Option<String> {
-    if !value.is_finite() {
-        return None;
-    }
-    if value == 0.0 {
-        return Some("0".into());
-    }
-    let encoded = format!("{value:.16e}");
-    let (mantissa, exponent) = encoded.split_once('e')?;
-    let exponent = exponent.parse::<i32>().ok()?;
-    let negative = mantissa.starts_with('-');
-    let mut digits: String = mantissa
-        .chars()
-        .filter(|character| character.is_ascii_digit())
-        .collect();
-    while digits.len() > 1 && digits.ends_with('0') {
-        digits.pop();
-    }
-    let rendered = if !(-4..17).contains(&exponent) {
-        let (first, rest) = digits.split_at(1);
-        let significand = if rest.is_empty() {
-            first.to_owned()
-        } else {
-            format!("{first}.{rest}")
-        };
-        format!(
-            "{significand}e{}{abs:02}",
-            if exponent < 0 { '-' } else { '+' },
-            abs = exponent.abs()
-        )
-    } else {
-        let point = exponent + 1;
-        if point <= 0 {
-            format!("0.{}{}", "0".repeat((-point) as usize), digits)
-        } else if point as usize >= digits.len() {
-            format!("{}{}", digits, "0".repeat(point as usize - digits.len()))
-        } else {
-            format!(
-                "{}.{}",
-                &digits[..point as usize],
-                &digits[point as usize..]
-            )
-        }
-    };
-    Some(if negative {
-        format!("-{rendered}")
-    } else {
-        rendered
-    })
-}
-
 fn literal(value: &Value) -> Option<String> {
     match value {
         Value::Bool(value) => Some((if *value { "1" } else { "0" }).into()),
         Value::Integer(value) => Some(value.to_string()),
-        Value::Real(value) => real_literal(*value),
+        Value::Real(value) => value.is_finite().then(|| real_text(*value)),
         Value::Decimal(value) if exact_decimal_for_navigation(value) => Some(value.clone()),
         Value::Text(value)
         | Value::Date(value)

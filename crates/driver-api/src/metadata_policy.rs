@@ -94,6 +94,8 @@ pub fn primary_key_column(properties: &[crate::MetadataProperty]) -> bool {
     })
 }
 
+pub const MAX_OBJECT_LOOKUP_REQUESTS: u32 = 32;
+
 pub const MAX_RESULT_CELL_METADATA_BYTES: usize = 1024 * 1024;
 
 pub fn check_result_cell_metadata(

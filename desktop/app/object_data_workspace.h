@@ -1,7 +1,9 @@
 #pragma once
+#include "app/query_workspace.h"
 #include <QPointer>
 #include <QString>
 #include <QWidget>
+#include <functional>
 class QComboBox;
 class QLineEdit;
 namespace choscordb {
@@ -16,7 +18,7 @@ class ObjectDataWorkspace final : public QWidget {
                     const QString& relationSubtype = {});
     void invalidate(bool connectionLost = false);
     void setInitialFilter(const QString& expression) { initialFilter_ = expression; }
-    bool resolvePendingEdits();
+    void resolvePendingEdits(QueryWorkspace::EditsResolved done);
     QWidget* footerWidget() const { return footer_; }
     QWidget* toolbarWidget() const { return toolbar_; }
   signals:
@@ -27,7 +29,7 @@ class ObjectDataWorkspace final : public QWidget {
   private:
     bool canRead() const;
     ObjectDataTime time() const;
-    bool read(const QString& filter);
+    void read(const QString& filter, const std::function<void(bool opened)>& done = {});
     void readSelectedTime();
     QPointer<QueryWorkspace> sql_;
     QueryWorkspace* result_ = nullptr;

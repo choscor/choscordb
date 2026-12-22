@@ -571,8 +571,8 @@ class ObjectDataWorkspaceTest : public QObject {
         });
         reviewPoll.start(10);
         data.findChild<QPushButton*>("objectDataApply")->click();
+        QTRY_VERIFY(reviewed);
         reviewPoll.stop();
-        QVERIFY(reviewed);
         editor->setText("SELECT id, name FROM default_rows ORDER BY id;");
         editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
         QTRY_VERIFY(run->isEnabled());
@@ -664,8 +664,8 @@ class ObjectDataWorkspaceTest : public QObject {
             });
             reviewPoll.start(10);
             data.findChild<QPushButton*>("objectDataApply")->click();
+            QTRY_VERIFY(reviewed);
             reviewPoll.stop();
-            QVERIFY(reviewed);
         };
         acceptReview();
         QTRY_VERIFY(toastMessage(&data).contains("Could not apply the grid changes: "));
@@ -696,8 +696,8 @@ class ObjectDataWorkspaceTest : public QObject {
             QFAIL("Missing Apply button");
         });
         QTest::mouseClick(grid->horizontalHeader()->viewport(), Qt::LeftButton, {}, QPoint(10, 5));
+        QTRY_VERIFY(reviewed);
         reviewPoll.stop();
-        QVERIFY(reviewed);
         QTRY_VERIFY(!model->hasPendingEdits());
         QTRY_COMPARE(model->rowCount(), 2);
         QTRY_VERIFY(grid->horizontalHeader()->isSortIndicatorShown());

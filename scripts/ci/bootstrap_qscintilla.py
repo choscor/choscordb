@@ -93,8 +93,8 @@ def main():
     version = subprocess.check_output(
         [str(qmake), "-query", "QT_VERSION"], text=True
     ).strip()
-    if tuple(map(int, version.split(".")[:2])) < (6, 8):
-        raise ValueError("Qt 6.8 or newer is required")
+    if tuple(map(int, version.split(".")[:2])) < (6, 12):
+        raise ValueError("Qt 6.12 or newer is required")
     work.mkdir(parents=True, exist_ok=True)
     prefix.mkdir(parents=True, exist_ok=True)
     archive = (

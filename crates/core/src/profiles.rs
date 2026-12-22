@@ -75,7 +75,7 @@ impl Command {
 pub(crate) fn start(
     path: Option<PathBuf>,
     capacity: usize,
-    events: mpsc::Sender<Event>,
+    events: crate::event_channel::EventSender,
     mut shutdown: watch::Receiver<bool>,
     runtime: Handle,
     credentials: Arc<dyn CredentialStore>,

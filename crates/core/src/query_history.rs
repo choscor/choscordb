@@ -22,7 +22,7 @@ pub(crate) struct Ticket {
     timestamp: i64,
     started: std::time::Instant,
     sender: mpsc::Sender<crate::profiles::Command>,
-    events: mpsc::Sender<Event>,
+    events: crate::event_channel::EventSender,
     actor_events: Option<crate::actor::EventSink>,
     reservation: Option<Arc<Reservation>>,
     finished: bool,
@@ -57,7 +57,7 @@ impl Ticket {
         profile: Option<String>,
         used: Arc<AtomicUsize>,
         sender: mpsc::Sender<crate::profiles::Command>,
-        events: mpsc::Sender<Event>,
+        events: crate::event_channel::EventSender,
     ) -> Option<Self> {
         let bytes = sql.capacity().saturating_mul(2).saturating_add(1024);
         let admitted = sql.len() <= choscordb_storage::MAX_SQL_BYTES
@@ -176,7 +176,7 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
             let (sender, _commands) = mpsc::channel(1);
-            let (events, mut received) = mpsc::channel(1);
+            let (events, mut received) = crate::event_channel::event_channel(1);
             events
                 .send(Event::HistoryFlushed { request_token: 99 })
                 .await
@@ -221,7 +221,7 @@ mod tests {
     fn actor_history_failure_backpressure_obeys_shutdown() {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let (sender, _commands) = mpsc::channel(1);
-            let (events, _received) = mpsc::channel(1);
+            let (events, _received) = crate::event_channel::event_channel(1);
             events
                 .send(Event::HistoryFlushed { request_token: 99 })
                 .await
@@ -257,7 +257,7 @@ mod tests {
         runtime.block_on(async {
             let used = Arc::new(AtomicUsize::new(LIMIT));
             let (sender, mut commands) = mpsc::channel(1);
-            let (events, mut received) = mpsc::channel(4);
+            let (events, mut received) = crate::event_channel::event_channel(4);
             let query = choscordb_driver_api::Arena::<()>::default().insert(());
             let sql = Arc::new("SELECT 1".to_string());
             let mut rejected = Ticket::new(

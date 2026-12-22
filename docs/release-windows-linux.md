@@ -31,7 +31,8 @@ The workflow runs these jobs for each platform:
 1. Asserts that the checkout is the peeled commit of the selected tag.
 2. Runs `update_feeds.py verify-site` for a tagged run.
 3. On Windows, runs the NSIS installer rehearsal in `scripts/release/test_windows_installer_integration.py`.
-4. Installs Qt 6.8.3 and the SHA-256-pinned QScintilla 2.14.1.
+4. Installs Qt 6.12.1 and the SHA-256-pinned QScintilla 2.14.1.
+   From Qt 6.11, the Windows files are in one folder for each architecture. `aqt install-qt` does not find them, so `desktop.py` uses `aqt install-tool`.
 5. Builds and runs the native tests with `scripts/ci/desktop.py`.
 6. Builds the Release configuration without developer tools.
 7. Packages the candidate and runs a package smoke test.

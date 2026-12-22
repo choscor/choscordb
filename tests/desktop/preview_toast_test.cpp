@@ -1,4 +1,6 @@
 #include "design_system/button/button.h"
+#include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/dialog_shell/dialog_shell.h"
 #include "design_system/menu/menu.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/status_line/status_line.h"
@@ -327,6 +329,41 @@ void PreviewTest::longToastKeepsFullDetailsInsideReadableSurface() {
     QVERIFY(!dialog->isVisible());
     QVERIFY(toast.isVisible());
     QVERIFY(toast.accessibleDescription().contains("FINAL DETAIL"));
+}
+
+void PreviewTest::toastReturnsToTheCornerWhenItsDialogCloses_data() {
+    QTest::addColumn<bool>("withSuccess");
+    QTest::newRow("closed with success") << true;
+    QTest::newRow("hidden after the notice") << false;
+}
+
+void PreviewTest::toastReturnsToTheCornerWhenItsDialogCloses() {
+    QFETCH(bool, withSuccess);
+    using namespace choscordb;
+    QWidget host;
+    host.resize(640, 480);
+    host.show();
+    auto* toast = windowToast(&host);
+    toast->showToast("Saved", "Detail", ToastVariant::Success);
+    const auto corner = toast->geometry();
+    toast->findChild<QAbstractButton*>("toastDismiss")->click();
+    QTRY_VERIFY(!toast->isVisible());
+    DialogShell dialog(&host);
+    dialog.setAppModal();
+    auto* sections = dialog.createSections();
+    sections->addAction(design::DialogActionRole::Primary, "Save");
+    dialog.resize(host.size());
+    dialog.open();
+    QVERIFY(dialog.isVisible());
+    if (withSuccess) {
+        dialog.closeWithSuccess("Saved", "Detail");
+    } else {
+        toast->showToast("Saved", "Detail", ToastVariant::Success);
+        QVERIFY(toast->geometry().bottom() < corner.top());
+        dialog.hide();
+    }
+    QVERIFY(!dialog.isVisible());
+    QTRY_COMPARE(toast->geometry(), corner);
 }
 
 void PreviewTest::statusLineLongErrorKeepsControlsAndFullDetails() {

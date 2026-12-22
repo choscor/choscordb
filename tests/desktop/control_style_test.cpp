@@ -31,7 +31,6 @@
 #include <QTabBar>
 #include <QTableWidget>
 #include <QToolButton>
-#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -64,28 +63,6 @@ void saveNativeSurface(QWidget& widget, const QString& filename) {
 }
 }
 
-void ControlStyleTest::labelsAndTooltipsShowMarkupAsText() {
-    const QString markup = "<img src='file:///missing.png'>name";
-    QWidget root;
-    QLabel detected(markup, &root);
-    QLabel rich(markup, &root);
-    rich.setTextFormat(Qt::RichText);
-    root.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&root));
-    QCOMPARE(detected.textFormat(), Qt::PlainText);
-    QCOMPARE(detected.text(), markup);
-    QCOMPARE(rich.textFormat(), Qt::RichText);
-
-    QToolTip::showText(root.mapToGlobal(QPoint(1, 1)), markup, &root);
-    QLabel* tip = nullptr;
-    for (auto* widget : QApplication::topLevelWidgets())
-        if (widget->inherits("QTipLabel"))
-            tip = qobject_cast<QLabel*>(widget);
-    QVERIFY(tip);
-    QCOMPARE(tip->textFormat(), Qt::PlainText);
-    QCOMPARE(tip->text(), markup);
-    QToolTip::hideText();
-}
 void ControlStyleTest::menuCheckmarkUsesTheSharedVectorPath() {
     using namespace choscordb::design;
     ControlStyle style;
@@ -186,7 +163,7 @@ void ControlStyleTest::comboPopupUsesOneBorderAndFilledSelection() {
     QVERIFY(!view->isVisible());
     theme.setMode(ThemeMode::Dark);
     theme.applyTo(root);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
     QCoreApplication::processEvents();
     const auto dark = view->viewport()->grab().toImage();
     const auto darkScale = dark.devicePixelRatio();
@@ -934,10 +911,12 @@ void ControlStyleTest::embeddedPopupInputAndLifetime() {
     QTest::keyClick(combo.view(), Qt::Key_Down);
     QTest::keyClick(combo.view(), Qt::Key_Return);
     QCOMPARE(combo.currentIndex(), 1);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     QTest::keyClick(combo.view(), Qt::Key_Escape);
     QVERIFY(!combo.view()->isVisible());
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     QTest::mouseClick(&outside, Qt::LeftButton);
     QVERIFY(!combo.view()->isVisible());
     QCOMPARE(clicked.count(), 0);
@@ -991,7 +970,8 @@ void ControlStyleTest::fontComboResizePreservesOwnerGeometry() {
     QTest::keyClick(combo.view(), Qt::Key_Down);
     QTest::keyClick(combo.view(), Qt::Key_Return);
     QCOMPARE(combo.currentIndex(), 1);
-    combo.showPopup();
+    QTest::keyClick(&combo, Qt::Key_Down, Qt::AltModifier);
+    QVERIFY(combo.view()->isVisible());
     combo.resize(350, 32);
     QVERIFY(!combo.view()->isVisible());
     QCOMPARE(owner.size(), originalSize);

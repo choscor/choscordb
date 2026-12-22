@@ -46,11 +46,14 @@ def validate_change_triggers(text):
 
 FULL_SUITE_WORKFLOWS = (
     "ci.yml",
+    "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",
     "cross-platform-release.yml",
     "duckdb-integration.yml",
+    "linux.yml",
     "oracle-integration.yml",
+    "security.yml",
     "sqlserver-integration.yml",
 )
 
@@ -64,45 +67,39 @@ def validate_full_suite_trigger(text):
         )
 
 
-def validate_quick(quick):
-    triggers = yaml_block(quick, "on")
-    require_values(
-        triggers,
-        ("branches-ignore: [main, master]", "branches: [next]", "workflow_dispatch:"),
-    )
-    if "paths" in triggers:
-        raise AssertionError("a path filter leaves the required check without a result")
-    if set(re.findall(r"(?m)^\s+runs-on:\s*(.+)$", quick)) != {"ubuntu-24.04"}:
-        raise AssertionError("quick checks must not wait for macOS or Windows runners")
+def validate_linux(linux):
+    validate_change_triggers(linux)
+    if set(re.findall(r"(?m)^\s+runs-on:\s*(.+)$", linux)) != {"ubuntu-24.04"}:
+        raise AssertionError("Linux checks must not wait for macOS or Windows runners")
     stages = []
     for command in re.findall(
-        r"quality\.py((?:\s+[a-z]+(?:-[a-z]+)*(?=\s|$))+)", quick
+        r"quality\.py((?:\s+[a-z]+(?:-[a-z]+)*(?=\s|$))+)", linux
     ):
         stages += [name for name in command.split() if name in quality.STAGES]
     missing = set(quality.FAST_STAGES) - set(stages) - {"rust-check"}
     if missing:
-        raise AssertionError(f"quick checks must run {sorted(missing)}")
+        raise AssertionError(f"Linux checks must run {sorted(missing)}")
     require_values(
-        yaml_block(quick, "native", 2),
+        yaml_block(linux, "native", 2),
         ("quality.py native-build native-tests",),
     )
     require_values(
-        yaml_block(quick, "gates", 2),
+        yaml_block(linux, "gates", 2),
         (
             'docs_policy.py --changed --base "origin/$BASE_REF"',
             'commit_policy.py --base "origin/$BASE_REF"',
         ),
     )
     require_values(
-        yaml_block(quick, "result", 2),
+        yaml_block(linux, "result", 2),
         (
             "needs: [scope, gates, rust, native]",
             "if: always()",
             '.scope.result == "success" and .gates.result == "success"',
         ),
     )
-    if re.search(r"continue-on-error|retry|rerun-failed", quick, re.IGNORECASE):
-        raise AssertionError("quick checks must block and must not retry")
+    if re.search(r"continue-on-error|retry|rerun-failed", linux, re.IGNORECASE):
+        raise AssertionError("Linux checks must block and must not retry")
 
 
 def validate_action_pins(text):
@@ -362,7 +359,7 @@ def validate_coverage(coverage):
     if re.search(r"fail-under|threshold", coverage, re.IGNORECASE):
         raise AssertionError("coverage is artifact-only during baseline collection")
     cpp = yaml_block(coverage, "cpp", 2)
-    require_values(cpp, ("brew install llvm", "6.8.3/macos:"))
+    require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -430,7 +427,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "codeql.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
-                "quick.yml",
+                "linux.yml",
                 "security.yml",
             ):
                 continue
@@ -475,31 +472,34 @@ class WorkflowPolicyTests(unittest.TestCase):
                             text.replace("    branches: [main, master]\n", new, 1)
                         )
 
-    def test_security_checks_run_on_each_pull_request(self):
-        for name in ("codeql.yml", "security.yml"):
+    def test_no_workflow_runs_for_a_branch_other_than_main(self):
+        for name, text in self.files.items():
             with self.subTest(workflow=name):
-                self.assertRegex(self.files[name], r"(?m)^  pull_request:\n  push:$")
+                branches = re.findall(r"(?m)^    branches.*$", yaml_block(text, "on"))
+                self.assertLessEqual(set(branches), {"    branches: [main, master]"})
+                self.assertEqual(
+                    name in FULL_SUITE_WORKFLOWS,
+                    "  pull_request:" in yaml_block(text, "on").splitlines(),
+                )
+
+    def test_dependency_review_does_not_wait_for_macos(self):
         review = yaml_block(self.files["security.yml"], "dependency-review", 2)
         require_values(review, ("runs-on: ubuntu-24.04",))
 
-    def test_quick_checks_cover_the_fast_stages_and_report_one_result(self):
-        quick = self.files["quick.yml"]
-        validate_quick(quick)
+    def test_linux_checks_cover_the_fast_stages_and_report_one_result(self):
+        linux = self.files["linux.yml"]
+        validate_linux(linux)
         for old, new in (
             ("cargo-deny\n      - name: Check that", "\n      - name: Check that"),
             (" tla-check", ""),
             (" native-tests", ""),
             ("if: always()\n    runs-on", "if: success()\n    runs-on"),
             ("runs-on: ubuntu-24.04", "runs-on: macos-15"),
-            (
-                "    branches-ignore: [main, master]\n",
-                "    branches-ignore: [main, master]\n    paths: [crates/**]\n",
-            ),
         ):
             with self.subTest(old=old):
-                self.assertIn(old, quick)
+                self.assertIn(old, linux)
                 with self.assertRaises(AssertionError):
-                    validate_quick(quick.replace(old, new, 1))
+                    validate_linux(linux.replace(old, new, 1))
 
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])

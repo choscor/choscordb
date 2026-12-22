@@ -12,6 +12,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "dialog_layout_guard.h"
 #include "dialog_sections_checks.h"
+#include "held_thread_pool.h"
 #include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
@@ -38,6 +39,7 @@
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTabWidget>
 #include <QTableView>
@@ -487,6 +489,37 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(toastMessage(&window).isEmpty());
         QVERIFY(!model->hasPendingEdits());
     }
+    void aRejectedCellValueShowsOneReasonAndLeavesTheCellUnchanged() {
+        choscordb::MainWindow window;
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* model = qobject_cast<choscordb::ResultTableModel*>(grid->model());
+        choscordb::ResultColumn column{};
+        column.name = "id";
+        column.databaseType = "integer";
+        QVERIFY(model->setPage({column}, {{qint64(1)}}, 0));
+        model->setEditableColumns({true}, true, true, {false});
+        QSignalSpy rejected(model, &choscordb::ResultTableModel::cellEditRejected);
+        focusGrid(grid);
+        const auto cell = model->index(0, 0);
+        grid->setCurrentIndex(cell);
+        grid->edit(cell);
+        auto* editor = qobject_cast<QLineEdit*>(grid->indexWidget(cell));
+        QVERIFY(editor);
+        editor->setText("seven");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(rejected.count(), 1);
+        QVERIFY(!rejected.constFirst().constFirst().toString().isEmpty());
+        QTRY_VERIFY(toastMessage(&window).contains("Could not change the cell"));
+        QVERIFY(toastMessage(&window).contains(rejected.constFirst().constFirst().toString()));
+        QVERIFY(!choscordb::design::DialogPresentation::activeDialog());
+        QCOMPARE(cell.data().toString(), QString("1"));
+        QVERIFY(!model->hasPendingEdits());
+        QVERIFY(model->undoLabel().isEmpty());
+        QVERIFY(model->setData(cell, QString("7")));
+        QVERIFY(model->hasPendingEdits());
+        QCOMPARE(rejected.count(), 1);
+    }
     void editChangedDuringPlanningNeverReviewsStaleSnapshot() {
         choscordb::MainWindow window;
         window.show();
@@ -529,7 +562,9 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(model->setData(model->index(0, 1), QString("first edit")));
         QTRY_VERIFY(apply->isEnabled());
 
+        HeldThreadPool pool;
         bool planningStarted = false;
+        bool planningEnded = false;
         bool reviewShown = false;
         bool disconnectDialogShown = false;
         bool disconnectIgnored = false;
@@ -537,10 +572,13 @@ class GridEditWorkspaceTest : public QObject {
         bool changed = false;
         connect(
             result, &choscordb::QueryWorkspace::gridEditPlanningChanged, &data, [&](bool planning) {
-                if (!planning)
+                if (!planning) {
+                    planningEnded = planningStarted;
                     return;
+                }
                 planningStarted = true;
                 QTimer::singleShot(0, &data, [&] {
+                    const auto plan = qScopeGuard([&] { pool.release(); });
                     result->disconnectConnection(connection);
                     disconnectIgnored = result->selectedTargetAvailable();
                     cancelAction->setEnabled(true);
@@ -570,6 +608,8 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewGuard.start(10);
         apply->click();
+        QTRY_VERIFY(planningEnded);
+        QTRY_VERIFY(apply->isEnabled());
         reviewGuard.stop();
         QVERIFY(planningStarted);
         QVERIFY(changed);
@@ -772,9 +812,9 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
+        QTRY_VERIFY(firstReview);
         reviewPoll.stop();
         disconnect(firstReviewConnection);
-        QVERIFY(firstReview);
         QVERIFY(reviewSectioned);
         QCOMPARE(grid->model()->index(0, 1).data().toString(), QString("after"));
         QTimer::singleShot(0, &data, [] {
@@ -799,8 +839,8 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
+        QTRY_VERIFY(secondReview);
         reviewPoll.stop();
-        QVERIFY(secondReview);
         QTRY_VERIFY(!explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
         editor->setText("SELECT name FROM editable_rows WHERE id = 1;");
         editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);

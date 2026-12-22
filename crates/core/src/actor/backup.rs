@@ -277,7 +277,8 @@ mod tests {
         password: Option<&str>,
         cancellation: &Cancellation,
     ) -> (Result<()>, Vec<String>) {
-        let (sender, mut receiver) = mpsc::channel(MAX_BACKUP_OUTPUT_LINES * 2);
+        let (sender, mut receiver) =
+            crate::event_channel::event_channel(MAX_BACKUP_OUTPUT_LINES * 2);
         let (_closed, shutdown) = watch::channel(false);
         let events = EventSink::new(sender, shutdown.clone());
         let run = ExportId {

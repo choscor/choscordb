@@ -60,16 +60,15 @@ void ResultFilterBar::setColumns(const std::vector<ResultColumn>& columns) {
 }
 
 QList<ResultFilterCondition> ResultFilterBar::conditions() const {
-    return sql_->text().trimmed().isEmpty()
-               ? QList<ResultFilterCondition>{}
-               : QList<ResultFilterCondition>{{0, "sql", "text", sql_->text()}};
+    const auto draft = EngineAdapter::resultFilterDraft(sql_->text());
+    return draft.condition ? QList<ResultFilterCondition>{*draft.condition}
+                           : QList<ResultFilterCondition>{};
 }
 
 void ResultFilterBar::submit() {
     if (busy_ || !hasColumns_)
         return;
-    const auto error =
-        sql_->text().trimmed().isEmpty() ? tr("Enter a SQL filter condition.") : QString{};
+    const auto error = EngineAdapter::resultFilterDraft(sql_->text()).error;
     showValidationError(error);
     if (!error.isEmpty())
         return;

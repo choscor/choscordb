@@ -579,7 +579,7 @@ fn review_value(value: &Value) -> String {
         Value::Null => "NULL".into(),
         Value::Bool(value) => value.to_string(),
         Value::Integer(value) => value.to_string(),
-        Value::Real(value) => value.to_string(),
+        Value::Real(value) => crate::real_text(*value),
         Value::Decimal(text) => text.clone(),
         Value::Text(text) => review_literal("text", text),
         Value::Date(text) => review_literal("date", text),

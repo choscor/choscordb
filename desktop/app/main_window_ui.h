@@ -1,5 +1,6 @@
 #pragma once
 #include "app/main_window.h"
+#include "app/result_pane.h"
 #include <QList>
 
 class QAction;
@@ -70,28 +71,7 @@ struct MainWindow::Ui {
     QSplitter* splitter{};
     main_window_detail::WorkspaceTabs* workspaceTabs{};
     QWidget* toolbarHost{};
-    QStackedWidget* results{};
-    design::Text* empty{};
-    QTableView* grid{};
-    design::StatusLine* resultFooter{};
-    design::Text* compactState{};
-    design::Text* durationMetric{};
-    design::Text* pageMetric{};
-    design::Text* rowsMetric{};
-    design::Text* visibleSizeMetric{};
-    design::Button* previousPage{};
-    design::Button* nextPage{};
-    design::Button* exportResult{};
-    design::Button* addResultRow{};
-    design::Button* deleteResultRows{};
-    design::Button* restoreResultRows{};
-    design::Button* nullResultCell{};
-    design::Button* undoResultEdit{};
-    design::Button* redoResultEdit{};
-    design::Button* discardResultEdits{};
-    design::Button* applyResultEdits{};
-    QWidget* resultEditBar{};
-    QLabel* resultEditReason{};
+    ResultPaneWidgets result{};
     QTabBar* statementResults{};
     QAction* stopOnFirstError{};
     QComboBox* rowLimit{};
@@ -99,7 +79,6 @@ struct MainWindow::Ui {
     QAction* explain{};
     QLabel* connectionTag{};
     QFrame* connectionToneLine{};
-    QPlainTextEdit* messages{};
     QList<QAction*> searchActions{};
     ToastRegion* toast{};
 };

@@ -58,7 +58,7 @@ choscordb_add_library(choscordb-design-system
 target_include_directories(choscordb-design-system PUBLIC desktop)
 target_link_libraries(choscordb-design-system PUBLIC Qt6::Widgets Qt6::Svg)
 if(UNIX AND NOT APPLE)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+  find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
   target_link_libraries(choscordb-design-system PRIVATE Qt6::DBus)
 endif()
 if(APPLE)
@@ -81,6 +81,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/completion_service.cpp
   desktop/bridge/result_column_adapter.cpp
   desktop/bridge/engine_adapter.cpp
+  desktop/bridge/engine_adapter_events.cpp
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
@@ -189,7 +190,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/query_workspace_set_value.cpp
   desktop/app/query_workspace_statements.cpp
   desktop/app/result_filter_bar.cpp
-  desktop/app/result_pane_tabs.cpp
+  desktop/app/result_pane.cpp
   desktop/app/object_data_workspace.cpp
   desktop/app/object_explorer.cpp
   desktop/app/object_structure_mode.cpp

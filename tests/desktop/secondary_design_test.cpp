@@ -171,8 +171,8 @@ class SecondaryDesignTest final : public QObject {
         EngineAdapter adapter;
         QList<ShortcutDescriptor> shortcuts;
         for (int index = 0; index < 20; ++index)
-            shortcuts.append(
-                {QString::number(index), QString("Synthetic action %1").arg(index), {}});
+            shortcuts.append(ShortcutDescriptor{
+                QString::number(index), QString("Synthetic action %1").arg(index), {}});
         PreferencesDialog preferences(&adapter, shortcuts);
         design::ThemeManager theme;
         theme.applyTo(preferences);

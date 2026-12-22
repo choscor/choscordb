@@ -5,6 +5,7 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
 #include "main_window_ready.h"
+#include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -237,7 +238,7 @@ class GridSetValueTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
-        QTRY_VERIFY(!explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
+        QTRY_VERIFY(!qobject_cast<choscordb::ResultTableModel*>(model)->hasPendingEdits());
         reviewPoll.stop();
         QVERIFY(run(window, editor, "SELECT count(*) FROM people WHERE name = 'z' AND age = 42;"));
         auto* results = window.findChild<QTableView*>("queryResults");

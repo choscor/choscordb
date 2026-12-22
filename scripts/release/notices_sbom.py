@@ -239,7 +239,7 @@ def generate(
     qt_entries = []
     for name, module in modules.items():
         if (
-            qt_version != "6.8.3"
+            qt_version != "6.12.1"
             or module.get("version") != qt_version
             or module.get("sha256") != QT_SOURCE_HASHES.get(name)
             or name not in QT_SOURCE_HASHES

@@ -32,3 +32,25 @@ class NativeArchitectureTest(unittest.TestCase):
         ):
             desktop.main()
         self.assertIn("-DCMAKE_OSX_ARCHITECTURES=x86_64", run.call_args_list[0].args[0])
+
+
+class QtPackageTest(unittest.TestCase):
+    def test_windows_uses_the_folder_that_holds_only_its_architecture(self):
+        with patch.object(desktop, "QT_VERSION", "6.12.1"):
+            self.assertEqual(
+                desktop.qt_package("windows", "win64_msvc2022_64"),
+                [
+                    "install-tool",
+                    "windows",
+                    "desktop",
+                    "qt6_6121/qt6_6121_msvc2022_64",
+                    "qt.qt6.6121.win64_msvc2022_64",
+                ],
+            )
+
+    def test_other_hosts_use_the_qt_command(self):
+        for host, architecture in (("mac", "clang_64"), ("linux", "linux_gcc_64")):
+            self.assertEqual(
+                desktop.qt_package(host, architecture),
+                ["install-qt", host, "desktop", desktop.QT_VERSION, architecture],
+            )

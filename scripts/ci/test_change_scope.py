@@ -13,7 +13,7 @@ class ChangeScopeTests(unittest.TestCase):
         for name in (
             "crates/core/src/lib.rs",
             "desktop/app/main.cpp",
-            ".github/workflows/quick.yml",
+            ".github/workflows/linux.yml",
             "scripts/ci/docs/tool.py",
             "specs/connection.tla",
             "Cargo.lock",

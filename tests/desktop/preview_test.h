@@ -39,6 +39,8 @@ class PreviewTest final : public QObject {
     void hiddenHostPreservesUnreadToasts();
     void toastReadingPausesOnHoverAndFocus();
     void longToastKeepsFullDetailsInsideReadableSurface();
+    void toastReturnsToTheCornerWhenItsDialogCloses_data();
+    void toastReturnsToTheCornerWhenItsDialogCloses();
     void statusLineLongErrorKeepsControlsAndFullDetails();
     void dismissedToastStaysEmptyWhenTheHostResizes();
     void pinnedToastKeepsPriorityAndRestoresLatestNotice();

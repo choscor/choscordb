@@ -166,7 +166,7 @@ pub(crate) fn plain(value: &Value) -> Result<String> {
         Value::Null => String::new(),
         Value::Bool(v) => v.to_string(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) => v.to_string(),
+        Value::Real(v) => real_text(*v),
         Value::Decimal(v)
         | Value::Text(v)
         | Value::Date(v)
@@ -194,7 +194,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         Value::Real(v) if v.is_finite() => {
             serde_json::to_string(v).map_err(|_| invalid("Invalid floating value"))?
         }
-        Value::Real(v) => format!("{{\"float\":{}}}", quoted(&v.to_string())),
+        Value::Real(v) => format!("{{\"float\":{}}}", quoted(&real_text(*v))),
         Value::Decimal(v) => format!("{{\"decimal\":{}}}", quoted(v)),
         Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&hex(v))),
         Value::Json(v) => format!("{{\"json\":{}}}", quoted(v)),
@@ -237,7 +237,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
         Value::Bool(v) => if *v { "TRUE" } else { "FALSE" }.into(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) if v.is_finite() => v.to_string(),
+        Value::Real(v) if v.is_finite() => real_text(*v),
         Value::Real(_) => {
             return Err(invalid(
                 "Nonfinite floating values require a database-specific cast",
