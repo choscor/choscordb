@@ -635,6 +635,110 @@ class RecoveryTest : public QObject {
         recovery.saved(saves.at(1).at(2).toULongLong());
         QTRY_COMPARE(closed.count(), 1);
     }
+    void autosaveContinuesWhenACloseIsCancelledAfterAFailedSave() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        recovery.requestClose();
+        QCOMPARE(saves.count(), 1);
+        recovery.failed(saves.at(0).at(2).toULongLong(), "Disk full");
+        recovery.cancelClose();
+        QVERIFY(tabs.isEnabled());
+        editor->append(" -- later");
+        QTRY_COMPARE(saves.count(), 2);
+        const auto sent = documentsOf(qvariant_cast<QList<SavedWorkspaceTab>>(saves.at(1).at(0)));
+        QCOMPARE(sent.at(0).sql, QString("SELECT 1; -- later"));
+    }
+    void aFailedRestoreStaysReportedWhenACloseIsCancelled() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy errors(&recovery, &WorkspaceRecoveryController::errorOccurred);
+        recovery.start();
+        recovery.failed(restores.at(0).at(0).toULongLong(), "Storage unavailable");
+        recovery.requestClose();
+        QCOMPARE(errors.count(), 2);
+        QCOMPARE(errors.at(1).at(1).toBool(), true);
+        recovery.cancelClose();
+        QCOMPARE(errors.count(), 3);
+        QCOMPARE(errors.at(2).at(1).toBool(), false);
+        QVERIFY(!recovery.isReady());
+        recovery.retry();
+        QCOMPARE(restores.count(), 2);
+    }
+    void closeWaitsForAFileThatIsStillWritten() {
+        QTemporaryDir dir;
+        auto* pool = QThreadPool::globalInstance();
+        pool->waitForDone();
+        const int previous = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore started, release;
+        auto blocker = QtConcurrent::run([&] {
+            started.release();
+            release.acquire();
+        });
+        auto cleanup = qScopeGuard([&] {
+            release.release();
+            blocker.waitForFinished();
+            pool->waitForDone();
+            pool->setMaxThreadCount(previous);
+        });
+        QVERIFY(started.tryAcquire(1, 5000));
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        QSignalSpy closed(&recovery, &WorkspaceRecoveryController::closeReady);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        recovery.flush();
+        QCOMPARE(saves.count(), 1);
+        const auto path = dir.filePath("written.sql");
+        editor->saveFile(path);
+        recovery.requestClose();
+        recovery.saved(saves.at(0).at(2).toULongLong());
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(editor->isIoBusy());
+        QCOMPARE(closed.count(), 0);
+        release.release();
+        QTRY_VERIFY(!editor->isIoBusy());
+        while (closed.count() == 0) {
+            const auto count = saves.count();
+            QTRY_VERIFY(closed.count() == 1 || saves.count() >= count);
+            if (closed.count() == 0)
+                recovery.saved(saves.last().at(2).toULongLong());
+            QCoreApplication::processEvents();
+        }
+        QFile written(path);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("SELECT 1;"));
+    }
 };
 QTEST_MAIN(RecoveryTest)
 #include "recovery_test.moc"
