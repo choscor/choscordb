@@ -143,10 +143,6 @@ void StructureGridEditing::show(int row, const QColor& placeholderColor) {
                                                          : design::CellChange::None;
         put(item, design::CellChangeRole,
             change == design::CellChange::None ? QVariant() : QVariant(int(change)));
-        auto font = item->font();
-        font.setStrikeOut(line && line->state == StructureGridState::Dropped);
-        if (font != item->font())
-            item->setFont(font);
         item->setEditable(cell && cell->unavailable.isEmpty());
         put(item, Qt::ToolTipRole,
             cell && !cell->unavailable.isEmpty() ? cell->unavailable
@@ -277,7 +273,7 @@ void StructureGridDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
     const auto colors = design::resolvedThemeForWidget(*option.widget).colors;
     design::paintCellChangeTint(*painter, marked, index, colors);
     option.widget->style()->drawControl(QStyle::CE_ItemViewItem, &marked, painter, option.widget);
-    design::paintCellChangeEdge(*painter, option.rect, index, colors);
+    design::paintCellChangeMark(*painter, option.rect, index, colors);
 }
 QWidget* StructureGridDelegate::createEditor(QWidget* parent, const QStyleOptionViewItem&,
                                              const QModelIndex& index) const {

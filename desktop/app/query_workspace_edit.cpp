@@ -107,7 +107,7 @@ bool QueryWorkspace::applyStagedEdits() {
         editQualifiedName_.isEmpty())
         return false;
     if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty()) {
-        message(blocked);
+        reportBlocked(blocked);
         return false;
     }
     auto request = editRequest(driverForConnection(*queryConnection_), editQualifiedName_,

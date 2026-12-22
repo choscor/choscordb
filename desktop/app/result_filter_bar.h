@@ -4,9 +4,12 @@
 #include <QWidget>
 #include <vector>
 
-class QLabel;
 class QLineEdit;
 class QPushButton;
+
+namespace choscordb::design {
+class FieldValidation;
+}
 
 namespace choscordb {
 class ResultFilterBar final : public QWidget {
@@ -26,6 +29,7 @@ class ResultFilterBar final : public QWidget {
   signals:
     void applyRequested(const QList<choscordb::ResultFilterCondition>& conditions);
     void clearRequested();
+    void validationFailed();
 
   private:
     void submit();
@@ -34,7 +38,7 @@ class ResultFilterBar final : public QWidget {
     QLineEdit* sql_;
     QPushButton* apply_;
     QPushButton* clear_;
-    QLabel* error_;
+    design::FieldValidation* validation_;
     bool busy_ = false;
     bool hasColumns_ = false;
     QList<ResultFilterCondition> applied_;

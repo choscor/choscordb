@@ -195,7 +195,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
             return;
         if (!allowDocumentChange() || databaseClosePending_ ||
             (recovery_ && (!recovery_->isReady() || recovery_->isClosing()))) {
-            reportNotice(tr("Saved file cannot be opened while the workspace is busy."));
+            reportNotice(tr("The workspace is busy. Wait until it is ready, then open the file."));
             return;
         }
         pendingSavedOpens->insert(path);
@@ -210,68 +210,70 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
             openPaths.append(existing->filePath());
         }
         auto* watcher = new QFutureWatcher<QList<SavedSqlIdentity>>(this);
-        connect(watcher, &QFutureWatcher<QList<SavedSqlIdentity>>::finished, this,
-                [this, watcher, openEditors, openPaths, path, savedDirectory, pendingSavedOpens,
-                 savedOpenGeneration, generation] {
-                    const auto identities = watcher->result();
-                    watcher->deleteLater();
-                    const bool focusRequested = generation == *savedOpenGeneration;
-                    if (!allowDocumentChange() || databaseClosePending_ ||
-                        (recovery_ && (!recovery_->isReady() || recovery_->isClosing()))) {
+        connect(
+            watcher, &QFutureWatcher<QList<SavedSqlIdentity>>::finished, this,
+            [this, watcher, openEditors, openPaths, path, savedDirectory, pendingSavedOpens,
+             savedOpenGeneration, generation] {
+                const auto identities = watcher->result();
+                watcher->deleteLater();
+                const bool focusRequested = generation == *savedOpenGeneration;
+                if (!allowDocumentChange() || databaseClosePending_ ||
+                    (recovery_ && (!recovery_->isReady() || recovery_->isClosing()))) {
+                    pendingSavedOpens->remove(path);
+                    reportNotice(
+                        tr("The workspace is busy. Wait until it is ready, then open the file."));
+                    return;
+                }
+                if (identities.isEmpty() || !identities.front().error.isEmpty()) {
+                    pendingSavedOpens->remove(path);
+                    reportFailure(tr("Could not open %1").arg(QFileInfo(path).fileName()),
+                                  identities.isEmpty() ? tr("Path is invalid.")
+                                                       : identities.front().error,
+                                  RecoveryHint::CheckFile);
+                    return;
+                }
+                for (int i = 0; i < openEditors.size(); ++i) {
+                    auto* existing = openEditors.at(i).data();
+                    if (existing && existing->filePath() == openPaths.at(i) &&
+                        identities.at(i + 1).error.isEmpty() &&
+                        identities.at(i + 1).path == identities.front().path) {
                         pendingSavedOpens->remove(path);
-                        reportNotice(
-                            tr("Saved file cannot be opened while the workspace is busy."));
-                        return;
-                    }
-                    if (identities.isEmpty() || !identities.front().error.isEmpty()) {
-                        pendingSavedOpens->remove(path);
-                        reportError(tr("Could not open %1: %2")
-                                        .arg(QFileInfo(path).fileName(),
-                                             identities.isEmpty() ? tr("Path is invalid.")
-                                                                  : identities.front().error));
-                        return;
-                    }
-                    for (int i = 0; i < openEditors.size(); ++i) {
-                        auto* existing = openEditors.at(i).data();
-                        if (existing && existing->filePath() == openPaths.at(i) &&
-                            identities.at(i + 1).error.isEmpty() &&
-                            identities.at(i + 1).path == identities.front().path) {
-                            pendingSavedOpens->remove(path);
-                            if (focusRequested) {
-                                editors_->setCurrentWidget(existing);
-                                showScreen(Screen::Sql);
-                            }
-                            return;
+                        if (focusRequested) {
+                            editors_->setCurrentWidget(existing);
+                            showScreen(Screen::Sql);
                         }
+                        return;
                     }
-                    const QPointer<QWidget> previouslyFocused = editors_->currentWidget();
-                    if (auto* editor = addEditor()) {
-                        connect(editor, &SqlEditor::fileOpened, this,
-                                [this, editor, path, pendingSavedOpens](const QString& openedPath,
-                                                                        const QString& error) {
-                                    pendingSavedOpens->remove(path);
-                                    editor->setProperty("savedSqlOpen", false);
-                                    if (error.isEmpty())
-                                        return;
-                                    if (editors_->indexOf(editor) < 0)
-                                        return;
-                                    reportError(tr("Could not open %1: %2")
-                                                    .arg(QFileInfo(openedPath).fileName(), error));
-                                    editors_->removeTab(editors_->indexOf(editor));
-                                    editor->deleteLater();
-                                    if (!editors_->count())
-                                        showScreen(Screen::Start);
-                                });
-                        connect(editor, &QObject::destroyed, this,
-                                [pendingSavedOpens, path] { pendingSavedOpens->remove(path); });
-                        editor->setProperty("savedSqlOpen", true);
-                        editor->openSavedFile(savedDirectory, path);
-                        if (!focusRequested && previouslyFocused &&
-                            editors_->indexOf(previouslyFocused) >= 0)
-                            editors_->setCurrentWidget(previouslyFocused);
-                    } else
-                        pendingSavedOpens->remove(path);
-                });
+                }
+                const QPointer<QWidget> previouslyFocused = editors_->currentWidget();
+                if (auto* editor = addEditor()) {
+                    connect(editor, &SqlEditor::fileOpened, this,
+                            [this, editor, path, pendingSavedOpens](const QString& openedPath,
+                                                                    const QString& error) {
+                                pendingSavedOpens->remove(path);
+                                editor->setProperty("savedSqlOpen", false);
+                                if (error.isEmpty())
+                                    return;
+                                if (editors_->indexOf(editor) < 0)
+                                    return;
+                                reportFailure(
+                                    tr("Could not open %1").arg(QFileInfo(openedPath).fileName()),
+                                    error, RecoveryHint::CheckFile);
+                                editors_->removeTab(editors_->indexOf(editor));
+                                editor->deleteLater();
+                                if (!editors_->count())
+                                    showScreen(Screen::Start);
+                            });
+                    connect(editor, &QObject::destroyed, this,
+                            [pendingSavedOpens, path] { pendingSavedOpens->remove(path); });
+                    editor->setProperty("savedSqlOpen", true);
+                    editor->openSavedFile(savedDirectory, path);
+                    if (!focusRequested && previouslyFocused &&
+                        editors_->indexOf(previouslyFocused) >= 0)
+                        editors_->setCurrentWidget(previouslyFocused);
+                } else
+                    pendingSavedOpens->remove(path);
+            });
         watcher->setFuture(QtConcurrent::run([path, openPaths] {
             QList<SavedSqlIdentity> identities;
             identities.reserve(openPaths.size() + 1);
@@ -311,8 +313,8 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                     for (int i = 0; i < editors_->count(); ++i)
                         if (auto* editor = qobject_cast<SqlEditor*>(editors_->widget(i));
                             editor && editor->filePath() == path) {
-                            reportError(tr("Close %1 before you change its keyword.")
-                                            .arg(QFileInfo(path).fileName()));
+                            reportNotice(tr("Close %1 before you change its keyword.")
+                                             .arg(QFileInfo(path).fileName()));
                             return;
                         }
                     prompt({"savedKeywordPrompt",
@@ -368,8 +370,8 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                 if (!editor || editor->filePath().isEmpty())
                     continue;
                 if (editor->isIoBusy()) {
-                    reportError(tr("Could not move %1: Another file operation is active.")
-                                    .arg(QFileInfo(source).fileName()));
+                    reportFailure(tr("Could not move %1").arg(QFileInfo(source).fileName()),
+                                  tr("Another file operation is active."), RecoveryHint::Retry);
                     return;
                 }
                 openEditors.append(editor);
@@ -381,8 +383,8 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                         const auto moved = watcher->result();
                         watcher->deleteLater();
                         if (!moved.error.isEmpty()) {
-                            reportError(tr("Could not move %1: %2")
-                                            .arg(QFileInfo(source).fileName(), moved.error));
+                            reportFailure(tr("Could not move %1").arg(QFileInfo(source).fileName()),
+                                          moved.error, RecoveryHint::CheckFile);
                             return;
                         }
                         bool relocated = false;
@@ -411,7 +413,8 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                             const auto error = watcher->result();
                             watcher->deleteLater();
                             if (!error.isEmpty())
-                                reportError(tr("Could not import the files: %1").arg(error));
+                                reportFailure(tr("Could not import the files"), error,
+                                              RecoveryHint::CheckFile);
                             refreshSavedFiles();
                         });
                 watcher->setFuture(QtConcurrent::run([savedDirectory, files, targetFolder] {

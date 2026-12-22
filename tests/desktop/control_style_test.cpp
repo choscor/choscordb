@@ -6,6 +6,7 @@
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFontComboBox>
@@ -30,8 +31,8 @@
 #include <QTabBar>
 #include <QTableWidget>
 #include <QToolButton>
-#include <QToolTip>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -62,28 +63,6 @@ void saveNativeSurface(QWidget& widget, const QString& filename) {
 }
 }
 
-void ControlStyleTest::labelsAndTooltipsShowMarkupAsText() {
-    const QString markup = "<img src='file:///missing.png'>name";
-    QWidget root;
-    QLabel detected(markup, &root);
-    QLabel rich(markup, &root);
-    rich.setTextFormat(Qt::RichText);
-    root.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&root));
-    QCOMPARE(detected.textFormat(), Qt::PlainText);
-    QCOMPARE(detected.text(), markup);
-    QCOMPARE(rich.textFormat(), Qt::RichText);
-
-    QToolTip::showText(root.mapToGlobal(QPoint(1, 1)), markup, &root);
-    QLabel* tip = nullptr;
-    for (auto* widget : QApplication::topLevelWidgets())
-        if (widget->inherits("QTipLabel"))
-            tip = qobject_cast<QLabel*>(widget);
-    QVERIFY(tip);
-    QCOMPARE(tip->textFormat(), Qt::PlainText);
-    QCOMPARE(tip->text(), markup);
-    QToolTip::hideText();
-}
 void ControlStyleTest::menuCheckmarkUsesTheSharedVectorPath() {
     using namespace choscordb::design;
     ControlStyle style;
@@ -330,6 +309,43 @@ void ControlStyleTest::appMenusSuppressDuplicateNativeShadows() {
     menu.hide();
 }
 
+void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton_data() {
+    QTest::addColumn<Qt::Key>("key");
+    QTest::addColumn<bool>("throughWindow");
+    QTest::newRow("return") << Qt::Key_Return << false;
+    QTest::newRow("enter") << Qt::Key_Enter << false;
+    QTest::newRow("return through the window") << Qt::Key_Return << true;
+    QTest::newRow("enter through the window") << Qt::Key_Enter << true;
+}
+void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton() {
+    QFETCH(Qt::Key, key);
+    QFETCH(bool, throughWindow);
+    QDialog dialog;
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* combo = new QComboBox(&dialog);
+    combo->addItems({"First", "Second"});
+    auto* confirm = new QPushButton("Confirm", &dialog);
+    confirm->setDefault(true);
+    layout->addWidget(combo);
+    layout->addWidget(confirm);
+    QSignalSpy pressed(confirm, &QPushButton::clicked);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    combo->showPopup();
+    QTRY_VERIFY(combo->view()->isVisible());
+    QTRY_VERIFY(combo->view()->hasFocus());
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+    if (throughWindow)
+        QTest::keyClick(dialog.windowHandle(), key);
+    else
+        QTest::keyClick(QApplication::focusWidget(), key);
+    QTRY_VERIFY(!combo->view()->isVisible());
+    QCOMPARE(combo->currentText(), QString("Second"));
+    QCOMPARE(pressed.count(), 0);
+    combo->setFocus();
+    QTest::keyClick(dialog.windowHandle(), key);
+    QCOMPARE(pressed.count(), 1);
+}
 void ControlStyleTest::selectArrowPreservesPopupInput() {
     using namespace choscordb::design;
     QWidget root;

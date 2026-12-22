@@ -186,6 +186,7 @@ pub struct QuickSearchStatus<'a> {
     pub history_incomplete: bool,
     pub history_clearing: bool,
     pub history_empty: bool,
+    pub no_results: bool,
     pub filtered: bool,
     pub recording_off: bool,
     pub policy_error: &'a str,
@@ -197,6 +198,8 @@ pub struct QuickSearchStatus<'a> {
 pub fn status(facts: &QuickSearchStatus<'_>) -> String {
     let history = if facts.history_clearing {
         Some("History is being cleared.")
+    } else if facts.history_empty && facts.no_results {
+        None
     } else if facts.history_empty && facts.filtered {
         Some("No saved history matches this search.")
     } else if facts.history_empty {

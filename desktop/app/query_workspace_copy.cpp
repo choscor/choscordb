@@ -41,7 +41,7 @@ void QueryWorkspace::copyResult(int scope, const QString& format) {
     pendingCopy_.reset();
     if (widgets_.grid->model() != model_ || !widgets_.grid->selectionModel() ||
         widgets_.grid->selectionModel()->model() != model_) {
-        message(tr("The result page is no longer available."));
+        failCopy(tr("The result page is no longer available."));
         return;
     }
     auto selection = scope == 2 ? QItemSelection{} : widgets_.grid->selectionModel()->selection();
@@ -71,7 +71,7 @@ void QueryWorkspace::copyResult(int scope, const QString& format) {
 void QueryWorkspace::failCopy(const QString& error) {
     ++copyGeneration_;
     pendingCopy_.reset();
-    message(error.left(1024));
+    reportFailure(tr("Could not copy the result"), error.left(1024), RecoveryHint::Retry);
 }
 
 void QueryWorkspace::renderCopy(ResultTableModel::CopySnapshot snapshot,
@@ -91,7 +91,7 @@ void QueryWorkspace::renderCopy(ResultTableModel::CopySnapshot snapshot,
                     (scope != 2 && selectionGeneration != selectionGeneration_))
                     return failCopy(tr("The result changed before copying completed."));
                 if (!result.error.isEmpty())
-                    message(result.error);
+                    failCopy(result.error);
                 else
                     QApplication::clipboard()->setText(result.text);
             });

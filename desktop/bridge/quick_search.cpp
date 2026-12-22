@@ -62,6 +62,7 @@ QString quickSearchStatus(const QuickSearchStatus& facts) {
                                    facts.historyIncomplete,
                                    facts.historyClearing,
                                    facts.historyEmpty,
+                                   facts.noResults,
                                    facts.filtered,
                                    facts.recordingOff,
                                    toRust(facts.policyError),

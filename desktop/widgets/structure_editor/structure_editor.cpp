@@ -244,13 +244,14 @@ QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* pare
     }
     auto* box =
         field.choices.isEmpty() ? new QComboBox(parent) : codeLabelChoices(field.choices, parent);
-    if (field.choices.isEmpty()) {
-        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    } else {
-        box->ensurePolished();
-        box->setMinimumWidth(box->sizeHint().width());
-    }
     box->addItems(names);
+    box->ensurePolished();
+    box->setMinimumWidth(
+        field.choices.isEmpty()
+            ? qMin(box->sizeHint().width(), design::dimension(design::Dimension::TableColumn))
+            : box->sizeHint().width());
+    if (field.choices.isEmpty())
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     if (field.input == QStringLiteral("editable_choice")) {
         box->setEditable(true);
         box->addItems(types_);

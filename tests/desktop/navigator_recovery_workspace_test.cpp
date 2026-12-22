@@ -3,11 +3,12 @@
 #include "app/pin_store.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
-#include "design_system/confirmation_dialog/confirmation_dialog.h"
+#include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
 #include "navigator_sql_workspace_test.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractButton>
 #include <QAction>
@@ -269,35 +270,25 @@ void NavigatorSqlWorkspaceTest::startNavigationPreservesDocumentsAndIndependentF
     window.clearNotice("Wait for database work");
     QTRY_VERIFY(!toast->text().contains("Wait for database work"));
     window.reportError("Saved file could not open");
-    auto* dialog = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog");
-    QTRY_VERIFY(dialog && dialog->isVisible());
-    QCOMPARE(dialog->text(), QString("1 error:\n• Saved file could not open"));
-    dialog->reject();
+    QTRY_VERIFY(toastMessage(&window).contains("Saved file could not open"));
+    QCOMPARE(toast->property("variant").toString(), QString("danger"));
     window.reportError("Second file could not open");
-    QTRY_VERIFY(
-        (dialog = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-        dialog->isVisible());
-    QCOMPARE(dialog->text(), QString("1 error:\n• Second file could not open"));
-    dialog->reject();
-    QTRY_VERIFY(!window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog"));
-    auto* blocker = new choscordb::ConfirmationDialog(QMessageBox::Information, "Busy", "Busy",
-                                                      QMessageBox::Close, &window);
-    blocker->setAttribute(Qt::WA_DeleteOnClose);
-    blocker->open();
-    QTRY_VERIFY(blocker->isVisible());
+    QTRY_VERIFY(toastMessage(&window).contains("Second file could not open"));
+    QVERIFY(toastMessage(&window).contains("2 notices"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).contains("Saved file could not open"));
+    QVERIFY(!toastMessage(&window).contains("notices"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).isEmpty());
+    window.reportNotice("Finish the active work");
     window.reportError("Third file could not open");
-    QCoreApplication::processEvents();
-    QVERIFY(!window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog"));
-    blocker->hide();
-    QTRY_VERIFY(
-        (dialog = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-        dialog->isVisible());
-    QCOMPARE(dialog->text(), QString("1 error:\n• Third file could not open"));
-    dialog->reject();
-    delete blocker;
+    QTRY_VERIFY(toastMessage(&window).contains("Third file could not open"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).isEmpty());
+    QVERIFY(!choscordb::design::DialogPresentation::activeDialog());
 }
 
-void NavigatorSqlWorkspaceTest::userActionErrorsShareOneModalWithACount() {
+void NavigatorSqlWorkspaceTest::sameFailureOnTwoPinsShowsOneToast() {
     using namespace choscordb;
     QTemporaryDir storage;
     const auto path = storage.filePath("workspace");
@@ -322,26 +313,14 @@ void NavigatorSqlWorkspaceTest::userActionErrorsShareOneModalWithACount() {
     auto* pins = window.findChild<QTreeView*>("pinnedList");
     QVERIFY(pins);
     QTRY_COMPARE(pins->model()->rowCount(), 2);
-    const auto dialogs = [&window] {
-        QList<ConfirmationDialog*> shown;
-        for (auto* dialog : window.findChildren<ConfirmationDialog*>())
-            if (dialog->isVisible())
-                shown.append(dialog);
-        return shown;
-    };
     pins->expand(pins->model()->index(0, 0));
-    QTRY_COMPARE(dialogs().size(), 1);
-    const auto first = dialogs().first()->text();
-    QVERIFY2(first.contains("saved connection is unavailable") && !first.contains("errors"),
-             qPrintable(first));
+    QTRY_VERIFY(toastMessage(&window).contains("Could not find the saved connection"));
     pins->expand(pins->model()->index(1, 0));
-    QTRY_VERIFY(dialogs().first()->text() != first);
-    QCOMPARE(dialogs().size(), 1);
-    QVERIFY(dialogs().first()->text().contains("2 errors"));
+    QVERIFY(!design::DialogPresentation::activeDialog());
     for (int row = 0; row < 2; ++row)
         QCOMPARE(pins->model()->index(row, 0).data(NavigatorModel::StatusRole).toInt(),
                  int(RowStatusKind::Failed));
+    QVERIFY(toastMessage(&window).contains("Could not find the saved connection"));
+    QVERIFY(!toastMessage(&window).contains("notices"));
     QVERIFY(!window.findChild<QWidget*>("pinsStatusLine"));
-    dialogs().first()->reject();
-    QTRY_VERIFY(dialogs().isEmpty());
 }

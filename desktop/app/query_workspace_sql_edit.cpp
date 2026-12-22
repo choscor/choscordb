@@ -13,7 +13,7 @@ quint64 position(SqlEditor* editor, int message) {
 
 void QueryWorkspace::applySqlEdit(SqlEditor* editor, const SqlTextEdit& edit) {
     if (!edit.valid) {
-        message(edit.error);
+        reportBlocked(edit.error);
         return;
     }
     const auto bytes = edit.text.toUtf8();
@@ -60,7 +60,7 @@ void QueryWorkspace::setupRowLimit() {
     connect(adapter_, &EngineAdapter::profileFailed, this,
             [this](quint64 token, const QString& error) {
                 if (token == rowLimitToken_)
-                    message(tr("Row limit: %1").arg(error));
+                    reportFailure(tr("Could not save the row limit"), error, RecoveryHint::Retry);
             });
     syncRowLimit();
 }
