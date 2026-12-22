@@ -54,6 +54,7 @@ FULL_SUITE_WORKFLOWS = (
     "duckdb-integration.yml",
     "linux.yml",
     "oracle-integration.yml",
+    "performance.yml",
     "security.yml",
     "sqlserver-integration.yml",
 )
@@ -103,6 +104,42 @@ def validate_linux(linux):
     )
     if re.search(r"continue-on-error|retry|rerun-failed", linux, re.IGNORECASE):
         raise AssertionError("Linux checks must block and must not retry")
+
+
+HEAVY_PERFORMANCE_JOBS = {
+    "load": "quality.py performance-load",
+    "session": "quality.py performance-soak",
+    "desktop": "quality.py performance-app-soak",
+}
+
+
+def validate_performance(performance, linux, gate):
+    validate_change_triggers(performance)
+    require_values(yaml_block(performance, "on"), ("schedule:",))
+    engine = yaml_block(performance, "engine", 2)
+    require_values(engine, ("quality.py performance-engine", " valgrind"))
+    if re.search(r"(?m)^    if:", engine):
+        raise AssertionError("the engine budgets must run on each pull request")
+    selected = "github.event_name == 'schedule' || inputs.heavy"
+    for job, command in HEAVY_PERFORMANCE_JOBS.items():
+        require_values(
+            yaml_block(performance, job, 2), (f"    if: {selected}", command)
+        )
+    require_values(
+        yaml_block(performance, "passed", 2),
+        (
+            "name: Performance passed",
+            f"needs: [{', '.join(('engine', *HEAVY_PERFORMANCE_JOBS))}]",
+            "if: always()",
+            f"HEAVY: ${{{{ {selected} }}}}",
+            '.engine.result == "success"',
+            'then ["success"] else ["skipped"]',
+        ),
+    )
+    require_values(yaml_block(linux, "native", 2), ("quality.py performance-app",))
+    require_values(yaml_block(gate, "performance", 2), ("heavy: true",))
+    if re.search(r"continue-on-error|retry|rerun-failed", performance, re.IGNORECASE):
+        raise AssertionError("the performance checks must block and must not retry")
 
 
 def validate_release_gate(gate, names):
@@ -441,6 +478,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
                 "linux.yml",
+                "performance.yml",
                 "release-gate.yml",
                 "security.yml",
             ):
@@ -542,6 +580,26 @@ class WorkflowPolicyTests(unittest.TestCase):
                 self.assertIn(old, linux)
                 with self.assertRaises(AssertionError):
                     validate_linux(linux.replace(old, new, 1))
+
+    def test_performance_budgets_block_and_the_release_runs_the_heavy_load(self):
+        names = ("performance.yml", "linux.yml", "release-gate.yml")
+        texts = [self.files[name] for name in names]
+        validate_performance(*texts)
+        for index, old, new in (
+            (0, "quality.py performance-engine", "true"),
+            (0, "quality.py performance-app-soak", "true"),
+            (0, "    if: github.event_name == 'schedule' || inputs.heavy\n", ""),
+            (0, "    if: always()\n", ""),
+            (0, 'else ["skipped"]', 'else ["failure"]'),
+            (1, "quality.py performance-app", "true"),
+            (2, "heavy: true", "heavy: false"),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, texts[index])
+                changed = [*texts]
+                changed[index] = changed[index].replace(old, new, 1)
+                with self.assertRaises(AssertionError):
+                    validate_performance(*changed)
 
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])

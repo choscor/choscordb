@@ -203,8 +203,16 @@ def actionlint():
     run_command([actionlint_tool(), "-color"])
 
 
+PYTHON_TESTS = (
+    "scripts/ci",
+    "scripts/design",
+    "scripts/performance",
+    "scripts/release",
+)
+
+
 def python_tests():
-    for directory in ("scripts/ci", "scripts/design", "scripts/release"):
+    for directory in PYTHON_TESTS:
         run_command(
             [
                 PYTHON,
@@ -295,6 +303,10 @@ def desktop(stage):
     run_command([PYTHON, "scripts/ci/desktop.py", stage])
 
 
+def performance(*command):
+    run_command([PYTHON, "scripts/performance/gate.py", *command])
+
+
 def qt_directory():
     return {"Windows": "msvc2022_64", "Darwin": "macos"}.get(
         platform.system(), "gcc_64"
@@ -381,6 +393,11 @@ STAGES = {
     "native-dependencies": lambda: desktop("dependencies"),
     "native-build": native_build,
     "native-tests": native_tests,
+    "performance-app": lambda: desktop("performance"),
+    "performance-app-soak": lambda: desktop("soak"),
+    "performance-engine": lambda: performance("engine"),
+    "performance-load": lambda: performance("load"),
+    "performance-soak": lambda: performance("soak", "240"),
 }
 
 FAST_STAGES = (

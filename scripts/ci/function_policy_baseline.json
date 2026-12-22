@@ -19,7 +19,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1715
+    "run lines": 1713
   },
   "crates/core/src/actor/backup.rs": {
     "run_tool lines": 78
@@ -285,7 +285,7 @@
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "edit_target lines": 131,
-    "load_inner lines": 379,
+    "load_inner lines": 358,
     "object_graph lines": 321,
     "result_cells lines": 163,
     "schema_graph lines": 85
