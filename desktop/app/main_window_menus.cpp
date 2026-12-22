@@ -308,7 +308,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
               {"command_cut", "command_copy", "command_paste", "command_select_all"},
               {"command_find", "command_replace", "command_find_next", "command_find_previous"}});
     auto* view = fill(menuBar()->addMenu(tr("&View")), "viewMenu",
-                      {{"quickSwitch"},
+                      {{"quickSwitch", "command_next_area", "command_previous_area"},
                        {"toggleSidebar", "focusConnections", "showSaved", "showHistory"},
                        {"toggleResults", "tableViewMenu"},
                        {"toggleFullScreen", "resetLayout"},

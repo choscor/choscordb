@@ -53,13 +53,10 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     list_ = new QListWidget(this);
     list_->setObjectName("profileList");
     list_->hide();
-    auto* formScroll = new QScrollArea(this);
+    form_ = new QWidget(this);
+    auto* formScroll = design::DialogSections::createFormScroll(form_, this);
     formScroll->setObjectName("profileFormScroll");
-    formScroll->setFrameShape(QFrame::NoFrame);
-    formScroll->setWidgetResizable(true);
     formScroll->viewport()->setAutoFillBackground(false);
-    form_ = new QWidget(formScroll);
-    formScroll->setWidget(form_);
     form_->setAutoFillBackground(false);
     const auto bodyMargins = sections->bodyLayout()->contentsMargins();
     sections->bodyLayout()->setContentsMargins({});

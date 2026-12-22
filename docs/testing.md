@@ -90,6 +90,26 @@ It fails a test when a dialog cuts text, clips a field or a scroll area, overflo
 To see each dialog, set `CHOSCORDB_DIALOG_CAPTURE_DIR` to a folder and run `ctest`.
 The guard writes a PNG file for each dialog to that folder.
 
+## Keyboard and screen reader walk
+
+`keyboard-walk` opens each screen and dialog of the application. It runs on Linux only.
+The list of screens is in `tests/desktop/screens/`: `main_screens.cpp` for the window and `dialog_screens.cpp` for the dialogs.
+When you add a screen or a dialog, add it to the list.
+
+On each screen, the test makes sure of these points:
+
+- Each control has a name for a screen reader.
+- Tab, Shift+Tab and F6 together reach each control, and no control keeps the keyboard.
+- A field shows its full focus ring.
+- The layout comes to rest. A layout that repeats uses the processor all the time.
+- Escape closes a dialog, and the focus goes back to the control that had it.
+
+To check one screen, start the test program with the name of the screen:
+
+```sh
+QT_QPA_PLATFORM=offscreen build/dev/choscordb-keyboard-walk-tests dialogsAreNamedAndReachable:restore
+```
+
 ## Sharded native tests
 
 A large native test runs as more than one CTest entry, for example `modern-ui-1-of-6`.
