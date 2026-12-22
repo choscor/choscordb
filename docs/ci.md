@@ -231,6 +231,7 @@ This check needs a base ref, so it is not a `fast` stage.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
 - On a pull request, CI also runs `commit_policy.py` against the base branch. It rejects a subject that is not a Conventional Commit.
 - CodeQL uses `build-mode: none`, so it does not build the app. Swift is out of scope, because the only Swift file is a verify helper script.
+- CodeQL runs on `ubuntu-24.04`, because it needs no macOS tool. GitHub cancels a job that gets no macOS runner.
 
 ## Tool versions
 

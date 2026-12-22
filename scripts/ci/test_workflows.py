@@ -202,6 +202,7 @@ def validate_codeql(codeql):
         analyze,
         (
             "security-events: write",
+            "runs-on: ubuntu-24.04",
             "fail-fast: false",
             "language: [actions, c-cpp, python, rust]",
             "build-mode: none",
@@ -294,7 +295,9 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_quality_keeps_arm_gates(self):
         for name, content in self.files.items():
-            if name == "cross-platform-release.yml" or name in LINUX_SERVICE_WORKFLOWS:
+            if name in ("codeql.yml", "cross-platform-release.yml"):
+                continue
+            if name in LINUX_SERVICE_WORKFLOWS:
                 continue
             with self.subTest(workflow=name):
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
@@ -352,6 +355,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("build-mode: none", "build-mode: manual"),
             ("[actions, c-cpp, python, rust]", "[actions, c-cpp, python, rust, swift]"),
             ("security-events: write", "security-events: read"),
+            ("runs-on: ubuntu-24.04", "runs-on: macos-15"),
             ("  schedule:\n", "  "),
         ):
             with self.subTest(old=old), self.assertRaises(AssertionError):
