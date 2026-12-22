@@ -53,7 +53,6 @@ FULL_SUITE_WORKFLOWS = (
     "database-integration.yml",
     "duckdb-integration.yml",
     "linux.yml",
-    "macos-package.yml",
     "oracle-integration.yml",
     "security.yml",
     "sqlserver-integration.yml",
