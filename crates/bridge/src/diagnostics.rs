@@ -16,12 +16,21 @@ pub struct RustDiagnostics {
     service: Arc<Service>,
 }
 
+impl Default for RustDiagnostics {
+    fn default() -> Self {
+        Self {
+            service: Arc::new(Service::new("", "", "")),
+        }
+    }
+}
+
 pub fn diagnostics_clone(service: &RustDiagnostics) -> Box<RustDiagnostics> {
     Box::new(RustDiagnostics {
         service: Arc::clone(&service.service),
     })
 }
 
+#[derive(Default)]
 pub struct DiagnosticCancellation {
     cancelled: AtomicBool,
 }

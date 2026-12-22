@@ -3,14 +3,13 @@
     "index": 1
   },
   "crates/bridge/src/convert.rs": {
-    "expect": 4
+    "expect": 3
   },
   "crates/bridge/src/lib.rs": {
     "expect": 3,
-    "index": 4
+    "index": 3
   },
   "crates/bridge/src/update.rs": {
-    "expect": 10,
     "index": 5
   },
   "crates/core/src/actor.rs": {
@@ -27,25 +26,14 @@
   "crates/core/src/deferred.rs": {
     "expect": 2
   },
-  "crates/core/src/document_io.rs": {
-    "index": 2,
-    "unwrap": 2
-  },
   "crates/core/src/grid_edit_machine.rs": {
     "index": 3
   },
   "crates/core/src/grid_paste.rs": {
     "index": 3
   },
-  "crates/core/src/hot_cache.rs": {
-    "unwrap": 5
-  },
-  "crates/core/src/memory.rs": {
-    "unwrap": 7
-  },
   "crates/core/src/object_action.rs": {
-    "expect": 1,
-    "index": 5
+    "index": 1
   },
   "crates/core/src/profile_draft.rs": {
     "index": 3
@@ -81,14 +69,11 @@
   "crates/core/src/store.rs": {
     "expect": 1
   },
-  "crates/core/src/table_import.rs": {
-    "index": 3
-  },
   "crates/core/src/trigger_script.rs": {
     "index": 3
   },
   "crates/core/src/value_preview.rs": {
-    "index": 12
+    "index": 11
   },
   "crates/diagnostics/src/date.rs": {
     "index": 2
@@ -97,21 +82,12 @@
     "index": 23,
     "unwrap": 3
   },
-  "crates/driver-api/src/bootstrap_transaction.rs": {
-    "index": 19
-  },
   "crates/driver-api/src/catalog.rs": {
     "index": 2
   },
   "crates/driver-api/src/driver.rs": {
     "expect": 1,
     "panic": 1
-  },
-  "crates/driver-api/src/edit_query.rs": {
-    "index": 36
-  },
-  "crates/driver-api/src/grid_edit.rs": {
-    "index": 13
   },
   "crates/driver-api/src/ids.rs": {
     "expect": 1
@@ -121,9 +97,6 @@
   },
   "crates/driver-api/src/options.rs": {
     "index": 1
-  },
-  "crates/driver-api/src/result_spool.rs": {
-    "index": 5
   },
   "crates/driver-api/src/row_codec.rs": {
     "index": 1
@@ -286,7 +259,7 @@
   },
   "crates/sql-language/src/safety.rs": {
     "expect": 2,
-    "index": 5
+    "index": 2
   },
   "crates/sql-language/src/scanner.rs": {
     "index": 45

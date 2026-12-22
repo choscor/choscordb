@@ -1,0 +1,1 @@
+[{"name":"HASH_JOIN","operator_name":"H","extra_info":{"Estimated Cardinality":"1"},"children":[{"name":"SEQ_SCAN","children":[]}]}]

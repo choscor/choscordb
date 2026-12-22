@@ -1092,7 +1092,7 @@ pub fn event(
         e.lease_id = pack(
             leases
                 .lock()
-                .expect("the lease arena lock is not poisoned")
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .insert(lease),
         );
         e.has_lease = true;

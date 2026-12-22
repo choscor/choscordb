@@ -227,12 +227,6 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         result.reason = Some(request.reason.clone());
         return result;
     }
-    let mut opaque_columns = vec![false; width];
-    for row in &request.rows {
-        for (index, value) in row.current.iter().enumerate() {
-            opaque_columns[index] |= opaque(value);
-        }
-    }
     if request.object_read_only
         && request
             .columns
@@ -244,15 +238,21 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
     }
     let mut keyed = request.driver != GridEditDriver::ClickHouse
         && request.columns.iter().any(|column| column.key);
-    for (index, column) in request.columns.iter().enumerate() {
-        let eligible = !opaque_columns[index] && !column.name.is_empty() && !column.generated;
-        result.insert_editable[index] = eligible;
-        result.editable[index] = eligible && !column.key;
-        if column.key && opaque_columns[index] {
+    let editability = result.editable.iter_mut().zip(&mut result.insert_editable);
+    let opaque_column = |index| {
+        let mut values = request.rows.iter().filter_map(|row| row.current.get(index));
+        values.any(opaque)
+    };
+    let columns = request.columns.iter().zip((0..width).map(opaque_column));
+    for ((column, opaque_column), (editable, insert_editable)) in columns.zip(editability) {
+        let eligible = !opaque_column && !column.name.is_empty() && !column.generated;
+        *insert_editable = eligible;
+        *editable = eligible && !column.key;
+        if column.key && opaque_column {
             keyed = false;
         }
         if request.driver == GridEditDriver::Postgres
-            && !opaque_columns[index]
+            && !opaque_column
             && !column.name.is_empty()
             && !comparable_postgres_type(&column.database_type)
             && !(column.enum_source_column == column.name && !column.enum_choices.is_empty())
@@ -451,6 +451,10 @@ fn insert_defaults(
     }
 }
 
+fn cell<T>(values: &[T], column: usize) -> Result<&T, GridEditError> {
+    values.get(column).ok_or(GridEditError::InvalidShape)
+}
+
 pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEditError> {
     let operator = null_safe_equal(request.driver)?;
     if !shaped(request) {
@@ -487,13 +491,13 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
             let mut values = Vec::new();
             for (index, column) in request.columns.iter().enumerate() {
                 let expression = row.expressions.get(index).copied().flatten();
-                if !row.touched[index]
+                if !*cell(&row.touched, index)?
                     || column.generated
                     || expression == Some(GridCellExpression::Default)
                 {
                     continue;
                 }
-                if !eligibility.insert_editable[index] {
+                if !*cell(&eligibility.insert_editable, index)? {
                     return Err(GridEditError::ColumnNotEditable);
                 }
                 names.push(quoted(&column.name, request.driver)?);
@@ -502,7 +506,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                     None => push_param(
                         &mut statement,
                         &mut parameter_types,
-                        &row.current[index],
+                        cell(&row.current, index)?,
                         column,
                         request.driver,
                     )?,
@@ -525,10 +529,10 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
             let mut assignments = Vec::new();
             if !row.deleted {
                 for (index, column) in request.columns.iter().enumerate() {
-                    if !row.touched[index] {
+                    if !*cell(&row.touched, index)? {
                         continue;
                     }
-                    if !eligibility.editable[index] {
+                    if !*cell(&eligibility.editable, index)? {
                         return Err(GridEditError::ColumnNotEditable);
                     }
                     let placeholder = match row.expressions.get(index).copied().flatten() {
@@ -541,7 +545,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                         None => push_param(
                             &mut statement,
                             &mut parameter_types,
-                            &row.current[index],
+                            cell(&row.current, index)?,
                             column,
                             request.driver,
                         )?,
@@ -560,7 +564,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                 if column.name.is_empty() {
                     continue;
                 }
-                match &row.original[index] {
+                match cell(&row.original, index)? {
                     Value::Deferred { .. } | Value::DeferredFallback { .. } | Value::Binary(_) => {
                         return Err(GridEditError::UnsafeOriginal);
                     }

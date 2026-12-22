@@ -1,7 +1,7 @@
 use crate::{PageLease, PageMemoryConfig, memory::Memory};
 use choscordb_driver_api::{QueryId, ResultPage};
 use choscordb_result_cache::{PageCache, ResidentSize};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 struct CachedPage {
     first_row: u64,
@@ -33,8 +33,11 @@ impl HotCache {
             misses: 0,
         })))
     }
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
     pub fn usage(&self) -> CacheUsage {
-        let state = self.0.lock().unwrap();
+        let state = self.state();
         CacheUsage {
             hits: state.hits,
             misses: state.misses,
@@ -42,14 +45,14 @@ impl HotCache {
         }
     }
     pub fn evict_for(&self, result: Option<QueryId>) -> bool {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         state.pages.evict_one(result)
     }
     pub fn remove(&self, query: QueryId) {
-        self.0.lock().unwrap().pages.remove_result(query);
+        self.state().pages.remove_result(query);
     }
     pub fn read(&self, query: QueryId, index: u64) -> Option<(u64, Arc<ResultPage>)> {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         let page = state
             .pages
             .get(query, index)
@@ -74,7 +77,7 @@ impl HotCache {
             _lease: None,
         };
         let bytes = PageCache::<QueryId, CachedPage>::entry_bytes(&entry);
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.state();
         state.pages.remove_page(query, page.index);
         let lease = loop {
             if let Some(lease) = memory.try_acquire(query, bytes, false) {

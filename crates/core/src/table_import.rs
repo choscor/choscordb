@@ -123,7 +123,7 @@ impl<R: Read> Read for Latin1Reader<R> {
             let mut bytes = [0_u8; 8192];
             let count = self.source.read(&mut bytes)?;
             let mut encoded = [0_u8; 2];
-            for byte in &bytes[..count] {
+            for byte in bytes.iter().take(count) {
                 self.pending
                     .extend(char::from(*byte).encode_utf8(&mut encoded).as_bytes());
             }
@@ -365,7 +365,13 @@ impl JsonColumns {
         }
         let mut values = vec![None; self.names.len()];
         for (name, value) in fields {
-            values[self.positions[&name]] = json_text(value);
+            if let Some(slot) = self
+                .positions
+                .get(&name)
+                .and_then(|position| values.get_mut(*position))
+            {
+                *slot = json_text(value);
+            }
         }
         Ok(values)
     }

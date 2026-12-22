@@ -9,6 +9,7 @@ workspace = true
 crate-type = ["staticlib", "rlib"]
 [dependencies]
 base64 = "0.22"
+choscordb-bridge-guard = { path = "../bridge-guard" }
 choscordb-credentials = { path = "../credentials" }
 choscordb-core = { path = "../core" }
 choscordb-diagnostics = { path = "../diagnostics" }

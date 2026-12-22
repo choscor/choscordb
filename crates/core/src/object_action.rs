@@ -241,11 +241,10 @@ pub(crate) fn identity(
     let Value::Array(parts) = serde_json::from_str::<Value>(object_id).ok()? else {
         return None;
     };
-    if parts.len() != 2 {
+    let [schema, name] = parts.as_slice() else {
         return None;
-    }
-    let schema = parts[0].as_str()?;
-    let name = parts[1].as_str()?;
+    };
+    let (schema, name) = (schema.as_str()?, name.as_str()?);
     if !valid_name(schema, driver, false) || !valid_name(name, driver, false) {
         return None;
     }
@@ -439,10 +438,7 @@ pub fn prepare_object_action(
         let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
         format!("{owner}:{}", escape_object_part(target_name))
     };
-    let json_id = || {
-        serde_json::to_string(&[schema.as_str(), target_name])
-            .expect("validated names always serialize to JSON")
-    };
+    let json_id = || serde_json::json!([schema, target_name]).to_string();
     if let ObjectAction::Clone { with_data } = action {
         let new_object_id = if mysql {
             json_id()
@@ -550,7 +546,10 @@ pub fn object_display_identity(object_id: &str, qualified_name: &str) -> (Option
     if let Ok(parts) = serde_json::from_str::<Vec<String>>(object_id)
         && let Some(name) = parts.last().filter(|name| !name.is_empty())
     {
-        return ((parts.len() >= 2).then(|| parts[0].clone()), name.clone());
+        return (
+            parts.first().filter(|_| parts.len() >= 2).cloned(),
+            name.clone(),
+        );
     }
     let mut parts = Vec::new();
     let mut part = String::new();
@@ -580,6 +579,6 @@ pub fn object_display_identity(object_id: &str, qualified_name: &str) -> (Option
         return (None, qualified_name.to_owned());
     }
     parts.push(part);
-    let schema = (parts.len() >= 2).then(|| parts[0].clone());
+    let schema = parts.first().filter(|_| parts.len() >= 2).cloned();
     (schema, parts.pop().unwrap_or_default())
 }
