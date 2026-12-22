@@ -75,7 +75,7 @@ fn each_driver_names_the_profile_field_to_switch() {
         database_target_field("sqlite"),
         Some(DatabaseTargetField::Path)
     );
-    for driver in ["postgres", "mysql", "mariadb"] {
+    for driver in ["clickhouse", "postgres", "mysql", "mariadb"] {
         assert_eq!(
             database_target_field(driver),
             Some(DatabaseTargetField::Database)

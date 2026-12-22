@@ -63,6 +63,10 @@ fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
             ErrorKind::Unsupported,
             "DuckDB does not support triggers.",
         )),
+        Some(GridEditDriver::ClickHouse) => Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "ClickHouse does not support triggers. Use a materialized view.",
+        )),
         Some(GridEditDriver::Oracle) | None => Err(DriverError::new(
             ErrorKind::Unsupported,
             "This connection cannot manage triggers.",

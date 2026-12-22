@@ -260,8 +260,8 @@ EngineAdapter::importTable(quint64 connection, const TableImportRequest& request
     }
     return reply.id;
 }
-QList<CodeLabel> EngineAdapter::sqlFileModes() {
-    return codeLabels(sql_file_modes());
+QList<CodeLabel> EngineAdapter::sqlFileModes(const QString& driver) {
+    return codeLabels(sql_file_modes(toRust(driver)));
 }
 QList<CodeLabel> EngineAdapter::savedSqlSorts() {
     return codeLabels(saved_sql_sorts());

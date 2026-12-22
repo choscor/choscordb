@@ -249,7 +249,7 @@
   },
   "crates/sql-language/src/format.rs": {
     "expect": 4,
-    "index": 79
+    "index": 73
   },
   "crates/sql-language/src/highlight.rs": {
     "index": 11
@@ -262,7 +262,7 @@
     "index": 2
   },
   "crates/sql-language/src/scanner.rs": {
-    "index": 51
+    "index": 45
   },
   "crates/sql-language/src/script.rs": {
     "index": 6

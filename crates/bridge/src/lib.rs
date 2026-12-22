@@ -3017,7 +3017,7 @@ pub mod ffi {
         ) -> Submit;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
-        fn sql_file_modes() -> Vec<CodeLabelDto>;
+        fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(
             engine: &mut BridgeEngine,
@@ -3136,6 +3136,7 @@ pub(crate) fn drivers(
         Arc::new(choscordb_driver_oracle::OracleDriver),
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
         Arc::new(engines.duckdb_driver()),
+        Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -3853,6 +3854,19 @@ fn refuse_certificate_files(
     Ok(())
 }
 
+fn hop_references(
+    text: &str,
+    problem: &str,
+) -> std::result::Result<std::collections::BTreeMap<String, String>, String> {
+    if text.is_empty() {
+        return Ok(Default::default());
+    }
+    if text.len() > 16 * 1024 {
+        return Err(problem.into());
+    }
+    serde_json::from_str(text).map_err(|_| problem.to_owned())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3902,6 +3916,15 @@ fn profile_with_session_timeout(
                 tls,
             },
             "mariadb" => ProfileConfiguration::Mariadb {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "clickhouse" => ProfileConfiguration::ClickHouse {
                 proxy,
                 ssh,
                 host: dto.host,
@@ -3970,24 +3993,14 @@ fn profile_with_session_timeout(
         tls_credential_ref: (!dto.tls_credential_ref.is_empty()).then_some(dto.tls_credential_ref),
         proxy_credential_ref: (!dto.proxy_credential_ref.is_empty())
             .then_some(dto.proxy_credential_ref),
-        ssh_jump_credential_refs: if dto.ssh_jump_credential_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_credential_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH hop credential references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_credential_refs)
-                .map_err(|_| "Invalid SSH hop credential references".to_string())?
-        },
-        ssh_jump_private_key_refs: if dto.ssh_jump_private_key_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_private_key_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH inline key references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_private_key_refs)
-                .map_err(|_| "Invalid SSH inline key references".to_string())?
-        },
+        ssh_jump_credential_refs: hop_references(
+            &dto.ssh_jump_credential_refs,
+            "Invalid SSH hop credential references",
+        )?,
+        ssh_jump_private_key_refs: hop_references(
+            &dto.ssh_jump_private_key_refs,
+            "Invalid SSH inline key references",
+        )?,
     };
     let configured_ssh = profile.configuration.ssh();
     let active_hops = configured_ssh

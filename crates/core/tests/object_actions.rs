@@ -719,3 +719,115 @@ fn duckdb_actions_read_the_driver_object_id() {
     );
     assert!(run(ObjectAction::Drop, "table", "mssql:table:main:t", "").is_err());
 }
+
+#[test]
+fn clickhouse_actions_follow_the_relation_kind() {
+    let run = |action, kind: &str, id: &str, name: &str, subtype: &str| {
+        prepare_object_action(action, "clickhouse", kind, id, "untrusted", name, subtype)
+    };
+    let renamed = run(
+        ObjectAction::Rename,
+        "view",
+        "clickhouse:view:d%3A1:v",
+        r"new:\name",
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        renamed.sql,
+        r#"RENAME TABLE "d:1"."v" TO "d:1"."new:\\name";"#
+    );
+    assert_eq!(
+        renamed.new_object_id,
+        format!(
+            "clickhouse:view:d%3A1:{}",
+            choscordb_driver_api::escape_object_part(r"new:\name")
+        )
+    );
+    for (kind, id, subtype, drop, rename) in [
+        (
+            "table",
+            "clickhouse:table:db:t",
+            "",
+            r#"DROP TABLE "db"."t";"#,
+            r#"RENAME TABLE "db"."t" TO "db"."n";"#,
+        ),
+        (
+            "view",
+            "clickhouse:matview:db:t",
+            "materialized_view",
+            r#"DROP VIEW "db"."t";"#,
+            r#"RENAME TABLE "db"."t" TO "db"."n";"#,
+        ),
+        (
+            "view",
+            "clickhouse:dictionary:db:t",
+            "dictionary",
+            r#"DROP DICTIONARY "db"."t";"#,
+            r#"RENAME DICTIONARY "db"."t" TO "db"."n";"#,
+        ),
+    ] {
+        assert_eq!(
+            run(ObjectAction::Drop, kind, id, "", subtype).unwrap().sql,
+            drop
+        );
+        assert_eq!(
+            run(ObjectAction::Rename, kind, id, "n", subtype)
+                .unwrap()
+                .sql,
+            rename
+        );
+        assert_eq!(
+            run(truncate(false, false), kind, id, "", subtype).is_ok(),
+            kind == "table"
+        );
+        assert!(
+            object_script(
+                ObjectScript::SelectRows,
+                "clickhouse",
+                kind,
+                id,
+                "",
+                subtype
+            )
+            .is_ok()
+        );
+    }
+    let clone = |with_data| {
+        run(
+            ObjectAction::Clone { with_data },
+            "table",
+            "clickhouse:table:db:t",
+            "c",
+            "",
+        )
+        .unwrap()
+    };
+    assert_eq!(clone(false).sql, r#"CREATE TABLE "db"."c" AS "db"."t";"#);
+    assert_eq!(
+        clone(true).statements[1],
+        r#"INSERT INTO "db"."c" SELECT * FROM "db"."t";"#
+    );
+    assert_eq!(clone(true).new_object_id, "clickhouse:table:db:c");
+    assert!(
+        run(
+            truncate(true, false),
+            "table",
+            "clickhouse:table:db:t",
+            "",
+            ""
+        )
+        .is_err()
+    );
+    assert!(
+        run(
+            ObjectAction::Drop,
+            "sequence",
+            "clickhouse:sequence:db:s",
+            "",
+            ""
+        )
+        .is_err()
+    );
+    assert!(run(ObjectAction::Drop, "table", "duckdb:table:db:t", "", "").is_err());
+}

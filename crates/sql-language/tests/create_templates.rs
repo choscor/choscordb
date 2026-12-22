@@ -123,3 +123,28 @@ fn duckdb_templates_use_macros_and_have_no_procedures() {
         Some("DuckDB does not support procedures.")
     );
 }
+
+#[test]
+fn clickhouse_templates_name_the_engine_and_have_no_procedures() {
+    let template = |template| create_template(template, "clickhouse", "schema", "\"shop\"");
+    assert_eq!(
+        template(CreateTemplate::Table).unwrap(),
+        "CREATE TABLE \"shop\".new_table (\n  id UInt64,\n  created_at DateTime DEFAULT now()\n)\nENGINE = MergeTree\nORDER BY id;"
+    );
+    assert_eq!(
+        template(CreateTemplate::View).unwrap(),
+        "CREATE VIEW \"shop\".new_view AS\nSELECT 1 AS value;"
+    );
+    assert_eq!(
+        template(CreateTemplate::Function).unwrap(),
+        "CREATE FUNCTION new_function AS (value) -> value + 1;"
+    );
+    assert_eq!(
+        template(CreateTemplate::Schema).unwrap(),
+        "CREATE DATABASE new_database;"
+    );
+    assert_eq!(
+        template(CreateTemplate::Procedure).unwrap_err().message,
+        "ClickHouse does not support procedures."
+    );
+}

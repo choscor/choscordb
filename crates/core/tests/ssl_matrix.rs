@@ -129,14 +129,19 @@ impl Matrix {
         }
     }
 
+    fn without_ssl(&self) -> Expected {
+        match self.name.as_str() {
+            _ if !self.flag("requires_ssl") => Plain,
+            "cockroachdb" => Fails(ErrorKind::Connection, "SSL connection required"),
+            "clickhouse" => Fails(ErrorKind::Connection, "turn on Use SSL"),
+            _ => Fails(ErrorKind::Authentication, "no encryption"),
+        }
+    }
+
     async fn trusted_server(&mut self) {
         for mode in MODES {
             let expected = match mode {
-                TlsMode::Disable if self.flag("requires_ssl") => match self.name.as_str() {
-                    "cockroachdb" => Fails(ErrorKind::Connection, "SSL connection required"),
-                    _ => Fails(ErrorKind::Authentication, "no encryption"),
-                },
-                TlsMode::Disable => Plain,
+                TlsMode::Disable => self.without_ssl(),
                 _ => Encrypted,
             };
             self.check(
@@ -190,7 +195,7 @@ impl Matrix {
     async fn expired_server(&mut self) {
         for mode in MODES {
             let expected = match mode {
-                TlsMode::Disable => Plain,
+                TlsMode::Disable => self.without_ssl(),
                 TlsMode::Prefer | TlsMode::Require => Encrypted,
                 _ => Fails(ErrorKind::Tls, EXPIRED),
             };

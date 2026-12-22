@@ -238,6 +238,7 @@ impl EventSink {
             "oracle" => choscordb_diagnostics::Driver::Oracle,
             "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
             "duckdb" => choscordb_diagnostics::Driver::DuckDB,
+            "clickhouse" => choscordb_diagnostics::Driver::ClickHouse,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -714,7 +715,8 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
         | ConnectionOptions::Oracle { ssh, .. }
-        | ConnectionOptions::SqlServer { ssh, .. } => {
+        | ConnectionOptions::SqlServer { ssh, .. }
+        | ConnectionOptions::ClickHouse { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })
@@ -723,6 +725,26 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
             Duration::from_secs(15)
         }
     }
+}
+
+const MANUAL_COMMIT_UNSUPPORTED: &str = "This database has no transactions, so manual commit is not available. Each statement takes effect at once.";
+
+async fn execute(
+    connection: &mut dyn Connection,
+    driver: &dyn DatabaseDriver,
+    sql: &str,
+    options: QueryOptions,
+    max_schema_bytes: usize,
+) -> Result<Box<dyn ResultCursor>> {
+    if !options.auto_commit && !driver.capabilities().transactions {
+        return Err(DriverError::new(
+            ErrorKind::Unsupported,
+            MANUAL_COMMIT_UNSUPPORTED,
+        ));
+    }
+    connection
+        .execute_bounded(sql, options, max_schema_bytes)
+        .await
 }
 
 type OpenedSession = (Box<dyn Connection>, Option<String>, Option<bool>);
@@ -1308,7 +1330,7 @@ pub(crate) async fn run(
                     }
                 } else {
                     perform(
-                        connection.execute_bounded(&sql, options, raw_limit),
+                        execute(&mut *connection, &*driver, &sql, options, raw_limit),
                         cancel.clone(),
                         Control {
                             query,

@@ -19,7 +19,7 @@ namespace choscordb {
 using bridge_detail::fromRust;
 SqlFileDialog::SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidget* parent)
     : TransferDialog(adapter, parent), target_(std::move(target)), path_(new QLineEdit(this)),
-      mode_(codeLabelChoices(EngineAdapter::sqlFileModes(), this)),
+      mode_(codeLabelChoices(EngineAdapter::sqlFileModes(target_.driver), this)),
       errors_(new QPlainTextEdit(this)) {
     path_->setObjectName("sqlFilePath");
     auto* pathRow = new design::PathRow(path_, this);

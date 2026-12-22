@@ -1,6 +1,9 @@
 use crate::Value;
 
 fn whole_number_name(database_type: &str) -> &str {
+    if crate::clickhouse::interval(database_type) {
+        return "bigint";
+    }
     if database_type.starts_with("year") {
         "integer"
     } else {

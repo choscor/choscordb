@@ -6,6 +6,7 @@
     <file alias="oracle.svg">icons/oracle.svg</file>
     <file alias="sqlserver.svg">icons/sqlserver.svg</file>
     <file alias="duckdb.svg">icons/duckdb.svg</file>
+    <file alias="clickhouse.svg">icons/clickhouse.svg</file>
     <file alias="sqlite.svg">icons/sqlite.svg</file>
 
     <file alias="app-mark.svg">icons/app-mark.svg</file>
