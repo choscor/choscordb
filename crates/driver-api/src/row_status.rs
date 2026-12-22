@@ -113,8 +113,8 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::ActivatePin => "Activate the pin to retry.",
         RecoveryHint::RetryFromNavigator => "Retry from the navigator.",
         RecoveryHint::RetryFromHistory => "Retry from Query history.",
-        RecoveryHint::OpenPreferences => "Open Preferences to retry.",
-        RecoveryHint::RetryOrResetAppearance => "Retry or reset the appearance in Preferences.",
+        RecoveryHint::OpenPreferences => "Open Settings to retry.",
+        RecoveryHint::RetryOrResetAppearance => "Retry or reset the appearance in Settings.",
         RecoveryHint::RetryAppearanceBeforeSave => {
             "Retry loading appearance or reset it before saving."
         }
