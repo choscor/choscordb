@@ -3,6 +3,7 @@
 #include "app/object_tab_title.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
+#include "bridge/request_token.h"
 #include "design_system/icons.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
@@ -110,6 +111,94 @@ class RecoveryTest : public QObject {
         QCOMPARE(restoredDocuments[0].profileId, QString("absent"));
         QCOMPARE(restoredDocuments[0].filePath, QString("/missing/recovered.sql"));
         QVERIFY(restoredDocuments[0].modified);
+    }
+    void reopeningConnectionAttachesItsRestoredQueryTabs() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("reopened.sqlite");
+        const auto queryTab = [](const QString& id, const QString& profileId) {
+            auto tab = sqlTab(id);
+            tab.document.sql = "SELECT 17;";
+            tab.document.profileId = profileId;
+            return tab;
+        };
+        {
+            EngineAdapter adapter(nullptr, path);
+            QSignalSpy profileSaved(&adapter, &EngineAdapter::profileSaved);
+            for (const auto* name : {"orders", "billing"}) {
+                SavedProfile profile;
+                profile.id = name;
+                profile.name = name;
+                profile.path = ":memory:";
+                adapter.saveProfile(profile, nextRequestToken());
+            }
+            QTRY_COMPARE(profileSaved.count(), 2);
+            QSignalSpy saved(&adapter, &EngineAdapter::workspaceSaved);
+            QVERIFY(adapter.saveWorkspaceTabs({queryTab("active", "orders"),
+                                               queryTab("background", "orders"),
+                                               queryTab("other", "billing"), queryTab("free", {})},
+                                              0, 1));
+            QTRY_COMPARE(saved.count(), 1);
+        }
+        MainWindow window(nullptr, path);
+        window.show();
+        auto* controller = window.findChild<WorkspaceRecoveryController*>();
+        QVERIFY(controller);
+        QTRY_VERIFY(controller->isReady());
+        auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 4);
+        const auto target = [tabs](int index) {
+            return qobject_cast<SqlEditor*>(tabs->widget(index))->connectionTarget();
+        };
+        for (int i = 0; i < tabs->count(); ++i)
+            QVERIFY(!target(i));
+        auto* run = window.findChild<QAction*>("runStatement");
+        QVERIFY(run && !run->isEnabled());
+        auto* list = window.findChild<QListWidget*>("savedConnections");
+        QTRY_COMPARE(list->count(), 2);
+        const auto open = [list](const QString& name) {
+            emit list->itemClicked(list->findItems(name, Qt::MatchExactly).constFirst());
+        };
+        auto* workspace = window.findChild<QueryWorkspace*>();
+        QSignalSpy ready(workspace, &QueryWorkspace::connectionReady);
+        open("orders");
+        QTRY_COMPARE(ready.count(), 1);
+        const std::optional<quint64> orders = ready.at(0).at(0).toULongLong();
+        QCOMPARE(target(0), orders);
+        QCOMPARE(target(1), orders);
+        QVERIFY(!target(2));
+        QVERIFY(!target(3));
+        QTRY_VERIFY(run->isEnabled());
+        tabs->setCurrentIndex(2);
+        QTRY_VERIFY(!run->isEnabled());
+        open("billing");
+        QTRY_COMPARE(ready.count(), 2);
+        QCOMPARE(target(0), orders);
+        QCOMPARE(target(2), std::optional<quint64>(ready.at(1).at(0).toULongLong()));
+        QVERIFY(!target(3));
+        QTRY_VERIFY(run->isEnabled());
+
+        tabs->setCurrentIndex(1);
+        QTRY_VERIFY(run->isEnabled());
+        workspace->adapter()->disconnectConnection(*orders);
+        QTRY_VERIFY(!workspace->liveConnectionLabel(*orders));
+        QTRY_VERIFY(!run->isEnabled());
+        open("orders");
+        QTRY_COMPARE(ready.count(), 3);
+        const std::optional<quint64> reopened = ready.at(2).at(0).toULongLong();
+        QVERIFY(reopened != orders);
+        QCOMPARE(target(0), reopened);
+        QCOMPARE(target(1), reopened);
+        QTRY_VERIFY(run->isEnabled());
+        bool finished = false;
+        connect(workspace->adapter(), &EngineAdapter::eventReady, &window,
+                [&finished](const BridgeEvent& event) {
+                    finished |= QString::fromUtf8(event.kind.data(),
+                                                  static_cast<qsizetype>(event.kind.size())) ==
+                                "query_finished";
+                });
+        run->trigger();
+        QTRY_VERIFY(finished);
     }
     void mixedWorkspaceRestoresObjectAndSqlWithoutConnecting() {
         QTemporaryDir directory;

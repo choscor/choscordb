@@ -162,6 +162,9 @@ This section keeps only the reasons that the code does not show.
 
 ### Results and navigator
 
+- A restored tab starts without a session, because session ids do not survive a restart.
+  When its saved connection opens again, `MainWindow::attachTabsToConnection` gives it the new session.
+  A tab that has a live session keeps that session.
 - A connection keeps only one open cursor.
   When the next statement of Run all starts, the earlier statement keeps only the pages that it loaded.
 - The metadata cache does not keep children that the query session reads in a transaction or in an unknown state.
