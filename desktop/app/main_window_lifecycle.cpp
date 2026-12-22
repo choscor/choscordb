@@ -89,7 +89,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
             explorer->setProperty("objectType", tab.objectType);
             explorer->setProperty("objectLabel", tab.label);
             explorer->restoreObject(std::nullopt, tab.objectId, tab.label, tab.objectType);
-            explorer->selectPane(restoredObjectPane(tab.pane));
+            explorer->selectPane(int(EngineAdapter::savedObjectPane(tab.pane)));
             return explorer;
         });
         auto* recoveryMenu = new QMenu(tr("Workspace recovery"), fileMenu);

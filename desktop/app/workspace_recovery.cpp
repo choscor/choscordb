@@ -10,20 +10,6 @@
 #include <QTabBar>
 #include <QTabWidget>
 namespace choscordb {
-quint32 savedObjectPane(int paneIndex) {
-    if (paneIndex == 4)
-        return 5;
-    if (paneIndex == 5)
-        return 4;
-    return static_cast<quint32>(paneIndex);
-}
-int restoredObjectPane(quint32 savedPane) {
-    if (savedPane == 4)
-        return 5;
-    if (savedPane == 5)
-        return 4;
-    return static_cast<int>(savedPane);
-}
 WorkspaceRecoveryController::WorkspaceRecoveryController(QTabWidget* tabs,
                                                          std::function<SqlEditor*()> addEditor,
                                                          QObject* parent)
@@ -104,7 +90,7 @@ QList<SavedWorkspaceTab> WorkspaceRecoveryController::snapshotTabs() const {
             tab.objectType = object->property("objectType").toString();
             tab.objectId = object->property("objectId").toString();
             tab.label = object->property("objectLabel").toString();
-            tab.pane = savedObjectPane(object->paneIndex());
+            tab.pane = EngineAdapter::savedObjectPane(static_cast<quint32>(object->paneIndex()));
         } else
             continue;
         tabs.append(std::move(tab));

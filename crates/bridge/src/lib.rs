@@ -20,6 +20,7 @@ mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
 mod grid_history;
+mod result_page;
 pub use grid_history::{
     RustGridHistory, grid_history_clear, grid_history_labels, grid_history_new,
     grid_history_record, grid_history_redo, grid_history_undo,
@@ -78,7 +79,8 @@ pub use screen_state::{
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
-pub use choscordb_driver_api::real_text;
+pub use choscordb_core::clone_object_name;
+pub use choscordb_driver_api::{real_text, saved_object_pane};
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
@@ -95,11 +97,13 @@ pub use grid_edit::{
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
+pub use object_action::object_lookup_request_limit;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
     render_json_cell_policy, render_json_page_policy, render_json_row_policy,
 };
+pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
 mod profile_tags;
@@ -298,11 +302,18 @@ pub mod ffi {
         sorts: Vec<ResultSortDto>,
         error: String,
     }
+    #[derive(Default)]
     struct ResultFilterDto {
         column: u32,
         operation: String,
         value_kind: String,
         value: String,
+    }
+    #[derive(Default)]
+    struct ResultFilterDraftDto {
+        valid: bool,
+        condition: ResultFilterDto,
+        error: String,
     }
     struct EditStatementDto {
         sql: String,
@@ -2024,6 +2035,7 @@ pub mod ffi {
             value: CellDto,
         ) -> ForeignKeyPredicateDto;
         fn parse_grid_edit_value_policy(database_type: &str, text: &str) -> ParsedGridEditValueDto;
+        fn real_text(value: f64) -> String;
         fn navigator_object_visible_policy(
             driver: &str,
             show_system_schemas: bool,
@@ -2035,7 +2047,6 @@ pub mod ffi {
         fn appearance_layout_default() -> AppearanceLayoutDto;
         fn json_cell_readiness_policy(
             column: ColumnDto,
-        fn real_text(value: f64) -> String;
             cell: CellDto,
             valid_unicode: bool,
         ) -> String;
@@ -2671,6 +2682,11 @@ pub mod ffi {
             filters: Vec<ResultFilterDto>,
             sorts: Vec<ResultSortDto>,
         ) -> Submit;
+        fn page_shape_error(event: &BridgeEvent, columns: u64) -> String;
+        fn result_filter_draft(expression: &str) -> ResultFilterDraftDto;
+        fn saved_object_pane(pane: u32) -> u32;
+        fn object_lookup_request_limit() -> u32;
+        fn clone_object_name(source: &str) -> String;
         fn result_sort_toggle(
             sorts: Vec<ResultSortDto>,
             column: u32,

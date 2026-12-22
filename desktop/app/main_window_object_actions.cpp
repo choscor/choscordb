@@ -115,7 +115,8 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     auto* name = new QLineEdit(&dialog);
     name->setObjectName(action + "ObjectName");
     name->setAccessibleName(tr("New unqualified name"));
-    name->setText(action == QStringLiteral("clone") ? tr("%1_copy").arg(shortName) : shortName);
+    name->setText(action == QStringLiteral("clone") ? EngineAdapter::cloneObjectName(shortName)
+                                                    : shortName);
     auto* validation = new design::FieldValidation(name, &dialog);
     validation->setObjectName(action + "ObjectValidation");
     auto* form = sections->addForm();

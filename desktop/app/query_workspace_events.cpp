@@ -140,7 +140,8 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
                 adapter_->releasePageLease(*visibleLease_);
                 visibleLease_.reset();
             }
-            submitResultView({{0, "sql", "text", initialFilter_}}, {});
+            if (const auto draft = EngineAdapter::resultFilterDraft(initialFilter_).condition)
+                submitResultView({*draft}, {});
             if (!viewBusy_) {
                 referenceFilterPending_ = false;
                 referenceFilterFailed_ = true;
@@ -490,19 +491,11 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     } else if (eventKind == "stored_page") {
         if (cancellationPending_)
             return;
-        if (e.column_count != columns_.size() && e.row_count != 0) {
+        if (const auto error = EngineAdapter::pageShapeError(e, columns_.size());
+            !error.isEmpty()) {
             fetching_ = false;
-            message(tr("Result page has an invalid column count."));
-            setExecutionState(QueryState::Failed, tr("Result page has an invalid column count."));
-            busy_ = false;
-            hasMore_ = false;
-            updateActions();
-            return;
-        }
-        if (static_cast<quint64>(e.row_count) * e.column_count != e.cells.size()) {
-            fetching_ = false;
-            message(tr("Result page has an invalid cell count."));
-            setExecutionState(QueryState::Failed, tr("Result page has an invalid cell count."));
+            message(error);
+            setExecutionState(QueryState::Failed, error);
             busy_ = false;
             hasMore_ = false;
             updateActions();

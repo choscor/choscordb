@@ -291,6 +291,10 @@ pub fn pin_reveal_retry_milliseconds() -> u32 {
     choscordb_driver_api::PIN_REVEAL_RETRY_MILLISECONDS
 }
 
+pub fn object_lookup_request_limit() -> u32 {
+    choscordb_driver_api::MAX_OBJECT_LOOKUP_REQUESTS
+}
+
 pub fn recovery_save_delay_milliseconds() -> u32 {
     choscordb_driver_api::RECOVERY_SAVE_DELAY_MILLISECONDS
 }

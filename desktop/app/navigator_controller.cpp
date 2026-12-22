@@ -444,7 +444,7 @@ bool NavigatorController::lookupObject(
             state->finalRefreshStarted = true;
             const auto parentId = parent.data(NavigatorModel::ObjectIdRole).toString();
             if (!model_->canFetchMore(parent) && !state->requestedParents.contains(parentId)) {
-                if (++state->requests > 32) {
+                if (++state->requests > EngineAdapter::objectLookupRequestLimit()) {
                     finish(RevealResult::Retry, tr("The metadata lookup limit was reached."));
                     return;
                 }
@@ -456,7 +456,8 @@ bool NavigatorController::lookupObject(
         const auto error = parent.data(NavigatorModel::ErrorRole).toString();
         if (!error.isEmpty()) {
             const auto parentId = parent.data(NavigatorModel::ObjectIdRole).toString();
-            if (!state->requestedParents.contains(parentId) && state->requests < 32) {
+            if (!state->requestedParents.contains(parentId) &&
+                state->requests < EngineAdapter::objectLookupRequestLimit()) {
                 state->requestedParents.insert(parentId);
                 ++state->requests;
                 model_->refresh(parent);
@@ -495,7 +496,7 @@ bool NavigatorController::lookupObject(
                    tr("The pinned object is no longer in its saved location."));
             return;
         }
-        if (++state->requests > 32) {
+        if (++state->requests > EngineAdapter::objectLookupRequestLimit()) {
             finish(RevealResult::Retry, tr("The metadata lookup limit was reached."));
             return;
         }

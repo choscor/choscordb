@@ -83,7 +83,7 @@ pub use metadata_policy::*;
 pub use object_data_time::*;
 pub use object_kind::{
     NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_traits,
-    sidebar_child_visible,
+    saved_object_pane, sidebar_child_visible,
 };
 pub use options::*;
 pub use oracle_service::*;

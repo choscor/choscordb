@@ -199,6 +199,30 @@ QString EngineAdapter::gridRowInsertError(qsizetype rows) {
 QString EngineAdapter::realText(double value) {
     return fromRust(real_text(value));
 }
+QString EngineAdapter::pageShapeError(const BridgeEvent& event, std::size_t columns) {
+    return fromRust(page_shape_error(event, columns));
+}
+ResultFilterDraft EngineAdapter::resultFilterDraft(const QString& expression) {
+    const auto bytes = expression.toUtf8();
+    const auto draft = result_filter_draft(utf8View(bytes));
+    if (!draft.valid)
+        return {std::nullopt, fromRust(draft.error)};
+    return {ResultFilterCondition{draft.condition.column, fromRust(draft.condition.operation),
+                                  fromRust(draft.condition.value_kind),
+                                  fromRust(draft.condition.value)},
+            {}};
+}
+quint32 EngineAdapter::savedObjectPane(quint32 pane) {
+    return saved_object_pane(pane);
+}
+int EngineAdapter::objectLookupRequestLimit() {
+    static const int limit = int(object_lookup_request_limit());
+    return limit;
+}
+QString EngineAdapter::cloneObjectName(const QString& source) {
+    const auto bytes = source.toUtf8();
+    return fromRust(clone_object_name(utf8View(bytes)));
+}
 std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& databaseType,
                                                       const QString& text, QString* error) {
     const auto typeBytes = databaseType.toUtf8();

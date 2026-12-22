@@ -7,8 +7,6 @@ class QTabWidget;
 class QWidget;
 namespace choscordb {
 class SqlEditor;
-quint32 savedObjectPane(int paneIndex);
-int restoredObjectPane(quint32 savedPane);
 class WorkspaceRecoveryController final : public QObject {
     Q_OBJECT
   public:
