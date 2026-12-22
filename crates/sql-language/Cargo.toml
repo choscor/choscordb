@@ -9,8 +9,8 @@ workspace = true
 
 [dependencies]
 choscordb-driver-api = { path = "../driver-api" }
-tree-sitter = "0.26"
-tree-sitter-sequel = "=0.3.11"
+tree-sitter = "0.27"
+tree-sitter-sequel = "=0.3.13"
 regex = "1"
 
 [dev-dependencies]
