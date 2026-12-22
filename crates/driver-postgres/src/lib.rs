@@ -4,6 +4,7 @@ mod graph;
 mod idle_transaction;
 mod metadata;
 mod object_data;
+mod row_field;
 mod ssh;
 mod tls;
 mod tls_response;

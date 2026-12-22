@@ -245,6 +245,34 @@ If this variable is not set, the live SQL Server tests do not run.
    cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
    ```
 
+## CockroachDB, YugabyteDB and TiDB fixtures
+
+CockroachDB and YugabyteDB use the PostgreSQL driver. TiDB uses the MySQL driver.
+The `compatible_servers` tests of the two drivers need one disposable server of each product.
+The tests replace the tables that have a name that starts with `compatible_`.
+
+1. Start the servers:
+
+   ```sh
+   docker run -d --name cockroachdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:latest start-single-node --insecure
+   docker run -d --name yugabytedb -p 127.0.0.1:5433:5433 yugabytedb/yugabyte:latest bin/yugabyted start --background=false
+   docker run -d --name tidb -p 127.0.0.1:4000:4000 pingcap/tidb:v8.5.0
+   ```
+
+2. Set the addresses:
+
+   ```sh
+   export CHOSCORDB_TEST_COCKROACHDB='host=127.0.0.1 port=26257 user=root dbname=defaultdb'
+   export CHOSCORDB_TEST_YUGABYTEDB='host=127.0.0.1 port=5433 user=yugabyte password=yugabyte dbname=yugabyte'
+   export CHOSCORDB_TEST_TIDB_PORT=4000
+   ```
+
+3. Run the tests:
+
+   ```sh
+   cargo test -p choscordb-driver-postgres -p choscordb-driver-mysql --test compatible_servers --locked -- --include-ignored --test-threads=1
+   ```
+
 ### MySQL fixtures in Docker
 
 Some MySQL fixtures need Docker.

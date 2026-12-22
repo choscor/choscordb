@@ -36,6 +36,11 @@ the command queue, and disconnect interrupts a busy portal. Deferred text/bytea
 values use a temporary file with authenticated position-bound handles; independent
 readers survive cursor close, a subsequent query, and connection close.
 
+CockroachDB and YugabyteDB use this driver. CockroachDB reports some catalog flags
+as NULL, so catalog queries test flags with `IS TRUE`, and `row_field` turns a value
+of an unexpected type into a typed error. CockroachDB writes its own table DDL with
+`SHOW CREATE`. The `compatible_servers` test covers both servers.
+
 Current limits:
 
 - tokio-postgres buffers an individual wire DataRow and prepared metadata before

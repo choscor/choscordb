@@ -1,5 +1,5 @@
 pub fn is_postgres_system_schema(schema: &str) -> bool {
-    schema == "information_schema" || schema.starts_with("pg_")
+    matches!(schema, "information_schema" | "crdb_internal") || schema.starts_with("pg_")
 }
 
 pub fn is_system_schema_node(kind: &str, name: &str) -> bool {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::row_field::field;
 use futures_util::TryStreamExt;
 use std::sync::atomic::Ordering;
 use tokio_postgres::{Portal, Transaction};
@@ -10,6 +11,7 @@ struct Active {
     index: u64,
     summary: QuerySummary,
     completed: bool,
+    returns_no_rows: bool,
     lookahead: std::collections::VecDeque<Row>,
     decoded_rows: usize,
     decoded_bytes: usize,
@@ -107,11 +109,11 @@ async fn lookup_overrides<C: tokio_postgres::GenericClient + Sync>(
     futures_util::pin_mut!(stream);
     let mut by_origin = std::collections::HashMap::with_capacity(origins.len());
     while let Some(row) = stream.try_next().await.map_err(normalize)? {
-        let name: &str = row.get(2);
+        let name: &str = field(&row, 2)?;
         if name.len() > 320 {
             return Err(resource());
         }
-        by_origin.insert((row.get(0), row.get(1)), name.to_owned());
+        by_origin.insert((field(&row, 0)?, field(&row, 1)?), name.to_owned());
     }
     Ok(statement
         .columns()
@@ -402,6 +404,7 @@ async fn start(
             index: 0,
             summary: QuerySummary::default(),
             completed: false,
+            returns_no_rows: columns.is_empty(),
             lookahead: Default::default(),
             decoded_rows: 0,
             decoded_bytes: 0,
@@ -712,7 +715,7 @@ async fn execute(
         }
         if let Some(affected) = stream.rows_affected() {
             active.completed = true;
-            active.summary.affected_rows = Some(affected);
+            active.summary.affected_rows = active.returns_no_rows.then_some(affected);
         }
         Ok(())
     }

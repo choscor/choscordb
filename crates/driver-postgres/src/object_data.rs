@@ -1,4 +1,5 @@
 use super::*;
+use crate::row_field::field;
 use futures_util::TryStreamExt;
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -127,7 +128,7 @@ pub(super) async fn prepare<C: GenericClient + Sync>(
         ));
     }
     let row=client.query_opt("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1 AND c.relkind IN ('r','p','v','m','f')",&[&oid]).await.map_err(normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
-    let name: &str = row.get(0);
+    let name: &str = field(&row, 0)?;
     if name.len() > max {
         return Err(limit());
     }

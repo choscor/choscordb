@@ -1,3 +1,4 @@
+use crate::row_field::field;
 use choscordb_driver_api::{
     DriverError, ErrorKind, MAX_SCHEMA_GRAPH_TABLES, MetadataAvailability, ObjectGraph,
     ObjectGraphColumn, ObjectGraphEdge, ObjectGraphTable, ObjectId, Result, SchemaGraphBuilder,
@@ -33,7 +34,7 @@ async fn schema_graph<C: GenericClient + Sync>(
     })?;
     let tables = client
         .query(
-            "SELECT c.oid, n.nspname::text, c.relname::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE (c.relnamespace=$1 OR ($1 IS NULL AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema')) AND c.relkind IN ('r','p') AND NOT c.relispartition ORDER BY n.nspname, c.relname LIMIT $2",
+            "SELECT c.oid, n.nspname::text, c.relname::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE (c.relnamespace=$1 OR ($1 IS NULL AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname NOT IN ('information_schema','crdb_internal'))) AND c.relkind IN ('r','p') AND c.relispartition IS NOT TRUE ORDER BY n.nspname, c.relname LIMIT $2",
             &[&schema, &limit],
         )
         .await
@@ -41,8 +42,8 @@ async fn schema_graph<C: GenericClient + Sync>(
     let mut graph = SchemaGraphBuilder::default();
     let mut kept = Vec::new();
     for row in &tables {
-        let oid: u32 = row.get(0);
-        let name = format!("{}.{}", quoted(row.get(1)), quoted(row.get(2)));
+        let oid: u32 = field(row, 0)?;
+        let name = format!("{}.{}", quoted(field(row, 1)?), quoted(field(row, 2)?));
         if !graph.table(ObjectId(format!("pg:relation:{oid}")), name) {
             break;
         }
@@ -56,12 +57,12 @@ async fn schema_graph<C: GenericClient + Sync>(
         .await
         .map_err(crate::normalize)?;
     for row in columns {
-        let table: u32 = row.get(0);
+        let table: u32 = field(&row, 0)?;
         graph.column(
             &format!("pg:relation:{table}"),
-            row.get(1),
-            row.get(2),
-            row.get(3),
+            field(&row, 1)?,
+            field(&row, 2)?,
+            field(&row, 3)?,
         );
     }
     let keys = client
@@ -72,15 +73,15 @@ async fn schema_graph<C: GenericClient + Sync>(
         .await
         .map_err(crate::normalize)?;
     for row in keys {
-        let constraint: u32 = row.get(0);
-        let source: u32 = row.get(1);
-        let target: u32 = row.get(2);
+        let constraint: u32 = field(&row, 0)?;
+        let source: u32 = field(&row, 1)?;
+        let target: u32 = field(&row, 2)?;
         graph.foreign_key(
             &format!("pg:constraint:{constraint}"),
             &format!("pg:relation:{source}"),
-            row.get(3),
+            field(&row, 3)?,
             &format!("pg:relation:{target}"),
-            row.get(4),
+            field(&row, 4)?,
         );
     }
     Ok(graph.finish())
@@ -131,7 +132,8 @@ pub(crate) async fn load_object_graph<C: GenericClient + Sync>(
         )
         .await
         .map_err(crate::normalize)?;
-    if !selected.is_some_and(|r| matches!(r.get::<_, &str>(0), "r" | "p")) {
+    let kind: Option<String> = selected.map(|row| field(&row, 0)).transpose()?;
+    if !matches!(kind.as_deref(), Some("r" | "p")) {
         return Err(DriverError::new(
             ErrorKind::InvalidInput,
             "ERD requires an available PostgreSQL table",
@@ -151,11 +153,11 @@ pub(crate) async fn load_object_graph<C: GenericClient + Sync>(
     let mut ids = BTreeSet::from([oid]);
     let mut constraints = Vec::new();
     for row in rows.into_iter().take(MAX_EDGES) {
-        let constraint_oid: u32 = row.get(0);
-        let source: u32 = row.get(1);
-        let target: u32 = row.get(2);
-        let from: Vec<i16> = row.get(3);
-        let to: Vec<i16> = row.get(4);
+        let constraint_oid: u32 = field(&row, 0)?;
+        let source: u32 = field(&row, 1)?;
+        let target: u32 = field(&row, 2)?;
+        let from: Vec<i16> = field(&row, 3)?;
+        let to: Vec<i16> = field(&row, 4)?;
         ids.insert(source);
         ids.insert(target);
         constraints.push((constraint_oid, source, target, from, to));
@@ -226,12 +228,12 @@ pub(crate) async fn load_object_graph<C: GenericClient + Sync>(
             );
         } else {
             for row in rows {
-                let attnum: i16 = row.get(0);
+                let attnum: i16 = field(&row, 0)?;
                 let column = ObjectGraphColumn {
-                    name: row.get(1),
-                    database_type: row.get(2),
-                    primary_key: row.get(3),
-                    foreign_key: row.get(4),
+                    name: field(&row, 1)?,
+                    database_type: field(&row, 2)?,
+                    primary_key: field(&row, 3)?,
+                    foreign_key: field(&row, 4)?,
                 };
                 let next_bytes =
                     text_bytes.saturating_add(column.name.len() + column.database_type.len());
