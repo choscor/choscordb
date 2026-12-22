@@ -750,6 +750,7 @@ impl Engine {
         let commands = self.profiles.clone();
         let test_timeout = connection_budget(&profile.configuration.connection_options(None, None));
         let references = CredentialReferences::from_profile(&profile);
+        let read_only = profile.safety == choscordb_storage::SafetyLevel::ReadOnly;
         self.runtime.as_ref().ok_or(SubmitError::ShuttingDown)?.spawn(async move {
             let _permit = permit;
             let result = tokio::select! { biased;
@@ -764,8 +765,10 @@ impl Engine {
                         ssh.options.share_tunnels = false;
                     }
                     resolve_options(&commands, references, &mut options).await?;
-                    let mut connection = driver.connect(options).await?;
-                    connection.close().await
+                    open_connection(driver.as_ref(), options, read_only)
+                        .await?
+                        .close()
+                        .await
                 }) => result.unwrap_or_else(|_| Err(DriverError::new(ErrorKind::Timeout, "Connection test timed out"))),
             };
             let event = match result { Ok(()) => Event::ProfileTested { request_token }, Err(error) => Event::ProfileFailed { request_token, error } };
@@ -1304,11 +1307,22 @@ impl DatabaseDriver for ProfileDriver {
         self.connect_options(options).await
     }
 }
+async fn open_connection(
+    driver: &dyn DatabaseDriver,
+    options: ConnectionOptions,
+    read_only: bool,
+) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+    let mut connection = driver.connect(options).await?;
+    if read_only {
+        lock_read_only(connection.as_mut()).await?;
+    }
+    Ok(connection)
+}
 async fn lock_read_only(connection: &mut dyn Connection) -> choscordb_driver_api::Result<()> {
     let sql = connection.read_only_session_sql().ok_or_else(|| {
         DriverError::new(
             ErrorKind::Unsupported,
-            "This driver cannot open a read-only connection",
+            "This server cannot open a read-only connection. Choose another safety level.",
         )
     })?;
     let mut cursor = connection
@@ -1330,11 +1344,7 @@ impl ProfileDriver {
         tokio::time::timeout(budget, async {
             resolve_options(&self.commands, self.references.clone(), &mut options).await?;
             self.backup.record(&options)?;
-            let mut connection = self.inner.connect(options).await?;
-            if self.read_only {
-                lock_read_only(connection.as_mut()).await?;
-            }
-            Ok(connection)
+            open_connection(self.inner.as_ref(), options, self.read_only).await
         })
         .await
         .map_err(|_| {

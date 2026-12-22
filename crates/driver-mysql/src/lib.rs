@@ -86,14 +86,15 @@ impl Sessions {
             .await
             .unwrap_or(None)
             .unwrap_or_default();
+        let server = Flavor::of_server(version.as_deref().unwrap_or_default());
         let notices = self
             .flavor
-            .mismatch_notice(Flavor::of_server(version.as_deref().unwrap_or_default()))
+            .mismatch_notice(server)
             .into_iter()
             .map(String::from)
             .collect();
         Ok(MysqlConnection {
-            flavor: self.flavor,
+            flavor: self.flavor.on_server(server),
             notices,
             idle,
             connect_timeout: self.connect_timeout,
@@ -539,7 +540,7 @@ impl MysqlConnection {
 #[async_trait]
 impl Connection for MysqlConnection {
     fn read_only_session_sql(&self) -> Option<&'static str> {
-        Some("SET SESSION TRANSACTION READ ONLY")
+        self.flavor.read_only_session()
     }
     fn sibling_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
         Some(Arc::new(Sessions {
@@ -937,7 +938,7 @@ impl ResultCursor for ObjectCursor {
             let mut conn = connection::PendingConnection::new(self.conn.take().ok_or_else(closed)?);
             if !self.transaction_started {
                 conn.connection()
-                    .query_drop("START TRANSACTION READ ONLY")
+                    .query_drop(self.flavor.begin_object_read())
                     .await
                     .map_err(normalize)?;
             }

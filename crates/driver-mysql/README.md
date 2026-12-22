@@ -11,6 +11,11 @@ and reads the history of system-versioned tables, and decodes columns with a
 notice when the server is the other product. Accounts that require MariaDB's
 `parsec` plugin fail with an authentication error; `ed25519` accounts connect.
 
+TiDB uses `MysqlDriver`. The driver finds TiDB from the server version and then
+uses the `Tidb` flavor. TiDB does not enforce read-only transactions, so a table
+opens in a usual transaction, and the driver refuses a read-only session instead of
+giving a false guarantee. The `compatible_servers` test covers TiDB.
+
 The shared driver conformance tests run against a disposable fixture:
 
 ```sh
