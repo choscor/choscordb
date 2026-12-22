@@ -96,12 +96,25 @@ class MainWindow final : public QMainWindow {
     QHash<QString, QString> savedProfileNames() const;
     void activatePin(const QString& key);
     void expandPin(const QString& key);
+    struct PinFlow {
+        PinState state = PinState::Idle;
+        quint64 generation = 0;
+        std::optional<quint64> connection;
+        bool rebinding = false;
+    };
+    static bool movePin(PinFlow& flow, PinEvent event);
+    PinFlow openPinFlow(std::optional<quint64> connection = std::nullopt, bool rebinding = false);
+    bool locatingPin(const PinFlow& flow, quint64 generation) const;
+    void continuePins();
+    void closeOpeningPin();
     void tryExpandPendingPins();
     void activateNavigatorObject(const QModelIndex& index);
     void tryRevealPendingPin();
     void updatePinsForObjectAction(const PendingObjectAction& action);
     void savePinsAsync(QList<PinRecord> updated, const QString& failureMessage,
                        bool background = false);
+    void openPinnedDetail(const PinRecord& pin, quint64 connection);
+    void markPinUnavailable(const QString& key, bool background = false);
     void failPinExpansion(const QString& key, const RowStatus& status, bool rebinding);
     void requestObjectAction(const QString& action, quint64 connection, const QString& objectId,
                              const QString& shortName, const QString& kind,
@@ -168,21 +181,16 @@ class MainWindow final : public QMainWindow {
     quint64 pinSaveGeneration_ = 0;
     quint64 pinPersistedGeneration_ = 0;
     QString pinSaveNotice_;
+    bool pinsRequested_ = false;
     bool pinsLoaded_ = false;
     std::optional<Presentation> pinsLoadFailure_;
     QPointer<QTreeView> pinnedList_;
     PinnedTreeModel* pinnedModel_ = nullptr;
-    QSet<QString> pendingExpansionKeys_;
-    QSet<QString> pinExpansionInFlight_;
-    QSet<QString> pinExpansionRebinding_;
-    QHash<QString, int> pinExpansionAttempts_;
-    QHash<QString, quint64> pinExpansionGenerations_;
+    QHash<QString, PinFlow> pinExpansions_;
     QHash<QString, RowStatus> pinExpansionErrors_;
-    QHash<QString, quint64> pinExpansionConnectionIds_;
-    QString pendingPinKey_;
-    quint64 pinActivationGeneration_ = 0;
-    bool pinRevealInFlight_ = false;
-    int pinStartAttempts_ = 0;
+    QString openingPinKey_;
+    PinFlow openingPin_;
+    quint64 pinGeneration_ = 0;
     QStackedWidget* screens_ = nullptr;
     ToastRegion* toast_ = nullptr;
     bool constructing_ = true;

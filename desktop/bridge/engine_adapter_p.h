@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QQueue>
 #include <QSet>
+#include <QThread>
 #include <memory>
 
 namespace choscordb {
@@ -79,6 +80,8 @@ ObjectGraph objectGraph(const ObjectGraphDto& dto);
 struct EngineAdapter::Private {
     explicit Private(const QString& path);
     rust::Box<BridgeEngine> engine;
+    rust::Box<EventWaiter> waiter;
+    std::unique_ptr<QThread> waiting;
     QSet<quint64> pendingHistoryClears;
     QSet<quint64> connections;
     quint32 connectionTimeoutSeconds;

@@ -93,6 +93,7 @@ AppearanceLayout::AppearanceLayout() {
 }
 EngineAdapter::Private::Private(const QString& path)
     : engine(path.isEmpty() ? new_engine() : new_engine_with_storage(utf8View(path.toUtf8()))),
+      waiter(event_waiter(*engine)),
       connectionTimeoutSeconds(query_preference_limits().default_connection_timeout_seconds) {}
 EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
     : QObject(parent), d_(std::make_unique<Private>(storagePath)) {
@@ -351,45 +352,14 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                     emit shutdownFailed(error, true);
                 }
             });
-    auto* timer = new QTimer(this);
-    timer->setInterval(8);
-    connect(timer, &QTimer::timeout, this, [this] {
-        std::vector<quint64> transfers;
-        {
-            auto events = drain_events(*d_->engine);
-            for (auto& event : events) {
-                if (event.has_lease) {
-                    transfers.push_back(event.lease_id);
-                    d_->transfers.insert(event.lease_id,
-                                         {event.reserved_bytes, std::nullopt, false, false});
-                }
-                const auto owned = std::make_shared<const BridgeEvent>(std::move(event));
-                const auto outer = std::exchange(d_->dispatching, owned);
-                emit eventReady(*owned);
-                d_->dispatching = outer;
-            }
-        }
-        for (const auto id : transfers) {
-            const auto transfer = d_->transfers.take(id);
-            if (transfer.retainedWhole && !transfer.released)
-                continue;
-            if (transfer.retainedPayload && !transfer.released) {
-                auto result = shrink_page_lease(*d_->engine, id, *transfer.retainedPayload);
-                if (!result.accepted)
-                    emit commandFailed(fromRust(result.error));
-            } else {
-                auto result = release_page_lease(*d_->engine, id);
-                if (!result.accepted)
-                    emit commandFailed(fromRust(result.error));
-            }
-        }
-    });
-    timer->start();
+    waitForEvents();
     const auto error = fromRust(initialization_error(*d_->engine));
     if (!error.isEmpty())
         QTimer::singleShot(0, this, [this, error] { emit commandFailed(error); });
 }
 EngineAdapter::~EngineAdapter() {
+    stop_waiting(*d_->waiter);
+    d_->waiting->wait();
     choscordb::shutdown(*d_->engine);
 }
 void EngineAdapter::attachDiagnostics(const RustDiagnostics& service) {

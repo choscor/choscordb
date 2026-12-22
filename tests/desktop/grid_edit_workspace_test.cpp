@@ -12,6 +12,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "dialog_layout_guard.h"
 #include "dialog_sections_checks.h"
+#include "held_thread_pool.h"
 #include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/export_dialog/export_dialog.h"
@@ -38,6 +39,7 @@
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTabWidget>
 #include <QTableView>
@@ -529,6 +531,7 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(model->setData(model->index(0, 1), QString("first edit")));
         QTRY_VERIFY(apply->isEnabled());
 
+        HeldThreadPool pool;
         bool planningStarted = false;
         bool reviewShown = false;
         bool disconnectDialogShown = false;
@@ -541,6 +544,7 @@ class GridEditWorkspaceTest : public QObject {
                     return;
                 planningStarted = true;
                 QTimer::singleShot(0, &data, [&] {
+                    const auto plan = qScopeGuard([&] { pool.release(); });
                     result->disconnectConnection(connection);
                     disconnectIgnored = result->selectedTargetAvailable();
                     cancelAction->setEnabled(true);

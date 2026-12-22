@@ -73,9 +73,10 @@ mod screen_state;
 pub use screen_state::{
     export_presentation, export_transition, grid_edit_note, grid_edit_presentation,
     grid_edit_transition, import_presentation, panel_observation, panel_presentation,
-    panel_transition, profile_operation_presentation, profile_test_presentation,
-    profile_test_transition, query_presentation, query_result_state, query_transition,
-    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
+    panel_transition, pin_presentation, pin_transition, profile_operation_presentation,
+    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
+    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
+    updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -792,7 +793,6 @@ pub mod ffi {
         ChildrenFailed,
         ConnectionFailed,
         ConnectionUnavailable,
-        ConnectionNotReady,
         ConnectionDeselected,
         RevealFailed,
         ObjectUnavailable,
@@ -1109,6 +1109,29 @@ pub mod ffi {
     struct GridEditTransitionDto {
         allowed: bool,
         state: GridEditStateDto,
+        error: String,
+    }
+    #[derive(Debug)]
+    enum PinStateDto {
+        Idle,
+        Connecting,
+        Locating,
+        Shown,
+        Failed,
+    }
+    #[derive(Debug)]
+    enum PinEventDto {
+        Open,
+        NavigatorReady,
+        Found,
+        ObjectMissing,
+        LookupFailed,
+        ConnectionLost,
+        Close,
+    }
+    struct PinTransitionDto {
+        allowed: bool,
+        state: PinStateDto,
         error: String,
     }
     #[derive(Debug)]
@@ -2217,7 +2240,6 @@ pub mod ffi {
         fn filter_delay_milliseconds() -> u32;
         fn layout_save_delay_milliseconds() -> u32;
         fn tab_count_sample_milliseconds() -> u32;
-        fn pin_reveal_retry_milliseconds() -> u32;
         fn recovery_save_delay_milliseconds() -> u32;
         fn completion_delay_milliseconds() -> u32;
         fn json_menu_retry_milliseconds() -> u32;
@@ -2265,6 +2287,8 @@ pub mod ffi {
             state: GridEditStateDto,
             event: GridEditEventDto,
         ) -> GridEditTransitionDto;
+        fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
+        fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
@@ -2802,6 +2826,10 @@ pub mod ffi {
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
+        type EventWaiter;
+        fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter>;
+        fn wait_for_events(waiter: &EventWaiter) -> bool;
+        fn stop_waiting(waiter: &EventWaiter);
         fn release_page_lease(engine: &mut BridgeEngine, lease: u64) -> Submit;
         fn shrink_page_lease(engine: &mut BridgeEngine, lease: u64, payload_bytes: u64) -> Submit;
         fn memory_usage(engine: &BridgeEngine) -> MemoryUsageDto;
@@ -2884,9 +2912,13 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
-            let events = engine
-                .runtime_handle()
-                .map(|runtime| event_forwarder::EventForwarder::new(&runtime, leases.clone()));
+            let events = engine.runtime_handle().map(|runtime| {
+                event_forwarder::EventForwarder::new(
+                    &runtime,
+                    leases.clone(),
+                    engine.event_signal(),
+                )
+            });
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
@@ -3209,11 +3241,29 @@ pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
         Ok(0)
     })
 }
+pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
+
+pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
+    let signal = engine
+        .engine
+        .as_ref()
+        .map(Engine::event_signal)
+        .unwrap_or_default();
+    Box::new(EventWaiter(signal))
+}
+pub fn wait_for_events(waiter: &EventWaiter) -> bool {
+    catch_unwind(AssertUnwindSafe(|| waiter.0.wait())).unwrap_or(false)
+}
+pub fn stop_waiting(waiter: &EventWaiter) {
+    waiter.0.close();
+}
+
 pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     catch_unwind(AssertUnwindSafe(|| {
         let (Some(core), Some(forwarder)) = (engine.engine.as_mut(), engine.events.as_mut()) else {
             return vec![];
         };
+        core.event_signal().acknowledge();
         while forwarder.has_capacity() {
             let Some(event) = core.try_event() else {
                 break;

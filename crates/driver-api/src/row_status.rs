@@ -19,7 +19,6 @@ pub enum RowStatusCause {
     ChildrenFailed,
     ConnectionFailed,
     ConnectionUnavailable,
-    ConnectionNotReady,
     ConnectionDeselected,
     RevealFailed,
     ObjectUnavailable,
@@ -41,7 +40,6 @@ pub const PANEL_NOTICE_MILLISECONDS: u32 = 6_000;
 pub const FILTER_DELAY_MILLISECONDS: u32 = 150;
 pub const LAYOUT_SAVE_DELAY_MILLISECONDS: u32 = 300;
 pub const TAB_COUNT_SAMPLE_MILLISECONDS: u32 = 1_000;
-pub const PIN_REVEAL_RETRY_MILLISECONDS: u32 = 50;
 pub const RECOVERY_SAVE_DELAY_MILLISECONDS: u32 = 350;
 pub const COMPLETION_DELAY_MILLISECONDS: u32 = 60;
 pub const JSON_MENU_RETRY_MILLISECONDS: u32 = 20;
@@ -164,7 +162,6 @@ pub fn row_status(cause: RowStatusCause, detail: &str) -> RowStatus {
         ),
         Cause::ConnectionFailed => failed("Connection failed."),
         Cause::ConnectionUnavailable => failed("Connection unavailable."),
-        Cause::ConnectionNotReady => failed("Connection not ready."),
         Cause::ConnectionDeselected => failed("Connection no longer selected."),
         Cause::RevealFailed if detail.is_empty() => return row_status(Cause::ChildrenFailed, ""),
         Cause::RevealFailed => failed(detail),

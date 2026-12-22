@@ -392,6 +392,9 @@ void NavigatorSqlWorkspaceTest::objectActionKeepsOtherSessionTabWithSameProfile(
              firstObject->property("objectProfileId").toString());
     QCOMPARE(secondObject->property("objectConnection").toULongLong(), *second);
     QTRY_VERIFY(!secondObject->operationInFlight());
+    for (auto* object : {firstObject, secondObject})
+        for (auto* read : object->findChildren<QueryWorkspace*>())
+            QTRY_VERIFY(read->navigationAllowed());
 
     QMenu menu;
     navigator->populateContextMenu(&menu, table);
@@ -411,7 +414,8 @@ void NavigatorSqlWorkspaceTest::objectActionKeepsOtherSessionTabWithSameProfile(
     });
     drop->trigger();
     QVERIFY(submitted);
-    QTRY_VERIFY(finished > beforeDrop);
+    const bool dropped = QTest::qWaitFor([&] { return finished > beforeDrop; });
+    QVERIFY2(dropped, qPrintable(window.findChild<ToastRegion*>("toastRegion")->text()));
     QTRY_COMPARE(tabs->count(), 1);
     QCOMPARE(tabs->currentWidget(), secondObject);
     QCOMPARE(secondObject->property("objectId").toString(), objectId);
