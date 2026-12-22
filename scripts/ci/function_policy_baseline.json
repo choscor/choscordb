@@ -227,10 +227,10 @@
     "type_name lines": 66
   },
   "crates/driver-mysql/src/editing.rs": {
-    "result_cells lines": 114
+    "result_cells lines": 110
   },
   "crates/driver-mysql/src/graph.rs": {
-    "object_graph lines": 289,
+    "object_graph lines": 287,
     "table_columns lines": 96
   },
   "crates/driver-mysql/src/lib.rs": {
@@ -239,8 +239,8 @@
   },
   "crates/driver-mysql/src/runtime.rs": {
     "collect lines": 62,
-    "produce lines": 110,
-    "produce_statement lines": 66,
+    "produce lines": 106,
+    "produce_statement lines": 64,
     "start lines": 174
   },
   "crates/driver-oracle/src/graph.rs": {

@@ -1,4 +1,4 @@
-use crate::{Flavor, error, id, normalize, parse_table, quote};
+use crate::{Flavor, catalog_rows, error, id, parse_table, quote};
 use choscordb_driver_api::{
     ErrorKind, MetadataAvailability, ObjectGraph, ObjectGraphColumn, ObjectGraphEdge,
     ObjectGraphTable, ObjectId, Result, SchemaGraphBuilder,
@@ -71,15 +71,15 @@ async fn table_columns(
             "MySQL ER diagram budget reached",
         ));
     }
-    let admission: Option<(u64, u64)> = conn
-        .exec_first(
+    let admission: Option<(u64, u64)> = catalog_rows::row(
+        conn.exec_first(
             "SELECT COUNT(*), CAST(COALESCE(SUM(OCTET_LENGTH(COLUMN_NAME) + \
              OCTET_LENGTH(COLUMN_TYPE)), 0) AS UNSIGNED) \
              FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
             (schema, table),
         )
-        .await
-        .map_err(normalize)?;
+        .await,
+    )?;
     let (count, text_bytes) = admission.ok_or_else(|| {
         error(
             ErrorKind::Query,
@@ -101,8 +101,8 @@ async fn table_columns(
             "MySQL ER diagram budget reached",
         ));
     }
-    let rows: Vec<(String, String, String)> = conn
-        .exec(
+    let rows: Vec<(String, String, String)> = catalog_rows::rows(
+        conn.exec(
             "SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS \
              WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND \
              OCTET_LENGTH(COLUMN_NAME) + OCTET_LENGTH(COLUMN_TYPE) <= ? \
@@ -114,8 +114,8 @@ async fn table_columns(
                 (MAX_GRAPH_COLUMNS + 1) as u64,
             ),
         )
-        .await
-        .map_err(normalize)?;
+        .await,
+    )?;
     if rows.is_empty() {
         return Err(error(
             ErrorKind::Query,
@@ -128,17 +128,17 @@ async fn table_columns(
             "MySQL ER diagram metadata changed or exceeded the budget",
         ));
     }
-    let foreign_keys: BTreeSet<String> = conn
-        .exec::<String, _, _>(
+    let foreign_keys: BTreeSet<String> = catalog_rows::rows(
+        conn.exec(
             "SELECT DISTINCT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE \
              WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL \
              LIMIT ?",
             (schema, table, (MAX_GRAPH_COLUMNS + 1) as u64),
         )
-        .await
-        .map_err(normalize)?
-        .into_iter()
-        .collect();
+        .await,
+    )?
+    .into_iter()
+    .collect();
     Ok(ObjectGraphTable {
         id: table_id(schema, table),
         qualified_name: name,
@@ -157,13 +157,12 @@ async fn table_columns(
 type SchemaKeyRow = (String, String, String, String, String, String);
 
 async fn schema_graph(conn: &mut Conn, flavor: Flavor, schema: &str) -> Result<ObjectGraph> {
-    let tables: Vec<(String, String)> = conn
+    let tables: Vec<(String, String)> = catalog_rows::rows(conn
         .exec(
             "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME",
             (schema,),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     let mut graph = SchemaGraphBuilder::default();
     for (name, table_type) in tables {
         if flavor.base_table(&table_type)
@@ -175,13 +174,12 @@ async fn schema_graph(conn: &mut Conn, flavor: Flavor, schema: &str) -> Result<O
             break;
         }
     }
-    let columns: Vec<(String, String, String, String)> = conn
+    let columns: Vec<(String, String, String, String)> = catalog_rows::rows(conn
         .exec(
             "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION",
             (schema,),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     for (table, name, database_type, key) in columns {
         graph.column(
             &id(&[schema, &table]).0,
@@ -190,13 +188,12 @@ async fn schema_graph(conn: &mut Conn, flavor: Flavor, schema: &str) -> Result<O
             key == "PRI",
         );
     }
-    let keys: Vec<SchemaKeyRow> = conn
+    let keys: Vec<SchemaKeyRow> = catalog_rows::rows(conn
         .exec(
             "SELECT CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION",
             (schema,),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     for (constraint, table, column, target_schema, target_table, target_column) in keys {
         graph.foreign_key(
             &constraint,
@@ -218,13 +215,12 @@ pub(crate) async fn object_graph(
         return schema_graph(conn, flavor, &schema).await;
     }
     let (schema, table) = parse_table(object)?;
-    let kind: Option<String> = conn
+    let kind: Option<String> = catalog_rows::row(conn
         .exec_first(
             "SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
             (&schema, &table),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     match kind.as_deref() {
         Some(kind) if flavor.base_table(kind) => {}
         Some(_) => {
@@ -283,7 +279,7 @@ pub(crate) async fn object_graph(
         graph.tables[0].columns.clear();
         return Ok(graph);
     }
-    let mut rows: Vec<ForeignRow> = conn
+    let mut rows: Vec<ForeignRow> = catalog_rows::rows(conn
         .exec(
             "SELECT CONSTRAINT_SCHEMA, TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, \
              REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME, ORDINAL_POSITION \
@@ -295,8 +291,7 @@ pub(crate) async fn object_graph(
              LIMIT ?",
             (&schema, &table, &schema, &table, (MAX_GRAPH_FK_COLUMNS + 1) as u64),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     if rows.len() > MAX_GRAPH_FK_COLUMNS {
         let limited = &rows[MAX_GRAPH_FK_COLUMNS];
         let cutoff = (
