@@ -142,3 +142,12 @@ fn relations_and_sequences_offer_object_actions_but_only_relations_offer_sql_tem
     }
     assert!(!object_kind_traits("sequence").relation);
 }
+
+#[test]
+fn a_saved_pane_reads_back_as_the_same_pane() {
+    assert_eq!([4, 5].map(choscordb_driver_api::saved_object_pane), [5, 4]);
+    for pane in 0..=6 {
+        let saved = choscordb_driver_api::saved_object_pane(pane);
+        assert_eq!(choscordb_driver_api::saved_object_pane(saved), pane);
+    }
+}

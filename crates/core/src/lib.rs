@@ -33,8 +33,8 @@ mod table_export;
 mod table_import;
 pub use object_action::{
     ObjectAction, ObjectActionStatement, ObjectScript, ObjectScriptText, SCRIPT_SELECT_ROWS,
-    TruncateTraits, object_action_availability, object_display_identity, object_script,
-    object_script_availability, prepare_object_action, truncate_traits,
+    TruncateTraits, clone_object_name, object_action_availability, object_display_identity,
+    object_script, object_script_availability, prepare_object_action, truncate_traits,
 };
 pub use result_export::{
     RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
@@ -139,8 +139,8 @@ use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
 use choscordb_driver_api::*;
 pub use protocol::*;
 pub use result_view::{
-    FilterCondition, FilterOperator, MAX_SORT_KEYS, ResultSort, SortDirection, toggle_sort,
-    validate_sorts, value_matches,
+    FilterCondition, FilterOperator, MAX_SORT_KEYS, ResultSort, SortDirection, sql_filter_draft,
+    toggle_sort, validate_sorts, value_matches,
 };
 use std::{
     collections::HashMap,

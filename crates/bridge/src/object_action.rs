@@ -310,6 +310,10 @@ pub fn startup_poll_milliseconds() -> u32 {
     choscordb_driver_api::STARTUP_POLL_MILLISECONDS
 }
 
+pub fn object_lookup_request_limit() -> u32 {
+    choscordb_driver_api::MAX_OBJECT_LOOKUP_REQUESTS
+}
+
 pub fn history_page_rows() -> u32 {
     choscordb_driver_api::HISTORY_PAGE_ROWS
 }

@@ -19,6 +19,7 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTableView>
+#include <QTimer>
 #include <QVariantMap>
 #include <QtConcurrent>
 #include <algorithm>
@@ -261,7 +262,10 @@ bool QueryWorkspace::stepGridEdit(GridEditEvent event, const QString& detail) {
         message(next.error);
         return false;
     }
+    const bool applying = gridEdit_.edits == EditPhase::Applying;
     gridEdit_ = next.state;
+    if (applying && !gridEditBusy())
+        QTimer::singleShot(0, this, [this] { finishGridEdit(std::exchange(editApplied_, false)); });
     if (const auto shown = EngineAdapter::gridEditPresentation(gridEdit_, detail);
         shown.tone == Tone::Error) {
         notice_ = shown.message;
@@ -378,31 +382,25 @@ void QueryWorkspace::requestResultView(const QList<ResultFilterCondition>& filte
                                        const QList<ResultSortKey>& sorts) {
     if (!query_ || !queryAvailable() || workInFlight() || stopping_)
         return;
-    const auto originalQuery = query_;
-    const auto originalConnection = queryConnection_;
-    const auto originalObject = objectId_;
-    if (model_->hasPendingEdits()) {
-        deferredViewFilters_ = filters;
-        deferredViewSorts_ = sorts;
-        deferredViewRequest_ = true;
-        const QPointer<QueryWorkspace> self(this);
-        const bool resolved = resolvePendingEdits();
-        if (!self)
-            return;
+    if (!model_->hasPendingEdits())
+        return submitResultView(filters, sorts);
+    deferredViewFilters_ = filters;
+    deferredViewSorts_ = sorts;
+    deferredViewRequest_ = true;
+    resolvePendingEdits([this, filters, sorts, query = query_, connection = queryConnection_,
+                         object = objectId_](bool resolved) {
         if (!resolved) {
             deferredViewRequest_ = false;
             filterBar_->restoreApplied();
             return;
         }
-        if (model_->hasPendingEdits() || gridEdit_.edits == EditPhase::Applying ||
-            preserveViewOnRefresh_)
+        if (model_->hasPendingEdits() || preserveViewOnRefresh_)
             return;
         deferredViewRequest_ = false;
-    }
-    if (query_ != originalQuery || queryConnection_ != originalConnection ||
-        objectId_ != originalObject || !queryAvailable() || workInFlight() || stopping_)
-        return;
-    submitResultView(filters, sorts);
+        if (query_ == query && queryConnection_ == connection && objectId_ == object &&
+            queryAvailable() && !workInFlight() && !stopping_)
+            submitResultView(filters, sorts);
+    });
 }
 
 void QueryWorkspace::submitResultView(const QList<ResultFilterCondition>& filters,

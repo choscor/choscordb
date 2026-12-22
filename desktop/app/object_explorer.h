@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <QWidget>
+#include <functional>
 #include <optional>
 class QAction;
 class QMenu;
@@ -51,7 +52,7 @@ class ObjectExplorer final : public QWidget {
     void showError(const QString& message);
     ObjectStructureMode* structureMode() const { return structure_; }
     void beginStructureEdit();
-    [[nodiscard]] bool resolvePendingChanges();
+    void resolvePendingChanges(std::function<void(bool resolved)> done);
   signals:
     void dataRequested(quint64 connection, const QString& object, const QString& label,
                        const QString& relationSubtype);

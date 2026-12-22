@@ -98,7 +98,7 @@ pub fn predicate(column: &str, value: &Value, operator: Operator) -> Result<Stri
     let literal = match bound {
         SqlValue::Integer(value) => value.to_string(),
         SqlValue::Real(value) if value.is_finite() => {
-            let text = value.to_string();
+            let text = choscordb_driver_api::real_text(value);
             if text.contains(['.', 'e', 'E']) {
                 text
             } else {

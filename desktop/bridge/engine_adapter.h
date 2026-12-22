@@ -166,6 +166,10 @@ struct ResultFilterCondition {
     QString value;
     bool operator==(const ResultFilterCondition&) const = default;
 };
+struct ResultFilterDraft {
+    std::optional<ResultFilterCondition> condition;
+    QString error;
+};
 struct QueryPreferenceLimits {
     quint32 version, minPageSize, maxPageSize, defaultPageSize, maxTimeoutSeconds;
     quint32 defaultConnectionTimeoutSeconds, maxConnectionTimeoutSeconds;
@@ -764,6 +768,12 @@ class EngineAdapter final : public QObject {
     static bool foreignKeyValueFilterable(const Cell& value);
     static std::optional<QString> foreignKeyPredicate(const QString& targetColumn,
                                                       const Cell& value);
+    static QString realText(double value);
+    static QString pageShapeError(const BridgeEvent& event, std::size_t columns);
+    static ResultFilterDraft resultFilterDraft(const QString& expression);
+    static quint32 savedObjectPane(quint32 pane);
+    static int objectLookupRequestLimit();
+    static QString cloneObjectName(const QString& source);
     static std::optional<Cell> parseGridEditValue(const QString& databaseType, const QString& text,
                                                   QString* error = nullptr);
     static const GridCellPolicy& gridCellPolicy(GridCell kind);

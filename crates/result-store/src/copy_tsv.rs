@@ -1,4 +1,4 @@
-use choscordb_driver_api::Value;
+use choscordb_driver_api::{Value, real_text};
 
 #[derive(Clone, Debug)]
 pub struct CopyCell {
@@ -122,52 +122,6 @@ impl Output {
     }
 }
 
-fn display_real(value: f64) -> String {
-    if !value.is_finite() {
-        return value.to_string().to_ascii_lowercase();
-    }
-    if value == 0.0 {
-        return "0".into();
-    }
-    let scientific = format!("{value:.16e}");
-    let (mantissa, exponent) = scientific.split_once('e').expect("scientific number");
-    let exponent: i32 = exponent.parse().expect("scientific exponent");
-    let negative = mantissa.starts_with('-');
-    let digits = mantissa
-        .trim_start_matches('-')
-        .chars()
-        .filter(|character| *character != '.')
-        .collect::<String>();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
-    let sign = if negative { "-" } else { "" };
-    if !(-4..17).contains(&exponent) {
-        let fraction = &digits[1..];
-        let mantissa = if fraction.is_empty() {
-            digits[..1].to_string()
-        } else {
-            format!("{}.{}", &digits[..1], fraction)
-        };
-        return format!("{sign}{mantissa}e{exponent:+03}");
-    }
-    let decimal_position = exponent + 1;
-    if decimal_position <= 0 {
-        format!(
-            "{sign}0.{}{}",
-            "0".repeat((-decimal_position) as usize),
-            digits
-        )
-    } else if decimal_position as usize >= digits.len() {
-        format!(
-            "{sign}{digits}{}",
-            "0".repeat(decimal_position as usize - digits.len())
-        )
-    } else {
-        let split = decimal_position as usize;
-        format!("{sign}{}.{}", &digits[..split], &digits[split..])
-    }
-}
-
 fn copy_value(output: &mut Output, cell: &CopyCell) -> Result<(), CopyError> {
     if let Some(loaded) = cell.resolved.as_ref() {
         validate_resolution(Some(&cell.original), loaded)?;
@@ -206,7 +160,7 @@ fn copy_value(output: &mut Output, cell: &CopyCell) -> Result<(), CopyError> {
         Value::Real(value) => output.escaped(&if cell.inserted_omitted {
             String::new()
         } else {
-            display_real(*value)
+            real_text(*value)
         }),
         Value::Decimal(value) => output.escaped(if cell.inserted_omitted { "" } else { value }),
     }

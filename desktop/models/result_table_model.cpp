@@ -40,7 +40,7 @@ QString valueText(const Cell& cell) {
             else if constexpr (std::is_same_v<T, qint64>)
                 return QString::number(value);
             else if constexpr (std::is_same_v<T, double>)
-                return QString::number(value, 'g', 17);
+                return EngineAdapter::realText(value);
             else if constexpr (std::is_same_v<T, DecimalValue>)
                 return value.text;
             else if constexpr (std::is_same_v<T, QString>)
@@ -68,6 +68,10 @@ QString valueText(const Cell& cell) {
                 return QString{};
         },
         cell);
+}
+QString editBudgetError() {
+    return ResultTableModel::tr("This value exceeds the remaining edit memory budget. Shorten the "
+                                "value or discard other staged edits.");
 }
 QString displayText(const Cell& cell) {
     const auto* value = std::get_if<QString>(&cell);
@@ -205,6 +209,7 @@ bool ResultTableModel::validIndex(const QModelIndex& index) const {
            index.row() < rowCount() && index.column() < columnCount();
 }
 QVariant ResultTableModel::data(const QModelIndex& index, int role) const {
+    // perf-ok: Rust formats one visible number, which has a fixed size.
     return validIndex(index) ? cellData(index.row(), index.column(), role) : QVariant();
 }
 void ResultTableModel::multiData(const QModelIndex& index, QModelRoleDataSpan roleDataSpan) const {
@@ -511,8 +516,11 @@ void ResultTableModel::stageValue(int row, int column, Cell value, QString displ
 bool ResultTableModel::setData(const QModelIndex& index, const QVariant& value, int role) {
     if (role == design::TypedNullEditRole) {
         if (index.isValid() && index.column() < static_cast<int>(cellMetadata_.size()) &&
-            cellMetadata_[index.column()].nullable == true)
-            return setNull(index);
+            cellMetadata_[index.column()].nullable == true) {
+            if (setNull(index))
+                return true;
+            emit cellEditRejected(editBudgetError());
+        }
         return false;
     }
     if (role != Qt::EditRole || !(flags(index) & Qt::ItemIsEditable))
@@ -520,25 +528,11 @@ bool ResultTableModel::setData(const QModelIndex& index, const QVariant& value, 
     const QString text = value.toString();
     if (text == data(index, Qt::EditRole).toString())
         return true;
-    const auto parsedBytes =
-        std::size_t(text.size()) * sizeof(QChar) + sizeof(Cell) + QtHeaderBytes;
-    const auto available =
-        byteBudget_ - residentBytes_ - (stagedBytes_ - editBytes(index.row(), index.column()));
-    if (parsedBytes > available)
-        return false;
-    auto converted = EngineAdapter::parseGridEditValue(columns_[index.column()].databaseType, text);
-    if (!converted)
-        return false;
-    auto display = displayText(*converted);
-    const auto bytes = parsedBytes + editCharge(*converted, display);
-    if (bytes > available)
-        return false;
-    startStep();
-    stageValue(index.row(), index.column(), std::move(*converted), std::move(display), bytes);
-    finishStep(GridHistoryAction::EditCell);
-    emit dataChanged(index, index);
-    emit pendingEditsChanged(hasPendingEdits());
-    return true;
+    const auto result = stageCellEdit(index, evaluateCellEdit(cellEditSnapshot(index, text)));
+    if (result.state == CellEditState::Ready)
+        return true;
+    emit cellEditRejected(result.error);
+    return false;
 }
 ResultTableModel::CellEditSnapshot ResultTableModel::cellEditSnapshot(const QModelIndex& index,
                                                                       const QString& text) const {
@@ -559,8 +553,7 @@ ResultTableModel::CellEditEvaluation ResultTableModel::evaluateCellEdit(CellEdit
     if (!preflight.add(sizeof(Cell)) || !preflight.add(QtHeaderBytes) ||
         !preflight.add(std::size_t(snapshot.text.size()) + 1, sizeof(QChar))) {
         result.state = CellEditState::ResourceRefused;
-        result.error = tr("This value exceeds the remaining edit memory budget. Shorten the value "
-                          "or discard other staged edits.");
+        result.error = editBudgetError();
         return result;
     }
     try {
@@ -604,8 +597,7 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
                           *evaluation.value);
     if (!fits) {
         evaluation.state = CellEditState::ResourceRefused;
-        evaluation.error = tr("This value exceeds the remaining edit memory budget. Shorten the "
-                              "value or discard other staged edits.");
+        evaluation.error = editBudgetError();
         return evaluation;
     }
     evaluation.bytes = charge.bytes;

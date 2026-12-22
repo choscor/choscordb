@@ -8,8 +8,7 @@
 #include "app/main_window_widgets.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
-#include "app/result_column_header.h"
-#include "app/result_pane_tabs.h"
+#include "app/result_pane.h"
 #include "design_system/button/button.h"
 #include "design_system/button_group/button_group.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
@@ -688,97 +687,46 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* resultAreaLayout = new QVBoxLayout(resultArea);
     resultAreaLayout->setContentsMargins(0, 0, 0, 0);
     resultAreaLayout->setSpacing(0);
-    auto* results = new QStackedWidget;
-    results->setObjectName("sqlResultViews");
-    auto* resultBody = new QWidget;
-    auto* resultLayout = new QVBoxLayout(resultBody);
-    resultLayout->setContentsMargins(0, 0, 0, 0);
-    resultLayout->setSpacing(0);
-    auto* empty = new design::Text;
-    empty->setObjectName("executionSummary");
-    empty->setAccessibleName(
+    const auto pane = createResultPane(
+        {.views = "sqlResultViews",
+         .grid = "queryResults",
+         .messages = "queryMessages",
+         .header = "sqlResultPaneHeader",
+         .tabs = "sqlResultPaneTabs",
+         .footer = "sqlResultFooter",
+         .summary = "executionSummary",
+         .outcome = "executionStateCompact",
+         .duration = "executionDuration",
+         .page = "executionPage",
+         .rows = "executionRows",
+         .visibleSize = "executionVisibleSize",
+         .previous = "previousPage",
+         .next = "nextPage",
+         .exportResult = "exportResult",
+         .editReason = "queryResultEditReason",
+         .edits = {"queryResultEditBar", "queryResultAddRow", "queryResultDeleteRows",
+                   "queryResultRestoreRows", "queryResultSetNull", "queryResultUndoEdit",
+                   "queryResultRedoEdit", "queryResultDiscardEdits", "queryResultApplyEdits"}},
+        {tr("Query results"), tr("Query messages"), tr("Disconnected")}, resultArea);
+    pane.summary->setAccessibleName(
         tr("Execution status: %1").arg(EngineAdapter::queryPresentation(QueryState::Idle).message));
-    auto* grid = new QTableView;
-    grid->setObjectName("queryResults");
-    grid->setHorizontalHeader(new ResultColumnHeader(grid));
-    grid->setAccessibleName(tr("Query results"));
-    grid->setFrameShape(QFrame::NoFrame);
-    design::configureResultTable(*grid);
-    grid->setWordWrap(false);
-    grid->horizontalHeader()->setStretchLastSection(false);
-    grid->horizontalHeader()->setResizeContentsPrecision(50);
-    grid->verticalHeader()->setResizeContentsPrecision(50);
-    grid->verticalHeader()->setDefaultSectionSize(design::dimension(design::Dimension::TableRow));
-    grid->horizontalHeader()->setFixedHeight(design::dimension(design::Dimension::Header));
-    resultLayout->addWidget(grid, 1);
-    auto* resultFooter = new design::StatusLine;
-    resultFooter->setObjectName("sqlResultFooter");
-    auto* compactState = new design::Text(tr("Disconnected"), resultFooter);
-    compactState->setObjectName("executionStateCompact");
-    const auto addMetric = [](const char* name) {
-        auto* label = new design::Text;
-        label->setObjectName(QString::fromLatin1(name));
-        return label;
-    };
-    auto* durationMetric = addMetric("executionDuration");
-    auto* pageMetric = addMetric("executionPage");
-    auto* rowsMetric = addMetric("executionRows");
-    auto* visibleSizeMetric = addMetric("executionVisibleSize");
-    auto* previousPage = new design::Button({});
-    previousPage->setAccessibleName(tr("Previous page"));
-    previousPage->setToolTip(tr("Previous page"));
-    previousPage->setObjectName("previousPage");
-    previousPage->setEnabled(false);
-    auto* nextPage = new design::Button({});
-    nextPage->setAccessibleName(tr("Next page"));
-    nextPage->setToolTip(tr("Next page"));
-    nextPage->setObjectName("nextPage");
-    nextPage->setEnabled(false);
-    auto* exportResult = new design::Button({});
-    exportResult->setButtonSize(design::ButtonSize::IconSmall);
-    exportResult->setVariant(design::ButtonVariant::Outline);
-    exportResult->setAccessibleName(tr("Export…"));
-    exportResult->setToolTip(tr("Export…"));
-    exportResult->setObjectName("exportResult");
-    exportResult->setEnabled(false);
-    exportResult->setDesignIcon(design::Icon::Export);
-    resultFooter->configure({empty, compactState, durationMetric, visibleSizeMetric, pageMetric,
-                             rowsMetric, previousPage, nextPage});
-    resultFooter->setContent({{}, tr("Disconnected"), {}, {}, {}, {}},
-                             design::StatusLine::State::Neutral);
-    auto* messages = new QPlainTextEdit;
-    messages->setObjectName("queryMessages");
-    messages->setReadOnly(true);
-    messages->setProperty("designRole", "log");
-    messages->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    messages->setAccessibleName(tr("Query messages"));
-    results->addWidget(resultBody);
-    results->addWidget(messages);
-    auto* paneHeader = new QWidget;
-    paneHeader->setObjectName("sqlResultPaneHeader");
-    auto* paneHeaderLayout = new QHBoxLayout(paneHeader);
-    paneHeaderLayout->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
-    paneHeaderLayout->addWidget(createResultPaneTabs(results, "sqlResultPaneTabs"));
-    auto* statementResults = new QTabBar(paneHeader);
+    pane.outcome->setText(tr("Disconnected"));
+    pane.grid->horizontalHeader()->setResizeContentsPrecision(50);
+    pane.grid->verticalHeader()->setResizeContentsPrecision(50);
+    auto* statementResults = new QTabBar(pane.header);
     statementResults->setObjectName("sqlStatementResultTabs");
     statementResults->setAccessibleName(tr("Statement results"));
     statementResults->setExpanding(false);
-    paneHeaderLayout->addWidget(statementResults);
-    paneHeaderLayout->addStretch(1);
-    paneHeaderLayout->addWidget(exportResult);
-    const auto resultEdits = createGridEditBar(
-        paneHeader, {"queryResultEditBar", "queryResultAddRow", "queryResultDeleteRows",
-                     "queryResultRestoreRows", "queryResultSetNull", "queryResultUndoEdit",
-                     "queryResultRedoEdit", "queryResultDiscardEdits", "queryResultApplyEdits"});
-    paneHeaderLayout->addWidget(resultEdits.bar);
-    auto* resultEditReason = createEditReasonLabel("queryResultEditReason", paneHeader);
-    paneHeaderLayout->addWidget(resultEditReason);
-    resultAreaLayout->addWidget(paneHeader);
-    resultAreaLayout->addWidget(results, 1);
-    const auto footerRow = buildResultFooterRow(resultFooter);
+    setTabOrder(pane.header->findChild<QTabBar*>("sqlResultPaneTabs"), statementResults);
+    setTabOrder(pane.edits.applyEdits, pane.grid);
+    pane.headerLayout->addWidget(statementResults);
+    pane.headerLayout->addStretch(1);
+    pane.headerLayout->addWidget(pane.exportResult);
+    pane.headerLayout->addWidget(pane.edits.bar);
+    pane.headerLayout->addWidget(pane.editReason);
+    resultAreaLayout->addWidget(pane.header);
+    resultAreaLayout->addWidget(pane.views, 1);
+    const auto footerRow = buildResultFooterRow(pane.footer);
     resultAreaLayout->addWidget(footerRow.row);
     splitter->addWidget(resultArea);
     sqlResultArea_ = resultArea;
@@ -931,28 +879,7 @@ MainWindow::Ui MainWindow::buildUi() {
         .splitter = splitter,
         .workspaceTabs = workspaceTabs,
         .toolbarHost = toolbarHost,
-        .results = results,
-        .empty = empty,
-        .grid = grid,
-        .resultFooter = resultFooter,
-        .compactState = compactState,
-        .durationMetric = durationMetric,
-        .pageMetric = pageMetric,
-        .rowsMetric = rowsMetric,
-        .visibleSizeMetric = visibleSizeMetric,
-        .previousPage = previousPage,
-        .nextPage = nextPage,
-        .exportResult = exportResult,
-        .addResultRow = resultEdits.addRow,
-        .deleteResultRows = resultEdits.deleteRows,
-        .restoreResultRows = resultEdits.restoreRows,
-        .nullResultCell = resultEdits.setNull,
-        .undoResultEdit = resultEdits.undoEdit,
-        .redoResultEdit = resultEdits.redoEdit,
-        .discardResultEdits = resultEdits.discardEdits,
-        .applyResultEdits = resultEdits.applyEdits,
-        .resultEditBar = resultEdits.bar,
-        .resultEditReason = resultEditReason,
+        .result = pane,
         .statementResults = statementResults,
         .stopOnFirstError = stopOnFirstError,
         .rowLimit = connectionToolbar.rowLimit,
@@ -960,7 +887,6 @@ MainWindow::Ui MainWindow::buildUi() {
         .explain = explain,
         .connectionTag = footerRow.connectionTag,
         .connectionToneLine = footerRow.connectionToneLine,
-        .messages = messages,
         .searchActions = searchActions,
         .toast = toast,
     };

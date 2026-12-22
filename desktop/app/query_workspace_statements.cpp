@@ -167,10 +167,18 @@ void QueryWorkspace::showStatementResult(int index) {
     const auto result = statementResults_[size_t(index)];
     if (query_ == result.query)
         return;
-    if (workInFlight() || !connectionAvailable(result.connection) || !resolvePendingEdits()) {
-        syncStatementTabs();
-        return;
-    }
+    if (workInFlight() || !connectionAvailable(result.connection))
+        return syncStatementTabs();
+    resolvePendingEdits([this, result](bool resolved) {
+        if (resolved && connectionAvailable(result.connection) &&
+            statementResultQuery(result.query))
+            openStatementResult(result);
+        else
+            syncStatementTabs();
+    });
+}
+
+void QueryWorkspace::openStatementResult(const StatementResult& result) {
     clearViewState();
     clearResult();
     query_ = result.query;

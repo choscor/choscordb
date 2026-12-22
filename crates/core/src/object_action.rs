@@ -215,6 +215,10 @@ pub(crate) fn identity(
     Some((schema.to_owned(), name.to_owned()))
 }
 
+pub fn clone_object_name(source: &str) -> String {
+    format!("{source}_copy")
+}
+
 pub fn object_action_availability(
     action: ObjectAction,
     driver: &str,
