@@ -155,7 +155,6 @@ class PinningFlowTest : public QObject {
         QVERIFY(toast);
         QTRY_VERIFY(toast->text().contains("Finish or cancel active database work"));
         QVERIFY(!toast->text().contains("notices"));
-        QVERIFY(!window.findChild<QMessageBox*>("errorFeedbackDialog"));
         QCOMPARE(opened.count(), 0);
         QCOMPARE(pinCount(pins), 1);
         workspace->setExternalWork(false);
@@ -628,7 +627,6 @@ class PinningFlowTest : public QObject {
         auto* toast = restored.findChild<ToastRegion*>("toastRegion");
         QVERIFY(toast);
         QTRY_VERIFY(toast->isVisible() && toast->text().contains("Connection unavailable"));
-        QVERIFY(!restored.findChild<ConfirmationDialog*>("errorFeedbackDialog"));
         QTest::mouseClick(pins->viewport(), Qt::LeftButton, Qt::NoModifier, arrow);
         QTRY_VERIFY(!pins->isExpanded(root));
         workspace->setExternalWork(false);

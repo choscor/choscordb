@@ -1,0 +1,141 @@
+#include "app/error_feedback.h"
+#include "app/query_workspace.h"
+#include "app/query_workspace_p.h"
+#include "app/result_filter_bar.h"
+#include "bridge/engine_adapter.h"
+#include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/toast_region/toast_region.h"
+#include "widgets/sql_editor/sql_editor.h"
+
+#include <QLocale>
+#include <QPlainTextEdit>
+#include <utility>
+
+namespace choscordb {
+void QueryWorkspace::message(const QString& value) {
+    widgets_.messages->appendPlainText(value);
+    if (resultEditor_ && widgets_.currentEditor() == resultEditor_) {
+        auto saved = resultEditor_->property("resultStatus").toMap();
+        if (saved.value("source").toString() == resultOrigin_) {
+            saved.insert("messages", widgets_.messages->toPlainText());
+            resultEditor_->setProperty("resultStatus", saved);
+        }
+    }
+}
+void QueryWorkspace::reportFailure(const QString& failure, const QString& detail,
+                                   RecoveryHint hint) {
+    notice_ = EngineAdapter::failureMessage(failure, detail, hint);
+    showFailure(widgets_.dialogParent, notice_);
+}
+void QueryWorkspace::reportBlocked(const QString& reason) {
+    notice_ = reason;
+    showBlocked(widgets_.dialogParent, notice_);
+}
+void QueryWorkspace::reportDone(const QString& title, const QString& detail) {
+    clearReport();
+    if (auto* toast = windowToast(widgets_.dialogParent))
+        toast->showToast(title, detail, ToastVariant::Success);
+}
+void QueryWorkspace::clearReport() {
+    if (!notice_.isEmpty())
+        clearNotice(widgets_.dialogParent, std::exchange(notice_, QString{}));
+}
+void QueryWorkspace::handleCommandFailure(const QString& error) {
+    const auto* owner = adapter_->commandOwner();
+    if (owner != this) {
+        if (!owner && !widgets_.sharedAdapter)
+            reportFailure(tr("Could not complete the request"), error, RecoveryHint::Retry);
+        return;
+    }
+    commandError_ = error;
+    if (fetching_) {
+        busy_ = fetching_ = false;
+        message(tr("Could not load the result page: %1").arg(error));
+        setExecutionState(QueryState::Failed);
+    }
+    updateActions();
+}
+void QueryWorkspace::fetchPage(quint64 page) {
+    submitOwned([this, page] {
+        adapter_->fetchPageAt(*query_, page);
+        return true;
+    });
+}
+void QueryWorkspace::handleConnectionFailure(const BridgeEvent& event) {
+    const auto kind = query_workspace_detail::text(event.kind);
+    const auto failure = query_workspace_detail::failureText(event);
+    if (executionModeConnection_ == event.id) {
+        executionModeToken_ = 0;
+        executionModeConnection_.reset();
+        executionModeEditor_.clear();
+    }
+    const auto name = pendingConnections_.take(event.id);
+    const auto editor = connectionAttemptEditors_.take(event.id);
+    const auto previous = connectionAttemptStatus_.take(event.id);
+    const bool reportHere = unreportedConnections_.remove(event.id) || name.isEmpty();
+    if (kind == "bridge_failed" && workInFlight()) {
+        message(failure);
+        setExecutionState(QueryState::Failed);
+    } else if (!widgets_.sharedAdapter && reportHere) {
+        if (kind == "connection_failed")
+            reportFailure(name.isEmpty() ? tr("Could not keep the connection open")
+                                         : tr("Could not connect to %1").arg(name),
+                          failure, RecoveryHint::CheckConnection);
+        else
+            reportFailure(tr("Could not complete the request"), failure, RecoveryHint::Retry);
+    }
+    if (kind == "connection_failed") {
+        connectionProfiles_.remove(event.id);
+        connectionDrivers_.remove(event.id);
+        connectionSources_.remove(event.id);
+        connectionSqlModes_.remove(event.id);
+        connectionTags_.remove(event.id);
+        connectionRowLimits_.remove(event.id);
+        databaseSwitches_.remove(event.id);
+        disconnecting_.remove(event.id);
+        if (!name.isEmpty()) {
+            if (editor)
+                editor->setProperty("resultStatus", previous);
+            if (editor == widgets_.currentEditor())
+                documentChanged();
+        }
+    }
+    updateActions();
+}
+void QueryWorkspace::presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows) {
+    QStringList rowMetric;
+    if (!completedAffectedRows_.isEmpty())
+        rowMetric << completedAffectedRows_;
+    if (hasResultPage)
+        rowMetric << resultRowsText(rows);
+    setExecutionState(
+        EngineAdapter::queryResultState(hasResultPage, rows), detail,
+        {completedDurationMs_ ? tr("Executed in %1 ms").arg(*completedDurationMs_) : QString{},
+         hasResultPage ? tr("Page %1").arg(currentPage_.value_or(0) + 1) : QString{},
+         rowMetric.join(QStringLiteral(" · ")),
+         hasResultPage
+             ? tr("%1 in memory").arg(QLocale().formattedDataSize(qint64(model_->residentBytes())))
+             : QString{}});
+}
+void QueryWorkspace::failReferenceFilter(const QString& failure) {
+    referenceFilterPending_ = false;
+    referenceFilterFailed_ = true;
+    currentPage_.reset();
+    hasMore_ = false;
+    setExecutionState(QueryState::Failed);
+    if (!filterBar_)
+        return;
+    filterBar_->setBusy(false);
+    filterBar_->showValidationError(tr("Could not filter the referenced rows: %1").arg(failure));
+}
+void QueryWorkspace::keepPreviousResult(const QString& failure) {
+    const bool fromDraft = proposedFiltersFromDraft_ && filterBar_;
+    if (fromDraft)
+        filterBar_->showValidationError(failure);
+    if (filterBar_)
+        filterBar_->setBusy(false);
+    if (!fromDraft)
+        reportFailure(tr("Could not change the result view"), failure, RecoveryHint::Retry);
+    presentLoadedResult({}, currentPage_ && !columns_.empty(), quint64(model_->rowCount()));
+}
+}

@@ -36,6 +36,8 @@ fn command_id(command: ShortcutCommand) -> &'static str {
         ShortcutCommand::ToggleBlockComment => "toggle_block_comment",
         ShortcutCommand::GridChooseColumns => "grid_choose_columns",
         ShortcutCommand::SwitchDatabase => "switch_database",
+        ShortcutCommand::GridUndo => "grid_undo",
+        ShortcutCommand::GridRedo => "grid_redo",
     }
 }
 pub(crate) fn dto(value: EditorPreferences) -> ffi::EditorPreferencesDto {

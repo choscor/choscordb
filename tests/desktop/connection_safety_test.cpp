@@ -5,6 +5,7 @@
 #include "confirmation_checks.h"
 #include "design_system/tabs/tabs_style.h"
 #include "design_system/theme.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QDialog>
@@ -64,13 +65,19 @@ class ConnectionSafetyTest : public QObject {
         QVERIFY(tag && tag->isVisible());
         QCOMPARE(tag->text(), QString("Production"));
         QCOMPARE(tag->property("variant").toString(), QString("error"));
+        auto* footer = window.findChild<QWidget*>("sqlResultFooter");
+        QVERIFY(footer && footer->isAncestorOf(tag));
+        QCOMPARE(footer->mapTo(footer->parentWidget(), QPoint()).x(), 0);
+        QTRY_VERIFY(tag->width() >= tag->sizeHint().width());
+        for (auto* label : footer->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))
+            QVERIFY(label == tag || !label->isVisible() ||
+                    !label->geometry().intersects(tag->geometry()));
         auto* safety = window.findChild<QMenu*>("safetyLevelMenu");
         QVERIFY(safety && !safety->menuAction()->isEnabled());
         QCOMPARE(safety->title(), QString("Safety level: Read-only"));
-        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
         editor->setText("CREATE TABLE t (a int)");
         window.findChild<QAction*>("runStatement")->trigger();
-        QVERIFY(messages->toPlainText().contains("read-only"));
+        QVERIFY(toastMessage(&window).contains("read-only"));
         editor->setText("SELECT 42");
         window.findChild<QAction*>("runStatement")->trigger();
         auto* grid = window.findChild<QTableView*>("queryResults");

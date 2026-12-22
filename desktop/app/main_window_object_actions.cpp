@@ -50,7 +50,8 @@ bool MainWindow::objectActionReady(quint64 connection, const QString& objectId, 
     if (databaseClosePending_ || !workspace_ || !navigatorController_ ||
         !workspace_->liveConnectionLabel(connection) ||
         workspace_->driverForConnection(connection).isEmpty()) {
-        reportError(tr("The selected connection is no longer available."));
+        reportFailure(tr("The selected connection is no longer available"), {},
+                      RecoveryHint::ReconnectAndRefreshNavigator);
         return false;
     }
     if (!navigatorController_->model()->matchesObject(connection, objectId, kind, qualifiedName,
@@ -197,7 +198,8 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     auto request = current();
     statement = ObjectActionSql::prepare(request);
     if (!statement.valid) {
-        reportError(statement.error);
+        reportFailure(tr("Could not prepare the object action"), statement.error,
+                      RecoveryHint::CheckValue);
         return std::nullopt;
     }
     base = request;
@@ -222,7 +224,8 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     if (action == QStringLiteral("drop")) {
         statement = ObjectActionSql::prepare(request);
         if (!statement->valid) {
-            reportError(statement->error);
+            reportFailure(tr("Could not prepare the object action"), statement->error,
+                          RecoveryHint::RefreshNavigator);
             return;
         }
         ConfirmationDialog dialog(QMessageBox::Warning, tr("Drop %1").arg(displayKind),
@@ -263,7 +266,7 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     QString submitError;
     if (!workspace_->adapter()->applyObjectAction(connection, request, token, &submitError)) {
         pendingObjectAction_.reset();
-        reportError(tr("The object action could not start: %1").arg(submitError));
+        reportFailure(tr("Could not start the object action"), submitError, RecoveryHint::Retry);
         return;
     }
     syncObjectSectionBusy();
@@ -275,13 +278,15 @@ void MainWindow::copyObjectScript(const QString& script, quint64 connection,
                                   const QString& qualifiedName, const QString& relationSubtype) {
     const auto driver = workspace_->driverForConnection(connection);
     if (driver.isEmpty()) {
-        reportError(tr("The selected connection is no longer available."));
+        reportFailure(tr("The selected connection is no longer available"), {},
+                      RecoveryHint::ReconnectAndRefreshNavigator);
         return;
     }
     const auto result =
         ObjectActionSql::script(script, driver, kind, objectId, qualifiedName, relationSubtype);
     if (!result.valid) {
-        reportError(result.error);
+        reportFailure(tr("Could not copy the script"), result.error,
+                      RecoveryHint::RefreshNavigator);
         return;
     }
     if (!result.fromDdl) {
@@ -338,8 +343,8 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
         (eventKind == QStringLiteral("ddl") || eventKind == QStringLiteral("ddl_failed"))) {
         const auto script = *std::exchange(pendingObjectScript_, std::nullopt);
         if (eventKind == QStringLiteral("ddl_failed")) {
-            reportError(tr("Could not copy the script for %1: %2")
-                            .arg(script.qualifiedName, fromRust(event.error)));
+            reportFailure(tr("Could not copy the script for %1").arg(script.qualifiedName),
+                          fromRust(event.error), RecoveryHint::Retry);
             return;
         }
         QGuiApplication::clipboard()->setText(fromRust(event.ddl));
@@ -367,9 +372,9 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     pendingObjectAction_.reset();
     workspace_->setExternalWork(false);
     if (eventKind == QStringLiteral("edit_failed")) {
-        reportError(tr("Could not %1 %2 %3: %4")
-                        .arg(action.action, action.displayKind, action.qualifiedName,
-                             fromRust(event.error)));
+        reportFailure(
+            tr("Could not %1 %2 %3").arg(action.action, action.displayKind, action.qualifiedName),
+            fromRust(event.error), RecoveryHint::Retry);
         return;
     }
     if (workspace_->driverForConnection(action.connection).isEmpty()) {
