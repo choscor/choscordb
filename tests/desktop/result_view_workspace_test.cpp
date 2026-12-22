@@ -740,8 +740,8 @@ class ResultViewWorkspaceTest : public QObject {
             run->trigger();
             QTRY_VERIFY(messages->toPlainText().contains("Completed"));
         };
-        execute("CREATE TABLE parent(\"key\"\"name\" TEXT PRIMARY KEY)");
-        execute("CREATE TABLE child(ref TEXT REFERENCES parent(\"key\"\"name\"))");
+        execute(R"(CREATE TABLE parent("key""name" TEXT PRIMARY KEY))");
+        execute(R"(CREATE TABLE child(ref TEXT REFERENCES parent("key""name")))");
         execute("INSERT INTO parent VALUES ('O''Reilly')");
         execute("INSERT INTO child VALUES ('O''Reilly')");
         execute("SELECT ref FROM child");

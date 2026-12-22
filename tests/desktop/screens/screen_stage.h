@@ -2,6 +2,7 @@
 
 #include "app/main_window.h"
 #include "design_system/theme.h"
+#include <QImage>
 #include <QPointer>
 #include <QTemporaryDir>
 #include <memory>
@@ -41,11 +42,12 @@ class ScreenStage final {
     [[nodiscard]] QString press(const QString& button);
     void closeDialog();
     void settle();
+    [[nodiscard]] QImage picture();
 
   private:
     [[nodiscard]] QString saveProfiles();
     [[nodiscard]] QString applyTheme();
-    void steadyTimes();
+    void fixTimes();
     QString theme_;
     QSize size_;
     QString previousDirectory_;

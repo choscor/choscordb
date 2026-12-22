@@ -16,7 +16,7 @@ struct CompletionLimits {
 };
 class CompletionService final {
   public:
-    explicit CompletionService(QList<CompletionCandidate> items = {}, bool partial = false);
+    explicit CompletionService(const QList<CompletionCandidate>& items = {}, bool partial = false);
     static CompletionLimits limits();
     static bool sourceSupported(quint64 bytes);
     CompletionPage complete(const QString& source, quint64 cursor, bool requested) const;

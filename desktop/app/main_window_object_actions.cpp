@@ -203,7 +203,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
                       RecoveryHint::CheckValue);
         return std::nullopt;
     }
-    base = request;
+    base = std::move(request);
     return statement;
 }
 
@@ -342,7 +342,7 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     if (pendingObjectScript_ && event.id == pendingObjectScript_->connection &&
         event.request_token == pendingObjectScript_->token &&
         (eventKind == QStringLiteral("ddl") || eventKind == QStringLiteral("ddl_failed"))) {
-        const auto script = *std::exchange(pendingObjectScript_, std::nullopt);
+        const auto script = std::exchange(pendingObjectScript_, {}).value_or(PendingObjectScript{});
         if (eventKind == QStringLiteral("ddl_failed")) {
             reportFailure(tr("Could not copy the script for %1").arg(script.qualifiedName),
                           fromRust(event.error), RecoveryHint::Retry);

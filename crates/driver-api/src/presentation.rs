@@ -130,10 +130,30 @@ pub fn failure_message(failure: &str, detail: &str, hint: RecoveryHint) -> Strin
     }
 }
 
+const NEXT_STEP_OPENINGS: [&str; 15] = [
+    "Ask ",
+    "Check that ",
+    "Check the ",
+    "Choose ",
+    "Close the ",
+    "Correct ",
+    "Disconnect ",
+    "Free some ",
+    "Install the ",
+    "Open the ",
+    "Remove the ",
+    "Run ",
+    "Split the ",
+    "Turn off ",
+    "Use ",
+];
+
 fn gives_next_step(reason: &str) -> bool {
-    reason
-        .rsplit_once(". ")
-        .is_some_and(|(_, last)| last.starts_with("Check the "))
+    reason.rsplit_once(". ").is_some_and(|(_, last)| {
+        NEXT_STEP_OPENINGS
+            .iter()
+            .any(|opening| last.starts_with(opening))
+    })
 }
 
 pub fn detail_or<'a>(detail: &'a str, default: &'a str) -> &'a str {

@@ -676,7 +676,7 @@ class NavigatorModelTest : public QObject {
             const quint64 end = qMin(offset + 1000, quint64(10001));
             for (quint64 i = offset; i < end; ++i) {
                 const auto name = QString("table_%1").arg(i);
-                page.push_back({name, name, "db." + name, "table", false});
+                page.emplace_back(name, name, "db." + name, "table", false);
             }
             QVERIFY(
                 model.applyChildrenPage(1, {}, token, std::move(page), offset, end < 10001, end));
@@ -732,8 +732,8 @@ class NavigatorModelTest : public QObject {
                 [&model](quint64 connection, const QString& parent, quint64 token) {
                     std::vector<NavigatorObject> children;
                     for (int i = 0; i < 1000; ++i)
-                        children.push_back({QString::number(i), QString::number(i),
-                                            QString::number(i), "table", false});
+                        children.emplace_back(QString::number(i), QString::number(i),
+                                              QString::number(i), "table", false);
                     QVERIFY(model.applyChildren(connection, parent, token, std::move(children)));
                 });
         QCoreApplication::processEvents();
@@ -785,8 +785,8 @@ class NavigatorModelTest : public QObject {
         QTRY_COMPARE(requested.count(), 2);
         std::vector<NavigatorObject> nodes;
         for (int i = 0; i < 100; ++i)
-            nodes.push_back({QString::number(i), "ignored", "ignored", "index", false});
-        nodes.push_back({"table", "last", "last", "table", false});
+            nodes.emplace_back(QString::number(i), "ignored", "ignored", "index", false);
+        nodes.emplace_back("table", "last", "last", "table", false);
         QVERIFY(model.applyChildren(1, "", requested.last().at(2).toULongLong(), std::move(nodes)));
         const auto bounded = model.completionSnapshot(1, {1, 4096, 1 * 8 + 64});
         QVERIFY(bounded.objects.empty());
@@ -865,9 +865,9 @@ class NavigatorModelTest : public QObject {
         std::vector<NavigatorObject> schemas;
         for (int i = 0; i < 100; ++i) {
             const auto name = QStringLiteral("pg_temp_%1").arg(i);
-            schemas.push_back({QString::number(i), name, name, "schema", false});
+            schemas.emplace_back(QString::number(i), name, name, "schema", false);
         }
-        schemas.push_back({"public", "public", "public", "schema", false});
+        schemas.emplace_back("public", "public", "public", "schema", false);
         QVERIFY(
             model.applyChildren(1, "db", requested.last().at(2).toULongLong(), std::move(schemas)));
         const auto snapshot = model.completionSnapshot(1, {2, 4096, 2 * 8 + 64});

@@ -25,7 +25,7 @@ QColor blend(const QColor& foreground, const QColor& background, double amount) 
 }
 
 QColor withAlpha(QColor color, double alpha) {
-    color.setAlphaF(alpha);
+    color.setAlphaF(float(alpha));
     return color;
 }
 

@@ -17,7 +17,7 @@ class Button : public QPushButton {
     explicit Button(const QString& text, QWidget* parent = nullptr);
     void setDesignIcon(Icon icon);
     void setTrailingIcon(Icon icon);
-    void setIcon(const QIcon& icon);
+    void setCustomIcon(const QIcon& icon);
     void setButtonContext(ButtonContext context);
     [[nodiscard]] ButtonContext buttonContext() const;
     void setVariant(ButtonVariant variant);

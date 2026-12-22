@@ -344,36 +344,7 @@ fn execute(
         hooks.writes.store(false, Ordering::Relaxed);
         let mut statement = db.prepare(sql).map_err(normalize)?;
         let write = hooks.writes.load(Ordering::Relaxed) && statement.is_explain() == 0;
-        let schema_limit = || {
-            DriverError::new(
-                ErrorKind::ResourceLimit,
-                "Result schema exceeds memory budget",
-            )
-        };
-        let fixed = statement
-            .column_count()
-            .checked_mul(std::mem::size_of::<Column>())
-            .and_then(|bytes| bytes.checked_add(std::mem::size_of::<Vec<Column>>()))
-            .filter(|bytes| *bytes <= max_schema_bytes)
-            .ok_or_else(schema_limit)?;
-        statement.columns().try_fold(fixed, |bytes, column| {
-            bytes
-                .checked_add(column.name().len())
-                .and_then(|bytes| bytes.checked_add(column.decl_type().unwrap_or("").len()))
-                .filter(|bytes| *bytes <= max_schema_bytes)
-                .ok_or_else(schema_limit)
-        })?;
-        let columns = statement
-            .columns()
-            .map(|c| Column {
-                name: c.name().into(),
-                database_type: c.decl_type().unwrap_or("").into(),
-                precision: None,
-                scale: None,
-                timezone: None,
-                nullable: None,
-            })
-            .collect::<Vec<_>>();
+        let columns = crate::columns::columns(&statement, max_schema_bytes)?;
         let spool = ValueSpool::new()?;
         let affected = if columns.is_empty() {
             Some(statement.execute([]).map_err(normalize)? as u64)

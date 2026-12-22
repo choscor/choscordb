@@ -199,11 +199,10 @@ class EmbeddedPopup final : public QObject {
                 }
                 return true;
             }
-            if (watched == origin_ && event->type() == QEvent::Hide) {
-                surface_->hide();
-            } else if (watched == owner_ &&
-                       (event->type() == QEvent::Resize || event->type() == QEvent::Hide ||
-                        event->type() == QEvent::WindowDeactivate)) {
+            if ((watched == origin_ && event->type() == QEvent::Hide) ||
+                (watched == owner_ &&
+                 (event->type() == QEvent::Resize || event->type() == QEvent::Hide ||
+                  event->type() == QEvent::WindowDeactivate))) {
                 surface_->hide();
             } else if (event->type() == QEvent::MouseButtonPress) {
                 auto* target = qobject_cast<QWidget*>(watched);

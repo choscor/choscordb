@@ -111,7 +111,7 @@ A marker without a reason does not count.
 
 An exception that no longer matches a finding fails its gate.
 Do not use `NOLINT`, directory exclusions, automatic retries or longer timeouts as a fix.
-Put a clang-tidy exception in `.clang-tidy`.
+Put a clang-tidy exception in `.clang-tidy`. Refer to [clang-tidy](#clang-tidy).
 Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smallest item.
 
 ## Gates
@@ -212,6 +212,25 @@ A function in `DATA_SAFETY_FILES` also has a maximum complexity of 15.
 The list has the files for SQL safety, grid edits, import, restore and recovery. Add each new file of this type.
 The complexity is one plus the number of branches: conditions, loops, match arms, `&&` and `||`.
 The gate does not count the `?` operator of Rust.
+
+### clang-tidy
+
+The `choscordb-clang-tidy` target runs LLVM 23 clang-tidy on each first-party C++ file and accepts no finding.
+`misc-no-recursion` rejects a function that calls itself. Use a loop with a list of the items to visit.
+The configuration is in `.clang-tidy`. It turns off these checks:
+
+| Check | Reason |
+| --- | --- |
+| `bugprone-easily-swappable-parameters` | It finds a parameter order, not a defect. |
+| `bugprone-parent-virtual-call` | Three widgets must skip one Qt or design system class, for example to keep the layout of a message box. |
+| `clang-analyzer-cplusplus.NewDeleteLeaks` | The analyzer does not know that a Qt parent deletes its children. |
+| `clang-analyzer-optin.performance.Padding` and `performance-enum-size` | They save some bytes and do not find a defect. |
+| `portability-avoid-pragma-once` | Each supported compiler has `#pragma once`. |
+
+`tests/.clang-tidy` also turns off the null pointer and optional checks, because the analyzer does not know that `QVERIFY` stops a test.
+It also permits an enum value that is out of range, because a test must send bad input.
+It also permits an assignment in a condition, because `QTRY_VERIFY` must do the search again at each attempt.
+It also permits a list that grows in a loop, because the speed of test data is not important.
 
 ### source-inventory
 
@@ -396,7 +415,7 @@ The release gate also calls each other workflow.
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - C++ coverage and static analysis run on Linux. They do not examine the Objective-C++ files (`*.mm`). The macOS native job compiles and tests those files.
 - `.github/actions/linux-native` installs the Linux build libraries, Qt and LLVM 23 for each native Linux job.
-- In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
+- In static analysis, `choscordb-clang-tidy` and `choscordb-header-check` block and `choscordb-iwyu` is advisory.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
 - `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
 - Do not add the Rust and C++ percentages together.

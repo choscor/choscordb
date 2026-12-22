@@ -567,8 +567,8 @@ void populateButtons(QWidget* host, QVBoxLayout* layout) {
         auto* button = new Button(size.first.startsWith("icon") ? QString{} : size.first, host);
         button->setObjectName("button-size-" + size.first);
         button->setAccessibleName("Add · " + size.first);
-        button->setIcon(themedIcon(Icon::Add, resolvedThemeForWidget(*host).colors.white,
-                                   dimension(Dimension::Icon)));
+        button->setCustomIcon(themedIcon(Icon::Add, resolvedThemeForWidget(*host).colors.white,
+                                         dimension(Dimension::Icon)));
         button->setButtonSize(size.second);
         sizeGrid->addWidget(button, i / 3, i % 3);
     }

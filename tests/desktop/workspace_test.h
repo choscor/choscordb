@@ -40,6 +40,7 @@ class WorkspaceTest : public QObject {
     void repeatedPagingReleasesReplacedViews();
     void nestedEventLoopKeepsLiveTransferReserved();
     void shownResultPageRaisesNoLeaseFailure();
+    void statementWithoutColumnsRaisesNoFailure();
     void previousPageUsesSharedHotCache();
     void deferredCellOpensBoundedDetailAndClosesOnNewQuery();
     void deferredTextRemainsInspectableAndDisconnectClosesDetail();

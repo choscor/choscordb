@@ -181,16 +181,16 @@ struct QueryPreferenceLimits {
 };
 struct AppearanceLayout {
     AppearanceLayout();
-    quint32 version;
+    quint32 version = 0;
     QString theme;
-    quint32 navigatorWidth, historyHeight;
-    quint16 editorResultsSplit;
-    bool navigatorVisible, historyVisible;
-    quint8 sidebarTab;
+    quint32 navigatorWidth = 0, historyHeight = 0;
+    quint16 editorResultsSplit = 0;
+    bool navigatorVisible = false, historyVisible = false;
+    quint8 sidebarTab = 0;
     QList<QPair<QString, quint32>> resultColumnWidths;
-    qint32 x, y;
-    quint32 width, height;
-    bool maximized, hasScreenName;
+    qint32 x = 0, y = 0;
+    quint32 width = 0, height = 0;
+    bool maximized = false, hasScreenName = false;
     QString screenName;
 };
 struct SavedEditorDocument {
@@ -516,10 +516,10 @@ struct RowLimitedSql {
     std::optional<quint32> applied;
 };
 struct SqlSelection {
-    bool valid;
-    quint64 start;
-    quint64 end;
-    bool confirmation;
+    bool valid = false;
+    quint64 start = 0;
+    quint64 end = 0;
+    bool confirmation = false;
     bool readsOnly = false;
 };
 struct PlannedStatement {

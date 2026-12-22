@@ -20,11 +20,13 @@ void QueryWorkspace::applySqlEdit(SqlEditor* editor, const SqlTextEdit& edit) {
     const auto bytes = edit.text.toUtf8();
     const auto end = edit.start + static_cast<quint64>(bytes.size());
     editor->SendScintilla(QsciScintilla::SCI_BEGINUNDOACTION);
-    editor->SendScintilla(QsciScintilla::SCI_SETTARGETRANGE, edit.start, edit.end);
+    editor->SendScintilla(QsciScintilla::SCI_SETTARGETRANGE, static_cast<uintptr_t>(edit.start),
+                          static_cast<long>(edit.end));
     editor->SendScintilla(QsciScintilla::SCI_REPLACETARGET, static_cast<long>(bytes.size()),
                           bytes.constData());
     editor->SendScintilla(QsciScintilla::SCI_ENDUNDOACTION);
-    editor->SendScintilla(QsciScintilla::SCI_SETSEL, edit.start, end);
+    editor->SendScintilla(QsciScintilla::SCI_SETSEL, static_cast<uintptr_t>(edit.start),
+                          static_cast<long>(end));
 }
 
 void QueryWorkspace::formatSql(bool minify, quint8 indent, bool uppercaseKeywords) {
