@@ -610,6 +610,19 @@ async fn close_active(active: &mut Option<Active>, events: &EventSink) {
         }
     }
 }
+async fn release_results(
+    cache: &crate::hot_cache::HotCache,
+    stores: std::collections::HashMap<QueryId, crate::store::Store>,
+    views: std::collections::HashMap<QueryId, crate::store::Store>,
+) {
+    for query in stores.keys() {
+        cache.remove(*query);
+    }
+    for store in stores.into_values().chain(views.into_values()) {
+        store.dispose().await;
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the actor passes each piece of connection state separately"
@@ -2510,9 +2523,7 @@ pub(crate) async fn run(
     }
     let queued = end_queued_history(&mut commands, &events).await;
     fail_queued_queries(queued, &events).await;
-    for query in stores.keys() {
-        cache.remove(*query);
-    }
+    release_results(&cache, stores, views).await;
     send(&events, Event::Disconnected { connection: id }).await;
 }
 

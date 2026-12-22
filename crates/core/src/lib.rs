@@ -1171,7 +1171,7 @@ impl Engine {
             .ok_or(SubmitError::StaleHandle)?
             .view_cancellation
             .send_replace(true);
-        self.submit(owner, actor::Command::Release(query))?;
+        self.submit_release(owner, query)?;
         self.queries.remove(query);
         self.query_owners.remove(&query);
         self.query_count -= 1;
@@ -1304,6 +1304,28 @@ impl Engine {
             .try_reserve_owned()
             .map(CatalogPermit::Session)
             .map_err(map_send)
+    }
+    fn submit_release(
+        &self,
+        connection: ConnectionId,
+        query: QueryId,
+    ) -> std::result::Result<(), SubmitError> {
+        self.ensure_running()?;
+        let slot = self
+            .connections
+            .get(connection)
+            .ok_or(SubmitError::StaleHandle)?;
+        let request = actor::Request {
+            command: actor::Command::Release(query),
+        };
+        match (slot.commands.try_send(request), &self.runtime) {
+            (Err(mpsc::error::TrySendError::Full(request)), Some(runtime)) => {
+                let commands = slot.commands.clone();
+                runtime.spawn(async move { commands.send(request).await });
+                Ok(())
+            }
+            (sent, _) => sent.map_err(map_send),
+        }
     }
     fn submit(
         &self,
