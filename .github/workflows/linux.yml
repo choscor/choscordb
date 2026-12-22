@@ -168,6 +168,8 @@ jobs:
           python3 scripts/integration/postgres_fixture.py env | jq --raw-output 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
       - name: Build and test the native app offscreen, with a live PostgreSQL server
         run: python scripts/ci/quality.py native-build native-tests
+      - name: Compare the memory and the blocked time of the app with the baseline
+        run: python scripts/ci/quality.py performance-app
       - name: Preserve PostgreSQL failure logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

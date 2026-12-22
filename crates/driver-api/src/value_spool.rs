@@ -11,9 +11,19 @@ const MAX_INLINE_VALUE_BYTES: usize = 16 * 1024;
 const MAX_INLINE_ROW_BYTES: usize = 64 * 1024;
 static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 const MAGIC: u64 = 0x53514c53504f4f4c;
+#[derive(Default)]
 struct Storage {
-    file: std::fs::File,
+    file: Option<std::fs::File>,
     length: u64,
+}
+impl Storage {
+    fn file(&mut self) -> Result<&mut std::fs::File> {
+        let file = match self.file.take() {
+            Some(file) => file,
+            None => tempfile::tempfile().map_err(io)?,
+        };
+        Ok(self.file.insert(file))
+    }
 }
 struct Reader {
     storage: Mutex<Storage>,
@@ -40,9 +50,9 @@ impl Reader {
         {
             return Err(stale());
         }
-        storage.file.seek(SeekFrom::Start(start)).map_err(io)?;
+        storage.file()?.seek(SeekFrom::Start(start)).map_err(io)?;
         let mut header = [0; HEADER as usize];
-        storage.file.read_exact(&mut header).map_err(io)?;
+        storage.file()?.read_exact(&mut header).map_err(io)?;
         let word = |index| u64::from_le_bytes(header[index..index + 8].try_into().unwrap());
         let (magic, length, tag, signature) = (word(0), word(8), word(16), word(24));
         if magic != MAGIC
@@ -80,11 +90,11 @@ impl DeferredReader for Reader {
         })?;
         let count = remaining.min(max_bytes as u64) as usize;
         storage
-            .file
+            .file()?
             .seek(SeekFrom::Start(u64::from(handle.slot) + HEADER + offset))
             .map_err(io)?;
         let mut bytes = vec![0; count];
-        storage.file.read_exact(&mut bytes).map_err(io)?;
+        storage.file()?.read_exact(&mut bytes).map_err(io)?;
         Ok(ValueChunk {
             bytes,
             offset,
@@ -109,10 +119,7 @@ impl ValueSpool {
             })?;
         Ok(Self {
             reader: Arc::new(Reader {
-                storage: Mutex::new(Storage {
-                    file: tempfile::tempfile().map_err(io)?,
-                    length: 0,
-                }),
+                storage: Mutex::default(),
                 generation,
                 key: RandomState::new(),
             }),
@@ -163,11 +170,11 @@ impl ValueSpool {
             .reader
             .key
             .hash_one((self.reader.generation, start, length, tag));
-        storage.file.seek(SeekFrom::Start(start)).map_err(io)?;
+        storage.file()?.seek(SeekFrom::Start(start)).map_err(io)?;
         for word in [MAGIC, length, tag, signature] {
-            storage.file.write_all(&word.to_le_bytes()).map_err(io)?;
+            storage.file()?.write_all(&word.to_le_bytes()).map_err(io)?;
         }
-        storage.file.write_all(bytes).map_err(io)?;
+        storage.file()?.write_all(bytes).map_err(io)?;
         storage.length = next;
         Ok(Value::Deferred {
             handle,
@@ -214,15 +221,28 @@ mod tests {
         handle
     }
     #[test]
+    fn a_spool_without_large_values_creates_no_file() {
+        let mut spool = ValueSpool::new().unwrap();
+        let mut row = vec![Value::Integer(1), Value::Text("short".into())];
+        spool.defer_large(&mut row).unwrap();
+        assert!(spool.reader.storage.lock().unwrap().file.is_none());
+        spool.store(b"hello", true).unwrap();
+        assert!(spool.reader.storage.lock().unwrap().file.is_some());
+    }
+    #[test]
     fn copied_header_inside_payload_is_not_a_record() {
         let mut spool = ValueSpool::new().unwrap();
         let first = handle(spool.store(&[0; 64], false).unwrap());
         let mut storage = spool.reader.storage.lock().unwrap();
         let mut header = [0; HEADER as usize];
-        storage.file.seek(SeekFrom::Start(0)).unwrap();
-        storage.file.read_exact(&mut header).unwrap();
-        storage.file.seek(SeekFrom::Start(HEADER)).unwrap();
-        storage.file.write_all(&header).unwrap();
+        storage.file().unwrap().seek(SeekFrom::Start(0)).unwrap();
+        storage.file().unwrap().read_exact(&mut header).unwrap();
+        storage
+            .file()
+            .unwrap()
+            .seek(SeekFrom::Start(HEADER))
+            .unwrap();
+        storage.file().unwrap().write_all(&header).unwrap();
         drop(storage);
         assert!(
             spool
@@ -245,8 +265,12 @@ mod tests {
             let mut spool = ValueSpool::new().unwrap();
             let first = handle(spool.store(b"hello", true).unwrap());
             let mut storage = spool.reader.storage.lock().unwrap();
-            storage.file.seek(SeekFrom::Start(word)).unwrap();
-            storage.file.write_all(&u64::MAX.to_le_bytes()).unwrap();
+            storage.file().unwrap().seek(SeekFrom::Start(word)).unwrap();
+            storage
+                .file()
+                .unwrap()
+                .write_all(&u64::MAX.to_le_bytes())
+                .unwrap();
             drop(storage);
             assert!(spool.reader.read_chunk(first, 0, 1).is_err());
         }

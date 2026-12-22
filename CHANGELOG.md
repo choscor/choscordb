@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.
+- A SQLite database with thousands of tables opens with much less memory work.
+- Closing the app or a connection now always deletes the temporary result files, and a closed result always releases its memory.
 - The menu bar has a new order: File, Edit, View, Query, Rows, Database, Window and Help. Rows and Database are new, and Window now shows on Windows and Linux. Export result is in File, the SQL text commands are in Query, and Workspace recovery is in Help. Items that cannot run now are gray.
 - View has new items for Saved queries, the views of a table and full screen. Database has Edit connection and Disconnect. Help opens the list of keyboard shortcuts.
 - Start page, SQL workspace, Object explorer, Refresh saved connections and Query preferences are no longer in the menu bar. Quick search opens the first three. Refresh sidebar (F5) also refreshes the saved connections.

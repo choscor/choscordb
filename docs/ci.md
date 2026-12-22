@@ -72,7 +72,7 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `python-lint` | `ruff check` on `scripts` and `examples`. |
 | `python-format` | `ruff format --check` on `scripts` and `examples`. |
 | `actionlint` | The workflow files. |
-| `python-tests` | The `test_*.py` suites in `scripts/ci`, `scripts/design` and `scripts/release`. |
+| `python-tests` | The `test_*.py` suites in `scripts/ci`, `scripts/design`, `scripts/performance` and `scripts/release`. |
 | `rust-format` | `cargo fmt` style. |
 | `rust-check` | `cargo check` on all workspace targets and features. |
 | `rust-clippy` | `cargo clippy` on all targets and features, with warnings as errors. |
@@ -290,6 +290,36 @@ The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `
 A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
 This check needs a base ref, so it is not a `fast` stage.
 
+## Performance budgets
+
+`scripts/performance/gate.py` measures the app and the engine, and compares them with `tests/performance/baseline.json`.
+[Performance tests](testing.md#performance-tests) gives the scenarios.
+
+| Level | Stage | What it checks |
+| --- | --- | --- |
+| Light | `rust-tests` | The load tests of `crates/core/tests/load` with small data. They fail when memory grows with the data. |
+| Full | `performance-engine` | The instructions, the allocated memory and the peak memory of the engine |
+| Full | `performance-app` | The memory of the app, a session with 30 tabs, and a limit of 100 ms for each event |
+| Release | `performance-load` | The load tests with large data, and 32 PostgreSQL connections |
+| Release | `performance-soak` and `performance-app-soak` | An engine session and an app session. Each has four hours, and they run at the same time. |
+
+- The budgets do not use the elapsed time, because a shared computer does not give a stable time.
+  Valgrind counts the instructions. The count changes less than 1% between two runs.
+- `TOLERANCES` in `gate.py` gives the permitted increase for each metric. The gate ignores a difference of less than 1 MiB.
+- The 100 ms limit uses the 90th percentile of the repeated actions, and the best of three runs. Thus one delay from the computer does not fail the gate.
+- The limit becomes longer only on a computer that is slower than the baseline computer.
+- If a budget fails, find the change that causes it.
+- If the change explains the cost, record the new value with `--update` and give the reason in the pull request.
+- If the gate prints `improved`, also record the new value. If not, a later change can lose the improvement.
+
+Run the stages on Linux. The engine stage needs Valgrind, and the app stage needs `native-build`.
+
+```sh
+python3 scripts/ci/quality.py performance-engine
+python3 scripts/ci/quality.py native-build performance-app
+python3 scripts/performance/gate.py engine --update
+```
+
 ## Batches
 
 Each pull request goes into the branch `next` immediately, whatever its size. No workflow runs for it.
@@ -343,7 +373,7 @@ The release gate also calls each other workflow.
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, one result |
+| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, app performance budgets, one result |
 | `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests, native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
@@ -352,6 +382,7 @@ The release gate also calls each other workflow.
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `crash-tests.yml` | Weekly, manual | Crash and full-disk tests with more seeds |
 | `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
+| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load and the sessions of four hours. |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
