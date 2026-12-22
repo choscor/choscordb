@@ -1,0 +1,26 @@
+name: Fuzz tests
+on:
+  schedule:
+    - cron: '41 3 * * 6'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  search:
+    name: Search for new faults
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Give damaged input to each target for ten minutes
+        run: python3 scripts/ci/fuzz.py run --seconds 600 --private

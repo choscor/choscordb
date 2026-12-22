@@ -62,6 +62,8 @@ If the script finds a fault, it shows the panic and the path of the input.
 3. Fix the fault.
 4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
 
+The release gate runs each target for ten minutes. If it names a target, run that target on your computer for the same time.
+
 If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
 
 The `postgres_server`, `mysql_server` and `sql_server` targets use a local program that acts as the server.
@@ -355,6 +357,13 @@ The DuckDB tests need the engine library that ChoscorDB downloads. They need no 
    ```sh
    cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
    cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
+   ```
+
+4. After a change in `crates/driver-duckdb/src/ffi.rs`, look for memory errors with AddressSanitizer. On Linux:
+
+   ```sh
+   RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=address cargo test -p choscordb-driver-duckdb \
+     --target x86_64-unknown-linux-gnu --target-dir target/asan --locked -- --include-ignored
    ```
 
 ### MySQL fixtures in Docker
