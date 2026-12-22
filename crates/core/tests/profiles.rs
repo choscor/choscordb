@@ -97,7 +97,7 @@ fn initialization_failure_is_async_and_redacted() {
             assert!(
                 error
                     .message
-                    .starts_with("Could not open local connection storage"),
+                    .starts_with("Could not open the saved connections."),
                 "{}",
                 error.message
             );
@@ -220,4 +220,44 @@ fn the_row_limit_of_a_profile_is_saved_and_must_be_a_listed_choice() {
     assert!(
         matches!(event(&mut engine), Event::Profiles { profiles, .. } if profiles[0].row_limit == 500)
     );
+}
+
+#[test]
+fn a_data_file_that_cannot_open_says_why() {
+    let newer = |path: &std::path::Path| {
+        drop(choscordb_storage::Storage::open(path).unwrap());
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .execute("INSERT INTO schema_migrations(version) VALUES (1000)", [])
+            .unwrap();
+    };
+    let damaged = |path: &std::path::Path| std::fs::write(path, [7; 8192]).unwrap();
+    type Prepare<'a> = &'a dyn Fn(&std::path::Path);
+    let cases: [(Prepare, &str); 2] = [
+        (
+            &newer,
+            "Could not open the saved connections. A newer version of ChoscorDB saved this data. Update ChoscorDB to open it.",
+        ),
+        (
+            &damaged,
+            "Could not open the saved connections. The ChoscorDB data file is damaged.",
+        ),
+    ];
+    for (prepare, message) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("choscordb.sqlite");
+        prepare(&path);
+        let before = std::fs::read(&path).unwrap();
+        let config = EngineConfig {
+            storage_path: Some(path.clone()),
+            ..Default::default()
+        };
+        let mut engine = Engine::new(config, vec![]).unwrap();
+        engine.profile_list(1).unwrap();
+        match event(&mut engine) {
+            Event::ProfileFailed { error, .. } => assert_eq!(error.message, message),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
 }

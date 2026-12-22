@@ -474,6 +474,33 @@ docker run --detach --rm --name choscordb-mysql-implementation \
 Wait until `docker exec choscordb-mysql-implementation mysqladmin ping --silent` succeeds.
 Then run the fixture.
 
+## Crash and full-disk tests
+
+`crates/crash-tests` proves that saved work survives. Run it on Linux:
+
+```sh
+python3 scripts/ci/quality.py crash-tests
+```
+
+A seed makes each sequence of saves, and also selects the stop points when a call has more than 60 of them.
+Thus the same seed always gives the same test.
+
+| Test file | Fault | Rule |
+| --- | --- | --- |
+| `engine.rs` | `strace` stops the process at each write of the data file, or fails that write | After a restart, tabs, connections, passwords, settings and history are the last confirmed save or the save in progress. |
+| `documents.rs` | The same faults for SQL files, pins, imports, cell files and each export format | A file is the complete old version or the complete new version. |
+| `full_disk.rs` | A real disk of 2 MB becomes full | The app starts and shows the saved work. Saves work again when space is free. |
+
+A failed save must give one error that names the cause. It must never report success.
+A process stop does not lose data that is in the system cache. Thus these tests do not simulate a power failure.
+
+## Samples of released versions
+
+`crates/storage/tests/released` has one data file for each released version, written by the storage code of that version.
+The JSON file beside it is what that version read back.
+`released_versions.rs` opens each sample with the present code and makes sure that nothing is lost.
+Read [Version and changelog](release-macos.md#version-and-changelog) to add a sample for a release.
+
 ## SSL, SSH and network matrix
 
 These tests make sure that a connection is safe, or that it fails with an error that names the cause.

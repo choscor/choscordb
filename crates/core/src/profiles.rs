@@ -112,9 +112,9 @@ pub(crate) fn start(
                     let query = job.query;
                     let result = match storage.as_mut() {
                         Ok((storage, _)) => job.persist(storage),
-                        Err(_) => Err(DriverError::new(
+                        Err(error) => Err(DriverError::new(
                             ErrorKind::Io,
-                            "Could not open local history storage",
+                            error.describe("Could not open the query history."),
                         )),
                     };
                     if let Err(error) = result {
@@ -153,14 +153,14 @@ pub(crate) fn start(
                         }
                         guard.and_then(|_guard| execute(storage, credentials.as_ref(), command))
                     }
-                    Err(_) => {
+                    Err(error) => {
                         let error = DriverError::new(
                             ErrorKind::Io,
-                            if recovery {
-                                "Could not open local workspace storage"
+                            error.describe(if recovery {
+                                "Could not open the saved workspace."
                             } else {
-                                "Could not open local connection storage"
-                            },
+                                "Could not open the saved connections."
+                            }),
                         );
                         if let Command::Resolve(_, reply) = command {
                             send_reply(reply, Err(error));
@@ -198,16 +198,18 @@ fn credential_error(error: choscordb_credentials::CredentialError) -> DriverErro
     DriverError::new(ErrorKind::Io, error.to_string())
 }
 fn storage_error(error: StorageError) -> DriverError {
-    let (kind, message) = match error {
+    let (kind, message) = match &error {
         StorageError::InvalidProfile => (ErrorKind::InvalidInput, "Connection fields are invalid"),
         StorageError::ResourceLimit => {
             (ErrorKind::ResourceLimit, "Connection storage limit reached")
         }
         StorageError::ProfileMissing => (ErrorKind::StaleHandle, "Connection no longer exists"),
-        _ => (
-            ErrorKind::Io,
-            "Could not complete local connection operation",
-        ),
+        _ => {
+            return DriverError::new(
+                ErrorKind::Io,
+                error.describe("Could not save or read the connections."),
+            );
+        }
     };
     DriverError::new(kind, message)
 }
@@ -1432,16 +1434,21 @@ impl Engine {
     }
 }
 
-fn open_storage(path: Option<PathBuf>) -> Result<(Storage, Option<std::fs::File>), ()> {
+fn open_storage(path: Option<PathBuf>) -> Result<(Storage, Option<std::fs::File>), StorageError> {
     match path {
-        None => Storage::in_memory().map(|s| (s, None)).map_err(|_| ()),
+        None => Storage::in_memory().map(|storage| (storage, None)),
         Some(path) => {
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-                std::fs::create_dir_all(parent).map_err(|_| ())?;
+                std::fs::create_dir_all(parent).map_err(StorageError::PrivateFile)?;
             }
-            let storage = Storage::open(&path).map_err(|_| ())?;
-            let path = std::fs::canonicalize(path).map_err(|_| ())?;
-            let mut name = path.file_name().ok_or(())?.to_os_string();
+            let storage = Storage::open(&path)?;
+            let path = std::fs::canonicalize(path).map_err(StorageError::PrivateFile)?;
+            let mut name = path
+                .file_name()
+                .ok_or(StorageError::PrivateFile(
+                    std::io::ErrorKind::InvalidFilename.into(),
+                ))?
+                .to_os_string();
             name.push(".credentials.lock");
             let lock = std::fs::OpenOptions::new()
                 .read(true)
@@ -1449,7 +1456,7 @@ fn open_storage(path: Option<PathBuf>) -> Result<(Storage, Option<std::fs::File>
                 .create(true)
                 .truncate(false)
                 .open(path.with_file_name(name))
-                .map_err(|_| ())?;
+                .map_err(StorageError::PrivateFile)?;
             Ok((storage, Some(lock)))
         }
     }
