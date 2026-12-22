@@ -15,9 +15,10 @@ pub enum ErrorKind {
     ResourceLimit,
     Io,
     Internal,
+    OutcomeUnknown,
 }
 impl ErrorKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::InvalidInput,
         Self::Connection,
         Self::Authentication,
@@ -31,6 +32,7 @@ impl ErrorKind {
         Self::ResourceLimit,
         Self::Io,
         Self::Internal,
+        Self::OutcomeUnknown,
     ];
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL

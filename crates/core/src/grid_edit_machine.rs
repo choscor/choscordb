@@ -9,6 +9,7 @@ pub enum EditPhase {
     Planning,
     Applying,
     Failed,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,7 @@ pub enum GridEditEvent {
     Apply,
     Applied,
     ApplyFailed,
+    ApplyUnknown,
     Discard,
     Begin,
     Commit,
@@ -43,12 +45,13 @@ pub enum GridEditEvent {
 }
 
 impl EditPhase {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Clean,
         Self::Pending,
         Self::Planning,
         Self::Applying,
         Self::Failed,
+        Self::Unknown,
     ];
 }
 
@@ -57,13 +60,13 @@ impl TransactionPhase {
 }
 
 impl GridEditState {
-    pub const ALL: [Self; 15] = {
+    pub const ALL: [Self; 18] = {
         let mut all = [Self {
             edits: EditPhase::Clean,
             transaction: TransactionPhase::Inactive,
-        }; 15];
+        }; 18];
         let mut index = 0;
-        while index < 15 {
+        while index < 18 {
             all[index] = Self {
                 edits: EditPhase::ALL[index / 3],
                 transaction: TransactionPhase::ALL[index % 3],
@@ -75,7 +78,7 @@ impl GridEditState {
 }
 
 impl GridEditEvent {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Edit,
         Self::Plan,
         Self::Planned,
@@ -83,6 +86,7 @@ impl GridEditEvent {
         Self::Apply,
         Self::Applied,
         Self::ApplyFailed,
+        Self::ApplyUnknown,
         Self::Discard,
         Self::Begin,
         Self::Commit,
@@ -95,37 +99,66 @@ impl GridEditEvent {
 
 pub type GridEditTransitionError = TransitionError<GridEditState, GridEditEvent>;
 
+fn edit_step(state: &GridEditState, event: GridEditEvent) -> Option<EditPhase> {
+    use EditPhase as P;
+    use GridEditEvent as E;
+    Some(match (state.edits, event) {
+        (P::Clean | P::Pending | P::Failed | P::Unknown, E::Edit) => P::Pending,
+        (P::Pending, E::Plan) => P::Planning,
+        (P::Planning, E::Planned) => P::Pending,
+        (P::Planning, E::PlanFailed) => P::Failed,
+        (P::Pending, E::Apply) if state.transaction == TransactionPhase::Inactive => P::Applying,
+        (P::Applying, E::Applied) => P::Clean,
+        (P::Applying, E::ApplyFailed) => P::Failed,
+        (P::Applying, E::ApplyUnknown) => P::Unknown,
+        (P::Pending | P::Failed | P::Unknown, E::Discard) => P::Clean,
+        _ => return None,
+    })
+}
+
+fn transaction_step(state: &GridEditState, event: GridEditEvent) -> Option<TransactionPhase> {
+    use GridEditEvent as E;
+    use TransactionPhase as T;
+    let applying = state.edits == EditPhase::Applying;
+    Some(match (state.transaction, event) {
+        (T::Inactive, E::Begin) if !applying => T::Active,
+        (T::Active, E::Commit | E::Rollback) if !applying => T::Ending,
+        (T::Ending, E::Ended) => T::Inactive,
+        (T::Ending, E::EndFailed) => T::Active,
+        _ => return None,
+    })
+}
+
+fn disconnected(edits: EditPhase) -> EditPhase {
+    match edits {
+        EditPhase::Planning => EditPhase::Failed,
+        EditPhase::Applying => EditPhase::Unknown,
+        kept => kept,
+    }
+}
+
 pub fn step(
     state: &GridEditState,
     event: &GridEditEvent,
 ) -> Result<GridEditState, GridEditTransitionError> {
-    use EditPhase as P;
-    use GridEditEvent as E;
-    use TransactionPhase as T;
-    let GridEditState { edits, transaction } = *state;
-    let (edits, transaction) = match (edits, transaction, *event) {
-        (P::Clean | P::Pending | P::Failed, t, E::Edit) => (P::Pending, t),
-        (P::Pending, t, E::Plan) => (P::Planning, t),
-        (P::Planning, t, E::Planned) => (P::Pending, t),
-        (P::Planning, t, E::PlanFailed) => (P::Failed, t),
-        (P::Pending, T::Inactive, E::Apply) => (P::Applying, T::Inactive),
-        (P::Applying, t, E::Applied) => (P::Clean, t),
-        (P::Applying, t, E::ApplyFailed) => (P::Failed, t),
-        (P::Pending | P::Failed, t, E::Discard) => (P::Clean, t),
-        (e, T::Inactive, E::Begin) if e != P::Applying => (e, T::Active),
-        (e, T::Active, E::Commit | E::Rollback) if e != P::Applying => (e, T::Ending),
-        (e, T::Ending, E::Ended) => (e, T::Inactive),
-        (e, T::Ending, E::EndFailed) => (e, T::Active),
-        (P::Planning | P::Applying, _, E::Disconnect) => (P::Failed, T::Inactive),
-        (e, _, E::Disconnect) => (e, T::Inactive),
-        _ => {
-            return Err(TransitionError {
-                state: *state,
-                event: *event,
-            });
-        }
-    };
-    Ok(GridEditState { edits, transaction })
+    if *event == GridEditEvent::Disconnect {
+        return Ok(GridEditState {
+            edits: disconnected(state.edits),
+            transaction: TransactionPhase::Inactive,
+        });
+    }
+    let edits = edit_step(state, *event).map(|edits| GridEditState { edits, ..*state });
+    edits
+        .or_else(|| {
+            transaction_step(state, *event).map(|transaction| GridEditState {
+                transaction,
+                ..*state
+            })
+        })
+        .ok_or(TransitionError {
+            state: *state,
+            event: *event,
+        })
 }
 
 pub fn present(state: &GridEditState, detail: &str) -> Presentation {
@@ -141,6 +174,14 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
                 "Could not apply the grid changes",
                 detail,
                 RecoveryHint::Retry,
+            )
+        },
+        (P::Unknown, _) => Presentation {
+            body: Body::None,
+            ..Presentation::failed(
+                "Could not confirm that the grid changes are saved",
+                detail,
+                RecoveryHint::CheckDataFirst,
             )
         },
         (P::Pending, T::Active) => Presentation::idle(EDITS_NEED_NO_TRANSACTION),

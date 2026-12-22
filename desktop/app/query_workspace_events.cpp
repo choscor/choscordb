@@ -247,8 +247,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         e.request_token == editApplyToken_ && queryConnection_ == e.id) {
         editApplied_ = eventKind == "edit_applied";
         if (gridEditBusy())
-            stepGridEdit(editApplied_ ? GridEditEvent::Applied : GridEditEvent::ApplyFailed,
-                         text(e.error));
+            stepGridEdit(static_cast<GridEditEvent>(e.edit_outcome), text(e.error));
         if (editApplied_) {
             model_->clearAppliedEdits();
             quint64 total = 0;

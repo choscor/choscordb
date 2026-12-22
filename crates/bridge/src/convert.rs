@@ -190,6 +190,15 @@ fn capabilities(c: DriverCapabilities) -> u64 {
     .enumerate()
     .fold(0, |n, (bit, on)| n | ((on as u64) << bit))
 }
+fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
+    e.edit_outcome = match err.kind {
+        ErrorKind::OutcomeUnknown => ffi::GridEditEventDto::ApplyUnknown,
+        _ => ffi::GridEditEventDto::ApplyFailed,
+    };
+    error(e, err);
+    "edit_failed"
+}
+
 pub fn event(
     event: Event,
     leases: &std::sync::Mutex<Arena<choscordb_core::PageLease>>,
@@ -338,6 +347,7 @@ pub fn event(
             e.id = pack(connection);
             e.request_token = request_token;
             e.edit_affected_rows = summary.affected_rows;
+            e.edit_outcome = ffi::GridEditEventDto::Applied;
             "edit_applied"
         }
         Event::EditFailed {
@@ -347,8 +357,7 @@ pub fn event(
         } => {
             e.id = pack(connection);
             e.request_token = request_token;
-            error(&mut e, err);
-            "edit_failed"
+            edit_failed(&mut e, err)
         }
         Event::ExplainReady {
             connection,

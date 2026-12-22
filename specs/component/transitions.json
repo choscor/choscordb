@@ -1,0 +1,14 @@
+{
+  "states": ["Idle", "Downloading", "Installing", "Failed"],
+  "events": ["Start", "Fetched", "Installed", "Cancelled", "Fail"],
+  "transitions": [
+    ["Downloading", "Cancelled", "Idle"],
+    ["Downloading", "Fail", "Failed"],
+    ["Downloading", "Fetched", "Installing"],
+    ["Failed", "Start", "Downloading"],
+    ["Idle", "Start", "Downloading"],
+    ["Installing", "Cancelled", "Idle"],
+    ["Installing", "Fail", "Failed"],
+    ["Installing", "Installed", "Idle"]
+  ]
+}

@@ -568,6 +568,99 @@ async fn reviewed_batch_is_atomic_and_binds_values() {
 }
 #[tokio::test]
 #[ignore = "requires disposable live PostgreSQL fixture"]
+async fn rows_of_a_query_result_are_editable_for_each_comparable_type() {
+    let mut connection = PostgresDriver.connect(settings()).await.unwrap();
+    run(
+        &mut *connection,
+        "CREATE TEMP TABLE typed_rows(
+             id integer PRIMARY KEY, big bigint, small smallint, flag boolean, note text,
+             token uuid, day date, moment time, moment_zone time with time zone,
+             stamp timestamp, stamp_zone timestamptz, ratio real, exact double precision,
+             amount numeric(8,2), label varchar(20), code char(4), body jsonb)",
+        true,
+    )
+    .await;
+    run(
+        &mut *connection,
+        "INSERT INTO typed_rows VALUES (1, 2, 3, true, 'before',
+             '00000000-0000-0000-0000-000000000001', '2024-02-29', '01:02:03.5', '01:02:03+02',
+             '2024-02-29 01:02:03', '2024-02-29 01:02:03+00', 0.1, 0.1, 12.50, 'label', 'ab',
+             '{\"a\": 1}')",
+        true,
+    )
+    .await;
+    let mut cursor = connection
+        .execute("SELECT * FROM typed_rows", QueryOptions::default())
+        .await
+        .unwrap();
+    let columns = cursor.columns().to_vec();
+    let original = cursor
+        .fetch_page(PageSize::default())
+        .await
+        .unwrap()
+        .rows
+        .remove(0);
+    drop(cursor);
+    connection.commit().await.unwrap();
+    let mut request = GridEditRequest {
+        driver: GridEditDriver::Postgres,
+        qualified_name: "\"typed_rows\"".into(),
+        parameter_style: "$".into(),
+        reason: String::new(),
+        object_read_only: false,
+        columns: columns
+            .iter()
+            .map(|column| GridEditColumn {
+                name: column.name.clone(),
+                result_name: column.name.clone(),
+                database_type: column.database_type.clone(),
+                key: column.name == "id",
+                generated: false,
+                enum_source_column: String::new(),
+                enum_choices: vec![],
+            })
+            .collect(),
+        rows: vec![],
+    };
+    for column in &request.columns {
+        let mut single = request.clone();
+        single.columns = vec![GridEditColumn {
+            key: true,
+            ..column.clone()
+        }];
+        assert!(
+            grid_editability(&single).can_delete,
+            "a {} column stops the edit",
+            column.database_type
+        );
+    }
+    let mut current = original.clone();
+    current[4] = Value::Text("after".into());
+    let touched = (0..columns.len()).map(|index| index == 4).collect();
+    request.rows = vec![GridEditRow {
+        current,
+        original,
+        touched,
+        expressions: vec![],
+        inserted: false,
+        deleted: false,
+    }];
+    let plan = plan_grid_edits(&request).unwrap();
+    let statements = plan
+        .statements
+        .into_iter()
+        .map(|planned| planned.statement)
+        .collect();
+    connection
+        .apply_edit_batch(EditBatch { statements })
+        .await
+        .unwrap();
+    let rows = run(&mut *connection, "SELECT note FROM typed_rows", true).await;
+    assert_eq!(rows, vec![vec![Value::Text("after".into())]]);
+    connection.close().await.unwrap();
+}
+#[tokio::test]
+#[ignore = "requires disposable live PostgreSQL fixture"]
 async fn query_inspection_preserves_active_paging_cursor() {
     let mut c = PostgresDriver.connect(settings()).await.unwrap();
     run(&mut *c, "DROP TABLE IF EXISTS choscordb_edit_paging", true).await;

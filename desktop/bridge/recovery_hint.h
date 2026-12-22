@@ -33,6 +33,7 @@ enum class RecoveryHint : uint8_t {
     ChooseSupported,
     ReduceWork,
     CorrectQuery,
+    CheckDataFirst,
     ReportFault,
 };
 }

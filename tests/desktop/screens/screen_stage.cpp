@@ -24,6 +24,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QtTest>
+#include <utility>
 
 namespace choscordb::test {
 namespace {
@@ -263,7 +264,7 @@ QImage ScreenStage::picture() {
         next.fill(QColor(128, 128, 128));
         QPainter(&next).drawPixmap(0, 0, shown);
         same = next == image ? same + 1 : 0;
-        image = next;
+        image = std::move(next);
         return same == steadyPictures;
     });
     return still ? image : QImage();
