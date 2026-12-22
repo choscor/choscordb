@@ -18,18 +18,13 @@ jobs:
     timeout-minutes: 30
     services:
       clickhouse:
-        image: clickhouse/clickhouse-server:26.12
+        image: clickhouse/clickhouse-server:26.12@sha256:c52c6d004b4aa8e198b915b142604d6cd1f54a7507c8f506b8b22432b9c56507
         env:
           CLICKHOUSE_USER: choscor
           CLICKHOUSE_PASSWORD: Choscordb_test1
           CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
         ports:
           - 8123:8123
-        options: >-
-          --health-cmd "clickhouse-client --user choscor --password Choscordb_test1 --query 'SELECT 1'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 30
     env:
       CHOSCORDB_TEST_CLICKHOUSE: choscor/Choscordb_test1@127.0.0.1:8123/default
     steps:
@@ -40,6 +35,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Wait for ClickHouse
+        run: timeout 60 bash -c 'until curl --silent --fail http://127.0.0.1:8123/ping; do sleep 1; done'
       - name: Run ClickHouse driver integration tests
         run: cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
       - name: Run ClickHouse core integration tests

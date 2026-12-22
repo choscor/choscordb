@@ -295,7 +295,7 @@ def validate_clickhouse(workflow):
             "runs-on: ubuntu-24.04",
             "image: clickhouse/clickhouse-server:26.12",
             'CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"',
-            "--health-cmd ",
+            "until curl --silent --fail http://127.0.0.1:8123/ping",
             "CHOSCORDB_TEST_CLICKHOUSE: ",
             "@127.0.0.1:8123/default",
             "cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored",
@@ -626,7 +626,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         for suite in suites:
             self.assertIn(f'"--test", "{suite}"', text)
         images = re.findall(r"(?mi)^\s*image\s*=\s*\(?\s*\"([^\"]+)\"", text)
-        self.assertEqual(len(images), 8)
+        self.assertEqual(len(images), 9)
         for image in images:
             self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 

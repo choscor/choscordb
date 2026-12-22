@@ -211,6 +211,7 @@ impl Connection for ClickHouseConnection {
         Some("SET readonly = 2")
     }
     async fn transaction_state(&mut self) -> Result<Option<bool>> {
+        self.session.ensure_open().await?;
         Ok(Some(false))
     }
     fn cancellation_handle(&self) -> Arc<dyn CancelHandle> {

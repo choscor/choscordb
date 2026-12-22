@@ -3,7 +3,7 @@ use bytes::{Bytes, BytesMut};
 use choscordb_driver_api::{
     DriverError, ErrorKind, Result, Secret, ServerAddress, TcpRoute, TlsMode,
 };
-use choscordb_tls_material::TlsPolicy;
+use choscordb_tls_material::{TlsPolicy, ssl_unavailable};
 use http_body_util::{BodyExt, Full};
 use hyper::{
     HeaderMap, Request, StatusCode,
@@ -20,6 +20,7 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpStream,
+    task::JoinHandle,
     time::Instant,
 };
 use tokio_native_tls::TlsConnector;
@@ -46,6 +47,7 @@ pub(crate) struct Endpoint {
 
 pub(crate) struct Channel {
     sender: SendRequest<Full<Bytes>>,
+    ended: JoinHandle<hyper::Result<()>>,
     expires: Instant,
 }
 
@@ -64,9 +66,9 @@ async fn channel(
     io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
 ) -> hyper::Result<Channel> {
     let (sender, connection) = http1::handshake(TokioIo::new(io)).await?;
-    tokio::spawn(connection);
     Ok(Channel {
         sender,
+        ended: tokio::spawn(connection),
         expires: Instant::now() + DEFAULT_KEEP_ALIVE,
     })
 }
@@ -126,11 +128,16 @@ impl Endpoint {
     }
 
     fn handshake_failure(&self, detail: &str) -> DriverError {
-        if detail.to_lowercase().contains("wrong version number") {
-            return DriverError::new(
-                ErrorKind::Tls,
-                "This port does not use SSL. The HTTPS port of ClickHouse is usually 8443. Change the port, or turn off Use SSL.",
-            );
+        let detail_lower = detail.to_lowercase();
+        if detail_lower.contains("unexpected eof") {
+            return self.server.closed_early();
+        }
+        if detail_lower.contains("wrong version number") {
+            let mut failure = ssl_unavailable();
+            failure
+                .message
+                .push_str(" The HTTPS port of ClickHouse is usually 8443.");
+            return failure;
         }
         self.policy.handshake_failure(detail)
     }
@@ -203,7 +210,14 @@ impl Endpoint {
                 }
                 Err(mut failure) => match failure.take_message() {
                     Some(unsent) if reused => request = unsent,
-                    _ => return Err(self.exchange_failure(failure.error())),
+                    _ => {
+                        drop(active.sender);
+                        let failure = match active.ended.await {
+                            Ok(Err(cause)) if failure.error().is_canceled() => cause,
+                            _ => failure.into_error(),
+                        };
+                        return Err(self.exchange_failure(&failure));
+                    }
                 },
             }
         }

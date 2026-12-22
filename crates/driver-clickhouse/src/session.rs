@@ -18,6 +18,7 @@ use tokio::{sync::oneshot, time::Instant};
 
 const SESSION_SECONDS: &str = "3600";
 const STOP_WAIT: Duration = Duration::from_secs(5);
+const REACH_WAIT: Duration = Duration::from_secs(2);
 
 pub(crate) type Texts = Vec<Option<String>>;
 
@@ -188,9 +189,10 @@ impl Client {
         let Some(id) = self.running.take() else {
             return interrupt;
         };
-        match self.kill(id.clone()).await {
+        match self.kill_while_reachable(id.clone()).await {
             Ok(()) => interrupt,
-            Err(_) => {
+            Err(error) => {
+                self.closed = error.kind == ErrorKind::Disconnected;
                 self.unsettled = Some(id);
                 DriverError::new(
                     interrupt.kind,
@@ -201,6 +203,26 @@ impl Client {
                 )
             }
         }
+    }
+
+    async fn kill_while_reachable(&self, id: String) -> Result<()> {
+        let mut kill = std::pin::pin!(self.kill(id));
+        tokio::select! {
+            biased;
+            result = &mut kill => match result {
+                Err(error) if error.kind == ErrorKind::Connection => Err(closed()),
+                result => result,
+            },
+            reached = self.reaches_server() => {
+                if reached { kill.await } else { Err(closed()) }
+            }
+        }
+    }
+
+    async fn reaches_server(&self) -> bool {
+        let mut channel = None;
+        let probe = self.endpoint.post(&mut channel, "", "SELECT 1".into());
+        matches!(tokio::time::timeout(REACH_WAIT, probe).await, Ok(Ok(_)))
     }
 
     async fn kill(&self, id: String) -> Result<()> {
@@ -341,6 +363,13 @@ impl Session {
         {
             cancel.request();
         }
+    }
+
+    pub(crate) async fn ensure_open(&self) -> Result<()> {
+        if self.client.lock().await.closed {
+            return Err(closed());
+        }
+        Ok(())
     }
 
     pub(crate) async fn close(&self) {
