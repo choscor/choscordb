@@ -9,13 +9,13 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/dialog_shell/dialog_shell.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFutureWatcher>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -236,22 +236,16 @@ void MainWindow::showDiagnosticsExport() {
                                   sections);
     summary->setObjectName("diagnosticsSummary");
     sections->bodyLayout()->addWidget(summary);
-    auto* destinationRow = new QWidget(sections);
-    auto* destinationLayout = new QHBoxLayout(destinationRow);
-    destinationLayout->setContentsMargins(0, 0, 0, 0);
-    destinationLayout->setSpacing(design::spacing(design::Spacing::Two));
-    auto* destination = new QLineEdit(destinationRow);
+    auto* destination = new QLineEdit(sections);
     destination->setObjectName("diagnosticsDestination");
     destination->setAccessibleName(tr("Diagnostics bundle destination"));
     destination->setEnabled(diagnostics_ != nullptr);
-    auto* destinationValidation = new design::FieldValidation(destination, destinationRow);
-    destinationLayout->addWidget(destinationValidation, 1);
-    auto* browse = new design::Button(tr("Browse…"), destinationRow);
+    auto* destinationRow = new design::PathRow(destination, sections);
+    auto* destinationValidation = destinationRow->validation();
+    auto* browse = destinationRow->browse();
     browse->setObjectName("diagnosticsBrowse");
     browse->setAccessibleName(tr("Choose diagnostics bundle destination"));
-    browse->setVariant(design::ButtonVariant::Outline);
     browse->setEnabled(diagnostics_ != nullptr);
-    destinationLayout->addWidget(browse);
     auto* form = sections->addForm();
     sections->addFormRow(form, tr("Destination"), destinationRow);
     auto* clear = sections->addAction(design::DialogActionRole::DestructiveUtility,

@@ -342,7 +342,7 @@ fn export_transport_publishes_original_rows_and_retires_handle() {
     assert!(fetch_page_at(&mut engine, q.id, 0).accepted);
     let page = await_event(&mut engine, "stored_page");
     assert!(release_page_lease(&mut engine, page.lease_id).accepted);
-    let job = start_export_dialect(
+    let job = start_result_export(
         &mut engine,
         q.id,
         destination.to_str().unwrap(),
@@ -998,7 +998,7 @@ fn execution_ranges_follow_the_connection_dialect() {
 #[test]
 fn export_dialect_rejects_unknown_names() {
     let mut engine = new_engine();
-    let result = start_export_dialect(
+    let result = start_result_export(
         &mut engine,
         0,
         "/unused",
@@ -1007,7 +1007,7 @@ fn export_dialect_rejects_unknown_names() {
         "unknown",
     );
     assert!(!result.accepted);
-    assert_eq!(result.error, "Unknown SQL dialect");
+    assert_eq!(result.error, "Choose a supported SQL dialect.");
 }
 
 #[test]

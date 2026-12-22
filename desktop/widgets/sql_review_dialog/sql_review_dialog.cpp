@@ -5,7 +5,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
 #include "design_system/text/text.h"
-#include <QHBoxLayout>
+#include "design_system/text_area/text_area_style.h"
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
@@ -29,10 +29,7 @@ bool confirmSqlReview(QWidget* parent, const SqlReview& review) {
     layout->addWidget(description);
     auto* preview = new QPlainTextEdit(review.sql, sections);
     preview->setObjectName(review.objectPrefix + QStringLiteral("Review"));
-    preview->setReadOnly(true);
-    preview->setProperty("designRole", "codePreview");
-    preview->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
+    design::configureCodePreview(*preview);
     layout->addWidget(preview);
     auto* cancel = sections->addAction(design::DialogActionRole::Dismiss, QObject::tr("Cancel"));
     cancel->setObjectName(review.objectPrefix + QStringLiteral("Cancel"));

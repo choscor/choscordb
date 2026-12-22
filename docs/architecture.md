@@ -81,6 +81,7 @@ This section keeps only the reasons that the code does not show.
 | Schema ER diagram | `crates/driver-api/src/schema_graph.rs`, `crates/core/src/schema_graph_layout.rs` |
 | Triggers | `crates/core/src/trigger_script.rs` |
 | Excel export | `crates/export/src/xlsx.rs` |
+| Result export choices and checks | `crates/core/src/result_export.rs` |
 | Table export | `crates/core/src/table_export.rs` |
 | Table import | `crates/core/src/table_import.rs`, `crates/driver-api/src/row_import.rs` |
 | Run a SQL file | `crates/core/src/sql_file.rs`, `crates/sql-language/src/script.rs` |
