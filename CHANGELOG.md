@@ -34,6 +34,10 @@
 - The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
 - Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
 - A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- A failed connection now says why: the host is unknown, the port refuses the connection, the server does not answer, or the port belongs to a different server type. SSH failures say if the host key is not trusted, if it changed, or if the server refused the sign-in.
+- A connection that the server or the network drops now shows as disconnected, also during a query.
+- Fixed PostgreSQL: the query after a timeout or a stop could fail with "current transaction is aborted".
+- A client certificate that the server refuses, or a client key that does not belong to the certificate, now has a clear error.
 - The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
 - Errors in dialogs now have more space and rounded corners.
 - Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.

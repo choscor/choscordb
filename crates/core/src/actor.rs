@@ -390,6 +390,28 @@ pub(super) async fn execute_ddl(connection: &mut dyn Connection, sql: &str) -> R
     let closed = cursor.close().await;
     outcome.and(closed)
 }
+async fn session_ended(
+    connection: &mut dyn Connection,
+    shutdown: &mut watch::Receiver<bool>,
+    events: &EventSink,
+    id: ConnectionId,
+) -> bool {
+    match metadata_operation(connection.transaction_state(), shutdown).await {
+        Ok(Some(active)) => {
+            send(
+                events,
+                Event::TransactionState {
+                    connection: id,
+                    active,
+                },
+            )
+            .await;
+            false
+        }
+        Ok(None) => false,
+        Err(error) => error.kind == ErrorKind::Disconnected,
+    }
+}
 async fn metadata_operation<T>(
     operation: impl std::future::Future<Output = Result<T>>,
     shutdown: &mut watch::Receiver<bool>,
@@ -1278,7 +1300,7 @@ pub(crate) async fn run(
                     },
                 )
                 .await;
-                let outcome = if let Some((object, time)) = object {
+                let mut outcome = if let Some((object, time)) = object {
                     let result = metadata_operation(
                         connection.open_object(&object, &time, raw_limit),
                         &mut shutdown,
@@ -1399,20 +1421,9 @@ pub(crate) async fn run(
                         if let Some(history) = &mut history {
                             history.fail(error.kind).await;
                         }
-                        if !outcome.poisoned
-                            && error.kind != ErrorKind::Disconnected
-                            && let Ok(Some(active)) =
-                                metadata_operation(connection.transaction_state(), &mut shutdown)
-                                    .await
-                        {
-                            send(
-                                &events,
-                                Event::TransactionState {
-                                    connection: id,
-                                    active,
-                                },
-                            )
-                            .await;
+                        if !outcome.poisoned {
+                            outcome.poisoned =
+                                session_ended(&mut *connection, &mut shutdown, &events, id).await;
                         }
                         failure(&events, query, error).await;
                     }
@@ -2447,9 +2458,10 @@ pub(crate) async fn run(
         }
         if statement && sql_active.as_ref().is_none_or(|a| a.completed) {
             let state = metadata_operation(connection.transaction_state(), &mut shutdown).await;
-            if let Err(error) = &state
-                && error.kind != ErrorKind::Disconnected
-            {
+            if let Err(error) = &state {
+                if error.kind == ErrorKind::Disconnected {
+                    break;
+                }
                 send(
                     &events,
                     Event::OperationFailed {

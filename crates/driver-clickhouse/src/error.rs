@@ -1,4 +1,4 @@
-use choscordb_driver_api::{DriverError, ErrorKind};
+use choscordb_driver_api::{DriverError, ErrorKind, ServerAddress};
 
 pub(crate) const UNKNOWN_DATABASE: u32 = 81;
 pub(crate) const SESSION_NOT_FOUND: u32 = 372;
@@ -39,20 +39,18 @@ pub(crate) fn exception(text: &str) -> Option<DriverError> {
     Some(DriverError::new(kind(code), shown).with_code(code.to_string()))
 }
 
-pub(crate) fn refused(status: u16, body: &str) -> DriverError {
+pub(crate) fn refused(server: &ServerAddress, body: &str) -> DriverError {
     exception(body).unwrap_or_else(|| {
         let text = body
             .split_whitespace()
             .take(40)
             .collect::<Vec<_>>()
             .join(" ");
-        DriverError::new(
-            ErrorKind::Connection,
-            format!(
-                "The server did not answer as a ClickHouse HTTP server (status {status}). {text}"
-            )
-            .trim_end(),
-        )
+        let mut failure = server.text_failure("");
+        if !text.is_empty() {
+            failure.message = format!("{} The server says: {text}", failure.message);
+        }
+        failure
     })
 }
 
@@ -128,6 +126,7 @@ pub(crate) fn over_budget() -> DriverError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use choscordb_driver_api::ServerRoute;
 
     #[test]
     fn exceptions_keep_the_text_and_the_code() {
@@ -150,13 +149,19 @@ mod tests {
     }
 
     #[test]
-    fn other_answers_name_the_status() {
-        let error = refused(400, "Port 9000 is for clickhouse-client\r\nprogram");
+    fn other_answers_name_the_server_and_its_text() {
+        let server = ServerAddress::new("ClickHouse", "db.example", 9000, ServerRoute::Direct);
+        let error = refused(&server, "Port 9000 is for clickhouse-client\r\nprogram");
         assert_eq!(error.kind, ErrorKind::Connection);
         assert!(
             error
                 .message
-                .ends_with("(status 400). Port 9000 is for clickhouse-client program")
+                .starts_with("db.example:9000 did not answer as ClickHouse.")
+        );
+        assert!(
+            error
+                .message
+                .ends_with("The server says: Port 9000 is for clickhouse-client program")
         );
     }
 }

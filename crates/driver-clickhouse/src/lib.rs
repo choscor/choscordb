@@ -18,13 +18,17 @@ use choscordb_driver_api::{
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
     EditQueryTarget, EditStream, EditTarget, ErrorKind, MAX_DATABASE_CHOICES, MetadataPage,
     ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    ResultSpool, Row, SchemaObject, SessionOpener, StructureDialect, TcpRouteOptions, TlsIdentity,
-    TlsMode, ValueSpool, named_database_list,
+    ResultSpool, Row, SchemaObject, ServerAddress, SessionOpener, StructureDialect,
+    TcpRouteOptions, TlsIdentity, TlsMode, ValueSpool, named_database_list,
 };
 use choscordb_tls_material::{TlsPolicy, TrustedRoots, native_connector};
 use http::Endpoint;
 use session::{Client, Guard, Job, Session};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::AtomicBool},
+    time::Duration,
+};
 use tokio::time::Instant;
 
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
@@ -98,8 +102,9 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
     .validate()?;
     let host = route.host.clone();
     let connect_timeout = route.connect_timeout();
+    let server = route.server_address("ClickHouse");
     let (policy, tls) = encryption(tls, root_certificate, tls_identity).await?;
-    let open = async move {
+    ServerAddress::answer_within(server.clone(), connect_timeout, async move {
         let mut endpoint = Endpoint {
             route: route.open(fresh).await?,
             host,
@@ -111,16 +116,15 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
             tls,
             policy,
             connect_timeout,
+            server: server.clone(),
+            answered: AtomicBool::new(false),
         };
         endpoint.choose_transport().await?;
-        ClickHouseConnection::open(Arc::new(endpoint), Arc::from(database)).await
-    };
-    let connection = tokio::time::timeout(connect_timeout, open)
-        .await
-        .map_err(|_| {
-            DriverError::new(ErrorKind::Timeout, "The ClickHouse connection timed out")
-        })??;
-    Ok(Box::new(connection))
+        let connection =
+            ClickHouseConnection::open(Arc::new(endpoint), Arc::from(database)).await?;
+        Ok(Box::new(connection) as Box<dyn Connection>)
+    })
+    .await
 }
 
 async fn encryption(

@@ -10,7 +10,7 @@ use std::{io::Read, path::Path};
 use zeroize::Zeroizing;
 
 pub use connector::native_connector;
-pub use failure::{TlsPolicy, TrustedRoots, ssl_unavailable};
+pub use failure::{TlsPolicy, TrustedRoots, client_certificate_refused, ssl_unavailable};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
 const PEM_BEGIN: &[u8] = b"-----BEGIN ";
@@ -97,19 +97,29 @@ pub fn client_identity(identity: &TlsIdentity) -> Result<ClientIdentity> {
         Some(path) => read(path, "client key file")?,
         None if is_pem(&certificate) => certificate.clone(),
         None => {
-            return Ok(ClientIdentity {
-                archive: certificate,
-                password: identity.password.as_ref().map_or_else(
-                    || Secret::new(String::new()),
-                    |password| Secret::new(password.expose()),
-                ),
-            });
+            let password = identity.password.as_ref().map_or("", Secret::expose);
+            return usable(
+                ClientIdentity {
+                    archive: certificate,
+                    password: Secret::new(password),
+                },
+                "Cannot unlock the client certificate. Check the file and the key password.",
+            );
         }
     };
-    bundle(
-        &certificates(&certificate, NAME)?,
-        &key::private_key(&key, identity.password.as_ref())?,
+    usable(
+        bundle(
+            &certificates(&certificate, NAME)?,
+            &key::private_key(&key, identity.password.as_ref())?,
+        )?,
+        "The client key does not belong to the client certificate. Choose the key of this certificate.",
     )
+}
+
+fn usable(identity: ClientIdentity, message: &str) -> Result<ClientIdentity> {
+    native_tls::Identity::from_pkcs12(&identity.archive, identity.password.expose())
+        .map_err(|_| invalid(message))?;
+    Ok(identity)
 }
 
 fn bundle(certificates: &[Vec<u8>], key: &[u8]) -> Result<ClientIdentity> {

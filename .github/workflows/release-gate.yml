@@ -46,6 +46,10 @@ jobs:
     name: SQL Server
     needs: candidate
     uses: ./.github/workflows/sqlserver-integration.yml
+  network:
+    name: SSL and network
+    needs: candidate
+    uses: ./.github/workflows/network-matrix.yml
   duckdb:
     name: DuckDB
     needs: candidate
@@ -90,7 +94,7 @@ jobs:
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, clickhouse, coverage, security, codeql, dynamic, packages, macpackage, mutation]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, clickhouse, coverage, security, codeql, dynamic, packages, macpackage, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

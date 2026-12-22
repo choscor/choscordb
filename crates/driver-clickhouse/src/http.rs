@@ -1,6 +1,8 @@
 use crate::error::{lost, refused, unreadable};
 use bytes::{Bytes, BytesMut};
-use choscordb_driver_api::{DriverError, ErrorKind, Result, Secret, TcpRoute, TlsMode};
+use choscordb_driver_api::{
+    DriverError, ErrorKind, Result, Secret, ServerAddress, TcpRoute, TlsMode,
+};
 use choscordb_tls_material::TlsPolicy;
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -10,7 +12,11 @@ use hyper::{
     header::{CONTENT_LENGTH, HOST, HeaderValue},
 };
 use hyper_util::rt::TokioIo;
-use std::{collections::VecDeque, time::Duration};
+use std::{
+    collections::VecDeque,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpStream,
@@ -34,18 +40,13 @@ pub(crate) struct Endpoint {
     pub(crate) tls: Option<TlsConnector>,
     pub(crate) policy: TlsPolicy,
     pub(crate) connect_timeout: Duration,
+    pub(crate) server: ServerAddress,
+    pub(crate) answered: AtomicBool,
 }
 
 pub(crate) struct Channel {
     sender: SendRequest<Full<Bytes>>,
     expires: Instant,
-}
-
-fn unreachable_server(error: &std::io::Error) -> DriverError {
-    DriverError::new(
-        ErrorKind::Connection,
-        format!("Cannot connect to the ClickHouse server: {error}"),
-    )
 }
 
 fn header(value: &str, name: &str) -> Result<HeaderValue> {
@@ -59,10 +60,10 @@ fn header(value: &str, name: &str) -> Result<HeaderValue> {
     Ok(value)
 }
 
-async fn channel(io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Result<Channel> {
-    let (sender, connection) = http1::handshake(TokioIo::new(io))
-        .await
-        .map_err(|error| lost(&error.to_string()))?;
+async fn channel(
+    io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+) -> hyper::Result<Channel> {
+    let (sender, connection) = http1::handshake(TokioIo::new(io)).await?;
     tokio::spawn(connection);
     Ok(Channel {
         sender,
@@ -71,14 +72,41 @@ async fn channel(io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Re
 }
 
 impl Endpoint {
+    fn route_failure_or(&self, other: impl FnOnce() -> DriverError) -> DriverError {
+        self.route.take_failure().unwrap_or_else(other)
+    }
+
     async fn tcp(&self) -> Result<TcpStream> {
-        let stream = TcpStream::connect((self.route.host.as_str(), self.route.port))
-            .await
-            .map_err(|error| unreachable_server(&error))?;
-        stream
-            .set_nodelay(true)
-            .map_err(|error| unreachable_server(&error))?;
-        Ok(stream)
+        let connect = async {
+            let stream = TcpStream::connect((self.route.host.as_str(), self.route.port)).await?;
+            stream.set_nodelay(true)?;
+            Ok(stream)
+        };
+        connect.await.map_err(|error: std::io::Error| {
+            self.route_failure_or(|| self.server.connection_failure(&error))
+        })
+    }
+
+    fn exchange_failure(&self, error: &hyper::Error) -> DriverError {
+        self.route_failure_or(|| {
+            if self.answered.load(Ordering::Relaxed) {
+                return lost(&failure_text(error));
+            }
+            let cause = std::error::Error::source(error)
+                .and_then(|cause| cause.downcast_ref::<hyper::Error>())
+                .unwrap_or(error);
+            let mut failure = if cause.is_incomplete_message() || cause.is_canceled() {
+                self.server.closed_early()
+            } else {
+                self.server.connection_failure(cause)
+            };
+            if self.policy.mode == TlsMode::Disable {
+                failure
+                    .message
+                    .push_str(" If the port uses HTTPS, turn on Use SSL.");
+            }
+            failure
+        })
     }
 
     pub(crate) async fn choose_transport(&mut self) -> Result<()> {
@@ -111,21 +139,22 @@ impl Endpoint {
         let connect = async {
             let stream = self.tcp().await?;
             match &self.tls {
-                None => channel(stream).await,
+                None => channel(stream)
+                    .await
+                    .map_err(|error| self.exchange_failure(&error)),
                 Some(tls) => {
-                    let stream = tls
-                        .connect(&self.host, stream)
+                    let stream = tls.connect(&self.host, stream).await.map_err(|error| {
+                        self.route_failure_or(|| self.handshake_failure(&error.to_string()))
+                    })?;
+                    channel(stream)
                         .await
-                        .map_err(|error| self.handshake_failure(&error.to_string()))?;
-                    channel(stream).await
+                        .map_err(|error| self.exchange_failure(&error))
                 }
             }
         };
         tokio::time::timeout(self.connect_timeout, connect)
             .await
-            .map_err(|_| {
-                DriverError::new(ErrorKind::Timeout, "The ClickHouse connection timed out")
-            })?
+            .map_err(|_| self.server.timed_out())?
     }
 
     fn request(&self, query: &str, sql: &Bytes) -> Result<Request<Full<Bytes>>> {
@@ -167,23 +196,24 @@ impl Endpoint {
                     let keep = keep_alive(&head.headers);
                     active.expires = Instant::now() + keep;
                     *channel = Some(active);
-                    return Reply::accept(head.status, head.headers, body).await;
+                    let reply =
+                        Reply::accept(head.status, head.headers, body, &self.server).await?;
+                    self.answered.store(true, Ordering::Relaxed);
+                    return Ok(reply);
                 }
                 Err(mut failure) => match failure.take_message() {
                     Some(unsent) if reused => request = unsent,
-                    _ => {
-                        let detail = failure.error().to_string();
-                        return Err(if self.tls.is_none() {
-                            lost(&format!(
-                                "{detail}. If the port uses HTTPS, turn on Use SSL."
-                            ))
-                        } else {
-                            lost(&detail)
-                        });
-                    }
+                    _ => return Err(self.exchange_failure(failure.error())),
                 },
             }
         }
+    }
+}
+
+fn failure_text(error: &hyper::Error) -> String {
+    match std::error::Error::source(error) {
+        Some(cause) => format!("{error}: {cause}"),
+        None => error.to_string(),
     }
 }
 
@@ -224,7 +254,12 @@ fn written_rows(headers: &HeaderMap) -> Option<u64> {
 }
 
 impl Reply {
-    async fn accept(status: StatusCode, headers: HeaderMap, body: Incoming) -> Result<Self> {
+    async fn accept(
+        status: StatusCode,
+        headers: HeaderMap,
+        body: Incoming,
+        server: &ServerAddress,
+    ) -> Result<Self> {
         let mut reply = Self {
             format: text(&headers, "x-clickhouse-format"),
             written_rows: written_rows(&headers),
@@ -240,10 +275,7 @@ impl Reply {
             return Ok(reply);
         }
         while reply.buffer.len() < MAX_ERROR_BODY && reply.fill().await? {}
-        Err(refused(
-            status.as_u16(),
-            &String::from_utf8_lossy(&reply.buffer),
-        ))
+        Err(refused(server, &String::from_utf8_lossy(&reply.buffer)))
     }
 
     async fn fill(&mut self) -> Result<bool> {
@@ -262,7 +294,7 @@ impl Reply {
                 Some(Err(error)) => {
                     let tail = [&self.last[..], b"\n", &self.buffer[..]].concat();
                     return Err(crate::error::exception(&String::from_utf8_lossy(&tail))
-                        .unwrap_or_else(|| lost(&error.to_string())));
+                        .unwrap_or_else(|| lost(&failure_text(&error))));
                 }
             }
         }

@@ -1,5 +1,7 @@
 use choscordb_driver_api::{DriverError, Result, TlsIdentity, TlsMode};
-use choscordb_tls_material::{TlsPolicy, native_connector, ssl_unavailable};
+use choscordb_tls_material::{
+    TlsPolicy, client_certificate_refused, native_connector, ssl_unavailable,
+};
 use postgres_native_tls::MakeTlsConnector;
 use std::{error::Error as _, path::PathBuf};
 
@@ -21,8 +23,12 @@ pub fn failure(policy: &TlsPolicy, error: &tokio_postgres::Error) -> Option<Driv
         if cause.is::<native_tls::Error>() {
             return Some(policy.handshake_failure(&cause.to_string()));
         }
-        if cause.to_string() == DECLINED {
+        let text = cause.to_string();
+        if text == DECLINED {
             return Some(ssl_unavailable());
+        }
+        if let Some(refused) = client_certificate_refused(&text) {
+            return Some(refused);
         }
         source = cause.source();
     }
