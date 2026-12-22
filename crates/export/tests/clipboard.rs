@@ -136,3 +136,16 @@ fn format_codes_round_trip() {
     assert!(ClipboardFormat::parse("sql_insert", "\"t\"", None).is_err());
     assert!(ClipboardFormat::parse("xml", "", None).is_err());
 }
+
+#[test]
+fn sqlite_insert_keeps_a_whole_real_apart_from_an_integer() {
+    let format = ClipboardFormat::SqlInsert {
+        table: "\"t\"".into(),
+        dialect: SqlDialect::Sqlite,
+    };
+    let row = vec![Value::Real(5412082539961835.0), Value::Real(1.5)];
+    assert_eq!(
+        render_clipboard(&format, &names(), &[row]).unwrap(),
+        "INSERT INTO \"t\" (\"id\", \"name\") VALUES (5412082539961835.0, 1.5);\n"
+    );
+}

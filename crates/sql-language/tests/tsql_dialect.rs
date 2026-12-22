@@ -196,3 +196,24 @@ fn formatting_keeps_go_on_its_own_line() {
         );
     }
 }
+
+#[test]
+fn formatting_never_puts_a_name_on_its_own_line_as_a_batch_separator() {
+    let options = FormatOptions {
+        indent: 2,
+        uppercase_keywords: true,
+    };
+    let sql = "select go from go where go = 1";
+    let formatted = format_sql(sql, SqlDialect::SqlServer, options, FormatStyle::Pretty).unwrap();
+    assert_eq!(formatted, "SELECT go\nFROM go\nWHERE go = 1");
+    assert_eq!(
+        format_sql(
+            "select a@b",
+            SqlDialect::SqlServer,
+            options,
+            FormatStyle::Minify
+        )
+        .unwrap(),
+        "SELECT a@b"
+    );
+}

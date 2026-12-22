@@ -600,10 +600,12 @@ dependencies = [
  "choscordb-result-store",
  "choscordb-sql-language",
  "choscordb-storage",
+ "choscordb-test-inputs",
  "csv",
  "fs2",
  "hayro",
  "nix",
+ "proptest",
  "rusqlite",
  "rustix",
  "serde",
@@ -809,6 +811,8 @@ name = "choscordb-sql-language"
 version = "0.2.1"
 dependencies = [
  "choscordb-driver-api",
+ "choscordb-test-inputs",
+ "proptest",
  "regex",
  "tree-sitter",
  "tree-sitter-sequel",
@@ -825,6 +829,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "choscordb-test-inputs"
+version = "0.2.1"
+dependencies = [
+ "choscordb-driver-api",
+ "proptest",
 ]
 
 [[package]]
