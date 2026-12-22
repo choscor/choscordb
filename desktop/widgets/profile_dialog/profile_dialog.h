@@ -63,6 +63,7 @@ class ProfileDialog final : public DialogShell {
     void updateTrustControls();
     bool stepTrust(ProfileTestEvent event, const QString& detail = {});
     QWidget* validated(QWidget* field);
+    void trackValidation(QWidget* field, design::FieldValidation* validation);
     design::FieldValidation* validationFor(QWidget* field) const;
     void showFieldError(QWidget* field, const QString& message);
     void createPrivateKeyControls();

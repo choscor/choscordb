@@ -8,6 +8,7 @@
 #include "design_system/history_row/history_row.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "design_system/theme.h"
 #include "models/history_model.h"
 #include "widgets/screen_state/screen_state.h"
@@ -207,11 +208,7 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
     previewLayout->addLayout(previewToolbar);
     preview_ = new QPlainTextEdit(body);
     preview_->setObjectName("historyPreview");
-    preview_->setReadOnly(true);
-    preview_->setProperty("designRole", "codePreview");
-    preview_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    preview_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*preview_);
     previewLayout->addWidget(preview_, 1);
     footer_ = new design::StatusLine(body);
     footer_->setObjectName("historyFooter");

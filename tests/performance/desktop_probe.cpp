@@ -148,9 +148,7 @@ class Probe : public QObject {
             [this](const choscordb::BridgeEvent& event) {
                 const auto kind =
                     QString::fromUtf8(event.kind.data(), qsizetype(event.kind.size()));
-                if (kind == "query_state" &&
-                    QString::fromUtf8(event.state.data(), qsizetype(event.state.size())) ==
-                        "queued")
+                if (kind == "query_state" && event.query_state == choscordb::QueryStateDto::Queued)
                     ++executions_;
                 if (kind == "query_failed") {
                     const auto errorKind = QString::fromUtf8(event.error_kind.data(),
@@ -159,8 +157,7 @@ class Probe : public QObject {
                         return;
                     finish("Query failed during measurement");
                 } else if (kind == "query_state" && wideStep_ == "page" &&
-                           QString::fromUtf8(event.state.data(), qsizetype(event.state.size())) ==
-                               "queued") {
+                           event.query_state == choscordb::QueryStateDto::Queued) {
                     query_ = event.id;
                 } else if (kind == "stored_page" && browsing_) {
                     query_ = event.id;
@@ -411,7 +408,7 @@ class Probe : public QObject {
             wideStep_ = "sort";
             app_.measurementPhase = "wide-sort";
             wideStart_ = now();
-            if (!workspace_->adapter()->applyResultView(query_, {}, 0, "descending"))
+            if (!workspace_->adapter()->applyResultView(query_, {}, {{0, "descending"}}))
                 finish("The wide sort was not accepted");
         } else if (wideStep_ == "sort") {
             if (model->rowCount() == 0 || first() != WideRows)

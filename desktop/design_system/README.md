@@ -11,8 +11,8 @@ This library owns reusable presentation and Qt control customization.
 | Button group | `button_group/`: `ButtonGroup` layout and adjoining edges |
 | Text | `text/`: semantic `Text` label and typography-aware sizing |
 | Label, badge, keyboard hint | `label/`, `badge/`, `kbd/`: QLabel role/state styles; `KeyHints` shows a row of `kbd` keys, each with a Caption description (quick search, ERD); the Badge `driver` variant names a driver with a neutral badge beside its unmodified logo |
-| Fields | `field/`: shared single-line input, key-sequence and field-state rules; keyboard focus frame and focus painting |
-| Text area | `text_area/`: QPlainTextEdit/QTextEdit rules |
+| Fields | `field/`: shared single-line input, key-sequence and field-state rules; keyboard focus frame and focus painting; `PathRow` joins a path field, its error and its "Browse…" button; `createFieldError` and `showFieldError` make the error label of a form |
+| Text area | `text_area/`: QPlainTextEdit/QTextEdit rules; `configureCodePreview` sets up each read-only SQL or text preview |
 | JSON text view | `json_text_view/`: selectable read-only JSON text with theme-aware syntax coloring |
 | Select | `select/`: QComboBox rules and owner-contained Qt popup preparation |
 | Spin box | `spin_box/`: QSpinBox/QDoubleSpinBox rules |

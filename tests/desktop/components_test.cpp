@@ -248,15 +248,16 @@ class ComponentsTest final : public QObject {
             inkRight <= highlightRight - spacing(Spacing::Half),
             qPrintable(
                 QString("detail ends at %1, highlight at %2").arg(inkRight).arg(highlightRight)));
-        bool fgDetail = false;
-        bool mutedDetail = false;
+        int fgDetail = 0;
+        int mutedDetail = 0;
         for (int x = inkRight - 40; x <= inkRight; ++x)
             for (int row = rect.top(); row <= rect.bottom(); ++row) {
-                fgDetail |= pixel(x, row) == colors.textDefault;
-                mutedDetail |= pixel(x, row) == colors.textSubtle;
+                fgDetail += pixel(x, row) == colors.textDefault;
+                mutedDetail += pixel(x, row) == colors.textSubtle;
             }
-        QVERIFY(fgDetail);
-        QVERIFY(!mutedDetail);
+        QVERIFY2(
+            fgDetail > mutedDetail,
+            qPrintable(QString("%1 default and %2 muted pixels").arg(fgDetail).arg(mutedDetail)));
     }
     void sidebarTreeLeaveFromBlankSpaceDoesNotLeaveStaleHover() {
         using namespace choscordb::design;

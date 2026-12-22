@@ -3,6 +3,7 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "design_system/theme.h"
 #include <QFutureWatcher>
 #include <QHeaderView>
@@ -39,10 +40,7 @@ ValuePreviewDialog::ValuePreviewDialog(const ValuePreview& preview, const QByteA
     const auto addText = [this, body, sections](const QString& text) {
         text_ = new QPlainTextEdit(text, sections);
         text_->setObjectName("valuePreviewText");
-        text_->setReadOnly(true);
-        text_->setProperty("designRole", "codePreview");
-        text_->setFont(
-            design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
+        design::configureCodePreview(*text_);
         body->addWidget(text_, 1);
     };
     const auto addImage = [this, body, sections](const QImage& image, const QString& name) {

@@ -66,6 +66,12 @@ class CommitPolicyTest(unittest.TestCase):
         self.commit("Merge pull request #43 from choscor/release/v0.2.0")
         self.assertEqual(self.subjects(), [])
 
+    def test_the_pull_request_merge_of_github_passes_but_its_commits_do_not(self):
+        self.commit("wip")
+        self.commit(f"Merge {'a' * 40} into {'b' * 40}")
+        self.commit(f"Merge {'a' * 40} into main")
+        self.assertEqual(self.subjects(), [f"Merge {'a' * 40} into main", "wip"])
+
     def test_main_reports_each_bad_subject_and_fails(self):
         self.commit("wip")
         self.assertEqual(commit_policy.main(["--base", "main"], root=self.root), 1)

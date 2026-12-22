@@ -2,6 +2,8 @@ from pathlib import Path
 import re
 import unittest
 
+import quality
+
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -40,6 +42,64 @@ def validate_change_triggers(text):
         triggers,
         ("pull_request:", "push:", "branches: [main, master]", "workflow_dispatch:"),
     )
+
+
+FULL_SUITE_WORKFLOWS = (
+    "ci.yml",
+    "coverage.yml",
+    "cross-platform-release.yml",
+    "oracle-integration.yml",
+)
+
+
+def validate_full_suite_trigger(text):
+    pull_request = yaml_block(yaml_block(text, "on"), "pull_request", 2)
+    lines = [line.strip() for line in pull_request.splitlines() if line.strip()]
+    if lines != ["pull_request:", "branches: [main, master]"]:
+        raise AssertionError(
+            "the full suite must run on each pull request into main, without a path filter"
+        )
+
+
+def validate_quick(quick):
+    triggers = yaml_block(quick, "on")
+    require_values(
+        triggers,
+        ("branches-ignore: [main, master]", "branches: [next]", "workflow_dispatch:"),
+    )
+    if "paths" in triggers:
+        raise AssertionError("a path filter leaves the required check without a result")
+    if set(re.findall(r"(?m)^\s+runs-on:\s*(.+)$", quick)) != {"ubuntu-24.04"}:
+        raise AssertionError("quick checks must not wait for macOS or Windows runners")
+    stages = []
+    for command in re.findall(
+        r"quality\.py((?:\s+[a-z]+(?:-[a-z]+)*(?=\s|$))+)", quick
+    ):
+        stages += [name for name in command.split() if name in quality.STAGES]
+    missing = set(quality.FAST_STAGES) - set(stages) - {"rust-check"}
+    if missing:
+        raise AssertionError(f"quick checks must run {sorted(missing)}")
+    require_values(
+        yaml_block(quick, "native", 2),
+        ("quality.py native-build native-tests",),
+    )
+    require_values(
+        yaml_block(quick, "gates", 2),
+        (
+            'docs_policy.py --changed --base "origin/$BASE_REF"',
+            'commit_policy.py --base "origin/$BASE_REF"',
+        ),
+    )
+    require_values(
+        yaml_block(quick, "result", 2),
+        (
+            "needs: [scope, gates, rust, native]",
+            "if: always()",
+            '.scope.result == "success" and .gates.result == "success"',
+        ),
+    )
+    if re.search(r"continue-on-error|retry|rerun-failed", quick, re.IGNORECASE):
+        raise AssertionError("quick checks must block and must not retry")
 
 
 def validate_action_pins(text):
@@ -190,6 +250,14 @@ def validate_security(security):
     require_values(
         dependency, ("github.event_name == 'pull_request'", "fail-on-severity: high")
     )
+    require_values(
+        yaml_block(security, "advisories", 2),
+        (
+            "github.event_name == 'schedule'",
+            "cargo install cargo-deny --version 0.20.2 --locked",
+            "run: python3 scripts/ci/quality.py cargo-deny",
+        ),
+    )
     if "codeql" in security.lower():
         raise AssertionError("CodeQL runs only in codeql.yml")
 
@@ -202,6 +270,7 @@ def validate_codeql(codeql):
         analyze,
         (
             "security-events: write",
+            "runs-on: ubuntu-24.04",
             "fail-fast: false",
             "language: [actions, c-cpp, python, rust]",
             "build-mode: none",
@@ -294,7 +363,14 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_quality_keeps_arm_gates(self):
         for name, content in self.files.items():
-            if name == "cross-platform-release.yml" or name in LINUX_SERVICE_WORKFLOWS:
+            if name in (
+                "codeql.yml",
+                "cross-platform-release.yml",
+                "quick.yml",
+                "security.yml",
+            ):
+                continue
+            if name in LINUX_SERVICE_WORKFLOWS:
                 continue
             with self.subTest(workflow=name):
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
@@ -320,6 +396,46 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("Assert exact candidate tag", workflow)
         self.assertIn("*.candidate.json", workflow)
         self.assertIn("*.sha256", workflow)
+
+    def test_the_full_suite_runs_on_each_pull_request_into_main(self):
+        for name in FULL_SUITE_WORKFLOWS:
+            text = self.files[name]
+            with self.subTest(workflow=name):
+                validate_full_suite_trigger(text)
+                for new in (
+                    "    branches: [main, master]\n    paths: [crates/**]\n",
+                    "    branches: [next]\n",
+                ):
+                    with self.assertRaises(AssertionError):
+                        validate_full_suite_trigger(
+                            text.replace("    branches: [main, master]\n", new, 1)
+                        )
+
+    def test_security_checks_run_on_each_pull_request(self):
+        for name in ("codeql.yml", "security.yml"):
+            with self.subTest(workflow=name):
+                self.assertRegex(self.files[name], r"(?m)^  pull_request:\n  push:$")
+        review = yaml_block(self.files["security.yml"], "dependency-review", 2)
+        require_values(review, ("runs-on: ubuntu-24.04",))
+
+    def test_quick_checks_cover_the_fast_stages_and_report_one_result(self):
+        quick = self.files["quick.yml"]
+        validate_quick(quick)
+        for old, new in (
+            ("cargo-deny\n      - name: Check that", "\n      - name: Check that"),
+            (" tla-check", ""),
+            (" native-tests", ""),
+            ("if: always()\n    runs-on", "if: success()\n    runs-on"),
+            ("runs-on: ubuntu-24.04", "runs-on: macos-15"),
+            (
+                "    branches-ignore: [main, master]\n",
+                "    branches-ignore: [main, master]\n    paths: [crates/**]\n",
+            ),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, quick)
+                with self.assertRaises(AssertionError):
+                    validate_quick(quick.replace(old, new, 1))
 
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
@@ -352,6 +468,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("build-mode: none", "build-mode: manual"),
             ("[actions, c-cpp, python, rust]", "[actions, c-cpp, python, rust, swift]"),
             ("security-events: write", "security-events: read"),
+            ("runs-on: ubuntu-24.04", "runs-on: macos-15"),
             ("  schedule:\n", "  "),
         ):
             with self.subTest(old=old), self.assertRaises(AssertionError):
@@ -369,6 +486,16 @@ class WorkflowPolicyTests(unittest.TestCase):
         require_values(sanitizer, ("address,undefined", "cmake --preset sanitizers"))
         stress = yaml_block(dynamic, "stress", 2)
         require_values(stress, ("--repeat until-fail:20", "stop on the first failure"))
+        shards = re.search(r"shard: \[([\d, ]+)\]", stress)
+        stride = re.search(
+            r"--tests-information \$\{\{ matrix\.shard \}\},,(\d+)", stress
+        )
+        self.assertIsNotNone(shards)
+        self.assertIsNotNone(stride)
+        self.assertEqual(
+            [int(shard) for shard in shards.group(1).split(",")],
+            list(range(1, int(stride.group(1)) + 1)),
+        )
         self.assertNotRegex(dynamic.lower(), r"retry|rerun-failed")
 
     def test_macos_cmake_prefix_paths_use_platform_separator(self):
@@ -412,6 +539,11 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             validate_security(security)
+        unscheduled = self.files["security.yml"].replace(
+            "github.event_name == 'schedule' || ", ""
+        )
+        with self.assertRaises(AssertionError):
+            validate_security(unscheduled)
         coverage = self.files["coverage.yml"].replace(
             "lcov2xml build/coverage/rust.lcov", "true # parser removed"
         )
@@ -426,10 +558,12 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaises(AssertionError):
             validate_ci(commented_gate)
-        unpinned = self.files["security.yml"].replace(
-            "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294",
-            "actions/dependency-review-action@v4",
+        unpinned = re.sub(
+            r"(actions/dependency-review-action)@[0-9a-f]{40}",
+            r"\1@v4",
+            self.files["security.yml"],
         )
+        self.assertIn("actions/dependency-review-action@v4", unpinned)
         with self.assertRaises(AssertionError):
             validate_action_pins(unpinned)
 

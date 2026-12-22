@@ -24,6 +24,23 @@ fn profile() -> ConnectionProfile {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn only_the_owner_can_read_the_database_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let created = dir.path().join("new.sqlite");
+    drop(Storage::open(&created).unwrap());
+    assert_eq!(mode(&created), 0o600);
+
+    std::fs::set_permissions(&created, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let storage = Storage::open(&created).unwrap();
+    assert_eq!(mode(&created), 0o600);
+    assert!(storage.profiles().unwrap().is_empty());
+}
+
 #[test]
 fn migrations_and_profiles_survive_restart() {
     let dir = tempfile::tempdir().unwrap();

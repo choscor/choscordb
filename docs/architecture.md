@@ -82,6 +82,7 @@ This section keeps only the reasons that the code does not show.
 | Schema ER diagram | `crates/driver-api/src/schema_graph.rs`, `crates/core/src/schema_graph_layout.rs` |
 | Triggers | `crates/core/src/trigger_script.rs` |
 | Excel export | `crates/export/src/xlsx.rs` |
+| Result export choices and checks | `crates/core/src/result_export.rs` |
 | Table export | `crates/core/src/table_export.rs` |
 | Table import | `crates/core/src/table_import.rs`, `crates/driver-api/src/row_import.rs` |
 | Run a SQL file | `crates/core/src/sql_file.rs`, `crates/sql-language/src/script.rs` |
@@ -90,6 +91,7 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
 | Workspace shortcuts | `desktop/app/main_window_shortcuts.cpp` |
 
 ### Grid values and edits
@@ -139,6 +141,8 @@ This section keeps only the reasons that the code does not show.
 - The MySQL and MariaDB tools get `--protocol=TCP`. Thus `localhost` does not use the local socket, and the port applies.
 - The backup tools connect to the server directly.
   Thus backup and restore cannot use an SSH tunnel, a SOCKS proxy or a client certificate.
+- The MySQL and MariaDB restore uses `--binary-mode`.
+  Without it, the client runs the shell commands (`\!` and `system`) that a dump file contains.
 - On macOS, an app that starts from Finder has a short `PATH`.
   The user must choose the tool folder for Homebrew or Postgres.app tools.
 - The `hayro` PDF features use `brotli`, so `deny.toml` has BSD-3-Clause exceptions for `brotli` and its allocator crates.

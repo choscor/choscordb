@@ -78,10 +78,8 @@ ToastRegion::ToastRegion(QWidget* parent)
     connect(fade_, &QVariantAnimation::finished, this, [this] {
         design::detail::setPopoverOpacity(*this, fade_->endValue().toReal());
         if (dismissing_) {
-            clear();
-            progress_->hide();
+            clearContent();
             hide();
-            dismissing_ = false;
         }
     });
     progress_ = new QProgressBar(this);
@@ -480,14 +478,18 @@ void ToastRegion::dismissNotice() {
     else
         clearNotice();
 }
+void ToastRegion::clearContent() {
+    fullContent_.clear();
+    clear();
+    progress_->hide();
+    dismissing_ = false;
+}
 void ToastRegion::clearVisibleNotice() {
     readingTimeLeft_ = 0;
     timer_->stop();
     fade_->stop();
     if (isHidden()) {
-        progress_->hide();
-        clear();
-        dismissing_ = false;
+        clearContent();
         return;
     }
     dismissing_ = true;

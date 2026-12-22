@@ -1,6 +1,7 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/tabs/segmented_control.h"
 #include "design_system/theme.h"
 #include "widgets/profile_dialog/profile_dialog.h"
@@ -113,17 +114,11 @@ QLabel* ProfileDialog::addHelpRow(Tab tab, const QString& text) {
 }
 
 QWidget* ProfileDialog::fileRow(QLineEdit* field, const char* browseName, const QString& title) {
-    auto* row = new QWidget(form_);
-    auto* layout = new QHBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::Two));
-    layout->addWidget(validated(field));
-    auto* browse = new design::Button(tr("Browse…"), row);
+    auto* row = new design::PathRow(field, form_);
+    trackValidation(field, row->validation());
+    auto* browse = row->browse();
     browse->setObjectName(browseName);
     browse->setAccessibleName(tr("Browse for %1").arg(title));
-    browse->setVariant(design::ButtonVariant::Outline);
-    layout->addWidget(browse, 0, Qt::AlignTop);
-    row->setFocusProxy(field);
     connect(browse, &QPushButton::clicked, this, [this, field, title] {
         const auto revision = revision_;
         const auto token = token_;

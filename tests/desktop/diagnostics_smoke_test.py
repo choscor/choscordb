@@ -10,6 +10,8 @@ import zipfile
 if os.name == "posix":
     import fcntl
 
+LOCK_WAIT_SECONDS = 3
+
 
 def main() -> None:
     executable = Path(sys.argv[1])
@@ -93,6 +95,17 @@ def main() -> None:
             raise AssertionError("clean exit left a run marker")
 
         if os.name == "posix":
+            unlocked = Path(root, "unlocked-startup.png")
+            started = time.monotonic()
+            subprocess.run(
+                [str(executable), "--screenshot", str(unlocked)],
+                env=environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                check=True,
+            )
+            startup_seconds = time.monotonic() - started
             lock_fd = os.open(folder / ".io.lock", os.O_RDWR | os.O_CREAT, 0o600)
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
             screenshot = Path(root, "locked-startup.png")
@@ -103,7 +116,7 @@ def main() -> None:
                 stderr=subprocess.DEVNULL,
             )
             try:
-                deadline = time.monotonic() + 2.5
+                deadline = time.monotonic() + startup_seconds + LOCK_WAIT_SECONDS / 2
                 while not screenshot.is_file() and time.monotonic() < deadline:
                     if process.poll() is not None:
                         raise AssertionError("locked startup exited before Qt drew the window")

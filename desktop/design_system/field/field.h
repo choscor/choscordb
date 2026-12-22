@@ -19,6 +19,8 @@ class FieldValidation final : public QWidget {
     QWidget* control_;
     QLabel* errorLabel_ = nullptr;
 };
+[[nodiscard]] QLabel* createFieldError(QWidget* parent);
+void showFieldError(QLabel& label, const QString& message);
 }
 
 namespace choscordb::design::detail {

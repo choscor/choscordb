@@ -37,6 +37,7 @@ fn export_starts_at_zero_after_browsing_and_advances_original_cursor() {
         )
         .unwrap();
     let q=engine.execute(c,"WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<251) SELECT x FROM c".into(),QueryOptions{page_size:PageSize::new(100).unwrap(),..Default::default()}).unwrap();
+    assert_eq!(engine.query_driver(q), Ok("sqlite"));
     engine.fetch_page(q).unwrap();
     drop(wait(&mut engine, |e| matches!(e, Event::Page { .. })));
     let path = dir.path().join("rows.csv");

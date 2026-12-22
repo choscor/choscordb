@@ -506,6 +506,11 @@ bool ProfileDialog::hasDraft() const {
 
 QWidget* ProfileDialog::validated(QWidget* field) {
     auto* validation = new design::FieldValidation(field, form_);
+    trackValidation(field, validation);
+    return validation;
+}
+
+void ProfileDialog::trackValidation(QWidget* field, design::FieldValidation* validation) {
     validations_.insert(field, validation);
     if (auto* line = qobject_cast<QLineEdit*>(field))
         connect(line, &QLineEdit::textChanged, validation,
@@ -515,7 +520,6 @@ QWidget* ProfileDialog::validated(QWidget* field) {
                 [validation] { validation->setError({}); });
     if (auto* check = qobject_cast<QCheckBox*>(field))
         connect(check, &QCheckBox::toggled, validation, [validation] { validation->setError({}); });
-    return validation;
 }
 
 design::FieldValidation* ProfileDialog::validationFor(QWidget* field) const {
