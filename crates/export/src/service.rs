@@ -94,10 +94,24 @@ enum FileCommand {
     Finish(oneshot::Sender<Result<()>>),
     Abort(oneshot::Sender<()>),
 }
+const FILE_CHUNK_BYTES: usize = 64 * 1024;
 pub struct FileSink {
     commands: mpsc::Sender<FileCommand>,
+    buffer: Vec<u8>,
 }
 impl FileSink {
+    async fn flush(&mut self) -> Result<()> {
+        if self.buffer.is_empty() {
+            return Ok(());
+        }
+        let chunk = std::mem::replace(&mut self.buffer, Vec::with_capacity(FILE_CHUNK_BYTES));
+        let (tx, rx) = oneshot::channel();
+        self.commands
+            .send(FileCommand::Write(chunk, tx))
+            .await
+            .map_err(|_| io_error())?;
+        rx.await.map_err(|_| io_error())?
+    }
     pub async fn create(destination: PathBuf) -> Result<Self> {
         let (tx, mut rx) = mpsc::channel(2);
         let (ready_tx, ready_rx) = oneshot::channel();
@@ -150,23 +164,29 @@ impl FileSink {
             })
             .map_err(|_| io_error())?;
         ready_rx.await.map_err(|_| io_error())??;
-        Ok(Self { commands: tx })
+        Ok(Self {
+            commands: tx,
+            buffer: Vec::with_capacity(FILE_CHUNK_BYTES),
+        })
     }
 }
 #[async_trait]
 impl ExportSink for FileSink {
     async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        for chunk in bytes.chunks(64 * 1024) {
-            let (tx, rx) = oneshot::channel();
-            self.commands
-                .send(FileCommand::Write(chunk.to_vec(), tx))
-                .await
-                .map_err(|_| io_error())?;
-            rx.await.map_err(|_| io_error())??;
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let (chunk, later) =
+                rest.split_at(rest.len().min(FILE_CHUNK_BYTES - self.buffer.len()));
+            self.buffer.extend_from_slice(chunk);
+            rest = later;
+            if self.buffer.len() == FILE_CHUNK_BYTES {
+                self.flush().await?;
+            }
         }
         Ok(())
     }
     async fn finish(&mut self) -> Result<()> {
+        self.flush().await?;
         let (tx, rx) = oneshot::channel();
         self.commands
             .send(FileCommand::Finish(tx))
