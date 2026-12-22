@@ -13,6 +13,13 @@ void MainWindow::reportError(const QString& message) {
 void MainWindow::reportFailure(const QString& failure, const QString& detail, RecoveryHint hint) {
     reportError(EngineAdapter::failureMessage(failure, detail, hint));
 }
+void MainWindow::showInternalFaults() {
+    connect(workspace_->adapter(), &EngineAdapter::internalFault, this,
+            [this](const QString& error) {
+                auto* dialog = design::DialogPresentation::activeDialog(this);
+                showFailure(dialog ? dialog : this, error);
+            });
+}
 void MainWindow::reportNotice(const QString& message, ToastVariant variant) {
     showNotice(this, message, variant);
 }

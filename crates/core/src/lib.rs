@@ -348,21 +348,25 @@ impl Engine {
         self.runtime
             .as_ref()
             .ok_or(SubmitError::ShuttingDown)?
-            .spawn(actor::run(
+            .spawn(actor::supervise(
                 id,
-                driver,
-                options,
-                attempt_timeout,
-                rx,
                 self.events_tx.clone(),
-                self.diagnostics.clone(),
-                disconnected,
-                self.config.cancellation_grace,
-                self.config.result_store.clone(),
-                self.config.result_store_directory.clone(),
-                self.memory.clone(),
-                self.cache.clone(),
-                (route, fallback),
+                actor::run(
+                    id,
+                    driver,
+                    options,
+                    attempt_timeout,
+                    rx,
+                    self.events_tx.clone(),
+                    self.diagnostics.clone(),
+                    disconnected,
+                    self.config.cancellation_grace,
+                    self.config.result_store.clone(),
+                    self.config.result_store_directory.clone(),
+                    self.memory.clone(),
+                    self.cache.clone(),
+                    (route, fallback),
+                ),
             ));
         Ok(id)
     }
