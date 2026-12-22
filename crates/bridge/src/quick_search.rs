@@ -4,6 +4,7 @@ use choscordb_core::quick_search::{
     QUICK_SEARCH_HISTORY_ROWS,
 };
 
+#[derive(Default)]
 pub struct QuickSearchQuery(choscordb_core::quick_search::QuickSearchNeedle);
 
 pub fn quick_search_query(query: &str) -> Box<QuickSearchQuery> {
@@ -12,40 +13,38 @@ pub fn quick_search_query(query: &str) -> Box<QuickSearchQuery> {
     ))
 }
 
-impl QuickSearchQuery {
-    pub fn score(&self, name: &str) -> i32 {
-        self.0.score(name).map_or(-1, |score| score as i32)
-    }
+pub fn quick_search_score(query: &QuickSearchQuery, name: &str) -> i32 {
+    query.0.score(name).map_or(-1, |score| score as i32)
+}
 
-    pub fn plan(
-        &self,
-        destinations: &[ffi::QuickSearchDestinationDto],
-        editor_rows: u32,
-        history_rows: u32,
-    ) -> ffi::QuickSearchPlanDto {
-        let destinations: Vec<_> = destinations
-            .iter()
-            .map(|row| Destination {
-                kind: match row.kind {
-                    ffi::QuickSearchDestinationKind::OpenTab => DestinationKind::OpenTab,
-                    ffi::QuickSearchDestinationKind::Command => DestinationKind::Command,
-                    _ => DestinationKind::Object,
-                },
-                group: &row.group,
-                title: &row.title,
-                context: &row.context,
-                id: &row.id,
-            })
-            .collect();
-        let plan = self
-            .0
-            .plan(&destinations, editor_rows as usize, history_rows as usize);
-        ffi::QuickSearchPlanDto {
-            destinations: plan.destinations.into_iter().map(|i| i as u32).collect(),
-            editor_rows: plan.editor_rows as u32,
-            history_rows: plan.history_rows as u32,
-            more: plan.more,
-        }
+pub fn quick_search_plan(
+    query: &QuickSearchQuery,
+    destinations: &[ffi::QuickSearchDestinationDto],
+    editor_rows: u32,
+    history_rows: u32,
+) -> ffi::QuickSearchPlanDto {
+    let destinations: Vec<_> = destinations
+        .iter()
+        .map(|row| Destination {
+            kind: match row.kind {
+                ffi::QuickSearchDestinationKind::OpenTab => DestinationKind::OpenTab,
+                ffi::QuickSearchDestinationKind::Command => DestinationKind::Command,
+                _ => DestinationKind::Object,
+            },
+            group: &row.group,
+            title: &row.title,
+            context: &row.context,
+            id: &row.id,
+        })
+        .collect();
+    let plan = query
+        .0
+        .plan(&destinations, editor_rows as usize, history_rows as usize);
+    ffi::QuickSearchPlanDto {
+        destinations: plan.destinations.into_iter().map(|i| i as u32).collect(),
+        editor_rows: plan.editor_rows as u32,
+        history_rows: plan.history_rows as u32,
+        more: plan.more,
     }
 }
 
@@ -57,6 +56,7 @@ pub fn quick_search_limits() -> ffi::QuickSearchLimitsDto {
     }
 }
 
+#[derive(Default)]
 pub struct TextFilterQuery(choscordb_core::text_filter::TextFilter);
 
 pub fn text_filter_query(query: &str) -> Box<TextFilterQuery> {
@@ -65,16 +65,15 @@ pub fn text_filter_query(query: &str) -> Box<TextFilterQuery> {
     ))
 }
 
-impl TextFilterQuery {
-    pub fn blank(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn accepts(&self, text: &str) -> bool {
-        self.0.matches(text)
-    }
+pub fn text_filter_blank(filter: &TextFilterQuery) -> bool {
+    filter.0.is_empty()
 }
 
+pub fn text_filter_accepts(filter: &TextFilterQuery, text: &str) -> bool {
+    filter.0.matches(text)
+}
+
+#[derive(Default)]
 pub struct TextFinderQuery(Option<choscordb_sql_language::TextFinder>);
 
 pub fn text_finder(needle: &str) -> Box<TextFinderQuery> {
@@ -87,19 +86,22 @@ pub fn text_finder(needle: &str) -> Box<TextFinderQuery> {
     ))
 }
 
-impl TextFinderQuery {
-    pub fn find_all(&self, source: &str, limit: u32) -> Vec<ffi::TextRangeDto> {
-        self.0
-            .as_ref()
-            .and_then(|finder| finder.find_all(source, limit as usize).ok())
-            .unwrap_or_default()
-            .into_iter()
-            .map(|range| ffi::TextRangeDto {
-                start: range.start as u64,
-                end: range.end as u64,
-            })
-            .collect()
-    }
+pub fn text_finder_find_all(
+    finder: &TextFinderQuery,
+    source: &str,
+    limit: u32,
+) -> Vec<ffi::TextRangeDto> {
+    finder
+        .0
+        .as_ref()
+        .and_then(|finder| finder.find_all(source, limit as usize).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|range| ffi::TextRangeDto {
+            start: range.start as u64,
+            end: range.end as u64,
+        })
+        .collect()
 }
 
 pub fn quick_search_status(facts: &ffi::QuickSearchStatusDto) -> String {

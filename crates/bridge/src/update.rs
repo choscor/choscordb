@@ -19,12 +19,14 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[derive(Default)]
 struct UpdateSessionState {
     available: Option<CheckedUpdate>,
     staged: Option<(CheckedUpdate, StagedUpdate)>,
     cancellation: CancellationToken,
 }
 
+#[derive(Default)]
 pub struct RustUpdateSession {
     service: Option<UpdateNetworkService>,
     runtime: Option<tokio::runtime::Runtime>,
@@ -34,6 +36,15 @@ pub struct RustUpdateSession {
     received: AtomicU64,
     total: AtomicU64,
     verifying: AtomicBool,
+}
+
+impl RustUpdateSession {
+    pub(crate) fn unavailable(error: String) -> Self {
+        Self {
+            error,
+            ..Default::default()
+        }
+    }
 }
 
 fn update_session(
@@ -60,14 +71,7 @@ fn update_session(
             error
         },
         platform: platform.into(),
-        state: Mutex::new(UpdateSessionState {
-            available: None,
-            staged: None,
-            cancellation: CancellationToken::new(),
-        }),
-        received: AtomicU64::new(0),
-        total: AtomicU64::new(0),
-        verifying: AtomicBool::new(false),
+        ..Default::default()
     })
 }
 

@@ -943,6 +943,7 @@ class EngineAdapter final : public QObject {
     void profileConnectFailed(const QString& error);
     void eventReady(const choscordb::BridgeEvent& event);
     void commandFailed(const QString& error);
+    void internalFault(const QString& error);
     void exportSubmissionFailed(quint64 query, const QString& error);
     void valueChunkSubmissionFailed(quint64 query, quint64 handle, quint64 offset,
                                     const QString& error);

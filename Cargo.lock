@@ -561,6 +561,7 @@ name = "choscordb-bridge"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "choscordb-bridge-guard",
  "choscordb-core",
  "choscordb-credentials",
  "choscordb-diagnostics",
@@ -583,6 +584,15 @@ dependencies = [
  "tokio",
  "tokio-util",
  "zeroize",
+]
+
+[[package]]
+name = "choscordb-bridge-guard"
+version = "0.2.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]

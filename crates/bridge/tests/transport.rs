@@ -1143,15 +1143,14 @@ fn sql_highlight_spans_use_utf16_offsets_for_qt_text() {
 fn text_finder_returns_case_folded_byte_ranges_across_sources() {
     let finder = text_finder("sElEcT é");
     let ranges = |source| -> Vec<_> {
-        finder
-            .find_all(source, 5)
+        text_finder_find_all(&finder, source, 5)
             .iter()
             .map(|range| (range.start, range.end))
             .collect()
     };
     assert_eq!(ranges("SELECT é; select É"), [(0, 9), (11, 20)]);
     assert_eq!(ranges("x select é"), [(2, 11)]);
-    assert!(text_finder("").find_all("abc", 5).is_empty());
+    assert!(text_finder_find_all(&text_finder(""), "abc", 5).is_empty());
 }
 
 #[test]
@@ -1400,10 +1399,10 @@ fn open_transactions_explain_which_actions_wait_for_commit() {
 #[test]
 fn list_filters_match_labels_through_the_core_filter() {
     let filter = text_filter_query(" Order ");
-    assert!(!filter.blank());
-    assert!(filter.accepts("customer_ORDERS"));
-    assert!(!filter.accepts("customers"));
-    assert!(text_filter_query("  ").blank());
+    assert!(!text_filter_blank(&filter));
+    assert!(text_filter_accepts(&filter, "customer_ORDERS"));
+    assert!(!text_filter_accepts(&filter, "customers"));
+    assert!(text_filter_blank(&text_filter_query("  ")));
 }
 
 #[test]
