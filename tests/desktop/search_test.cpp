@@ -80,7 +80,7 @@ class SearchTest : public QObject {
         editor.setText("cat");
         panel.findChild<QLineEdit*>("searchNeedle")->setText("cat");
         auto* replacement = panel.findChild<QLineEdit*>("searchReplacement");
-        replacement->setText(QString(6 * 1024 * 1024, QChar(0x0800)));
+        replacement->setText(QString(qsizetype{6} * 1024 * 1024, QChar(0x0800)));
         panel.findChild<QPushButton*>("searchReplaceAll")->click();
         auto* validation =
             dynamic_cast<choscordb::design::FieldValidation*>(replacement->parentWidget());
@@ -170,6 +170,8 @@ class SearchTest : public QObject {
             break;
         case 3:
             panel.hide();
+            break;
+        default:
             break;
         }
         release.release();

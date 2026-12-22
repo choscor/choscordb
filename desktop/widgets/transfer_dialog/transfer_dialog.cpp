@@ -92,9 +92,10 @@ void TransferDialog::launched(std::optional<quint64> run, const QString& submitE
 void TransferDialog::cancel() {
     if (!run_ || state_ == ExportState::Cancelling || !adapter_)
         return;
+    const auto run = *run_;
     apply(ExportEvent::Cancel);
     updateActions();
-    adapter_->cancelExport(*run_);
+    adapter_->cancelExport(run);
 }
 void TransferDialog::handleEvent(const BridgeEvent& event) {
     if (run_ && *run_ == event.id)

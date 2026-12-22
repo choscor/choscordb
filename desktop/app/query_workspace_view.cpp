@@ -65,13 +65,14 @@ void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentMode
         return;
     }
     const auto value = model_->cellValue(clicked);
-    if (!value) {
+    if (!value || !query_) {
         quick->menuAction()->setEnabled(false);
         quick->menuAction()->setToolTip(tr("This cell is unavailable."));
         return;
     }
     const auto options =
         EngineAdapter::quickFilterOptions(model_->columns()[clicked.column()].name, *value);
+    const auto query = *query_;
     bool enabled = false;
     for (const auto& option : options) {
         auto* action = quick->addAction(QString(option.label).replace('&', "&&"));
@@ -81,7 +82,7 @@ void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentMode
         action->setToolTip(option.reason);
         enabled |= option.enabled;
         connect(action, &QAction::triggered, this,
-                [this, clicked, query = *query_, operation = option.operation] {
+                [this, clicked, query, operation = option.operation] {
                     activateQuickFilter(clicked, query, operation);
                 });
     }

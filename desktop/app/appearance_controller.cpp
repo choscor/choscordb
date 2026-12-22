@@ -320,7 +320,8 @@ void AppearanceController::scheduleSave() {
     if (request_ == Request::None)
         saveTimer_->start();
 }
-void AppearanceController::submitSave(Request request, std::optional<AppearanceLayout> layout) {
+void AppearanceController::submitSave(Request request,
+                                      const std::optional<AppearanceLayout>& layout) {
     if (!loaded_ || token_)
         return;
     token_ = nextRequestToken();

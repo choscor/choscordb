@@ -74,6 +74,7 @@ class MainWindow final : public QMainWindow {
 #endif
 
   private:
+    void enterScreen(Screen screen);
     void refreshNavigatorAfterChange(quint64 connection, const QString& objectId,
                                      const QString& outcome);
     struct Ui;

@@ -549,7 +549,7 @@ void ProfileDialog::present(ProfileOperation operation, const QString& detail) {
 void ProfileDialog::present(const Presentation& shown) {
     if (shown.busy && !busy_)
         focusBeforeWork_ = focusWidget();
-    if (toastShown_ && feedbackToast_)
+    if (toastShown_ && toastShown_->toast && feedbackToast_)
         feedbackToast_->withdrawToast(toastShown_->toastTitle, *toastShown_->toast);
     toastShown_.reset();
     busy_ = shown.busy;

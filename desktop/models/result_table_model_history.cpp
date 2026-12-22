@@ -19,8 +19,8 @@ void ResultTableModel::clearHistory() {
     history_->clear();
     steps_.clear();
 }
-void ResultTableModel::startStep() {
-    recording_.emplace();
+ResultTableModel::EditStep& ResultTableModel::startStep() {
+    return recording_.emplace();
 }
 void ResultTableModel::finishStep(GridHistoryAction action) {
     auto step = std::exchange(recording_, std::nullopt);
@@ -158,14 +158,13 @@ void ResultTableModel::exchangeStaged(StagedChange& change) {
     endResetModel();
 }
 void ResultTableModel::discardEdits() {
-    startStep();
+    auto& step = startStep();
     if (hasPendingEdits()) {
         StagedChange change;
-        recording_->bytes =
-            stagedBytes_ + sizeof(EditChange) + deleted_.size() / 8 +
-            editedOriginals_.size() * (sizeof(Row) + columns_.size() * sizeof(Cell));
+        step.bytes = stagedBytes_ + sizeof(EditChange) + deleted_.size() / 8 +
+                     editedOriginals_.size() * (sizeof(Row) + columns_.size() * sizeof(Cell));
         exchangeStaged(change);
-        recording_->changes.emplace_back(std::in_place_type<StagedChange>, std::move(change));
+        step.changes.emplace_back(std::in_place_type<StagedChange>, std::move(change));
     }
     finishStep(GridHistoryAction::Discard);
     emit pendingEditsChanged(false);

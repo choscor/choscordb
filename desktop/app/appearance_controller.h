@@ -19,8 +19,8 @@ namespace design {
 class ThemeManager;
 }
 struct SidebarLayout {
-    QAction* visible;
-    QStackedWidget* panels;
+    QAction* visible = nullptr;
+    QStackedWidget* panels = nullptr;
     QList<QAbstractButton*> tabs;
 };
 class AppearanceController final : public QObject {
@@ -60,7 +60,7 @@ class AppearanceController final : public QObject {
   private:
     enum class Request { None, Load, Save, Reset, AutomaticSave };
     void apply(const AppearanceLayout& value, bool includeLayout);
-    void submitSave(Request request, std::optional<AppearanceLayout> layout = std::nullopt);
+    void submitSave(Request request, const std::optional<AppearanceLayout>& layout = std::nullopt);
     design::ThemeManager* theme_;
     EngineAdapter* adapter_;
     QMainWindow* window_;

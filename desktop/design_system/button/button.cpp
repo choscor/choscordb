@@ -87,7 +87,7 @@ void Button::setButtonContext(ButtonContext context) {
 ButtonContext Button::buttonContext() const {
     return context_;
 }
-void Button::setIcon(const QIcon& icon) {
+void Button::setCustomIcon(const QIcon& icon) {
     designIcon_.reset();
     paintedIcon_ = {};
     QPushButton::setIcon(icon);
@@ -122,7 +122,7 @@ ButtonVariant Button::variant() const {
 void Button::setButtonSize(ButtonSize size) {
     size_ = size;
     setFont(buttonFont(size_));
-    const auto hint = sizeHint();
+    const auto hint = Button::sizeHint();
     setFixedHeight(hint.height());
     if (size_ >= ButtonSize::IconExtraSmall || context_ == ButtonContext::Choice)
         setFixedWidth(hint.width());

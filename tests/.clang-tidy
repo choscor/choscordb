@@ -1,0 +1,9 @@
+---
+InheritParentConfig: true
+Checks: >-
+  -bugprone-assignment-in-if-condition,
+  -bugprone-assignment-in-selection-statement,
+  -bugprone-unchecked-optional-access,
+  -clang-analyzer-core.CallAndMessage,
+  -clang-analyzer-optin.core.EnumCastOutOfRange
+...

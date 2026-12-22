@@ -370,7 +370,7 @@ bool ObjectErdWidget::eventFilter(QObject* watched, QEvent* event) {
             QStringList ids;
             for (const auto& table : graph_.tables)
                 ids.append(table.id);
-            const int current = ids.indexOf(selectedId_);
+            const auto current = ids.indexOf(selectedId_);
             const int step = key->key() == Qt::Key_Right || key->key() == Qt::Key_Down ? 1 : -1;
             selectedId_ = ids.at((current + step + ids.size()) % ids.size());
             for (auto it = boxes_.begin(); it != boxes_.end(); ++it)
@@ -428,17 +428,18 @@ void ObjectErdWidget::render() {
                                     rowMeasure.horizontalAdvance(column.databaseType));
         return width;
     };
-    qreal centerWidth = minWidth;
-    qreal centerHeight = headerHeight + rowHeight;
-    qreal neighborWidth = 0;
-    qreal neighborHeight = 0;
+    const auto heightFor = [&](const ObjectGraphTable& table) {
+        return headerHeight + qMax(1, int(table.columns.size())) * rowHeight;
+    };
+    qreal centerWidth = minWidth, centerHeight = headerHeight + rowHeight;
+    qreal neighborWidth = 0, neighborHeight = 0;
     for (const auto& table : ordered)
         if (table.id == selectedId_) {
             centerWidth = widthFor(table);
-            centerHeight = headerHeight + qMax(1, table.columns.size()) * rowHeight;
+            centerHeight = heightFor(table);
         } else {
             neighborWidth = qMax(neighborWidth, widthFor(table));
-            neighborHeight += headerHeight + qMax(1, table.columns.size()) * rowHeight;
+            neighborHeight += heightFor(table);
         }
     horizontalWidth_ = centerWidth + neighborWidth + gap;
     denseLayout_ =
@@ -448,8 +449,7 @@ void ObjectErdWidget::render() {
     stacked_ = !schema_ && !denseLayout_ && view_->viewport()->width() < horizontalWidth_;
     const auto place = [&](const ObjectGraphTable& table, qreal x, qreal y) {
         Placement placement;
-        placement.rect =
-            QRectF(x, y, widthFor(table), headerHeight + qMax(1, table.columns.size()) * rowHeight);
+        placement.rect = QRectF(x, y, widthFor(table), heightFor(table));
         for (int row = 0; row < table.columns.size(); ++row)
             placement.columnY.insert(table.columns.at(row).name,
                                      y + headerHeight + (row + 0.5) * rowHeight);
@@ -460,8 +460,7 @@ void ObjectErdWidget::render() {
         QMap<int, qreal> columnWidths, rowHeights;
         for (const auto& table : ordered) {
             columnWidths[table.column] = qMax(columnWidths.value(table.column), widthFor(table));
-            rowHeights[table.row] = qMax(rowHeights.value(table.row),
-                                         headerHeight + qMax(1, table.columns.size()) * rowHeight);
+            rowHeights[table.row] = qMax(rowHeights.value(table.row), heightFor(table));
         }
         QHash<int, qreal> columnX, rowY;
         qreal x = 0, y = 0;
@@ -492,7 +491,7 @@ void ObjectErdWidget::render() {
             QList<QList<ObjectGraphTable>> lanes;
             qreal used = 0;
             for (const auto& table : side) {
-                const qreal height = headerHeight + qMax(1, table.columns.size()) * rowHeight;
+                const qreal height = heightFor(table);
                 if (lanes.isEmpty() ||
                     (used + rowGap + height > laneHeight && !lanes.last().isEmpty())) {
                     lanes.append(QList<ObjectGraphTable>{});
@@ -508,14 +507,14 @@ void ObjectErdWidget::render() {
                 qreal width = 0, height = 0;
                 for (const auto& table : lane) {
                     width = qMax(width, widthFor(table));
-                    height += headerHeight + qMax(1, table.columns.size()) * rowHeight;
+                    height += heightFor(table);
                 }
-                height += rowGap * qMax(0, lane.size() - 1);
+                height += rowGap * qMax(0, int(lane.size()) - 1);
                 qreal y = (centerHeight - height) / 2;
                 const qreal x = toRight ? distance : distance - width;
                 for (const auto& table : lane) {
                     place(table, x, y);
-                    y += headerHeight + qMax(1, table.columns.size()) * rowHeight + rowGap;
+                    y += heightFor(table) + rowGap;
                 }
                 distance += (toRight ? 1 : -1) * (width + gap);
             }
@@ -526,7 +525,7 @@ void ObjectErdWidget::render() {
         qreal leftY = 0, rightY = 0, stackedY = centerHeight + gap / 2;
         for (const auto& table : ordered) {
             const qreal width = widthFor(table);
-            const qreal height = headerHeight + qMax(1, table.columns.size()) * rowHeight;
+            const qreal height = heightFor(table);
             qreal x = 0, y = 0;
             if (table.id != selectedId_) {
                 if (stacked_) {
@@ -575,7 +574,7 @@ void ObjectErdWidget::render() {
                                            design::spacing(design::Spacing::Four);
         const auto& source = placed[edge.sourceId];
         const auto& target = placed[edge.targetId];
-        const int count = qMax(1, edge.sourceColumns.size());
+        const int count = qMax(1, int(edge.sourceColumns.size()));
         for (int index = 0; index < count; ++index) {
             const QString sourceColumn = edge.sourceColumns.value(index);
             const QString targetColumn = edge.targetColumns.value(index);
@@ -601,7 +600,8 @@ void ObjectErdWidget::render() {
             } else if (denseLayout_ && qAbs(end.x() - start.x()) > gap * 1.5) {
                 const qreal firstX = start.x() + (toRight ? gap / 2 : -gap / 2);
                 const qreal lastX = end.x() + (toRight ? -gap / 2 : gap / 2);
-                const qreal detour = gap / 2 + (routed / 2) * design::spacing(design::Spacing::One);
+                const int rail = routed / 2;
+                const qreal detour = gap / 2 + rail * design::spacing(design::Spacing::One);
                 const qreal railY = routed % 2 ? bottom + detour : top - detour;
                 ++routed;
                 path.lineTo(firstX, sy);

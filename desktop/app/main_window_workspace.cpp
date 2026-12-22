@@ -141,8 +141,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             editor->openFile(path);
     });
     const auto savedDirectory = connectSavedSql(ui, storagePath);
-    auto promptSaveSql = [this, savedDirectory](QPointer<SqlEditor> editor, const QString& title,
-                                                const QString& suggested, bool createDirectory) {
+    auto promptSaveSql = [this, savedDirectory](const QPointer<SqlEditor>& editor,
+                                                const QString& title, const QString& suggested,
+                                                bool createDirectory) {
         auto showDialog = [this, editor, title, suggested] {
             if (!editor)
                 return;
@@ -314,7 +315,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             if (session) {
                 ordered.append(*session);
                 if (!firstUsable)
-                    firstUsable = *session;
+                    firstUsable = session;
             }
         }
         if (!browsingConnection_ || !ordered.contains(*browsingConnection_))
@@ -575,9 +576,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                      ++it) {
                     if (it->connection != event.id)
                         continue;
-                    const auto profileId = it.key();
-                    const auto pending = it.value();
-                    pendingBrowseProfiles_.erase(it);
+                    const auto profileId = QString(it.key());
+                    const auto pending = pendingBrowseProfiles_.take(profileId);
                     if (navigatorController_)
                         navigatorController_->removePendingConnection(pending.placeholder);
                     const bool selected = selectedProfileIds_.remove(profileId);

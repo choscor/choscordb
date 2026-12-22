@@ -642,8 +642,8 @@ void MainWindow::activateQuickSearch(const QString& id) {
         return;
     }
     bool navigated = false;
-    if (const auto found = quickObjectMatches_.constFind(id); found != quickObjectMatches_.cend()) {
-        const auto object = found.value();
+    if (quickObjectMatches_.contains(id)) {
+        const auto object = quickObjectMatches_.value(id);
         const quint64 connection = object.value(QStringLiteral("connection")).toULongLong();
         const QString objectId = object.value(QStringLiteral("objectId")).toString();
         const QString kind = object.value(QStringLiteral("kind")).toString();
@@ -749,8 +749,8 @@ void MainWindow::activateQuickSearch(const QString& id) {
                     .arg(EngineAdapter::recoveryHint(RecoveryHint::RetryFromHistory)));
         return;
     }
-    if (const auto found = quickEditorMatches_.constFind(id); found != quickEditorMatches_.cend()) {
-        const auto match = found.value();
+    if (quickEditorMatches_.contains(id)) {
+        const auto match = quickEditorMatches_.value(id);
         if (!match.editor || editors_->indexOf(match.editor) < 0 ||
             match.editor->revision() != match.revision) {
             updateQuickSearch(quickSearch_->query());

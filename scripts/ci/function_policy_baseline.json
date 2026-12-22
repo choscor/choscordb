@@ -381,12 +381,12 @@
     "AppearanceController::AppearanceController lines": 100
   },
   "desktop/app/main.cpp": {
-    "main lines": 136
+    "main lines": 131
   },
   "desktop/app/main_window.cpp": {
-    "MainWindow::addEditor lines": 79,
+    "MainWindow::addEditor lines": 78,
     "MainWindow::makeObjectExplorer lines": 118,
-    "MainWindow::showScreen lines": 65
+    "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
     "MainWindow::showDiagnosticsExport lines": 211
@@ -406,7 +406,7 @@
     "MainWindow::requestObjectAction lines": 66
   },
   "desktop/app/main_window_pins.cpp": {
-    "MainWindow::initializePins lines": 301,
+    "MainWindow::initializePins lines": 293,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
@@ -417,7 +417,7 @@
     "MainWindow::updateQuickSearch lines": 119
   },
   "desktop/app/main_window_saved_sql.cpp": {
-    "MainWindow::connectSavedSql lines": 336
+    "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
     "MainWindow::buildUi lines": 640
@@ -452,7 +452,7 @@
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
     "QueryWorkspace::openCellEditor lines": 90,
-    "QueryWorkspace::saveCellEditor lines": 65
+    "QueryWorkspace::saveCellEditor lines": 64
   },
   "desktop/app/query_workspace_copy.cpp": {
     "QueryWorkspace::handleCopyEvent lines": 62,
@@ -483,7 +483,7 @@
     "drawCheckboxIndicator lines": 70
   },
   "desktop/design_system/column_row/column_row.cpp": {
-    "ColumnRowDelegate::paint lines": 66
+    "ColumnRowDelegate::paint lines": 62
   },
   "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp": {
     "ConfirmationDialog::prepareContent lines": 147
@@ -502,16 +502,16 @@
     "iconResourcePath lines": 91
   },
   "desktop/design_system/menu/embedded_popup.h": {
-    "EmbeddedPopup::eventFilter lines": 161
+    "EmbeddedPopup::eventFilter lines": 160
   },
   "desktop/design_system/metrics/metrics.cpp": {
-    "dimension lines": 73
+    "dimension lines": 70
   },
   "desktop/design_system/quick_search/quick_search_dialog.cpp": {
     "QuickSearchDialog::QuickSearchDialog lines": 86
   },
   "desktop/design_system/status_line/status_line.cpp": {
-    "StatusLine::fitContent lines": 132
+    "StatusLine::fitContent lines": 127
   },
   "desktop/design_system/style/stylesheet.cpp": {
     "styleTokens lines": 90
