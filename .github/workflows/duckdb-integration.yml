@@ -46,3 +46,5 @@ jobs:
         run: cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
       - name: Run DuckDB core integration tests
         run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
+      - name: Show every DuckDB column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored duckdb_shows

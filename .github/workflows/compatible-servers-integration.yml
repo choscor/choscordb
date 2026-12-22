@@ -45,3 +45,7 @@ jobs:
         run: >-
           cargo test -p choscordb-driver-postgres -p choscordb-driver-mysql --test compatible_servers --locked
           -- --include-ignored --test-threads=1
+      - name: Show every CockroachDB, YugabyteDB and TiDB column type
+        run: >-
+          cargo test -p choscordb-core --test column_types --locked
+          -- --include-ignored cockroachdb_shows yugabytedb_shows tidb_shows
