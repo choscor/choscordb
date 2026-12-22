@@ -16,6 +16,7 @@
 #include <QStyle>
 #include <QWidget>
 
+#include <utility>
 namespace choscordb::design::detail {
 class EmbeddedPopup final : public QObject {
   public:
@@ -217,12 +218,22 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
-    [[nodiscard]] bool keepsEnterKey(const QObject* watched, const QEvent* event) const {
-        if (watched != surface_ || event->type() != QEvent::KeyPress ||
-            qobject_cast<const QMenu*>(watched) || qobject_cast<const QAbstractItemView*>(watched))
+    bool keepsEnterKey(const QObject* watched, const QEvent* event) {
+        const bool announced = event->type() == QEvent::ShortcutOverride;
+        if ((!announced && event->type() != QEvent::KeyPress) ||
+            qobject_cast<const QMenu*>(surface_.data()) ||
+            qobject_cast<const QAbstractItemView*>(watched))
             return false;
         const int key = static_cast<const QKeyEvent*>(event)->key();
-        return key == Qt::Key_Return || key == Qt::Key_Enter;
+        if (key != Qt::Key_Return && key != Qt::Key_Enter)
+            return false;
+        if (announced) {
+            enterBelongsToSurface_ = enterBelongsToSurface_ || surface_->isVisible();
+            return false;
+        }
+        const bool closedByThisKey =
+            std::exchange(enterBelongsToSurface_, false) && !surface_->isVisible();
+        return closedByThisKey || watched == surface_;
     }
     void setCompact(QMenu* menu, bool compact) {
         if (menu->property("compact").toBool() == compact)
@@ -283,6 +294,7 @@ class EmbeddedPopup final : public QObject {
     QMetaObject::Connection originDestroyed_, ownerDestroyed_;
     QPointer<QAction> pressedAction_;
     bool pointerPressed_ = false;
+    bool enterBelongsToSurface_ = false;
     bool updatingTheme_ = false;
     bool takeFocus_ = true;
     bool deleteWithOrigin_ = true;

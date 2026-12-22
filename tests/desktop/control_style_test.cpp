@@ -334,11 +334,15 @@ void ControlStyleTest::appMenusSuppressDuplicateNativeShadows() {
 
 void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton_data() {
     QTest::addColumn<Qt::Key>("key");
-    QTest::newRow("return") << Qt::Key_Return;
-    QTest::newRow("enter") << Qt::Key_Enter;
+    QTest::addColumn<bool>("throughWindow");
+    QTest::newRow("return") << Qt::Key_Return << false;
+    QTest::newRow("enter") << Qt::Key_Enter << false;
+    QTest::newRow("return through the window") << Qt::Key_Return << true;
+    QTest::newRow("enter through the window") << Qt::Key_Enter << true;
 }
 void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton() {
     QFETCH(Qt::Key, key);
+    QFETCH(bool, throughWindow);
     QDialog dialog;
     auto* layout = new QVBoxLayout(&dialog);
     auto* combo = new QComboBox(&dialog);
@@ -354,10 +358,16 @@ void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton() {
     QTRY_VERIFY(combo->view()->isVisible());
     QTRY_VERIFY(combo->view()->hasFocus());
     QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
-    QTest::keyClick(QApplication::focusWidget(), key);
+    if (throughWindow)
+        QTest::keyClick(dialog.windowHandle(), key);
+    else
+        QTest::keyClick(QApplication::focusWidget(), key);
     QTRY_VERIFY(!combo->view()->isVisible());
     QCOMPARE(combo->currentText(), QString("Second"));
     QCOMPARE(pressed.count(), 0);
+    combo->setFocus();
+    QTest::keyClick(dialog.windowHandle(), key);
+    QCOMPARE(pressed.count(), 1);
 }
 void ControlStyleTest::selectArrowPreservesPopupInput() {
     using namespace choscordb::design;
