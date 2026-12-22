@@ -215,7 +215,8 @@ Its `step` function also returns one effect, for example `SendSave` or `Close`. 
 `Recovery.tla` proves these promises:
 
 - Work that is not stored always has a timer, a save, a busy file or a visible error.
-- The window closes only when the last edit is stored and no file is still written, or when the user discards the work.
+- The window closes only when the last edit is stored and no file is still written.
+  The user can also discard the work.
 - After the user stops, each edit is stored or the user sees an error, and each close ends.
 
 ### Verification
