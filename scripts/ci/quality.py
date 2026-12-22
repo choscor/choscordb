@@ -153,6 +153,10 @@ def wait_policy():
     run_command([PYTHON, "scripts/ci/wait_policy.py"])
 
 
+def state_policy():
+    run_command([PYTHON, "scripts/ci/state_policy.py"])
+
+
 def function_policy():
     run_command([PYTHON, "scripts/ci/function_policy.py"])
 
@@ -426,6 +430,7 @@ STAGES = {
     "drop-policy": drop_policy,
     "panic-policy": panic_policy,
     "wait-policy": wait_policy,
+    "state-policy": state_policy,
     "function-policy": function_policy,
     "source-inventory": source_inventory,
     "docs-policy": docs_policy,
@@ -468,6 +473,7 @@ FAST_STAGES = (
     "drop-policy",
     "panic-policy",
     "wait-policy",
+    "state-policy",
     "function-policy",
     "source-inventory",
     "docs-policy",
