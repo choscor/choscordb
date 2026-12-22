@@ -1,14 +1,14 @@
-name: Quick checks
+name: Linux checks
 on:
   pull_request:
-    branches-ignore: [main, master]
+    branches: [main, master]
   push:
-    branches: [next]
+    branches: [main, master]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: quick-${{ github.workflow }}-${{ github.ref }}
+  group: linux-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   scope:
@@ -166,7 +166,7 @@ jobs:
           path: build/sccache
           key: sccache-native-${{ github.sha }}
   result:
-    name: Quick checks passed
+    name: Linux checks passed
     needs: [scope, gates, rust, native]
     if: always()
     runs-on: ubuntu-24.04
