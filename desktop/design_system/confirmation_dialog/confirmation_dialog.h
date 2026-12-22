@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QMessageBox>
+#include <QStringList>
 
 class QLabel;
 class QPushButton;
@@ -36,8 +37,11 @@ class ConfirmationDialog final : public QMessageBox {
     void paintEvent(QPaintEvent* event) override;
 
   private:
+    void createBody();
     void prepareContent();
+    QStringList contentState() const;
     void refreshIcon();
+    QStringList preparedState_;
     QLabel* heading_ = nullptr;
     QScrollArea* bodyScroll_ = nullptr;
     design::Text* bodyText_ = nullptr;

@@ -11,6 +11,8 @@
 #include <QTabWidget>
 #include <utility>
 namespace choscordb {
+using Event = WorkspaceRecoveryState::Event;
+using Effect = WorkspaceRecoveryState::Effect;
 WorkspaceRecoveryController::WorkspaceRecoveryController(QTabWidget* tabs,
                                                          std::function<SqlEditor*()> addEditor,
                                                          QObject* parent)
@@ -28,21 +30,50 @@ void WorkspaceRecoveryController::setObjectFactory(
     std::function<QWidget*(const SavedWorkspaceTab&)> factory) {
     objectFactory_ = std::move(factory);
 }
-void WorkspaceRecoveryController::setEnabled(bool enabled) {
+WorkspaceRecoveryState::Step
+WorkspaceRecoveryController::step(WorkspaceRecoveryState::Event event) {
+    return state_.step(event, isFileBusy());
+}
+void WorkspaceRecoveryController::fire(Event event) {
+    const auto next = step(event);
+    if (!next.allowed)
+        return;
+    syncEnabled();
+    perform(next.effect);
+}
+void WorkspaceRecoveryController::perform(Effect effect) {
+    if (effect == Effect::RequestRestore) {
+        pending_ = nextRequestToken();
+        emit restoreTabsRequested(pending_);
+    } else if (effect == Effect::ScheduleSave) {
+        debounce_.start();
+    } else if (effect == Effect::SendSave) {
+        sendSave();
+    } else if (effect == Effect::ReportUnrestored) {
+        emit errorOccurred(tr("Recovery has not completed. %1")
+                               .arg(EngineAdapter::recoveryHint(RecoveryHint::RetryRecovery)),
+                           isClosing());
+    } else if (effect == Effect::Close) {
+        QTimer::singleShot(0, this, [this] {
+            if (state_.status().can_close)
+                emit closeReady();
+        });
+    }
+}
+void WorkspaceRecoveryController::syncEnabled() {
+    const bool enabled = state_.status().editable;
     tabs_->setEnabled(enabled);
     emit mutationEnabled(enabled);
 }
-void WorkspaceRecoveryController::start() {
-    if (pending_ || ready_)
-        return;
-    beginRestore();
+bool WorkspaceRecoveryController::isFileBusy() const {
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (const auto* editor = qobject_cast<SqlEditor*>(tabs_->widget(i));
+            editor && editor->isIoBusy())
+            return true;
+    return false;
 }
-void WorkspaceRecoveryController::beginRestore() {
-    failed_ = false;
-    restoring_ = true;
-    setEnabled(false);
-    pending_ = nextRequestToken();
-    emit restoreTabsRequested(pending_);
+void WorkspaceRecoveryController::start() {
+    fire(Event::Start);
 }
 void WorkspaceRecoveryController::watchEditor(SqlEditor* editor) {
     if (!editor || editor->property("recoveryWatched").toBool())
@@ -59,10 +90,7 @@ void WorkspaceRecoveryController::watchEditor(SqlEditor* editor) {
     const auto fileFinished = [this](const QString&, const QString& error) {
         if (error.isEmpty())
             changed();
-        if (closing_)
-            flush();
-        else if (dirty_ && !failed_)
-            debounce_.start();
+        fire(Event::FileFinished);
     };
     connect(editor, &SqlEditor::fileOpened, this, fileFinished);
     connect(editor, &SqlEditor::fileSaved, this, fileFinished);
@@ -153,119 +181,81 @@ void WorkspaceRecoveryController::applyTabs(const QList<SavedWorkspaceTab>& tabs
 }
 void WorkspaceRecoveryController::restoredTabs(quint64 token, const QList<SavedWorkspaceTab>& tabs,
                                                quint32 activeIndex) {
-    if (token != pending_ || !restoring_)
+    if (!pending_ || token != pending_)
+        return;
+    const auto next = step(Event::Restored);
+    if (!next.allowed)
         return;
     pending_ = 0;
-    restoring_ = false;
-    failed_ = false;
     applyTabs(tabs, activeIndex);
-    ready_ = true;
-    dirty_ = false;
-    setEnabled(!closing_);
+    syncEnabled();
     emit restoreCompleted(!tabs.isEmpty());
     emit persistenceSucceeded();
-    if (closing_)
-        flush();
+    perform(next.effect);
 }
 void WorkspaceRecoveryController::changed() {
-    if (!ready_ || applying_)
+    if (applying_)
         return;
-    ++revision_;
-    dirty_ = true;
-    if (!failed_ && !closing_)
-        debounce_.start();
+    const auto next = step(Event::Change);
+    if (next.allowed)
+        perform(next.effect);
 }
 void WorkspaceRecoveryController::flush() {
     debounce_.stop();
-    if (!ready_ || restoring_ || pending_ || failed_)
-        return;
-    if (!dirty_ && !closing_)
-        return;
-    for (int i = 0; i < tabs_->count(); ++i)
-        if (auto* editor = qobject_cast<SqlEditor*>(tabs_->widget(i)); editor && editor->isIoBusy())
-            return;
+    const auto next = step(Event::SaveDue);
+    if (next.allowed)
+        perform(next.effect);
+}
+void WorkspaceRecoveryController::sendSave() {
+    debounce_.stop();
     pending_ = nextRequestToken();
-    sentRevision_ = revision_;
     sentSql_ = sqlRevisions();
     emit saveTabsRequested(snapshot(storedSql_),
                            static_cast<quint32>(qMax(0, tabs_->currentIndex())), pending_);
 }
 void WorkspaceRecoveryController::saved(quint64 token) {
-    if (token != pending_ || restoring_)
-        return;
-    pending_ = 0;
-    failed_ = false;
-    storedSql_ = std::exchange(sentSql_, {});
-    dirty_ = revision_ != sentRevision_;
-    emit persistenceSucceeded();
-    if (dirty_) {
-        QTimer::singleShot(0, this, &WorkspaceRecoveryController::flush);
-        return;
-    }
-    if (closing_)
-        QTimer::singleShot(0, this, [this] {
-            if (closing_ && !pending_ && !dirty_)
-                emit closeReady();
-        });
-}
-void WorkspaceRecoveryController::failed(quint64 token, const QString& error) {
     if (!pending_ || token != pending_)
         return;
+    const auto next = step(Event::Saved);
+    if (!next.allowed)
+        return;
     pending_ = 0;
-    failed_ = true;
+    storedSql_ = std::exchange(sentSql_, {});
+    emit persistenceSucceeded();
+    perform(next.effect);
+}
+void WorkspaceRecoveryController::failed(quint64 token, const QString& error) {
+    if (!pending_ || token != pending_ || !step(Event::Failed).allowed)
+        return;
+    pending_ = 0;
     storedSql_.clear();
     debounce_.stop();
-    emit errorOccurred(error, closing_);
+    emit errorOccurred(error, isClosing());
 }
 void WorkspaceRecoveryController::retry() {
-    if (pending_)
-        return;
-    failed_ = false;
-    if (!ready_)
-        beginRestore();
-    else {
-        dirty_ = true;
-        flush();
-    }
+    fire(Event::Retry);
 }
 void WorkspaceRecoveryController::startEmpty() {
-    if (pending_ || ready_)
+    const auto next = step(Event::StartEmpty);
+    if (!next.allowed)
         return;
-    restoring_ = false;
-    failed_ = false;
     applying_ = true;
     clearTabs();
     watchEditor(addEditor_());
     tabs_->setCurrentIndex(0);
     applying_ = false;
-    ready_ = true;
-    setEnabled(!closing_);
-    changed();
-    if (closing_)
-        flush();
+    syncEnabled();
+    perform(next.effect);
 }
 void WorkspaceRecoveryController::requestClose() {
-    if (closing_)
-        return;
-    closing_ = true;
-    setEnabled(false);
-    if (pending_)
-        return;
-    if (!ready_) {
-        emit errorOccurred(tr("Recovery has not completed. %1")
-                               .arg(EngineAdapter::recoveryHint(RecoveryHint::RetryRecovery)),
-                           true);
-        return;
-    }
-    failed_ = false;
-    flush();
+    fire(Event::RequestClose);
 }
 void WorkspaceRecoveryController::cancelClose() {
-    closing_ = false;
-    setEnabled(ready_);
+    fire(Event::CancelClose);
 }
 void WorkspaceRecoveryController::closeWithoutRecovery() {
-    closing_ = true;
+    if (!step(Event::CloseWithoutRecovery).allowed)
+        return;
     debounce_.stop();
     emit closeReady();
 }
