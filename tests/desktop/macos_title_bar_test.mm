@@ -151,6 +151,7 @@ int main(int argc, char** argv) {
         qCritical("Appearance layout must load before the layout reset check");
         return 1;
     }
+    QObject::disconnect(appearance, &choscordb::AppearanceController::flushReady, &window, nullptr);
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!waitForNativeState([&] { return appearance->flush(); })) {
             qCritical("Appearance layout must finish saving before the next layout reset");
