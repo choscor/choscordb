@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog_rows;
 use std::sync::Mutex;
 
 static CONTROL_TRANSPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
@@ -253,10 +254,8 @@ async fn produce(
                         error(ErrorKind::Cancelled, "MySQL script interrupted").with_code("1317")
                     );
                 }
-                let mode: Option<String> = conn
-                    .query_first("SELECT @@SESSION.sql_mode")
-                    .await
-                    .map_err(normalize)?;
+                let mode: Option<String> =
+                    catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
                 let mode = sql_mode(shared.flavor, mode.as_deref());
                 let ranges = choscordb_sql_language::statement_ranges(
                     remaining,
@@ -298,10 +297,8 @@ async fn produce(
             }
         }
         Err(mysql_async::Error::Server(e)) if e.code == 1295 => {
-            let mode: Option<String> = conn
-                .query_first("SELECT @@SESSION.sql_mode")
-                .await
-                .map_err(normalize)?;
+            let mode: Option<String> =
+                catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
             let ranges = choscordb_sql_language::statement_ranges(
                 sql,
                 choscordb_sql_language::SqlDialect::Mysql(sql_mode(shared.flavor, mode.as_deref())),
@@ -377,10 +374,8 @@ async fn produce_statement(
     }
     shared.idle.observe(conn, sql, started);
     let transaction_active = transaction_active(conn);
-    let sql_mode: Option<String> = conn
-        .query_first("SELECT @@SESSION.sql_mode")
-        .await
-        .map_err(normalize)?;
+    let sql_mode: Option<String> =
+        catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
     let mut state = shared.results.lock()?;
     if more_statements && let Some(last) = state.sets.last_mut() {
         last.summary.has_more_results = true;
@@ -409,13 +404,12 @@ async fn json_columns(conn: &mut Conn, columns: &[mysql_async::Column]) -> Resul
     tables.dedup();
     let mut checks = std::collections::HashSet::new();
     for (schema, table) in tables {
-        let clauses: Vec<String> = conn
+        let clauses: Vec<String> = catalog_rows::rows(conn
             .exec(
                 "SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? AND TABLE_NAME = ? AND LEVEL = 'Column'",
                 (&schema, &table),
             )
-            .await
-            .map_err(normalize)?;
+            .await)?;
         checks.extend(
             clauses
                 .into_iter()

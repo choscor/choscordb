@@ -1,5 +1,6 @@
 mod structure;
 pub use structure::MysqlStructure;
+mod catalog_rows;
 mod connection;
 mod editing;
 mod flavor;
@@ -81,11 +82,12 @@ impl Sessions {
         let pending = connection::connect(self.opts.clone(), &self.tls).await?;
         let idle = pending.1.clone();
         let mut conn = pending.ready();
-        let (version, sql_mode): (Option<String>, Option<String>) = conn
-            .query_first("SELECT VERSION(), @@SESSION.sql_mode")
-            .await
-            .unwrap_or(None)
-            .unwrap_or_default();
+        let (version, sql_mode): (Option<String>, Option<String>) = catalog_rows::row(
+            conn.query_first("SELECT VERSION(), @@SESSION.sql_mode")
+                .await,
+        )
+        .unwrap_or(None)
+        .unwrap_or_default();
         let server = Flavor::of_server(version.as_deref().unwrap_or_default());
         let notices = self
             .flavor
@@ -645,29 +647,23 @@ impl Connection for MysqlConnection {
         let limit = u64::try_from(choscordb_driver_api::MAX_DATABASE_CHOICES + 1)
             .map_err(|_| error(ErrorKind::Internal, "Database list limit overflow"))?;
         let conn = self.connection().await?;
-        let names: Vec<String> = conn
-            .exec(
+        let names: Vec<String> = catalog_rows::rows(
+            conn.exec(
                 "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT ?",
                 (limit,),
             )
-            .await
-            .map_err(normalize)?;
-        let current: Option<Option<String>> = conn
-            .query_first("SELECT DATABASE()")
-            .await
-            .map_err(normalize)?;
+            .await,
+        )?;
+        let current: Option<Option<String>> =
+            catalog_rows::row(conn.query_first("SELECT DATABASE()").await)?;
         choscordb_driver_api::named_database_list(names, current.flatten().unwrap_or_default())
     }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
         self.connection().await?;
         if self.sql_mode.is_none() {
-            self.sql_mode = self
-                .conn
-                .as_mut()
-                .ok_or_else(closed)?
-                .query_first("SELECT @@SESSION.sql_mode")
-                .await
-                .map_err(normalize)?;
+            let connection = self.conn.as_mut().ok_or_else(closed)?;
+            self.sql_mode =
+                catalog_rows::row(connection.query_first("SELECT @@SESSION.sql_mode").await)?;
         }
         Ok(self.sql_mode.clone())
     }
@@ -801,7 +797,7 @@ impl Connection for MysqlConnection {
             .await
             .map_err(normalize)?;
         let ddl: String = row
-            .and_then(|r| r.get(1))
+            .and_then(|row| row.get_opt(1)?.ok())
             .ok_or_else(|| error(ErrorKind::Query, "MySQL object DDL is unavailable"))?;
         schema_ddl(&db, &table, &ddl)
     }
@@ -877,13 +873,12 @@ async fn object_select(
         ObjectDataTime::AsOf(at) => format!("FOR SYSTEM_TIME AS OF TIMESTAMP '{}'", at.as_str()),
         ObjectDataTime::All => "FOR SYSTEM_TIME ALL".to_owned(),
     };
-    let periods: Vec<(String, String)> = conn
+    let periods: Vec<(String, String)> = catalog_rows::rows(conn
         .exec(
             "SELECT COLUMN_NAME, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND GENERATION_EXPRESSION IN ('ROW START', 'ROW END') ORDER BY GENERATION_EXPRESSION DESC",
             (db, table),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     let extra: Vec<String> = if periods.is_empty() {
         vec!["ROW_START".into(), "ROW_END".into()]
     } else {
@@ -1070,7 +1065,7 @@ async fn metadata(
         let parts: Vec<String> = serde_json::from_str(&parent.0)
             .map_err(|_| error(ErrorKind::InvalidInput, "Invalid MySQL object"))?;
         if parts.len() == 1 {
-            let rows: Vec<(String,String)> = conn.exec("SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?", (&parts[0],count,offset)).await.map_err(normalize)?;
+            let rows: Vec<(String,String)> = catalog_rows::rows(conn.exec("SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?", (&parts[0],count,offset)).await)?;
             for (name, table_type) in rows {
                 let relation = flavor.relation(&table_type);
                 out.push(SchemaObject {
@@ -1089,7 +1084,7 @@ async fn metadata(
                 });
             }
         } else if parts.len() == 2 {
-            let rows: Vec<RelationChildRow> = conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3", (&parts[0],&parts[1],&parts[0],&parts[1])).await.map_err(normalize)?;
+            let rows: Vec<RelationChildRow> = catalog_rows::rows(conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3", (&parts[0],&parts[1],&parts[0],&parts[1])).await)?;
             for (kind, _, name, typ, nullable, timing, event, statement) in rows {
                 let qualified_name =
                     format!("{}.{}.{}", quote(&parts[0]), quote(&parts[1]), quote(&name));
@@ -1137,7 +1132,7 @@ async fn metadata(
             out = out.into_iter().skip(skip).take(take).collect();
         }
     } else {
-        let names: Vec<String> = conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY LOWER(SCHEMA_NAME) IN ('information_schema','mysql','performance_schema','sys'), SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await.map_err(normalize)?;
+        let names: Vec<String> = catalog_rows::rows(conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY LOWER(SCHEMA_NAME) IN ('information_schema','mysql','performance_schema','sys'), SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await)?;
         for name in names {
             out.push(SchemaObject {
                 id: id(&[&name]),
