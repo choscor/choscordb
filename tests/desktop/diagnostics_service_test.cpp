@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -23,28 +24,21 @@
 #endif
 
 namespace {
-quint16 le16(const QByteArray& bytes, qsizetype offset) {
-    return qFromLittleEndian<quint16>(bytes.constData() + offset);
-}
-quint32 le32(const QByteArray& bytes, qsizetype offset) {
-    return qFromLittleEndian<quint32>(bytes.constData() + offset);
-}
 QByteArray zipMember(const QString& path, const QByteArray& wanted) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    const auto bytes = file.readAll();
-    qsizetype cursor = 0;
-    while (cursor + 30 <= bytes.size() && le32(bytes, cursor) == 0x04034b50) {
-        const auto size = le32(bytes, cursor + 18);
-        const auto nameSize = le16(bytes, cursor + 26);
-        const auto extraSize = le16(bytes, cursor + 28);
-        const auto begin = cursor + 30 + nameSize + extraSize;
-        if (begin + size > bytes.size())
+    std::array<char, 30> header;
+    while (file.read(header.data(), header.size()) == qint64(header.size()) &&
+           qFromLittleEndian<quint32>(header.data()) == 0x04034b50) {
+        const auto size = qFromLittleEndian<quint32>(header.data() + 18);
+        const auto name = file.read(qFromLittleEndian<quint16>(header.data() + 26));
+        file.skip(qFromLittleEndian<quint16>(header.data() + 28));
+        const auto contents = file.read(size);
+        if (contents.size() != qsizetype(size))
             return {};
-        if (bytes.mid(cursor + 30, nameSize) == wanted)
-            return bytes.mid(begin, size);
-        cursor = begin + size;
+        if (name == wanted)
+            return contents;
     }
     return {};
 }
