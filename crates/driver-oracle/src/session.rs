@@ -1,60 +1,21 @@
 use crate::error::{from_oracle, worker_failed};
-use choscordb_driver_api::{CancelSignal, DriverError, ErrorKind, Result};
+pub(crate) use choscordb_driver_api::CallGuard as Guard;
+use choscordb_driver_api::{DriverError, ErrorKind, Interrupt, Result, interruptible};
 use std::sync::Arc;
-use tokio::time::Instant;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Interrupt {
-    Cancelled,
-    Timeout,
-}
-
-pub(crate) struct Guard<'a> {
-    pub(crate) cancel: Option<&'a CancelSignal>,
-    pub(crate) deadline: Option<Instant>,
-}
-
-impl Guard<'_> {
-    pub(crate) const NONE: Guard<'static> = Guard {
-        cancel: None,
-        deadline: None,
-    };
-}
-
-async fn cancelled(cancel: Option<&CancelSignal>) {
-    match cancel {
-        Some(cancel) => cancel.wait().await,
-        None => std::future::pending().await,
-    }
-}
-
-async fn expired(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
-}
 
 pub(crate) async fn blocking<T: Send + 'static>(
     conn: &Arc<oracle::Connection>,
     guard: Guard<'_>,
     job: impl FnOnce(&oracle::Connection) -> T + Send + 'static,
 ) -> Result<(T, Option<Interrupt>)> {
-    let worker = conn.clone();
-    let mut task = tokio::task::spawn_blocking(move || job(&worker));
-    let interrupt = tokio::select! {
-        biased;
-        done = &mut task => return done.map(|value| (value, None)).map_err(|_| worker_failed()),
-        () = cancelled(guard.cancel) => Interrupt::Cancelled,
-        () = expired(guard.deadline) => Interrupt::Timeout,
-    };
-    let breaker = conn.clone();
-    let interrupted = tokio::task::spawn_blocking(move || breaker.break_execution())
-        .await
-        .map_err(|_| worker_failed())?;
-    let value = task.await.map_err(|_| worker_failed())?;
-    interrupted.map_err(from_oracle)?;
-    Ok((value, Some(interrupt)))
+    let (worker, breaker) = (conn.clone(), conn.clone());
+    interruptible(
+        guard,
+        worker_failed,
+        move || job(&worker),
+        move || breaker.break_execution().map_err(from_oracle),
+    )
+    .await
 }
 
 pub(crate) fn interrupted(interrupt: Interrupt) -> DriverError {

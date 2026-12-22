@@ -6,6 +6,27 @@ const READ_STARTS: &[&str] = &[
     "COMMIT", "ROLLBACK", "END",
 ];
 
+const DUCKDB_READ_STARTS: &[&str] = &[
+    "SELECT",
+    "WITH",
+    "FROM",
+    "SUMMARIZE",
+    "PIVOT",
+    "UNPIVOT",
+    "SHOW",
+    "EXPLAIN",
+    "DESCRIBE",
+    "DESC",
+    "VALUES",
+    "TABLE",
+    "BEGIN",
+    "START",
+    "COMMIT",
+    "ROLLBACK",
+    "ABORT",
+    "END",
+];
+
 const WRITE_WORDS: &[&str] = &[
     "INSERT", "UPDATE", "DELETE", "MERGE", "UPSERT", "REPLACE", "CREATE", "ALTER", "DROP",
     "TRUNCATE", "GRANT", "REVOKE", "RENAME", "CALL", "EXEC", "EXECUTE", "DO", "COPY", "LOAD",
@@ -64,6 +85,7 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
     let (starts, writes) = match dialect {
         SqlDialect::Oracle => (ORACLE_READ_STARTS, &[][..]),
         SqlDialect::SqlServer => (TSQL_READ_STARTS, TSQL_WRITE_WORDS),
+        SqlDialect::Duckdb => (DUCKDB_READ_STARTS, &[][..]),
         SqlDialect::Standard | SqlDialect::Mysql(_) => (READ_STARTS, &[][..]),
     };
     let Ok(tokens) = lex(sql, dialect) else {

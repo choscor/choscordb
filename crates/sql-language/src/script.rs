@@ -42,7 +42,7 @@ pub fn split_script(
                         !rest[end..].contains('\n')
                             || scan.open_batch.is_some_and(|start| end > start)
                     }
-                    SqlDialect::Standard | SqlDialect::Mysql(_) => false,
+                    SqlDialect::Standard | SqlDialect::Duckdb | SqlDialect::Mysql(_) => false,
                 }
         };
         let terminator = match dialect {

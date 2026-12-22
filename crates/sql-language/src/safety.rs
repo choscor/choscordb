@@ -74,6 +74,7 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
         if !tsql
             && parse(source).is_none_or(|tree| tree.root_node().has_error())
             && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
+            && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
             && !transaction_control_statement(source)
         {
             return Safety::ConfirmationRequired;

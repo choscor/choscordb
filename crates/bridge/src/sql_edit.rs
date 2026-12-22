@@ -13,6 +13,8 @@ pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect 
         language::SqlDialect::Oracle
     } else if driver.eq_ignore_ascii_case("sqlserver") {
         language::SqlDialect::SqlServer
+    } else if driver.eq_ignore_ascii_case("duckdb") {
+        language::SqlDialect::Duckdb
     } else {
         language::SqlDialect::Standard
     }

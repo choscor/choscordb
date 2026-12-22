@@ -11,11 +11,11 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle and SQL Server tests that need a running server. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL, MySQL, Oracle and SQL Server tests.
+The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 ## Dialog layout guard
@@ -271,6 +271,27 @@ The tests replace the tables that have a name that starts with `compatible_`.
 
    ```sh
    cargo test -p choscordb-driver-postgres -p choscordb-driver-mysql --test compatible_servers --locked -- --include-ignored --test-threads=1
+   ```
+
+## DuckDB engine
+
+The DuckDB tests need the engine library that ChoscorDB downloads. They need no server.
+`CHOSCORDB_TEST_DUCKDB_LIBRARY` gives the path of the library.
+
+1. Download the engine into a directory:
+
+   ```sh
+   export CHOSCORDB_TEST_DATA_DIRECTORY=/tmp/choscordb-duckdb
+   mkdir -p "$CHOSCORDB_TEST_DATA_DIRECTORY"
+   cargo test -p choscordb-bridge --test driver_engine --locked -- --include-ignored
+   ```
+
+2. Set `CHOSCORDB_TEST_DUCKDB_LIBRARY` to the library in `engines/duckdb-2.0.1` of this directory.
+3. Run the tests:
+
+   ```sh
+   cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
+   cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
    ```
 
 ### MySQL fixtures in Docker

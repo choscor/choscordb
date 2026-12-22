@@ -137,6 +137,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/profile_dialog/profile_dialog_private_key.cpp
   desktop/widgets/profile_dialog/profile_dialog_tabs.cpp
   desktop/widgets/profile_dialog/profile_dialog_tags.cpp
+  desktop/widgets/profile_dialog/profile_dialog_engine.cpp
   desktop/widgets/profile_dialog/profile_dialog_tls.cpp
 )
 target_include_directories(choscordb-widgets PUBLIC desktop)

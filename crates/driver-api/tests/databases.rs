@@ -1,6 +1,6 @@
 use choscordb_driver_api::{
-    DatabaseTargetField, ErrorKind, MAX_DATABASE_CHOICES, database_target_field,
-    named_database_list, sqlite_sibling_databases,
+    DatabaseTargetField, ErrorKind, MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS,
+    database_target_field, named_database_list, sibling_databases,
 };
 
 #[test]
@@ -11,7 +11,7 @@ fn sqlite_lists_sibling_database_files_in_name_order() {
     }
     std::fs::create_dir(folder.path().join("dir.db")).unwrap();
     let current = folder.path().join("c.sqlite");
-    let list = sqlite_sibling_databases(&current).unwrap();
+    let list = sibling_databases(&current, &SQLITE_DATABASE_EXTENSIONS).unwrap();
     let labels: Vec<_> = list
         .choices
         .iter()
@@ -31,7 +31,7 @@ fn sqlite_keeps_the_current_file_with_another_extension() {
     std::fs::write(folder.path().join("main.data"), b"").unwrap();
     std::fs::write(folder.path().join("other.db"), b"").unwrap();
     let current = folder.path().join("main.data");
-    let list = sqlite_sibling_databases(&current).unwrap();
+    let list = sibling_databases(&current, &SQLITE_DATABASE_EXTENSIONS).unwrap();
     let labels: Vec<_> = list
         .choices
         .iter()
@@ -42,10 +42,17 @@ fn sqlite_keeps_the_current_file_with_another_extension() {
 
 #[test]
 fn sqlite_memory_and_missing_folders_fail_loudly() {
-    let memory = sqlite_sibling_databases(std::path::Path::new(":memory:")).unwrap_err();
+    let memory = sibling_databases(
+        std::path::Path::new(":memory:"),
+        &SQLITE_DATABASE_EXTENSIONS,
+    )
+    .unwrap_err();
     assert_eq!(memory.kind, ErrorKind::Unsupported);
-    let missing = sqlite_sibling_databases(std::path::Path::new("/definitely/missing/folder/x.db"))
-        .unwrap_err();
+    let missing = sibling_databases(
+        std::path::Path::new("/definitely/missing/folder/x.db"),
+        &SQLITE_DATABASE_EXTENSIONS,
+    )
+    .unwrap_err();
     assert_eq!(missing.kind, ErrorKind::Io);
 }
 

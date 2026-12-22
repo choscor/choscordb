@@ -46,3 +46,31 @@ fn mysql_comments_and_quotes_follow_the_mode() {
     assert!(reads_only("# note\nSELECT `delete` FROM t", mode));
     assert!(!reads_only("# note\nDELETE FROM t", mode));
 }
+
+#[test]
+fn duckdb_shorthand_queries_read_without_a_confirmation() {
+    use choscordb_sql_language::{Safety, classify};
+    for sql in [
+        "FROM t",
+        "FROM t SELECT * REPLACE (a + 1 AS a) WHERE a > 1;",
+        "SUMMARIZE t",
+        "PIVOT t ON city USING sum(amount)",
+    ] {
+        assert!(reads_only(sql, SqlDialect::Duckdb), "{sql}");
+        assert_eq!(classify(sql, SqlDialect::Duckdb), Safety::Ordinary, "{sql}");
+        assert!(!reads_only(sql, SqlDialect::Standard), "{sql}");
+    }
+    for sql in [
+        "COPY t TO 'out.csv'",
+        "ATTACH 'other.duckdb'",
+        "INSTALL spatial",
+        "FROM t; DROP TABLE t",
+    ] {
+        assert!(!reads_only(sql, SqlDialect::Duckdb), "{sql}");
+        assert_eq!(
+            classify(sql, SqlDialect::Duckdb),
+            Safety::ConfirmationRequired,
+            "{sql}"
+        );
+    }
+}
