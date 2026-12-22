@@ -175,6 +175,7 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
 - **Danger toast:** A danger toast stays until the user closes it.
   A new danger toast replaces a visible success toast. The earlier errors stay behind it, and the title gives their number.
   When the user closes the danger toast, the earlier error shows again.
+- **Toast place:** A toast stays clear of the buttons of an open dialog. It returns to the corner of the window when the dialog closes.
 - **One outcome, one place:** A success or a warning outcome shows only in a toast.
   A failure shows one time, in the location that the table gives. Do not send the same failure to two locations.
   A dialog status line shows only work in progress, errors and the neutral cancelled state.

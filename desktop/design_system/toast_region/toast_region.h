@@ -70,6 +70,7 @@ class ToastRegion final : public QLabel {
     design::Button* dismiss_;
     QToolButton* details_;
     QPointer<QDialog> detailsDialog_;
+    QPointer<QDialog> avoidedDialog_;
     QString fullTitle_;
     QColor titleColor_;
     QString fullBody_;
