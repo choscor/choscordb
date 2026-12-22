@@ -1,0 +1,614 @@
+{
+  "crates/bridge/src/convert.rs": {
+    "cell lines": 90,
+    "event lines": 909,
+    "profile lines": 129
+  },
+  "crates/bridge/src/lib.rs": {
+    "profile_with_session_timeout lines": 172
+  },
+  "crates/bridge/src/preferences.rs": {
+    "command_id lines": 69
+  },
+  "crates/bridge/src/structure_edit.rs": {
+    "structure_grid lines": 65
+  },
+  "crates/bridge/src/update.rs": {
+    "update_run_linux_helper lines": 89,
+    "update_session_download lines": 76
+  },
+  "crates/core/src/actor.rs": {
+    "catalog_read lines": 105,
+    "run lines": 1715
+  },
+  "crates/core/src/actor/backup.rs": {
+    "run_tool lines": 78
+  },
+  "crates/core/src/actor/export.rs": {
+    "Source::next_page lines": 79,
+    "run lines": 158
+  },
+  "crates/core/src/actor/sql_file.rs": {
+    "run_statements lines": 63
+  },
+  "crates/core/src/actor/table_export.rs": {
+    "run lines": 88
+  },
+  "crates/core/src/actor/table_import.rs": {
+    "import lines": 73,
+    "write_rows lines": 71
+  },
+  "crates/core/src/backup.rs": {
+    "BackupTarget::from_options lines": 126
+  },
+  "crates/core/src/catalog.rs": {
+    "run lines": 89
+  },
+  "crates/core/src/database_action.rs": {
+    "plan_database_action complexity": 19,
+    "plan_database_action lines": 75
+  },
+  "crates/core/src/lib.rs": {
+    "Engine::execute_source lines": 79,
+    "Engine::new_with_credentials lines": 67,
+    "Engine::try_event lines": 66
+  },
+  "crates/core/src/object_action.rs": {
+    "identity complexity": 17,
+    "identity lines": 68,
+    "object_action_availability complexity": 24,
+    "prepare_object_action complexity": 28,
+    "prepare_object_action lines": 126
+  },
+  "crates/core/src/operation.rs": {
+    "perform lines": 63
+  },
+  "crates/core/src/panel_machine.rs": {
+    "texts lines": 85
+  },
+  "crates/core/src/profile_draft.rs": {
+    "field_error lines": 131
+  },
+  "crates/core/src/profiles.rs": {
+    "Engine::profile_save_with_secrets lines": 79,
+    "Engine::test_profile_with_secrets lines": 67,
+    "execute lines": 227,
+    "profile_options lines": 84,
+    "resolve_options lines": 162,
+    "start lines": 122
+  },
+  "crates/core/src/quick_filter.rs": {
+    "compose lines": 63,
+    "predicate lines": 78
+  },
+  "crates/core/src/recovery.rs": {
+    "execute complexity": 20,
+    "execute lines": 126
+  },
+  "crates/core/src/result_predicate.rs": {
+    "Predicates::new lines": 159,
+    "parse_literal_list lines": 82
+  },
+  "crates/core/src/result_view.rs": {
+    "decimal_cmp lines": 71,
+    "value_matches lines": 106
+  },
+  "crates/core/src/saved_sql.rs": {
+    "saved_sql_tree lines": 82,
+    "scan lines": 75
+  },
+  "crates/core/src/schema_graph_layout.rs": {
+    "schema_graph_layout lines": 107
+  },
+  "crates/core/src/sql_file.rs": {
+    "SqlFileSplitter::push lines": 62
+  },
+  "crates/core/src/ssh_trust.rs": {
+    "Engine::inspect_profile_ssh_host_keys lines": 126
+  },
+  "crates/core/src/store.rs": {
+    "SortedRows::finish lines": 66
+  },
+  "crates/core/src/table_export.rs": {
+    "plan_table_export lines": 120
+  },
+  "crates/core/src/table_import.rs": {
+    "plan_table_import lines": 62,
+    "read_json lines": 63
+  },
+  "crates/core/src/value_preview.rs": {
+    "Wkb::geometry lines": 77
+  },
+  "crates/diagnostics/src/service.rs": {
+    "Service::export_zip lines": 108,
+    "Service::observe_engine_event lines": 71,
+    "Service::start lines": 133,
+    "Service::stop lines": 80,
+    "append_bounded lines": 80,
+    "snapshot lines": 107,
+    "writer lines": 120
+  },
+  "crates/driver-api/src/bootstrap_transaction.rs": {
+    "classify complexity": 16,
+    "tokens complexity": 24,
+    "tokens lines": 69
+  },
+  "crates/driver-api/src/databases.rs": {
+    "sibling_databases lines": 65
+  },
+  "crates/driver-api/src/edit_query.rs": {
+    "lex complexity": 21,
+    "lex lines": 63,
+    "simple_select complexity": 51,
+    "simple_select lines": 163
+  },
+  "crates/driver-api/src/edit_value.rs": {
+    "parse_grid_edit_value_checked complexity": 17
+  },
+  "crates/driver-api/src/grid_edit.rs": {
+    "grid_editability complexity": 31,
+    "grid_editability lines": 85,
+    "plan_grid_edits complexity": 40,
+    "plan_grid_edits lines": 173
+  },
+  "crates/driver-api/src/row_import.rs": {
+    "row_import_sql complexity": 17,
+    "row_import_sql lines": 92
+  },
+  "crates/driver-api/src/socks.rs": {
+    "socks5 lines": 109
+  },
+  "crates/driver-api/src/sqlite_uri.rs": {
+    "validate_sqlite_uri lines": 61
+  },
+  "crates/driver-api/src/ssh_askpass.rs": {
+    "configure_ssh_authentication lines": 78
+  },
+  "crates/driver-api/src/ssh_command.rs": {
+    "snapshot lines": 69
+  },
+  "crates/driver-api/src/ssh_context.rs": {
+    "configuration lines": 176
+  },
+  "crates/driver-api/src/ssh_forward.rs": {
+    "validate_ssh_chain_authentication_with_keys lines": 64
+  },
+  "crates/driver-api/src/ssh_local.rs": {
+    "SshLocalForward::open lines": 121
+  },
+  "crates/driver-api/src/ssh_options.rs": {
+    "SshOptions::validate lines": 74,
+    "configure_ssh_transport lines": 71
+  },
+  "crates/driver-api/src/ssh_proxy.rs": {
+    "run_if_requested lines": 95
+  },
+  "crates/driver-api/src/ssh_shared.rs": {
+    "acquire lines": 139
+  },
+  "crates/driver-api/src/ssh_trust.rs": {
+    "inspect_ssh_host_keys lines": 113
+  },
+  "crates/driver-api/src/ssh_trust_store.rs": {
+    "append#2 lines": 79
+  },
+  "crates/driver-api/src/structure_edit.rs": {
+    "Planner::apply complexity": 18,
+    "Planner::apply lines": 72,
+    "Planner::change_column complexity": 39,
+    "Planner::change_column lines": 125
+  },
+  "crates/driver-api/src/structure_grid.rs": {
+    "column_line lines": 65,
+    "edit_structure_grid lines": 97
+  },
+  "crates/driver-api/src/tcp_route.rs": {
+    "TcpRouteOptions::open lines": 64
+  },
+  "crates/driver-api/src/value_codec.rs": {
+    "write_value lines": 63
+  },
+  "crates/driver-duckdb/src/catalog.rs": {
+    "relation_children lines": 67
+  },
+  "crates/driver-duckdb/src/editing.rs": {
+    "result_cells lines": 63
+  },
+  "crates/driver-duckdb/src/ffi.rs": {
+    "Vector::cell lines": 90
+  },
+  "crates/driver-mssql/src/editing.rs": {
+    "result_cells lines": 68
+  },
+  "crates/driver-mssql/src/lib.rs": {
+    "connect lines": 77
+  },
+  "crates/driver-mssql/src/value.rs": {
+    "type_name lines": 66
+  },
+  "crates/driver-mysql/src/editing.rs": {
+    "result_cells lines": 114
+  },
+  "crates/driver-mysql/src/graph.rs": {
+    "object_graph lines": 289,
+    "table_columns lines": 96
+  },
+  "crates/driver-mysql/src/lib.rs": {
+    "connect_native lines": 166,
+    "metadata lines": 95
+  },
+  "crates/driver-mysql/src/runtime.rs": {
+    "collect lines": 62,
+    "produce lines": 110,
+    "produce_statement lines": 66,
+    "start lines": 174
+  },
+  "crates/driver-oracle/src/graph.rs": {
+    "schema_graph lines": 66,
+    "table_graph lines": 65
+  },
+  "crates/driver-oracle/src/lib.rs": {
+    "OracleConnection::execute_bounded lines": 79,
+    "connect lines": 66
+  },
+  "crates/driver-postgres/src/graph.rs": {
+    "load_object_graph lines": 203,
+    "schema_graph lines": 64
+  },
+  "crates/driver-postgres/src/lib.rs": {
+    "CancelSignal::send_cancel lines": 94,
+    "PostgresDriver::connect_native lines": 130,
+    "open_session lines": 133
+  },
+  "crates/driver-postgres/src/metadata.rs": {
+    "group_children lines": 112,
+    "load_metadata lines": 96,
+    "relation_children lines": 169,
+    "relation_ddl lines": 119,
+    "relation_edit_target lines": 61,
+    "result_cells lines": 120
+  },
+  "crates/driver-postgres/src/object_data.rs": {
+    "read_inner lines": 75
+  },
+  "crates/driver-postgres/src/transaction_control.rs": {
+    "execute lines": 78
+  },
+  "crates/driver-postgres/src/worker.rs": {
+    "decode lines": 106,
+    "execute lines": 75,
+    "lookup_overrides lines": 63,
+    "requires_implicit_transaction lines": 67,
+    "run lines": 656,
+    "start lines": 177,
+    "start_implicit lines": 89
+  },
+  "crates/driver-sqlite/src/metadata.rs": {
+    "edit_target lines": 131,
+    "load_inner lines": 379,
+    "object_graph lines": 321,
+    "result_cells lines": 163,
+    "schema_graph lines": 85
+  },
+  "crates/driver-sqlite/src/object_data.rs": {
+    "open lines": 70
+  },
+  "crates/driver-sqlite/src/worker.rs": {
+    "apply_edit_stream lines": 86,
+    "execute lines": 251,
+    "run lines": 160
+  },
+  "crates/export/src/chunked.rs": {
+    "deferred lines": 257,
+    "row lines": 132
+  },
+  "crates/export/src/clipboard.rs": {
+    "render_clipboard lines": 79
+  },
+  "crates/export/src/service.rs": {
+    "stream lines": 66
+  },
+  "crates/pins/src/lib.rs": {
+    "PinStore::load lines": 103
+  },
+  "crates/postgres-values/src/lib.rs": {
+    "decode_bounded lines": 61,
+    "numeric lines": 72,
+    "temporal lines": 70
+  },
+  "crates/result-store/src/json_view.rs": {
+    "pretty_json lines": 77,
+    "row_impl lines": 76
+  },
+  "crates/result-store/src/lib.rs": {
+    "ResultStore::append lines": 69
+  },
+  "crates/sql-language/src/completion.rs": {
+    "bounded_completions lines": 103,
+    "segments lines": 69
+  },
+  "crates/sql-language/src/completion_context.rs": {
+    "completion_context lines": 119
+  },
+  "crates/sql-language/src/create_templates.rs": {
+    "create_template lines": 70
+  },
+  "crates/sql-language/src/format.rs": {
+    "apply_row_limit lines": 123,
+    "lex lines": 125,
+    "render lines": 126,
+    "tsql_row_limit lines": 62
+  },
+  "crates/sql-language/src/highlight.rs": {
+    "highlight lines": 66
+  },
+  "crates/sql-language/src/history_preview.rs": {
+    "format lines": 82
+  },
+  "crates/sql-language/src/safety.rs": {
+    "classify complexity": 26
+  },
+  "crates/sql-language/src/scanner.rs": {
+    "TriggerBlock::word complexity": 17,
+    "scan_script complexity": 89,
+    "scan_script lines": 204
+  },
+  "crates/sql-language/src/script.rs": {
+    "split_script lines": 87
+  },
+  "crates/sql-language/src/search.rs": {
+    "find lines": 61
+  },
+  "crates/sql-language/src/templates.rs": {
+    "template_from_qualified lines": 80
+  },
+  "crates/storage/src/lib.rs": {
+    "ConnectionProfile::validate lines": 238,
+    "ProfileConfiguration::connection_options lines": 159,
+    "Storage::search_history lines": 89
+  },
+  "crates/update/src/install.rs": {
+    "launch_prepared_install lines": 98
+  },
+  "crates/update/src/lib.rs": {
+    "parse_signed_update_metadata lines": 91
+  },
+  "crates/update/src/linux_helper.rs": {
+    "run_linux_helper lines": 113
+  },
+  "crates/update/src/network.rs": {
+    "UpdateNetworkService::download lines": 82
+  },
+  "desktop/app/appearance_controller.cpp": {
+    "AppearanceController::AppearanceController lines": 100
+  },
+  "desktop/app/main.cpp": {
+    "main lines": 136
+  },
+  "desktop/app/main_window.cpp": {
+    "MainWindow::addEditor lines": 79,
+    "MainWindow::makeObjectExplorer lines": 118,
+    "MainWindow::showScreen lines": 65
+  },
+  "desktop/app/main_window_diagnostics.cpp": {
+    "MainWindow::showDiagnosticsExport lines": 211
+  },
+  "desktop/app/main_window_lifecycle.cpp": {
+    "MainWindow::connectLifecycle lines": 401
+  },
+  "desktop/app/main_window_menus.cpp": {
+    "MainWindow::arrangeMenus lines": 123
+  },
+  "desktop/app/main_window_navigator.cpp": {
+    "MainWindow::connectNavigator lines": 342
+  },
+  "desktop/app/main_window_object_actions.cpp": {
+    "MainWindow::execObjectActionForm lines": 121,
+    "MainWindow::handleObjectActionEvent lines": 128,
+    "MainWindow::requestObjectAction lines": 66
+  },
+  "desktop/app/main_window_pins.cpp": {
+    "MainWindow::initializePins lines": 301,
+    "MainWindow::tryExpandPendingPins lines": 61
+  },
+  "desktop/app/main_window_quick_search.cpp": {
+    "MainWindow::activateQuickSearch lines": 167,
+    "MainWindow::scanQuickSearchEditors lines": 74,
+    "MainWindow::showQuickSearch lines": 175,
+    "MainWindow::updateQuickObjectRows lines": 86,
+    "MainWindow::updateQuickSearch lines": 119
+  },
+  "desktop/app/main_window_saved_sql.cpp": {
+    "MainWindow::connectSavedSql lines": 336
+  },
+  "desktop/app/main_window_ui.cpp": {
+    "MainWindow::buildUi lines": 640
+  },
+  "desktop/app/main_window_workspace.cpp": {
+    "MainWindow::connectWorkspace lines": 559
+  },
+  "desktop/app/navigator_controller.cpp": {
+    "NavigatorController::NavigatorController lines": 121,
+    "NavigatorController::lookupObject lines": 151,
+    "NavigatorController::populateContextMenu lines": 299
+  },
+  "desktop/app/navigator_controller_search.cpp": {
+    "NavigatorController::advanceQuickObjectSearch lines": 122,
+    "NavigatorController::advanceSearch lines": 77
+  },
+  "desktop/app/object_data_workspace.cpp": {
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 165
+  },
+  "desktop/app/object_explorer.cpp": {
+    "ObjectExplorer::ObjectExplorer lines": 246,
+    "ObjectExplorer::render lines": 94,
+    "ObjectExplorer::requestPane lines": 82
+  },
+  "desktop/app/pinned_tree_model.cpp": {
+    "PinnedTreeModel::PinnedTreeModel lines": 75
+  },
+  "desktop/app/query_workspace.cpp": {
+    "QueryWorkspace::QueryWorkspace lines": 239,
+    "QueryWorkspace::runDocument lines": 92,
+    "QueryWorkspace::updateActions lines": 79
+  },
+  "desktop/app/query_workspace_cell_edit.cpp": {
+    "QueryWorkspace::openCellEditor lines": 90,
+    "QueryWorkspace::saveCellEditor lines": 65
+  },
+  "desktop/app/query_workspace_copy.cpp": {
+    "QueryWorkspace::handleCopyEvent lines": 62,
+    "QueryWorkspace::requestCopyChunk lines": 61
+  },
+  "desktop/app/query_workspace_events.cpp": {
+    "QueryWorkspace::handleEvent lines": 407,
+    "QueryWorkspace::showPage lines": 69
+  },
+  "desktop/app/query_workspace_json.cpp": {
+    "QueryWorkspace::appendJsonViewActions lines": 96,
+    "QueryWorkspace::handleRowJsonEvent lines": 62,
+    "QueryWorkspace::requestRowJsonChunk lines": 75
+  },
+  "desktop/app/result_column_header.h": {
+    "ResultColumnHeader::paintSection lines": 118
+  },
+  "desktop/app/updater_windows_linux.cpp": {
+    "NativeUpdater::NativeUpdater lines": 83
+  },
+  "desktop/bridge/engine_adapter.cpp": {
+    "EngineAdapter::EngineAdapter lines": 262
+  },
+  "desktop/design_system/button/button.cpp": {
+    "Button::paintEvent lines": 150
+  },
+  "desktop/design_system/checkbox/checkbox_indicator.cpp": {
+    "drawCheckboxIndicator lines": 70
+  },
+  "desktop/design_system/column_row/column_row.cpp": {
+    "ColumnRowDelegate::paint lines": 66
+  },
+  "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp": {
+    "ConfirmationDialog::prepareContent lines": 147
+  },
+  "desktop/design_system/control_glyphs/control_glyphs.cpp": {
+    "ControlGlyphOverlay::paintEvent lines": 68
+  },
+  "desktop/design_system/dialog_presentation/dialog_presentation.cpp": {
+    "DialogPresentation::eventFilter lines": 83
+  },
+  "desktop/design_system/history_row/history_row.cpp": {
+    "RecentHistoryRowDelegate::paint lines": 72
+  },
+  "desktop/design_system/icons.cpp": {
+    "iconCatalog lines": 77,
+    "iconResourcePath lines": 91
+  },
+  "desktop/design_system/menu/embedded_popup.h": {
+    "EmbeddedPopup::eventFilter lines": 161
+  },
+  "desktop/design_system/metrics/metrics.cpp": {
+    "dimension lines": 73
+  },
+  "desktop/design_system/quick_search/quick_search_dialog.cpp": {
+    "QuickSearchDialog::QuickSearchDialog lines": 86
+  },
+  "desktop/design_system/status_line/status_line.cpp": {
+    "StatusLine::fitContent lines": 132
+  },
+  "desktop/design_system/style/stylesheet.cpp": {
+    "styleTokens lines": 90
+  },
+  "desktop/design_system/toast_region/toast_region.cpp": {
+    "ToastRegion::placeOverlay lines": 96
+  },
+  "desktop/design_system/tokens/tokens.cpp": {
+    "designTokens lines": 107
+  },
+  "desktop/design_system/tooltip/tooltip.cpp": {
+    "TooltipSurface::TooltipSurface lines": 66
+  },
+  "desktop/models/navigator_model.cpp": {
+    "NavigatorModel::completionSnapshot lines": 91,
+    "NavigatorModel::insertChildren lines": 79,
+    "NavigatorModel::reconcileSaved lines": 81
+  },
+  "desktop/models/result_table_model.cpp": {
+    "ResultTableModel::cellData lines": 77
+  },
+  "desktop/models/result_table_model_json_bridge.cpp": {
+    "ResultTableModel::evaluateJsonView lines": 87
+  },
+  "desktop/tools/preview/preview_capture.cpp": {
+    "PreviewWindow::exportCapture lines": 219
+  },
+  "desktop/tools/preview/preview_dialogs.cpp": {
+    "populateDialogSections lines": 86
+  },
+  "desktop/tools/preview/preview_standard.cpp": {
+    "populateStandard lines": 534
+  },
+  "desktop/tools/preview/preview_states.cpp": {
+    "populateInteractionStates lines": 76
+  },
+  "desktop/tools/preview/preview_window.cpp": {
+    "PreviewWindow::PreviewWindow lines": 101,
+    "PreviewWindow::rebuildSpecimens lines": 190,
+    "populateButtons lines": 96,
+    "populateDialog lines": 78,
+    "specimens lines": 71
+  },
+  "desktop/widgets/backup_dialog/backup_dialog.cpp": {
+    "BackupDialog::BackupDialog lines": 74
+  },
+  "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
+    "DatabaseActionDialog::DatabaseActionDialog lines": 72
+  },
+  "desktop/widgets/editor_completion/editor_completion.cpp": {
+    "EditorCompletionController::launch lines": 87
+  },
+  "desktop/widgets/export_dialog/export_dialog.cpp": {
+    "ExportDialog::ExportDialog lines": 64,
+    "ExportDialog::startExportToDialect lines": 72
+  },
+  "desktop/widgets/history_dock/history_dock.cpp": {
+    "HistoryDock::HistoryDock lines": 278
+  },
+  "desktop/widgets/object_erd_widget.cpp": {
+    "ObjectErdWidget::ObjectErdWidget lines": 70,
+    "ObjectErdWidget::eventFilter lines": 115,
+    "ObjectErdWidget::render lines": 285
+  },
+  "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
+    "PreferencesDialog::PreferencesDialog lines": 355
+  },
+  "desktop/widgets/profile_dialog/profile_dialog.cpp": {
+    "ProfileDialog::ProfileDialog lines": 464
+  },
+  "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
+    "ProfileDialog::createTrustControls lines": 104
+  },
+  "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
+    "SshHostKeyDialog::SshHostKeyDialog lines": 106
+  },
+  "desktop/widgets/search_panel/search_panel.cpp": {
+    "SearchPanel::SearchPanel lines": 106,
+    "SearchPanel::find lines": 62,
+    "SearchPanel::replaceAll lines": 61
+  },
+  "desktop/widgets/structure_editor/structure_editor.cpp": {
+    "StructureEditor::StructureEditor lines": 82
+  },
+  "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
+    "TableExportDialog::TableExportDialog lines": 112
+  },
+  "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
+    "TableImportDialog::TableImportDialog lines": 136
+  },
+  "desktop/widgets/value_detail_dialog/value_detail_dialog.cpp": {
+    "ValueDetailDialog::ValueDetailDialog lines": 61,
+    "ValueDetailDialog::handleEvent lines": 61
+  },
+  "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
+    "ValuePreviewDialog::ValuePreviewDialog lines": 98
+  }
+}
