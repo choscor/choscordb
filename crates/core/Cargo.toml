@@ -21,14 +21,14 @@ choscordb-driver-api = { path = "../driver-api" }
 choscordb-sql-language = { path = "../sql-language" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "process", "fs", "io-util"] }
 thiserror = "2"
-rusqlite = { version = "0.41", features = ["bundled", "collation", "hooks", "limits"] }
+rusqlite = { version = "0.44", features = ["bundled", "collation", "hooks", "limits"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 csv = "1"
 serde = "1"
 tempfile = "3"
 cap-std = { version = "4.0.3", default-features = false }
 cap-fs-ext = { version = "4.0.3", default-features = false, features = ["std"] }
-hayro = "0.9"
+hayro = "0.10"
 
 [dev-dependencies]
 choscordb-test-inputs = { path = "../test-inputs" }
@@ -41,5 +41,5 @@ choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
+nix = { version = "0.32", default-features = false, features = ["process", "signal"] }
 rustix = { version = "1", features = ["fs"] }

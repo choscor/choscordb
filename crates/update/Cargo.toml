@@ -8,12 +8,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-base64 = "0.22"
-ed25519-dalek = "2"
+base64 = "0.23"
+ed25519-dalek = "3"
 flate2 = "1"
 serde_json = "1"
-sha2 = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["native-tls", "stream"] }
+sha2 = "0.11"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream"] }
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
@@ -28,4 +28,4 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-uti
 rustix = { version = "1", features = ["event", "fs", "process"] }
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.55"
+winreg = "0.56"

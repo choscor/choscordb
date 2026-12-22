@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 choscordb-driver-api = { path = "../driver-api" }
 p12-keystore = "0.4.3"
-pem = "3"
+pem = "4"
 pkcs1 = "0.8"
 pkcs8 = { version = "0.11", features = ["3des", "encryption", "sha1-insecure"] }
 sec1 = { version = "0.8", features = ["der"] }
