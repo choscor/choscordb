@@ -128,12 +128,12 @@ bool ProfileDialog::stepTrust(ProfileTestEvent event, const QString& detail) {
 void ProfileDialog::updateTrustControls() {
     if (!inspectSshKeys_)
         return;
-    const bool enabled = adapter_ && !busy_ && !trustToken_ && sshEnabled_->isChecked() &&
+    const bool enabled = adapter_ && !busy() && !trustToken_ && sshEnabled_->isChecked() &&
                          EngineAdapter::profileDriverForm(driver_->currentData().toString()).server;
     inspectSshKeys_->setEnabled(enabled);
 }
 void ProfileDialog::inspectHostKeys() {
-    if (!adapter_ || busy_ || trustToken_ || !sshEnabled_->isChecked())
+    if (!adapter_ || busy() || trustToken_ || !sshEnabled_->isChecked())
         return;
     auto profile = draft();
     if (!profile.sshEnabled)

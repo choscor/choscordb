@@ -18,7 +18,7 @@ Step(s, e) ==
       [] e = "Approved" /\ s = "Trusting" -> "Trusted"
       [] e = "ApprovalFailed" /\ s = "Trusting" -> "Failed"
       [] e = "Reject" /\ s = "AwaitingTrust" -> "Idle"
-      [] e = "Edit" /\ s \in Restartable \cup {"AwaitingTrust"} -> "Idle"
+      [] e = "Edit" -> "Idle"
       [] OTHER -> Illegal
 Allowed(s, e) == Step(s, e) # Illegal
 Transitions == {<<s, e, Step(s, e)>> : <<s, e>> \in {p \in States \X Events : Allowed(p[1], p[2])}}

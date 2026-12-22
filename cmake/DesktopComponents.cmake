@@ -132,6 +132,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/value_preview_dialog/value_preview_dialog.cpp
   desktop/widgets/profile_dialog/profile_dialog.cpp
   desktop/widgets/profile_dialog/profile_dialog_actions.cpp
+  desktop/widgets/profile_dialog/profile_dialog_form.cpp
   desktop/widgets/profile_dialog/profile_dialog_security.cpp
   desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp
   desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp

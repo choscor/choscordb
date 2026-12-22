@@ -45,7 +45,7 @@
     "flags": 6
   },
   "desktop/widgets/profile_dialog/profile_dialog.h": {
-    "flags": 11
+    "flags": 4
   },
   "desktop/widgets/structure_editor/structure_editor.h": {
     "flags": 4

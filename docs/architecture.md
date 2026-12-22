@@ -272,6 +272,17 @@ A table export, a table import, a SQL file and a backup use `Stops` to hear a ca
 If the database does not stop the work in time, the engine closes the connection.
 An import is the exception: after a cancel, it waits for the rollback.
 
+`profile_form_machine.rs` decides what the connection dialog waits for. `ProfileForm.tla` proves these promises:
+
+- A closed dialog never connects. If an attempt runs when the user closes the dialog, the attempt stops.
+- The dialog shows the connection that the user asked for, also when older work ends later.
+- A password that the user typed stays with its connection. A closed dialog does not keep it.
+- Each save, list, test and connect ends, and the form becomes usable again.
+
+The dialog reads the saved connections again each time that it opens a saved connection.
+Thus an edit cannot put back an old value, for example an old row limit.
+If a save fails after the user closes the dialog, the window shows the error.
+
 `signal_machine.rs` decides when the engine wakes the window to read its events.
 The window reads at most 64 events in one turn. `Signal.tla` proves these promises:
 

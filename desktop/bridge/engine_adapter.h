@@ -2,6 +2,7 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/profile_states.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
 #include "bridge/structure_types.h"
@@ -277,22 +278,6 @@ struct RowStatus {
 };
 enum class Tone : uint8_t { Neutral, Success, Error };
 enum class ToastTone : uint8_t { Error, Success, Warning };
-enum class ProfileOperation : uint8_t {
-    Loading,
-    Saving,
-    Duplicating,
-    Deleting,
-    Connecting,
-    Listed,
-    Saved,
-    Deleted,
-    Connected,
-    Failed,
-    ConnectUnsubmitted,
-    ConnectionClosed,
-    ProfileMissing,
-    ListRefreshFailed
-};
 enum class PanelBody : uint8_t { Content, Empty, NoMatch, FailedPlaceholder, None };
 enum class ResultPane : uint8_t { Grid, Messages, Unchanged };
 struct Presentation {
@@ -464,26 +449,6 @@ enum class PinEvent : uint8_t {
     LookupFailed,
     ConnectionLost,
     Close
-};
-enum class ProfileTestState : uint8_t {
-    Idle,
-    Testing,
-    Succeeded,
-    Failed,
-    AwaitingTrust,
-    Trusting,
-    Trusted
-};
-enum class ProfileTestEvent : uint8_t {
-    Test,
-    Passed,
-    TestFailed,
-    HostKeyUnknown,
-    Approve,
-    Approved,
-    ApprovalFailed,
-    Reject,
-    Edit
 };
 struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
@@ -823,6 +788,8 @@ class EngineAdapter final : public QObject {
     static Presentation pinPresentation(PinState state, const QString& detail = {});
     static Transition<PinState> pinTransition(PinState state, PinEvent event);
     static Presentation profileTestPresentation(ProfileTestState state, const QString& detail = {});
+    static Transition<ProfileFormState> profileFormTransition(ProfileFormState state,
+                                                              ProfileFormEvent event);
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);

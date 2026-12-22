@@ -83,6 +83,7 @@ void WorkspaceTest::savedProfilesCreateDuplicateTestDeleteAndConnect() {
     dialog->findChild<QPushButton*>("profileDelete")->click();
     QTRY_COMPARE(list->count(), 1);
     dialog->selectProfile(profile.id);
+    QTRY_VERIFY(dialog->findChild<QPushButton*>("profileConnect")->isEnabled());
     dialog->findChild<QPushButton*>("profileConnect")->click();
     QTRY_COMPARE(f.workspace.liveConnections().size(), 2);
     QCOMPARE(f.editor.connectionTarget(), f.workspace.liveConnections().at(0).id);
