@@ -1,4 +1,5 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QAbstractButton>
 #include <QAction>
@@ -344,10 +345,10 @@ void paintDialogSurface(QWidget& widget, bool drawBorder, Radius corner) {
     const auto theme = resolvedThemeForWidget(widget);
     const auto& colors = theme.colors;
     painter.setBrush(colors.base);
-    painter.setPen(drawBorder ? QPen(colors.line, 1) : Qt::NoPen);
+    const auto frame = pixelFrame(painter, widget.rect());
+    painter.setPen(drawBorder ? QPen(colors.line, frame.line) : Qt::NoPen);
     const auto cornerRadius = radius(corner);
-    const auto bounds =
-        drawBorder ? QRectF(widget.rect()).adjusted(.5, .5, -.5, -.5) : QRectF(widget.rect());
+    const auto bounds = drawBorder ? frame.center() : frame.outer;
     painter.drawRoundedRect(bounds, cornerRadius, cornerRadius);
 }
 }

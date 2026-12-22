@@ -6,10 +6,7 @@ class ScreenPicturesTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() {
-        QVERIFY(QDir().mkpath(outputFolder()));
-        QApplication::setCursorFlashTime(0);
-    }
+    void initTestCase() { QVERIFY(QDir().mkpath(outputFolder())); }
     void lightMainScreensMatch_data() { addRows(choscordb::test::mainScreens()); }
     void lightMainScreensMatch() { compare("light"); }
     void darkMainScreensMatch_data() { addRows(choscordb::test::mainScreens()); }
@@ -60,6 +57,13 @@ class ScreenPicturesTest final : public QObject {
             return;
         }
         QVERIFY(difference.marked.save(marked));
+        if (approved.size() != actual.size())
+            QFAIL(qPrintable(QString("The size of the screen changed from %1x%2 to %3x%4. %5")
+                                 .arg(approved.width())
+                                 .arg(approved.height())
+                                 .arg(actual.width())
+                                 .arg(actual.height())
+                                 .arg(help)));
         const auto area = difference.area;
         QFAIL(qPrintable(QString("The screen changed: %1 pixels in the area %2,%3 %4x%5. %6")
                              .arg(difference.changedPixels)
