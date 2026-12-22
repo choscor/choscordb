@@ -444,6 +444,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "crash-tests.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
+                "fuzz.yml",
                 "linux.yml",
                 "mutation.yml",
                 "release-gate.yml",

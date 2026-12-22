@@ -20,6 +20,34 @@ Keep C++ tests on UI and bridge behavior.
 The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
+## Column type catalogs
+
+`crates/core/tests/column_types/` makes sure that the app shows, edits, copies and exports each column type of each database.
+Each product has a catalog in `catalogs/<product>.json`. A catalog names each column type, its header and its sample values.
+For each type, the test makes a table on the server and reads the samples through the driver.
+Then it compares the shown text, the exports and the edits with the stored values.
+
+The test fails in these conditions:
+
+- A driver crate has no catalog.
+- A server offers a type that its catalog does not name.
+- A type shows a wrong header or a wrong value.
+- An export, a copied row or an edit changes a stored value.
+
+To add a type, add an entry to `types`.
+If the app cannot edit or export a type, give the reason in `not_editable` or `not_exportable`.
+If a name that the server offers is not a column type, give the reason in `not_a_column_type`.
+To add a product, add its catalog to `CATALOGS` in `catalog.rs`, its connection to `servers.rs` and one test to `main.rs`.
+
+The SQLite test and the catalog checks run without a server.
+The other products use the fixtures on this page. For example, this command tests PostgreSQL:
+
+```sh
+cargo test -p choscordb-core --test column_types -- --include-ignored postgres_shows
+```
+
+To test one type only, set `CHOSCORDB_TEST_COLUMN_TYPE` to its declared type.
+
 ## Property tests
 
 A property test makes many inputs and examines one rule with each input.
@@ -61,6 +89,8 @@ If the script finds a fault, it shows the panic and the path of the input.
 2. Write a small test with that input in the crate that has the fault.
 3. Fix the fault.
 4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
+
+The release gate runs each target for ten minutes. If it names a target, run that target on your computer for the same time.
 
 If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
 
@@ -375,6 +405,13 @@ The DuckDB tests need the engine library that ChoscorDB downloads. They need no 
    ```sh
    cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
    cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
+   ```
+
+4. After a change in `crates/driver-duckdb/src/ffi.rs`, look for memory errors with AddressSanitizer. On Linux:
+
+   ```sh
+   RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=address cargo test -p choscordb-driver-duckdb \
+     --target x86_64-unknown-linux-gnu --target-dir target/asan --locked -- --include-ignored
    ```
 
 ### MySQL fixtures in Docker

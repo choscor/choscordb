@@ -2,6 +2,7 @@ use crate::error::{cancelled, closed, from_tds, timed_out, worker_failed};
 use crate::value::text;
 use choscordb_driver_api::{
     CancelSignal, DriverError, ErrorKind, MAX_CATALOG_OBJECTS, Result, ResultSpool, catalog_limit,
+    contain_fault,
 };
 use futures_util::future::BoxFuture;
 use mssql_tds::{
@@ -325,14 +326,21 @@ impl Session {
         let worker = tokio::spawn(async move {
             let parent = stoppable();
             db.stop = parent.child_handle();
-            let result = supervised(&guard, &parent, job(&mut db)).await;
+            let result = supervised(&guard, &parent, contain_fault(job(&mut db))).await;
             if let Some(results) = &guard.results {
                 if let Ok(mut state) = results.lock() {
                     state.finish(result.as_ref().err().cloned());
                 }
                 results.notify();
             }
-            let db = db.settle().await.map(Box::new);
+            let disconnected = result
+                .as_ref()
+                .is_err_and(|error| error.kind == ErrorKind::Disconnected);
+            let db = if disconnected {
+                None
+            } else {
+                db.settle().await.map(Box::new)
+            };
             drop(send.send(result));
             db
         });

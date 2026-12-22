@@ -1,12 +1,21 @@
 use crate::Value;
 
+fn whole_number_name(database_type: &str) -> &str {
+    if database_type.starts_with("year") {
+        "integer"
+    } else {
+        database_type
+    }
+}
+
 pub fn parse_grid_edit_value_checked(database_type: &str, text: &str) -> Result<Value, String> {
     let database_type = database_type.to_ascii_lowercase();
+    let database_type = whole_number_name(&database_type);
     const INTEGER_ERROR: &str =
         "Enter a whole number from -9223372036854775808 to 9223372036854775807.";
     const BOOLEAN_ERROR: &str = "Enter true, false, 1, or 0 without surrounding whitespace.";
     const REAL_ERROR: &str = "Enter a representable real number, NaN, inf, or -inf.";
-    let value = match database_type.as_str() {
+    let value = match database_type {
         "integer" | "int" | "bigint" | "smallint" | "int2" | "int4" | "int8" => Value::Integer(
             text.trim()
                 .parse::<i64>()

@@ -1,0 +1,340 @@
+{
+  "driver": "duckdb",
+  "setup": [
+    "SET TimeZone = 'UTC'"
+  ],
+  "table_id": "SELECT 'duckdb:table:main:{table}'",
+  "same": "{a}::VARCHAR IS NOT DISTINCT FROM {b}::VARCHAR",
+  "not_a_column_type": {
+    "NULL": "This is the type of a bare NULL literal.",
+    "TUPLE": "This is the type of an unnamed row expression.",
+    "TYPE": "This is the type of a type name in an expression."
+  },
+  "offered": "SELECT DISTINCT logical_type FROM duckdb_types() WHERE database_name = 'system' ORDER BY 1",
+  "types": [
+    {
+      "type": "BOOLEAN",
+      "header": "BOOLEAN",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "TINYINT",
+      "header": "TINYINT",
+      "values": [
+        ["-128", "integer", "-128"],
+        ["127", "integer", "127"]
+      ]
+    },
+    {
+      "type": "SMALLINT",
+      "header": "SMALLINT",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "INTEGER",
+      "header": "INTEGER",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "BIGINT",
+      "header": "BIGINT",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "HUGEINT",
+      "header": "HUGEINT",
+      "values": [
+        ["-170141183460469231731687303715884105728", "decimal", "-170141183460469231731687303715884105728"],
+        ["170141183460469231731687303715884105727", "decimal", "170141183460469231731687303715884105727"]
+      ]
+    },
+    {
+      "type": "UTINYINT",
+      "header": "UTINYINT",
+      "values": [
+        ["255", "integer", "255"]
+      ]
+    },
+    {
+      "type": "USMALLINT",
+      "header": "USMALLINT",
+      "values": [
+        ["65535", "integer", "65535"]
+      ]
+    },
+    {
+      "type": "UINTEGER",
+      "header": "UINTEGER",
+      "values": [
+        ["4294967295", "integer", "4294967295"]
+      ]
+    },
+    {
+      "type": "UBIGINT",
+      "header": "UBIGINT",
+      "values": [
+        ["18446744073709551615", "decimal", "18446744073709551615"]
+      ]
+    },
+    {
+      "type": "UHUGEINT",
+      "header": "UHUGEINT",
+      "values": [
+        ["340282366920938463463374607431768211455", "decimal", "340282366920938463463374607431768211455"]
+      ]
+    },
+    {
+      "type": "BIGNUM",
+      "header": "BIGNUM",
+      "values": [
+        ["'-12345678901234567890123456789012345678901234567890'", "decimal", "-12345678901234567890123456789012345678901234567890"]
+      ]
+    },
+    {
+      "type": "FLOAT",
+      "header": "FLOAT",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'nan'", "real", "nan"],
+        ["'inf'", "real", "inf"],
+        ["'-inf'", "real", "-inf"],
+        ["'-0.0'", "real", "-0"],
+        ["'3.4028235e38'", "real", "3.4028235e+38"]
+      ]
+    },
+    {
+      "type": "DOUBLE",
+      "header": "DOUBLE",
+      "values": [
+        ["'0.1'", "real", "0.1"],
+        ["'nan'", "real", "nan"],
+        ["'-inf'", "real", "-inf"],
+        ["'-0.0'", "real", "-0"],
+        ["'5e-324'", "real", "5e-324"]
+      ]
+    },
+    {
+      "type": "DECIMAL(38,10)",
+      "covers": ["DECIMAL"],
+      "header": "DECIMAL(38,10)",
+      "values": [
+        ["'-9999999999999999999999999999.9999999999'", "decimal", "-9999999999999999999999999999.9999999999"],
+        ["'0.1000000000'", "decimal", "0.1000000000"]
+      ]
+    },
+    {
+      "type": "VARCHAR",
+      "header": "VARCHAR",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["' padded '", "text", " padded "],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "BLOB",
+      "header": "BLOB",
+      "values": [
+        ["''", "binary", ""],
+        ["'\\x00\\xFF\\x10'::BLOB", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "BIT",
+      "header": "BIT",
+      "values": [
+        ["'10101'", "text", "10101"]
+      ]
+    },
+    {
+      "type": "DATE",
+      "header": "DATE",
+      "values": [
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'0001-12-31 (BC)'", "date", "0001-12-31 (BC)"],
+        ["'infinity'", "date", "infinity"],
+        ["'-infinity'", "date", "-infinity"]
+      ]
+    },
+    {
+      "type": "TIME",
+      "header": "TIME",
+      "values": [
+        ["'00:00:00'", "time", "00:00:00"],
+        ["'23:59:59.999999'", "time", "23:59:59.999999"]
+      ]
+    },
+    {
+      "type": "TIME_NS",
+      "header": "TIME_NS",
+      "values": [
+        ["'23:59:59.999999999'", "time", "23:59:59.999999999"]
+      ]
+    },
+    {
+      "type": "TIME WITH TIME ZONE",
+      "header": "TIME WITH TIME ZONE",
+      "values": [
+        ["'12:34:56+05:30'", "time", "12:34:56+05:30"]
+      ]
+    },
+    {
+      "type": "TIMESTAMP",
+      "header": "TIMESTAMP",
+      "values": [
+        ["'2024-02-29 12:34:56.789012'", "timestamp", "2024-02-29 12:34:56.789012"],
+        ["'infinity'", "timestamp", "infinity"],
+        ["'-infinity'", "timestamp", "-infinity"],
+        ["'0044-03-15 (BC) 00:00:00'", "timestamp", "0044-03-15 (BC) 00:00:00"]
+      ]
+    },
+    {
+      "type": "TIMESTAMP_S",
+      "header": "TIMESTAMP_S",
+      "values": [
+        ["'2024-02-29 12:34:56'", "timestamp", "2024-02-29 12:34:56"]
+      ]
+    },
+    {
+      "type": "TIMESTAMP_MS",
+      "header": "TIMESTAMP_MS",
+      "values": [
+        ["'2024-02-29 12:34:56.789'", "timestamp", "2024-02-29 12:34:56.789"]
+      ]
+    },
+    {
+      "type": "TIMESTAMP_NS",
+      "header": "TIMESTAMP_NS",
+      "values": [
+        ["'2024-02-29 12:34:56.123456789'", "timestamp", "2024-02-29 12:34:56.123456789"]
+      ]
+    },
+    {
+      "type": "TIMESTAMP WITH TIME ZONE",
+      "header": "TIMESTAMP WITH TIME ZONE",
+      "values": [
+        ["'2024-02-29 12:34:56+05:30'", "timestamp", "2024-02-29 07:04:56+00:00"]
+      ]
+    },
+    {
+      "type": "TIMESTAMPTZ_NS",
+      "header": "TIMESTAMP_NS WITH TIME ZONE",
+      "values": [
+        ["'2024-02-29 12:34:56.123456789+05:30'", "timestamp", "2024-02-29 07:04:56.123456789+00:00"]
+      ]
+    },
+    {
+      "type": "INTERVAL",
+      "header": "INTERVAL",
+      "values": [
+        ["'1 year 2 months -3 days 04:05:06.5'", "text", "1 year 2 months -3 days 04:05:06.5"]
+      ]
+    },
+    {
+      "type": "UUID",
+      "header": "UUID",
+      "values": [
+        ["'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'", "uuid", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"]
+      ]
+    },
+    {
+      "type": "JSON",
+      "header": "JSON",
+      "values": [
+        ["'{\"b\": 1.10,  \"a\": [1, null, \"é\"]}'", "json", "{\"b\": 1.10,  \"a\": [1, null, \"é\"]}"]
+      ]
+    },
+    {
+      "type": "ENUM('happy', 'it''s 漢字')",
+      "covers": ["ENUM"],
+      "header": "ENUM('happy', 'it''s 漢字')",
+      "values": [
+        ["'happy'", "text", "happy"],
+        ["'it''s 漢字'", "text", "it's 漢字"]
+      ]
+    },
+    {
+      "type": "INTEGER[]",
+      "covers": ["LIST"],
+      "header": "INTEGER[]",
+      "values": [
+        ["[1,NULL,-3]", "text", "[1, NULL, -3]"]
+      ]
+    },
+    {
+      "type": "VARCHAR[]",
+      "header": "VARCHAR[]",
+      "values": [
+        ["['a,b','it''s',NULL,'NULL','']", "text", "['a,b', 'it\\'s', NULL, 'NULL', '']"]
+      ]
+    },
+    {
+      "type": "INTEGER[3]",
+      "covers": ["ARRAY"],
+      "header": "INTEGER[3]",
+      "values": [
+        ["[1,2,3]", "text", "[1, 2, 3]"]
+      ]
+    },
+    {
+      "type": "STRUCT(a INTEGER, b VARCHAR)",
+      "covers": ["STRUCT"],
+      "header": "STRUCT(a INTEGER, b VARCHAR)",
+      "values": [
+        ["{'a':1,'b':'x y'}", "text", "{'a': 1, 'b': x y}"]
+      ]
+    },
+    {
+      "type": "MAP(VARCHAR, INTEGER)",
+      "covers": ["MAP"],
+      "header": "MAP(VARCHAR, INTEGER)",
+      "values": [
+        ["MAP{'k':1}", "text", "{k=1}"]
+      ]
+    },
+    {
+      "type": "UNION(n INTEGER, s VARCHAR)",
+      "covers": ["UNION"],
+      "header": "UNION(n INTEGER, s VARCHAR)",
+      "not_editable": "A typed text would lose the member of the union.",
+      "not_exportable": "A literal would lose the member of the union.",
+      "values": [
+        ["union_value(n := 7)", "fallback", "7"],
+        ["union_value(s := 'x')", "fallback", "x"]
+      ]
+    },
+    {
+      "type": "VARIANT",
+      "header": "VARIANT",
+      "not_editable": "The app does not read VARIANT values.",
+      "not_exportable": "The app does not read VARIANT values.",
+      "values": [
+        ["7::VARIANT", "unavailable", "ChoscorDB cannot show this DuckDB type. Cast it to VARCHAR."]
+      ]
+    },
+    {
+      "type": "GEOMETRY",
+      "header": "GEOMETRY",
+      "values": [
+        ["'POINT(1 2)'::GEOMETRY", "text", "POINT (1 2)"]
+      ]
+    }
+  ]
+}

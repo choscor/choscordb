@@ -13,12 +13,16 @@ pub use databases::{
     MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
     sibling_databases,
 };
+mod clr_geometry;
 mod disk_failure;
 mod driver;
 mod edit_query;
 mod edit_value;
 mod error;
+mod fault;
+pub use fault::contain_fault;
 mod foreign_key_filter;
+mod geometry;
 mod grid_edit;
 mod grid_set_value;
 mod ids;
@@ -28,7 +32,8 @@ mod oracle_service;
 mod presentation;
 mod real_text;
 mod reply;
-pub use real_text::real_text;
+pub use geometry::geometry_text;
+pub use real_text::{real_text, single_as_double};
 pub use reply::send_reply;
 mod result_spool;
 pub use result_spool::{

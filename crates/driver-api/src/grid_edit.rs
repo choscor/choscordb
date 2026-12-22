@@ -149,6 +149,8 @@ fn comparable_postgres_type(database_type: &str) -> bool {
             | "text"
             | "uuid"
             | "date"
+            | "inet"
+            | "cidr"
             | "time without time zone"
             | "time with time zone"
             | "real"
@@ -225,14 +227,6 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         *insert_editable = eligible;
         *editable = eligible && !column.key;
         if column.key && opaque_column {
-            keyed = false;
-        }
-        if request.driver == GridEditDriver::Postgres
-            && !opaque_column
-            && !column.name.is_empty()
-            && !comparable_postgres_type(&column.database_type)
-            && !(column.enum_source_column == column.name && !column.enum_choices.is_empty())
-        {
             keyed = false;
         }
     }
@@ -316,6 +310,13 @@ pub(crate) fn quoted(name: &str, delimiter: char) -> Result<String, GridEditErro
     ))
 }
 
+fn single_precision(column: &GridEditColumn) -> bool {
+    column
+        .database_type
+        .to_ascii_lowercase()
+        .starts_with("float")
+}
+
 fn push_param(
     statement: &mut EditStatement,
     parameter_types: &mut Vec<String>,
@@ -338,11 +339,22 @@ fn push_param(
     }
     let bound = match value {
         Value::Text(text) => typed_text(text.clone(), &column.database_type),
+        Value::Real(real) if driver == GridEditDriver::Mysql && single_precision(column) => {
+            Value::Real(f64::from(*real as f32))
+        }
         _ => value.clone(),
     };
+    let mysql_bits = driver == GridEditDriver::Mysql
+        && bound != Value::Null
+        && column.database_type.to_ascii_lowercase().starts_with("bit");
     statement.params.push(bound);
     parameter_types.push(column.database_type.clone());
-    Ok(placeholder(driver, statement.params.len()))
+    let placeholder = placeholder(driver, statement.params.len());
+    Ok(if mysql_bits {
+        format!("CAST(CAST({placeholder} AS CHAR) AS UNSIGNED)")
+    } else {
+        placeholder
+    })
 }
 
 pub(crate) fn typed_text(text: String, database_type: &str) -> Value {
@@ -392,12 +404,35 @@ fn cell_expression(driver: GridEditDriver, expression: GridCellExpression) -> &'
     }
 }
 
+fn predicate(
+    driver: GridEditDriver,
+    value: &Value,
+    database_type: &str,
+    name: &str,
+    placeholder: &str,
+) -> Result<String, GridEditError> {
+    let operator = null_safe_equal(driver)?;
+    Ok(match (driver, value) {
+        (GridEditDriver::SqlServer, Value::Null) => format!("{name} IS NULL"),
+        (GridEditDriver::SqlServer, _) => crate::tsql::matches(name, database_type, placeholder)?,
+        (GridEditDriver::Postgres, _) if !comparable_postgres_type(database_type) => {
+            format!("{name}::text{operator}{placeholder}::text")
+        }
+        (GridEditDriver::Mysql, Value::Json(_) | Value::Text(_))
+            if database_type.eq_ignore_ascii_case("json") =>
+        {
+            format!("{name}{operator}CAST({placeholder} AS JSON)")
+        }
+        _ => format!("{name}{operator}{placeholder}"),
+    })
+}
+
 fn cell<T>(values: &[T], column: usize) -> Result<&T, GridEditError> {
     values.get(column).ok_or(GridEditError::InvalidShape)
 }
 
 pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEditError> {
-    let operator = null_safe_equal(request.driver)?;
+    null_safe_equal(request.driver)?;
     if !shaped(request) {
         return Err(GridEditError::InvalidShape);
     }
@@ -529,15 +564,13 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                             request.driver,
                         )?;
                         let name = quoted(&column.name, delimiter)?;
-                        predicates.push(match (request.driver, value) {
-                            (GridEditDriver::SqlServer, Value::Null) => {
-                                format!("{name} IS NULL")
-                            }
-                            (GridEditDriver::SqlServer, _) => {
-                                crate::tsql::matches(&name, &column.database_type, &placeholder)?
-                            }
-                            _ => format!("{name}{operator}{placeholder}"),
-                        });
+                        predicates.push(predicate(
+                            request.driver,
+                            value,
+                            &column.database_type,
+                            &name,
+                            &placeholder,
+                        )?);
                     }
                 }
             }

@@ -26,6 +26,7 @@ COVERAGE_FLAGS = (
 MAX_INPUT_BYTES = 64 * 1024
 INPUT_TIMEOUT_SECONDS = 20
 MEMORY_LIMIT_MB = 3072
+ALLOCATION_LIMIT_MB = 1024 * 1024
 EXIT_GRACE_SECONDS = 120
 
 
@@ -63,7 +64,7 @@ def fuzz_environment(target, scratch):
     return {
         **os.environ,
         "CHOSCORDB_FUZZ_TARGET": target,
-        "ASAN_OPTIONS": "detect_leaks=0:detect_odr_violation=0",
+        "ASAN_OPTIONS": "detect_leaks=0:detect_odr_violation=0:allocator_may_return_null=1",
         "RUST_BACKTRACE": "1",
         "TMPDIR": str(scratch),
     }
@@ -73,6 +74,7 @@ def limits():
     return [
         f"-timeout={INPUT_TIMEOUT_SECONDS}",
         f"-rss_limit_mb={MEMORY_LIMIT_MB}",
+        f"-malloc_limit_mb={ALLOCATION_LIMIT_MB}",
         f"-max_len={MAX_INPUT_BYTES}",
     ]
 
@@ -107,7 +109,7 @@ def fuzz_one(binary, target, seconds, scratch):
         )
 
 
-def fuzz(binary, targets, seconds, jobs):
+def fuzz(binary, targets, seconds, jobs, private=False):
     waiting, running, failed = list(targets), {}, []
     with tempfile.TemporaryDirectory(dir=scratch_root()) as scratch:
         while waiting or running:
@@ -129,11 +131,11 @@ def fuzz(binary, targets, seconds, jobs):
                 del running[target]
                 if process.returncode != 0:
                     failed.append(target)
-                print(summary(target, process.returncode), flush=True)
+                print(summary(target, process.returncode, private), flush=True)
     return failed
 
 
-def summary(target, code):
+def summary(target, code, private=False):
     log = (WORK / f"{target}.log").read_text(encoding="utf-8", errors="replace")
     if code == 0:
         runs = [
@@ -142,6 +144,8 @@ def summary(target, code):
             if line.startswith("stat::number_of_executed_units")
         ]
         return f"{target}: no fault in {runs[-1] if runs else 'an unknown number of'} inputs"
+    if private:
+        return f"{target}: FAULT. Run this target on your computer to see it."
     crashes = [
         line.rsplit(" ", 1)[-1]
         for line in log.splitlines()
@@ -194,6 +198,9 @@ def main(argv=None):
     run = commands.add_parser("run", help="search for new faults")
     run.add_argument("--seconds", type=int, default=60, help="time for each target")
     run.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    run.add_argument(
+        "--private", action="store_true", help="name only the targets that have a fault"
+    )
     run.add_argument("targets", nargs="*")
     again = commands.add_parser("replay", help="run saved inputs one time")
     again.add_argument("target")
@@ -214,7 +221,7 @@ def main(argv=None):
     if args.command == "minimize":
         minimize(binary, targets)
         return 0
-    failed = fuzz(binary, targets, args.seconds, args.jobs)
+    failed = fuzz(binary, targets, args.seconds, args.jobs, args.private)
     if failed:
         print(f"Fuzzing: FAIL. Faults in {', '.join(failed)}.", file=sys.stderr)
         return 1

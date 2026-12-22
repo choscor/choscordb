@@ -91,10 +91,14 @@ jobs:
     name: Mutation tests
     needs: candidate
     uses: ./.github/workflows/mutation.yml
+  fuzz:
+    name: Fuzz tests
+    needs: candidate
+    uses: ./.github/workflows/fuzz.yml
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, coverage, security, codeql, dynamic, crash, packages, macpackage, mutation]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, coverage, security, codeql, dynamic, crash, packages, macpackage, mutation, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

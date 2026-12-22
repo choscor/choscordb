@@ -13,10 +13,17 @@ struct Active {
     completed: bool,
     returns_no_rows: bool,
     lookahead: std::collections::VecDeque<Row>,
-    decoded_rows: usize,
-    decoded_bytes: usize,
+    decoded: Decoded,
     text_overrides: Arc<Vec<Option<String>>>,
+    failure: Option<DriverError>,
 }
+#[derive(Default)]
+struct Decoded {
+    rows: usize,
+    bytes: usize,
+}
+const READ_AHEAD_ROWS: usize = 10_000;
+const READ_AHEAD_BYTES: usize = 16 * 1024 * 1024;
 const DECODE_CHUNK_ROWS: usize = 256;
 const OVERRIDE_CACHE_ENTRIES: usize = 256;
 type ResultShape = Vec<(u32, i16, u32)>;
@@ -348,7 +355,7 @@ async fn start(
                 };
                 Column {
                     name: c.name().into(),
-                    database_type: c.type_().name().into(),
+                    database_type: super::type_name::type_name(c.type_(), typmod),
                     precision,
                     scale,
                     timezone: (c.type_().oid() == 1184).then(|| "UTC".into()),
@@ -377,16 +384,7 @@ async fn start(
         let result_formats: Vec<i16> = statement
             .columns()
             .iter()
-            .zip(text_overrides.iter())
-            .map(|(column, override_type)| {
-                if override_type.is_none()
-                    && choscordb_postgres_values::supports_binary_oid(column.type_().oid())
-                {
-                    1
-                } else {
-                    0
-                }
-            })
+            .map(|column| super::type_name::result_format(column.type_()))
             .collect();
         let spool = tokio::task::spawn_blocking(ValueSpool::new)
             .await
@@ -406,9 +404,9 @@ async fn start(
             completed: false,
             returns_no_rows: columns.is_empty(),
             lookahead: Default::default(),
-            decoded_rows: 0,
-            decoded_bytes: 0,
+            decoded: Decoded::default(),
             text_overrides,
+            failure: None,
         };
         execute(
             tx,
@@ -433,20 +431,7 @@ async fn start(
     }
     .await;
     stop_running(cancel).await;
-    match result {
-        Err(error)
-            if error.kind == ErrorKind::Cancelled
-                && deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline) =>
-        {
-            let state = cancel.state.lock().await;
-            if state.cancelled == Some(state.current) {
-                Err(error)
-            } else {
-                Err(DriverError::new(ErrorKind::Timeout, "Query timed out").with_code("57014"))
-            }
-        }
-        other => other,
-    }
+    timed_out(result, deadline, cancel).await
 }
 async fn start_implicit(
     client: &tokio_postgres::Client,
@@ -573,86 +558,47 @@ pub(super) fn decode(
     for (index, column) in row.columns().iter().enumerate() {
         let raw: Raw<'_> = row.try_get(index).map_err(normalize)?;
         let oid = column.type_().oid();
-        let native =
-            text_overrides[index].is_none() && choscordb_postgres_values::supports_binary_oid(oid);
-        let database_type = text_overrides[index]
-            .as_deref()
-            .unwrap_or_else(|| column.type_().name());
-        let value = if let Some(bytes) = raw.0.filter(|b| b.len() > remaining.min(64 * 1024)) {
-            let (payload, text) = if !native {
-                (bytes, true)
-            } else {
-                match oid {
+        let native = choscordb_postgres_values::supports_binary_oid(oid);
+        let declared = || {
+            text_overrides[index]
+                .clone()
+                .unwrap_or_else(|| super::type_name::type_name(column.type_(), -1))
+        };
+        let unreadable = || Value::Unavailable {
+            database_type: declared(),
+            reason: "Invalid server text encoding".into(),
+        };
+        let value = match raw.0 {
+            None => Value::Null,
+            Some(bytes) if bytes.len() > remaining.min(64 * 1024) => {
+                let (payload, text) = match oid {
+                    _ if !native => (bytes, true),
                     17 => (bytes, false),
                     25 | 1042 | 1043 | 19 | 18 | 114 | 142 => (bytes, true),
                     3802 if bytes.first() == Some(&1) => (&bytes[1..], true),
                     _ => return Err(resource()),
-                }
-            };
-            if text && std::str::from_utf8(payload).is_err() {
-                if !native {
-                    Value::Unavailable {
-                        database_type: database_type.into(),
-                        reason: "Invalid server text encoding".into(),
+                };
+                if text && std::str::from_utf8(payload).is_err() {
+                    if native {
+                        return Err(DriverError::new(
+                            ErrorKind::Query,
+                            "Invalid PostgreSQL UTF-8 value",
+                        ));
                     }
+                    unreadable()
                 } else {
-                    return Err(DriverError::new(
-                        ErrorKind::Query,
-                        "Invalid PostgreSQL UTF-8 value",
-                    ));
-                }
-            } else {
-                if database_type.len() > remaining {
-                    return Err(resource());
-                }
-                let stored = spool.store(payload, text)?;
-                if !native {
-                    let Value::Deferred {
-                        handle,
-                        byte_length,
-                        ..
-                    } = stored
-                    else {
-                        unreachable!()
-                    };
-                    Value::DeferredFallback {
-                        handle,
-                        byte_length,
-                        database_type: database_type.into(),
-                    }
-                } else {
-                    let mut stored = stored;
+                    let mut stored = spool.store(payload, text)?;
                     if let Value::Deferred { database_type, .. } = &mut stored {
-                        *database_type = column.type_().name().into();
+                        *database_type = declared();
                     }
                     stored
                 }
             }
-        } else if !native {
-            match raw.0 {
-                None => Value::Null,
-                Some(bytes) => match std::str::from_utf8(bytes) {
-                    Ok(text) => {
-                        if bytes
-                            .len()
-                            .checked_add(database_type.len())
-                            .is_none_or(|n| n > remaining)
-                        {
-                            return Err(resource());
-                        }
-                        Value::FallbackText {
-                            text: text.into(),
-                            database_type: database_type.into(),
-                        }
-                    }
-                    Err(_) => Value::Unavailable {
-                        database_type: database_type.into(),
-                        reason: "Invalid server text encoding".into(),
-                    },
-                },
-            }
-        } else {
-            choscordb_postgres_values::decode_bounded(oid, raw.0, remaining)?
+            Some(bytes) if !native => match std::str::from_utf8(bytes) {
+                Ok(text) => Value::Text(text.into()),
+                Err(_) => unreadable(),
+            },
+            bytes => choscordb_postgres_values::decode_bounded(oid, bytes, remaining)?,
         };
         let payload = value.estimated_bytes() - std::mem::size_of::<Value>();
         remaining = remaining.checked_sub(payload).ok_or_else(resource)?;
@@ -673,6 +619,9 @@ async fn execute(
 ) -> Result<()> {
     if active.completed {
         return Ok(());
+    }
+    if let Some(failure) = active.failure.take() {
+        return Err(failure);
     }
     if active
         .deadline
@@ -721,22 +670,7 @@ async fn execute(
     }
     .await;
     stop_running(cancel).await;
-    match result {
-        Err(error)
-            if error.kind == ErrorKind::Cancelled
-                && active
-                    .deadline
-                    .is_some_and(|deadline| std::time::Instant::now() >= deadline) =>
-        {
-            let state = cancel.state.lock().await;
-            if state.cancelled == Some(state.current) {
-                Err(error)
-            } else {
-                Err(DriverError::new(ErrorKind::Timeout, "Query timed out").with_code("57014"))
-            }
-        }
-        other => other,
-    }
+    timed_out(result, active.deadline, cancel).await
 }
 async fn decode_chunk(
     active: &mut Active,
@@ -756,8 +690,8 @@ async fn decode_chunk(
     .map_err(|_| DriverError::new(ErrorKind::Internal, "PostgreSQL value worker failed"))?;
     active.spool = Some(returned);
     for row in decoded? {
-        active.decoded_rows += 1;
-        active.decoded_bytes = active.decoded_bytes.saturating_add(row_bytes(&row));
+        active.decoded.rows += 1;
+        active.decoded.bytes = active.decoded.bytes.saturating_add(row_bytes(&row));
         active.lookahead.push_back(row);
     }
     Ok(())
@@ -800,7 +734,7 @@ async fn fetch(
             break;
         }
         let wanted = size + 1 - rows.len();
-        let average = (active.decoded_bytes / active.decoded_rows.max(1)).max(1);
+        let average = (active.decoded.bytes / active.decoded.rows.max(1)).max(1);
         let fit = (max - used) / average + 1;
         execute(tx, active, None, wanted.min(fit), row_max, cancel).await?;
     }
@@ -819,6 +753,76 @@ async fn fetch(
         page,
         summary: active.summary.clone(),
     })
+}
+async fn read_ahead(tx: &Transaction<'_>, active: &mut Active, cancel: &CancelSignal) -> bool {
+    while !active.completed
+        && active.failure.is_none()
+        && active.lookahead.len() < READ_AHEAD_ROWS
+        && active.lookahead.iter().map(row_bytes).sum::<usize>() < READ_AHEAD_BYTES
+    {
+        if let Err(error) = execute(
+            tx,
+            active,
+            None,
+            DECODE_CHUNK_ROWS,
+            READ_AHEAD_BYTES,
+            cancel,
+        )
+        .await
+        {
+            active.failure = Some(error);
+        }
+    }
+    active.completed
+}
+async fn receive(
+    rx: &mut mpsc::Receiver<Command>,
+    tx: &Transaction<'_>,
+    active: &mut Option<Active>,
+    cancel: &CancelSignal,
+    pump: &tokio::task::JoinHandle<()>,
+) -> Option<Command> {
+    loop {
+        let command = rx.recv().await?;
+        let open = active.as_mut().filter(|active| {
+            cancel.exclusive_portal && !active.completed && command.reads_the_catalog()
+        });
+        let Some(open) = open else {
+            return Some(command);
+        };
+        let read = async { Ok(read_ahead(tx, open, cancel).await) };
+        let error = match cancel.closing.auxiliary(pump, read).await {
+            Ok(true) => return Some(command),
+            Ok(false) => open.failure.clone().unwrap_or_else(|| {
+                DriverError::new(
+                    ErrorKind::Unsupported,
+                    "CockroachDB cannot read table details while a large result is open. Read the result to its end or add a LIMIT.",
+                )
+            }),
+            Err(error) => error,
+        };
+        command.refuse(error);
+    }
+}
+async fn timed_out<T>(
+    result: Result<T>,
+    deadline: Option<std::time::Instant>,
+    cancel: &CancelSignal,
+) -> Result<T> {
+    match result {
+        Err(error)
+            if error.kind == ErrorKind::Cancelled
+                && deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline) =>
+        {
+            let state = cancel.state.lock().await;
+            if state.cancelled == Some(state.current) {
+                Err(error)
+            } else {
+                Err(DriverError::new(ErrorKind::Timeout, "Query timed out").with_code("57014"))
+            }
+        }
+        other => other,
+    }
 }
 fn dispose(active: Option<Active>) {
     if let Some(Active {
@@ -855,8 +859,15 @@ impl tokio_postgres::types::ToSql for EditParam {
             | Value::Timestamp(v)
             | Value::Uuid(v)
             | Value::Json(v) => v.clone(),
-            Value::Binary(_) | Value::Deferred { .. } => {
-                return Err("Binary and deferred values are not editable".into());
+            Value::Binary(bytes) => {
+                out.extend_from_slice(b"\\x");
+                for byte in bytes {
+                    out.extend_from_slice(format!("{byte:02x}").as_bytes());
+                }
+                return Ok(IsNull::No);
+            }
+            Value::Deferred { .. } => {
+                return Err("Deferred values are not editable".into());
             }
             Value::FallbackText { .. }
             | Value::DeferredFallback { .. }
@@ -916,13 +927,12 @@ pub(super) async fn run(
     let mut completed: Option<(u32, u64, QuerySummary)> = None;
     let mut overrides = OverrideCache::default();
     'connection: loop {
-        let command = if let Some(command) = pending.take() {
-            command
-        } else {
-            let Some(command) = rx.recv().await else {
-                break;
-            };
-            command
+        let next = match pending.take() {
+            None => rx.recv().await,
+            next => next,
+        };
+        let Some(command) = next else {
+            break;
         };
         let (sql, options, max, mut reply, mut begin_reply, characteristics) = match command {
             Command::Execute(sql, options, max, reply) => (
@@ -1250,7 +1260,8 @@ pub(super) async fn run(
             }
         };
         loop {
-            let Some(command) = rx.recv().await else {
+            let Some(command) = receive(&mut rx, &transaction, &mut active, &cancel, &pump).await
+            else {
                 dispose(active.take());
                 #[expect(
                     clippy::let_underscore_must_use,

@@ -170,3 +170,45 @@ async fn cockroachdb_tables_browse_edit_and_describe() {
 async fn yugabytedb_tables_browse_edit_and_describe() {
     browse_edit_and_describe("CHOSCORDB_TEST_YUGABYTEDB").await;
 }
+
+#[tokio::test]
+#[ignore = "requires disposable CockroachDB server"]
+async fn cockroachdb_inspects_a_query_while_its_result_is_open() {
+    let mut connection = connect("CHOSCORDB_TEST_COCKROACHDB").await;
+    let connection = &mut *connection;
+    for sql in [
+        "DROP TABLE IF EXISTS open_result",
+        "CREATE TABLE open_result (id INT8 PRIMARY KEY)",
+        "INSERT INTO open_result SELECT generate_series(1, 20000)",
+    ] {
+        run(connection, sql).await.unwrap();
+    }
+    for (sql, rows, editable) in [
+        ("SELECT * FROM open_result WHERE id <= 300", 300, true),
+        ("SELECT * FROM open_result", 20_000, false),
+    ] {
+        let mut result = connection
+            .execute_bounded(sql, QueryOptions::default(), 1024 * 1024)
+            .await
+            .unwrap();
+        let inspected = connection.inspect_edit_query(sql, vec!["id".into()]).await;
+        match inspected {
+            Ok(query) => assert!(editable && !query.target.qualified_name.is_empty()),
+            Err(error) => assert!(!editable && error.kind == ErrorKind::Unsupported, "{error}"),
+        }
+        let mut received = 0;
+        loop {
+            let page = result
+                .fetch_page_bounded(PageSize::new(1000).unwrap(), 1024 * 1024)
+                .await
+                .unwrap();
+            received += page.rows.len();
+            if !page.has_more {
+                break;
+            }
+        }
+        assert_eq!(received, rows);
+        result.close().await.unwrap();
+    }
+    run(connection, "DROP TABLE open_result").await.unwrap();
+}

@@ -231,13 +231,25 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
         value.replace(quote, &format!("{quote}{quote}"))
     ))
 }
-fn real_literal(value: f64, dialect: SqlDialect) -> String {
+fn real_literal(value: f64, dialect: SqlDialect) -> Result<String> {
     let text = real_text(value);
-    if dialect == SqlDialect::Sqlite && !text.contains(['.', 'e', 'E']) {
-        format!("{text}.0")
-    } else {
-        text
-    }
+    let special = !value.is_finite() || (value == 0.0 && value.is_sign_negative());
+    Ok(match dialect {
+        SqlDialect::Postgres if special => format!("'{text}'::float8"),
+        SqlDialect::Duckdb if special => format!("'{text}'::DOUBLE"),
+        SqlDialect::Oracle if value.is_nan() => "BINARY_DOUBLE_NAN".into(),
+        SqlDialect::Oracle if value == f64::INFINITY => "BINARY_DOUBLE_INFINITY".into(),
+        SqlDialect::Oracle if value == f64::NEG_INFINITY => "-BINARY_DOUBLE_INFINITY".into(),
+        SqlDialect::Oracle => format!("{text}d"),
+        SqlDialect::Sqlite if value == f64::INFINITY => "9e999".into(),
+        SqlDialect::Sqlite if value == f64::NEG_INFINITY => "-9e999".into(),
+        _ if !value.is_finite() => {
+            return Err(invalid("This database has no NaN or infinite numbers"));
+        }
+        _ if special => "-0e0".into(),
+        SqlDialect::Sqlite if !text.contains(['.', 'e', 'E']) => format!("{text}.0"),
+        _ => text,
+    })
 }
 pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
     Ok(match value {
@@ -245,13 +257,14 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
         Value::Bool(v) => if *v { "TRUE" } else { "FALSE" }.into(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) if v.is_finite() => real_literal(*v, dialect),
-        Value::Real(_) => {
-            return Err(invalid(
-                "Nonfinite floating values require a database-specific cast",
-            ));
-        }
+        Value::Real(v) => real_literal(*v, dialect)?,
         Value::Decimal(v) if valid_decimal(v) => v.clone(),
+        Value::Decimal(v)
+            if dialect == SqlDialect::Postgres
+                && matches!(v.as_str(), "NaN" | "Infinity" | "-Infinity") =>
+        {
+            format!("'{v}'::numeric")
+        }
         Value::Decimal(_) => return Err(invalid("Invalid exact decimal representation")),
         Value::Binary(v) => match dialect {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
@@ -268,6 +281,9 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
             database_type,
             reason,
         } => return Err(unavailable(database_type, reason)),
+        Value::Timestamp(value) if dialect == SqlDialect::Oracle => {
+            format!("TIMESTAMP '{}'", value.replace('\'', "''"))
+        }
         _ => {
             let value = plain(value)?;
             if matches!(dialect, SqlDialect::Mysql) {
@@ -412,5 +428,32 @@ pub(crate) fn footer(format: &ExportFormat) -> &'static str {
         ExportFormat::Json => "]}",
         ExportFormat::Xlsx => crate::xlsx::SHEET_END,
         _ => "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_real_number_keeps_its_value_in_the_literal_of_each_database() {
+        for (value, dialect, expected) in [
+            (f64::NAN, SqlDialect::Postgres, "'nan'::float8"),
+            (f64::INFINITY, SqlDialect::Duckdb, "'inf'::DOUBLE"),
+            (f64::NAN, SqlDialect::Oracle, "BINARY_DOUBLE_NAN"),
+            (f64::NEG_INFINITY, SqlDialect::Sqlite, "-9e999"),
+            (-0.0, SqlDialect::Mysql, "-0e0"),
+            (0.1, SqlDialect::Oracle, "0.1d"),
+            (0.1, SqlDialect::SqlServer, "0.1"),
+        ] {
+            assert_eq!(real_literal(value, dialect).unwrap(), expected);
+        }
+        for (value, dialect) in [
+            (f64::NAN, SqlDialect::Mysql),
+            (f64::NAN, SqlDialect::Sqlite),
+            (f64::INFINITY, SqlDialect::SqlServer),
+        ] {
+            assert!(real_literal(value, dialect).is_err());
+        }
     }
 }
