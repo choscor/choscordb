@@ -54,8 +54,12 @@ static bool waitForNativeState(const std::function<bool()>& ready) {
     QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
     poll.start(10);
     deadline.start(4000);
-    loop.exec();
-    return ready();
+    bool settled = false;
+    do {
+        loop.exec();
+        settled = ready();
+    } while (!settled && deadline.isActive());
+    return settled;
 }
 
 int main(int argc, char** argv) {
@@ -73,6 +77,11 @@ int main(int argc, char** argv) {
     NSWindow* native = [reinterpret_cast<NSView*>(window.winId()) window];
     auto* theme = window.findChild<choscordb::design::ThemeManager*>();
     if (!native || !theme) {
+        return 1;
+    }
+    auto* appearance = window.findChild<choscordb::AppearanceController*>();
+    if (!appearance || !waitForNativeState([&] { return appearance->canSave(); })) {
+        qCritical("Appearance layout must load before the theme and layout checks");
         return 1;
     }
     for (const auto mode :
@@ -146,11 +155,7 @@ int main(int argc, char** argv) {
             window.contentsMargins().top(), entered, exited);
         return 1;
     }
-    auto* appearance = window.findChild<choscordb::AppearanceController*>();
-    if (!appearance || !waitForNativeState([&] { return appearance->canSave(); })) {
-        qCritical("Appearance layout must load before the layout reset check");
-        return 1;
-    }
+    QObject::disconnect(appearance, &choscordb::AppearanceController::flushReady, &window, nullptr);
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!waitForNativeState([&] { return appearance->flush(); })) {
             qCritical("Appearance layout must finish saving before the next layout reset");
