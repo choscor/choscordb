@@ -18,6 +18,7 @@
 - Screen readers now read a name for each field in the dialogs.
 - Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
 - A statement without a result, such as INSERT or CREATE TABLE, no longer shows the error "invalid command input" after it succeeds.
+- The borders of fields, buttons, switches, tabs and dialogs are sharp when the display scale is 125% or 150%. Before, they were wide and gray.
 - An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.

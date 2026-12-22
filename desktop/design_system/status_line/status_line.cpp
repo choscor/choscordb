@@ -1,4 +1,5 @@
 #include "design_system/status_line/status_line.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/spinner/spinner.h"
 
 #include "design_system/button/button.h"
@@ -492,7 +493,8 @@ void StatusLine::paintEvent(QPaintEvent*) {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(palette().color(QPalette::Window));
-        painter.drawRoundedRect(QRectF(rect().marginsRemoved(outer_)), rounding, rounding);
+        painter.drawRoundedRect(pixelFrame(painter, rect().marginsRemoved(outer_)).outer, rounding,
+                                rounding);
     } else
         painter.fillRect(rect(), palette().color(QPalette::Window));
     painter.setFont(font());

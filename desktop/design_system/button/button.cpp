@@ -1,4 +1,5 @@
 #include "design_system/button/button.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QFocusEvent>
 #include <QFontMetrics>
@@ -302,11 +303,11 @@ void Button::paintEvent(QPaintEvent*) {
     const qreal tr = (vertical ? first : last) ? radius : 0;
     const qreal bl = (vertical ? last : first) ? radius : 0;
     const qreal br = last ? radius : 0;
-    const QRectF outer = rect();
+    const auto [outer, line] = pixelFrame(painter, rect());
     const QRectF inner =
-        outer.adjusted(1, 1, last || vertical ? -1 : 0, last || !vertical ? -1 : 0);
-    const auto innerPath = panelPath(inner, qMax<qreal>(0, tl - 1), qMax<qreal>(0, tr - 1),
-                                     qMax<qreal>(0, bl - 1), qMax<qreal>(0, br - 1));
+        outer.adjusted(line, line, last || vertical ? -line : 0, last || !vertical ? -line : 0);
+    const auto innerPath = panelPath(inner, qMax<qreal>(0, tl - line), qMax<qreal>(0, tr - line),
+                                     qMax<qreal>(0, bl - line), qMax<qreal>(0, br - line));
     painter.setPen(Qt::NoPen);
     painter.fillPath(panelPath(outer, tl, tr, bl, br).subtracted(innerPath), border);
     if (emphasized) {
@@ -318,7 +319,8 @@ void Button::paintEvent(QPaintEvent*) {
         painter.fillPath(innerPath, gradient);
         painter.save();
         painter.setClipPath(innerPath);
-        painter.fillRect(QRectF(inner.left(), inner.top(), inner.width(), 1), emphasis.background);
+        painter.fillRect(QRectF(inner.left(), inner.top(), inner.width(), line),
+                         emphasis.background);
         painter.restore();
     } else
         painter.fillPath(innerPath, background);

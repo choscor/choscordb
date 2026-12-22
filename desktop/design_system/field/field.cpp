@@ -1,6 +1,7 @@
 #include "design_system/field/field.h"
 #include "design_system/control_style.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
@@ -135,11 +136,11 @@ QColor fieldOutlineColor(const QWidget& widget) {
 void paintFieldOutline(QWidget& widget) {
     QPainter painter(&widget);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(fieldOutlineColor(widget), 1));
+    const auto frame = pixelFrame(painter, widget.rect());
+    painter.setPen(QPen(fieldOutlineColor(widget), frame.line));
     painter.setBrush(Qt::NoBrush);
-    const qreal rounding = radius(Radius::Large) - 0.5;
-    painter.drawRoundedRect(QRectF(widget.rect()).adjusted(0.5, 0.5, -0.5, -0.5), rounding,
-                            rounding);
+    const qreal rounding = radius(Radius::Large) - frame.line / 2;
+    painter.drawRoundedRect(frame.center(), rounding, rounding);
 }
 bool paintsOwnFocus(const QWidget* widget) {
     return widget->property("designButton").toBool() ||

@@ -110,6 +110,8 @@ Qt cannot draw some Kumo effects. The design system uses these replacements:
 - Qt has no backdrop blur. A dialog dims the window with `kumo-recessed` at 80% and no blur.
 - Qt has no inset shadow. The top inner row of an emphasis button uses the lighter emphasis color in place of the Kumo inner highlight.
 - Qt cannot draw the Kumo `shadow-sm` of a segment, the `kumo-hairline/70` ring of a track or the 0.3px toast ring.
+- A line of 1 px is blurred at a display scale of 125% or 150%. Paint a border or a filled shape with `pixelFrame`.
+  It moves the edges to the pixels of the display. `screen-scaling` checks each screen.
 - The QSS border painter draws each corner as two square-capped arcs, and the corners look rough.
   Thus `ControlStyle` paints the field ring as one anti-aliased rounded path (`field/field.cpp`).
 - Qt 6.8 ignores the padding of a table item without a border or a background.

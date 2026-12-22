@@ -258,6 +258,7 @@ QImage ScreenStage::picture() {
             return false;
         const auto shown = surface().grab();
         QImage next(shown.size(), QImage::Format_RGB32);
+        next.setDevicePixelRatio(shown.devicePixelRatio());
         next.fill(QColor(128, 128, 128));
         QPainter(&next).drawPixmap(0, 0, shown);
         same = next == image ? same + 1 : 0;

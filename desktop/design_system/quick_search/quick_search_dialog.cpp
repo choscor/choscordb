@@ -187,6 +187,10 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
                                footer);
     hints->setObjectName("quickSearchKeyHints");
     footerLayout->addWidget(hints);
+    auto* footerSeparator = new QFrame(this);
+    footerSeparator->setObjectName("quickSearchFooterSeparator");
+    footerSeparator->setFrameShape(QFrame::HLine);
+    layout->addWidget(footerSeparator);
     layout->addWidget(footer);
 
     connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);

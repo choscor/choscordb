@@ -97,10 +97,9 @@ QWidget* firstContentRow(const QScrollArea* area) {
 }
 }
 
-QStringList dialogLayoutProblems(const QWidget& dialog) {
+QStringList widgetLayoutProblems(const QWidget& dialog) {
     QStringList problems;
     const auto prefix = dialog.objectName() + QStringLiteral(": ");
-    QStringList primaries;
     QList<const QWidget*> controls;
     for (auto* widget : dialog.findChildren<QWidget*>()) {
         if (!widget->isVisibleTo(&dialog) || ownedByOtherOwner(widget, &dialog))
@@ -129,8 +128,6 @@ QStringList dialogLayoutProblems(const QWidget& dialog) {
             !dialog.rect().contains(QRect(widget->mapTo(&dialog, QPoint()), widget->size())))
             problems << prefix +
                             QStringLiteral("%1 extends outside the dialog").arg(describe(widget));
-        if (primaryButton(widget))
-            primaries << describe(widget);
         if (!sizedControl(widget))
             continue;
         for (const auto* other : std::as_const(controls)) {
@@ -165,10 +162,21 @@ QStringList dialogLayoutProblems(const QWidget& dialog) {
                                      .arg(minimumWidth)
                                      .arg(minimumHeight);
     }
+    return problems;
+}
+
+QStringList dialogLayoutProblems(const QWidget& dialog) {
+    auto problems = widgetLayoutProblems(dialog);
+    QStringList primaries;
+    for (const auto* widget : dialog.findChildren<QWidget*>())
+        if (widget->isVisibleTo(&dialog) && !ownedByOtherOwner(widget, &dialog) &&
+            primaryButton(widget))
+            primaries << describe(widget);
     if (primaries.size() > 1)
-        problems << prefix + QStringLiteral("shows %1 primary buttons: %2")
-                                 .arg(primaries.size())
-                                 .arg(primaries.join(QStringLiteral(", ")));
+        problems << dialog.objectName() + QStringLiteral(": ") +
+                        QStringLiteral("shows %1 primary buttons: %2")
+                            .arg(primaries.size())
+                            .arg(primaries.join(QStringLiteral(", ")));
     return problems;
 }
 

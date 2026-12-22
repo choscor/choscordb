@@ -34,7 +34,6 @@ QListWidget#quickSearchResults::item:selected:hover {
 }
 QWidget#quickSearchFooter {
   background: @kumo-elevated;
-  border-top: 1px solid @kumo-hairline;
   border-bottom-left-radius: @radius-lg;
   border-bottom-right-radius: @radius-lg;
 }

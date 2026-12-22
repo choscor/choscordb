@@ -165,6 +165,27 @@ To approve these pictures, download them and add `--from <folder>` to the comman
 
 A new Qt version can draw the text differently. Then approve all the pictures in the pull request that changes the version.
 
+## Display scaling
+
+`screen-scaling` opens the same screens at 125% and 150%, on Linux only. On each screen, it makes sure of these points:
+
+- No text is cut, and no control is outside its dialog or on top of a different control.
+- Each thin line is sharp. A line that is not on the pixels of the display looks wide and gray.
+
+Use `pixelFrame` to paint a border or a filled shape. It moves the edges to the pixels of the display.
+The test ignores the borders that a Qt style sheet draws: table headers, scroll bars, labels and the buttons of a message box.
+Qt cannot move those borders.
+
+To see a screen at 150%, run `screen-pictures` with the same settings:
+
+```sh
+QT_SCALE_FACTOR=1.5 CHOSCORDB_SCREEN_PICTURES=/tmp/pictures \
+QT_QPA_PLATFORM=offscreen:configfile=$PWD/tests/desktop/screens/large_screen.json \
+build/dev/choscordb-screen-pictures-tests lightMainScreensMatch:start
+```
+
+The comparison fails, because the approved pictures are for 100%. The test writes the picture first.
+
 ## Sharded native tests
 
 A large native test runs as more than one CTest entry, for example `modern-ui-1-of-6`.
