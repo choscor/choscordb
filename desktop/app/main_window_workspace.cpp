@@ -122,23 +122,13 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         if (!allowDocumentChange())
             return;
         auto* closing = editors_->widget(index);
-        if (auto* object = qobject_cast<ObjectExplorer*>(closing);
-            object && !object->resolvePendingChanges())
-            return;
-        auto* editor = qobject_cast<SqlEditor*>(closing);
-        if (editor && editor->isModified() &&
-            !ConfirmationDialog::confirm(
-                this, tr("Discard changes?"), tr("The changes in this query are not saved."),
-                tr("Discard changes"), ConfirmationDialog::Consequence::Destructive))
-            return;
-        if (!allowDocumentChange())
-            return;
-        editors_->removeTab(index);
-        closing->deleteLater();
-        if (!editors_->count())
-            showScreen(Screen::Start);
-        if (recovery_)
-            recovery_->changed();
+        if (auto* object = qobject_cast<ObjectExplorer*>(closing))
+            object->resolvePendingChanges([this, tab = QPointer<QWidget>(closing)](bool resolved) {
+                if (resolved && tab)
+                    closeDocument(tab);
+            });
+        else
+            closeDocument(closing);
     });
     connect(open, &QAction::triggered, this, [this] {
         if (!allowDocumentChange())

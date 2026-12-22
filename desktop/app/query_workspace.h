@@ -145,9 +145,10 @@ class QueryWorkspace final : public QObject {
     QueryPreferences queryPreferences() const;
     void setExternalWork(bool busy);
     void setExternalWork(QObject* source, bool busy);
-    bool openObjectData(quint64 connection, const QString& object, const QString& label,
+    void openObjectData(quint64 connection, const QString& object, const QString& label,
                         const QueryPreferences& preferences, bool preserveView = false,
-                        const QString& initialFilter = {}, const ObjectDataTime& time = {});
+                        const QString& initialFilter = {}, const ObjectDataTime& time = {},
+                        const std::function<void(bool opened)>& done = {});
     void invalidateResult(bool connectionLost = false);
     bool hasPendingEdits() const { return model_->hasPendingEdits(); }
     bool activeTransaction(quint64 connection) const {
@@ -164,7 +165,8 @@ class QueryWorkspace final : public QObject {
     std::optional<LiveConnection> liveConnectionForProfile(const QString& profileId) const;
     bool changeDocumentConnection(SqlEditor* editor, quint64 connection);
     void refreshEditActions() { updateActions(); }
-    bool resolvePendingEdits();
+    using EditsResolved = std::function<void(bool resolved)>;
+    void resolvePendingEdits(EditsResolved done);
     bool navigationAllowed() const { return !workInFlight() && !stopping_; }
     QueryState executionState() const { return executionState_; }
     void setGridShortcut(const QString& id, const QKeySequence& primary);
@@ -192,6 +194,12 @@ class QueryWorkspace final : public QObject {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    void readObjectData(quint64 connection, const QString& object, const QString& label,
+                        const QueryPreferences& preferences, bool preserveView,
+                        const QString& initialFilter, const ObjectDataTime& time);
+    void dropResult(bool connectionLost);
+    void runDocument(RunScope scope, quint64 connection, SqlEditor* editor);
+    bool submitDatabaseSwitch(quint64 connection, const SavedProfile& profile);
     struct ExecutionMetrics {
         QString duration;
         QString page;
@@ -209,6 +217,7 @@ class QueryWorkspace final : public QObject {
         std::vector<ResultColumn> columns;
         bool pinned = false;
     };
+    void openStatementResult(const StatementResult& result);
     void setupStatementResults();
     void setupStopOnFirstError();
     void submitStatement();
@@ -236,7 +245,11 @@ class QueryWorkspace final : public QObject {
     QString executionModeSql_;
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
-    bool applyStagedEdits();
+    void applyStagedEdits(EditsResolved done = {});
+    void applyEditPlan(GridEditPlan plan, quint64 connection);
+    void finishGridEdit(bool applied);
+    void continueWithoutEdits(std::function<void()> action);
+    void loadResultPage(bool next);
     void setupGridCommands();
     void runGridCommand(GridCommand command);
     void updateGridActions();
@@ -438,6 +451,7 @@ class QueryWorkspace final : public QObject {
     quint64 editTargetToken_ = 0, editApplyToken_ = 0;
     quint64 editPolicyGeneration_ = 0, editabilityJobToken_ = 0;
     bool editabilityPlanning_ = false, editApplied_ = false;
+    EditsResolved editDone_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;

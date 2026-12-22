@@ -138,6 +138,11 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(widgets_.grid, &QTableView::activated, this, openDetail);
     connect(model_, &ResultTableModel::pendingEditsChanged, this,
             &QueryWorkspace::pendingEditsChanged);
+    connect(adapter_, &QObject::destroyed, this, [this] {
+        if (gridEdit_.edits == EditPhase::Applying)
+            stepGridEdit(GridEditEvent::ApplyFailed,
+                         EngineAdapter::gridEditNote(GridEditNote::WorkspaceClosed));
+    });
     connect(model_, &ResultTableModel::cellEditRejected, this, [this](const QString& reason) {
         reportFailure(tr("Could not change the cell"), reason, RecoveryHint::CheckValue);
     });
@@ -235,29 +240,10 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
         }
     });
     connect(widgets_.newConnection, &QAction::triggered, this, [this] { showProfiles(); });
-    connect(widgets_.nextPage, &QPushButton::clicked, this, [this] {
-        if (query_ && hasMore_ && !fetching_ && queryAvailable() && !exporting_) {
-            if (!resolvePendingEdits())
-                return;
-            fetching_ = true;
-            busy_ = true;
-            setExecutionState(QueryState::Running, tr("Loading result page…"));
-            updateActions();
-            fetchPage(currentPage_.value_or(0) + 1);
-        }
-    });
+    connect(widgets_.nextPage, &QPushButton::clicked, this, [this] { loadResultPage(true); });
     if (widgets_.previousPage)
-        connect(widgets_.previousPage, &QPushButton::clicked, this, [this] {
-            if (query_ && currentPage_ && *currentPage_ > 0 && !fetching_ && queryAvailable() &&
-                !exporting_) {
-                if (!resolvePendingEdits())
-                    return;
-                fetching_ = true;
-                setExecutionState(QueryState::Running, tr("Loading result page…"));
-                updateActions();
-                fetchPage(*currentPage_ - 1);
-            }
-        });
+        connect(widgets_.previousPage, &QPushButton::clicked, this,
+                [this] { loadResultPage(false); });
     auto* copy = new QShortcut(QKeySequence::Copy, widgets_.grid);
     copy->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copy, &QShortcut::activated, this, [this] { copyResult(0); });
@@ -330,11 +316,26 @@ QueryWorkspace::~QueryWorkspace() {
     delete export_;
     delete profiles_;
 }
-bool QueryWorkspace::resolvePendingEdits() {
+void QueryWorkspace::loadResultPage(bool next) {
+    if (!query_ || fetching_ || !queryAvailable() || exporting_ ||
+        !(next ? hasMore_ : currentPage_.value_or(0) > 0))
+        return;
+    resolvePendingEdits([this, next, query = query_](bool resolved) {
+        if (!resolved || query_ != query)
+            return;
+        fetching_ = true;
+        busy_ = true;
+        setExecutionState(QueryState::Running, tr("Loading result page…"));
+        updateActions();
+        const auto page = currentPage_.value_or(0);
+        fetchPage(next ? page + 1 : page - 1);
+    });
+}
+void QueryWorkspace::resolvePendingEdits(EditsResolved done) {
     if (gridEditBusy())
-        return false;
+        return done(false);
     if (!model_->hasPendingEdits())
-        return true;
+        return done(true);
     ConfirmationDialog box(QMessageBox::Warning, tr("Pending grid changes"),
                            tr("Apply or discard the staged grid changes before continuing."),
                            QMessageBox::Cancel, widgets_.dialogParent);
@@ -345,15 +346,20 @@ bool QueryWorkspace::resolvePendingEdits() {
     const QPointer<QueryWorkspace> self(this);
     box.exec();
     if (!self)
-        return false;
+        return;
     if (box.clickedButton() == discard) {
         discardGridEdits();
-        return true;
+        return done(true);
     }
-    if (box.clickedButton() == apply && widgets_.applyEdits) {
-        return applyStagedEdits();
-    }
-    return false;
+    if (box.clickedButton() == apply && widgets_.applyEdits)
+        return applyStagedEdits(std::move(done));
+    done(false);
+}
+void QueryWorkspace::continueWithoutEdits(std::function<void()> action) {
+    resolvePendingEdits([action = std::move(action)](bool resolved) {
+        if (resolved)
+            action();
+    });
 }
 bool QueryWorkspace::connectionAvailable(quint64 connection) const {
     return connectionCanDisconnect(connection);
@@ -464,7 +470,10 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
         box.addActionButton(transaction ? tr("Roll back and disconnect") : tr("Disconnect"),
                             ConfirmationDialog::Consequence::Destructive);
     confirmingDisconnects_.insert(connection);
+    const QPointer<QueryWorkspace> self(this);
     box.exec();
+    if (!self)
+        return;
     confirmingDisconnects_.remove(connection);
     if (box.clickedButton() != accept || !connectionCanDisconnect(connection))
         return;
@@ -537,13 +546,26 @@ void QueryWorkspace::applyQueryPreferences(const QueryPreferences& preferences) 
 QueryPreferences QueryWorkspace::queryPreferences() const {
     return querySettings_->preferences();
 }
-bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, const QString& label,
+void QueryWorkspace::openObjectData(quint64 connection, const QString& object, const QString& label,
+                                    const QueryPreferences& preferences, bool preserveView,
+                                    const QString& initialFilter, const ObjectDataTime& time,
+                                    const std::function<void(bool)>& done) {
+    const auto finish = [done](bool opened) {
+        if (done)
+            done(opened);
+    };
+    if (!widgets_.objectReadOnly || !adapter_ || workInFlight() || stopping_)
+        return finish(false);
+    resolvePendingEdits([=, this](bool resolved) {
+        if (resolved)
+            readObjectData(connection, object, label, preferences, preserveView, initialFilter,
+                           time);
+        finish(resolved);
+    });
+}
+void QueryWorkspace::readObjectData(quint64 connection, const QString& object, const QString& label,
                                     const QueryPreferences& preferences, bool preserveView,
                                     const QString& initialFilter, const ObjectDataTime& time) {
-    if (!widgets_.objectReadOnly || !adapter_ || workInFlight() || stopping_)
-        return false;
-    if (!resolvePendingEdits())
-        return false;
     preserveViewOnRefresh_ = preserveView;
     viewRefreshQuery_.reset();
     if (!preserveView)
@@ -596,11 +618,11 @@ bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, c
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail,
                         busy_ ? tr("Loading object data…") : QString{});
     updateActions();
-    return true;
 }
 void QueryWorkspace::invalidateResult(bool connectionLost) {
-    if (!resolvePendingEdits())
-        return;
+    continueWithoutEdits([this, connectionLost] { dropResult(connectionLost); });
+}
+void QueryWorkspace::dropResult(bool connectionLost) {
     connectionLost = connectionLost || invalidateConnectionLost_;
     if (workInFlight()) {
         invalidatePending_ = true;
@@ -823,8 +845,14 @@ void QueryWorkspace::execute(RunScope scope) {
     if (!connection || !editor || !connectionAvailable(*connection) || workInFlight() ||
         !querySettings_->isReady())
         return;
-    if (!resolvePendingEdits())
-        return;
+    continueWithoutEdits(
+        [this, scope, connection = *connection, editor = QPointer<SqlEditor>(editor)] {
+            if (editor)
+                runDocument(scope, connection, editor);
+        });
+}
+void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor* editor) {
+    const std::optional<quint64> connection = connectionId;
     if (EngineAdapter::driverWorkflow(driverForConnection(*connection)).sqlModeBeforeExecution &&
         !executionModeReady_ && !connectionSqlModes_.contains(*connection)) {
         if (executionModeToken_ != 0)

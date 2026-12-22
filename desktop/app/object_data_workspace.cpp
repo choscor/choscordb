@@ -211,28 +211,32 @@ ObjectDataTime ObjectDataWorkspace::time() const {
     const auto mode = ObjectDataTime::Mode(timeMode_->currentData().toInt());
     return {mode, mode == ObjectDataTime::Mode::AsOf ? asOf_->text() : QString{}};
 }
-bool ObjectDataWorkspace::read(const QString& filter) {
+void ObjectDataWorkspace::read(const QString& filter, const std::function<void(bool)>& done) {
     result_->setDriverForConnection(connection_, sql_->driverForConnection(connection_));
     result_->setColumnContext(
         EngineAdapter::resultColumnsContext(sql_->profileIdForConnection(connection_), object_));
-    return result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false,
-                                   filter, time());
+    result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false, filter,
+                            time(), done);
 }
 void ObjectDataWorkspace::readSelectedTime() {
-    if (canRead() && read({})) {
-        shownTimeMode_ = timeMode_->currentIndex();
-        return;
-    }
-    const QSignalBlocker blocker(timeMode_);
-    timeMode_->setCurrentIndex(shownTimeMode_);
-    asOf_->setVisible(time().mode == ObjectDataTime::Mode::AsOf);
+    const auto settle = [this](bool opened) {
+        if (opened) {
+            shownTimeMode_ = timeMode_->currentIndex();
+            return;
+        }
+        const QSignalBlocker blocker(timeMode_);
+        timeMode_->setCurrentIndex(shownTimeMode_);
+        asOf_->setVisible(time().mode == ObjectDataTime::Mode::AsOf);
+    };
+    if (canRead())
+        read({}, settle);
+    else
+        settle(false);
 }
 void ObjectDataWorkspace::invalidate(bool connectionLost) {
-    if (!resolvePendingEdits())
-        return;
     result_->invalidateResult(connectionLost);
 }
-bool ObjectDataWorkspace::resolvePendingEdits() {
-    return !result_ || result_->resolvePendingEdits();
+void ObjectDataWorkspace::resolvePendingEdits(QueryWorkspace::EditsResolved done) {
+    result_->resolvePendingEdits(std::move(done));
 }
 }

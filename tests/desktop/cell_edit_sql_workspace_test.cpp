@@ -75,8 +75,9 @@ class CellEditSqlWorkspaceTest : public QObject {
         });
         poll.start(10);
         apply->click();
+        const bool shown = QTest::qWaitFor([&] { return reviewed; });
         poll.stop();
-        return reviewed;
+        return shown;
     }
 
   private slots:

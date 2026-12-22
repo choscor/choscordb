@@ -188,6 +188,8 @@ class MainWindow final : public QMainWindow {
     bool constructing_ = true;
     std::function<void()> updateInstall_;
     void finishClose(QCloseEvent* event);
+    void closeDocument(QWidget* document);
+    bool resolveObjectChanges();
     void showQuickSearch();
     void switchDatabase();
     void syncDocumentTabTones();

@@ -980,10 +980,13 @@ void ObjectExplorer::beginStructureEdit() {
     if (const auto reason = structure_->begin(); !reason.isEmpty())
         showError(reason);
 }
-bool ObjectExplorer::resolvePendingChanges() {
-    if (auto* objectData = findChild<ObjectDataWorkspace*>();
-        objectData && !objectData->resolvePendingEdits())
-        return false;
-    return structure_->resolvePendingChanges();
+void ObjectExplorer::resolvePendingChanges(std::function<void(bool)> done) {
+    auto resolveStructure = [this, done = std::move(done)](bool resolved) {
+        done(resolved && structure_->resolvePendingChanges());
+    };
+    if (auto* objectData = findChild<ObjectDataWorkspace*>())
+        objectData->resolvePendingEdits(std::move(resolveStructure));
+    else
+        resolveStructure(true);
 }
 }

@@ -561,6 +561,7 @@ class GridEditWorkspaceTest : public QObject {
         QTRY_VERIFY(apply->isEnabled());
 
         bool planningStarted = false;
+        bool planningEnded = false;
         bool reviewShown = false;
         bool disconnectDialogShown = false;
         bool disconnectIgnored = false;
@@ -568,8 +569,10 @@ class GridEditWorkspaceTest : public QObject {
         bool changed = false;
         connect(
             result, &choscordb::QueryWorkspace::gridEditPlanningChanged, &data, [&](bool planning) {
-                if (!planning)
+                if (!planning) {
+                    planningEnded = planningStarted;
                     return;
+                }
                 planningStarted = true;
                 QTimer::singleShot(0, &data, [&] {
                     result->disconnectConnection(connection);
@@ -601,6 +604,8 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewGuard.start(10);
         apply->click();
+        QTRY_VERIFY(planningEnded);
+        QTRY_VERIFY(apply->isEnabled());
         reviewGuard.stop();
         QVERIFY(planningStarted);
         QVERIFY(changed);
@@ -803,9 +808,9 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
+        QTRY_VERIFY(firstReview);
         reviewPoll.stop();
         disconnect(firstReviewConnection);
-        QVERIFY(firstReview);
         QVERIFY(reviewSectioned);
         QCOMPARE(grid->model()->index(0, 1).data().toString(), QString("after"));
         QTimer::singleShot(0, &data, [] {
@@ -830,8 +835,8 @@ class GridEditWorkspaceTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
+        QTRY_VERIFY(secondReview);
         reviewPoll.stop();
-        QVERIFY(secondReview);
         QTRY_VERIFY(!explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
         editor->setText("SELECT name FROM editable_rows WHERE id = 1;");
         editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
