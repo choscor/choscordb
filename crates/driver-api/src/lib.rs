@@ -6,7 +6,9 @@ pub use cancellation::CancelSignal;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
+mod clickhouse;
 pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
+pub use clickhouse::{literal as clickhouse_literal, value_type as clickhouse_value_type};
 mod databases;
 pub use databases::{
     DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,

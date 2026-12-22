@@ -37,7 +37,8 @@ enum class DiagnosticDriver {
     MariaDB,
     Oracle,
     SQLServer,
-    DuckDB
+    DuckDB,
+    ClickHouse
 };
 enum class DiagnosticErrorClass { Unknown, Connection, Authentication, Query, IO, Internal };
 enum class DiagnosticDurationBucket { Unknown, Under100Ms, Under1s, Under10s, Over10s };

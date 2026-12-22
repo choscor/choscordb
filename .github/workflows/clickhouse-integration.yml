@@ -1,0 +1,46 @@
+name: ClickHouse integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: clickhouse-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  clickhouse-integration:
+    name: ClickHouse 26.12 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.12
+        env:
+          CLICKHOUSE_USER: choscor
+          CLICKHOUSE_PASSWORD: Choscordb_test1
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --user choscor --password Choscordb_test1 --query 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CHOSCORDB_TEST_CLICKHOUSE: choscor/Choscordb_test1@127.0.0.1:8123/default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Run ClickHouse driver integration tests
+        run: cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
+      - name: Run ClickHouse core integration tests
+        run: cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1

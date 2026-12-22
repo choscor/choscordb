@@ -127,7 +127,7 @@ fn valid_name(name: &str, driver: &str, is_new: bool) -> bool {
         }
         "postgres" => name.len() <= 63,
         "sqlserver" => name.encode_utf16().count() <= 128,
-        "duckdb" => true,
+        "duckdb" | "clickhouse" => true,
         "sqlite" => !is_new || !name.to_ascii_lowercase().starts_with("sqlite_"),
         _ => false,
     }
@@ -136,6 +136,14 @@ fn valid_name(name: &str, driver: &str, is_new: bool) -> bool {
 pub(crate) fn quoted(name: &str, delimiter: char) -> String {
     let escaped = name.replace(delimiter, &format!("{delimiter}{delimiter}"));
     format!("{delimiter}{escaped}{delimiter}")
+}
+
+fn identifier(name: &str, driver: &str) -> String {
+    match driver {
+        "mysql" | "mariadb" => quoted(name, '`'),
+        "clickhouse" => quoted(&name.replace('\\', "\\\\"), '"'),
+        _ => quoted(name, '"'),
+    }
 }
 
 fn quoted_part(input: &str, position: &mut usize) -> Option<String> {
@@ -165,8 +173,14 @@ fn named_id_prefix(driver: &str) -> Option<&'static str> {
     match driver {
         "sqlserver" => Some("mssql"),
         "duckdb" => Some("duckdb"),
+        "clickhouse" => Some("clickhouse"),
         _ => None,
     }
+}
+
+fn names_relation(driver: &str, kind: &str) -> bool {
+    matches!(kind, "table" | "view" | "sequence")
+        || (driver == "clickhouse" && matches!(kind, "matview" | "dictionary"))
 }
 
 pub(crate) fn identity(
@@ -211,7 +225,7 @@ pub(crate) fn identity(
     }
     if let Some(prefix) = named_id_prefix(driver) {
         let mut parts = object_id.split(':');
-        if parts.next()? != prefix || !matches!(parts.next()?, "table" | "view" | "sequence") {
+        if parts.next()? != prefix || !names_relation(driver, parts.next()?) {
             return None;
         }
         let schema = unescape_object_part(parts.next()?)?;
@@ -253,7 +267,7 @@ pub fn object_action_availability(
     }
     if !matches!(
         driver,
-        "sqlite" | "postgres" | "mysql" | "mariadb" | "sqlserver" | "duckdb"
+        "sqlite" | "postgres" | "mysql" | "mariadb" | "sqlserver" | "duckdb" | "clickhouse"
     ) {
         return Err("This connection does not support this action.");
     }
@@ -266,6 +280,7 @@ pub fn object_action_availability(
             | ("postgres", "view", "materialized_view")
             | ("postgres", "table", "foreign_table")
             | ("mariadb", "table", "system_versioned")
+            | ("clickhouse", "view", "materialized_view" | "dictionary")
     ) {
         return Err("The selected relation type is not supported.");
     }
@@ -297,6 +312,62 @@ pub fn object_action_availability(
     }
 }
 
+fn truncate_statement(driver: &str, table: &str, cascade: bool, restart_identity: bool) -> String {
+    if driver == "sqlite" {
+        return format!("DELETE FROM {table};");
+    }
+    let restart = if restart_identity {
+        " RESTART IDENTITY"
+    } else {
+        ""
+    };
+    let cascade = if cascade { " CASCADE" } else { "" };
+    format!("TRUNCATE TABLE {table}{restart}{cascade};")
+}
+
+fn clone_statements(driver: &str, original: &str, target: &str, with_data: bool) -> Vec<String> {
+    let (create, copies) = match driver {
+        "mysql" | "mariadb" => (format!("CREATE TABLE {target} LIKE {original};"), ""),
+        "clickhouse" => (format!("CREATE TABLE {target} AS {original};"), ""),
+        _ => (
+            format!("CREATE TABLE {target} (LIKE {original} INCLUDING ALL);"),
+            " OVERRIDING SYSTEM VALUE",
+        ),
+    };
+    let mut statements = vec![create];
+    if with_data {
+        statements.push(format!(
+            "INSERT INTO {target}{copies} SELECT * FROM {original};"
+        ));
+    }
+    statements
+}
+
+fn rename_statement(
+    driver: &str,
+    keyword: &str,
+    original: &str,
+    target: &str,
+    target_name: &str,
+) -> String {
+    match driver {
+        "mysql" | "mariadb" => format!("RENAME TABLE {original} TO {target};"),
+        "clickhouse" if keyword == "DICTIONARY" => {
+            format!("RENAME DICTIONARY {original} TO {target};")
+        }
+        "clickhouse" => format!("RENAME TABLE {original} TO {target};"),
+        "sqlserver" => format!(
+            "EXEC sp_rename N'{}', N'{}';",
+            original.replace('\'', "''"),
+            target_name.replace('\'', "''")
+        ),
+        _ => format!(
+            "ALTER {keyword} {original} RENAME TO {};",
+            identifier(target_name, driver)
+        ),
+    }
+}
+
 pub fn prepare_object_action(
     action: ObjectAction,
     driver: &str,
@@ -310,13 +381,15 @@ pub fn prepare_object_action(
     let (schema, old_name) = identity(driver, object_id, qualified_name)
         .ok_or("The selected object has an invalid identity.")?;
     let mysql = matches!(driver, "mysql" | "mariadb");
-    let delimiter = if mysql { '`' } else { '"' };
+    let clickhouse = driver == "clickhouse";
     let original = format!(
         "{}.{}",
-        quoted(&schema, delimiter),
-        quoted(&old_name, delimiter)
+        identifier(&schema, driver),
+        identifier(&old_name, driver)
     );
     let keyword = match relation_subtype {
+        "dictionary" => "DICTIONARY",
+        "materialized_view" if clickhouse => "VIEW",
         "materialized_view" => "MATERIALIZED VIEW",
         "foreign_table" => "FOREIGN TABLE",
         _ if kind == "table" => "TABLE",
@@ -342,19 +415,7 @@ pub fn prepare_object_action(
             if restart_identity && !truncate.restart_identity {
                 return Err("This connection does not support RESTART IDENTITY for truncate.");
             }
-            let sql = if driver == "sqlite" {
-                format!("DELETE FROM {original};")
-            } else {
-                format!(
-                    "TRUNCATE TABLE {original}{}{};",
-                    if restart_identity {
-                        " RESTART IDENTITY"
-                    } else {
-                        ""
-                    },
-                    if cascade { " CASCADE" } else { "" }
-                )
-            };
+            let sql = truncate_statement(driver, &original, cascade, restart_identity);
             return Ok(ObjectActionStatement::new(
                 vec![sql],
                 String::new(),
@@ -371,53 +432,36 @@ pub fn prepare_object_action(
     }
     let target = format!(
         "{}.{}",
-        quoted(&schema, delimiter),
-        quoted(target_name, delimiter)
+        identifier(&schema, driver),
+        identifier(target_name, driver)
     );
+    let named_id = || {
+        let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
+        format!("{owner}:{}", escape_object_part(target_name))
+    };
     let json_id = || {
         serde_json::to_string(&[schema.as_str(), target_name])
             .expect("validated names always serialize to JSON")
     };
     if let ObjectAction::Clone { with_data } = action {
-        let mut statements = vec![if mysql {
-            format!("CREATE TABLE {target} LIKE {original};")
+        let new_object_id = if mysql {
+            json_id()
+        } else if clickhouse {
+            named_id()
         } else {
-            format!("CREATE TABLE {target} (LIKE {original} INCLUDING ALL);")
-        }];
-        if with_data {
-            statements.push(if mysql {
-                format!("INSERT INTO {target} SELECT * FROM {original};")
-            } else {
-                format!("INSERT INTO {target} OVERRIDING SYSTEM VALUE SELECT * FROM {original};")
-            });
-        }
-        let new_object_id = if mysql { json_id() } else { String::new() };
+            String::new()
+        };
         return Ok(ObjectActionStatement::new(
-            statements,
+            clone_statements(driver, &original, &target, with_data),
             new_object_id,
             target,
         ));
     }
-    let sql = if mysql {
-        format!("RENAME TABLE {original} TO {target};")
-    } else if driver == "sqlserver" {
-        let text = |value: &str| value.replace('\'', "''");
-        format!(
-            "EXEC sp_rename N'{}', N'{}';",
-            text(&original),
-            text(target_name)
-        )
-    } else {
-        format!(
-            "ALTER {keyword} {original} RENAME TO {};",
-            quoted(target_name, delimiter)
-        )
-    };
+    let sql = rename_statement(driver, keyword, &original, &target, target_name);
     let new_object_id = if driver == "postgres" {
         object_id.to_owned()
     } else if named_id_prefix(driver).is_some() {
-        let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
-        format!("{owner}:{}", escape_object_part(target_name))
+        named_id()
     } else {
         json_id()
     };

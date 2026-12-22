@@ -485,6 +485,39 @@ fn sql_server_profiles_save_reload_and_refuse_certificate_files() {
     assert!(validate_connection_profile(certificate).contains("SQL Server"));
 }
 
+#[test]
+fn a_clickhouse_profile_keeps_its_certificate_files_and_names_the_default_user() {
+    let mut engine = new_engine();
+    let submitted = profile_save(
+        &mut engine,
+        ffi::ProfileDto {
+            id: "ch".into(),
+            name: "ClickHouse".into(),
+            driver: "clickhouse".into(),
+            host: "db.example".into(),
+            tls: "verify_ca".into(),
+            root_certificate: "/ca.pem".into(),
+            tls_client_identity: "/client.pem".into(),
+            tls_client_key: "/client.key".into(),
+            ..Default::default()
+        },
+        79,
+    );
+    assert!(submitted.accepted, "{}", submitted.error);
+    let saved = event(&mut engine)
+        .profiles
+        .into_iter()
+        .find(|profile| profile.id == "ch")
+        .unwrap();
+    assert_eq!(saved.driver, "clickhouse");
+    assert_eq!((saved.port, saved.user.as_str()), (8123, "default"));
+    assert_eq!(saved.tls, "verify_ca");
+    assert_eq!(saved.root_certificate, "/ca.pem");
+    assert_eq!(saved.tls_client_identity, "/client.pem");
+    assert_eq!(saved.tls_client_key, "/client.key");
+    assert!(validate_connection_profile(saved).is_empty());
+}
+
 struct Events(std::collections::VecDeque<ffi::BridgeEvent>);
 impl Events {
     fn next(&mut self, engine: &mut BridgeEngine) -> ffi::BridgeEvent {

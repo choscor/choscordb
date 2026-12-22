@@ -2,10 +2,10 @@
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
     "event lines": 909,
-    "profile lines": 129
+    "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
-    "profile_with_session_timeout lines": 172
+    "profile_with_session_timeout lines": 171
   },
   "crates/bridge/src/preferences.rs": {
     "command_id lines": 69
@@ -39,14 +39,10 @@
     "write_rows lines": 71
   },
   "crates/core/src/backup.rs": {
-    "BackupTarget::from_options lines": 126
+    "BackupTarget::from_options lines": 119
   },
   "crates/core/src/catalog.rs": {
     "run lines": 89
-  },
-  "crates/core/src/database_action.rs": {
-    "plan_database_action complexity": 19,
-    "plan_database_action lines": 75
   },
   "crates/core/src/lib.rs": {
     "Engine::execute_source lines": 79,
@@ -57,8 +53,8 @@
     "identity complexity": 17,
     "identity lines": 68,
     "object_action_availability complexity": 24,
-    "prepare_object_action complexity": 28,
-    "prepare_object_action lines": 126
+    "prepare_object_action complexity": 23,
+    "prepare_object_action lines": 99
   },
   "crates/core/src/operation.rs": {
     "perform lines": 63
@@ -71,10 +67,10 @@
   },
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
-    "Engine::test_profile_with_secrets lines": 67,
+    "Engine::test_profile_with_secrets lines": 61,
     "execute lines": 227,
-    "profile_options lines": 84,
-    "resolve_options lines": 162,
+    "profile_options lines": 63,
+    "resolve_options lines": 161,
     "start lines": 122
   },
   "crates/core/src/quick_filter.rs": {
@@ -146,10 +142,10 @@
     "parse_grid_edit_value_checked complexity": 17
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "grid_editability complexity": 31,
-    "grid_editability lines": 85,
-    "plan_grid_edits complexity": 40,
-    "plan_grid_edits lines": 173
+    "grid_editability complexity": 29,
+    "grid_editability lines": 80,
+    "plan_grid_edits complexity": 39,
+    "plan_grid_edits lines": 168
   },
   "crates/driver-api/src/row_import.rs": {
     "row_import_sql complexity": 17,
@@ -193,10 +189,8 @@
     "append#2 lines": 79
   },
   "crates/driver-api/src/structure_edit.rs": {
-    "Planner::apply complexity": 18,
-    "Planner::apply lines": 72,
-    "Planner::change_column complexity": 39,
-    "Planner::change_column lines": 125
+    "Planner::change_column complexity": 37,
+    "Planner::change_column lines": 122
   },
   "crates/driver-api/src/structure_grid.rs": {
     "column_line lines": 65,
@@ -299,7 +293,7 @@
     "run lines": 160
   },
   "crates/export/src/chunked.rs": {
-    "deferred lines": 257,
+    "deferred lines": 254,
     "row lines": 132
   },
   "crates/export/src/clipboard.rs": {
@@ -331,10 +325,10 @@
     "completion_context lines": 119
   },
   "crates/sql-language/src/create_templates.rs": {
-    "create_template lines": 70
+    "create_template lines": 65
   },
   "crates/sql-language/src/format.rs": {
-    "apply_row_limit lines": 111,
+    "apply_row_limit lines": 95,
     "lex lines": 125,
     "render lines": 126,
     "tsql_row_limit lines": 62
@@ -346,15 +340,15 @@
     "format lines": 82
   },
   "crates/sql-language/src/safety.rs": {
-    "classify complexity": 26
+    "classify complexity": 21
   },
   "crates/sql-language/src/scanner.rs": {
     "TriggerBlock::word complexity": 17,
-    "scan_script complexity": 89,
-    "scan_script lines": 204
+    "scan_script complexity": 78,
+    "scan_script lines": 198
   },
   "crates/sql-language/src/script.rs": {
-    "split_script lines": 87
+    "split_script lines": 75
   },
   "crates/sql-language/src/search.rs": {
     "find lines": 61
@@ -363,8 +357,8 @@
     "template_from_qualified lines": 80
   },
   "crates/storage/src/lib.rs": {
-    "ConnectionProfile::validate lines": 238,
-    "ProfileConfiguration::connection_options lines": 159,
+    "ConnectionProfile::validate lines": 226,
+    "ProfileConfiguration::connection_options lines": 150,
     "Storage::search_history lines": 89
   },
   "crates/update/src/install.rs": {
@@ -499,10 +493,6 @@
   "desktop/design_system/history_row/history_row.cpp": {
     "RecentHistoryRowDelegate::paint lines": 72
   },
-  "desktop/design_system/icons.cpp": {
-    "iconCatalog lines": 77,
-    "iconResourcePath lines": 91
-  },
   "desktop/design_system/menu/embedded_popup.h": {
     "EmbeddedPopup::eventFilter lines": 161
   },
@@ -545,7 +535,7 @@
     "populateDialogSections lines": 86
   },
   "desktop/tools/preview/preview_standard.cpp": {
-    "populateStandard lines": 534
+    "populateStandard lines": 525
   },
   "desktop/tools/preview/preview_states.cpp": {
     "populateInteractionStates lines": 76
@@ -582,7 +572,7 @@
     "PreferencesDialog::PreferencesDialog lines": 355
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
-    "ProfileDialog::ProfileDialog lines": 464
+    "ProfileDialog::ProfileDialog lines": 459
   },
   "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
     "ProfileDialog::createTrustControls lines": 104

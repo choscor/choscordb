@@ -813,6 +813,7 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
           std::pair{"profileDriverMysql", "MySQL"}, std::pair{"profileDriverMariadb", "MariaDB"},
           std::pair{"profileDriverOracle", "Oracle"},
           std::pair{"profileDriverSqlServer", "SQL Server"},
+          std::pair{"profileDriverClickHouse", "ClickHouse"},
           std::pair{"profileDriverSqlite", "SQLite"}, std::pair{"profileDriverDuckdb", "DuckDB"}}) {
         auto* button = dialog.findChild<choscordb::design::Button*>(object);
         QVERIFY2(button && button->isVisible(), object);

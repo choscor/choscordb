@@ -1,3 +1,4 @@
+mod connector;
 mod failure;
 mod key;
 
@@ -8,6 +9,7 @@ use p12_keystore::{
 use std::{io::Read, path::Path};
 use zeroize::Zeroizing;
 
+pub use connector::native_connector;
 pub use failure::{TlsPolicy, TrustedRoots, ssl_unavailable};
 
 const FILE_LIMIT: u64 = 1024 * 1024;

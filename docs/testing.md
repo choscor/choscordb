@@ -12,11 +12,11 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
 | Property | `cargo test --workspace --locked --test "*properties"` | Rules that must be true for each input. The inputs come from `crates/test-inputs`. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests that need a running server or the DuckDB engine. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
+The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 ## Property tests
@@ -262,6 +262,38 @@ If this variable is not set, the live SQL Server tests do not run.
 
    ```sh
    cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
+   ```
+
+## ClickHouse fixture
+
+The ClickHouse tests need a disposable ClickHouse 26.12 server.
+`CHOSCORDB_TEST_CLICKHOUSE` names the server as `user/password@host:port/database`. The port is the HTTP port.
+If this variable is not set, the live ClickHouse tests do not run.
+
+1. Start the server:
+
+   ```sh
+   docker run --detach --name choscordb-clickhouse --publish 127.0.0.1:8123:8123 \
+     --env CLICKHOUSE_USER=choscor --env CLICKHOUSE_PASSWORD=Choscordb_test1 \
+     --env CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.12
+   ```
+
+2. Name the server:
+
+   ```sh
+   export CHOSCORDB_TEST_CLICKHOUSE=choscor/Choscordb_test1@127.0.0.1:8123/default
+   ```
+
+3. Run the driver tests:
+
+   ```sh
+   cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
+   ```
+
+4. Run the core tests:
+
+   ```sh
+   cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1
    ```
 
 ## CockroachDB, YugabyteDB and TiDB fixtures

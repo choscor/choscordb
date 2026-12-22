@@ -364,6 +364,18 @@ pub enum ProfileConfiguration {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ssh: Option<SshTunnel>,
     },
+    #[serde(rename = "clickhouse")]
+    ClickHouse {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proxy: Option<choscordb_driver_api::SocksProxy>,
+        host: String,
+        port: u16,
+        database: String,
+        user: String,
+        tls: PostgresTls,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ssh: Option<SshTunnel>,
+    },
     Postgres {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         proxy: Option<choscordb_driver_api::SocksProxy>,
@@ -386,6 +398,17 @@ pub struct PostgresTls {
     pub client_identity_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_key_path: Option<String>,
+}
+
+impl PostgresTls {
+    fn identity(&self) -> Option<choscordb_driver_api::TlsIdentity> {
+        let path = self.client_identity_path.as_ref()?;
+        Some(choscordb_driver_api::TlsIdentity {
+            path: path.into(),
+            key_path: self.client_key_path.as_ref().map(Into::into),
+            password: None,
+        })
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -487,6 +510,7 @@ const MARIADB_PROFILES_SCHEMA: i64 = 4;
 const ORACLE_PROFILES_SCHEMA: i64 = 5;
 const SQL_SERVER_PROFILES_SCHEMA: i64 = 6;
 const DUCKDB_PROFILES_SCHEMA: i64 = 7;
+const CLICKHOUSE_PROFILES_SCHEMA: i64 = 8;
 
 pub struct Storage {
     db: Connection,
@@ -512,7 +536,7 @@ impl Storage {
             [],
             |r| r.get(0),
         )?;
-        if version > DUCKDB_PROFILES_SCHEMA {
+        if version > CLICKHOUSE_PROFILES_SCHEMA {
             return Err(StorageError::NewerSchema);
         }
         if version == 0 {
@@ -1017,6 +1041,24 @@ impl std::fmt::Debug for HistoryEntry {
     }
 }
 
+macro_rules! server_options {
+    ($kind:ident { $($field:ident),+ }, $tls:ident, $ssh:ident, $password:ident, $ssh_secret:ident) => {
+        ConnectionOptions::$kind {
+            $($field: $field.clone(),)+
+            proxy_secret: None,
+            password: $password,
+            ssh_secret: $ssh_secret,
+            ssh_private_key: None,
+            ssh_jump_secrets: Default::default(),
+            ssh_jump_private_keys: Default::default(),
+            ssh: $ssh.clone(),
+            tls: $tls.mode.clone(),
+            root_certificate: $tls.root_certificate_path.as_ref().map(Into::into),
+            tls_identity: $tls.identity(),
+        }
+    };
+}
+
 impl ProfileConfiguration {
     pub fn driver_id(&self) -> &'static str {
         match self {
@@ -1026,6 +1068,7 @@ impl ProfileConfiguration {
             Self::Mariadb { .. } => "mariadb",
             Self::Oracle { .. } => "oracle",
             Self::SqlServer { .. } => "sqlserver",
+            Self::ClickHouse { .. } => "clickhouse",
             Self::Postgres { .. } => "postgres",
         }
     }
@@ -1035,6 +1078,7 @@ impl ProfileConfiguration {
             Self::Oracle { .. } => Some(ORACLE_PROFILES_SCHEMA),
             Self::SqlServer { .. } => Some(SQL_SERVER_PROFILES_SCHEMA),
             Self::Duckdb { .. } => Some(DUCKDB_PROFILES_SCHEMA),
+            Self::ClickHouse { .. } => Some(CLICKHOUSE_PROFILES_SCHEMA),
             Self::Sqlite { .. } | Self::Mysql { .. } | Self::Postgres { .. } => None,
         }
     }
@@ -1045,6 +1089,7 @@ impl ProfileConfiguration {
             | Self::Mariadb { ssh, .. }
             | Self::Oracle { ssh, .. }
             | Self::SqlServer { ssh, .. }
+            | Self::ClickHouse { ssh, .. }
             | Self::Postgres { ssh, .. } => ssh.as_ref(),
         }
     }
@@ -1055,6 +1100,7 @@ impl ProfileConfiguration {
             | Self::Mariadb { proxy, .. }
             | Self::Oracle { proxy, .. }
             | Self::SqlServer { proxy, .. }
+            | Self::ClickHouse { proxy, .. }
             | Self::Postgres { proxy, .. } => proxy.as_ref(),
         }
     }
@@ -1080,29 +1126,19 @@ impl ProfileConfiguration {
                 user,
                 tls,
                 ssh,
-            } => ConnectionOptions::Mysql {
-                proxy: proxy.clone(),
-                proxy_secret: None,
-                host: host.clone(),
-                port: *port,
-                database: database.clone(),
-                user: user.clone(),
+            } => server_options!(
+                Mysql {
+                    proxy,
+                    host,
+                    port,
+                    database,
+                    user
+                },
+                tls,
+                ssh,
                 password,
-                ssh_secret,
-                ssh_private_key: None,
-                ssh_jump_secrets: Default::default(),
-                ssh_jump_private_keys: Default::default(),
-                ssh: ssh.clone(),
-                tls: tls.mode.clone(),
-                root_certificate: tls.root_certificate_path.as_ref().map(Into::into),
-                tls_identity: tls.client_identity_path.as_ref().map(|path| {
-                    choscordb_driver_api::TlsIdentity {
-                        path: path.into(),
-                        key_path: tls.client_key_path.as_ref().map(Into::into),
-                        password: None,
-                    }
-                }),
-            },
+                ssh_secret
+            ),
             Self::Mariadb {
                 proxy,
                 host,
@@ -1111,29 +1147,19 @@ impl ProfileConfiguration {
                 user,
                 tls,
                 ssh,
-            } => ConnectionOptions::Mariadb {
-                proxy: proxy.clone(),
-                proxy_secret: None,
-                host: host.clone(),
-                port: *port,
-                database: database.clone(),
-                user: user.clone(),
+            } => server_options!(
+                Mariadb {
+                    proxy,
+                    host,
+                    port,
+                    database,
+                    user
+                },
+                tls,
+                ssh,
                 password,
-                ssh_secret,
-                ssh_private_key: None,
-                ssh_jump_secrets: Default::default(),
-                ssh_jump_private_keys: Default::default(),
-                ssh: ssh.clone(),
-                tls: tls.mode.clone(),
-                root_certificate: tls.root_certificate_path.as_ref().map(Into::into),
-                tls_identity: tls.client_identity_path.as_ref().map(|path| {
-                    choscordb_driver_api::TlsIdentity {
-                        path: path.into(),
-                        key_path: tls.client_key_path.as_ref().map(Into::into),
-                        password: None,
-                    }
-                }),
-            },
+                ssh_secret
+            ),
             Self::Oracle {
                 proxy,
                 host,
@@ -1184,6 +1210,27 @@ impl ProfileConfiguration {
                 root_certificate: None,
                 tls_identity: None,
             },
+            Self::ClickHouse {
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls,
+                ssh,
+            } => server_options!(
+                ClickHouse {
+                    proxy,
+                    host,
+                    port,
+                    database,
+                    user
+                },
+                tls,
+                ssh,
+                password,
+                ssh_secret
+            ),
             Self::Postgres {
                 proxy,
                 host,
@@ -1192,29 +1239,19 @@ impl ProfileConfiguration {
                 user,
                 tls,
                 ssh,
-            } => ConnectionOptions::Postgres {
-                proxy: proxy.clone(),
-                proxy_secret: None,
-                host: host.clone(),
-                port: *port,
-                database: database.clone(),
-                user: user.clone(),
+            } => server_options!(
+                Postgres {
+                    proxy,
+                    host,
+                    port,
+                    database,
+                    user
+                },
+                tls,
+                ssh,
                 password,
-                ssh_secret,
-                ssh_private_key: None,
-                ssh_jump_secrets: Default::default(),
-                ssh_jump_private_keys: Default::default(),
-                tls: tls.mode.clone(),
-                root_certificate: tls.root_certificate_path.as_ref().map(Into::into),
-                tls_identity: tls.client_identity_path.as_ref().map(|path| {
-                    choscordb_driver_api::TlsIdentity {
-                        path: path.into(),
-                        key_path: tls.client_key_path.as_ref().map(Into::into),
-                        password: None,
-                    }
-                }),
-                ssh: ssh.clone(),
-            },
+                ssh_secret
+            ),
         }
     }
 }
@@ -1222,6 +1259,23 @@ impl ProfileConfiguration {
 pub const MAX_PROFILES: usize = 1000;
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 
+fn validate_hop_references(references: &std::collections::BTreeMap<String, String>) -> Result<()> {
+    if references.len() > 5 {
+        return Err(StorageError::InvalidProfile);
+    }
+    for (id, reference) in references {
+        if id.is_empty()
+            || id.len() > 64
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
+        {
+            return Err(StorageError::InvalidProfile);
+        }
+        validate_field(reference, 256)?;
+    }
+    Ok(())
+}
 fn validate_field(value: &str, limit: usize) -> Result<()> {
     if value.trim().is_empty() || value.contains('\0') {
         return Err(StorageError::InvalidProfile);
@@ -1312,34 +1366,8 @@ impl ConnectionProfile {
             None if !custom => {}
             _ => return Err(StorageError::InvalidProfile),
         }
-        if self.ssh_jump_credential_refs.len() > 5 {
-            return Err(StorageError::InvalidProfile);
-        }
-        if self.ssh_jump_private_key_refs.len() > 5 {
-            return Err(StorageError::InvalidProfile);
-        }
-        for (id, reference) in &self.ssh_jump_credential_refs {
-            if id.is_empty()
-                || id.len() > 64
-                || !id
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
-            {
-                return Err(StorageError::InvalidProfile);
-            }
-            validate_field(reference, 256)?;
-        }
-        for (id, reference) in &self.ssh_jump_private_key_refs {
-            if id.is_empty()
-                || id.len() > 64
-                || !id
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
-            {
-                return Err(StorageError::InvalidProfile);
-            }
-            validate_field(reference, 256)?;
-        }
+        validate_hop_references(&self.ssh_jump_credential_refs)?;
+        validate_hop_references(&self.ssh_jump_private_key_refs)?;
         let ssh = self.configuration.ssh();
         let credential_hops = ssh
             .into_iter()
@@ -1416,11 +1444,25 @@ impl ConnectionProfile {
                 user,
                 tls,
                 ssh,
+            }
+            | ProfileConfiguration::ClickHouse {
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls,
+                ssh,
             } => {
                 if let Some(ssh) = ssh {
                     ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
                 }
-                validate_server_endpoint(host, &tls.mode, ssh.as_ref())?;
+                if matches!(self.configuration, ProfileConfiguration::ClickHouse { .. }) {
+                    choscordb_driver_api::tcp_host(host)
+                        .map_err(|_| StorageError::InvalidProfile)?;
+                } else {
+                    validate_server_endpoint(host, &tls.mode, ssh.as_ref())?;
+                }
                 if let Some(proxy) = proxy {
                     proxy
                         .validate_transport(host, *port, ssh.is_some())

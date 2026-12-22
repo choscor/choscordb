@@ -51,7 +51,7 @@ pub(crate) fn scan_script(
             ends.push(i);
         } else if (b[i..].starts_with(b"--")
             && (!mysql || b.get(i + 2).is_some_and(|c| c.is_ascii_whitespace())))
-            || (mysql && b[i] == b'#')
+            || dialect.hash_comment(b, i)
         {
             while i < b.len() && b[i] != b'\n' {
                 i += 1;
@@ -71,7 +71,7 @@ pub(crate) fn scan_script(
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if (standard || tsql) && b[i..].starts_with(b"/*") {
+                if dialect.nested_comments() && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -95,13 +95,7 @@ pub(crate) fn scan_script(
             || ((standard || tsql) && b[i] == b'[')
         {
             let close = if b[i] == b'[' { b']' } else { b[i] };
-            let escape = mode.is_some_and(|mode| {
-                !mode.no_backslash_escapes && (b[i] == b'\'' || (b[i] == b'"' && !mode.ansi_quotes))
-            }) || (standard
-                && b[i] == b'\''
-                && start > 0
-                && matches!(b[start - 1], b'e' | b'E')
-                && (start < 2 || !b[start - 2].is_ascii_alphanumeric()));
+            let escape = dialect.backslash_escapes(b, i);
             i += 1;
             let mut closed = false;
             while i < b.len() {
@@ -120,7 +114,7 @@ pub(crate) fn scan_script(
                 }
             }
             valid &= closed;
-        } else if standard && b[i] == b'$' && {
+        } else if dialect.dollar_quotes() && b[i] == b'$' && {
             let mut j = i + 1;
             if j < b.len() && (b[j].is_ascii_alphabetic() || b[j] == b'_') {
                 while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {

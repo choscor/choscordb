@@ -631,3 +631,56 @@ fn sql_server_edits_use_named_parameters_and_literal_nulls() {
         ]
     );
 }
+
+#[test]
+fn clickhouse_inserts_rows_but_never_changes_existing_rows() {
+    let mut input = request(GridEditDriver::ClickHouse);
+    input.reason = "No stable primary key; inserts only".into();
+    input.columns = vec![
+        column(r"a\b", "Nullable(UInt8)", true),
+        column("at", "DateTime", false),
+    ];
+    let eligibility = grid_editability(&input);
+    assert!(eligibility.can_insert);
+    assert!(!eligibility.can_delete);
+    assert_eq!(eligibility.editable, [false, false]);
+    assert_eq!(
+        plan_grid_edits(&input).unwrap_err(),
+        GridEditError::UnsupportedTarget
+    );
+    let insert = |first: Value, touched: Vec<bool>| {
+        let mut input = input.clone();
+        input.rows = vec![GridEditRow {
+            current: vec![first, Value::Null],
+            original: vec![],
+            touched,
+            expressions: vec![
+                None,
+                Some(choscordb_driver_api::GridCellExpression::CurrentTimestamp),
+            ],
+            inserted: true,
+            deleted: false,
+        }];
+        plan_grid_edits(&input).map(|plan| plan.statements[0].statement.clone())
+    };
+    let planned = insert(Value::Text("255".into()), vec![true, true]).unwrap();
+    assert_eq!(
+        planned.sql,
+        r#"INSERT INTO "main"."items" ("a\\b", "at") VALUES (?, CURRENT_TIMESTAMP)"#
+    );
+    assert_eq!(planned.params, [Value::Text("255".into())]);
+    assert_eq!(
+        insert(Value::Null, vec![false, false]).unwrap().sql,
+        r#"INSERT INTO "main"."items" ("a\\b") VALUES (DEFAULT)"#
+    );
+    for wrong in [
+        Value::Text("256".into()),
+        Value::Text("-1".into()),
+        Value::Integer(300),
+    ] {
+        assert_eq!(
+            insert(wrong, vec![true, false]).unwrap_err(),
+            GridEditError::IntegerRange
+        );
+    }
+}

@@ -100,6 +100,10 @@ async fn one_byte_chunks_preserve_utf8_and_escaping_in_all_formats() {
             table: vec!["t".into()],
             dialect: SqlDialect::SqlServer,
         },
+        ExportFormat::SqlInsert {
+            table: vec!["t".into()],
+            dialect: SqlDialect::ClickHouse,
+        },
     ] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out");
@@ -140,6 +144,10 @@ async fn binary_chunks_match_literal_encoding_in_all_formats() {
         ExportFormat::SqlInsert {
             table: vec!["t".into()],
             dialect: SqlDialect::SqlServer,
+        },
+        ExportFormat::SqlInsert {
+            table: vec!["t".into()],
+            dialect: SqlDialect::ClickHouse,
         },
     ] {
         for bytes in [vec![], vec![0, 255, 34, 128]] {

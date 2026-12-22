@@ -7,6 +7,7 @@ pub enum SqlDialect {
     Oracle,
     SqlServer,
     Duckdb,
+    ClickHouse,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -18,6 +19,7 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Oracle => Self::Oracle,
             GridEditDriver::SqlServer => Self::SqlServer,
             GridEditDriver::Duckdb => Self::Duckdb,
+            GridEditDriver::ClickHouse => Self::ClickHouse,
         }
     }
 }
@@ -226,10 +228,13 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
     } else {
         '"'
     };
-    Ok(format!(
-        "{quote}{}{quote}",
-        value.replace(quote, &format!("{quote}{quote}"))
-    ))
+    let doubled = value.replace(quote, &format!("{quote}{quote}"));
+    let escaped = if dialect == SqlDialect::ClickHouse {
+        doubled.replace('\\', "\\\\")
+    } else {
+        doubled
+    };
+    Ok(format!("{quote}{escaped}{quote}"))
 }
 fn real_literal(value: f64, dialect: SqlDialect) -> String {
     let text = real_text(value);
@@ -256,7 +261,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Binary(v) => match dialect {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
             SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
-            SqlDialect::Duckdb => format!("unhex('{}')", hex(v)),
+            SqlDialect::Duckdb | SqlDialect::ClickHouse => format!("unhex('{}')", hex(v)),
             SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
             SqlDialect::SqlServer => format!("0x{}", hex(v)),
         },
@@ -289,6 +294,9 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
                 SqlDialect::SqlServer => format!("N'{}'", value.replace('\'', "''")),
                 SqlDialect::Postgres => {
                     format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
+                }
+                SqlDialect::ClickHouse => {
+                    format!("'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
                 }
             }
         }

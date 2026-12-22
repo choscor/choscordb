@@ -720,7 +720,7 @@ class EngineAdapter final : public QObject {
                                                const QStringList& fileColumns);
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
-    static QList<CodeLabel> sqlFileModes();
+    static QList<CodeLabel> sqlFileModes(const QString& driver);
     static QList<CodeLabel> savedSqlSorts();
     static QList<DatabaseActionKindInfo> databaseActionKinds();
     static SqlPlan databaseActionPlan(const DatabaseAction& action);

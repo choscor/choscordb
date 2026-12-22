@@ -335,6 +335,7 @@ The release gate also calls each other workflow.
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
+| `clickhouse-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | ClickHouse 26.12 integration |
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |

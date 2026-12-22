@@ -46,6 +46,7 @@ def validate_change_triggers(text):
 
 FULL_SUITE_WORKFLOWS = (
     "ci.yml",
+    "clickhouse-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",
@@ -216,9 +217,11 @@ LIVE_SERVER_JOBS = {
     "MariaDB": (("database-integration.yml", "mariadb-integration"),),
     "Oracle": (("oracle-integration.yml", "oracle-integration"),),
     "SQL Server": (("sqlserver-integration.yml", "sqlserver-integration"),),
+    "ClickHouse": (("clickhouse-integration.yml", "clickhouse-integration"),),
 }
 
 LINUX_SERVICE_WORKFLOWS = {
+    "clickhouse-integration.yml",
     "compatible-servers-integration.yml",
     "database-integration.yml",
     "oracle-integration.yml",
@@ -279,6 +282,25 @@ def validate_sqlserver(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the SQL Server job must not retry automatically")
+
+
+def validate_clickhouse(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "clickhouse-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: clickhouse/clickhouse-server:26.12",
+            'CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"',
+            "--health-cmd ",
+            "CHOSCORDB_TEST_CLICKHOUSE: ",
+            "@127.0.0.1:8123/default",
+            "cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored",
+            "--test clickhouse",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the ClickHouse job must not retry automatically")
 
 
 def validate_compatible_servers(workflow):
@@ -551,6 +573,9 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_sqlserver_runs_in_a_linux_service_container(self):
         validate_sqlserver(self.files["sqlserver-integration.yml"])
+
+    def test_clickhouse_runs_in_a_linux_service_container(self):
+        validate_clickhouse(self.files["clickhouse-integration.yml"])
 
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])

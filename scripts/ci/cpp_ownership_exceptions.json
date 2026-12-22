@@ -26,7 +26,7 @@
   {
     "path": "desktop/tools/preview/preview_standard.cpp",
     "rule": "sql-text",
-    "sha256": "a6972f3c6c3346d47e864639507d2909cbdb0647548e9a89b762c141d2c8d2bb",
+    "sha256": "f28cddbefc9845c8bf60a5485876624fc62a3d1399d8968415400f08c94390a9",
     "reason": "The CREATE TABLE literal populates a synthetic read-only SQL-editor specimen. This developer gallery does not execute it or derive application SQL from it."
   },
   {
@@ -38,7 +38,7 @@
   {
     "path": "desktop/app/object_kind_icon.h",
     "rule": "object-kind-literal",
-    "sha256": "422b76f201b199e14822c779b1c290b7a6e68cd7f73b5f46373e6047ccdcc851",
+    "sha256": "d4172b4784846dc84f0e437401afbae845951309571226f64c2af21394b222e3",
     "reason": "The shared presentation map from object kinds to icons, navigator row styles and translated labels. It chooses appearance only; behavior that depends on a kind uses Rust ObjectKindTraits through EngineAdapter::objectKindTraits."
   }
 ]

@@ -158,3 +158,17 @@ fn sql_server_edits_a_trigger_in_place() {
             .starts_with("CREATE TRIGGER \"dbo\".\"orders_trigger\" ON \"dbo\".\"orders\"")
     );
 }
+
+#[test]
+fn clickhouse_names_the_alternative_to_a_trigger() {
+    let error = trigger_script(
+        TriggerScript::Create,
+        &request("clickhouse", "clickhouse:table:db:t", "\"db\".\"t\""),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported);
+    assert_eq!(
+        error.message,
+        "ClickHouse does not support triggers. Use a materialized view."
+    );
+}

@@ -195,6 +195,7 @@ fn driver(value: u16) -> Option<Driver> {
         5 => Driver::Oracle,
         6 => Driver::SQLServer,
         7 => Driver::DuckDB,
+        8 => Driver::ClickHouse,
         _ => return None,
     })
 }

@@ -195,3 +195,39 @@ fn sql_server_actions_use_t_sql() {
         "A database name has at most 128 characters."
     );
 }
+
+#[test]
+fn clickhouse_databases_rename_and_have_no_encoding() {
+    let run = |request: &DatabaseActionRequest| plan_database_action(request);
+    let long = "n".repeat(100);
+    let create = DatabaseActionRequest {
+        name: format!(r"a\{long}"),
+        ..request("clickhouse", DatabaseActionKind::Create)
+    };
+    assert_eq!(
+        run(&create).unwrap(),
+        format!("CREATE DATABASE \"a\\\\{long}\";")
+    );
+    for (encoding, collation) in [("UTF8", ""), ("", "C")] {
+        let error = run(&DatabaseActionRequest {
+            encoding: encoding.into(),
+            collation: collation.into(),
+            ..request("clickhouse", DatabaseActionKind::Create)
+        })
+        .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Unsupported);
+    }
+    let rename = DatabaseActionRequest {
+        new_name: "sold".into(),
+        ..request("clickhouse", DatabaseActionKind::Rename)
+    };
+    assert_eq!(
+        run(&rename).unwrap(),
+        "RENAME DATABASE \"sales\" TO \"sold\";"
+    );
+    let drop = DatabaseActionRequest {
+        confirmation: "sales".into(),
+        ..request("clickhouse", DatabaseActionKind::Drop)
+    };
+    assert_eq!(run(&drop).unwrap(), "DROP DATABASE \"sales\";");
+}

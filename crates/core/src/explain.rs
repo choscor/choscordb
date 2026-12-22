@@ -52,7 +52,7 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
         GridEditDriver::Postgres | GridEditDriver::Duckdb => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
         GridEditDriver::Sqlite => "EXPLAIN QUERY PLAN",
-        GridEditDriver::Oracle | GridEditDriver::SqlServer => {
+        GridEditDriver::Oracle | GridEditDriver::SqlServer | GridEditDriver::ClickHouse => {
             return Ok(ExplainRequest::DriverPlan(statement.to_owned()));
         }
     };
@@ -85,7 +85,9 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
                 duckdb_node(root, 0, &mut nodes)?;
             }
         }
-        GridEditDriver::Oracle | GridEditDriver::SqlServer => driver_plan(rows, &mut nodes)?,
+        GridEditDriver::Oracle | GridEditDriver::SqlServer | GridEditDriver::ClickHouse => {
+            driver_plan(rows, &mut nodes)?
+        }
     }
     if nodes.is_empty() {
         return Err(UNREADABLE.into());

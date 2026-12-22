@@ -111,7 +111,7 @@
     "index": 36
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "index": 14
+    "index": 13
   },
   "crates/driver-api/src/ids.rs": {
     "expect": 1
@@ -276,7 +276,7 @@
   },
   "crates/sql-language/src/format.rs": {
     "expect": 4,
-    "index": 79
+    "index": 73
   },
   "crates/sql-language/src/highlight.rs": {
     "index": 11
@@ -289,7 +289,7 @@
     "index": 5
   },
   "crates/sql-language/src/scanner.rs": {
-    "index": 51
+    "index": 45
   },
   "crates/sql-language/src/script.rs": {
     "index": 6

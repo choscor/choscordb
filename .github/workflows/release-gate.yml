@@ -50,6 +50,10 @@ jobs:
     name: DuckDB
     needs: candidate
     uses: ./.github/workflows/duckdb-integration.yml
+  clickhouse:
+    name: ClickHouse
+    needs: candidate
+    uses: ./.github/workflows/clickhouse-integration.yml
   coverage:
     name: Coverage
     needs: candidate
@@ -82,7 +86,7 @@ jobs:
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, coverage, security, codeql, dynamic, packages, macpackage]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, clickhouse, coverage, security, codeql, dynamic, packages, macpackage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

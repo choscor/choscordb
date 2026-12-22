@@ -156,6 +156,12 @@ async fn run_file(
         )
         .await;
     }
+    if !request.dialect.has_transactions() {
+        return Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "This database has no transactions, so the SQL file cannot run in one. No statement ran.",
+        ));
+    }
     execute_ddl(connection, "BEGIN").await?;
     match run_statements(
         connection,

@@ -1,6 +1,7 @@
 use choscordb_driver_api::{
     GridEditDriver, ImportColumn, ImportConflict, RowImportError, Value, create_import_table_sql,
-    drop_import_table_sql, quote_import_identifier, row_import_sql, row_import_statement,
+    drop_import_table_sql, import_text_type, quote_import_identifier, row_import_sql,
+    row_import_statement,
 };
 
 fn column(name: &str, database_type: &str, key: bool) -> ImportColumn {
@@ -155,6 +156,7 @@ fn import_sql_rejects_unquoted_targets_and_empty_columns() {
 #[test]
 fn import_rows_bind_null_and_typed_text() {
     let statement = row_import_statement(
+        GridEditDriver::Sqlite,
         "INSERT",
         &[
             column("amount", "numeric(10,2)", false),
@@ -167,7 +169,7 @@ fn import_rows_bind_null_and_typed_text() {
     assert!(matches!(statement.params[1], Value::Null));
     assert_eq!(statement.expected_rows, None);
     assert_eq!(
-        row_import_statement("INSERT", &columns(), vec![None]).err(),
+        row_import_statement(GridEditDriver::Sqlite, "INSERT", &columns(), vec![None]).err(),
         Some(RowImportError::RowShape)
     );
 }
@@ -253,5 +255,70 @@ fn sql_server_imports_use_t_sql_for_each_policy() {
     assert_eq!(
         sql(ImportConflict::Replace),
         Err(RowImportError::UnsupportedConflict)
+    );
+}
+
+#[test]
+fn clickhouse_imports_stop_at_a_conflict_and_check_integer_ranges() {
+    let driver = GridEditDriver::ClickHouse;
+    let columns = vec![
+        ImportColumn {
+            name: "small".into(),
+            database_type: "Nullable(Int8)".into(),
+            key: false,
+        },
+        ImportColumn {
+            name: "big".into(),
+            database_type: "UInt64".into(),
+            key: false,
+        },
+    ];
+    let sql = row_import_sql(driver, "\"db\".\"t\"", &columns, &[], ImportConflict::Stop).unwrap();
+    assert_eq!(
+        sql,
+        "INSERT INTO \"db\".\"t\" (\"small\", \"big\") VALUES (?, ?)"
+    );
+    for conflict in [
+        ImportConflict::Skip,
+        ImportConflict::Update,
+        ImportConflict::Replace,
+    ] {
+        assert!(!conflict.supported(driver));
+    }
+    let row = |small: &str, big: &str| {
+        row_import_statement(
+            driver,
+            &sql,
+            &columns,
+            vec![Some(small.into()), Some(big.into())],
+        )
+    };
+    for (small, big) in [
+        ("-128", "18446744073709551615"),
+        ("127", "0"),
+        ("1.5", "-0"),
+    ] {
+        assert!(row(small, big).is_ok(), "{small} {big}");
+    }
+    for (small, big) in [
+        ("128", "0"),
+        ("-129", "0"),
+        ("0", "-1"),
+        ("0", "18446744073709551616"),
+    ] {
+        assert_eq!(
+            row(small, big).unwrap_err(),
+            RowImportError::IntegerRange,
+            "{small} {big}"
+        );
+    }
+    let text = vec![ImportColumn {
+        name: "a".into(),
+        database_type: import_text_type(driver).into(),
+        key: false,
+    }];
+    assert_eq!(
+        create_import_table_sql(driver, "\"db\".\"t\"", &text).unwrap(),
+        "CREATE TABLE \"db\".\"t\" (\"a\" Nullable(String))\nENGINE = MergeTree\nORDER BY tuple()"
     );
 }

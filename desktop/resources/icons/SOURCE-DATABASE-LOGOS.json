@@ -47,6 +47,13 @@
       "license": "CC0-1.0",
       "adaptation": "Simple Icons 16.41.0 DuckDB mark; removed the role attribute and the title element, colored the path black and put a circle in the brand color #FFF000 behind it; path and square 24 viewBox unchanged. Downloaded 2026-12-22. DuckDB is a trademark of the DuckDB Foundation. Trademark policy: https://duckdb.org/trademark_guidelines. This provenance record does not grant trademark or logo-use permission.",
       "upstreamSha256": "2d53f8978d58ac12411fc618569a492922bb15e3e1798b56ba1511e72c62f826"
+    },
+    "clickhouse.svg": {
+      "sha256": "12cde67e9662314d8934293bc609875d111f761cb4ebb71a946f1a46cd66f841",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 clickhouse-original mark (black bars on a #f9ff69 square, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-22. ClickHouse is a trademark of ClickHouse, Inc. Trademark policy: https://clickhouse.com/legal/trademark-policy. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "12cde67e9662314d8934293bc609875d111f761cb4ebb71a946f1a46cd66f841"
     }
   }
 }
