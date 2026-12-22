@@ -16,7 +16,8 @@ pub use metadata_cache::{CachedChild, METADATA_CACHE_SECONDS};
 pub use preferences::{
     DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT, EDITOR_PREFERENCES_VERSION, EditorPreferences,
     MAX_EDITOR_FONT_SIZE, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT, MAX_SHORTCUT_SEQUENCE_BYTES,
-    MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, ShortcutCommand, ShortcutOverride,
+    MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, ShortcutCommand, ShortcutDefault, ShortcutOverride,
+    displaced_shortcut_defaults,
 };
 pub use query_preferences::{
     DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_STOP_ON_FIRST_ERROR,

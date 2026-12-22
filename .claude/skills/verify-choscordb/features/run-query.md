@@ -43,6 +43,6 @@ Preconditions:
 - `Query shape cannot be proven editable` beside the result tabs is expected for a view.
 - The SQL toolbar has only `runStatementButton`, `runModeButton`, `queryConnectionButton` and `queryOptionsButton`. While a query runs, `cancelQueryButton` (Stop) takes the place of the Run buttons.
 - Explain is in the Run options menu and in `Query > Explain` (Ctrl+Alt+E). Use `$V ax menu Query Explain`, then `$V wait --id queryPlanStatus --contains "did not run"`. An AX press on `runModeButton` opens a native menu that `shot` does not capture.
-- `queryOptionsButton` opens an embedded popup menu: Row limit, Switch database…, Safety level, Query preferences…. Its items are not in the AX tree. Press the button, then use keys: `$V ax key down down return` chooses Switch database… and opens `databasePicker`. `Edit > Switch database…` (Ctrl+K) is the menu bar entry.
-- `queryResultAddRow` is in the result bar. It shows only for an editable result, for example `SELECT * FROM customers;`. The other row commands are in the right-click menu and in Edit > Rows.
+- `queryOptionsButton` opens an embedded popup menu: Row limit, Switch database…, Safety level, Query settings…. Its items are not in the AX tree. Press the button, then use keys: `$V ax key down down return` chooses Switch database… and opens `databasePicker`. `Edit > Switch database…` (Ctrl+K) is the menu bar entry.
+- `queryResultAddRow` is in the result bar. It shows only for an editable result, for example `SELECT * FROM customers;`. The other row commands are in the right-click menu and in the Rows menu.
 - `queryResultEditBar` is in the status line. It shows only while the result has changes to apply, undo or redo.

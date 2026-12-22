@@ -47,6 +47,11 @@ bool QueryWorkspace::quickFilterAvailable(const QPersistentModelIndex& clicked) 
            clicked.column() < static_cast<int>(model_->columns().size());
 }
 
+void QueryWorkspace::focusFilter() {
+    if (filterBar_ && filterBar_->isVisible())
+        filterBar_->focusExpression();
+}
+
 void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentModelIndex& clicked) {
     if (!filterBar_)
         return;

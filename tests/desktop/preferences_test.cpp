@@ -339,7 +339,7 @@ class PreferencesTest : public QObject {
         QCOMPARE(sections->tabText(5), QString("Keyboard shortcuts"));
         auto* save = dialog.findChild<QPushButton*>("preferencesApply");
         QTRY_VERIFY(save->isEnabled());
-        QCOMPARE(save->text(), QString("Save preferences"));
+        QCOMPARE(save->text(), QString("Save settings"));
         QVERIFY(dialog.findChild<QPushButton*>("preferencesClose"));
         QSignalSpy accepted(&dialog, &QDialog::accepted);
         QSignalSpy rejected(&dialog, &QDialog::rejected);

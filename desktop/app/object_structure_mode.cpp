@@ -54,9 +54,9 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs*
     });
     connect(discard_, &QPushButton::clicked, this, [this] { resolvePendingChanges(); });
     connect(review_, &QPushButton::clicked, this, &ObjectStructureMode::review);
-    reviewAction_ = new QAction(review_->text(), this);
+    reviewAction_ = new QAction(review_->accessibleName(), this);
     reviewAction_->setObjectName("objectStructureReviewAction");
-    discardAction_ = new QAction(discard_->text(), this);
+    discardAction_ = new QAction(discard_->accessibleName(), this);
     discardAction_->setObjectName("objectStructureDiscardAction");
     for (auto* action : {reviewAction_, discardAction_}) {
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
@@ -74,6 +74,9 @@ void ObjectStructureMode::setShortcuts(const QList<QKeySequence>& review,
                                        const QList<QKeySequence>& discard) {
     reviewAction_->setShortcuts(review);
     discardAction_->setShortcuts(discard);
+}
+void ObjectStructureMode::reviewChanges() {
+    reviewAction_->trigger();
 }
 void ObjectStructureMode::setObject(std::optional<quint64> connection, const QString& objectId,
                                     const QString& kind, const QVariantList& properties,

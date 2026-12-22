@@ -7,6 +7,7 @@
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/table/table_style.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -179,7 +180,7 @@ class ResultCopyWorkspaceTest : public QObject {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
             menuSeen = true;
-            auto* action = menu->findChild<QAction*>("copySelectedRows");
+            auto* action = menuAction(menu, "copySelectedRows");
             QVERIFY(action);
             action->trigger();
             menu->close();
@@ -190,7 +191,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyRowsAs_markdown");
+            auto* action = menuAction(menu, "copyRowsAs_markdown");
             if (!action) {
                 menu->close();
                 QFAIL("missing Copy as Markdown action");
@@ -205,7 +206,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyRowsAs_sql_insert");
+            auto* action = menuAction(menu, "copyRowsAs_sql_insert");
             if (!action) {
                 menu->close();
                 QFAIL("missing Copy as SQL action");
@@ -220,7 +221,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyCurrentPage");
+            auto* action = menuAction(menu, "copyCurrentPage");
             if (!action) {
                 menu->close();
                 QFAIL("missing page action");
@@ -234,7 +235,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyCurrentPage");
+            auto* action = menuAction(menu, "copyCurrentPage");
             QVERIFY(action);
             action->trigger();
             QVERIFY(model->setPage({column("replacement")}, {{qint64(99)}}, 0));
@@ -248,7 +249,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copySelectedCells");
+            auto* action = menuAction(menu, "copySelectedCells");
             if (!action) {
                 menu->close();
                 QFAIL("missing cells action");
@@ -264,7 +265,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyCurrentPage");
+            auto* action = menuAction(menu, "copyCurrentPage");
             if (!action) {
                 menu->close();
                 QFAIL("missing page action");
@@ -281,7 +282,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("copyCurrentPage");
+            auto* action = menuAction(menu, "copyCurrentPage");
             QVERIFY(action);
             action->trigger();
             menu->close();
@@ -499,7 +500,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QTimer::singleShot(0, &window, [&] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            auto* action = menu->findChild<QAction*>("viewRowJson");
+            auto* action = menuAction(menu, "viewRowJson");
             const bool enabled =
                 action && QTest::qWaitFor([action] { return action->isEnabled(); });
             menu->close();

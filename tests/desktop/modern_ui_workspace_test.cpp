@@ -246,7 +246,7 @@ void ModernUiTest::activeWorkKeepsSqlVisibleAndRejectsPreferences() {
     QVERIFY(!overflow);
     auto* cancelAction = window.findChild<QAction*>("command_cancel_query");
     QVERIFY(cancelAction);
-    QCOMPARE(cancelAction->text(), QString("Cancel query"));
+    QCOMPARE(cancelAction->text(), QString("Stop"));
     QVERIFY(cancelAction->isEnabled());
     cancelAction->trigger();
     QTRY_VERIFY(run->isEnabled());
@@ -641,7 +641,10 @@ void ModernUiTest::navigatorContextActionsSupportKeyboardFocusAndMenus() {
     QVERIFY(tree->actions().contains(refreshAction));
     QVERIFY(tree->actions().contains(disconnectAction));
     QCOMPARE(refreshAction->text(), QString("Refresh"));
-    QCOMPARE(refreshAction->shortcut(), QKeySequence(QKeySequence::Refresh));
+    QVERIFY(refreshAction->shortcut().isEmpty());
+    auto* refreshSidebar = window.findChild<QAction*>("refreshSidebar");
+    QVERIFY(window.findChild<QMenu*>("databaseMenu")->actions().contains(refreshSidebar));
+    QCOMPARE(refreshSidebar->shortcut(), QKeySequence(Qt::Key_F5));
     QCOMPARE(refresh->toolTip(), QString("Refresh"));
 
     window.show();
@@ -941,13 +944,14 @@ void ModernUiTest::viewMenuGroupsItsCommandsOnEveryPlatform() {
         if (action->isSeparator())
             groups << QString();
         else
-            groups.last() += action->objectName() + ' ';
+            groups.last() +=
+                (action->menu() ? action->menu()->objectName() : action->objectName()) + ' ';
     }
     const QStringList expected{
-        "showStart showSql showObjects showHistory ",
-        "quickSwitch listEditorTabs focusConnections ",
-        "toggleSidebar resetLayout ",
-        "refreshSavedConnections ",
+        "quickSwitch ",
+        "toggleSidebar focusConnections showSaved showHistory ",
+        "toggleResults tableViewMenu ",
+        "toggleFullScreen resetLayout ",
     };
     for (const auto& group : expected)
         QVERIFY2(groups.contains(group), qPrintable(groups.join('|')));

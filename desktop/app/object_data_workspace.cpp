@@ -122,7 +122,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     }
     auto* run = new QAction(this);
     auto* runAll = new QAction(this);
-    auto* cancel = new QAction(tr("Cancel query"), this);
+    auto* cancel = new QAction(tr("Stop"), this);
     auto* newConnection = new QAction(this);
     auto widgets =
         pane.workspaceWidgets(run, runAll, cancel, newConnection, [] { return nullptr; }, this);

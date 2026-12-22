@@ -130,9 +130,9 @@ pub use choscordb_storage::{
     MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
     QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel, ShortcutCommand,
-    ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout, WorkspaceSnapshot,
-    WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate, result_columns_context,
-    toggle_hidden_column,
+    ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout,
+    WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
+    displaced_shortcut_defaults, result_columns_context, toggle_hidden_column,
 };
 mod store;
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};

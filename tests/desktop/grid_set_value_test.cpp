@@ -5,6 +5,7 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -282,7 +283,7 @@ class GridSetValueTest : public QObject {
             if (!menu)
                 return;
             poll.stop();
-            QPointer<QAction> save = menu->findChild<QAction*>("saveCellFile");
+            QPointer<QAction> save = menuAction(menu, "saveCellFile");
             offered = save && save->isEnabled();
             menu->close();
             if (offered)

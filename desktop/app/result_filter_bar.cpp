@@ -100,6 +100,11 @@ bool ResultFilterBar::inUse() const {
     return hasColumns_ || !sql_->text().isEmpty() || !validation_->error().isEmpty();
 }
 
+void ResultFilterBar::focusExpression() {
+    sql_->setFocus(Qt::ShortcutFocusReason);
+    sql_->selectAll();
+}
+
 void ResultFilterBar::restoreApplied() {
     loadDraft(applied_);
 }

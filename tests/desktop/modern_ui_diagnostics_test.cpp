@@ -6,6 +6,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "diagnostics_legacy_lock.h"
 #include "dialog_sections_checks.h"
+#include "menu_actions.h"
 #include "modern_ui_test.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -36,7 +37,7 @@ void ModernUiTest::helpOpensDiagnosticsExportSummary() {
     window.show();
     auto* help = window.findChild<QMenu*>("helpMenu");
     QVERIFY(help);
-    auto* exportAction = help->findChild<QAction*>("exportDiagnostics");
+    auto* exportAction = menuAction(help, "exportDiagnostics");
     QVERIFY(exportAction);
     QCOMPARE(exportAction->text(), QString("Export diagnostics…"));
     exportAction->trigger();

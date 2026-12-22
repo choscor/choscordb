@@ -80,6 +80,10 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     setWindowIcon(design::themedIcon(design::Icon::AppMark, theme_->resolvedTheme().colors.brand,
                                      design::dimension(design::Dimension::Icon)));
     const auto ui = buildUi();
+#ifdef Q_OS_MACOS
+    keepOneFullScreenItem();
+#endif
+    arrangeMenus(ui);
     connectWorkspace(ui, storagePath);
     connectDiagnostics();
     connectLifecycle(ui, storagePath);
@@ -88,6 +92,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     keepMenuItemsInTheirMenus(*menuBar());
     constructing_ = false;
     showScreen(Screen::Start);
+    syncTabCommands();
 }
 void MainWindow::requestUpdateRestart(std::function<void()> install) {
     if (!install || databaseClosePending_)
@@ -225,11 +230,8 @@ bool MainWindow::allowDocumentChange() {
 }
 bool MainWindow::showScreen(Screen screen) {
     if (screen == Screen::History) {
-        if (auto* tab = findChild<QPushButton*>("sidebarHistory")) {
-            tab->click();
-            return true;
-        }
-        return false;
+        findChild<QAction*>("showHistory")->trigger();
+        return true;
     }
     if (!screens_)
         return false;

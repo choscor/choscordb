@@ -79,9 +79,42 @@ class MainWindow final : public QMainWindow {
     struct Ui;
     struct PendingObjectAction;
     Ui buildUi();
-    QAction* addSqlTextActions(QMenu* editMenu);
-    void addRunSqlFileAction(QMenu* fileMenu);
-    void addNavigationShortcuts(QMenu* viewMenu);
+    struct MenuCommand {
+        QAction* action;
+        std::function<bool()> available;
+    };
+    QAction* addMenuItem(const QString& name, const QString& text);
+    QAction* addCommand(const QString& id, const QString& text, const QKeySequence& shortcut = {},
+                        const QString& name = {}, bool configurable = true);
+    void addTabCommands();
+    void addEditCommands();
+    void addSearchCommands();
+    void addQueryCommands();
+    void addDatabaseCommands();
+    void addWindowCommands();
+    void addHelpCommands();
+    void addScreenCommands();
+    void addNavigationCommands();
+    void addTableViewMenu();
+    void fillRowsMenu(QMenu& menu);
+    void syncRowsMenu(QMenu& menu);
+    void arrangeMenus(const Ui& ui);
+    void enableInTab(QAction* action, std::function<bool()> available);
+    void enableWhileOpen(QMenu* menu, const QList<MenuCommand>& commands);
+    void syncTabCommands();
+    void showTabList();
+    bool documentTabShown() const;
+    SqlEditor* currentEditor() const;
+    ObjectExplorer* currentObject() const;
+    std::optional<quint64> currentConnection() const;
+    QWidget* editTarget() const;
+    QueryWorkspace* targetGrid(const QWidget* target) const;
+    QList<QPointer<QWidget>> otherTabs(int index) const;
+    void closeTabs(const QList<QPointer<QWidget>>& targets);
+    QList<MenuCommand> tabCommands_, editCommands_;
+    QPointer<QWidget> editTarget_;
+    QMenu* rowsMenu_ = nullptr;
+    bool documentsEditable_ = true;
     static QKeySequence replaceShortcut();
     void showConnectionPicker();
     void renderConnectionPicker();
@@ -134,6 +167,7 @@ class MainWindow final : public QMainWindow {
                            const QString& relationSubtype);
 #ifdef Q_OS_MACOS
     void updateNativeTitleBar();
+    static void keepOneFullScreenItem();
 #endif
     quint64 profileListToken_ = 0;
     struct PendingBrowse {
@@ -200,9 +234,7 @@ class MainWindow final : public QMainWindow {
     void closeDocument(QWidget* document);
     bool resolveObjectChanges();
     void showQuickSearch();
-    void switchDatabase();
     void syncDocumentTabTones();
-    void manageDatabases();
     void requestDatabases(bool forActions);
     void openDatabaseActions(const DatabaseList& list);
     void showDatabasePicker(const DatabaseList& list);
@@ -298,7 +330,6 @@ class MainWindow final : public QMainWindow {
     design::ThemeManager* theme_ = nullptr;
     QueryWorkspace* workspace_ = nullptr;
     design::Button* connectionButton_ = nullptr;
-    bool replayFocusedGridEdit(bool redo);
     QueryWorkspace* currentGridWorkspace() const;
     void syncConnectionButton();
     DiagnosticsService* diagnostics_ = nullptr;

@@ -144,7 +144,7 @@ class SqlTextCommandsTest : public QObject {
         QTRY_VERIFY(workspace->selectedConnection().has_value());
         auto* command = window.findChild<QAction*>("command_manage_databases");
         QVERIFY(command);
-        QCOMPARE(command->shortcut(), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D));
+        QVERIFY(command->shortcut().isEmpty());
         command->trigger();
         choscordb::DatabaseActionDialog* dialog = nullptr;
         QTRY_VERIFY((dialog = window.findChild<choscordb::DatabaseActionDialog*>()) &&

@@ -79,7 +79,7 @@ fn failure(error: StorageError) -> DriverError {
         StorageError::CorruptAppearance => {
             return DriverError::new(
                 ErrorKind::InvalidInput,
-                "Stored appearance and layout preferences are corrupt",
+                "Stored appearance and layout settings are corrupt",
             );
         }
         StorageError::UnsupportedAppearanceVersion(version) => {
@@ -91,7 +91,7 @@ fn failure(error: StorageError) -> DriverError {
         StorageError::InvalidAppearance => {
             return DriverError::new(
                 ErrorKind::InvalidInput,
-                "Appearance and layout preferences are invalid",
+                "Appearance and layout settings are invalid",
             );
         }
         StorageError::InvalidColumnLayout => {

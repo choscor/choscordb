@@ -246,10 +246,9 @@ void MainWindow::connectNavigator(const Ui& ui) {
             });
     auto* refreshNavigatorAction = new QAction(tr("Refresh"), tree);
     refreshNavigatorAction->setObjectName("navigatorRefreshAction");
-    refreshNavigatorAction->setShortcut(QKeySequence(Qt::Key_F5));
-    refreshNavigatorAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     refreshNavigatorAction->setEnabled(false);
-    preferences_->addAction("refresh", refreshNavigatorAction);
+    connect(findChild<QAction*>("refreshSidebar"), &QAction::triggered, refreshNavigatorAction,
+            &QAction::trigger);
     auto* disconnectNavigatorAction = new QAction(tr("Disconnect"), tree);
     disconnectNavigatorAction->setObjectName("navigatorDisconnectAction");
     disconnectNavigatorAction->setEnabled(false);

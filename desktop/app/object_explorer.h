@@ -39,6 +39,8 @@ class ObjectExplorer final : public QWidget {
                        const QVariantList& properties = {});
     void activateRestoredObject();
     int paneIndex() const { return activePane_; }
+    ObjectPaneTabs* paneTabs() const { return tabs_; }
+    void saveChanges();
     bool needsConnection() const { return !connection_.has_value(); }
     std::optional<quint64> connection() const { return connection_; }
     bool operationInFlight() const { return requestToken_ != 0 || operationBusy_; }

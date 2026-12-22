@@ -1244,6 +1244,11 @@ pub mod ffi {
         command: String,
         sequence: String,
     }
+    struct ShortcutDefaultDto {
+        command: String,
+        sequence: String,
+        group: u8,
+    }
     #[derive(Default)]
     struct QueryPreferencesDto {
         version: u32,
@@ -2462,6 +2467,10 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn editor_preference_limits() -> EditorPreferenceLimitsDto;
+        fn displaced_shortcut_defaults(
+            defaults: Vec<ShortcutDefaultDto>,
+            custom: Vec<ShortcutOverrideDto>,
+        ) -> Vec<String>;
         fn history_flush(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn history_clear(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn history_policy_default() -> HistoryPolicyDto;

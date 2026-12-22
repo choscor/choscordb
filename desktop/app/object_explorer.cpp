@@ -548,6 +548,12 @@ void ObjectExplorer::selectPane(int index) {
 void ObjectExplorer::stepPane(int delta) {
     tabs_->step(delta);
 }
+void ObjectExplorer::saveChanges() {
+    if (auto* rows = findChild<ObjectDataWorkspace*>(); rows && rows->isVisibleTo(this))
+        rows->results()->reviewEdits();
+    else
+        structure_->reviewChanges();
+}
 QString ObjectExplorer::reload() {
     if (!connection_)
         return tr("Reconnect this tab before you reload it.");

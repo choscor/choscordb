@@ -97,7 +97,19 @@ This section keeps only the reasons that the code does not show.
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
 | Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
-| Workspace shortcuts | `desktop/app/main_window_shortcuts.cpp` |
+| Menus and shortcuts | `desktop/app/main_window_menus.cpp`, `desktop/app/main_window_edit_commands.cpp`, `desktop/app/main_window_shortcuts.cpp` |
+
+### Menus and shortcuts
+
+- `arrangeMenus` in `desktop/app/main_window_menus.cpp` holds the layout of the menu bar in one table. Add, move or remove an item there.
+- Each window action that has a key must be in a menu.
+  Qt ignores the key of an action that is not in a menu or a widget.
+- The Edit commands act on the widget that has the focus: the SQL editor, a text field or the grid.
+- A command that needs a SQL tab or an object tab is disabled in the other tabs. A command does not change the tab to run.
+- The other commands that cannot run are disabled only while their menu is open. Thus their keys continue to work after the state changes.
+- `ShortcutCommand` in `crates/storage/src/preferences.rs` lists the commands whose keys a person can change. Add each new command there.
+- If a person already uses the default key of a new command, the command starts without a key.
+  `displaced_shortcut_defaults` in the same file owns this rule.
 
 ### Grid values and edits
 

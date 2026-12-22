@@ -30,16 +30,11 @@ class StatusLine;
 class Text;
 }
 struct MainWindow::Ui {
-    QMenu* fileMenu{};
     QAction* newQuery{};
     QAction* open{};
     QAction* save{};
     QAction* saveAs{};
-    QAction* quit{};
-    QMenu* editMenu{};
-    QMenu* queryMenu{};
     QAction* newConnection{};
-    QMenu* viewMenu{};
     QDockWidget* navigator{};
     design::Button* addConnection{};
     design::Button* refreshNavigator{};
@@ -75,12 +70,10 @@ struct MainWindow::Ui {
     QTabBar* statementResults{};
     QAction* stopOnFirstError{};
     QMenu* rowLimit{};
-    QMenu* rowsMenu{};
     QMenu* safetyLevel{};
     QAction* explain{};
     QLabel* connectionTag{};
     QFrame* connectionToneLine{};
-    QList<QAction*> searchActions{};
     ToastRegion* toast{};
 };
 }

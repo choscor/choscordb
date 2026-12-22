@@ -16,6 +16,7 @@
 #include "design_system/theme.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
 #include "navigator_sql_workspace_test.h"
@@ -89,7 +90,7 @@ void NavigatorSqlWorkspaceTest::sqlCellJsonUsesClickedCellAndValidatesEligibilit
                     popup->close();
                 return;
             }
-            auto* action = menu->findChild<QAction*>("viewCellJson");
+            auto* action = menuAction(menu, "viewCellJson");
             found = action != nullptr;
             if (trigger && action)
                 QTRY_VERIFY(action->isEnabled());
@@ -179,15 +180,16 @@ void NavigatorSqlWorkspaceTest::sqlTableJsonIncludesLoadedPageFromBlankSpace() {
     QTimer::singleShot(0, grid, [&] {
         auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
         QVERIFY(menu);
-        auto* row = menu->findChild<QAction*>("viewRowJson");
-        auto* table = menu->findChild<QAction*>("viewTableJson");
+        auto* row = menuAction(menu, "viewRowJson");
+        auto* table = menuAction(menu, "viewTableJson");
         if (!row || !table) {
             menu->close();
             QFAIL("JSON row or table action is missing");
         }
         QVERIFY(!row->isEnabled());
         QVERIFY(table->isEnabled());
-        QCOMPARE(menu->actions().indexOf(table), menu->actions().indexOf(row) + 1);
+        const auto actions = menuActions(menu);
+        QCOMPARE(actions.indexOf(table), actions.indexOf(row) + 1);
         menu->close();
         table->trigger();
     });
@@ -245,7 +247,7 @@ void NavigatorSqlWorkspaceTest::sqlCellAndTableJsonLoadFullDeferredText() {
                     popup->close();
                 return;
             }
-            auto* action = menu->findChild<QAction*>(actionName);
+            auto* action = menuAction(menu, actionName);
             if (action)
                 QTRY_VERIFY(action->isEnabled());
             enabled = action && action->isEnabled();
@@ -326,7 +328,7 @@ void NavigatorSqlWorkspaceTest::sqlMalformedRowJsonShowsErrorWithoutCopy() {
                 popup->close();
             return;
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         if (action)
             QTRY_VERIFY(action->isEnabled());
         enabled = action && action->isEnabled();
@@ -376,7 +378,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonViewsCloseAndDisableAfterDisconnect() {
     QTimer::singleShot(0, grid, [&] {
         auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
         QVERIFY(menu);
-        auto* action = menu->findChild<QAction*>("viewCellJson");
+        auto* action = menuAction(menu, "viewCellJson");
         if (action)
             QTRY_VERIFY(action->isEnabled());
         const bool enabled = action && action->isEnabled();
@@ -396,7 +398,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonViewsCloseAndDisableAfterDisconnect() {
         auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
         QVERIFY(menu);
         for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson"}) {
-            auto* action = menu->findChild<QAction*>(name);
+            auto* action = menuAction(menu, name);
             QVERIFY(action);
             QVERIFY(!action->isEnabled());
         }
@@ -410,7 +412,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonViewsCloseAndDisableAfterDisconnect() {
         if (menu) {
             sawMenu = true;
             for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson"}) {
-                auto* action = menu->findChild<QAction*>(name);
+                auto* action = menuAction(menu, name);
                 staleActionEnabled |= !action || action->isEnabled();
             }
             menu->close();
@@ -452,7 +454,7 @@ void NavigatorSqlWorkspaceTest::sqlTableJsonTracksRealPageControls() {
                     popup->close();
                 return;
             }
-            auto* action = menu->findChild<QAction*>("viewTableJson");
+            auto* action = menuAction(menu, "viewTableJson");
             enabled = action && action->isEnabled();
             menu->close();
             if (enabled)
@@ -521,7 +523,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonActionsColorAndCopyInBothThemes() {
                         popup->close();
                     return;
                 }
-                auto* action = menu->findChild<QAction*>(actionName);
+                auto* action = menuAction(menu, actionName);
                 if (action)
                     QTRY_VERIFY(action->isEnabled());
                 enabled = action && action->isEnabled();
@@ -610,7 +612,7 @@ void NavigatorSqlWorkspaceTest::sqlJsonActionsLeaveDatabaseAndSelectionIntact() 
                     popup->close();
                 return;
             }
-            auto* action = menu->findChild<QAction*>(actions[i]);
+            auto* action = menuAction(menu, actions[i]);
             if (action)
                 QTRY_VERIFY(action->isEnabled());
             enabled = action && action->isEnabled();

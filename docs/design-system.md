@@ -180,7 +180,7 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   An object tab has one bar: the view tabs, then the filter or the structure tabs, then the commands.
   Put a new command in a menu. Add a button only for a frequent command.
 - **Stop:** Stop takes the place of Run in the query toolbar, and the place of Refresh in an object tab.
-- **Row commands:** The row commands are in the right-click menu and in Edit > Rows. Only Add row has a button.
+- **Row commands:** The row commands are in the right-click menu and in the Rows menu. Only Add row has a button.
 - **Primary button icon:** A dialog footer button shows text only. It has no icon.
 - **Toast title:** The title of a success toast names the result, for example `SQL generated` or `Object renamed`.
   The title of a warning or an error toast is the severity: `Warning` or `Error`.
@@ -215,7 +215,9 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
 - **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
   Thus a deleted row is red in each cell. A changed cell has no border.
 - **Unsaved changes:** `StatusLine::setPendingWidget` puts a `PendingBar` at the start of the status line.
-  The bar shows the change count, Undo, Redo, Discard and Apply. It shows only while the tab has changes to apply, undo or redo.
+  The bar shows the change count, Undo, Redo, Discard and Apply….
+  The accessible names of the last two buttons are `Discard changes…` and `Apply changes…`, the same as in the Rows menu.
+  It shows only while the tab has changes to apply, undo or redo.
   It takes the place of the outcome and the duration. An error, a notice or busy work also shows its text.
   Rust makes the count text (`pending_changes_text`, `change_count_text`).
 - **Status line fields:** The line does not show the source name or the memory size. The tooltip and the accessible description give them.

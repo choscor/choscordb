@@ -13,6 +13,7 @@
 #include "design_system/spinner/spinner.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
 #include "navigator_sql_workspace_test.h"
@@ -84,7 +85,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsUtf8TextAndIgnoresReplacedResult(
                     popup->close();
                 QFAIL("Row context menu did not open");
             }
-            auto* action = menu->findChild<QAction*>("viewRowJson");
+            auto* action = menuAction(menu, "viewRowJson");
             const bool enabled =
                 action && QTest::qWaitFor([action] { return action->isEnabled(); });
             menu->close();
@@ -168,7 +169,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonDoesNotChangeDatabaseContents() {
                 popup->close();
             QFAIL("Row context menu did not open");
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         const bool enabled = action && QTest::qWaitFor([action] { return action->isEnabled(); });
         menu->close();
         QVERIFY(enabled);
@@ -640,21 +641,8 @@ void NavigatorSqlWorkspaceTest::objectDataKeepsCancelPaneVisibleUntilAcknowledge
     QCOMPARE(changed.count(), 0);
     QVERIFY(!cancel->isHidden());
     QVERIFY(cancel->isEnabled());
-    auto* objectGrid = explorer->findChild<QTableView*>("objectDataResults");
-    QVERIFY(objectGrid);
-    QTimer::singleShot(0, objectGrid, [] {
-        auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
-        QVERIFY(menu);
-        QAction* cancelAction = nullptr;
-        for (auto* action : menu->actions())
-            if (action->text() == QString("Cancel query"))
-                cancelAction = action;
-        QVERIFY(cancelAction);
-        QVERIFY(cancelAction->isEnabled());
-        menu->close();
-        cancelAction->trigger();
-    });
-    objectGrid->customContextMenuRequested(QPoint(10, 10));
+    QCOMPARE(cancel->accessibleName(), QString("Stop"));
+    cancel->click();
     QTRY_VERIFY(workspace->navigationAllowed());
     clickObjectPane(panes, 0);
     QCOMPARE(panes->currentIndex(), 0);

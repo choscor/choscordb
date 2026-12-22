@@ -12,10 +12,6 @@
 
 namespace choscordb {
 
-void MainWindow::switchDatabase() {
-    requestDatabases(false);
-}
-
 void MainWindow::syncDocumentTabTones() {
     auto& bar = static_cast<design::DocumentTabBar&>(*editors_->tabBar());
     for (int index = 0; index < editors_->count(); ++index) {
@@ -29,10 +25,6 @@ void MainWindow::syncDocumentTabTones() {
             target ? connectionTone(workspace_->connectionToneCode(*target)) : std::nullopt;
         bar.setTabTag(index, tone, tone ? workspace_->connectionTagLabel(*target) : QString());
     }
-}
-
-void MainWindow::manageDatabases() {
-    requestDatabases(true);
 }
 
 void MainWindow::requestDatabases(bool forActions) {
@@ -66,7 +58,7 @@ void MainWindow::requestDatabases(bool forActions) {
                                   RecoveryHint::CheckConnection);
                 });
     }
-    const auto connection = workspace_->selectedConnection();
+    const auto connection = currentConnection();
     if (!connection || !workspace_->connectionSource(*connection)) {
         reportNotice(tr("Connect this tab to a saved connection or a SQLite file before you "
                         "switch or manage databases."));

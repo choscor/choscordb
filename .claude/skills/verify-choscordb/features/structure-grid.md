@@ -34,4 +34,4 @@ Preconditions:
 ## Gotchas
 
 - On SQLite only the Name cell of an existing column is editable. Use a PostgreSQL fixture to change a type.
-- To switch the theme, open `ChoscorDB > Preferences...`, run `$V ax press --id appearanceTheme`, then `$V ax key down down return`. `ax focus` on the theme combo does not move Qt focus.
+- To switch the theme, open `ChoscorDB > Settings...`, run `$V ax press --id appearanceTheme`, then `$V ax key down down return`. `ax focus` on the theme combo does not move Qt focus.

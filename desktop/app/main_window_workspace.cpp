@@ -83,7 +83,6 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto save = ui.save;
     const auto saveAs = ui.saveAs;
     const auto newConnection = ui.newConnection;
-    const auto viewMenu = ui.viewMenu;
     const auto addConnection = ui.addConnection;
     const auto savedConnections = ui.savedConnections;
     const auto tree = ui.tree;
@@ -173,6 +172,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             [savedDirectory] { return prepareSavedSqlDirectory(savedDirectory); }));
     };
     connect(save, &QAction::triggered, this, [this, savedDirectory, promptSaveSql] {
+        if (auto* object = currentObject()) {
+            object->saveChanges();
+            return;
+        }
         auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());
         if (!editor)
             return;
@@ -204,15 +207,6 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     widgets.connectionToneLine = ui.connectionToneLine;
     workspace_ = new QueryWorkspace(std::move(widgets), this);
     preferences_->addGrid(workspace_);
-    const auto fillRows = [this, rows = ui.rowsMenu] {
-        auto* results = currentGridWorkspace();
-        rows->menuAction()->setEnabled(results != nullptr);
-        if (results)
-            results->fillRowsMenu(*rows);
-    };
-    connect(ui.editMenu, &QMenu::aboutToShow, this, fillRows);
-    connect(ui.rowsMenu, &QMenu::aboutToShow, this, fillRows);
-    fillRows();
     connect(workspace_, &QueryWorkspace::foreignKeyRequested, this, &MainWindow::openReferencedRow);
     const auto widths = resultColumnWidths_;
     struct GridFit {
@@ -636,29 +630,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 }
                 submissionError_ = error;
             });
-    auto* refreshSaved = viewMenu->addAction(tr("Refresh saved connections"));
-    refreshSaved->setObjectName("refreshSavedConnections");
-    const QList<QStringList> viewGroups{
-        {"showStart", "showSql", "showObjects", "showHistory"},
-        {"quickSwitch", "listEditorTabs", "focusConnections"},
-        {"toggleSidebar", "resetLayout"},
-        {"refreshSavedConnections"},
-        {"openDesignSystemPreview"},
-    };
-    const auto viewActions = viewMenu->actions();
-    for (auto* action : viewActions)
-        viewMenu->removeAction(action);
-    for (const auto& group : viewGroups) {
-        bool separated = viewMenu->actions().isEmpty();
-        for (const auto& name : group)
-            for (auto* action : viewActions)
-                if (action->objectName() == name) {
-                    if (!std::exchange(separated, true))
-                        viewMenu->addSeparator();
-                    viewMenu->addAction(action);
-                }
-    }
-    connect(refreshSaved, &QAction::triggered, this, refreshProfiles);
+    connect(findChild<QAction*>("refreshSidebar"), &QAction::triggered, this, refreshProfiles);
     refreshProfiles();
     connect(querySettings, &QAction::triggered, this,
             [this] { preferences_->open(PreferencesPage::Results); });

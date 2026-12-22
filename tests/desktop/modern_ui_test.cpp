@@ -16,6 +16,7 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "screen_state_checks.h"
 #include "sharded_test_main.h"
@@ -86,13 +87,12 @@ void ModernUiTest::applicationMenusExposeHelpAndAbout() {
     QVERIFY(dialog->isVisible());
     QVERIFY(dialog->text().contains("ChoscorDB"));
     dialog->close();
-    QVERIFY(help->findChild<QAction*>("openDocumentation"));
+    QVERIFY(menuAction(help, "openDocumentation"));
 #ifdef Q_OS_MACOS
     QVERIFY(about->icon().isNull());
 #endif
     auto* view = window.findChild<QMenu*>("viewMenu");
     QVERIFY(view);
-    QVERIFY(view->actions().contains(window.findChild<QAction*>("listEditorTabs")));
     const auto viewActions = view->actions();
     const auto at = [&viewActions](const char* name) {
         for (int index = 0; index < viewActions.size(); ++index)
@@ -100,13 +100,18 @@ void ModernUiTest::applicationMenusExposeHelpAndAbout() {
                 return index;
         return -1;
     };
-    QCOMPARE(at("showStart"), 0);
-    for (const auto* groupStart : {"quickSwitch", "toggleSidebar", "refreshSavedConnections"}) {
+    QCOMPARE(at("quickSwitch"), 0);
+    for (const auto* groupStart : {"toggleSidebar", "toggleResults", "toggleFullScreen"}) {
         const int index = at(groupStart);
         QVERIFY2(index > 0 && viewActions[index - 1]->isSeparator(), groupStart);
     }
-    QVERIFY(!viewActions[at("showSql")]->isSeparator() &&
-            !viewActions[at("showSql") - 1]->isSeparator());
+    QVERIFY(at("showSaved") > 0);
+    QCOMPARE(at("showHistory"), at("showSaved") + 1);
+    for (const auto* removed : {"showStart", "showSql", "showObjects", "listEditorTabs"})
+        QCOMPARE(at(removed), -1);
+    auto* windowMenu = window.findChild<QMenu*>("windowMenu");
+    QVERIFY(windowMenu);
+    QVERIFY(windowMenu->actions().contains(window.findChild<QAction*>("listEditorTabs")));
     QList<QMenu*> menus;
     for (auto* action : window.menuBar()->actions())
         if (action->menu())
@@ -200,11 +205,8 @@ void ModernUiTest::applicationMenusProvideWindowControlsWithoutConnectionMenu() 
     for (auto* action : window.menuBar()->actions())
         topLevelMenus.append(action->text().remove('&'));
     QVERIFY(!topLevelMenus.contains("Connection"));
-#ifdef Q_OS_MACOS
-    QVERIFY(topLevelMenus.contains("Window"));
-#else
-    QVERIFY(!topLevelMenus.contains("Window"));
-#endif
+    QCOMPARE(topLevelMenus,
+             QStringList({"File", "Edit", "View", "Query", "Rows", "Database", "Window", "Help"}));
 
     auto* file = window.menuBar()->actions().first()->menu();
     QVERIFY(file);
@@ -221,14 +223,9 @@ void ModernUiTest::applicationMenusProvideWindowControlsWithoutConnectionMenu() 
     auto* zoom = window.findChild<QAction*>("zoomWindow");
     auto* bringToFront = window.findChild<QAction*>("bringAllWindowsToFront");
     QVERIFY(minimize && zoom && bringToFront);
-#ifdef Q_OS_MACOS
     QVERIFY(windowMenu);
     QVERIFY(window.menuBar()->actions().contains(windowMenu->menuAction()));
     QVERIFY(windowMenu->actions().contains(minimize));
-#else
-    QVERIFY(!windowMenu);
-    QVERIFY(window.actions().contains(minimize));
-#endif
     minimize->trigger();
     QVERIFY(window.windowState().testFlag(Qt::WindowMinimized));
     zoom->trigger();

@@ -1,65 +1,73 @@
 #include "app/editor_preferences.h"
 #include "app/main_window.h"
 #include "app/query_workspace.h"
+#include "widgets/editor_completion/editor_completion.h"
+#include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
-#include <QMenu>
 #include <QTabWidget>
 
 namespace choscordb {
-QAction* MainWindow::addSqlTextActions(QMenu* editMenu) {
-    editMenu->addSeparator();
-    const auto sqlTextAction = [this, editMenu](const QString& id, const QString& text,
-                                                const QKeySequence& shortcut, auto handler) {
-        auto* action = editMenu->addAction(text);
-        action->setShortcut(shortcut);
-        preferences_->addAction(id, action);
-        connect(action, &QAction::triggered, this, [this, handler] {
-            if (workspace_ && editors_->isEnabled() && editors_->currentWidget() &&
-                showScreen(Screen::Sql))
+void MainWindow::addQueryCommands() {
+    connect(addCommand("run_sql_file", tr("Run SQL file…"),
+                       QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_O), "runSqlFile"),
+            &QAction::triggered, this, [this] { workspace_->runSqlFile(currentConnection()); });
+    const auto sqlCommand = [this](const QString& id, const QString& text,
+                                   const QKeySequence& shortcut, auto handler) {
+        connect(addCommand(id, text, shortcut), &QAction::triggered, this, [this, handler] {
+            if (editors_->isEnabled() && currentEditor())
                 handler();
         });
-        return action;
     };
+#ifdef Q_OS_MACOS
+    const QKeySequence completeKey(Qt::ALT | Qt::Key_Escape);
+#else
+    const QKeySequence completeKey(Qt::CTRL | Qt::Key_Space);
+#endif
+    connect(addCommand("complete", tr("Complete SQL"), completeKey, "completeSql", false),
+            &QAction::triggered, this, [this] {
+                if (editors_->isEnabled() && currentEditor())
+                    completion_->requestCompletion();
+            });
     const auto format = [this](bool minify) {
         const auto& value = preferences_->preferences();
         workspace_->formatSql(minify, value.formatIndent, value.formatUppercaseKeywords);
     };
-    sqlTextAction("format_sql", tr("Format SQL"), QKeySequence(Qt::CTRL | Qt::Key_I),
-                  [format] { format(false); });
-    sqlTextAction("minify_sql", tr("Minify SQL"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I),
-                  [format] { format(true); });
-    sqlTextAction("toggle_line_comment", tr("Toggle line comment"),
-                  QKeySequence(Qt::CTRL | Qt::Key_Slash),
-                  [this] { workspace_->toggleSqlComment(false); });
-    sqlTextAction("toggle_block_comment", tr("Toggle block comment"),
-                  QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Slash),
-                  [this] { workspace_->toggleSqlComment(true); });
-    editMenu->addSeparator();
-    auto* switchAction =
-        sqlTextAction("switch_database", tr("Switch database…"), QKeySequence(Qt::CTRL | Qt::Key_K),
-                      [this] { switchDatabase(); });
-    sqlTextAction("manage_databases", tr("Manage databases…"),
-                  QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), [this] { manageDatabases(); });
-    return switchAction;
+    sqlCommand("format_sql", tr("Format SQL"), QKeySequence(Qt::CTRL | Qt::Key_I),
+               [format] { format(false); });
+    sqlCommand("minify_sql", tr("Minify SQL"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I),
+               [format] { format(true); });
+    sqlCommand("toggle_line_comment", tr("Toggle line comment"),
+               QKeySequence(Qt::CTRL | Qt::Key_Slash),
+               [this] { workspace_->toggleSqlComment(false); });
+    sqlCommand("toggle_block_comment", tr("Toggle block comment"),
+               QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Slash),
+               [this] { workspace_->toggleSqlComment(true); });
+    sqlCommand("switch_database", tr("Switch database…"), QKeySequence(Qt::CTRL | Qt::Key_K),
+               [this] { requestDatabases(false); });
 }
-void MainWindow::addRunSqlFileAction(QMenu* fileMenu) {
-    auto* action = fileMenu->addAction(tr("Run SQL file…"));
-    action->setObjectName("runSqlFile");
-    action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_O));
-    preferences_->addAction("run_sql_file", action);
-    connect(action, &QAction::triggered, this, [this] {
-        if (workspace_)
-            workspace_->runSqlFile();
-    });
-    for (const bool restore : {false, true}) {
-        auto* transfer =
-            fileMenu->addAction(restore ? tr("Restore database…") : tr("Back up database…"));
-        transfer->setObjectName(restore ? "restoreDatabase" : "backupDatabase");
-        preferences_->addAction(restore ? "restore_database" : "backup_database", transfer);
-        connect(transfer, &QAction::triggered, this, [this, restore] {
-            if (workspace_)
-                workspace_->backupDatabase(restore);
+void MainWindow::addDatabaseCommands() {
+    connect(addMenuItem("editConnection", tr("Edit connection…")), &QAction::triggered, this,
+            [this] {
+                const auto connection = currentConnection();
+                if (!connection || !allowDocumentChange())
+                    return;
+                if (const auto profile = workspace_->profileIdForConnection(*connection);
+                    !profile.isEmpty())
+                    workspace_->manageSavedProfile(profile, "edit");
+            });
+    connect(
+        addMenuItem("disconnectConnection", tr("Disconnect")), &QAction::triggered, this, [this] {
+            if (const auto connection = currentConnection(); connection && allowDocumentChange())
+                workspace_->disconnectConnection(*connection);
         });
-    }
+    connect(addCommand("manage_databases", tr("Manage databases…")), &QAction::triggered, this,
+            [this] { requestDatabases(true); });
+    addCommand("refresh", tr("Refresh sidebar"), QKeySequence(Qt::Key_F5), "refreshSidebar");
+    for (const bool restore : {false, true})
+        connect(addCommand(restore ? "restore_database" : "backup_database",
+                           restore ? tr("Restore database…") : tr("Back up database…"), {},
+                           restore ? "restoreDatabase" : "backupDatabase"),
+                &QAction::triggered, this,
+                [this, restore] { workspace_->backupDatabase(currentConnection(), restore); });
 }
 }
