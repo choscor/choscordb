@@ -30,7 +30,7 @@ class SqlFileDialog final : public TransferDialog {
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     SqlFileTarget target_;
     QLineEdit* path_;
-    design::Button* browse_;
+    design::Button* browse_ = nullptr;
     QComboBox* mode_;
     QPlainTextEdit* errors_;
     design::FieldValidation* validation_ = nullptr;

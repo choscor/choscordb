@@ -4,11 +4,11 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
-#include "design_system/fonts/fonts.h"
+#include "design_system/field/path_row.h"
+#include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QComboBox>
 #include <QFileDialog>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -19,11 +19,13 @@ namespace choscordb {
 using bridge_detail::fromRust;
 SqlFileDialog::SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidget* parent)
     : TransferDialog(adapter, parent), target_(std::move(target)), path_(new QLineEdit(this)),
-      browse_(new design::Button(tr("Browse…"), this)),
       mode_(codeLabelChoices(EngineAdapter::sqlFileModes(), this)),
       errors_(new QPlainTextEdit(this)) {
     path_->setObjectName("sqlFilePath");
+    auto* pathRow = new design::PathRow(path_, this);
+    browse_ = pathRow->browse();
     browse_->setObjectName("sqlFileBrowse");
+    validation_ = pathRow->validation();
     mode_->setObjectName("sqlFileMode");
 
     auto* sections = createFrame(QStringLiteral("sqlFile"), tr("Run SQL file"),
@@ -37,16 +39,12 @@ SqlFileDialog::SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidg
     bodyLayout->addWidget(scope);
 
     auto* form = sections->addForm();
-    sections->addFormRow(form, tr("File"), createPathRow(path_, browse_, &validation_));
+    sections->addFormRow(form, tr("File"), pathRow);
     sections->addFormRow(form, tr("On error"), mode_);
 
     errors_->setObjectName("sqlFileErrors");
     errors_->setAccessibleName(tr("Statement errors"));
-    errors_->setReadOnly(true);
-    errors_->setProperty("designRole", "codePreview");
-    errors_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    errors_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*errors_);
     errors_->hide();
     bodyLayout->addWidget(errors_, 1);
     bodyLayout->addStretch();

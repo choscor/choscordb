@@ -21,8 +21,22 @@
 #include <QVBoxLayout>
 
 namespace choscordb::design {
+QLabel* createFieldError(QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setProperty("state", "error");
+    label->setProperty("designRole", "fieldError");
+    label->setWordWrap(true);
+    label->hide();
+    return label;
+}
+
+void showFieldError(QLabel& label, const QString& message) {
+    label.setText(message);
+    label.setVisible(!message.isEmpty());
+}
+
 FieldValidation::FieldValidation(QWidget* control, QWidget* parent)
-    : QWidget(parent), control_(control), errorLabel_(new QLabel(this)) {
+    : QWidget(parent), control_(control), errorLabel_(createFieldError(this)) {
     Q_ASSERT(control_);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -31,10 +45,6 @@ FieldValidation::FieldValidation(QWidget* control, QWidget* parent)
     setFocusProxy(control_);
     setProperty("originalAccessibleDescription", control_->accessibleDescription());
     layout->addWidget(control_);
-    errorLabel_->setProperty("state", "error");
-    errorLabel_->setProperty("designRole", "fieldError");
-    errorLabel_->setWordWrap(true);
-    errorLabel_->hide();
     layout->addWidget(errorLabel_);
 }
 
@@ -43,8 +53,7 @@ QString FieldValidation::error() const {
 }
 
 void FieldValidation::setError(const QString& message) {
-    errorLabel_->setText(message);
-    errorLabel_->setVisible(!message.isEmpty());
+    showFieldError(*errorLabel_, message);
     control_->setProperty("invalid", !message.isEmpty());
     const auto original = property("originalAccessibleDescription").toString();
     control_->setAccessibleDescription(message.isEmpty()    ? original

@@ -33,8 +33,8 @@ class BackupDialog final : public TransferDialog {
     BackupForm form_;
     QLineEdit* path_;
     QLineEdit* toolFolder_;
-    design::Button* browse_;
-    design::Button* browseTools_;
+    design::Button* browse_ = nullptr;
+    design::Button* browseTools_ = nullptr;
     QList<QPair<QString, QCheckBox*>> options_;
     QPlainTextEdit* output_;
     design::FieldValidation* validation_ = nullptr;

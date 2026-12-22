@@ -17,6 +17,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/dock/dock_style.cpp
   desktop/design_system/field/field.cpp
   desktop/design_system/field/focus_indicator.cpp
+  desktop/design_system/field/path_row.cpp
   desktop/design_system/fonts/fonts.cpp
   desktop/design_system/history_row/history_row.cpp
   desktop/design_system/icons.cpp

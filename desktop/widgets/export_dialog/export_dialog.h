@@ -44,7 +44,7 @@ class ExportDialog final : public TransferDialog {
     QLineEdit* schema_;
     QLineEdit* table_;
     QWidget* sqlFields_;
-    design::Button* browse_;
+    design::Button* browse_ = nullptr;
     QLabel* scope_;
     design::FieldValidation *formatValidation_, *destinationValidation_, *dialectValidation_,
         *tableValidation_;

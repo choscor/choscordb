@@ -4,13 +4,13 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
-#include "design_system/fonts/fonts.h"
+#include "design_system/field/path_row.h"
 #include "design_system/switch/switch.h"
+#include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -21,13 +21,18 @@ using bridge_detail::fromRust;
 BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget* parent)
     : TransferDialog(adapter, parent), target_(std::move(target)),
       form_(EngineAdapter::backupForm(target_.driver, target_.restore)), path_(new QLineEdit(this)),
-      toolFolder_(new QLineEdit(this)), browse_(new design::Button(tr("Browse…"), this)),
-      browseTools_(new design::Button(tr("Browse…"), this)), output_(new QPlainTextEdit(this)) {
+      toolFolder_(new QLineEdit(this)), output_(new QPlainTextEdit(this)) {
     const auto title = target_.restore ? tr("Restore database") : tr("Back up database");
     path_->setObjectName("backupPath");
     toolFolder_->setObjectName("backupToolFolder");
+    auto* pathRow = new design::PathRow(path_, this);
+    browse_ = pathRow->browse();
     browse_->setObjectName("backupBrowse");
+    validation_ = pathRow->validation();
+    auto* toolRow = new design::PathRow(toolFolder_, this);
+    browseTools_ = toolRow->browse();
     browseTools_->setObjectName("backupBrowseTools");
+    toolValidation_ = toolRow->validation();
 
     auto* sections = createFrame(QStringLiteral("backup"), title,
                                  target_.restore ? tr("Close restore") : tr("Close backup"),
@@ -43,18 +48,14 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
     bodyLayout->addWidget(scope);
 
     auto* form = sections->addForm();
-    sections->addFormRow(form, tr("File"), createPathRow(path_, browse_, &validation_));
+    sections->addFormRow(form, tr("File"), pathRow);
     if (form_.usesTool) {
-        sections->addFormRow(form, tr("Tool folder"),
-                             createPathRow(toolFolder_, browseTools_, &toolValidation_),
-                             design::FieldNeed::Optional);
+        sections->addFormRow(form, tr("Tool folder"), toolRow, design::FieldNeed::Optional);
         form->addRow(QString(), createDescription(tr("Leave the folder empty to find the "
                                                      "client tools on PATH."),
                                                   body));
     } else {
-        for (QWidget* field :
-             {static_cast<QWidget*>(toolFolder_), static_cast<QWidget*>(browseTools_)})
-            field->hide();
+        toolRow->hide();
     }
     for (const auto& option : form_.options) {
         auto* box = design::createSwitch(option.label, this);
@@ -66,11 +67,7 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
 
     output_->setObjectName("backupOutput");
     output_->setAccessibleName(tr("Tool output"));
-    output_->setReadOnly(true);
-    output_->setProperty("designRole", "codePreview");
-    output_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    output_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*output_);
     output_->hide();
     bodyLayout->addWidget(output_, 1);
     bodyLayout->addStretch();

@@ -5,6 +5,7 @@
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
 #include "widgets/screen_state/screen_state.h"
@@ -12,7 +13,6 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFutureWatcher>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -29,10 +29,13 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
       format_(transferFormatChoices(EngineAdapter::resultExportFormats(), this)),
       dialect_(codeLabelChoices(EngineAdapter::resultExportDialects(), this)),
       destination_(new QLineEdit(this)), schema_(new QLineEdit(this)), table_(new QLineEdit(this)),
-      sqlFields_(new QWidget(this)), browse_(new design::Button(tr("Browse…"), this)),
-      scope_(createDescription({}, this)) {
+      sqlFields_(new QWidget(this)), scope_(createDescription({}, this)) {
     format_->setObjectName("exportFormat");
     destination_->setObjectName("exportDestination");
+    auto* destinationRow = new design::PathRow(destination_, this);
+    browse_ = destinationRow->browse();
+    browse_->setObjectName("exportBrowse");
+    destinationValidation_ = destinationRow->validation();
     schema_->setObjectName("exportSchema");
     table_->setObjectName("exportTable");
     dialect_->setObjectName("exportDialect");
@@ -44,8 +47,7 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     auto* form = sections->addForm();
     formatValidation_ = new design::FieldValidation(format_, this);
     sections->addFormRow(form, tr("Format"), formatValidation_);
-    sections->addFormRow(form, tr("Destination"),
-                         createPathRow(destination_, browse_, &destinationValidation_));
+    sections->addFormRow(form, tr("Destination"), destinationRow);
     auto* sqlLayout = new QVBoxLayout(sqlFields_);
     sqlLayout->setContentsMargins(0, 0, 0, 0);
     auto* sqlForm = sections->addForm(sqlLayout);

@@ -56,7 +56,7 @@ class TableImportDialog final : public TransferDialog {
     QList<MappingRow> mapping_;
     QTimer previewTimer_;
     QLineEdit* path_;
-    design::Button* browse_;
+    design::Button* browse_ = nullptr;
     QComboBox* format_;
     QComboBox* encoding_;
     QLineEdit* delimiter_;

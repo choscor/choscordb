@@ -41,7 +41,7 @@ class TableExportDialog final : public TransferDialog {
     QCheckBox* data_;
     QComboBox* target_;
     QLineEdit* path_;
-    design::Button* browse_;
+    design::Button* browse_ = nullptr;
     QWidget* patternRow_;
     QLineEdit* pattern_;
     QListWidget* tables_;

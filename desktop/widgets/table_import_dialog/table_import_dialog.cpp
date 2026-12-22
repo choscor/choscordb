@@ -4,8 +4,10 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/switch/switch.h"
 #include "design_system/table/table_style.h"
+#include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -30,7 +32,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
                                      TableImportRequest request, const QString& targetName,
                                      QWidget* parent)
     : TransferDialog(adapter, parent), connection_(connection), base_(std::move(request)),
-      path_(new QLineEdit(this)), browse_(new design::Button(tr("Browse…"), this)),
+      path_(new QLineEdit(this)),
       format_(transferFormatChoices(EngineAdapter::tableImportFormats(), this)),
       encoding_(codeLabelChoices(EngineAdapter::tableImportEncodings(), this)),
       delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)), nullText_(new QLineEdit(this)),
@@ -39,7 +41,10 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
       previewModel_(new QStandardItemModel(this)), preview_(new QTableView(this)),
       mappingFields_(new QWidget(this)), sqlPreview_(new QPlainTextEdit(this)) {
     path_->setObjectName("tableImportPath");
+    auto* pathRow = new design::PathRow(path_, this);
+    browse_ = pathRow->browse();
     browse_->setObjectName("tableImportBrowse");
+    validation_ = pathRow->validation();
     format_->setObjectName("tableImportFormat");
     encoding_->setObjectName("tableImportEncoding");
     delimiter_->setObjectName("tableImportDelimiter");
@@ -81,7 +86,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     bodyLayout->addLayout(split, 1);
 
     sourceForm_ = sections->addForm(settings);
-    sections->addFormRow(sourceForm_, tr("File"), createPathRow(path_, browse_, &validation_));
+    sections->addFormRow(sourceForm_, tr("File"), pathRow);
     sections->addFormRow(sourceForm_, tr("Format"), format_);
     sections->addFormRow(sourceForm_, tr("Encoding"), encoding_);
     sections->addFormRow(sourceForm_, tr("Delimiter"), delimiter_);
@@ -125,11 +130,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     review->addWidget(createDescription(tr("SQL to execute for each row"), body));
     sqlPreview_->setObjectName("tableImportSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
-    sqlPreview_->setReadOnly(true);
-    sqlPreview_->setProperty("designRole", "codePreview");
-    sqlPreview_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    sqlPreview_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*sqlPreview_);
     review->addWidget(sqlPreview_, 1);
 
     createFooter(tr("Import"), tr("Import complete"));

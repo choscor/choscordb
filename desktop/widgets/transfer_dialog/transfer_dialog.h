@@ -6,7 +6,6 @@
 #include <QPointer>
 #include <optional>
 
-class QLineEdit;
 namespace choscordb {
 namespace design {
 class Button;
@@ -27,8 +26,6 @@ class TransferDialog : public DialogShell {
                                                       const QString& dismissLabel,
                                                       design::DialogSize size);
     void createFooter(const QString& startLabel, const QString& successTitle);
-    [[nodiscard]] QWidget* createPathRow(QLineEdit* field, design::Button* browse,
-                                         design::FieldValidation** validation);
     void closeEvent(QCloseEvent* event) override;
     void reject() override;
 

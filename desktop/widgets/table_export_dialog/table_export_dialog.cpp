@@ -3,13 +3,13 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/switch/switch.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -29,9 +29,8 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
       sqlFields_(new QWidget(this)), structure_(design::createSwitch(tr("Structure"), this)),
       drop_(design::createSwitch(tr("DROP statement"), this)),
       data_(design::createSwitch(tr("Data"), this)), target_(new QComboBox(this)),
-      path_(new QLineEdit(this)), browse_(new design::Button(tr("Browse…"), this)),
-      patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)), tables_(new QListWidget(this)),
-      validation_(nullptr) {
+      path_(new QLineEdit(this)), patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)),
+      tables_(new QListWidget(this)), validation_(nullptr) {
     format_->setObjectName("tableExportFormat");
     delimiter_->setObjectName("tableExportDelimiter");
     quote_->setObjectName("tableExportQuote");
@@ -44,7 +43,10 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
     target_->setObjectName("tableExportTarget");
     path_->setObjectName("tableExportPath");
     pattern_->setObjectName("tableExportPattern");
+    auto* pathRow = new design::PathRow(path_, this);
+    browse_ = pathRow->browse();
     browse_->setObjectName("tableExportBrowse");
+    validation_ = pathRow->validation();
     target_->addItem(tr("Folder"), true);
     target_->addItem(tr("File"), false);
     const auto defaults = EngineAdapter::tableExportDefaults();
@@ -95,8 +97,7 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
 
     auto* destination = sections->addForm();
     sections->addFormRow(destination, tr("Save to"), target_);
-    sections->addFormRow(destination, tr("Destination"),
-                         createPathRow(path_, browse_, &validation_));
+    sections->addFormRow(destination, tr("Destination"), pathRow);
     auto* patternLayout = new QVBoxLayout(patternRow_);
     patternLayout->setContentsMargins(0, 0, 0, 0);
     auto* patternForm = sections->addForm(patternLayout);

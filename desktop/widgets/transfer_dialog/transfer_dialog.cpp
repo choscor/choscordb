@@ -8,8 +8,6 @@
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCloseEvent>
-#include <QHBoxLayout>
-#include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <utility>
@@ -56,19 +54,6 @@ void TransferDialog::createFooter(const QString& startLabel, const QString& succ
     start_->setObjectName(namePrefix_ + QStringLiteral("Start"));
     connect(start_, &QPushButton::clicked, this, [this] { start(); });
     connect(cancel_, &QPushButton::clicked, this, [this] { reject(); });
-}
-QWidget* TransferDialog::createPathRow(QLineEdit* field, design::Button* browse,
-                                       design::FieldValidation** validation) {
-    auto* row = new QWidget(this);
-    auto* layout = new QHBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::Two));
-    *validation = new design::FieldValidation(field, row);
-    layout->addWidget(*validation, 1);
-    browse->setVariant(design::ButtonVariant::Outline);
-    browse->setParent(row);
-    layout->addWidget(browse, 0, Qt::AlignTop);
-    return row;
 }
 bool TransferDialog::isRunning() const {
     return presentation(state_, {}).busy;
