@@ -57,6 +57,14 @@ pub(crate) fn driver_error(code: i32, message: &str) -> DriverError {
             "The server closed the SSL connection. Check that the port accepts SSL, or turn off Use SSL. ({})",
             first_line(message)
         ),
+        Source::Database(29002 | 29003) => format!(
+            "The server certificate does not match the host name, or it is expired. Check the host, or choose the Verify CA mode. ({})",
+            first_line(message)
+        ),
+        Source::Database(29024) => format!(
+            "The Oracle Client does not trust the server certificate. Check that the certificate is not expired, and add its authority to the wallet of the Oracle Client. ({})",
+            first_line(message)
+        ),
         _ => message.trim_end().to_owned(),
     };
     let error = DriverError::new(kind(source), text);
@@ -125,6 +133,19 @@ mod tests {
         let error = driver_error(28864, "ORA-28864: SSL connection closed gracefully");
         assert!(error.message.contains("Check that the port accepts SSL"));
         assert!(error.message.contains("ORA-28864"));
+    }
+
+    #[test]
+    fn a_refused_server_certificate_names_the_check_that_failed() {
+        for (code, text) in [
+            (29002, "does not match the host name"),
+            (29024, "does not trust the server certificate"),
+        ] {
+            let error = driver_error(code, &format!("ORA-{code}: detail"));
+            assert_eq!(error.kind, ErrorKind::Tls);
+            assert!(error.message.contains(text), "{}", error.message);
+            assert!(error.message.contains(&format!("ORA-{code}")));
+        }
     }
 
     #[test]

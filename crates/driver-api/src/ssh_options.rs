@@ -1,6 +1,7 @@
 use crate::{DriverError, ErrorKind, Result, tcp_host};
 use serde::{Deserialize, Serialize};
 
+const DIRECT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SshAuthentication {
@@ -44,6 +45,11 @@ pub struct SshTunnel {
     pub options: Box<SshOptions>,
 }
 impl SshTunnel {
+    pub fn connect_timeout(ssh: Option<&Self>) -> std::time::Duration {
+        ssh.map_or(DIRECT_CONNECT_TIMEOUT, |tunnel| {
+            std::time::Duration::from_secs(u64::from(tunnel.options.connect_timeout_seconds))
+        })
+    }
     pub fn validate(&self) -> Result<()> {
         tcp_host(&self.host)?;
         self.options.validate()?;

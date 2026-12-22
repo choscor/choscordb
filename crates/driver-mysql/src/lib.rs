@@ -70,7 +70,7 @@ fn close_objects(objects: &Objects) {
 struct Sessions {
     flavor: Flavor,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     connect_timeout: Duration,
     tunnel: Option<Arc<ssh::Tunnel>>,
     proxy: Option<Arc<proxy::Tunnel>>,
@@ -78,7 +78,7 @@ struct Sessions {
 impl Sessions {
     async fn open_session(self) -> Result<MysqlConnection> {
         let transport = reserve_transport()?;
-        let pending = connection::connect(self.opts.clone(), &self.tls).await?;
+        let pending = connection::connect(self.opts.clone(), &self.server).await?;
         let idle = pending.1.clone();
         let mut conn = pending.ready();
         let (version, sql_mode): (Option<String>, Option<String>) = conn
@@ -102,7 +102,7 @@ impl Sessions {
             sql_mode,
             objects: Objects::default(),
             opts: self.opts,
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             next: CancelSignal::new(),
             pending: None,
             active: None,
@@ -115,9 +115,9 @@ impl Sessions {
 #[async_trait]
 impl SessionOpener for Sessions {
     async fn open(&self) -> Result<Box<dyn Connection>> {
-        let session = tokio::time::timeout(self.connect_timeout, self.clone().open_session())
-            .await
-            .map_err(|_| DriverError::new(ErrorKind::Timeout, "MySQL connection timed out"))??;
+        let opening = self.clone().open_session();
+        let address = self.server.address.clone();
+        let session = ServerAddress::answer_within(address, self.connect_timeout, opening).await?;
         Ok(Box::new(session))
     }
 }
@@ -130,7 +130,7 @@ struct MysqlConnection {
     sql_mode: Option<String>,
     objects: Objects,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     next: Arc<CancelSignal>,
     pending: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     active: Option<Arc<CancelSignal>>,
@@ -150,10 +150,10 @@ fn normalize(e: mysql_async::Error) -> DriverError {
             error(ErrorKind::Tls, "MySQL TLS verification failed")
         }
         mysql_async::Error::Server(e) => DriverError::new(
-            if e.code == 1045 {
-                ErrorKind::Authentication
-            } else {
-                ErrorKind::Query
+            match e.code {
+                1045 => ErrorKind::Authentication,
+                1053 | 1927 | 4031 => ErrorKind::Disconnected,
+                _ => ErrorKind::Query,
             },
             e.message,
         )
@@ -169,8 +169,8 @@ fn normalize(e: mysql_async::Error) -> DriverError {
             )
         }
         _ => error(
-            ErrorKind::Connection,
-            "Could not communicate with MySQL. Check the server, the network and the TLS options.",
+            ErrorKind::Disconnected,
+            "The connection to the MySQL server was lost. Check the server and the network, then connect again.",
         ),
     }
 }
@@ -309,10 +309,10 @@ async fn connect_native(
     if let Some(settings) = &ssh {
         settings.validate()?;
     }
-    let connect_timeout = ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
-        Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-    });
-    tokio::time::timeout(connect_timeout, async move {
+    let connect_timeout = SshTunnel::connect_timeout(ssh.as_ref());
+    let address =
+        ServerAddress::routed(flavor.product(), &host, port, ssh.as_ref(), proxy.as_ref());
+    ServerAddress::answer_within(address.clone(), connect_timeout, async move {
         let policy = TlsPolicy {
             mode: if unix_socket { TlsMode::Disable } else { tls },
             roots: TrustedRoots::for_file(root_certificate.as_ref()),
@@ -385,7 +385,7 @@ async fn connect_native(
         let sessions = Sessions {
             flavor,
             opts: builder.into(),
-            tls: policy,
+            server: connection::Server::new(policy, address, tunnel.clone()),
             connect_timeout,
             tunnel,
             proxy,
@@ -393,7 +393,6 @@ async fn connect_native(
         Ok(Box::new(sessions.open_session().await?) as Box<dyn Connection>)
     })
     .await
-    .map_err(|_| DriverError::new(ErrorKind::Timeout, "MySQL connection timed out"))?
 }
 fn type_label(column: &mysql_async::Column) -> String {
     use mysql_async::consts::{ColumnFlags as F, ColumnType as T};
@@ -546,7 +545,7 @@ impl Connection for MysqlConnection {
         Some(Arc::new(Sessions {
             flavor: self.flavor,
             opts: self.opts.clone(),
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             connect_timeout: self.connect_timeout,
             tunnel: self._tunnel.clone(),
             proxy: self._proxy.clone(),
@@ -605,7 +604,7 @@ impl Connection for MysqlConnection {
         let (cursor, task) = runtime::start(
             conn,
             self.opts.clone(),
-            self.tls.clone(),
+            self.server.clone(),
             runtime::Start {
                 flavor: self.flavor,
                 sql: sql.to_owned(),
@@ -699,7 +698,7 @@ impl Connection for MysqlConnection {
             None => {
                 let mut conn = tokio::time::timeout(
                     self.connect_timeout,
-                    connection::connect(self.opts.clone(), &self.tls),
+                    connection::connect(self.opts.clone(), &self.server),
                 )
                 .await
                 .map_err(|_| {
@@ -723,7 +722,7 @@ impl Connection for MysqlConnection {
             cancel: CancelSignal::new(),
             inner: None,
             opts: self.opts.clone(),
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             task: None,
             _tunnel: self._tunnel.clone(),
             _proxy: self._proxy.clone(),
@@ -912,7 +911,7 @@ struct ObjectCursor {
     cancel: Arc<CancelSignal>,
     inner: Option<SpooledCursor>,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     task: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     spool: ValueSpool,
     _tunnel: Option<Arc<ssh::Tunnel>>,
@@ -945,7 +944,7 @@ impl ResultCursor for ObjectCursor {
             let (cursor, task) = runtime::start(
                 conn.ready(),
                 self.opts.clone(),
-                self.tls.clone(),
+                self.server.clone(),
                 runtime::Start {
                     flavor: self.flavor,
                     sql: self.sql.clone(),

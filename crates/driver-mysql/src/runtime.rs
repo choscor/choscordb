@@ -40,7 +40,7 @@ pub(super) struct Finished {
 pub(super) async fn start(
     conn: Conn,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     request: Start,
 ) -> Result<(
     Result<SpooledCursor>,
@@ -138,7 +138,7 @@ pub(super) async fn start(
                         })?;
                         let opts =
                             OptsBuilder::from_opts(opts).max_allowed_packet(Some(1024 * 1024));
-                        let mut control = connection::connect(opts.into(), &tls).await?;
+                        let mut control = connection::connect(opts.into(), &server).await?;
                         control
                             .connection()
                             .query_drop(format!("KILL QUERY {id}"))
