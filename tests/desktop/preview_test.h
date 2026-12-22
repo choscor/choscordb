@@ -40,6 +40,7 @@ class PreviewTest final : public QObject {
     void toastReadingPausesOnHoverAndFocus();
     void longToastKeepsFullDetailsInsideReadableSurface();
     void statusLineLongErrorKeepsControlsAndFullDetails();
+    void dismissedToastStaysEmptyWhenTheHostResizes();
     void pinnedToastKeepsPriorityAndRestoresLatestNotice();
     void replacingToastShowsLatestNoticeAndCountWithoutQueueing();
     void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();
@@ -72,7 +73,7 @@ class PreviewTest final : public QObject {
     void choiceEditorSpecimenShowsRealControlInBothThemes();
     void typedTableDropdownAndLinkActionWorkThroughView();
     void resultTableActionTracksModelReplacement();
-    void changedCellsShowAnEdgeMarkAndInsertedRowsOnlyATint();
+    void changedCellsAndInsertedRowsShowOnlyATint();
     void dataTablesStripeRowsAndEndTheRowHeaderAtTheLastRow();
     void typedTableDropdownStagesSelection();
     void initTestCase();

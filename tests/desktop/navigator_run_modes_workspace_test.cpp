@@ -155,7 +155,7 @@ void NavigatorSqlWorkspaceTest::statusLineShowsTheTargetOfEachDocument() {
     auto* source = window.findChild<QLabel*>("executionSummary");
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     QVERIFY(first && source);
-    QTRY_VERIFY(source->toolTip().contains("Disconnected. Choose a SQL target."));
+    QTRY_VERIFY(source->toolTip().contains("Disconnected. Connect and run a query"));
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
     const auto alpha = directory.filePath("alpha.sqlite");
     const auto beta = directory.filePath("beta.sqlite");
@@ -285,7 +285,7 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QTRY_COMPARE(tree->topLevelItemCount(), 1);
     QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("SEARCH t USING INDEX t_a"),
              qPrintable(tree->topLevelItem(0)->text(0)));
-    QCOMPARE(status->text(), QString("1 step(s). The statement did not run."));
+    QCOMPARE(status->text(), QString("1 step. The statement did not run."));
     sheet->findChild<QPushButton*>("queryPlanClose")->click();
     QTRY_VERIFY(!sheet->isVisible());
     editor->setText("SELECT count(*) FROM t;");

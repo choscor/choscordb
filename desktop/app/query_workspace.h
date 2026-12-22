@@ -350,6 +350,7 @@ class QueryWorkspace final : public QObject {
     void fetchPage(quint64 page);
     void presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows);
     void keepPreviousResult(const QString& failure);
+    void failReferenceFilter(const QString& failure);
     template <typename Submit> auto submitOwned(Submit submit) {
         adapter_->setCommandOwner(this);
         auto accepted = submit();

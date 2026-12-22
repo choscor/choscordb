@@ -19,6 +19,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
+#include "sharded_test_main.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -969,4 +970,6 @@ void NavigatorSqlWorkspaceTest::historyNavigationStaysInSidebar() {
     QVERIFY(history->isChecked() && history->hasFocus());
 }
 
-QTEST_MAIN(NavigatorSqlWorkspaceTest)
+int main(int argc, char** argv) {
+    return runShardedTests<NavigatorSqlWorkspaceTest>(argc, argv);
+}

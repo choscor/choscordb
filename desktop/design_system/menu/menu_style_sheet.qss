@@ -17,6 +17,10 @@ QMenu::item {
   font-weight: @font-body-weight;
 }
 
+QMenu[compact="true"]::item {
+  height: @control-small;
+}
+
 QMenu::item:selected {
   background: @kumo-tint;
   color: @text-kumo-default;

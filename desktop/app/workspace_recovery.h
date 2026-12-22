@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 #include <functional>
@@ -41,6 +42,14 @@ class WorkspaceRecoveryController final : public QObject {
     void closeReady();
 
   private:
+    struct SqlRevision {
+        QString documentId;
+        quint64 revision = 0;
+        bool operator==(const SqlRevision&) const = default;
+    };
+    using SqlRevisions = QHash<const SqlEditor*, SqlRevision>;
+    QList<SavedWorkspaceTab> snapshot(const SqlRevisions& stored) const;
+    SqlRevisions sqlRevisions() const;
     void beginRestore();
     void setEnabled(bool enabled);
     void clearTabs();
@@ -52,6 +61,8 @@ class WorkspaceRecoveryController final : public QObject {
     quint64 pending_ = 0;
     quint64 revision_ = 0;
     quint64 sentRevision_ = 0;
+    SqlRevisions storedSql_;
+    SqlRevisions sentSql_;
     bool ready_ = false;
     bool restoring_ = false;
     bool applying_ = false;

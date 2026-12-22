@@ -56,6 +56,7 @@ class QuickSearchDialog final : public QDialog {
     void setResults(const QList<QuickSearchResult>& results);
     void setStatus(const QString& message);
     void setSearchState(PanelStateKind kind, const QString& message, bool busy);
+    void setPurpose(const QString& name, const QString& placeholder);
     void setReopenShortcut(const QKeySequence& shortcut);
 
   public slots:

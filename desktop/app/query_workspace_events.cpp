@@ -143,13 +143,7 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
             if (const auto draft = EngineAdapter::resultFilterDraft(initialFilter_).condition)
                 submitResultView({*draft}, {});
             if (!viewBusy_) {
-                referenceFilterPending_ = false;
-                referenceFilterFailed_ = true;
-                currentPage_.reset();
-                hasMore_ = false;
-                filterBar_->showValidationError(
-                    tr("Could not filter the referenced rows: %1").arg(commandError_));
-                setExecutionState(QueryState::Failed);
+                failReferenceFilter(commandError_);
             }
         } else if (deferredViewRequest_ && !model_->hasPendingEdits()) {
             deferredViewRequest_ = false;
@@ -416,17 +410,8 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         viewBusy_ = false;
         const auto failureDetail = failureText(e);
         if (referenceFilterPending_ || referenceFilterFailed_) {
-            referenceFilterPending_ = false;
-            referenceFilterFailed_ = true;
             model_->setPage(columns_, {}, 0);
-            currentPage_.reset();
-            hasMore_ = false;
-            if (filterBar_) {
-                filterBar_->setBusy(false);
-                filterBar_->showValidationError(
-                    tr("Could not filter the referenced rows: %1").arg(failureDetail));
-            }
-            setExecutionState(QueryState::Failed);
+            failReferenceFilter(failureDetail);
             updateActions();
             return;
         }

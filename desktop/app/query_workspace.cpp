@@ -722,6 +722,8 @@ QString QueryWorkspace::documentTarget(const SqlEditor* editor) const {
         return tr("Disconnected · %1").arg(editor->targetLabel());
     if (editor && !editor->property("profileId").toString().isEmpty())
         return tr("Disconnected · %1").arg(editor->property("profileId").toString());
+    if (documentState(editor) == QueryState::Disconnected)
+        return {};
     return tr("Disconnected. Choose a SQL target.");
 }
 std::optional<quint64> QueryWorkspace::selectedConnection() const {

@@ -9,7 +9,6 @@
 #include <QLocale>
 #include <QRect>
 #include <algorithm>
-#include <array>
 #include <functional>
 #include <limits>
 #include <new>
@@ -252,19 +251,14 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
             return tr("Read-only server text fallback · %1 · open to load").arg(deferred->type);
     }
     if (role == Qt::FontRole) {
-        const bool null = std::holds_alternative<std::monostate>(cell);
-        if (!null && !deleted_[row])
+        if (!std::holds_alternative<std::monostate>(cell))
             return {};
-        static const auto fonts = [] {
-            std::array<QFont, 4> loaded;
-            for (std::size_t i = 0; i < loaded.size(); ++i) {
-                loaded[i] = design::resolveTypography(design::TextStyle::Callout);
-                loaded[i].setItalic(i & 1);
-                loaded[i].setStrikeOut(i & 2);
-            }
-            return loaded;
+        static const auto nullFont = [] {
+            auto font = design::resolveTypography(design::TextStyle::Callout);
+            font.setItalic(true);
+            return font;
         }();
-        return fonts[std::size_t(null) | (std::size_t(bool(deleted_[row])) << 1)];
+        return nullFont;
     }
     if (role == Qt::TextAlignmentRole &&
         (std::holds_alternative<qint64>(cell) || std::holds_alternative<double>(cell) ||
@@ -818,7 +812,7 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
             recording_->bytes += sizeof(EditChange) + rowBytes(row);
             RowChange change{row, true, {}, {}};
             exchangeRow(change);
-            recording_->changes.push_back(std::move(change));
+            recording_->changes.emplace_back(std::in_place_type<RowChange>, std::move(change));
         } else if (canDelete_ &&
                    (!deleted ||
                     std::none_of(rows_[row].begin(), rows_[row].end(), [this](const Cell& cell) {
@@ -828,7 +822,7 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
                 continue;
             exchangeDeleted(row);
             recording_->bytes += sizeof(EditChange);
-            recording_->changes.push_back(DeletedChange{row});
+            recording_->changes.emplace_back(std::in_place_type<DeletedChange>, row);
         }
     }
     finishStep(deleted ? GridHistoryAction::DeleteRows : GridHistoryAction::RestoreRows);

@@ -15,6 +15,7 @@
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
@@ -249,11 +250,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     ddl_ = new DdlEditor(pages_);
     ddl_->setObjectName("objectDdl");
     ddl_->setAccessibleName(tr("Object DDL"));
-    ddl_->setReadOnly(true);
-    ddl_->setProperty("designRole", "codePreview");
-    ddl_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    ddl_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*ddl_);
     new DdlHighlighter(ddl_);
     pages_->addWidget(ddl_);
     erd_ = new ObjectErdWidget(pages_);

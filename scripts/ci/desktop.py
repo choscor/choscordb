@@ -97,6 +97,7 @@ def main():
             "Ninja",
             "-DCMAKE_BUILD_TYPE=Release",
             "-DBUILD_TESTING=ON",
+            "-DCHOSCORDB_BUILD_PERFORMANCE_PROBE=ON",
             f"-DCMAKE_PREFIX_PATH={qt};{qsci}",
         ]
         if host == "windows":

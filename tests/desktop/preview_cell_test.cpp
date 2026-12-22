@@ -146,7 +146,7 @@ void PreviewTest::resultTableActionTracksModelReplacement() {
     QVERIFY(!action->isEnabled());
 }
 
-void PreviewTest::changedCellsShowAnEdgeMarkAndInsertedRowsOnlyATint() {
+void PreviewTest::changedCellsAndInsertedRowsShowOnlyATint() {
     using choscordb::design::CellChange;
     QTableView table;
     choscordb::design::configureResultTable(table);
@@ -166,11 +166,16 @@ void PreviewTest::changedCellsShowAnEdgeMarkAndInsertedRowsOnlyATint() {
         return image.pixelColor(QPoint(rect.left() + 1, rect.center().y()) *
                                 table.viewport()->devicePixelRatioF());
     };
-    QCOMPARE(edge(0), colors.textWarning);
-    const auto inserted = table.visualRect(model.index(1, 0));
-    QCOMPARE(edge(1), image.pixelColor(QPoint(inserted.right() - 2, inserted.center().y()) *
-                                       table.viewport()->devicePixelRatioF()));
-    QVERIFY(edge(2) != colors.textWarning && edge(2) != colors.textSuccess);
+    const auto right = [&](int row) {
+        const auto rect = table.visualRect(model.index(row, 0));
+        return image.pixelColor(QPoint(rect.right() - 2, rect.center().y()) *
+                                table.viewport()->devicePixelRatioF());
+    };
+    QCOMPARE(edge(0), choscordb::design::composite(colors.warningTint, colors.base));
+    QCOMPARE(edge(1), choscordb::design::composite(colors.successTint, colors.base));
+    for (int row = 0; row < 3; ++row)
+        QCOMPARE(edge(row), right(row));
+    QVERIFY(edge(2) != edge(0) && edge(2) != edge(1));
 }
 
 void PreviewTest::dataTablesStripeRowsAndEndTheRowHeaderAtTheLastRow() {

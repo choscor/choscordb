@@ -11,8 +11,8 @@ This library owns reusable presentation and Qt control customization.
 | Button group | `button_group/`: `ButtonGroup` layout and adjoining edges |
 | Text | `text/`: semantic `Text` label and typography-aware sizing |
 | Label, badge, keyboard hint | `label/`, `badge/`, `kbd/`: QLabel role/state styles; `KeyHints` shows a row of `kbd` keys, each with a Caption description (quick search, ERD); the Badge `driver` variant names a driver with a neutral badge beside its unmodified logo |
-| Fields | `field/`: shared single-line input, key-sequence and field-state rules; keyboard focus frame and focus painting |
-| Text area | `text_area/`: QPlainTextEdit/QTextEdit rules |
+| Fields | `field/`: shared single-line input, key-sequence and field-state rules; keyboard focus frame and focus painting; `PathRow` joins a path field, its error and its "Browse…" button; `createFieldError` and `showFieldError` make the error label of a form |
+| Text area | `text_area/`: QPlainTextEdit/QTextEdit rules; `configureCodePreview` sets up each read-only SQL or text preview |
 | JSON text view | `json_text_view/`: selectable read-only JSON text with theme-aware syntax coloring |
 | Select | `select/`: QComboBox rules and owner-contained Qt popup preparation |
 | Spin box | `spin_box/`: QSpinBox/QDoubleSpinBox rules |
@@ -21,7 +21,7 @@ This library owns reusable presentation and Qt control customization.
 | Tool button | `tool_button/`: QToolButton states and menu-indicator rules |
 | Toolbar | `toolbar/`: toolbar geometry, separators, and muted workspace variant |
 | Panel state | `panel_state/`: one centered placeholder `Text` for empty, no-match and failed panels; failed uses the `fieldError` role, the others the `description` role |
-| Status line | `status_line/`: shared single-row workspace layout, Body typography, paging, overflow, `kumo-<status>-tint` fills with status text (neutral uses `kumo-elevated`), loading icon, and complete Details |
+| Status line | `status_line/`: shared single-row workspace layout, Body typography, paging, a leading tag (`previewStatusTagged`), overflow, `kumo-<status>-tint` fills with status text (neutral uses `kumo-elevated`), loading icon, and complete Details |
 | Tabs | `tabs/`: segmented pane and document variants, `SegmentedControl` for button segments, left-aligned document labels, and tab-close painting |
 | Table | `table/`: table font, row styles, and interactive result headers |
 | Tree | `tree/`: navigation rows and branch painting |

@@ -150,8 +150,15 @@ class ResultViewWorkspaceTest : public QObject {
             auto* button = data.findChild<QPushButton*>(name);
             QVERIFY(button);
             QCOMPARE(button->height(), field->height());
-            QCOMPARE(button->geometry().center().y(), field->geometry().center().y());
+            QCOMPARE(button->mapToGlobal(button->rect().center()).y(),
+                     field->mapToGlobal(field->rect().center()).y());
         }
+        auto* panes = data.findChild<QTabBar*>("objectDataPaneTabs");
+        QVERIFY(panes);
+        panes->setCurrentIndex(1);
+        QVERIFY(!field->isVisible());
+        panes->setCurrentIndex(0);
+        QVERIFY(field->isVisible());
     }
     void readOnlyMessagesAreAPlainLogWithoutAFieldFrame() {
         choscordb::MainWindow window;
@@ -458,6 +465,10 @@ class ResultViewWorkspaceTest : public QObject {
         apply->click();
         QCOMPARE(requested.count(), 0);
         QVERIFY(error->isVisible());
+        QVERIFY(sql->property("invalid").toBool());
+        sql->setText("n");
+        QVERIFY(!error->isVisible());
+        QVERIFY(!sql->property("invalid").toBool());
         sql->setText("name LIKE 'B%' OR name = 'Alice'");
         apply->click();
         QCOMPARE(requested.count(), 1);
@@ -468,11 +479,14 @@ class ResultViewWorkspaceTest : public QObject {
         bar.markApplied(bar.conditions());
         QVERIFY(!bar.findChild<QListWidget*>("resultFilterConditions"));
         sql->setText("name = 'Bob'");
+        apply->setFocus();
         bar.setBusy(true);
-        QVERIFY(!sql->isEnabled());
+        QVERIFY(sql->isEnabled() && sql->isReadOnly());
+        QCOMPARE(bar.focusWidget(), sql);
         QVERIFY(!apply->isEnabled());
         bar.setColumns({column});
         bar.setBusy(false);
+        QVERIFY(!sql->isReadOnly());
         bar.restoreApplied();
         QCOMPARE(sql->text(), QString("name LIKE 'B%' OR name = 'Alice'"));
         QVERIFY(clear->isEnabled());
@@ -603,7 +617,9 @@ class ResultViewWorkspaceTest : public QObject {
         sqlFilter->setText("missing_backend_column = 1");
         apply->click();
         auto* summary = data.findChild<QLabel*>("objectDataSummary");
-        QTRY_VERIFY(error->isVisible() && error->text().contains("missing_backend_column"));
+        QTRY_VERIFY(
+            error->isVisible() &&
+            error->text().startsWith("No column has the name \"missing_backend_column\". Use "));
         QVERIFY(queryCompleted(summaryState(summary)));
         QVERIFY(!data.findChild<QPlainTextEdit*>("objectDataMessages")
                      ->toPlainText()

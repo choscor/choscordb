@@ -1,5 +1,6 @@
 #include "design_system/field/focus_indicator.h"
 #include "design_system/theme.h"
+#include <QComboBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QStyleOption>
@@ -33,7 +34,7 @@ namespace choscordb::design::detail {
 bool drawFocusIndicator(QStyle::PrimitiveElement element, const QStyleOption* option,
                         QPainter* painter, const QWidget* widget) {
     if (element == QStyle::PE_FrameFocusRect) {
-        if (showsKeyboardFocus(*option, widget)) {
+        if (!qobject_cast<const QComboBox*>(widget) && showsKeyboardFocus(*option, widget)) {
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing);
             auto color = ringColor(option, widget);

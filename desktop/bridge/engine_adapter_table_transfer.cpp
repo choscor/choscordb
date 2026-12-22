@@ -6,6 +6,7 @@ using engine_adapter_detail::fromRust;
 using engine_adapter_detail::fromRustStrings;
 using engine_adapter_detail::toRust;
 using engine_adapter_detail::toRustStrings;
+using engine_adapter_detail::utf8View;
 namespace {
 QList<CodeLabel> codeLabels(const rust::Vec<CodeLabelDto>& values) {
     QList<CodeLabel> result;
@@ -110,6 +111,40 @@ QList<TableExportFormatChoice> formatChoices(const rust::Vec<TableExportFormatDt
 }
 QList<TableExportFormatChoice> EngineAdapter::tableExportFormats() {
     return formatChoices(table_export_formats());
+}
+QList<TableExportFormatChoice> EngineAdapter::resultExportFormats() {
+    return formatChoices(result_export_formats());
+}
+QList<CodeLabel> EngineAdapter::resultExportDialects() {
+    return codeLabels(result_export_dialects());
+}
+QString EngineAdapter::resultExportDialect(quint64 query) const {
+    return fromRust(result_export_dialect(*d_->engine, query));
+}
+ResultExportErrors EngineAdapter::resultExportErrors(const QString& path, const QString& format,
+                                                     const QStringList& table,
+                                                     const QString& dialect) {
+    const auto destination = path.toUtf8(), encoding = format.toUtf8(),
+               dialectBytes = dialect.toUtf8();
+    const auto errors = result_export_errors(utf8View(destination), utf8View(encoding),
+                                             toRustStrings(table), utf8View(dialectBytes));
+    return {errors.found, fromRust(errors.destination), fromRust(errors.format),
+            fromRust(errors.dialect), fromRust(errors.table)};
+}
+std::optional<quint64> EngineAdapter::startResultExport(quint64 query, const QString& path,
+                                                        const QString& format,
+                                                        const QStringList& table,
+                                                        const QString& dialect) {
+    const auto destination = path.toUtf8(), encoding = format.toUtf8(),
+               dialectBytes = dialect.toUtf8();
+    const auto reply =
+        start_result_export(*d_->engine, query, utf8View(destination), utf8View(encoding),
+                            toRustStrings(table), utf8View(dialectBytes));
+    if (!reply.accepted) {
+        emit exportSubmissionFailed(query, fromRust(reply.error));
+        return std::nullopt;
+    }
+    return reply.id;
 }
 QList<CodeLabel> EngineAdapter::tableExportLineBreaks() {
     return codeLabels(table_export_line_breaks());
@@ -264,7 +299,7 @@ std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QStri
 }
 BackupForm EngineAdapter::backupForm(const QString& driver, bool restore) {
     const auto bytes = driver.toUtf8();
-    const auto dto = backup_form(engine_adapter_detail::utf8View(bytes), restore);
+    const auto dto = backup_form(utf8View(bytes), restore);
     BackupForm form;
     for (const auto& option : dto.options)
         form.options.append({fromRust(option.code), fromRust(option.label), option.default_on});

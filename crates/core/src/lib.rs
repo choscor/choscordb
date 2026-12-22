@@ -26,12 +26,18 @@ pub use hot_cache::CacheUsage;
 mod memory;
 pub use memory::{LEASE_BOOKKEEPING_BYTES, MemoryUsage, PageLease, PageMemoryConfig, lease_fits};
 mod object_action;
+mod result_export;
 mod table_export;
 mod table_import;
 pub use object_action::{
     ObjectAction, ObjectActionStatement, ObjectScript, ObjectScriptText, SCRIPT_SELECT_ROWS,
     TruncateTraits, clone_object_name, object_action_availability, object_display_identity,
     object_script, object_script_availability, prepare_object_action, truncate_traits,
+};
+pub use result_export::{
+    RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
+    RESULT_EXPORT_FORMAT_UNSUPPORTED, ResultExportErrors, plan_result_export,
+    result_export_dialect, result_export_dialects,
 };
 pub use table_export::{
     DEFAULT_TABLE_EXPORT_PATTERN, MAX_TABLE_EXPORT_OBJECTS, TableExportData,
@@ -122,7 +128,8 @@ pub use choscordb_storage::{
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
     QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel, ShortcutCommand,
     ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout, WorkspaceSnapshot,
-    WorkspaceTab, result_columns_context, toggle_hidden_column,
+    WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate, result_columns_context,
+    toggle_hidden_column,
 };
 mod store;
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
@@ -142,6 +149,7 @@ use tokio::{
 };
 
 struct ConnectionSlot {
+    driver: &'static str,
     commands: mpsc::Sender<actor::Request>,
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
@@ -328,6 +336,7 @@ impl Engine {
         let route = Arc::new(catalog::CatalogRoute::default());
         let fallback = tx.downgrade();
         let id = self.connections.insert(ConnectionSlot {
+            driver: driver.id(),
             commands: tx,
             disconnect,
             catalog: route.clone(),
@@ -467,6 +476,17 @@ impl Engine {
         self.query_count += 1;
         self.query_owners.insert(id, connection);
         Ok(id)
+    }
+    pub fn query_driver(&self, query: QueryId) -> std::result::Result<&'static str, SubmitError> {
+        let connection = self
+            .queries
+            .get(query)
+            .ok_or(SubmitError::StaleHandle)?
+            .connection;
+        self.connections
+            .get(connection)
+            .map(|slot| slot.driver)
+            .ok_or(SubmitError::StaleHandle)
     }
     pub fn start_export(
         &mut self,

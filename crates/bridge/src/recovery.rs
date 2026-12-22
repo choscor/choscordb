@@ -1,4 +1,5 @@
 use crate::{BridgeEngine, ffi, submit};
+use choscordb_core::{WorkspaceTab, WorkspaceTabUpdate};
 pub fn workspace_tabs_save(
     engine: &mut BridgeEngine,
     tabs: Vec<ffi::WorkspaceTabDto>,
@@ -10,20 +11,22 @@ pub fn workspace_tabs_save(
             .into_iter()
             .map(|tab| {
                 if tab.is_object {
-                    choscordb_core::WorkspaceTab::Object(choscordb_core::ObjectTab {
+                    WorkspaceTabUpdate::Tab(WorkspaceTab::Object(choscordb_core::ObjectTab {
                         profile_id: tab.profile_id,
                         object_type: tab.object_type,
                         object_id: tab.object_id,
                         label: tab.label,
                         pane: tab.pane,
-                    })
+                    }))
+                } else if tab.document.sql_stored {
+                    WorkspaceTabUpdate::StoredSql(from_document(tab.document))
                 } else {
-                    choscordb_core::WorkspaceTab::Sql(from_document(tab.document))
+                    WorkspaceTabUpdate::Tab(WorkspaceTab::Sql(from_document(tab.document)))
                 }
             })
             .collect();
         e.workspace_tabs_save(
-            choscordb_core::WorkspaceSnapshot {
+            choscordb_core::WorkspaceUpdate {
                 tabs,
                 active_index: active_tab as usize,
             },
@@ -134,6 +137,7 @@ pub(crate) fn document(d: choscordb_core::EditorDocument) -> ffi::EditorDocument
         id: d.id,
         title: d.title,
         sql: d.sql,
+        sql_stored: false,
         has_profile: d.profile_id.is_some(),
         profile_id: d.profile_id.unwrap_or_default(),
         has_file: d.file_path.is_some(),

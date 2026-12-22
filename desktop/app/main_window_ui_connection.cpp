@@ -60,16 +60,12 @@ ResultFooterRow buildResultFooterRow(design::StatusLine* footer) {
     auto* line = design::createToneLine(row);
     line->setObjectName("connectionToneLine");
     column->addWidget(line);
-    auto* layout = new QHBoxLayout;
-    layout->setContentsMargins(design::spacing(design::Spacing::Two), 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::Two));
-    auto* tag = new QLabel(row);
+    auto* tag = new QLabel(footer);
     tag->setObjectName("connectionTag");
     tag->setProperty("designRole", "badge");
     tag->hide();
-    layout->addWidget(tag);
-    layout->addWidget(footer, 1);
-    column->addLayout(layout);
+    footer->setLeadingWidget(tag);
+    column->addWidget(footer);
     return {row, tag, line};
 }
 }

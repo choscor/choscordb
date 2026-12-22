@@ -131,9 +131,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
         if (!headerSizing->newLabels)
             return;
         headerSizing->labels = current;
-        auto* header = table->horizontalHeader();
-        for (int column = 0; column < current.size(); ++column)
-            header->resizeSection(column, header->sectionSizeHint(column));
+        design::fitColumnsToContents(*table);
     });
     connect(table->model(), &QAbstractItemModel::headerDataChanged, table,
             [table, headerSizing](Qt::Orientation orientation, int first, int last) {

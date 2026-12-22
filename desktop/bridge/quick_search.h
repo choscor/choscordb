@@ -22,7 +22,7 @@ struct QuickSearchLimits {
 };
 struct QuickSearchStatus {
     bool editorIncomplete = false, historyIncomplete = false, historyClearing = false;
-    bool historyEmpty = false, filtered = false, recordingOff = false;
+    bool historyEmpty = false, noResults = false, filtered = false, recordingOff = false;
     QString policyError, objectStatus, recentStatus;
     bool more = false;
 };

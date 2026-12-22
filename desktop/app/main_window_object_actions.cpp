@@ -20,6 +20,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "models/navigator_model.h"
 #include <QCheckBox>
 #include <QClipboard>
@@ -91,6 +92,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     const bool named = action != QStringLiteral("truncate");
     const auto truncate = ObjectActionSql::truncateTraits(base.driver);
     DialogShell dialog(this);
+    dialog.setAppModal();
     dialog.setObjectName(action + "ObjectDialog");
     dialog.resize(design::dialogInitialSize(design::DialogSize::Short));
     const QString title = action == QStringLiteral("rename")  ? tr("Rename %1").arg(displayKind)
@@ -140,21 +142,14 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     if (action == QStringLiteral("truncate") && truncate.cascade)
         addOption(tr("Also truncate tables that reference this table"), "truncateObjectCascade",
                   &ObjectActionRequest::cascade);
-    auto* error = new QLabel(&dialog);
+    auto* error = design::createFieldError(&dialog);
     error->setObjectName(action + "ObjectError");
-    error->setProperty("designRole", "fieldError");
-    error->setWordWrap(true);
-    error->hide();
     layout->addWidget(error);
     layout->addWidget(dialog.createDescription(tr("SQL to execute"), &dialog));
     auto* preview = new QPlainTextEdit(&dialog);
     preview->setObjectName(action + "ObjectSql");
     preview->setAccessibleName(tr("SQL preview"));
-    preview->setReadOnly(true);
-    preview->setProperty("designRole", "codePreview");
-    preview->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    preview->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*preview);
     layout->addWidget(preview);
     auto* cancel = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
     cancel->setObjectName(action + "ObjectCancel");
@@ -180,8 +175,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
         if (named) {
             validation->setError(message);
         } else {
-            error->setText(message);
-            error->setVisible(!message.isEmpty());
+            design::showFieldError(*error, message);
         }
     };
     connect(confirm, &QPushButton::clicked, &dialog, [&] {
@@ -196,6 +190,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
         connect(option, &QCheckBox::toggled, &dialog, update);
     update();
     if (named) {
+        validation->setError({});
         name->setFocus();
         name->selectAll();
     }
