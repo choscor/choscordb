@@ -100,9 +100,10 @@ class WorkspaceShortcutsTest : public QObject {
         view.removeAll("openDesignSystemPreview");
         if (view.last() == "-")
             view.removeLast();
-        QCOMPARE(view, QStringList({"quickSwitch", "-", "toggleSidebar", "focusConnections",
-                                    "showSaved", "showHistory", "-", "toggleResults",
-                                    ">tableViewMenu", "-", "toggleFullScreen", "resetLayout"}));
+        QCOMPARE(view, QStringList({"quickSwitch", "command_next_area", "command_previous_area",
+                                    "-", "toggleSidebar", "focusConnections", "showSaved",
+                                    "showHistory", "-", "toggleResults", ">tableViewMenu", "-",
+                                    "toggleFullScreen", "resetLayout"}));
         QCOMPARE(menus["Query"],
                  QStringList({"runStatement", "runAll", "explainStatement", "command_cancel_query",
                               "-", "runSqlFile", "-", "completeSql", "command_format_sql",
@@ -353,6 +354,8 @@ class WorkspaceShortcutsTest : public QObject {
             {"reload_tab", "Ctrl+R"},
             {"previous_pane", "Ctrl+Alt+["},
             {"next_pane", "Ctrl+Alt+]"},
+            {"previous_area", "Shift+F6"},
+            {"next_area", "F6"},
 #ifdef Q_OS_MACOS
             {"previous_page", "Ctrl+Alt+Left"},
             {"next_page", "Ctrl+Alt+Right"},

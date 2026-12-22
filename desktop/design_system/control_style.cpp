@@ -102,6 +102,8 @@ int ControlStyle::styleHint(StyleHint hint, const QStyleOption* option, const QW
         return 0;
     if (hint == SH_UnderlineShortcut)
         return 0;
+    if (hint == SH_FocusFrame_AboveWidget)
+        return 1;
     return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 void ControlStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,

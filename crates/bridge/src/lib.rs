@@ -30,6 +30,11 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod workspace_recovery;
+pub use workspace_recovery::{
+    RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
+    workspace_recovery_step,
+};
 mod quick_filter;
 pub use quick_filter::{quick_filter_compose_policy, quick_filter_options_policy};
 mod backup;
@@ -1655,6 +1660,41 @@ pub mod ffi {
         path: String,
         pattern: String,
     }
+    #[derive(Debug)]
+    enum RecoveryEventDto {
+        Start,
+        Restored,
+        Change,
+        SaveDue,
+        FileFinished,
+        Saved,
+        Failed,
+        Retry,
+        StartEmpty,
+        RequestClose,
+        CancelClose,
+        CloseWithoutRecovery,
+    }
+    #[derive(Debug)]
+    enum RecoveryEffectDto {
+        None,
+        RequestRestore,
+        ScheduleSave,
+        SendSave,
+        ReportUnrestored,
+        Close,
+    }
+    struct RecoveryStepDto {
+        allowed: bool,
+        effect: RecoveryEffectDto,
+        error: String,
+    }
+    struct RecoveryStatusDto {
+        restored: bool,
+        editable: bool,
+        closing: bool,
+        can_close: bool,
+    }
     enum GridHistoryActionDto {
         EditCell,
         SetNull,
@@ -2354,6 +2394,14 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustWorkspaceRecovery;
+        fn workspace_recovery_new() -> Box<RustWorkspaceRecovery>;
+        fn workspace_recovery_step(
+            recovery: &mut RustWorkspaceRecovery,
+            event: RecoveryEventDto,
+            file_busy: bool,
+        ) -> RecoveryStepDto;
+        fn workspace_recovery_status(recovery: &RustWorkspaceRecovery) -> RecoveryStatusDto;
         type QuickSearchQuery;
         fn quick_search_query(query: &str) -> Box<QuickSearchQuery>;
         fn quick_search_score(query: &QuickSearchQuery, name: &str) -> i32;
@@ -3279,11 +3327,14 @@ fn filter_value(kind: &str, value: String) -> std::result::Result<Option<Value>,
                     "Binary filter value must contain an even number of hexadecimal digits".into(),
                 );
             }
-            let bytes = (0..value.len())
-                .step_by(2)
-                .map(|index| {
-                    u8::from_str_radix(&value[index..index + 2], 16)
-                        .map_err(|_| "Invalid hexadecimal binary filter value".to_string())
+            let bytes = value
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|digits| {
+                    std::str::from_utf8(digits)
+                        .ok()
+                        .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+                        .ok_or_else(|| "Invalid hexadecimal binary filter value".to_string())
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Value::Binary(bytes)

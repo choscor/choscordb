@@ -9,6 +9,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QScrollArea>
 #include <QSet>
 #include <QVBoxLayout>
 
@@ -174,6 +175,15 @@ void DialogSections::configureForm(QFormLayout* form) {
     form->setVerticalSpacing(spacing(Spacing::Two));
 }
 
+QScrollArea* DialogSections::createFormScroll(QWidget* content, QWidget* parent) {
+    auto* scroll = new QScrollArea(parent);
+    scroll->setFocusPolicy(Qt::NoFocus);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(content);
+    return scroll;
+}
+
 void DialogSections::addFormRow(QFormLayout* form, const QString& label, QWidget* field,
                                 FieldNeed need) {
     auto* caption = new QLabel(form->parentWidget());
@@ -195,6 +205,14 @@ void DialogSections::relabelFormRow(QFormLayout* form, QWidget* field, const QSt
         mnemonics_.remove(previous.at(marker + 1).toLower());
     const auto text = need == FieldNeed::Optional ? tr("%1 (optional)").arg(label) : label;
     caption->setText(withMnemonic(text, mnemonics_));
+    auto* control = field;
+    while (auto* proxy = control->focusProxy())
+        control = proxy;
+    if (control->accessibleName().isEmpty() ||
+        control->accessibleName() == caption->property("fieldName").toString()) {
+        control->setAccessibleName(text);
+        caption->setProperty("fieldName", text);
+    }
 }
 
 void DialogSections::alignFormLabels(QFormLayout* form) {

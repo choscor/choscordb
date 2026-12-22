@@ -2,6 +2,7 @@
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
+#include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
@@ -75,12 +76,9 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     empty_->setObjectName("structureEditorEmpty");
     changeLayout_->addWidget(empty_);
     changeLayout_->addStretch(1);
-    auto* scroll = new QScrollArea(this);
+    auto* scroll = design::DialogSections::createFormScroll(changeList_, this);
     scroll->setObjectName("structureEditorScroll");
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
     scroll->viewport()->setAutoFillBackground(false);
-    scroll->setWidget(changeList_);
     scroll->viewport()->installEventFilter(this);
     auto* split = new QHBoxLayout();
     split->setSpacing(design::spacing(design::Spacing::Four));
