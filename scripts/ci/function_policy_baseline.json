@@ -405,7 +405,7 @@
   "desktop/app/main_window_quick_search.cpp": {
     "MainWindow::activateQuickSearch lines": 167,
     "MainWindow::scanQuickSearchEditors lines": 74,
-    "MainWindow::showQuickSearch lines": 175,
+    "MainWindow::showQuickSearch lines": 173,
     "MainWindow::updateQuickObjectRows lines": 86,
     "MainWindow::updateQuickSearch lines": 119
   },
@@ -452,7 +452,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 407,
+    "QueryWorkspace::handleEvent lines": 405,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {

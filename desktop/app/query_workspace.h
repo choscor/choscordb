@@ -216,6 +216,7 @@ class QueryWorkspace final : public QObject {
         QString page;
         QString rows;
         QString visibleSize;
+        QString nextStep;
     };
     void execute(RunScope scope);
     struct QueuedStatement {
@@ -358,6 +359,8 @@ class QueryWorkspace final : public QObject {
     void reportBlocked(const QString& reason);
     void reportDone(const QString& title, const QString& detail);
     void clearReport();
+    void showQueryFailure(const BridgeEvent& event, const QString& failure);
+    void showRefreshFailure(const QString& reason);
     void reportValueSaved(qint64 bytes, const QString& path, const QString& error);
     void handleCommandFailure(const QString& error);
     void handleConnectionFailure(const BridgeEvent& event);

@@ -126,7 +126,7 @@ void ModernUiTest::resultFooterTracksOperationOutcome() {
     QCOMPARE(footer->palette().color(QPalette::Window),
              choscordb::design::composite(theme->resolvedTheme().colors.dangerTint,
                                           theme->resolvedTheme().colors.base));
-    QTRY_VERIFY(summary->toolTip().contains("Failed. Retry the query."));
+    QTRY_VERIFY(summary->toolTip().contains("Failed. Correct the SQL and run it again."));
     QVERIFY(!summary->toolTip().contains("nowhere"));
     QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")->toPlainText().contains("nowhere"));
 
@@ -465,7 +465,7 @@ void ModernUiTest::operationFailureRemainsRedAfterDisconnectCleanup() {
              choscordb::design::composite(
                  choscordb::design::resolvedThemeForWidget(window).colors.dangerTint,
                  choscordb::design::resolvedThemeForWidget(window).colors.base));
-    QVERIFY(footer->toolTip().contains("Failed. Retry the query."));
+    QVERIFY(footer->toolTip().contains("Failed. Check the connection and retry."));
     QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")
                 ->toPlainText()
                 .contains("[Code: 08006]"));
@@ -553,7 +553,7 @@ void ModernUiTest::embeddedDataFailureRemainsVisibleAfterDisconnectCleanup() {
              choscordb::design::composite(
                  choscordb::design::resolvedThemeForWidget(window).colors.dangerTint,
                  choscordb::design::resolvedThemeForWidget(window).colors.base));
-    QVERIFY(footer->toolTip().contains("Failed. Retry the query."));
+    QVERIFY(footer->toolTip().contains("Failed. Check the connection and retry."));
     QVERIFY(explorer->findChild<QPlainTextEdit*>("objectDataMessages")
                 ->toPlainText()
                 .contains("Data connection closed"));

@@ -195,9 +195,8 @@ void TableExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& v
     } else if (kind == "table_export_failed") {
         const auto table = fromRust(value.object);
         settleFailure(value,
-                      table.isEmpty()
-                          ? fromRust(value.error)
-                          : tr("Could not export %1: %2").arg(table, fromRust(value.error)),
+                      table.isEmpty() ? fromRust(value.error)
+                                      : tr("%1: %2").arg(table, fromRust(value.error)),
                       tr("Export cancelled."));
     }
 }
