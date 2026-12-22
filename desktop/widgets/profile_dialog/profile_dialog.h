@@ -18,6 +18,7 @@ class SshHostKeyDialog;
 class ToastRegion;
 namespace design {
 class DialogSections;
+enum class FieldNeed;
 class FieldValidation;
 class StatusLine;
 class Text;
@@ -37,6 +38,26 @@ class ProfileDialog final : public DialogShell {
     void openQueryRequested(quint64 connection);
 
   private:
+    enum class Tab { General, Ssl, Ssh, Labels };
+    void touch();
+    void createTabs();
+    void setTab(Tab tab);
+    QWidget* rowFor(QWidget* field) const;
+    void showTabFor(QWidget* field);
+    void updateTabs();
+    void orderFocus();
+    void addTabRow(Tab tab, const QString& label, QWidget* row, design::FieldNeed need = {});
+    QLabel* addHelpRow(Tab tab, const QString& text);
+    QWidget* fileRow(QLineEdit* field, const char* browseName, const QString& title);
+    QWidget* hostPortRow(QWidget* host, QSpinBox* port);
+    static void setChoices(QComboBox* box, const QList<CodeLabel>& choices);
+    void createTlsControls(QLineEdit* rootCertificate, QLineEdit* clientIdentity,
+                           QLineEdit* clientKey, QLineEdit* secret);
+    void setTlsDraft(const SavedProfile& profile);
+    void readTlsDraft(SavedProfile& profile) const;
+    void updateTlsControls();
+    bool isSaved(const QString& id) const;
+    void updateTitle();
     void createTrustControls();
     void inspectHostKeys();
     void updateTrustControls();
@@ -93,6 +114,10 @@ class ProfileDialog final : public DialogShell {
     design::Text* heading_ = nullptr;
     QFormLayout* formLayout_ = nullptr;
     QLabel* databaseHelp_ = nullptr;
+    Tab tab_ = Tab::General;
+    QButtonGroup* tabs_ = nullptr;
+    QHash<QWidget*, Tab> rowTabs_;
+    QPointer<QWidget> focusBeforeWork_;
     QList<QWidget*> sqliteRows_, serverRows_, sshRows_;
     QLineEdit *name_, *path_, *host_, *database_, *user_, *password_;
     QComboBox *driver_, *connectBy_, *sshAuthentication_;
@@ -101,12 +126,17 @@ class ProfileDialog final : public DialogShell {
     QCheckBox* sshEnabled_;
     QLineEdit *sshHost_, *sshUser_, *sshIdentityFile_, *sshSecret_;
     QSpinBox* sshPort_;
-    QLineEdit* tlsSecret_;
-    QWidget* tlsSecretField_ = nullptr;
+    QCheckBox* tlsEnabled_ = nullptr;
+    QComboBox* tlsMode_ = nullptr;
+    QLineEdit *rootCertificate_ = nullptr, *tlsClientIdentity_ = nullptr;
+    QLineEdit *tlsClientKey_ = nullptr, *tlsSecret_ = nullptr;
+    QLabel *tlsOffHelp_ = nullptr, *tlsModeBadge_ = nullptr, *tlsModeHelp_ = nullptr;
+    QLabel* tlsNote_ = nullptr;
+    QList<QWidget*> rootCertificateRows_, tlsClientRows_;
+    bool tlsChecksCertificate_ = false;
     QComboBox* sshIdentitySource_ = nullptr;
     QComboBox *environment_ = nullptr, *color_ = nullptr, *safety_ = nullptr;
     QLineEdit* environmentLabel_ = nullptr;
-    QWidget* environmentLabelRow_ = nullptr;
     SshPrivateKeyEditor* sshPrivateKey_ = nullptr;
     QLabel* sshPrivateKeyHelp_ = nullptr;
     std::optional<SshPrivateKeyDraft> pendingPrivateKey_;
@@ -116,6 +146,7 @@ class ProfileDialog final : public DialogShell {
     QPointer<SshHostKeyDialog> trustDialog_;
     design::StatusLine* statusLine_;
     QPointer<ToastRegion> feedbackToast_;
+    std::optional<Presentation> toastShown_;
     QHash<QWidget*, design::FieldValidation*> validations_;
     design::FieldValidation* nameValidation_;
     QList<QPushButton*> actions_;

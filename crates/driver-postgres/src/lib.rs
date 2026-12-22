@@ -12,6 +12,7 @@ mod transaction_control;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;
+use choscordb_tls_material::TlsPolicy;
 use futures_util::StreamExt;
 use postgres_native_tls::MakeTlsConnector;
 use socket2::{SockRef, TcpKeepalive};
@@ -196,7 +197,7 @@ impl Closing {
 }
 struct Endpoint {
     config: tokio_postgres::Config,
-    tls_mode: TlsMode,
+    tls_policy: TlsPolicy,
     tls: MakeTlsConnector,
     proxy: Option<SocksProxy>,
     proxy_secret: Option<Secret>,
@@ -451,6 +452,10 @@ impl PostgresDriver {
         });
         tokio::time::timeout(connect_timeout, async move {
             let tls_mode_is_prefer = tls == TlsMode::Prefer;
+            let tls_policy = TlsPolicy {
+                mode: tls.clone(),
+                custom_roots: root_certificate.is_some(),
+            };
             let connector = tls::connector(tls.clone(), root_certificate, tls_identity).await?;
             let mut config = tokio_postgres::Config::new();
             config
@@ -475,7 +480,7 @@ impl PostgresDriver {
             let endpoint = Arc::new(Endpoint {
                 tcp_keepalive: tcp_keepalive(&config),
                 config,
-                tls_mode: tls,
+                tls_policy,
                 tls: connector,
                 proxy,
                 proxy_secret,
@@ -512,9 +517,11 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let connection_error = |error: tokio_postgres::Error| {
         if error.as_db_error().is_some() {
             normalize(error)
+        } else if let Some(failure) = tls::failure(&e.tls_policy, &error) {
+            failure
         } else {
             DriverError::new(
-                if e.tls_mode != TlsMode::Disable
+                if e.tls_policy.mode != TlsMode::Disable
                     && !std::error::Error::source(&error)
                         .is_some_and(|source| source.is::<std::io::Error>())
                 {

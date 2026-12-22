@@ -102,7 +102,7 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver,
+    profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_query,
@@ -572,8 +572,10 @@ pub mod ffi {
         connect_by: String,
         user: String,
         tls: String,
+        tls_enabled: bool,
         root_certificate: String,
         tls_client_identity: String,
+        tls_client_key: String,
         tls_credential_ref: String,
         proxy_options: String,
         proxy_credential_ref: String,
@@ -771,12 +773,23 @@ pub mod ffi {
         recent_status: String,
         more: bool,
     }
+    struct ProfileTlsModeDto {
+        code: String,
+        label: String,
+        badge: String,
+        help: String,
+        checks_certificate: bool,
+        checks_host: bool,
+    }
     struct ProfileDriverFormDto {
         server: bool,
         user_optional: bool,
         database_selects_server: bool,
         database_required: bool,
         connect_by: Vec<ProfileChoiceDto>,
+        certificate_files: bool,
+        tls_modes: Vec<ProfileTlsModeDto>,
+        tls_note: String,
     }
     #[derive(Debug)]
     enum RowStatusCauseDto {
@@ -2384,6 +2397,7 @@ pub mod ffi {
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
+        fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
@@ -3571,6 +3585,7 @@ fn profile_with_session_timeout(
         let tls = PostgresTls {
             client_identity_path: (!dto.tls_client_identity.is_empty())
                 .then(|| dto.tls_client_identity.clone()),
+            client_key_path: (!dto.tls_client_key.is_empty()).then(|| dto.tls_client_key.clone()),
             mode: mode.clone(),
             root_certificate_path: (!dto.root_certificate.is_empty())
                 .then(|| dto.root_certificate.clone()),

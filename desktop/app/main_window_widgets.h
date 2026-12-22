@@ -194,33 +194,6 @@ class SidebarConnectionListScroll final : public QObject {
     QScrollArea* scroll_;
 };
 
-class ArrowKeyTabs final : public QObject {
-  public:
-    ArrowKeyTabs(QList<QAbstractButton*> tabs, QObject* parent)
-        : QObject(parent), tabs_(std::move(tabs)) {
-        for (auto* tab : tabs_)
-            tab->installEventFilter(this);
-    }
-
-  protected:
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() != QEvent::KeyPress)
-            return QObject::eventFilter(watched, event);
-        const auto key = static_cast<QKeyEvent*>(event)->key();
-        const int step = key == Qt::Key_Right ? 1 : key == Qt::Key_Left ? -1 : 0;
-        const auto index = tabs_.indexOf(qobject_cast<QAbstractButton*>(watched));
-        if (!step || index < 0)
-            return QObject::eventFilter(watched, event);
-        auto* next = tabs_.at((index + step + tabs_.size()) % tabs_.size());
-        next->setFocus(Qt::TabFocusReason);
-        next->click();
-        return true;
-    }
-
-  private:
-    QList<QAbstractButton*> tabs_;
-};
-
 class ReturnActivatesRow final : public QObject {
   public:
     explicit ReturnActivatesRow(QAbstractItemView* view) : QObject(view), view_(view) {

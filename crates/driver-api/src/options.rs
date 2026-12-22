@@ -117,6 +117,7 @@ pub fn tcp_host(host: &str) -> Result<&str> {
 #[derive(Debug)]
 pub struct TlsIdentity {
     pub path: std::path::PathBuf,
+    pub key_path: Option<std::path::PathBuf>,
     pub password: Option<Secret>,
 }
 

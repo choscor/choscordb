@@ -1184,6 +1184,7 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             dto.tls = tls_code(&tls.mode).into();
             dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
             dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
+            dto.tls_client_key = tls.client_key_path.unwrap_or_default();
             ssh
         }
         choscordb_core::ProfileConfiguration::Oracle {

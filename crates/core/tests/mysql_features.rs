@@ -947,6 +947,7 @@ fn read_only_profile() -> ConnectionProfile {
         mode: TlsMode::Disable,
         root_certificate_path: None,
         client_identity_path: None,
+        client_key_path: None,
     };
     let (host, port, database, user) = (
         "127.0.0.1".to_owned(),

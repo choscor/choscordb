@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
+- Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
+- A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- Errors in dialogs now have more space and rounded corners.
+- Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.
+
 ## [0.2.1]
 
 - Added Oracle Database connections with their own profile choice and logo. A connection profile connects by service name or by SID, through TCP or TCPS, an SSH tunnel or a SOCKS proxy. Oracle connections need Oracle Instant Client 19 or later.

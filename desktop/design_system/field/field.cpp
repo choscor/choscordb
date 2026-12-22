@@ -22,12 +22,13 @@
 
 namespace choscordb::design {
 FieldValidation::FieldValidation(QWidget* control, QWidget* parent)
-    : QWidget(parent), control_(control), errorLabel_(new QLabel(this)) {
+    : QWidget(parent), control_(control) {
     Q_ASSERT(control_);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(spacing(Spacing::One));
     control_->setParent(this);
+    errorLabel_ = new QLabel(this);
     setFocusProxy(control_);
     setProperty("originalAccessibleDescription", control_->accessibleDescription());
     layout->addWidget(control_);

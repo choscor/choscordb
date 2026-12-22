@@ -32,6 +32,7 @@ A Rust engine runs each query and reads large results page by page.
 A Qt 6 frontend gives a native window on macOS, Windows and Linux.
 Passwords stay in the credential store of the operating system.
 Each connection has a safety level, from no confirmation to read-only.
+A server connection can use SSL with a check of the server certificate, client certificates and an SSH tunnel.
 
 ## Download
 

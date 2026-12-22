@@ -145,6 +145,10 @@ async fn connect(options: ConnectionOptions, fresh: bool) -> Result<Box<dyn Conn
     }
     let host = choscordb_driver_api::tcp_host(&host)?.to_owned();
     descriptor::connect_descriptor(&host, port, &service, &tls)?;
+    choscordb_driver_api::OracleService::validate_tls_route(
+        &tls,
+        ssh.is_some() || proxy.is_some(),
+    )?;
     if let Some(proxy) = &proxy {
         proxy.validate_transport(&host, port, ssh.is_some())?;
         validate_socks_secret(proxy, proxy_secret.as_ref())?;

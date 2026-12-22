@@ -1,7 +1,7 @@
 use choscordb_core::profile_draft::{
     DraftAction, DraftField, DraftSecrets, ORACLE_CONNECT_BY, ProfileDraft, SecretDraft, SecretUse,
-    default_port, duplicate_identity, field_error, has_saved_credentials, normalize,
-    port_for_driver, private_key_text_error, saved_action, secret_use, with_defaults,
+    TLS_MODES, default_port, duplicate_identity, field_error, has_saved_credentials, normalize,
+    port_for_driver, private_key_text_error, saved_action, secret_use, tls_off_help, with_defaults,
 };
 
 fn server(driver: &str) -> ProfileDraft {
@@ -388,6 +388,8 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             database_required: false,
             certificate_files: true,
             connect_by: &[],
+            tls_modes: &TLS_MODES,
+            tls_note: "",
         }
     );
     assert_eq!(
@@ -399,6 +401,8 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             database_required: false,
             certificate_files: true,
             connect_by: &[],
+            tls_modes: &TLS_MODES,
+            tls_note: "",
         }
     );
     assert_eq!(driver_form("mariadb"), driver_form("mysql"));
@@ -411,8 +415,12 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             database_required: true,
             certificate_files: false,
             connect_by: &ORACLE_CONNECT_BY,
+            tls_modes: &TLS_MODES[1..],
+            tls_note: driver_form("oracle").tls_note,
         }
     );
+    assert!(driver_form("oracle").tls_note.contains("Oracle Client"));
+    assert!(driver_form("sqlite").tls_modes.is_empty());
     let codes: Vec<_> = ORACLE_CONNECT_BY.iter().map(|choice| choice.code).collect();
     assert_eq!(codes, ["service_name", "sid"]);
 }
@@ -566,4 +574,142 @@ fn oracle_drafts_use_ssh_and_the_database_password() {
     assert!(used.database && used.ssh);
     let normalized = normalize(&oracle(), ssh(oracle(), "agent"), &DraftSecrets::default());
     assert!(normalized.ssh_enabled);
+}
+
+fn with_tls(driver: &str, mode: &str) -> ProfileDraft {
+    with_defaults(ProfileDraft {
+        tls: mode.into(),
+        ..server(driver)
+    })
+}
+
+fn with_tls_files(driver: &str, mode: &str) -> ProfileDraft {
+    ProfileDraft {
+        root_certificate: "/ca.pem".into(),
+        tls_client_identity: "/client.pem".into(),
+        tls_client_key: "/client.key".into(),
+        tls_credential_ref: "saved".into(),
+        ..with_tls(driver, mode)
+    }
+}
+
+#[test]
+fn use_ssl_is_on_only_for_modes_that_always_encrypt() {
+    for (mode, enabled) in [
+        ("", false),
+        ("disable", false),
+        ("prefer", false),
+        ("require", true),
+        ("verify_ca", true),
+        ("verify_full", true),
+    ] {
+        assert_eq!(with_tls("postgres", mode).tls_enabled, enabled, "{mode}");
+    }
+    assert!(tls_off_help("postgres", "prefer").contains("can be unencrypted"));
+    assert!(tls_off_help("postgres", "disable").contains("not encrypted"));
+    assert!(tls_off_help("oracle", "prefer").contains("not encrypted"));
+}
+
+#[test]
+fn turning_ssl_on_picks_a_mode_that_the_driver_supports() {
+    let secrets = DraftSecrets::default();
+    for (driver, expected) in [("postgres", "require"), ("oracle", "verify_ca")] {
+        let original = with_tls(driver, "prefer");
+        let edited = ProfileDraft {
+            tls_enabled: true,
+            ..original.clone()
+        };
+        assert_eq!(normalize(&original, edited, &secrets).tls, expected);
+    }
+    let original = with_tls("mysql", "prefer");
+    let edited = ProfileDraft {
+        tls_enabled: true,
+        tls: "verify_full".into(),
+        ..original.clone()
+    };
+    assert_eq!(normalize(&original, edited, &secrets).tls, "verify_full");
+}
+
+#[test]
+fn turning_ssl_off_drops_the_files_and_keeps_an_untouched_legacy_choice() {
+    let secrets = DraftSecrets::default();
+    let original = with_tls_files("postgres", "verify_full");
+    let edited = ProfileDraft {
+        tls_enabled: false,
+        ..original.clone()
+    };
+    let normalized = normalize(&original, edited, &secrets);
+    assert_eq!(normalized.tls, "prefer");
+    assert!(normalized.root_certificate.is_empty());
+    assert!(normalized.tls_client_identity.is_empty());
+    assert!(normalized.tls_client_key.is_empty());
+    assert!(normalized.tls_credential_ref.is_empty());
+    for mode in ["disable", "prefer"] {
+        let original = with_tls_files("postgres", mode);
+        let normalized = normalize(&original, original.clone(), &secrets);
+        assert_eq!(normalized.tls, mode);
+        assert_eq!(normalized.tls_client_identity, "/client.pem");
+        assert_eq!(normalized.tls_credential_ref, "saved");
+    }
+}
+
+#[test]
+fn a_new_client_certificate_drops_the_saved_key_password() {
+    let secrets = DraftSecrets::default();
+    let original = with_tls_files("mysql", "require");
+    assert_eq!(
+        normalize(&original, original.clone(), &secrets).tls_credential_ref,
+        "saved"
+    );
+    let edited = ProfileDraft {
+        tls_client_key: "/other.key".into(),
+        ..original.clone()
+    };
+    assert!(
+        normalize(&original, edited, &secrets)
+            .tls_credential_ref
+            .is_empty()
+    );
+}
+
+#[test]
+fn switching_to_oracle_drops_the_certificate_files() {
+    let secrets = DraftSecrets::default();
+    let original = with_tls_files("postgres", "verify_ca");
+    let edited = ProfileDraft {
+        driver: "oracle".into(),
+        ..original.clone()
+    };
+    let normalized = normalize(&original, edited, &secrets);
+    assert_eq!(normalized.tls, "verify_ca");
+    assert!(normalized.root_certificate.is_empty());
+    assert!(normalized.tls_client_identity.is_empty());
+}
+
+#[test]
+fn ssl_drafts_explain_a_missing_certificate_and_an_impossible_host_check() {
+    let secrets = DraftSecrets::default();
+    let key_only = ProfileDraft {
+        tls_client_identity: String::new(),
+        ..with_tls_files("postgres", "require")
+    };
+    assert_eq!(
+        field(&key_only, &secrets),
+        Some(DraftField::TlsClientIdentity)
+    );
+    assert_eq!(DraftField::TlsClientIdentity.key(), "tls_client_identity");
+    let tunneled = |mode: &str| {
+        ssh(
+            ProfileDraft {
+                tls: mode.into(),
+                ..oracle()
+            },
+            "agent",
+        )
+    };
+    assert_eq!(
+        field(&tunneled("verify_full"), &secrets),
+        Some(DraftField::Tls)
+    );
+    assert_eq!(field(&tunneled("verify_ca"), &secrets), None);
 }

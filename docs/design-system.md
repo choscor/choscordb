@@ -220,5 +220,10 @@ The shared cascade paints stock `QPushButton` controls with the same values.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
 - **Validation:** The dialog validates when you click the primary action.
+- **Tabs:** A dialog with many settings shows them in text tabs of a `design::SegmentedControl` (`addTextSegment`).
+  Left and Right move between the tabs.
+  The fields that identify the item stay above the tabs. A field error opens the tab that has the field.
+  `DialogSections::alignFormLabels` keeps one label column on all tabs.
+- **Status line:** The status line of a dialog is a rounded band with inner space (`StatusLine::setInset`), as a Kumo banner.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

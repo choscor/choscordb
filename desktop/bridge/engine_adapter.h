@@ -43,11 +43,11 @@ struct SshHostKeyCandidate {
 struct SavedProfile {
     QString id, name, groupId, driver, path, host, database, connectBy, user;
     QString tls, rootCertificate, credentialRef, sshCredentialRef;
-    QString tlsClientIdentity, tlsCredentialRef, sshOptions;
+    QString tlsClientIdentity, tlsClientKey, tlsCredentialRef, sshOptions;
     QString proxyOptions, proxyCredentialRef;
     QString sshJumpCredentialRefs;
     QString sshPrivateKeyRef, sshJumpPrivateKeyRefs;
-    bool readOnly = false;
+    bool readOnly = false, tlsEnabled = false;
     quint16 port = 0;
     bool sshEnabled = false;
     QString sshHost, sshUser, sshAuthentication, sshIdentityFile;
@@ -221,10 +221,17 @@ struct ObjectKindTraits {
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
 };
+struct ProfileTlsMode {
+    QString code, label, badge, help;
+    bool checksCertificate = false, checksHost = false;
+};
 struct ProfileDriverForm {
     bool server = false, userOptional = false, databaseSelectsServer = false;
     bool databaseRequired = false;
     QList<CodeLabel> connectBy;
+    bool certificateFiles = false;
+    QList<ProfileTlsMode> tlsModes;
+    QString tlsNote;
 };
 struct TransactionGuard {
     QString applyEdits;
@@ -629,6 +636,7 @@ class EngineAdapter final : public QObject {
                                                   const ProfileSecretDrafts& secrets);
     static quint16 profilePortForDriver(quint16 port, const QString& driver);
     static ProfileDriverForm profileDriverForm(const QString& driver);
+    static QString profileTlsOffHelp(const QString& driver, const QString& tls);
     static bool profileHasSavedCredentials(const SavedProfile& profile);
     static QString sshKnownHostsPathError(const QString& path);
     static QString sshKnownHostsPathRule();

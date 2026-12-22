@@ -246,7 +246,7 @@ choscordb_add_executable(choscordb-recovery-tests tests/desktop/recovery_test.cp
 target_link_libraries(choscordb-recovery-tests PRIVATE choscordb-desktop Qt6::Test)
 add_test(NAME recovery COMMAND choscordb-recovery-tests)
 set_tests_properties(recovery PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-choscordb_add_executable(choscordb-workspace-tests tests/desktop/workspace_test.cpp tests/desktop/workspace_test.h tests/desktop/workspace_results_test.cpp tests/desktop/workspace_profiles_test.cpp tests/desktop/connection_dialog_test.cpp tests/desktop/ssh_inline_key_test.cpp tests/desktop/ssh_host_key_test.cpp desktop/app/updater_disabled.cpp)
+choscordb_add_executable(choscordb-workspace-tests tests/desktop/workspace_test.cpp tests/desktop/workspace_test.h tests/desktop/workspace_results_test.cpp tests/desktop/workspace_profiles_test.cpp tests/desktop/connection_dialog_test.cpp tests/desktop/connection_tabs_test.cpp tests/desktop/ssh_inline_key_test.cpp tests/desktop/ssh_host_key_test.cpp desktop/app/updater_disabled.cpp)
 target_link_libraries(choscordb-workspace-tests PRIVATE choscordb-desktop Qt6::Test)
 if(WIN32)
   add_test(NAME workspace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/ci/qt_test_output.py $<TARGET_FILE:choscordb-workspace-tests>)

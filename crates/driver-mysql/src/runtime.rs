@@ -86,7 +86,7 @@ pub(super) struct Finished {
 pub(super) async fn start(
     conn: Conn,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     request: Start,
 ) -> Result<(
     Result<StreamCursor>,
@@ -201,7 +201,7 @@ pub(super) async fn start(
                         })?;
                         let opts =
                             OptsBuilder::from_opts(opts).max_allowed_packet(Some(1024 * 1024));
-                        let mut control = connection::connect(opts.into(), prefer_tls).await?;
+                        let mut control = connection::connect(opts.into(), &tls).await?;
                         control
                             .connection()
                             .query_drop(format!("KILL QUERY {id}"))

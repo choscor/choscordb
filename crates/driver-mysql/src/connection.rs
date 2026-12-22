@@ -1,4 +1,5 @@
-use choscordb_driver_api::Result;
+use choscordb_driver_api::{Result, TlsMode};
+use choscordb_tls_material::TlsPolicy;
 use mysql_async::{Conn, DriverError as MysqlDriverError, Error as MysqlError, Opts, OptsBuilder};
 pub(super) struct PendingConnection(Option<Conn>, pub(super) super::idle::Tracker);
 impl PendingConnection {
@@ -31,17 +32,18 @@ impl Drop for PendingConnection {
     }
 }
 
-pub(super) async fn connect(options: Opts, prefer_tls: bool) -> Result<PendingConnection> {
-    if !prefer_tls {
-        return connect_raw(options).await.map_err(super::normalize);
+pub(super) async fn connect(options: Opts, tls: &TlsPolicy) -> Result<PendingConnection> {
+    let failure = |error| super::tls::failure(tls, error);
+    if tls.mode != TlsMode::Prefer {
+        return connect_raw(options).await.map_err(failure);
     }
     match connect_raw(options.clone()).await {
         Ok(connection) => Ok(connection),
         Err(MysqlError::Driver(MysqlDriverError::NoClientSslFlagFromServer)) => {
             let plain: Opts = OptsBuilder::from_opts(options).ssl_opts(None).into();
-            connect_raw(plain).await.map_err(super::normalize)
+            connect_raw(plain).await.map_err(failure)
         }
-        Err(error) => Err(super::normalize(error)),
+        Err(error) => Err(failure(error)),
     }
 }
 

@@ -31,6 +31,10 @@ class DialogSections : public QWidget {
                     FieldNeed need = FieldNeed::Required);
     void relabelFormRow(QFormLayout* form, QWidget* field, const QString& label,
                         FieldNeed need = FieldNeed::Required);
+    static void alignFormLabels(QFormLayout* form);
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void applyCompactSpacing();
@@ -38,6 +42,7 @@ class DialogSections : public QWidget {
     QVBoxLayout* root_ = nullptr;
     QHBoxLayout* header_ = nullptr;
     QVBoxLayout* body_ = nullptr;
+    int bodyBottom_ = 0;
     QWidget* footer_ = nullptr;
     QWidget* footerSeparator_ = nullptr;
     QHBoxLayout* utilities_ = nullptr;

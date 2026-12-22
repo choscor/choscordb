@@ -4,6 +4,7 @@
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
 
+#include <QEvent>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -131,7 +132,9 @@ void DialogSections::refreshFooter() {
 
 StatusLine* DialogSections::addStatusLine() {
     auto* status = new StatusLine(this);
+    status->setInset();
     status->hide();
+    status->installEventFilter(this);
     bool contentExpands = false;
     for (int index = 0; index < body_->count(); ++index)
         contentExpands =
@@ -140,6 +143,19 @@ StatusLine* DialogSections::addStatusLine() {
         body_->addStretch();
     body_->addWidget(status);
     return status;
+}
+
+bool DialogSections::eventFilter(QObject* watched, QEvent* event) {
+    auto margins = body_->contentsMargins();
+    if (event->type() == QEvent::ShowToParent) {
+        bodyBottom_ = margins.bottom();
+        margins.setBottom(qMin(bodyBottom_, spacing(Spacing::Four)));
+        body_->setContentsMargins(margins);
+    } else if (event->type() == QEvent::HideToParent) {
+        margins.setBottom(bodyBottom_);
+        body_->setContentsMargins(margins);
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 QFormLayout* DialogSections::addForm(QVBoxLayout* parentLayout) {
@@ -179,6 +195,20 @@ void DialogSections::relabelFormRow(QFormLayout* form, QWidget* field, const QSt
         mnemonics_.remove(previous.at(marker + 1).toLower());
     const auto text = need == FieldNeed::Optional ? tr("%1 (optional)").arg(label) : label;
     caption->setText(withMnemonic(text, mnemonics_));
+}
+
+void DialogSections::alignFormLabels(QFormLayout* form) {
+    QList<QWidget*> captions;
+    int width = 0;
+    for (int row = 0; row < form->rowCount(); ++row) {
+        const auto* item = form->itemAt(row, QFormLayout::LabelRole);
+        if (!item || !item->widget())
+            continue;
+        captions.append(item->widget());
+        width = qMax(width, item->widget()->sizeHint().width());
+    }
+    for (auto* caption : captions)
+        caption->setMinimumWidth(width);
 }
 
 void DialogSections::applyCompactSpacing() {

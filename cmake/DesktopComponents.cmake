@@ -82,6 +82,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
+  desktop/bridge/engine_adapter_profile_draft.cpp
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp
   desktop/bridge/engine_adapter_table_transfer.cpp
@@ -129,7 +130,9 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp
   desktop/widgets/profile_dialog/ssh_private_key_editor.cpp
   desktop/widgets/profile_dialog/profile_dialog_private_key.cpp
+  desktop/widgets/profile_dialog/profile_dialog_tabs.cpp
   desktop/widgets/profile_dialog/profile_dialog_tags.cpp
+  desktop/widgets/profile_dialog/profile_dialog_tls.cpp
 )
 target_include_directories(choscordb-widgets PUBLIC desktop)
 target_include_directories(choscordb-widgets SYSTEM PUBLIC ${QSCINTILLA_INCLUDE_DIR})

@@ -18,6 +18,7 @@ fn reserve_transport() -> Result<Arc<tokio::sync::OwnedSemaphorePermit>> {
     TRANSPORTS.clone().try_acquire_owned().map(Arc::new).map_err(|_| error(ErrorKind::ResourceLimit, "MySQL native transport budget is full; close an unused MySQL connection or object tab"))
 }
 use choscordb_driver_api::*;
+use choscordb_tls_material::TlsPolicy;
 use flavor::Flavor;
 use mysql_async::{Conn, Opts, OptsBuilder, prelude::Queryable};
 use std::{
@@ -97,7 +98,7 @@ fn close_objects(objects: &Objects) {
 struct Sessions {
     flavor: Flavor,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     connect_timeout: Duration,
     tunnel: Option<Arc<ssh::Tunnel>>,
     proxy: Option<Arc<proxy::Tunnel>>,
@@ -105,7 +106,7 @@ struct Sessions {
 impl Sessions {
     async fn open_session(self) -> Result<MysqlConnection> {
         let transport = reserve_transport()?;
-        let pending = connection::connect(self.opts.clone(), self.prefer_tls).await?;
+        let pending = connection::connect(self.opts.clone(), &self.tls).await?;
         let idle = pending.1.clone();
         let mut conn = pending.ready();
         let (version, sql_mode): (Option<String>, Option<String>) = conn
@@ -128,7 +129,7 @@ impl Sessions {
             sql_mode,
             objects: Objects::default(),
             opts: self.opts,
-            prefer_tls: self.prefer_tls,
+            tls: self.tls.clone(),
             next: Cancellation::new(),
             pending: None,
             active: None,
@@ -156,7 +157,7 @@ struct MysqlConnection {
     sql_mode: Option<String>,
     objects: Objects,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     next: Arc<Cancellation>,
     pending: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     active: Option<Arc<Cancellation>>,
@@ -342,13 +343,11 @@ async fn connect_native(
         Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
     });
     tokio::time::timeout(connect_timeout, async move {
-        let prefer_tls = tls == TlsMode::Prefer && !unix_socket;
-        let ssl = tls::options(
-            if unix_socket { TlsMode::Disable } else { tls },
-            root_certificate,
-            tls_identity,
-        )
-        .await?;
+        let policy = TlsPolicy {
+            mode: if unix_socket { TlsMode::Disable } else { tls },
+            custom_roots: root_certificate.is_some(),
+        };
+        let ssl = tls::options(policy.mode.clone(), root_certificate, tls_identity).await?;
         if fresh && let Some(settings) = &ssh {
             SshForward::invalidate_shared_context(
                 settings,
@@ -416,7 +415,7 @@ async fn connect_native(
         let sessions = Sessions {
             flavor,
             opts: builder.into(),
-            prefer_tls,
+            tls: policy,
             connect_timeout,
             tunnel,
             proxy,
@@ -534,7 +533,7 @@ impl Connection for MysqlConnection {
         Some(Arc::new(Sessions {
             flavor: self.flavor,
             opts: self.opts.clone(),
-            prefer_tls: self.prefer_tls,
+            tls: self.tls.clone(),
             connect_timeout: self.connect_timeout,
             tunnel: self._tunnel.clone(),
             proxy: self._proxy.clone(),
@@ -593,7 +592,7 @@ impl Connection for MysqlConnection {
         let (cursor, task) = runtime::start(
             conn,
             self.opts.clone(),
-            self.prefer_tls,
+            self.tls.clone(),
             runtime::Start {
                 flavor: self.flavor,
                 sql: sql.to_owned(),
@@ -687,7 +686,7 @@ impl Connection for MysqlConnection {
             None => {
                 let mut conn = tokio::time::timeout(
                     self.connect_timeout,
-                    connection::connect(self.opts.clone(), self.prefer_tls),
+                    connection::connect(self.opts.clone(), &self.tls),
                 )
                 .await
                 .map_err(|_| {
@@ -711,7 +710,7 @@ impl Connection for MysqlConnection {
             cancel: Cancellation::new(),
             inner: None,
             opts: self.opts.clone(),
-            prefer_tls: self.prefer_tls,
+            tls: self.tls.clone(),
             task: None,
             _tunnel: self._tunnel.clone(),
             _proxy: self._proxy.clone(),
@@ -897,7 +896,7 @@ struct ObjectCursor {
     cancel: Arc<Cancellation>,
     inner: Option<runtime::StreamCursor>,
     opts: Opts,
-    prefer_tls: bool,
+    tls: TlsPolicy,
     task: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     spool: spool::Spool,
     _tunnel: Option<Arc<ssh::Tunnel>>,
@@ -930,7 +929,7 @@ impl ResultCursor for ObjectCursor {
             let (cursor, task) = runtime::start(
                 conn.ready(),
                 self.opts.clone(),
-                self.prefer_tls,
+                self.tls.clone(),
                 runtime::Start {
                     flavor: self.flavor,
                     sql: self.sql.clone(),

@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 choscordb-sql-language = { path = "../sql-language" }
 choscordb-driver-api = { path = "../driver-api" }
+choscordb-tls-material = { path = "../tls-material" }
 choscordb-postgres-values = { path = "../postgres-values" }
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "process", "io-util", "net"] }
