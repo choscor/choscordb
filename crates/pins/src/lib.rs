@@ -1,3 +1,4 @@
+use choscordb_driver_api::disk_failure;
 use serde_json::{Value, json};
 #[cfg(windows)]
 use std::fs::OpenOptions;
@@ -40,13 +41,13 @@ pub enum PinError {
     DuplicatePin,
     #[error("The pin file is too large to save.")]
     TooLargeToSave,
-    #[error("Could not create the pin storage directory.")]
-    CreateDirectory,
+    #[error("Could not create the pin storage directory: {}", disk_failure(.0))]
+    CreateDirectory(#[source] std::io::Error),
     #[error("Pin storage path is not a regular file.")]
     UnsafePath,
-    #[error("Could not save pins: {0}")]
+    #[error("Could not save pins: {}", disk_failure(.0))]
     Save(#[source] std::io::Error),
-    #[error("Could not finish saving pins: {0}")]
+    #[error("Could not finish saving pins: {}", disk_failure(.0))]
     FinishSave(#[source] std::io::Error),
 }
 
@@ -193,7 +194,7 @@ impl PinStore {
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        std::fs::create_dir_all(parent).map_err(|_| PinError::CreateDirectory)?;
+        std::fs::create_dir_all(parent).map_err(PinError::CreateDirectory)?;
         let original = match std::fs::symlink_metadata(&self.path) {
             Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
                 Some(metadata)

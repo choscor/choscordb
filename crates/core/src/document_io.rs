@@ -18,7 +18,7 @@ pub enum DocumentIoError {
     CellTooLarge,
     #[error("Path is not a saved SQL file in the selected directory.")]
     InvalidSavedPath,
-    #[error("{0}")]
+    #[error("{}", choscordb_driver_api::disk_failure(.0))]
     Io(#[from] std::io::Error),
 }
 

@@ -129,13 +129,6 @@ pub(super) async fn run(
     for (index, target) in targets.iter().enumerate() {
         let result = async {
             stopped(&cancellation, shutdown)?;
-            if open
-                .as_ref()
-                .is_some_and(|(path, _)| *path != target.destination)
-                && let Some((_, mut sink)) = open.take()
-            {
-                sink.finish().await?;
-            }
             if open.is_none() {
                 open = Some((
                     target.destination.clone(),
@@ -145,7 +138,14 @@ pub(super) async fn run(
             let (_, sink) = open.as_mut().ok_or_else(|| {
                 DriverError::new(ErrorKind::Internal, "Export destination is unavailable")
             })?;
-            export_table(connection, sink, target, &cancellation, shutdown).await
+            let count = export_table(connection, sink, target, &cancellation, shutdown).await?;
+            let last_in_file = targets
+                .get(index + 1)
+                .is_none_or(|next| next.destination != target.destination);
+            if last_in_file && let Some((_, mut sink)) = open.take() {
+                sink.finish().await?;
+            }
+            Ok(count)
         }
         .await;
         match result {
@@ -178,20 +178,6 @@ pub(super) async fn run(
                 return;
             }
         }
-    }
-    if let Some((_, mut sink)) = open.take()
-        && let Err(error) = sink.finish().await
-    {
-        send(
-            events,
-            Event::TableExportFailed {
-                export,
-                table: String::new(),
-                error,
-            },
-        )
-        .await;
-        return;
     }
     send(
         events,

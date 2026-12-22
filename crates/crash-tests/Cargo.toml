@@ -1,0 +1,24 @@
+[package]
+name = "choscordb-crash-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+choscordb-core = { path = "../core" }
+choscordb-credentials = { path = "../credentials" }
+choscordb-driver-api = { path = "../driver-api" }
+choscordb-export = { path = "../export" }
+choscordb-pins = { path = "../pins" }
+choscordb-update = { path = "../update" }
+async-trait = "0.1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+choscordb-storage = { path = "../storage" }
+tempfile = "3"

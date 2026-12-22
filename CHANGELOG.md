@@ -36,6 +36,11 @@
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
 - Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
+- Fixed all saved connections that disappeared after an update when one of them used a password file or a password command from ChoscorDB 0.1.4 to 0.1.6. The connections show again. Enter the user name and the password of that connection one time.
+- ChoscorDB now starts and shows your tabs and connections when the disk is full.
+- An error about a full disk, a damaged data file or data from a newer ChoscorDB version now says so and tells you what to do.
+- A SQL file that you import into Saved queries is now complete or not there, also when ChoscorDB stops during the import.
+- When an export of more than one table fails, the error now names the correct table.
 
 ## [0.2.1]
 

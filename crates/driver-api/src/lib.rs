@@ -13,6 +13,7 @@ pub use databases::{
     MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
     sibling_databases,
 };
+mod disk_failure;
 mod driver;
 mod edit_query;
 mod edit_value;
@@ -90,6 +91,7 @@ mod value;
 pub use bootstrap_transaction::{
     Control as PostgresTransactionControl, classify as postgres_transaction_control,
 };
+pub use disk_failure::{DISK_FULL, DISK_NOT_SAVED, disk_failure};
 pub use driver::*;
 pub use edit_query::*;
 pub use edit_value::*;

@@ -194,6 +194,14 @@ A deleted comment can change a lint result, for example `clippy::collapsible_if`
 The gate does not know shell heredocs, PowerShell here-strings or SQL dollar-quoted strings.
 Do not put `#` or `--` lines in these constructs.
 
+### crash-tests and crash-tests-long
+
+These stages are not in `fast`. The full level runs `crash-tests`, and the release level runs `crash-tests-long` with more seeds.
+They need Linux, `strace` and the permission to mount a small disk.
+A failure names the seed, the system call and its number.
+To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
+[Tests and fixtures](testing.md#crash-and-full-disk-tests) gives the rules that they check.
+
 ### tla-check and tla-traces
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
@@ -292,6 +300,7 @@ The release gate also calls each other workflow.
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
+| `crash-tests.yml` | Weekly, manual | Crash and full-disk tests with more seeds |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
