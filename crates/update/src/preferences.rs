@@ -224,7 +224,7 @@ fn read_registry_consent(
     };
     let value = match raw.vtype {
         REG_DWORD if raw.bytes.len() == 4 => {
-            match u32::from_le_bytes(raw.bytes.try_into().expect("four bytes")) {
+            match u32::from_le_bytes(raw.bytes.as_ref().try_into().expect("four bytes")) {
                 0 => false,
                 1 => true,
                 _ => return Err(UpdatePreferenceError::Malformed),
