@@ -587,6 +587,19 @@ async fn close_active(active: &mut Option<Active>, events: &EventSink) {
         }
     }
 }
+async fn release_results(
+    cache: &crate::hot_cache::HotCache,
+    stores: std::collections::HashMap<QueryId, crate::store::Store>,
+    views: std::collections::HashMap<QueryId, crate::store::Store>,
+) {
+    for query in stores.keys() {
+        cache.remove(*query);
+    }
+    for store in stores.into_values().chain(views.into_values()) {
+        store.dispose().await;
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the actor passes each piece of connection state separately"
@@ -736,23 +749,36 @@ async fn open_session(
     }
 }
 
+pub(crate) async fn supervise(
+    id: ConnectionId,
+    events: crate::event_channel::EventSender,
+    work: impl Future<Output = ()> + Send + 'static,
+) {
+    let Err(stopped) = tokio::spawn(work).await else {
+        return;
+    };
+    if !stopped.is_panic() {
+        return;
+    }
+    let failure = Event::OperationFailed {
+        connection: id,
+        error: DriverError::new(
+            ErrorKind::Internal,
+            "An internal fault closed this connection. The database can have the last change, \
+             so check your data. Then connect again.",
+        ),
+    };
+    for event in [failure, Event::Disconnected { connection: id }] {
+        if events.send(event).await.is_err() {
+            return;
+        }
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the actor passes each piece of connection state separately"
 )]
-async fn release_results(
-    cache: &crate::hot_cache::HotCache,
-    stores: std::collections::HashMap<QueryId, crate::store::Store>,
-    views: std::collections::HashMap<QueryId, crate::store::Store>,
-) {
-    for query in stores.keys() {
-        cache.remove(*query);
-    }
-    for store in stores.into_values().chain(views.into_values()) {
-        store.dispose().await;
-    }
-}
-
 pub(crate) async fn run(
     id: ConnectionId,
     driver: Arc<dyn DatabaseDriver>,

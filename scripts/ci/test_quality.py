@@ -24,6 +24,7 @@ class QualityCommandTest(unittest.TestCase):
             patch.object(quality, "clang_format_tool", return_value="clang-format"),
             patch.object(quality, "actionlint_tool", return_value="actionlint"),
             patch.object(quality, "cargo_deny_tool", return_value="cargo-deny"),
+            patch.object(quality, "cargo_mutants_tool", return_value="cargo-mutants"),
             patch.object(quality, "require_native_dependencies"),
             patch.object(quality, "run_command", side_effect=record),
         ):
@@ -175,6 +176,7 @@ class QualityCommandTest(unittest.TestCase):
             "cargo-deny": 1,
             "tla-check": 1,
             "tla-traces": 1,
+            "mutation": 1,
             "native-dependencies": 1,
             "native-build": 1,
             "native-tests": 1,
@@ -182,6 +184,22 @@ class QualityCommandTest(unittest.TestCase):
         for stage, count in expected.items():
             with self.subTest(stage=stage):
                 self.assertEqual(len(self.run_stage(stage)), count)
+
+    def test_mutation_changes_only_the_safety_rules(self):
+        (command,) = self.run_stage("mutation")
+        files = [
+            command[index + 1]
+            for index, argument in enumerate(command)
+            if argument == "--file"
+        ]
+        self.assertEqual(files, list(quality.MUTATION_FILES))
+        self.assertNotIn("mutation", quality.FAST_STAGES)
+        with (
+            patch.object(quality, "MUTATION_FILES", ("crates/missing.rs",)),
+            patch.object(quality, "cargo_mutants_tool"),
+            self.assertRaisesRegex(quality.QualityError, "missing.rs"),
+        ):
+            quality.mutation()
 
     def test_cpp_scope_is_only_hand_written_sources_and_headers(self):
         files = quality.cpp_files()

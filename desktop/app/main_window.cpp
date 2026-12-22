@@ -86,6 +86,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     arrangeMenus(ui);
     connectWorkspace(ui, storagePath);
     connectDiagnostics();
+    showInternalFaults();
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
     initializePins(ui);

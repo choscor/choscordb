@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/workspace_recovery_state.h"
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -17,8 +18,8 @@ class WorkspaceRecoveryController final : public QObject {
     void watchEditor(SqlEditor* editor);
     QList<SavedWorkspaceTab> snapshotTabs() const;
     void setObjectFactory(std::function<QWidget*(const SavedWorkspaceTab&)> factory);
-    bool isReady() const { return ready_; }
-    bool isClosing() const { return closing_; }
+    bool isReady() const { return state_.status().restored; }
+    bool isClosing() const { return state_.status().closing; }
   public slots:
     void changed();
     void flush();
@@ -50,8 +51,12 @@ class WorkspaceRecoveryController final : public QObject {
     using SqlRevisions = QHash<const SqlEditor*, SqlRevision>;
     QList<SavedWorkspaceTab> snapshot(const SqlRevisions& stored) const;
     SqlRevisions sqlRevisions() const;
-    void beginRestore();
-    void setEnabled(bool enabled);
+    WorkspaceRecoveryState::Step step(WorkspaceRecoveryState::Event event);
+    void fire(WorkspaceRecoveryState::Event event);
+    void perform(WorkspaceRecoveryState::Effect effect);
+    void syncEnabled();
+    void sendSave();
+    bool isFileBusy() const;
     void clearTabs();
     void applyTabs(const QList<SavedWorkspaceTab>& tabs, quint32 activeIndex);
     QTabWidget* tabs_;
@@ -59,15 +64,9 @@ class WorkspaceRecoveryController final : public QObject {
     std::function<QWidget*(const SavedWorkspaceTab&)> objectFactory_;
     QTimer debounce_;
     quint64 pending_ = 0;
-    quint64 revision_ = 0;
-    quint64 sentRevision_ = 0;
     SqlRevisions storedSql_;
     SqlRevisions sentSql_;
-    bool ready_ = false;
-    bool restoring_ = false;
+    WorkspaceRecoveryState state_;
     bool applying_ = false;
-    bool closing_ = false;
-    bool dirty_ = false;
-    bool failed_ = false;
 };
 }

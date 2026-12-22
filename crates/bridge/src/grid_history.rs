@@ -1,6 +1,7 @@
 use crate::ffi;
 use choscordb_core::{GridHistory, GridHistoryAction};
 
+#[derive(Default)]
 pub struct RustGridHistory {
     inner: GridHistory,
 }

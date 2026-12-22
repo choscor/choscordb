@@ -8,6 +8,7 @@ class ControlStyleTest final : public QObject {
   private slots:
     void popupStaysInsideOwner_data();
     void popupStaysInsideOwner();
+    void embeddedPopupInputAndLifetime_data();
     void embeddedPopupInputAndLifetime();
     void contextMenuUsesCursorAndDismissesOutside();
     void contextMenuShadowClickDismisses();

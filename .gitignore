@@ -29,3 +29,4 @@ venv/
 *.[pP][nN][gG]
 !docs/images/*.png
 
+/fuzz/Cargo.lock

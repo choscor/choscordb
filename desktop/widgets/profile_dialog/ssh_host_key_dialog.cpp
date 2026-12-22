@@ -2,6 +2,7 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/field/path_row.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
@@ -9,7 +10,6 @@
 #include "design_system/toast_region/toast_region.h"
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -61,15 +61,9 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     path_->setObjectName("sshHostKeyKnownHosts");
     path_->setMaxLength(16385);
     path_->setText(knownHostsPath);
-    auto* pathRow = new QWidget(this);
-    auto* pathLayout = new QHBoxLayout(pathRow);
-    pathLayout->setContentsMargins(0, 0, 0, 0);
-    pathLayout->setSpacing(design::spacing(design::Spacing::Two));
-    pathValidation_ = new design::FieldValidation(path_, pathRow);
-    pathLayout->addWidget(pathValidation_, 1);
-    auto* browse = new design::Button(tr("Browse…"), pathRow);
-    browse->setVariant(design::ButtonVariant::Outline);
-    pathLayout->addWidget(browse);
+    auto* pathRow = new design::PathRow(path_, this);
+    pathValidation_ = pathRow->validation();
+    auto* browse = pathRow->browse();
     sections->addFormRow(form, tr("Known-hosts file"), pathRow);
     auto* pathHelp = createDescription(EngineAdapter::sshKnownHostsPathRule(), this);
     pathHelp->setObjectName("sshHostKeyKnownHostsHelp");

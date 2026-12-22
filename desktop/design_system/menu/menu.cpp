@@ -95,6 +95,12 @@ QAbstractButton* owningButton(QWidget* origin, const QMenu* menu) {
         return push;
     return nullptr;
 }
+QWidget* menuOrigin(const QMenu& menu) {
+    for (auto* object : menu.menuAction()->associatedObjects())
+        if (auto* parent = qobject_cast<QMenu*>(object); parent && parent != &menu)
+            return parent;
+    return menu.parentWidget();
+}
 class MenuShadowEffect final : public QGraphicsEffect {
   public:
     MenuShadowEffect(QObject* parent, bool expand) : QGraphicsEffect(parent), expand_(expand) {}
@@ -170,8 +176,8 @@ class MenuShadowEffect final : public QGraphicsEffect {
     QPixmap shadow_;
 };
 void polishMenu(QWidget* widget) {
-    if (qobject_cast<QMenu*>(widget) && !widget->graphicsEffect()) {
-        auto* origin = widget->parentWidget();
+    if (auto* menu = qobject_cast<QMenu*>(widget); menu && !widget->graphicsEffect()) {
+        auto* origin = menuOrigin(*menu);
         widget->setWindowFlag(Qt::NoDropShadowWindowHint);
         widget->setAttribute(Qt::WA_TranslucentBackground);
         widget->setGraphicsEffect(new MenuShadowEffect(widget, false));

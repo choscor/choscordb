@@ -95,6 +95,8 @@ class MainWindow final : public QMainWindow {
     void addHelpCommands();
     void addScreenCommands();
     void addNavigationCommands();
+    void addAreaCommands();
+    QList<QWidget*> areas() const;
     void addTableViewMenu();
     void fillRowsMenu(QMenu& menu);
     void syncRowsMenu(QMenu& menu);
@@ -124,6 +126,7 @@ class MainWindow final : public QMainWindow {
     void connectNavigator(const Ui& ui);
     void attachTabsToConnection(quint64 connection);
     void connectDiagnostics();
+    void showInternalFaults();
     void showDiagnosticsExport();
     void initializePins(const Ui& ui);
     void renderPins();

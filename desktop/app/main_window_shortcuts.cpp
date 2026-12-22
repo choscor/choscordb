@@ -4,14 +4,17 @@
 #include "app/object_explorer.h"
 #include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
+#include "app/window_areas.h"
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/quick_search/quick_search_dialog.h"
+#include "widgets/search_panel/search_panel.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QMenu>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QWidget>
 
 namespace choscordb {
 QueryWorkspace* MainWindow::currentGridWorkspace() const {
@@ -71,6 +74,28 @@ void MainWindow::addNavigationCommands() {
                                        qobject_cast<SqlEditor*>(editors_->currentWidget()));
     });
     addTableViewMenu();
+    addAreaCommands();
+}
+QList<QWidget*> MainWindow::areas() const {
+    QList<QWidget*> areas = {findChild<QWidget*>("navigator"),
+                             findChild<QWidget*>("queryToolbarContainer"), editors_->tabBar()};
+    if (const auto* object = currentObject())
+        appendAreasOf(areas, *object);
+    else
+        areas.append(editors_->currentWidget());
+    areas.append(search_);
+    appendAreasOf(areas, *sqlResultArea_);
+    areas.removeAll(nullptr);
+    return areas;
+}
+void MainWindow::addAreaCommands() {
+    const auto command = [this](const QString& id, const QString& text, const char* shortcut,
+                                int step) {
+        connect(addCommand(id, text, QKeySequence(shortcut)), &QAction::triggered, this,
+                [this, step] { focusNextArea(areas(), step); });
+    };
+    command("next_area", tr("Next area"), "F6", 1);
+    command("previous_area", tr("Previous area"), "Shift+F6", -1);
 }
 void MainWindow::addTableViewMenu() {
     auto* menu = new QMenu(tr("Table view"), this);
