@@ -12,3 +12,7 @@ choscordb-driver-api = { path = "../driver-api" }
 tree-sitter = "0.26"
 tree-sitter-sequel = "=0.3.11"
 regex = "1"
+
+[dev-dependencies]
+choscordb-test-inputs = { path = "../test-inputs" }
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -231,13 +231,21 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
         value.replace(quote, &format!("{quote}{quote}"))
     ))
 }
+fn real_literal(value: f64, dialect: SqlDialect) -> String {
+    let text = real_text(value);
+    if dialect == SqlDialect::Sqlite && !text.contains(['.', 'e', 'E']) {
+        format!("{text}.0")
+    } else {
+        text
+    }
+}
 pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
     Ok(match value {
         Value::Null => "NULL".into(),
         Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
         Value::Bool(v) => if *v { "TRUE" } else { "FALSE" }.into(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) if v.is_finite() => real_text(*v),
+        Value::Real(v) if v.is_finite() => real_literal(*v, dialect),
         Value::Real(_) => {
             return Err(invalid(
                 "Nonfinite floating values require a database-specific cast",
