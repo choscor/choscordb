@@ -274,6 +274,7 @@ cmake --preset iwyu && cmake --build --preset iwyu --target choscordb-iwyu
 
 Clang also uses `-Wmissing-designated-field-initializers`, and macOS builds define the `unix` and `linux` macros.
 Thus a macOS build finds some GCC errors before the Linux build does.
+The Linux job in `cross-platform-release.yml` runs Clippy, because the macOS jobs do not compile the Linux code.
 
 ## Dependency licenses
 
