@@ -70,7 +70,7 @@ fn failure(identity: &TlsIdentity) -> String {
 
 #[test]
 fn each_key_format_makes_an_identity_that_the_platform_accepts() {
-    for (certificate, key, password) in [
+    for (index, (certificate, key, password)) in [
         ("rsa.crt", Some("rsa-pkcs8.key"), None),
         ("rsa.crt", Some("rsa-pkcs1.key"), None),
         ("rsa.crt", Some("rsa-pkcs8.der"), None),
@@ -79,20 +79,22 @@ fn each_key_format_makes_an_identity_that_the_platform_accepts() {
         ("ec.crt", Some("ec-sec1.key"), None),
         ("ec-combined.pem", None, None),
         ("rsa.p12", None, Some("fixture")),
-    ] {
-        let name = format!("{certificate} {key:?}");
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let loaded = client_identity(&identity(certificate, key, password))
-            .unwrap_or_else(|error| panic!("{name}: {}", error.message));
+            .unwrap_or_else(|error| panic!("case {index}: {}", error.message));
         native_tls::Identity::from_pkcs12(&loaded.archive, loaded.password.expose())
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
+            .unwrap_or_else(|error| panic!("case {index}: {error}"));
     }
 }
 
 #[test]
 fn an_unusable_key_gives_a_typed_error_that_names_the_fix() {
     let key = |key, password| failure(&identity("rsa.crt", Some(key), password));
-    assert!(key("rsa-encrypted.key", None).contains("key password"));
-    assert!(key("rsa-encrypted.key", Some("wrong")).contains("key password"));
+    assert!(key("rsa-encrypted.key", None).contains("Enter the key password"));
+    assert!(key("rsa-encrypted.key", Some("wrong")).contains("Check the key password"));
     assert!(key("rsa-legacy.key", Some("fixture")).contains("openssl pkcs8 -topk8"));
     assert!(key("rsa.crt", None).contains("Choose the client key file"));
     assert!(key("missing.key", None).contains("Cannot read the client key file"));
