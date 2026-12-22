@@ -25,6 +25,7 @@
 - A deleted row is now red in each cell, and one continuous line crosses it. A selected or hovered cell keeps the color of its change in a deeper shade.
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
+- Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
 
 ## [0.2.1]
 

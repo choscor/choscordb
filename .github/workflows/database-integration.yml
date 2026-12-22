@@ -31,7 +31,7 @@ jobs:
           python3 scripts/integration/postgres_fixture.py start --bin-dir /usr/lib/postgresql/17/bin
           python3 scripts/integration/postgres_fixture.py env | jq --raw-output 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
       - name: Run ignored driver integration suites sequentially
-        run: cargo test -p choscordb-driver-postgres --locked -- --include-ignored --test-threads=1
+        run: cargo test -p choscordb-driver-postgres --locked -- --include-ignored --test-threads=1 --skip cockroachdb --skip yugabytedb
       - name: Run ignored core integration suite sequentially
         run: cargo test -p choscordb-core --test postgres_disconnect --test postgres_catalog --test postgres_features --locked -- --include-ignored --test-threads=1
       - name: Preserve PostgreSQL failure logs

@@ -89,6 +89,7 @@ class MainWindow final : public QMainWindow {
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
+    void attachTabsToConnection(quint64 connection);
     void connectDiagnostics();
     void showDiagnosticsExport();
     void initializePins(const Ui& ui);

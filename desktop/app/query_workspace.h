@@ -156,6 +156,7 @@ class QueryWorkspace final : public QObject {
         return pendingTransactions_.contains(connection);
     }
     const QList<LiveConnection>& liveConnections() const { return liveConnections_; }
+    bool connectionAvailable(quint64 connection) const;
     std::optional<QString> liveConnectionLabel(quint64 connection) const;
     QString connectionToneCode(quint64 connection) const {
         return connectionTags_.value(connection).tone;
@@ -337,7 +338,6 @@ class QueryWorkspace final : public QObject {
     void updateSetNullAction();
     void updateResultHeader(bool displayedResult, bool inFlight);
     void updatePendingChanges(bool displayedResult);
-    bool connectionAvailable(quint64 connection) const;
     bool queryAvailable() const;
     bool workInFlight() const;
     const TransactionGuard& editTransactionGuard() const;
