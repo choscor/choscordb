@@ -342,10 +342,11 @@ The release gate also calls each other workflow.
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
+| `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
-| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
 | `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
@@ -357,7 +358,8 @@ The release gate also calls each other workflow.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
 - `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
 - Do not add the Rust and C++ percentages together.
-- Sanitizers instrument first-party C++ only.
+- The sanitizers in `dynamic-analysis.yml` instrument first-party C++ only. `duckdb-integration.yml` instruments the unsafe Rust code that calls DuckDB, and `fuzz.yml` instruments all Rust code of the fuzz targets.
+- `fuzz.yml` names only the target that has a fault, because the logs are public. Read [Fuzz tests](testing.md#fuzz-tests) to find the fault on your computer.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.

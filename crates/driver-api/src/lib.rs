@@ -18,6 +18,8 @@ mod driver;
 mod edit_query;
 mod edit_value;
 mod error;
+mod fault;
+pub use fault::contain_fault;
 mod foreign_key_filter;
 mod geometry;
 mod grid_edit;
