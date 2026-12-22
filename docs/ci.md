@@ -217,7 +217,7 @@ This check needs a base ref, so it is not a `fast` stage.
 | --- | --- | --- |
 | `ci.yml` | Pull requests, pushes to `main` or `master`, manual | Deterministic quality, Rust and native, native static analysis, PostgreSQL 17 integration, MySQL 8.4 integration |
 | `coverage.yml` | Pull requests, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
-| `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests |
+| `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
