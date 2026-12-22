@@ -230,6 +230,7 @@ The configuration is in `.clang-tidy`. It turns off these checks:
 `tests/.clang-tidy` also turns off the null pointer and optional checks, because the analyzer does not know that `QVERIFY` stops a test.
 It also permits an enum value that is out of range, because a test must send bad input.
 It also permits an assignment in a condition, because `QTRY_VERIFY` must do the search again at each attempt.
+It also permits a list that grows in a loop, because the speed of test data is not important.
 
 ### source-inventory
 

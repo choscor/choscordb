@@ -5,5 +5,6 @@ Checks: >-
   -bugprone-assignment-in-selection-statement,
   -bugprone-unchecked-optional-access,
   -clang-analyzer-core.CallAndMessage,
-  -clang-analyzer-optin.core.EnumCastOutOfRange
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -performance-inefficient-vector-operation
 ...
