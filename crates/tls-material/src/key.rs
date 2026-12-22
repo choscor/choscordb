@@ -1,5 +1,5 @@
 use crate::{invalid, is_pem};
-use choscordb_driver_api::Result;
+use choscordb_driver_api::{Result, Secret};
 use pkcs8::{
     AlgorithmIdentifierRef, EncryptedPrivateKeyInfoRef, ObjectIdentifier, PrivateKeyInfoRef,
     der::{Decode, Encode, asn1::OctetStringRef},
@@ -14,7 +14,7 @@ fn malformed() -> choscordb_driver_api::DriverError {
     invalid("The client key file does not contain a valid private key. Use a PEM or DER file.")
 }
 
-pub(crate) fn private_key(bytes: &[u8], password: &str) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn private_key(bytes: &[u8], password: Option<&Secret>) -> Result<Zeroizing<Vec<u8>>> {
     if !is_pem(bytes) {
         return plain(bytes)
             .or_else(|_| pkcs1(bytes))
@@ -44,10 +44,12 @@ fn plain(der: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     Ok(Zeroizing::new(der.to_vec()))
 }
 
-fn decrypt(der: &[u8], password: &str) -> Result<Zeroizing<Vec<u8>>> {
+fn decrypt(der: &[u8], password: Option<&Secret>) -> Result<Zeroizing<Vec<u8>>> {
     let encrypted = EncryptedPrivateKeyInfoRef::from_der(der).map_err(|_| malformed())?;
+    let password =
+        password.ok_or_else(|| invalid("The client key is encrypted. Enter the key password."))?;
     let document = encrypted
-        .decrypt(password)
+        .decrypt(password.expose())
         .map_err(|_| invalid("Cannot unlock the client key. Check the key password."))?;
     Ok(Zeroizing::new(document.as_bytes().to_vec()))
 }

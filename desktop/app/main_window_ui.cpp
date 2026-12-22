@@ -1,4 +1,3 @@
-#include "app/error_feedback.h"
 #include "app/main_window.h"
 #include "design_system/panel_state/panel_state.h"
 
@@ -107,26 +106,30 @@ MainWindow::Ui MainWindow::buildUi() {
     auto* editMenu = menuBar()->addMenu(tr("&Edit"));
     QList<QAction*> editingActions;
     auto editorAction = [this, editMenu, &editingActions](const QString& id, const QString& title,
-                                                          QKeySequence shortcut, auto method) {
+                                                          QKeySequence shortcut, auto method,
+                                                          auto handledByGrid) {
         auto* action = editMenu->addAction(title);
         action->setShortcut(shortcut);
         preferences_->addAction(id, action);
         editingActions.append(action);
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        connect(action, &QAction::triggered, this, [this, method] {
-            if (!editors_->isEnabled())
+        connect(action, &QAction::triggered, this, [this, method, handledByGrid] {
+            if (handledByGrid() || !editors_->isEnabled())
                 return;
             if (auto* e = qobject_cast<SqlEditor*>(editors_->currentWidget());
                 e && showScreen(Screen::Sql))
                 (e->*method)();
         });
     };
-    editorAction("undo", tr("Undo"), QKeySequence::Undo, &SqlEditor::undo);
-    editorAction("redo", tr("Redo"), QKeySequence::Redo, &SqlEditor::redo);
+    const auto editorOnly = [] { return false; };
+    editorAction("undo", tr("Undo"), QKeySequence::Undo, &SqlEditor::undo,
+                 [this] { return replayFocusedGridEdit(false); });
+    editorAction("redo", tr("Redo"), QKeySequence::Redo, &SqlEditor::redo,
+                 [this] { return replayFocusedGridEdit(true); });
     editMenu->addSeparator();
-    editorAction("cut", tr("Cut"), QKeySequence::Cut, &SqlEditor::cut);
-    editorAction("copy", tr("Copy"), QKeySequence::Copy, &SqlEditor::copy);
-    editorAction("paste", tr("Paste"), QKeySequence::Paste, &SqlEditor::paste);
+    editorAction("cut", tr("Cut"), QKeySequence::Cut, &SqlEditor::cut, editorOnly);
+    editorAction("copy", tr("Copy"), QKeySequence::Copy, &SqlEditor::copy, editorOnly);
+    editorAction("paste", tr("Paste"), QKeySequence::Paste, &SqlEditor::paste, editorOnly);
     auto* queryMenu = menuBar()->addMenu(tr("&Query"));
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
@@ -183,7 +186,7 @@ MainWindow::Ui MainWindow::buildUi() {
         if (!dialog) {
             const auto version = QApplication::applicationVersion();
             const auto text = version.isEmpty() ? tr("ChoscorDB") : tr("ChoscorDB %1").arg(version);
-            dialog = new ConfirmationDialog(QMessageBox::Information, tr("About ChoscorDB"), text,
+            dialog = new ConfirmationDialog(QMessageBox::NoIcon, tr("About ChoscorDB"), text,
                                             QMessageBox::Ok, this);
             dialog->setObjectName("aboutChoscorDBDialog");
             dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -765,8 +768,8 @@ MainWindow::Ui MainWindow::buildUi() {
     paneHeaderLayout->addWidget(exportResult);
     const auto resultEdits = createGridEditBar(
         paneHeader, {"queryResultEditBar", "queryResultAddRow", "queryResultDeleteRows",
-                     "queryResultRestoreRows", "queryResultSetNull", "queryResultDiscardEdits",
-                     "queryResultApplyEdits"});
+                     "queryResultRestoreRows", "queryResultSetNull", "queryResultUndoEdit",
+                     "queryResultRedoEdit", "queryResultDiscardEdits", "queryResultApplyEdits"});
     paneHeaderLayout->addWidget(resultEdits.bar);
     auto* resultEditReason = createEditReasonLabel("queryResultEditReason", paneHeader);
     paneHeaderLayout->addWidget(resultEditReason);
@@ -882,7 +885,6 @@ MainWindow::Ui MainWindow::buildUi() {
     toast_ = new ToastRegion;
     auto* toast = toast_;
     centralHostLayout->addWidget(screens_, 1);
-    errorFeedback_ = new ErrorFeedback(this, toast_);
     setCentralWidget(centralHost);
     toast_->attachTo(this);
     return {
@@ -942,6 +944,8 @@ MainWindow::Ui MainWindow::buildUi() {
         .deleteResultRows = resultEdits.deleteRows,
         .restoreResultRows = resultEdits.restoreRows,
         .nullResultCell = resultEdits.setNull,
+        .undoResultEdit = resultEdits.undoEdit,
+        .redoResultEdit = resultEdits.redoEdit,
         .discardResultEdits = resultEdits.discardEdits,
         .applyResultEdits = resultEdits.applyEdits,
         .resultEditBar = resultEdits.bar,

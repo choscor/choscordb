@@ -90,7 +90,6 @@ pub fn root_certificates(path: &Path) -> Result<Vec<Vec<u8>>> {
 
 pub fn client_identity(identity: &TlsIdentity) -> Result<ClientIdentity> {
     const NAME: &str = "client certificate file";
-    let password = identity.password.as_ref().map_or("", Secret::expose);
     let certificate = read(&identity.path, NAME)?;
     let key = match &identity.key_path {
         Some(path) => read(path, "client key file")?,
@@ -98,13 +97,16 @@ pub fn client_identity(identity: &TlsIdentity) -> Result<ClientIdentity> {
         None => {
             return Ok(ClientIdentity {
                 archive: certificate,
-                password: Secret::new(password),
+                password: identity.password.as_ref().map_or_else(
+                    || Secret::new(String::new()),
+                    |password| Secret::new(password.expose()),
+                ),
             });
         }
     };
     bundle(
         &certificates(&certificate, NAME)?,
-        &key::private_key(&key, password)?,
+        &key::private_key(&key, identity.password.as_ref())?,
     )
 }
 

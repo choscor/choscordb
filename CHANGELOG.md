@@ -10,6 +10,12 @@
 - The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
 - Errors in dialogs now have more space and rounded corners.
 - Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.
+- Undo and redo staged grid changes with toolbar buttons, Ctrl+Z and Ctrl+Shift+Z, or the Edit menu, in SQL results and object data. This includes cell edits, NULL, paste, added, duplicated, deleted and restored rows, and Discard. Applied changes are saved in the database and cannot be undone.
+- Each failure now shows one time and says what failed and what to do next. A failed command, connection or file shows one notification that stays until you close it, instead of a dialog or a line in Messages. A failed query stays in Messages, and a failed filter shows below the filter bar and keeps the previous result.
+- A filter error now names the wrong column or part and tells you how to correct it, without internal SQL, and the filter field gets a red border. The filter bar shows only while Results is open.
+- A deleted row is now red in each cell, and one continuous line crosses it. A selected or hovered cell keeps the color of its change in a deeper shade.
+- A changed cell shows only its fill, without a border on its left.
+- The status line now fills the full width of the result pane.
 
 ## [0.2.1]
 

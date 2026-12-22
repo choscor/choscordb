@@ -1122,8 +1122,12 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                             |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .map_err(normalize)?;
-                    budget.available(&mut index, "Unique", unique)?;
-                    budget.available(&mut index, "Partial", partial)?;
+                    budget.available(&mut index, "Unique", MetadataProperty::flag_text(unique))?;
+                    budget.available(
+                        &mut index,
+                        "Partial",
+                        MetadataProperty::flag_text(partial),
+                    )?;
                     budget.property(
                         &mut index,
                         match definition {
@@ -1335,8 +1339,8 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                     ObjectKind::Index | ObjectKind::UniqueKey => {
                         let name = &p[3];
                         let (unique, partial): (bool, bool) = db.query_row("SELECT \"unique\",partial FROM pragma_index_list(?1,?2) WHERE name=?3", params![table, schema, name], |r| Ok((r.get(0)?, r.get(1)?))).map_err(normalize)?;
-                        budget.available(obj, "Unique", unique)?;
-                        budget.available(obj, "Partial", partial)?;
+                        budget.available(obj, "Unique", MetadataProperty::flag_text(unique))?;
+                        budget.available(obj, "Partial", MetadataProperty::flag_text(partial))?;
                         let mut q = db.prepare("SELECT name,cid FROM pragma_index_xinfo(?1,?2) WHERE key=1 ORDER BY seqno LIMIT 10001").map_err(normalize)?;
                         let mut rows = q.query(params![name, schema]).map_err(normalize)?;
                         let mut columns = String::new();

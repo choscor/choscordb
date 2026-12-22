@@ -229,16 +229,20 @@ void ToastRegion::placeOverlay() {
     QRect card(qMax(0, overlayHost_->width() - this->width() - inset),
                qMax(0, overlayHost_->height() - this->height() - inset), this->width(),
                this->height());
-    const auto statusLines = overlayHost_->findChildren<design::StatusLine*>();
+    QList<QWidget*> obstacles;
+    for (auto* line : overlayHost_->findChildren<design::StatusLine*>())
+        obstacles.append(line);
+    if (auto* dialog = design::DialogPresentation::activeDialog(overlayHost_))
+        obstacles.append(dialog->findChildren<QWidget*>("dialogSectionsFooter"));
     for (bool moved = true; moved && card.top() > 0;) {
         moved = false;
-        for (const auto* line : statusLines) {
-            if (!line->isVisible())
+        for (const auto* obstacle : obstacles) {
+            if (!obstacle->isVisible())
                 continue;
-            const QRect lineRect(line->mapTo(overlayHost_.data(), QPoint()), line->size());
-            if (!lineRect.intersects(card))
+            const QRect area(obstacle->mapTo(overlayHost_.data(), QPoint()), obstacle->size());
+            if (!area.intersects(card))
                 continue;
-            card.moveBottom(qMax(card.height() - 1, lineRect.top() - inset - 1));
+            card.moveBottom(qMax(card.height() - 1, area.top() - inset - 1));
             moved = true;
         }
     }
@@ -342,8 +346,13 @@ void ToastRegion::refreshReplacingNotice() {
         clearNotice();
         return;
     }
-    if (showing || (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
-                    !replacingNotices_.empty())) {
+    const bool failure =
+        !replacingNotices_.empty() && replacingNotices_.back().variant == ToastVariant::Danger;
+    const bool coversSuccess = failure && !pinned_ && currentNotice_ && !currentNotice_->progress &&
+                               currentNotice_->variant == ToastVariant::Success;
+    if (showing || coversSuccess ||
+        (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
+         !replacingNotices_.empty())) {
         currentNotice_ = replacingNotice();
         renderNotice(*currentNotice_);
     }
@@ -409,8 +418,11 @@ void ToastRegion::showProgress(const QString& title, const QString& detail) {
     renderProgress(title, detail);
 }
 void ToastRegion::showNextNotice() {
-    if (currentNotice_ && currentNotice_->count > 0)
-        replacingNotices_.clear();
+    if (currentNotice_ && currentNotice_->count > 0 && !replacingNotices_.empty()) {
+        replacingNotices_.pop_back();
+        std::erase_if(replacingNotices_,
+                      [](const Notice& notice) { return notice.variant != ToastVariant::Danger; });
+    }
     currentNotice_.reset();
     if (!queuedNotices_.empty()) {
         currentNotice_ = queuedNotices_.front();

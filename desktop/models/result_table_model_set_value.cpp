@@ -2,6 +2,7 @@
 #include "models/result_table_model_p.h"
 #include <limits>
 #include <unordered_set>
+#include <utility>
 
 namespace choscordb {
 std::vector<QString> ResultTableModel::expressionRow(std::size_t row) const {
@@ -25,8 +26,15 @@ std::optional<bool> ResultTableModel::columnNullable(int column) const {
     return std::nullopt;
 }
 bool ResultTableModel::stageCell(const QModelIndex& index, Cell value, const QString& expression) {
-    if (index.model() != this || !cellWritable(index.row(), index.column()) ||
-        !stageCellAt(index.row(), index.column(), std::move(value), expression))
+    if (index.model() != this || !cellWritable(index.row(), index.column()))
+        return false;
+    const auto action = expression.isEmpty() && std::holds_alternative<std::monostate>(value)
+                            ? GridHistoryAction::SetNull
+                            : GridHistoryAction::EditCell;
+    startStep();
+    const bool staged = stageCellAt(index.row(), index.column(), std::move(value), expression);
+    finishStep(action);
+    if (!staged)
         return false;
     emit dataChanged(index, index);
     emit pendingEditsChanged(hasPendingEdits());
@@ -36,6 +44,11 @@ bool ResultTableModel::omitInsertedCell(const QModelIndex& index) {
     if (index.model() != this || !cellWritable(index.row(), index.column()) ||
         !inserted_[index.row()])
         return false;
+    if (!touched(index.row(), index.column()))
+        return true;
+    startStep();
+    recordCell(index.row(), index.column(), Cell{});
+    finishStep(GridHistoryAction::EditCell);
     if (const auto found = edits_.find(cellKey(index.row(), index.column()));
         found != edits_.end()) {
         stagedBytes_ -= found->second.bytes;
@@ -46,7 +59,7 @@ bool ResultTableModel::omitInsertedCell(const QModelIndex& index) {
     emit pendingEditsChanged(hasPendingEdits());
     return true;
 }
-QString ResultTableModel::stageCells(std::vector<StagedCell> cells) {
+QString ResultTableModel::stageCells(std::vector<StagedCell> cells, GridHistoryAction action) {
     result_model_detail::AllocationCounter needed{std::numeric_limits<std::size_t>::max()};
     std::unordered_set<quint64> seen;
     std::size_t released = 0;
@@ -69,21 +82,21 @@ QString ResultTableModel::stageCells(std::vector<StagedCell> cells) {
     if (cells.empty())
         return {};
     int top = rowCount(), bottom = -1, left = columnCount(), right = -1;
-    QString error;
+    startStep();
     for (auto& cell : cells) {
         if (!stageCellAt(cell.row, cell.column, std::move(cell.value), {})) {
-            error = budgetError;
-            break;
+            auto partial = std::exchange(recording_, std::nullopt);
+            replayChanges(partial->changes, true);
+            return budgetError;
         }
         top = std::min(top, cell.row);
         bottom = std::max(bottom, cell.row);
         left = std::min(left, cell.column);
         right = std::max(right, cell.column);
     }
-    if (bottom >= 0) {
-        emit dataChanged(index(top, left), index(bottom, right));
-        emit pendingEditsChanged(hasPendingEdits());
-    }
-    return error;
+    finishStep(action);
+    emit dataChanged(index(top, left), index(bottom, right));
+    emit pendingEditsChanged(hasPendingEdits());
+    return {};
 }
 }

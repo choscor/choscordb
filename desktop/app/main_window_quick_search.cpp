@@ -77,9 +77,9 @@ void MainWindow::showQuickSearch() {
                     const auto match = found.isEmpty() ? TextSpan{} : found.first();
                     quickHistoryRows_.append(
                         {tr("History"), matchSnippet(entry.sql, match.start, match.length),
-                         tr("%1 · %2 · %3 · %4")
+                         tr("%1 · %2 · %3")
                              .arg(HistoryModel::connectionLabel(entry, profileNames), when,
-                                  entry.status, entry.id.left(8)),
+                                  entry.status),
                          id, design::Icon::Refresh});
                     quickHistoryMatches_.insert(id, QVariant::fromValue(entry));
                 }
@@ -254,8 +254,6 @@ void MainWindow::updateQuickSearch(const QString& query) {
         if (auto* editor = qobject_cast<SqlEditor*>(editors_->widget(index));
             editor && !editor->filePath().isEmpty())
             context += QStringLiteral(" · ") + editor->filePath();
-        else if (auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(index)))
-            context += QStringLiteral(" · ") + object->property("objectProfileId").toString();
         const auto icon =
             qobject_cast<ObjectExplorer*>(editors_->widget(index))
                 ? objectKindIcon(editors_->widget(index)->property("objectType").toString())
@@ -297,10 +295,9 @@ void MainWindow::updateQuickSearch(const QString& query) {
             const QString id = QStringLiteral("recent-object:%1:%2").arg(generation).arg(++ordinal);
             quickObjectRows_.append(
                 {tr("Object"), object.value(QStringLiteral("name")).toString(),
-                 tr("Recent · %1 · %2 · connection %3")
-                     .arg(object.value(QStringLiteral("kind")).toString())
-                     .arg(object.value(QStringLiteral("qualifiedName")).toString())
-                     .arg(object.value(QStringLiteral("connection")).toULongLong()),
+                 tr("Recent · %1 · %2")
+                     .arg(object.value(QStringLiteral("kind")).toString(),
+                          object.value(QStringLiteral("qualifiedName")).toString()),
                  id, objectKindIcon(object.value(QStringLiteral("kind")).toString())});
             quickObjectMatches_.insert(id, object);
         }
@@ -381,6 +378,7 @@ void MainWindow::renderQuickSearch() {
          .historyIncomplete = quickHistoryIncomplete_,
          .historyClearing = quickHistoryClearing_,
          .historyEmpty = quickHistoryReady_ && quickHistoryRows_.isEmpty(),
+         .noResults = results.isEmpty(),
          .filtered = !needle.isEmpty(),
          .recordingOff = quickHistoryPolicyKnown_ && !quickHistoryRecordingEnabled_,
          .policyError = quickHistoryPolicyError_,
@@ -456,7 +454,7 @@ void MainWindow::updateQuickObjectRows() {
         const QString id = QStringLiteral("object:") + identity.join('.');
         quickObjectRows_.append(
             {tr("Object"), object.name,
-             tr("%1 · %2 · %3").arg(object.context, object.qualifiedName, object.kind), id,
+             tr("%1 · %2 · %3").arg(object.kind, object.context, object.qualifiedName), id,
              objectKindIcon(object.kind)});
         quickObjectMatches_.insert(
             id, {{QStringLiteral("connection"), QVariant::fromValue<qulonglong>(object.connection)},

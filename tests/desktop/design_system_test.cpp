@@ -69,6 +69,12 @@ class DesignSystemTest final : public QObject {
         line.showNotice("Copied 3 rows", 30);
         QCOMPARE(outcome.text(), QString("Copied 3 rows"));
         QTRY_COMPARE(outcome.text(), QString("Executed"));
+        line.setContent({"orders", "Failed", {}, {}, {}, {}}, StatusLine::State::Error);
+        QCOMPARE(line.accessibleName(), QString("Error"));
+        line.showNotice("Copied 3 rows", 30);
+        QCOMPARE(line.accessibleName(), QString("Status"));
+        QTRY_COMPARE(outcome.text(), QString("Failed"));
+        QCOMPARE(line.accessibleName(), QString("Error"));
         bool passed = false;
         line.showNotice("Copied 3 rows", 30);
         line.showNotice("Reconnecting…", 0);

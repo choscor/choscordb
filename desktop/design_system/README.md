@@ -21,7 +21,7 @@ This library owns reusable presentation and Qt control customization.
 | Tool button | `tool_button/`: QToolButton states and menu-indicator rules |
 | Toolbar | `toolbar/`: toolbar geometry, separators, and muted workspace variant |
 | Panel state | `panel_state/`: one centered placeholder `Text` for empty, no-match and failed panels; failed uses the `fieldError` role, the others the `description` role |
-| Status line | `status_line/`: shared single-row workspace layout, Body typography, paging, overflow, `kumo-<status>-tint` fills with status text (neutral uses `kumo-elevated`), loading icon, and complete Details |
+| Status line | `status_line/`: shared single-row workspace layout, Body typography, paging, a leading tag (`previewStatusTagged`), overflow, `kumo-<status>-tint` fills with status text (neutral uses `kumo-elevated`), loading icon, and complete Details |
 | Tabs | `tabs/`: segmented pane and document variants, `SegmentedControl` for button segments, left-aligned document labels, and tab-close painting |
 | Table | `table/`: table font, row styles, and interactive result headers |
 | Tree | `tree/`: navigation rows and branch painting |
@@ -45,7 +45,7 @@ This library owns reusable presentation and Qt control customization.
 | Dialog shell | `dialog_shell/`: reusable nonmodal `QDialog` shell, content/status styles, and `createSections()` for edge-to-edge dialog sections (`ModalDialog` has the same) |
 | Dialog sections | `dialog_sections/`: Kumo dialog header, growing body, and elevated padded footer for dialogs; an empty footer and its separator stay hidden; `addDismissButton()` adds the shared header close button |
 | Confirmation dialog | `confirmation_dialog/`: reusable QMessageBox contract and presentation |
-| Toast region | `toast_region/`: host-attached queued notices with `kumo-<status>-tint` fills, status text and a status icon; a neutral progress notice; reading-time and focus/hover pauses, pinned failures, one replacing notice with a count (`previewToast_replacing`), and bounded full Details |
+| Toast region | `toast_region/`: host-attached queued notices with `kumo-<status>-tint` fills, status text and a status icon; a neutral progress notice; reading-time and focus/hover pauses, pinned failures, one replacing notice with a count that shows the earlier error after a dismissal (`previewToast_replacing`), and bounded full Details |
 | Shared glyphs | `control_glyphs/`: select/spin overlays and arrow painting; Qt retains hit testing |
 
 Stock Qt widgets remain stock widgets. Their owning modules supply styles and,

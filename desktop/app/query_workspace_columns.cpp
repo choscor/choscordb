@@ -25,7 +25,8 @@ void QueryWorkspace::setupColumnChooser() {
     connect(adapter_, &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString& error) {
                 if (token == hiddenColumnsToken_)
-                    message(tr("Hidden columns: %1").arg(error));
+                    reportFailure(tr("Could not save the hidden columns"), error,
+                                  RecoveryHint::Retry);
             });
 }
 void QueryWorkspace::setColumnContext(const QString& context) {
@@ -59,7 +60,7 @@ void QueryWorkspace::setColumnHidden(const QString& name, bool hide) {
     const auto next =
         EngineAdapter::toggleHiddenColumn(hiddenColumns_, name, hide, resultColumnNames());
     if (!next.error.isEmpty()) {
-        message(next.error);
+        reportBlocked(next.error);
         return;
     }
     storeHiddenColumns(next.hidden);

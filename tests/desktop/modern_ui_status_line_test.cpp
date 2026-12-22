@@ -9,6 +9,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "modern_ui_test.h"
 #include "screen_state_checks.h"
+#include "toast_checks.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
@@ -152,34 +153,26 @@ void ModernUiTest::resultFooterTracksOperationOutcome() {
              choscordb::design::secondaryBanner(theme->resolvedTheme().colors).fill);
 }
 
-void ModernUiTest::connectionAttemptFailureIsAnOperationError() {
+void ModernUiTest::failedConnectionAttemptShowsOneToastAndKeepsTheResultStatus() {
     choscordb::MainWindow window;
     window.show();
     window.findChild<QAction*>("newQuery")->trigger();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    workspace->connectSqlite(directory.filePath("missing/database.sqlite"));
     auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
-    QTRY_VERIFY(!messages->toPlainText().isEmpty());
-    auto* panes = window.findChild<QTabBar*>("sqlResultPaneTabs");
-    QVERIFY(panes && panes->isVisible());
-    QCOMPARE(panes->count(), 2);
-    QCOMPARE(panes->tabText(0), QString("Results"));
-    QCOMPARE(panes->tabText(1), QString("Messages"));
-    QTRY_COMPARE(panes->currentIndex(), 1);
-    QVERIFY(messages->isVisible());
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(0).center());
-    QVERIFY(!messages->isVisible());
-    QCOMPARE(window.findChild<QStackedWidget*>("sqlResultViews")->currentIndex(), 0);
-    QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(1).center());
-    QVERIFY(messages->isVisible());
     auto* footer = window.findChild<QWidget*>("sqlResultFooter");
-    QCOMPARE(footer->palette().color(QPalette::Window),
-             choscordb::design::composite(
-                 choscordb::design::resolvedThemeForWidget(window).colors.dangerTint,
-                 choscordb::design::resolvedThemeForWidget(window).colors.base));
-    QVERIFY(footer->toolTip().contains("Failed. Retry the query."));
+    auto* panes = window.findChild<QTabBar*>("sqlResultPaneTabs");
+    QVERIFY(messages && footer && panes);
+    const auto status = footer->toolTip();
+    const int pane = panes->currentIndex();
+    workspace->connectSqlite(directory.filePath("missing/database.sqlite"));
+    QTRY_VERIFY(toastMessage(&window).contains("Could not connect"));
+    QVERIFY(toastMessage(&window).contains("Check the connection"));
+    QVERIFY(!toastMessage(&window).contains("notices"));
+    QVERIFY(messages->toPlainText().isEmpty());
+    QCOMPARE(panes->currentIndex(), pane);
+    QCOMPARE(footer->toolTip(), status);
 }
 
 void ModernUiTest::sqlDocumentSwitchKeepsFooterAndResultOwnershipTogether() {
@@ -429,6 +422,12 @@ void ModernUiTest::partialCompletionCatalogNoticeUsesTheResultFooter() {
     emit completion->partialCatalog(true);
     QVERIFY(footer->accessibleDescription().contains("Suggestions use loaded navigator objects"));
     QVERIFY(!toast->text().contains("Suggestions"));
+    emit completion->partialCatalog(false);
+    footer->setContent({{}, "Failed. Retry the query.", {}, {}, {}, {}},
+                       choscordb::design::StatusLine::State::Error);
+    emit completion->partialCatalog(true);
+    QVERIFY(footer->accessibleDescription().contains("Failed. Retry the query."));
+    QVERIFY(!footer->accessibleDescription().contains("Suggestions"));
 }
 
 void ModernUiTest::operationFailureRemainsRedAfterDisconnectCleanup() {

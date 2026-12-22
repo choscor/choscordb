@@ -22,6 +22,8 @@ class ControlStyleTest final : public QObject {
     void comboPopupDelegatePaintsNormalWeight();
     void appMenusSuppressDuplicateNativeShadows_data();
     void appMenusSuppressDuplicateNativeShadows();
+    void enterChoosesAnOptionWithoutPressingTheDefaultButton_data();
+    void enterChoosesAnOptionWithoutPressingTheDefaultButton();
     void selectArrowPreservesPopupInput();
     void menuPanelHasReferenceMinimumWidthOutsideItsShadow();
     void paneTabsPaintReferenceInsetsWithoutMovingDocumentTabs();

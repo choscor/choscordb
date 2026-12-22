@@ -98,19 +98,21 @@ void EditorPreferencesController::initialize(EngineAdapter* adapter) {
                 if (validation.ok())
                     apply(value);
                 else if (loaded) {
-                    loadNotice_ = validation.message;
+                    loadNotice_ = EngineAdapter::failureMessage(
+                        tr("Could not use the saved shortcuts"), validation.message,
+                        RecoveryHint::OpenPreferences);
                     window_->reportNotice(loadNotice_, ToastVariant::Danger);
                 } else if (!dialog_)
-                    window_->reportError(validation.message);
+                    window_->reportFailure(tr("Could not use the saved shortcuts"),
+                                           validation.message, RecoveryHint::OpenPreferences);
             });
     connect(adapter, &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString& error) {
                 pendingSaves_.remove(token);
                 if (token == loadToken) {
                     loading_ = false;
-                    loadNotice_ =
-                        tr("Preferences could not be loaded: %1. %2")
-                            .arg(error, EngineAdapter::recoveryHint(RecoveryHint::OpenPreferences));
+                    loadNotice_ = EngineAdapter::failureMessage(
+                        tr("Could not load the preferences"), error, RecoveryHint::OpenPreferences);
                     window_->reportNotice(loadNotice_, ToastVariant::Danger);
                 }
             });
