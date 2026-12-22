@@ -1,10 +1,10 @@
 #include "app/main_window.h"
 #include "app/workspace_recovery.h"
-#include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
 #include "navigator_sql_workspace_test.h"
+#include "toast_checks.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/saved_sql_tree/saved_sql_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -203,11 +203,7 @@ void NavigatorSqlWorkspaceTest::savedPanelRejectsFileReplacedBySymlink() {
     QVERIFY(tabs);
     const int before = tabs->count();
     emit list->itemClicked(matches.front(), 0);
-    choscordb::ConfirmationDialog* error = nullptr;
-    QTRY_VERIFY((error = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-                error->isVisible());
-    QVERIFY(error->text().contains("Could not open"));
-    error->reject();
+    QTRY_VERIFY(toastMessage(&window).contains("Could not open"));
     QCOMPARE(tabs->count(), before);
     QVERIFY(QFile::remove(path));
 #endif
@@ -279,13 +275,9 @@ void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
         return dropped.isAccepted();
     };
     const auto expectError = [&window](const QString& text) {
-        choscordb::ConfirmationDialog* error = nullptr;
-        QTRY_VERIFY(
-            (error = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-            error->isVisible());
-        QVERIFY2(error->text().contains(text), qPrintable(error->text()));
-        error->reject();
-        QTRY_VERIFY(!window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog"));
+        QTRY_VERIFY2(toastMessage(&window).contains(text), qPrintable(toastMessage(&window)));
+        QVERIFY(dismissToast(&window));
+        QTRY_VERIFY(toastMessage(&window).isEmpty());
     };
 
     QTRY_VERIFY(find(name) && find(folder + "/" + archive + "/inner"));
@@ -344,19 +336,13 @@ void NavigatorSqlWorkspaceTest::editorFileErrorsUseTheSharedErrorFeedback() {
     auto* editor = window.findChild<choscordb::SqlEditor*>();
     QVERIFY(editor);
     emit editor->fileSaved("/tmp/report.sql", "The disk is full.");
-    choscordb::ConfirmationDialog* error = nullptr;
-    QTRY_VERIFY((error = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-                error->isVisible());
-    QVERIFY(error->text().contains("The disk is full."));
-    QVERIFY(error->text().contains("Could not save"));
-    error->reject();
-    QTRY_VERIFY(!window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog"));
+    QTRY_VERIFY(toastMessage(&window).contains("The disk is full."));
+    QVERIFY(toastMessage(&window).contains("Could not save"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).isEmpty());
     emit editor->fileOpened("/tmp/report.sql", "The file is missing.");
-    QTRY_VERIFY((error = window.findChild<choscordb::ConfirmationDialog*>("errorFeedbackDialog")) &&
-                error->isVisible());
-    QVERIFY(error->text().contains("The file is missing."));
-    QVERIFY(error->text().contains("Could not open"));
-    error->reject();
+    QTRY_VERIFY(toastMessage(&window).contains("The file is missing."));
+    QVERIFY(toastMessage(&window).contains("Could not open"));
 }
 
 void NavigatorSqlWorkspaceTest::savedPanelUsesTheFolderBesideTheApplicationDatabase() {

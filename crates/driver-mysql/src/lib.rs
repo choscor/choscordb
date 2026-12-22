@@ -5,6 +5,7 @@ mod editing;
 mod flavor;
 mod graph;
 mod idle;
+mod keys;
 mod proxy;
 mod row_codec;
 mod runtime;
@@ -425,6 +426,51 @@ async fn connect_native(
     .await
     .map_err(|_| DriverError::new(ErrorKind::Timeout, "MySQL connection timed out"))?
 }
+fn type_label(column: &mysql_async::Column) -> String {
+    use mysql_async::consts::{ColumnFlags as F, ColumnType as T};
+    let flags = column.flags();
+    let binary = column.character_set() == 63;
+    let pick = |bytes: &'static str, text: &'static str| if binary { bytes } else { text };
+    let kind = column.column_type();
+    let name = match kind {
+        _ if flags.contains(F::ENUM_FLAG) => "ENUM",
+        _ if flags.contains(F::SET_FLAG) => "SET",
+        T::MYSQL_TYPE_TINY => "TINYINT",
+        T::MYSQL_TYPE_SHORT => "SMALLINT",
+        T::MYSQL_TYPE_INT24 => "MEDIUMINT",
+        T::MYSQL_TYPE_LONG => "INT",
+        T::MYSQL_TYPE_LONGLONG => "BIGINT",
+        T::MYSQL_TYPE_DECIMAL | T::MYSQL_TYPE_NEWDECIMAL => "DECIMAL",
+        T::MYSQL_TYPE_DATE | T::MYSQL_TYPE_NEWDATE => "DATE",
+        T::MYSQL_TYPE_TIME | T::MYSQL_TYPE_TIME2 => "TIME",
+        T::MYSQL_TYPE_DATETIME | T::MYSQL_TYPE_DATETIME2 => "DATETIME",
+        T::MYSQL_TYPE_TIMESTAMP | T::MYSQL_TYPE_TIMESTAMP2 => "TIMESTAMP",
+        T::MYSQL_TYPE_VARCHAR | T::MYSQL_TYPE_VAR_STRING => pick("VARBINARY", "VARCHAR"),
+        T::MYSQL_TYPE_STRING => pick("BINARY", "CHAR"),
+        T::MYSQL_TYPE_TINY_BLOB => pick("TINYBLOB", "TINYTEXT"),
+        T::MYSQL_TYPE_BLOB => pick("BLOB", "TEXT"),
+        T::MYSQL_TYPE_MEDIUM_BLOB => pick("MEDIUMBLOB", "MEDIUMTEXT"),
+        T::MYSQL_TYPE_LONG_BLOB => pick("LONGBLOB", "LONGTEXT"),
+        _ => {
+            return format!("{kind:?}")
+                .trim_start_matches("MYSQL_TYPE_")
+                .to_owned();
+        }
+    };
+    let whole = matches!(
+        kind,
+        T::MYSQL_TYPE_TINY
+            | T::MYSQL_TYPE_SHORT
+            | T::MYSQL_TYPE_INT24
+            | T::MYSQL_TYPE_LONG
+            | T::MYSQL_TYPE_LONGLONG
+    );
+    if whole && flags.contains(F::UNSIGNED_FLAG) {
+        format!("{name} UNSIGNED")
+    } else {
+        name.to_owned()
+    }
+}
 fn columns(input: &[mysql_async::Column], max: usize) -> Result<Vec<Column>> {
     let bytes = input
         .iter()
@@ -439,9 +485,7 @@ fn columns(input: &[mysql_async::Column], max: usize) -> Result<Vec<Column>> {
         .iter()
         .map(|c| Column {
             name: c.name_str().into_owned(),
-            database_type: format!("{:?}", c.column_type())
-                .trim_start_matches("MYSQL_TYPE_")
-                .to_owned(),
+            database_type: type_label(c),
             precision: None,
             scale: None,
             timezone: None,
@@ -773,6 +817,9 @@ impl Connection for MysqlConnection {
         })
     }
     async fn object_ddl(&mut self, object: &ObjectId) -> Result<String> {
+        if let Some(ddl) = keys::index_ddl(self.connection().await?, object).await? {
+            return Ok(ddl);
+        }
         let (db, table) = parse_table(object)?;
         let row: Option<mysql_async::Row> = self
             .connection()
@@ -1121,7 +1168,7 @@ async fn metadata(
                 });
             }
         } else if parts.len() == 2 {
-            let rows: Vec<RelationChildRow> = conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3 LIMIT ? OFFSET ?", (&parts[0],&parts[1],&parts[0],&parts[1],count,offset)).await.map_err(normalize)?;
+            let rows: Vec<RelationChildRow> = conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3", (&parts[0],&parts[1],&parts[0],&parts[1])).await.map_err(normalize)?;
             for (kind, _, name, typ, nullable, timing, event, statement) in rows {
                 let qualified_name =
                     format!("{}.{}.{}", quote(&parts[0]), quote(&parts[1]), quote(&name));
@@ -1163,9 +1210,13 @@ async fn metadata(
                     properties: vec![],
                 });
             }
+            out.extend(keys::children(conn, &parent, &parts[0], &parts[1]).await?);
+            let skip = usize::try_from(offset).map_err(|_| limit())?;
+            let take = usize::try_from(count).map_err(|_| limit())?;
+            out = out.into_iter().skip(skip).take(take).collect();
         }
     } else {
-        let names: Vec<String> = conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await.map_err(normalize)?;
+        let names: Vec<String> = conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY LOWER(SCHEMA_NAME) IN ('information_schema','mysql','performance_schema','sys'), SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await.map_err(normalize)?;
         for name in names {
             out.push(SchemaObject {
                 id: id(&[&name]),
@@ -1184,6 +1235,35 @@ async fn metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn result_columns_use_sql_type_names() {
+        use mysql_async::consts::{ColumnFlags as F, ColumnType as T};
+        let label = |kind, charset, flags| {
+            type_label(
+                &mysql_async::Column::new(kind)
+                    .with_character_set(charset)
+                    .with_flags(flags),
+            )
+        };
+        for (kind, charset, flags, expected) in [
+            (T::MYSQL_TYPE_LONG, 63, F::empty(), "INT"),
+            (
+                T::MYSQL_TYPE_LONGLONG,
+                63,
+                F::UNSIGNED_FLAG,
+                "BIGINT UNSIGNED",
+            ),
+            (T::MYSQL_TYPE_NEWDECIMAL, 63, F::UNSIGNED_FLAG, "DECIMAL"),
+            (T::MYSQL_TYPE_VAR_STRING, 45, F::empty(), "VARCHAR"),
+            (T::MYSQL_TYPE_VAR_STRING, 63, F::BINARY_FLAG, "VARBINARY"),
+            (T::MYSQL_TYPE_STRING, 45, F::ENUM_FLAG, "ENUM"),
+            (T::MYSQL_TYPE_BLOB, 45, F::BLOB_FLAG, "TEXT"),
+            (T::MYSQL_TYPE_BLOB, 63, F::BLOB_FLAG, "BLOB"),
+            (T::MYSQL_TYPE_JSON, 63, F::empty(), "JSON"),
+        ] {
+            assert_eq!(label(kind, charset, flags), expected);
+        }
+    }
     #[test]
     fn object_ddl_names_the_database_of_the_table_or_view() {
         assert_eq!(

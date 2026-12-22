@@ -622,10 +622,8 @@ async fn group_children<C: GenericClient + Sync>(
                 item.properties
                     .push(MetadataProperty::available(label, value));
             }
-            item.properties.push(MetadataProperty::available(
-                "Cycle",
-                sequence.get::<_, bool>("seqcycle"),
-            ));
+            item.properties
+                .push(MetadataProperty::flag("Cycle", sequence.get("seqcycle")));
         }
         objects.push(item);
     }
@@ -739,18 +737,15 @@ async fn relation_children<C: GenericClient + Sync>(
             ObjectKind::Index,
             false,
         );
-        child.properties.push(MetadataProperty::available(
-            "Unique",
-            row.get::<_, bool>("indisunique"),
-        ));
-        child.properties.push(MetadataProperty::available(
-            "Valid",
-            row.get::<_, bool>("indisvalid"),
-        ));
-        child.properties.push(MetadataProperty::available(
-            "Partial",
-            row.get::<_, bool>("partial"),
-        ));
+        child
+            .properties
+            .push(MetadataProperty::flag("Unique", row.get("indisunique")));
+        child
+            .properties
+            .push(MetadataProperty::flag("Valid", row.get("indisvalid")));
+        child
+            .properties
+            .push(MetadataProperty::flag("Partial", row.get("partial")));
         child.properties.push(MetadataProperty::available(
             "Definition",
             text(&row, "definition")?,

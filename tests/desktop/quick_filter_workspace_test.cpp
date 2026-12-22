@@ -35,6 +35,7 @@ class QuickFilterWorkspaceTest : public QObject {
     choscordb::ObjectExplorer* object_ = nullptr;
     QTableView* grid_ = nullptr;
     QLineEdit* filter_ = nullptr;
+    bool filterReady() const { return filter_->isEnabled() && !filter_->isReadOnly(); }
     static QMenu* quickMenu(QMenu* menu) {
         for (auto* action : menu->actions())
             if (action->menu() && action->menu()->objectName() == "resultQuickFilter")
@@ -134,7 +135,7 @@ class QuickFilterWorkspaceTest : public QObject {
         filter_ = object_->findChild<QLineEdit*>("resultFilterSql");
         QVERIFY(grid_ && filter_);
         QTRY_COMPARE(grid_->model()->rowCount(), 3);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
     }
     void cleanup() { window_.reset(); }
     void clickedCellUsesVisibleDraftAndAppliesImmediately() {
@@ -176,7 +177,7 @@ class QuickFilterWorkspaceTest : public QObject {
         QFETCH(bool, like);
         choose(0, 3, like ? 7 : 6);
         QTRY_VERIFY(filter_->text().startsWith("\"pattern\""));
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QCOMPARE(filter_->text(),
                  like ? QString("\"pattern\" LIKE '%50\\%\\_\\\\O''Reilly, Việt%' ESCAPE '\\'")
                       : QString("\"pattern\" IN ('50%_\\O''Reilly, Việt')"));
@@ -229,7 +230,7 @@ class QuickFilterWorkspaceTest : public QObject {
     void invalidDraftRetainsTheAcceptedView() {
         choose(1, 0, 0);
         QTRY_COMPARE(grid_->model()->rowCount(), 1);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         filter_->setText("id = (");
         choose(0, 0, 0);
         auto* error = object_->findChild<QLabel*>("resultFilterError");
@@ -251,7 +252,7 @@ class QuickFilterWorkspaceTest : public QObject {
             QVERIFY(model->setPage(columns, rows, 0));
             quick->actions().first()->trigger();
             QCOMPARE(filter_->text(), QString("id > 0"));
-            QVERIFY(filter_->isEnabled());
+            QVERIFY(filterReady());
         });
         auto* workspace = object_->findChild<choscordb::QueryWorkspace*>();
         menuAt(grid_->visualRect(model->index(0, 0)).center(), [this, workspace](QMenu* menu) {
@@ -297,7 +298,7 @@ class QuickFilterWorkspaceTest : public QObject {
         review.start(10);
         choose(0, 1, 0);
         QTRY_VERIFY(shown);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         if (discard) {
             QTRY_COMPARE(grid_->model()->rowCount(), 1);
             QCOMPARE(filter_->text(), QString("id > 0 AND \"name\" = 'Bob'"));
@@ -323,7 +324,7 @@ class QuickFilterWorkspaceTest : public QObject {
             quick->actions().first()->trigger();
         });
         QTRY_VERIFY(object_->findChild<QLabel*>("resultFilterError")->isVisible());
-        QVERIFY(filter_->isEnabled());
+        QVERIFY(filterReady());
         QCOMPARE(filter_->text(), QString("id > 0"));
         QCOMPARE(model->rowCount(), 3);
         QCOMPARE(model->index(0, 1).data().toString(), unsafeText);
@@ -362,7 +363,7 @@ class QuickFilterWorkspaceTest : public QObject {
                    quick->actions().first()->trigger();
                });
         QTRY_COMPARE(grid_->model()->rowCount(), 3);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QVERIFY(filter_->text().isEmpty());
         QCOMPARE(grid_->model()->index(0, 1).data().toString(), QString("Alice"));
     }
@@ -376,7 +377,7 @@ class QuickFilterWorkspaceTest : public QObject {
         workspace->setExternalWork(true);
         QTRY_COMPARE(finished.count(), 1);
         workspace->setExternalWork(false);
-        QVERIFY(filter_->isEnabled());
+        QVERIFY(filterReady());
         QCOMPARE(filter_->text(), QString("id > 0"));
         QCOMPARE(grid_->model()->rowCount(), 3);
     }
@@ -438,7 +439,7 @@ class QuickFilterWorkspaceTest : public QObject {
         choose(0, 1, 0);
         QTRY_VERIFY(pendingShown && reviewShown);
         QTRY_COMPARE(grid_->model()->rowCount(), 2);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QCOMPARE(filter_->text(), QString("\"name\" = 'Bob'"));
         QVERIFY(!model->hasPendingEdits());
         QCOMPARE(model->index(0, 0).data().toString(), QString("1"));
@@ -468,18 +469,18 @@ class QuickFilterWorkspaceTest : public QObject {
             connection, R"(["main","sample"])", "sample",
             window_->findChild<choscordb::QueryWorkspace*>()->queryPreferences());
         QTRY_COMPARE(grid_->model()->rowCount(), 1000);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QTest::mouseClick(grid_->horizontalHeader()->viewport(), Qt::LeftButton, {}, QPoint(10, 5));
         QTRY_VERIFY(grid_->horizontalHeader()->isSortIndicatorShown());
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         auto* next = object_->findChild<QPushButton*>("objectDataNext");
         QTRY_VERIFY(next->isEnabled());
         next->click();
         QTRY_COMPARE(grid_->model()->rowCount(), 5);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         choose(3, 1, 0);
         QTRY_COMPARE(grid_->model()->rowCount(), 2);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QCOMPARE(filter_->text(), QString("\"name\" = 'Bob'"));
         QCOMPARE(grid_->model()->index(0, 0).data().toString(), QString("2"));
         QCOMPARE(grid_->model()->index(1, 0).data().toString(), QString("1004"));
@@ -488,7 +489,7 @@ class QuickFilterWorkspaceTest : public QObject {
         QVERIFY(!object_->findChild<QPushButton*>("objectDataPrevious")->isEnabled());
         object_->findChild<QPushButton*>("resultFilterClear")->click();
         QTRY_COMPARE(grid_->model()->rowCount(), 1000);
-        QTRY_VERIFY(filter_->isEnabled());
+        QTRY_VERIFY(filterReady());
         QVERIFY(filter_->text().isEmpty());
         QCOMPARE(grid_->model()->index(0, 0).data().toString(), QString("1"));
     }

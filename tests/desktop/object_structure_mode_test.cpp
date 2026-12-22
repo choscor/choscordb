@@ -757,7 +757,6 @@ void ObjectStructureModeTest::gridEditsStageChangesInTheList() {
     QTest::keyClick(grid, Qt::Key_Delete);
     QTRY_COMPARE(grid->model()->index(id, 0).data(design::CellChangeRole).toInt(),
                  int(design::CellChange::Deleted));
-    QVERIFY(grid->model()->index(id, 0).data(Qt::FontRole).value<QFont>().strikeOut());
     QVERIFY(!(grid->model()->index(id, 0).flags() & Qt::ItemIsEditable));
     QVERIFY(sql->toPlainText().contains("DROP COLUMN \"id\""));
     QMenu menu;
@@ -768,7 +767,6 @@ void ObjectStructureModeTest::gridEditsStageChangesInTheList() {
     revert->trigger();
     QTRY_COMPARE(grid->model()->index(id, 0).data(design::CellChangeRole).toInt(),
                  int(design::CellChange::None));
-    QVERIFY(!grid->model()->index(id, 0).data(Qt::FontRole).value<QFont>().strikeOut());
 
     auto* discard = explorer->findChild<QPushButton*>("objectStructureDiscard");
     QCOMPARE(answerDialog([&] { discard->click(); }, "Discard changes"),

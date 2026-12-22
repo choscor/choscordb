@@ -5,6 +5,7 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
 #include "main_window_ready.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -116,9 +117,8 @@ class GridSetValueTest : public QObject {
         auto* fallback = setValueAction(grid, model->index(0, 1), "setValue_default");
         QVERIFY(fallback);
         fallback->trigger();
-        QVERIFY(data.findChild<QPlainTextEdit*>("objectDataMessages")
-                    ->toPlainText()
-                    .contains("SQLite cannot set an existing row to the column default."));
+        QVERIFY(toastMessage(&data).contains(
+            "SQLite cannot set an existing row to the column default."));
         QString review;
         QTimer reviewPoll;
         connect(&reviewPoll, &QTimer::timeout, &data, [&] {
@@ -180,7 +180,6 @@ class GridSetValueTest : public QObject {
         auto* model = grid->model();
         QTRY_COMPARE(model->rowCount(), 3);
         QTRY_VERIFY(model->flags(model->index(0, 2)) & Qt::ItemIsEditable);
-        auto* messages = data.findChild<QPlainTextEdit*>("objectDataMessages");
         auto* paste = grid->findChild<QAction*>("pasteCells");
         QVERIFY(paste);
         const auto select = [&](int top, int left, int bottom, int right) {
@@ -205,14 +204,14 @@ class GridSetValueTest : public QObject {
         select(2, 2, 2, 2);
         QGuiApplication::clipboard()->setText("4\n5");
         paste->trigger();
-        QVERIFY2(messages->toPlainText().contains(
+        QVERIFY2(toastMessage(&data).contains(
                      "The pasted block has 2 rows and 1 columns. It does not fit from row 3, "
                      "column 3."),
-                 qPrintable(messages->toPlainText()));
+                 qPrintable(toastMessage(&data)));
         QGuiApplication::clipboard()->setText("old");
         paste->trigger();
-        QVERIFY2(messages->toPlainText().contains("Row 3, column age:"),
-                 qPrintable(messages->toPlainText()));
+        QVERIFY2(toastMessage(&data).contains("Could not paste into row 3, column age:"),
+                 qPrintable(toastMessage(&data)));
         QCOMPARE(model->index(2, 2).data().toString(), QString("3"));
 
         select(0, 2, 2, 2);
@@ -292,9 +291,8 @@ class GridSetValueTest : public QObject {
         grid->customContextMenuRequested(grid->visualRect(cell).center());
         QTRY_VERIFY(!poll.isActive());
         QVERIFY(offered);
-        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
         const auto saved = QStringLiteral("Saved %1 bytes").arg(QLocale().toString(300000));
-        QTRY_VERIFY_WITH_TIMEOUT(messages->toPlainText().contains(saved), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(toastMessage(&window).contains(saved), 10000);
         dialogs.stop();
         QFile written(path);
         QVERIFY(written.open(QIODevice::ReadOnly));

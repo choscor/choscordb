@@ -8,7 +8,7 @@ namespace choscordb {
 using bridge_detail::fromRust;
 bool QueryWorkspace::switchDatabase(quint64 connection, const SavedProfile& profile) {
     if (stopping_ || workInFlight()) {
-        message(tr("Finish or cancel active database work before you switch the database."));
+        reportBlocked(tr("Finish or cancel active database work before you switch the database."));
         return false;
     }
     if (queryConnection_ == connection && !resolvePendingEdits())
@@ -38,7 +38,8 @@ void QueryWorkspace::handleDatabaseSwitchEvent(const BridgeEvent& e) {
     const auto profile = pending->profile;
     databaseSwitches_.erase(pending);
     if (kind == "database_switch_failed") {
-        message(tr("Could not switch the database: %1").arg(fromRust(e.error)));
+        reportFailure(tr("Could not switch the database"), fromRust(e.error),
+                      RecoveryHint::CheckConnection);
         return;
     }
     connectionSources_.insert(e.id, profile);
