@@ -570,6 +570,33 @@ It creates SQLite metadata databases with bad query preferences.
 Then it runs the native `query_settings_corruption_test` binary on each database.
 CTest runs this fixture as the `query-settings-corruption` test.
 
+## Performance tests
+
+`crates/core/tests/load` gives the engine a high load through its public API.
+The tests browse, sort, filter, export and import large data, open many connections and results, cancel long queries and run long sessions.
+Each test has a memory limit, so it fails when the memory grows with the data.
+
+`CHOSCORDB_LOAD_LEVEL` sets the size of the data to `light`, `full` or `release`. The default is `light`.
+Use an optimized build for `full` and `release`:
+
+```sh
+cargo test -p choscordb-core --test load --locked
+CHOSCORDB_LOAD_LEVEL=full cargo test --release -p choscordb-core --test load --locked
+```
+
+`gate.py` runs the ignored tests, because they need the PostgreSQL fixture:
+
+```sh
+python3 scripts/performance/gate.py load
+python3 scripts/performance/gate.py soak 10
+python3 scripts/performance/gate.py app-soak build/ci/native/choscordb-desktop-probe 10
+```
+
+- The number is the duration in minutes. The release gate uses 240.
+- `load` and `soak` read the server from the `CHOSCORDB_TEST_POSTGRES_` variables of the fixture.
+- A test stops with an error when the engine makes no progress for 120 seconds.
+- [Performance budgets](ci.md#performance-budgets) gives the levels and the baseline.
+
 ## Desktop performance probe
 
 `tests/performance/desktop_probe.cpp` measures the desktop frontend in a Release build.
@@ -597,16 +624,20 @@ It adds no controls to the UI.
    ```
 
 `CHOSCORDB_BUILD_PERFORMANCE_PROBE` is off by default.
-The native CI build turns it on, so a bridge change that breaks the probe fails CI. CI does not run the probe.
+The native CI build turns it on, so a bridge change that breaks the probe fails CI. The `performance-app` stage runs the probe.
 The probe is a plain executable, not an app bundle, on all platforms.
-The probe takes one argument, the path of the JSON report.
+The probe takes the path of the JSON report. An optional second argument gives the duration of the session in minutes.
 A Debug build writes a report with the status `unverified` and stops.
 The script stops the probe after 600 seconds by default.
 Use `--timeout` to change this limit.
 
 ### What the probe measures
 
-`tests/performance/desktop_probe.cpp` gives the measured steps: startup, idle memory, typing latency, one million paged rows and a wide 10,000-row page.
+`tests/performance/desktop_probe.cpp` gives the measured steps: startup, idle memory, typing latency, one million paged rows, a wide 10,000-row page and a session.
+The session opens 30 tabs, runs queries, scrolls, changes tabs, opens quick search and Settings, and closes tabs.
+The `session_` keys give its memory and its number of Qt objects after the warm cycles and at the end.
+`phase_notify_max_ms` gives the longest event of each phase.
+`phase_blocked_p90_ms` gives the 90th percentile of the longest events, one for each visit of the phase. `calibration_ms` gives the speed of the computer.
 The report records memory peaks and the longest event dispatch of each phase.
 For the wide result, the report has `wide_page_ready_ms`, `wide_sort_ms` and `wide_filter_ms`.
 Each of these has a `_notify_max_ms` key with the longest dispatch of the step.

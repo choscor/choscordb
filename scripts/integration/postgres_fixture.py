@@ -198,7 +198,7 @@ def main():
 
         with (data / "postgresql.conf").open("a") as stream:
             stream.write(f"\nlisten_addresses = '127.0.0.1'\nport = {config['port']}\n")
-            stream.write("shared_buffers = '16MB'\nmax_connections = 20\nssl = on\n")
+            stream.write("shared_buffers = '16MB'\nmax_connections = 100\nssl = on\n")
             stream.write(f"ssl_cert_file = '{literal(root / 'server.crt')}'\n")
             stream.write(f"ssl_key_file = '{literal(root / 'server.key')}'\n")
         config["tls_version"] = 2
