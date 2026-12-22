@@ -1,18 +1,7 @@
 name: Windows and Linux release assets
 on:
   pull_request:
-    paths:
-      - .github/workflows/cross-platform-release.yml
-      - CMakeLists.txt
-      - CMakePresets.json
-      - Cargo.toml
-      - Cargo.lock
-      - cmake/**
-      - crates/**
-      - desktop/**
-      - scripts/ci/**
-      - scripts/release/**
-      - tests/**
+    branches: [main, master]
   workflow_dispatch:
     inputs:
       tag:

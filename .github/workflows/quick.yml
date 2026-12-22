@@ -1,0 +1,184 @@
+name: Quick checks
+on:
+  pull_request:
+    branches-ignore: [main, master]
+  push:
+    branches: [next]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quick-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scope:
+    name: Change scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find whether the change touches more than documentation
+        id: scope
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/ci/change_scope.py --base "${BASE_REF:+origin/$BASE_REF}" >> "$GITHUB_OUTPUT"
+  gates:
+    name: Repository gates (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.24'
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-deny
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-0.20.2-ubuntu-24.04
+      - name: Install pinned quality tools
+        run: |
+          python -m pip install --requirement scripts/ci/requirements.txt clang-format==23.1.8
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Install pinned cargo-deny
+        if: steps.cargo-deny.outputs.cache-hit != 'true'
+        run: cargo install cargo-deny --version 0.20.2 --locked
+      - name: Run the gates that need no build
+        run: >-
+          python scripts/ci/quality.py
+          cpp-format cpp-size qt-test-policy cpp-portability cpp-ownership
+          qss-lint ui-policy ui-consistency perf-policy layer-policy drop-policy
+          source-inventory docs-policy comment-policy python-lint python-format
+          actionlint python-tests rust-format cargo-deny
+      - name: Check that owning docs follow code changes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/ci/docs_policy.py --changed --base "origin/$BASE_REF"
+      - name: Check Conventional Commits subjects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/ci/commit_policy.py --base "origin/$BASE_REF"
+  rust:
+    name: Rust (Linux)
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+      SCCACHE_CACHE_SIZE: 1G
+      SCCACHE_DIR: ${{ github.workspace }}/build/sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sccache
+          key: sccache-rust-${{ github.sha }}
+          restore-keys: sccache-rust-
+      - name: Install Linux libraries and TLC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config sccache
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          python3 scripts/ci/tla.py install
+      - name: Run Clippy, the Rust tests and the state machine checks
+        run: python3 scripts/ci/quality.py rust-clippy rust-tests tla-check tla-traces
+      - name: Show compiler cache statistics
+        if: always()
+        run: sccache --show-stats
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
+        with:
+          path: build/sccache
+          key: sccache-rust-${{ github.sha }}
+  native:
+    name: Native build and tests (Linux)
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      SCCACHE_CACHE_SIZE: 1G
+      SCCACHE_DIR: ${{ github.workspace }}/build/sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sccache
+          key: sccache-native-${{ github.sha }}
+          restore-keys: sccache-native-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: qt
+        with:
+          path: |
+            build/ci/qt
+            build/ci/qscintilla
+          key: qt-ubuntu-24.04-${{ hashFiles('scripts/ci/desktop.py', 'scripts/ci/bootstrap_qscintilla.py', 'scripts/ci/requirements.txt') }}
+      - name: Install native and pinned build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config libdbus-1-dev libssl-dev libgl-dev libegl-dev \
+            libcairo2 libfontconfig1-dev libfreetype-dev libx11-dev libx11-xcb-dev \
+            libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev libxcb-image0-dev \
+            libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev \
+            libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-util-dev \
+            libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxext-dev \
+            libxfixes-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev \
+            sccache
+          python -m pip install --requirement scripts/ci/requirements.txt
+      - name: Install Qt and verified QScintilla sources
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: python scripts/ci/quality.py native-dependencies
+      - name: Build and test the native app offscreen
+        run: python scripts/ci/quality.py native-build native-tests
+      - name: Show compiler cache statistics
+        if: always()
+        run: sccache --show-stats
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
+        with:
+          path: build/sccache
+          key: sccache-native-${{ github.sha }}
+  result:
+    name: Quick checks passed
+    needs: [scope, gates, rust, native]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require each job to pass, or to be skipped for a documentation change
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          jq --exit-status '
+            .scope.result == "success" and .gates.result == "success" and
+            ([.rust.result, .native.result] ==
+              (if .scope.outputs.code == "true" then ["success", "success"] else ["skipped", "skipped"] end))
+          ' <<< "$RESULTS"
