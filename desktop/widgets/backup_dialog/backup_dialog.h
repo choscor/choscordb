@@ -1,8 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
-#include "design_system/dialog_shell/dialog_shell.h"
-#include <QPointer>
-#include <optional>
+#include "widgets/transfer_dialog/transfer_dialog.h"
 
 class QCheckBox;
 class QLineEdit;
@@ -11,7 +9,6 @@ namespace choscordb {
 namespace design {
 class Button;
 class FieldValidation;
-class StatusLine;
 }
 struct BridgeEvent;
 struct BackupTarget {
@@ -21,33 +18,19 @@ struct BackupTarget {
     QString name;
     bool restore = false;
 };
-class BackupDialog final : public DialogShell {
+class BackupDialog final : public TransferDialog {
     Q_OBJECT
   public:
     BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget* parent = nullptr);
-    ~BackupDialog() override;
-    bool isRunning() const;
-
-  protected:
-    void closeEvent(QCloseEvent* event) override;
-    void reject() override;
 
   private:
-    QWidget* pathRow(QLineEdit* field, design::FieldValidation** validation,
-                     design::Button* browse);
-    void start();
-    void cancel();
-    void handleEvent(const BridgeEvent& event);
-    bool apply(ExportEvent event, const QString& detail = {});
-    void showState(const QString& detail = {});
-    void settle(ExportEvent event, const QString& detail = {});
-    void updateActions();
-    QPointer<EngineAdapter> adapter_;
+    Presentation presentation(ExportState state, const QString& detail) const override;
+    QList<QWidget*> inputs() const override;
+    void start() override;
+    void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
+    bool canStart() const override;
     BackupTarget target_;
     BackupForm form_;
-    std::optional<quint64> run_;
-    ExportState state_ = ExportState::Idle;
-    bool closeAfter_ = false;
     QLineEdit* path_;
     QLineEdit* toolFolder_;
     design::Button* browse_;
@@ -56,8 +39,5 @@ class BackupDialog final : public DialogShell {
     QPlainTextEdit* output_;
     design::FieldValidation* validation_ = nullptr;
     design::FieldValidation* toolValidation_ = nullptr;
-    design::StatusLine* statusLine_ = nullptr;
-    design::Button* cancel_ = nullptr;
-    design::Button* start_ = nullptr;
 };
 }

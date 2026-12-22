@@ -110,6 +110,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/document_io/document_io.cpp
   desktop/widgets/value_detail_dialog/value_detail_dialog.cpp
+  desktop/widgets/transfer_dialog/transfer_dialog.cpp
   desktop/widgets/export_dialog/export_dialog.cpp
   desktop/widgets/table_export_dialog/table_export_dialog.cpp
   desktop/widgets/table_import_dialog/table_import_dialog.cpp

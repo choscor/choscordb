@@ -1,7 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
-#include "design_system/dialog_shell/dialog_shell.h"
-#include <QPointer>
+#include "widgets/transfer_dialog/transfer_dialog.h"
 #include <QStringList>
 #include <optional>
 
@@ -12,43 +11,32 @@ namespace choscordb {
 namespace design {
 class Button;
 class FieldValidation;
-class StatusLine;
 }
-class EngineAdapter;
 struct BridgeEvent;
-class ExportDialog final : public DialogShell {
+class ExportDialog final : public TransferDialog {
     Q_OBJECT
   public:
     explicit ExportDialog(EngineAdapter* adapter, QWidget* parent = nullptr);
-    ~ExportDialog() override;
     void setQuery(quint64 query);
     void setResultViewActive(bool active);
     void clearQuery();
     void startExportToDialect(const QString& path, const QString& format, const QStringList& table,
                               const QString& dialect);
-    bool isRunning() const;
   signals:
     void exportRunningChanged(bool running);
 
-  protected:
-    void closeEvent(QCloseEvent* event) override;
-    void reject() override;
-
   private:
-    void updateActions();
-    void start();
-    void cancel();
-    void handleEvent(const BridgeEvent& event);
-    bool apply(ExportEvent event, const QString& detail = {});
-    void showState(const QString& detail = {});
-    void settle(ExportEvent event, const QString& detail = {});
-    QPointer<EngineAdapter> adapter_;
+    Presentation presentation(ExportState state, const QString& detail) const override;
+    QList<QWidget*> inputs() const override;
+    void start() override;
+    void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
+    bool canStart() const override;
+    void cancel() override;
+    void updateActions() override;
+    void runEnded() override;
     std::optional<quint64> query_;
-    std::optional<quint64> export_;
     std::optional<quint64> exportQuery_;
     quint64 submissionToken_ = 0;
-    ExportState state_ = ExportState::Idle;
-    bool closeAfter_ = false;
     QString submissionError_;
     QComboBox* format_;
     QComboBox* dialect_;
@@ -57,11 +45,7 @@ class ExportDialog final : public DialogShell {
     QLineEdit* table_;
     QWidget* sqlFields_;
     design::Button* browse_;
-    design::Button* start_ = nullptr;
-    design::Button* cancel_ = nullptr;
     QLabel* scope_;
-    QLabel* status_;
-    design::StatusLine* statusLine_;
     design::FieldValidation *formatValidation_, *destinationValidation_, *tableValidation_;
 };
 }

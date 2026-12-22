@@ -1,8 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
-#include "design_system/dialog_shell/dialog_shell.h"
-#include <QPointer>
-#include <optional>
+#include "widgets/transfer_dialog/transfer_dialog.h"
 
 class QComboBox;
 class QLineEdit;
@@ -11,7 +9,6 @@ namespace choscordb {
 namespace design {
 class Button;
 class FieldValidation;
-class StatusLine;
 }
 struct BridgeEvent;
 struct SqlFileTarget {
@@ -21,37 +18,21 @@ struct SqlFileTarget {
     QString safety;
     QString name;
 };
-class SqlFileDialog final : public DialogShell {
+class SqlFileDialog final : public TransferDialog {
     Q_OBJECT
   public:
     SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidget* parent = nullptr);
-    ~SqlFileDialog() override;
-    bool isRunning() const;
-
-  protected:
-    void closeEvent(QCloseEvent* event) override;
-    void reject() override;
 
   private:
-    void start();
-    void cancel();
-    void handleEvent(const BridgeEvent& event);
-    bool apply(ExportEvent event, const QString& detail = {});
-    void showState(const QString& detail = {});
-    void settle(ExportEvent event, const QString& detail = {});
-    void updateActions();
-    QPointer<EngineAdapter> adapter_;
+    Presentation presentation(ExportState state, const QString& detail) const override;
+    QList<QWidget*> inputs() const override;
+    void start() override;
+    void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     SqlFileTarget target_;
-    std::optional<quint64> run_;
-    ExportState state_ = ExportState::Idle;
-    bool closeAfter_ = false;
     QLineEdit* path_;
     design::Button* browse_;
     QComboBox* mode_;
     QPlainTextEdit* errors_;
     design::FieldValidation* validation_ = nullptr;
-    design::StatusLine* statusLine_ = nullptr;
-    design::Button* cancel_ = nullptr;
-    design::Button* start_ = nullptr;
 };
 }
