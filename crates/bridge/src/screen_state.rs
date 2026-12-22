@@ -630,6 +630,14 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     grid_edit_machine::note(note).to_owned()
 }
 
+pub fn change_count_text(count: u64) -> String {
+    grid_edit_machine::change_count_text(count)
+}
+
+pub fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String {
+    grid_edit_machine::pending_changes_text(edited, added, deleted)
+}
+
 pub fn ssh_trust_note(note: ffi::SshTrustNoteDto) -> String {
     use choscordb_core::profile_test_machine::SshTrustNote as Note;
     use ffi::SshTrustNoteDto as Dto;
