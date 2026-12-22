@@ -301,7 +301,6 @@ Each fixture starts its own containers, runs its tests and then removes the cont
 
 | Script | What it tests | Needs |
 | --- | --- | --- |
-| `scripts/integration/mysql_tls_fixture.py` | TLS modes, CA and hostname verification, client certificates | Docker, OpenSSL |
 | `scripts/integration/mysql_ssh_fixture.py` | SSH public-key forwarding, host-key rejection, SSH passwords, encrypted private keys | Docker, OpenSSH, a MySQL container |
 | `scripts/integration/mysql_jump_fixture.py` | SSH ProxyJump with an isolated agent and host trust | Docker, OpenSSH |
 | `scripts/integration/ssh_hop_credentials_fixture.py` | Separate credentials for each SSH hop | Docker, OpenSSH |
@@ -320,6 +319,51 @@ docker run --detach --rm --name choscordb-mysql-implementation \
 
 Wait until `docker exec choscordb-mysql-implementation mysqladmin ping --silent` succeeds.
 Then run the fixture.
+
+## SSL, SSH and network matrix
+
+These tests make sure that a connection is safe, or that it fails with an error that names the cause.
+Two levels run them.
+
+| Level | Tests | What they need |
+| --- | --- | --- |
+| Light | `ssl_handshake` and `network_faults` in `crates/core/tests/`, `ssh_inspection` in `crates/driver-api/tests/` | No server. `ssl_handshake` runs on Linux only. |
+| Full | `ssl_matrix`, `network_faults`, `ssh_tunnels` and `oracle_ssl` in `crates/core/tests/` | Docker, OpenSSL, OpenSSH with `sshd`. Oracle also needs Java. |
+
+Run the full level:
+
+```sh
+python3 scripts/integration/network_matrix.py
+python3 scripts/integration/oracle_ssl.py
+```
+
+- To test some servers only, give their names, for example `network_matrix.py postgres mysql`.
+- To keep the servers for more than one test run, add `--hold`.
+  The command prints the variable that the tests need.
+- If Docker Hub refuses a download, give a mirror, for example `--mirror mirror.gcr.io`.
+
+The scripts make new certificate authorities, certificates and SSH keys for each run.
+They delete the containers and the files at the end.
+
+The full level examines these cases:
+
+- Each SSL mode with a correct server and with a server without SSL.
+- Each SSL mode with a wrong authority, an old certificate and a wrong host name.
+- Client certificates: correct, encrypted, from a wrong authority, and with a key that does not agree.
+- The user name must not leave the computer without encryption when the mode is Require or stricter.
+- SSH: an unknown host key, a changed host key and a wrong user key.
+- An SSH tunnel that stops during a session.
+- A query that ends because of a timeout, a cancel or a lost network.
+- A slow link, and a server that accepts a connection but does not answer.
+
+SQL Server and Oracle do not take a CA file. The tests run two times: with an authority that the client trusts, and with one that it does not trust.
+These tests do not run on macOS or Windows, and they do not use Azure SQL.
+
+To add a server, do these steps:
+
+1. Add a `Product` to `PRODUCTS` in `network_matrix.py`. Give it an image with a digest, its SSL settings and its ready command.
+2. For a new driver, add an arm to `driver` and to `Target::options` in `crates/core/tests/network_support/mod.rs`.
+3. Add the driver to `DRIVERS` and to `sleep_sql` in `network_faults.rs`.
 
 ## Network round-trip budgets
 

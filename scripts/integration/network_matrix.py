@@ -1,0 +1,730 @@
+#!/usr/bin/env python3
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import pwd
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSWORD = "Choscordb_test1"
+KEY_PASSWORD = "fixture-key-password"
+CERTIFICATE_USER = "tls_client"
+READY_SECONDS = 120
+MANIFEST_VARIABLE = "CHOSCORDB_NETWORK_MATRIX"
+TRUSTED_VARIABLE = "CHOSCORDB_NETWORK_MATRIX_TRUSTED"
+MOUNT = "/fixture"
+CA_CONFIG = """[ca]
+default_ca = fixture
+[fixture]
+new_certs_dir = issued
+database = index.txt
+serial = serial
+default_md = sha256
+policy = any
+unique_subject = no
+copy_extensions = copy
+[any]
+commonName = supplied
+"""
+
+
+def run(*arguments, **options):
+    result = subprocess.run(
+        [str(argument) for argument in arguments],
+        text=True,
+        capture_output=True,
+        **options,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"{' '.join(map(str, arguments))} failed: {result.stderr.strip()}"
+        )
+    return result.stdout
+
+
+class Authority:
+    def __init__(self, directory, name):
+        self.directory = directory / name
+        (self.directory / "issued").mkdir(parents=True)
+        (self.directory / "index.txt").write_text("")
+        (self.directory / "serial").write_text("1000\n")
+        (self.directory / "ca.cnf").write_text(CA_CONFIG)
+        self.certificate = self.directory / "ca.crt"
+        self.key = self.directory / "ca.key"
+        run(
+            *("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes"),
+            *("-days", "2", "-subj", f"/CN=ChoscorDB disposable {name}"),
+            *("-addext", "basicConstraints=critical,CA:TRUE"),
+            *("-addext", "keyUsage=critical,keyCertSign,cRLSign"),
+            *("-keyout", self.key, "-out", self.certificate),
+        )
+
+    def issue(self, name, common_name, usage, names=(), expired=False, expiry=None):
+        certificate = self.directory / f"{name}.crt"
+        key = self.directory / f"{name}.key"
+        request = self.directory / f"{name}.csr"
+        extensions = self.directory / f"{name}.cnf"
+        lines = [
+            "basicConstraints=critical,CA:FALSE",
+            "keyUsage=critical,digitalSignature,keyEncipherment",
+            f"extendedKeyUsage={usage}",
+        ]
+        if names:
+            lines.append("subjectAltName=" + ",".join(names))
+        extensions.write_text("\n".join(lines) + "\n")
+        run(
+            *("openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes"),
+            *("-subj", f"/CN={common_name}", "-keyout", key, "-out", request),
+        )
+        dates = (
+            ("-startdate", "20200101000000Z", "-enddate", "20200201000000Z")
+            if expired
+            else ("-enddate", expiry.strftime("%Y%m%d%H%M%SZ"))
+            if expiry
+            else ("-days", "2")
+        )
+        run(
+            *("openssl", "ca", "-batch", "-notext", "-config", "ca.cnf"),
+            *("-cert", self.certificate, "-keyfile", self.key),
+            *("-in", request, "-out", certificate, "-extfile", extensions, *dates),
+            cwd=self.directory,
+        )
+        for path in (certificate, key):
+            path.chmod(0o644)
+        return certificate, key
+
+
+@dataclass(frozen=True)
+class Certificates:
+    trusted: Authority
+    other: Authority
+
+    @classmethod
+    def create(cls, directory):
+        trusted = Authority(directory, "trusted")
+        other = Authority(directory, "other")
+        trusted.issue("server", "localhost", "serverAuth", ["DNS:localhost"])
+        trusted.issue(
+            "address",
+            "node",
+            "serverAuth,clientAuth",
+            ["DNS:localhost", "IP:127.0.0.1"],
+        )
+        trusted.issue(
+            "expired", "localhost", "serverAuth", ["DNS:localhost"], expired=True
+        )
+        trusted.issue("client", CERTIFICATE_USER, "clientAuth")
+        trusted.issue("root", "root", "clientAuth")
+        other.issue("client", CERTIFICATE_USER, "clientAuth")
+        run(
+            *("openssl", "pkcs8", "-topk8", "-v2", "aes-256-cbc"),
+            *("-in", trusted.directory / "client.key"),
+            *("-out", trusted.directory / "client-encrypted.key"),
+            *("-passout", f"pass:{KEY_PASSWORD}"),
+        )
+        return cls(trusted, other)
+
+    def manifest(self):
+        client = self.trusted.directory
+        return {
+            "ca": str(self.trusted.certificate),
+            "other_ca": str(self.other.certificate),
+            "client_certificate": str(client / "client.crt"),
+            "client_key": str(client / "client.key"),
+            "client_encrypted_key": str(client / "client-encrypted.key"),
+            "client_key_password": KEY_PASSWORD,
+            "other_client_certificate": str(self.other.directory / "client.crt"),
+            "other_client_key": str(self.other.directory / "client.key"),
+        }
+
+
+@dataclass(frozen=True)
+class Product:
+    name: str
+    driver: str
+    image: str
+    port: int
+    user: str
+    database: str
+    command: object
+    encrypted_sql: str
+    ready: object = ()
+    variants: tuple = ("ssl", "expired", "plain")
+    environment: dict = field(default_factory=dict)
+    prepare: object = None
+    setup: object = None
+    options: tuple = ()
+    ready_log: str = ""
+    client_certificates: bool = False
+    password: str = PASSWORD
+    system_trust: bool = False
+    certificate: str = "server"
+    requires_ssl: bool = False
+
+
+def postgres_command(variant):
+    copy = (
+        "install -d -o postgres /certs && "
+        f"install -o postgres -m 600 {MOUNT}/server.key {MOUNT}/server.crt {MOUNT}/ca.crt {MOUNT}/pg_hba.conf /certs && "
+    )
+    settings = "-c hba_file=/certs/pg_hba.conf"
+    if variant != "plain":
+        settings += (
+            " -c ssl=on -c ssl_cert_file=/certs/server.crt"
+            " -c ssl_key_file=/certs/server.key -c ssl_ca_file=/certs/ca.crt"
+        )
+    return [
+        "bash",
+        "-c",
+        f"{copy} exec docker-entrypoint.sh postgres {settings}",
+    ]
+
+
+def prepare_postgres(files, variant):
+    certificate_rule = (
+        "" if variant == "plain" else f"hostssl all {CERTIFICATE_USER} all cert\n"
+    )
+    (files / "pg_hba.conf").write_text(
+        f"local all all trust\n{certificate_rule}host all all all scram-sha-256\n"
+    )
+
+
+def mysql_command(variant):
+    if variant == "plain":
+        return ["--tls-version="]
+    return [f"--ssl-ca={MOUNT}/ca.crt", *mysql_server_files()]
+
+
+def mysql_server_files():
+    return [f"--ssl-cert={MOUNT}/server.crt", f"--ssl-key={MOUNT}/server.key"]
+
+
+def mariadb_command(variant):
+    if variant == "plain":
+        return ["--skip-ssl"]
+    return mysql_command(variant)
+
+
+def prepare_tidb(files, variant):
+    security = (
+        ""
+        if variant == "plain"
+        else (
+            f'[security]\nssl-ca = "{MOUNT}/ca.crt"\nssl-cert = "{MOUNT}/server.crt"\n'
+            f'ssl-key = "{MOUNT}/server.key"\n'
+        )
+    )
+    (files / "tidb.toml").write_text(security)
+
+
+def prepare_sqlserver(files, _variant):
+    (files / "mssql.conf").write_text(
+        f"[network]\ntlscert = {MOUNT}/server.crt\ntlskey = {MOUNT}/server.key\n"
+        "tlsprotocols = 1.2\n"
+    )
+
+
+def sqlserver_command(_variant):
+    return [
+        "bash",
+        "-c",
+        f"cp {MOUNT}/mssql.conf /var/opt/mssql/mssql.conf && "
+        "exec /opt/mssql/bin/sqlservr",
+    ]
+
+
+def sqlserver_sql(sql):
+    return (
+        *("/opt/mssql-tools18/bin/sqlcmd", "-b", "-C", "-Slocalhost", "-Usa"),
+        *(f"-P{PASSWORD}", "-Q", sql),
+    )
+
+
+def prepare_cockroach(files, variant):
+    if variant == "plain":
+        return
+    for source, name in (
+        ("ca.crt", "ca.crt"),
+        ("server.crt", "node.crt"),
+        ("server.key", "node.key"),
+        ("root.crt", "client.root.crt"),
+        ("root.key", "client.root.key"),
+    ):
+        directory = files / "certs"
+        directory.mkdir(exist_ok=True)
+        shutil.copy(files / source, directory / name)
+        (directory / name).chmod(0o600)
+
+
+def cockroach_command(variant):
+    security = "--insecure" if variant == "plain" else f"--certs-dir={MOUNT}/certs"
+    return ["start-single-node", security, "--store=type=mem,size=1GiB"]
+
+
+def cockroach_sql(variant, sql):
+    security = "--insecure" if variant == "plain" else f"--certs-dir={MOUNT}/certs"
+    return ("./cockroach", "sql", security, "--host=localhost", "-e", sql)
+
+
+def cockroach_users(variant):
+    if variant == "plain":
+        return "CREATE USER matrix"
+    return f"CREATE USER matrix PASSWORD '{PASSWORD}'; CREATE USER {CERTIFICATE_USER}"
+
+
+def yugabyte_command(variant):
+    start = "exec bin/yugabyted start --background=false"
+    if variant == "plain":
+        return ["bash", "-c", start]
+    certificates = "/tmp/certs"
+    flags = (
+        "use_client_to_server_encryption=true,"
+        f"certs_for_client_dir={certificates},cert_node_filename=yugabytedb"
+    )
+    return [
+        "bash",
+        "-c",
+        f"mkdir {certificates} && cp {MOUNT}/ca.crt {certificates} && "
+        f"install -m 600 {MOUNT}/server.crt {certificates}/node.yugabytedb.crt && "
+        f"install -m 600 {MOUNT}/server.key {certificates}/node.yugabytedb.key && "
+        f"{start} --tserver_flags={flags}",
+    ]
+
+
+MYSQL_CERTIFICATE_USER = (
+    f"CREATE USER '{CERTIFICATE_USER}'@'%' IDENTIFIED BY '{PASSWORD}' REQUIRE X509;"
+)
+MYSQL_CIPHER = "SHOW STATUS LIKE 'Ssl_cipher'"
+POSTGRES_SSL = "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
+
+PRODUCTS = (
+    Product(
+        name="postgres",
+        driver="postgres",
+        image="library/postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a",
+        port=5432,
+        user="postgres",
+        database="postgres",
+        command=postgres_command,
+        prepare=prepare_postgres,
+        environment={"POSTGRES_PASSWORD": PASSWORD},
+        ready=(
+            *("env", f"PGPASSWORD={PASSWORD}", "psql", "-h127.0.0.1"),
+            *("-Upostgres", "-c", "SELECT 1"),
+        ),
+        setup=("psql", "-Upostgres", "-c", f"CREATE ROLE {CERTIFICATE_USER} LOGIN"),
+        encrypted_sql=POSTGRES_SSL,
+        client_certificates=True,
+    ),
+    Product(
+        name="mysql",
+        driver="mysql",
+        image="library/mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+        port=3306,
+        user="root",
+        database="",
+        command=mysql_command,
+        environment={"MYSQL_ROOT_PASSWORD": PASSWORD},
+        ready=(
+            *("mysql", "--protocol=tcp", "--get-server-public-key"),
+            *("-h127.0.0.1", "-uroot"),
+            *(f"-p{PASSWORD}", "-e", "SELECT 1"),
+        ),
+        setup=("mysql", "-uroot", f"-p{PASSWORD}", "-e", MYSQL_CERTIFICATE_USER),
+        encrypted_sql=MYSQL_CIPHER,
+        client_certificates=True,
+    ),
+    Product(
+        name="mariadb",
+        driver="mariadb",
+        image="library/mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0",
+        port=3306,
+        user="root",
+        database="",
+        command=mariadb_command,
+        environment={"MARIADB_ROOT_PASSWORD": PASSWORD},
+        ready=(
+            *("mariadb", "--skip-ssl", "--protocol=tcp", "-h127.0.0.1", "-uroot"),
+            *(f"-p{PASSWORD}", "-e", "SELECT 1"),
+        ),
+        setup=(
+            "mariadb",
+            "--skip-ssl",
+            "-uroot",
+            f"-p{PASSWORD}",
+            "-e",
+            MYSQL_CERTIFICATE_USER,
+        ),
+        encrypted_sql=MYSQL_CIPHER,
+        client_certificates=True,
+    ),
+    Product(
+        name="sqlserver",
+        driver="sqlserver",
+        image="mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+        port=1433,
+        user="matrix_login",
+        database="master",
+        command=sqlserver_command,
+        prepare=prepare_sqlserver,
+        variants=("ssl", "expired"),
+        environment={
+            "ACCEPT_EULA": "Y",
+            "MSSQL_PID": "Developer",
+            "MSSQL_SA_PASSWORD": PASSWORD,
+        },
+        ready=sqlserver_sql("SELECT 1"),
+        setup=sqlserver_sql(
+            f"CREATE LOGIN matrix_login WITH PASSWORD = '{PASSWORD}'; "
+            "ALTER SERVER ROLE sysadmin ADD MEMBER matrix_login"
+        ),
+        encrypted_sql=(
+            "SELECT encrypt_option FROM sys.dm_exec_connections "
+            "WHERE session_id = @@SPID"
+        ),
+        system_trust=True,
+    ),
+    Product(
+        name="cockroachdb",
+        requires_ssl=True,
+        driver="postgres",
+        image="cockroachdb/cockroach:v26.4.3@sha256:e65ed42aecf4ff3090301a06c3bfcc1e7a079bc97878cefb844b7b811f40c764",
+        port=26257,
+        user="matrix",
+        database="defaultdb",
+        command=cockroach_command,
+        prepare=prepare_cockroach,
+        certificate="address",
+        variants=("ssl", "plain"),
+        ready=lambda variant: cockroach_sql(variant, "SELECT 1"),
+        setup=lambda variant: cockroach_sql(variant, cockroach_users(variant)),
+        encrypted_sql="",
+        client_certificates=True,
+    ),
+    Product(
+        name="yugabytedb",
+        requires_ssl=True,
+        driver="postgres",
+        image="yugabytedb/yugabyte:2026.1.3.3-b0@sha256:5a7ac6780b76cc4953b5d1eabf9112c77d551a3eaf1af08742181c2e40919383",
+        port=5433,
+        user="yugabyte",
+        password="yugabyte",
+        database="yugabyte",
+        command=yugabyte_command,
+        variants=("ssl", "plain"),
+        options=("--hostname", "yugabytedb"),
+        ready=("bin/ysqlsh", "-hyugabytedb", "-c", "SELECT 1"),
+        encrypted_sql=POSTGRES_SSL,
+    ),
+    Product(
+        name="tidb",
+        driver="mysql",
+        image="pingcap/tidb:v8.5.0@sha256:490861bd4a2fa643dbe76b77ffecafcad66e6a42774e580b82f4ec2429a80e57",
+        port=4000,
+        user="root",
+        password="",
+        database="",
+        command=lambda _variant: [f"--config={MOUNT}/tidb.toml", "--store=unistore"],
+        prepare=prepare_tidb,
+        variants=("ssl", "plain"),
+        ready_log="server is running MySQL protocol",
+        encrypted_sql=MYSQL_CIPHER,
+    ),
+)
+
+
+class Server:
+    def __init__(self, product, variant, directory, certificates, mirror):
+        self.product = product
+        self.variant = variant
+        self.certificates = certificates
+        self.image = image_name(product.image, mirror)
+        self.files = directory / f"{product.name}-{variant}"
+        self.container = f"choscordb-network-{product.name}-{uuid.uuid4().hex[:10]}"
+        self.port = 0
+        self.last_error = None
+
+    def start(self):
+        product = self.product
+        trusted = self.certificates.trusted.directory
+        name = "expired" if self.variant == "expired" else product.certificate
+        self.files.mkdir()
+        for source, target in (
+            ("ca.crt", "ca.crt"),
+            (f"{name}.crt", "server.crt"),
+            (f"{name}.key", "server.key"),
+            ("root.crt", "root.crt"),
+            ("root.key", "root.key"),
+        ):
+            shutil.copy(trusted / source, self.files / target)
+        if product.prepare:
+            product.prepare(self.files, self.variant)
+        environment = [
+            argument
+            for name, value in product.environment.items()
+            for argument in ("--env", f"{name}={value}")
+        ]
+        run(
+            *("docker", "run", "--detach", "--name", self.container),
+            *("--publish", f"127.0.0.1::{product.port}"),
+            *("--volume", f"{self.files}:{MOUNT}", *environment, *product.options),
+            *(self.image, *product.command(self.variant)),
+        )
+        self.wait()
+        if product.setup:
+            self.execute(product.setup)
+        published = run("docker", "port", self.container, str(product.port))
+        self.port = int(published.splitlines()[0].rsplit(":", 1)[1])
+
+    def arguments(self, command):
+        return command(self.variant) if callable(command) else command
+
+    def execute(self, command):
+        run("docker", "exec", self.container, *self.arguments(command))
+
+    def is_ready(self):
+        if self.product.ready_log:
+            logs = subprocess.run(
+                ["docker", "logs", self.container],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+            return self.product.ready_log in logs.stdout
+        try:
+            self.execute(self.product.ready)
+        except RuntimeError as error:
+            self.last_error = error
+            return False
+        return True
+
+    def wait(self):
+        deadline = time.monotonic() + READY_SECONDS
+        while not self.is_ready():
+            state = run(
+                *("docker", "inspect", "--format", "{{.State.Running}}"),
+                self.container,
+            )
+            if state.strip() != "true" or time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"{self.product.name} ({self.variant}) did not start: {self.last_error}"
+                )
+            time.sleep(1)
+
+    def logs(self):
+        return subprocess.run(
+            ["docker", "logs", "--tail", "12", self.container],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ).stdout
+
+    def remove(self):
+        subprocess.run(
+            ["docker", "rm", "--force", "--volumes", self.container],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+class SshServer:
+    def __init__(self, directory):
+        self.directory = directory / "ssh"
+        self.process = None
+        self.port = 0
+
+    def start(self):
+        program = shutil.which("sshd", path=f"{os.environ['PATH']}:/usr/sbin")
+        if not program:
+            raise RuntimeError("sshd is required: apt-get install openssh-server")
+        self.directory.mkdir()
+        self.directory.chmod(0o700)
+        for name in ("host", "other_host", "identity", "other_identity"):
+            path = self.directory / name
+            run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path)
+        shutil.copy(self.directory / "identity.pub", self.directory / "authorized_keys")
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        configuration = self.directory / "sshd_config"
+        configuration.write_text(
+            f"Port {self.port}\n"
+            "ListenAddress 127.0.0.1\n"
+            f"HostKey {self.directory}/host\n"
+            f"AuthorizedKeysFile {self.directory}/authorized_keys\n"
+            "StrictModes no\n"
+            "PasswordAuthentication no\n"
+            "KbdInteractiveAuthentication no\n"
+            "PermitRootLogin prohibit-password\n"
+            "AllowTcpForwarding yes\n"
+            "MaxStartups 200\n"
+            "PidFile none\n"
+        )
+        if os.geteuid() == 0:
+            Path("/run/sshd").mkdir(exist_ok=True)
+        log = (self.directory / "sshd.log").open("w")
+        self.process = subprocess.Popen(
+            [program, "-D", "-e", "-f", str(configuration)],
+            stdout=log,
+            stderr=log,
+        )
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and self.process.poll() is None:
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 1).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise RuntimeError(
+            f"sshd did not start: {(self.directory / 'sshd.log').read_text()}"
+        )
+
+    def manifest(self):
+        return {
+            "port": self.port,
+            "user": pwd.getpwuid(os.geteuid()).pw_name,
+            "identity": str(self.directory / "identity"),
+            "other_identity": str(self.directory / "other_identity"),
+            "host_key": (self.directory / "host.pub").read_text(),
+            "other_host_key": (self.directory / "other_host.pub").read_text(),
+        }
+
+    def remove(self):
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+
+
+def image_name(image, mirror):
+    return f"{mirror}/{image}" if mirror and image.count("/") == 1 else image
+
+
+def manifest(servers, certificates, ssh):
+    products = {}
+    for server in servers:
+        product = server.product
+        entry = products.setdefault(
+            product.name,
+            {
+                "driver": product.driver,
+                "user": product.user,
+                "password": product.password,
+                "database": product.database,
+                "encrypted_sql": product.encrypted_sql,
+                "client_certificates": product.client_certificates,
+                "certificate_user": CERTIFICATE_USER,
+                "system_trust": product.system_trust,
+                "login_always_encrypted": product.system_trust,
+                "requires_ssl": product.requires_ssl,
+                "certificate_names_address": product.certificate == "address",
+                "ports": {},
+            },
+        )
+        entry["ports"][server.variant] = server.port
+    return {
+        "certificates": certificates.manifest(),
+        "products": products,
+        "ssh": ssh.manifest(),
+    }
+
+
+def run_tests(directory, servers, certificates, ssh):
+    path = directory / "manifest.json"
+    path.write_text(json.dumps(manifest(servers, certificates, ssh), indent=2))
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in ("SSL_CERT_FILE", "SSL_CERT_DIR", TRUSTED_VARIABLE)
+    }
+    environment[MANIFEST_VARIABLE] = str(path)
+    command = [
+        *("cargo", "test", "-p", "choscordb-core", "--locked", "--no-fail-fast"),
+        *("--test", "ssl_matrix", "--test", "network_faults"),
+        *("--test", "ssh_tunnels"),
+        *("--", "--include-ignored", "--test-threads=1", "--nocapture"),
+    ]
+    results = [subprocess.run(command, cwd=ROOT, env=environment).returncode]
+    if any(server.product.system_trust for server in servers):
+        trusted = dict(
+            environment,
+            SSL_CERT_FILE=str(certificates.trusted.certificate),
+            **{TRUSTED_VARIABLE: "1"},
+        )
+        command[command.index("--test") : command.index("--")] = [
+            *("--test", "ssl_matrix", "system_trust"),
+        ]
+        results.append(subprocess.run(command, cwd=ROOT, env=trusted).returncode)
+    return max(results)
+
+
+def main():
+    names = [product.name for product in PRODUCTS]
+    parser = argparse.ArgumentParser(
+        description="Test SSL, SSH and network faults of each driver against real servers."
+    )
+    parser.add_argument("products", nargs="*", metavar="product", help=", ".join(names))
+    parser.add_argument("--mirror", default="", help="Docker Hub mirror host")
+    parser.add_argument(
+        "--hold",
+        action="store_true",
+        help="keep the servers, print the manifest path and wait for Enter",
+    )
+    arguments = parser.parse_args()
+    unknown = set(arguments.products) - set(names)
+    if unknown:
+        parser.error(f"unknown products: {', '.join(sorted(unknown))}")
+    for tool in ("docker", "openssl", "cargo", "ssh", "ssh-keygen", "ssh-keyscan"):
+        if not shutil.which(tool):
+            raise SystemExit(f"{tool} is required")
+    selected = [p for p in PRODUCTS if p.name in (arguments.products or names)]
+    with tempfile.TemporaryDirectory(prefix="choscordb-network-") as temporary:
+        directory = Path(temporary)
+        directory.chmod(0o755)
+        certificates = Certificates.create(directory)
+        servers = [
+            Server(product, variant, directory, certificates, arguments.mirror)
+            for product in selected
+            for variant in product.variants
+        ]
+        ssh = SshServer(directory)
+        try:
+            ssh.start()
+            with ThreadPoolExecutor(len(servers)) as executor:
+                started = [
+                    (server, executor.submit(server.start)) for server in servers
+                ]
+            failures = [
+                f"{server.product.name} ({server.variant}): {future.exception()}\n{server.logs()}"
+                for server, future in started
+                if future.exception()
+            ]
+            if failures:
+                raise SystemExit("\n".join(failures))
+            if arguments.hold:
+                path = directory / "manifest.json"
+                path.write_text(
+                    json.dumps(manifest(servers, certificates, ssh), indent=2)
+                )
+                print(f"{MANIFEST_VARIABLE}={path}", flush=True)
+                sys.stdin.readline()
+                return 0
+            return run_tests(directory, servers, certificates, ssh)
+        finally:
+            ssh.remove()
+            with ThreadPoolExecutor(len(servers)) as executor:
+                list(executor.map(Server.remove, servers))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

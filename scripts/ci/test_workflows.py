@@ -54,6 +54,7 @@ FULL_SUITE_WORKFLOWS = (
     "duckdb-integration.yml",
     "linux.yml",
     "macos-package.yml",
+    "network-matrix.yml",
     "oracle-integration.yml",
     "security.yml",
     "sqlserver-integration.yml",
@@ -222,6 +223,7 @@ LIVE_SERVER_JOBS = {
 LINUX_SERVICE_WORKFLOWS = {
     "compatible-servers-integration.yml",
     "database-integration.yml",
+    "network-matrix.yml",
     "oracle-integration.yml",
     "sqlserver-integration.yml",
 }
@@ -566,7 +568,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             {
                 name
                 for name, text in self.files.items()
-                if ("services:" in text or "docker run" in text)
+                if ("services:" in text or "docker run" in text or "_matrix.py" in text)
                 and name != "cross-platform-release.yml"
             },
         )
@@ -575,6 +577,32 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(AssertionError, "sha256sum"):
             validate_oracle(unpinned)
+
+    def test_the_network_matrix_runs_each_live_suite(self):
+        workflow = self.files["network-matrix.yml"]
+        validate_change_triggers(workflow)
+        fixtures = {
+            name: (ROOT / "scripts" / "integration" / f"{name}.py").read_text()
+            for name in ("network_matrix", "oracle_ssl")
+        }
+        for name in fixtures:
+            self.assertIn(f"run: python3 scripts/integration/{name}.py\n", workflow)
+        text = "\n".join(fixtures.values())
+        suites = [
+            path.stem
+            for path in (ROOT / "crates" / "core" / "tests").glob("*.rs")
+            if "scripts/integration/" in path.read_text()
+        ]
+        self.assertEqual(
+            sorted(suites),
+            ["network_faults", "oracle_ssl", "ssh_tunnels", "ssl_matrix"],
+        )
+        for suite in suites:
+            self.assertIn(f'"--test", "{suite}"', text)
+        images = re.findall(r"(?mi)^\s*image\s*=\s*\(?\s*\"([^\"]+)\"", text)
+        self.assertEqual(len(images), 8)
+        for image in images:
+            self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 
     def test_security_keeps_dependency_review_without_codeql(self):
         validate_security(self.files["security.yml"])
