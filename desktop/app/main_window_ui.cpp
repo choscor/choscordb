@@ -806,7 +806,7 @@ MainWindow::Ui MainWindow::buildUi() {
     editMenu->addSeparator();
     auto* completeAction = editMenu->addAction(tr("Complete SQL"));
     completeAction->setObjectName("completeSql");
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
     completeAction->setShortcut(QKeySequence(Qt::META | Qt::Key_Space));
 #else
     completeAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Space));
