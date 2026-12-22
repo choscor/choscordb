@@ -85,7 +85,8 @@ pub use row_status::{
     JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
     RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
     RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
-    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
+    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
+    row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;

@@ -589,7 +589,7 @@ bool NavigatorModel::failChildren(quint64 connection, const QString& parentObjec
     if (!value || value->state != Node::Loading || value->token != token)
         return false;
     value->state = Node::Failed;
-    value->error = error.isEmpty() ? tr("Could not load the metadata.") : error;
+    value->error = error;
     setStatus(value,
               value->cached ? RowStatusCause::ChildrenCachedFailed : RowStatusCause::ChildrenFailed,
               value->error);

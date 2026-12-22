@@ -1,6 +1,7 @@
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
+#include "design_system/toast_region/toast_region.h"
 #include "screens/screen_catalog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
@@ -8,6 +9,7 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableView>
+#include <QtTest>
 
 namespace choscordb::test {
 namespace {
@@ -46,6 +48,28 @@ QString stageTableChange(ScreenStage& stage) {
     return {};
 }
 
+QString openFailedConnection(ScreenStage& stage) {
+    SavedProfile profile;
+    profile.id = "unreachable";
+    profile.name = "Unreachable";
+    profile.driver = "postgres";
+    profile.host = "127.0.0.1";
+    profile.port = 1;
+    profile.user = "ada";
+    stage.workspace().adapter()->saveProfile(profile, 703);
+    auto* profiles = stage.window().findChild<QListWidget*>("savedConnections");
+    if (!waitUntil([profiles] { return profiles->count() == 3; }))
+        return "The saved connection did not appear";
+    for (int row = 0; row < profiles->count(); ++row)
+        if (profiles->item(row)->text().contains("Unreachable"))
+            QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              profiles->visualItemRect(profiles->item(row)).center());
+    auto* toast = stage.window().findChild<ToastRegion*>();
+    return waitUntil([toast] { return toast->isVisible(); })
+               ? QString()
+               : QString("The failure did not appear");
+}
+
 QString showSidebar(ScreenStage& stage, const QString& command) {
     return stage.trigger(command);
 }
@@ -61,6 +85,7 @@ const QList<Screen>& mainScreens() {
         {"sql-results", [](ScreenStage& stage) { return stage.runSql(customersSql); }},
         {"sql-error",
          [](ScreenStage& stage) { return stage.runSql("SELECT missing_column FROM customers"); }},
+        {"connection-failed", openFailedConnection},
         {"sql-find",
          [](ScreenStage& stage) {
              return firstError({stage.runSql(customersSql), stage.trigger("command_replace")});

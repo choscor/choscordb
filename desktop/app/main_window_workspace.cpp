@@ -67,6 +67,9 @@ namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
 using bridge_detail::utf8View;
+RecoveryHint connectionHint(const BridgeEvent& event) {
+    return EngineAdapter::failureHint(event, RecoveryHint::CheckConnection);
+}
 
 QString prepareSavedSqlDirectory(const QString& root) {
     if (!root.isValidUtf16())
@@ -588,7 +591,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                         finishReconnect(false);
                     if (reconnecting || selected)
                         reportFailure(tr("Could not connect to %1").arg(pending.name), failure,
-                                      RecoveryHint::CheckConnection);
+                                      connectionHint(event));
                     break;
                 }
             } else if (kind == "disconnected") {

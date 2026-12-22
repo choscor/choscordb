@@ -2,6 +2,7 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
@@ -268,31 +269,6 @@ enum class RowStatusCause : uint8_t {
     Disconnected,
     ChildrenCached,
     ChildrenCachedFailed
-};
-enum class RecoveryHint : uint8_t {
-    Retry,
-    RetryQuery,
-    RefineOrRetry,
-    Refresh,
-    ActivatePin,
-    RetryFromNavigator,
-    RetryFromHistory,
-    OpenPreferences,
-    RetryOrResetAppearance,
-    RetryAppearanceBeforeSave,
-    RestoreConnection,
-    RefreshNavigator,
-    CheckConnection,
-    ReconnectAndRefresh,
-    RetryRecovery,
-    RetryConnection,
-    InspectSshServer,
-    UseApprovedKey,
-    RetryApproval,
-    ReconnectManually,
-    ReconnectAndRefreshNavigator,
-    CheckFile,
-    CheckValue,
 };
 struct RowStatus {
     RowStatusKind kind = RowStatusKind::None;
@@ -844,6 +820,7 @@ class EngineAdapter final : public QObject {
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);
+    static RecoveryHint failureHint(const BridgeEvent& event, RecoveryHint action);
     static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }

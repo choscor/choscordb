@@ -121,9 +121,8 @@ void MainWindow::showQuickSearch() {
                     quickHistoryClearToken_ = 0;
                     quickHistoryClearing_ = workspace_->adapter()->historyClearInProgress();
                     refreshQuickSearchIfOpen();
-                    quickHistoryError_ =
-                        tr("Could not clear the history: %1. %2")
-                            .arg(error, EngineAdapter::recoveryHint(RecoveryHint::Retry));
+                    quickHistoryError_ = EngineAdapter::failureMessage(
+                        tr("Could not clear the history"), error, RecoveryHint::Retry);
                     renderQuickSearch();
                     return;
                 }
@@ -131,9 +130,8 @@ void MainWindow::showQuickSearch() {
                     return;
                 quickHistoryToken_ = 0;
                 quickHistoryPending_ = false;
-                quickHistoryError_ =
-                    tr("Could not search the history: %1. %2")
-                        .arg(error, EngineAdapter::recoveryHint(RecoveryHint::RefineOrRetry));
+                quickHistoryError_ = EngineAdapter::failureMessage(
+                    tr("Could not search the history"), error, RecoveryHint::RefineOrRetry);
                 renderQuickSearch();
             });
         connect(workspace_->adapter(), &EngineAdapter::historyClearStarted, this,

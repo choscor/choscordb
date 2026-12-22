@@ -23,6 +23,9 @@
 namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
+QString destinationFailure(const QString& failure, const QString& error) {
+    return EngineAdapter::failureMessage(failure, error, RecoveryHint::CheckFile);
+}
 }
 ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     : TransferDialog(adapter, parent),
@@ -166,46 +169,46 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
     if (!adapter() || query_ != query || submissionToken_ != token)
         return;
     auto* watcher = new QFutureWatcher<DocumentPathStatusDto>(this);
-    connect(watcher, &QFutureWatcher<DocumentPathStatusDto>::finished, this,
-            [this, watcher, query, token, path, format, table, dialect] {
-                const auto result = watcher->result();
-                watcher->deleteLater();
+    connect(
+        watcher, &QFutureWatcher<DocumentPathStatusDto>::finished, this,
+        [this, watcher, query, token, path, format, table, dialect] {
+            const auto result = watcher->result();
+            watcher->deleteLater();
+            if (!adapter() || query_ != query || submissionToken_ != token ||
+                state() != ExportState::Submitting)
+                return;
+            if (!result.error.empty()) {
+                settle(ExportEvent::Fail, destinationFailure(tr("Could not check the destination"),
+                                                             fromRust(result.error)));
+                return;
+            }
+            if (result.exists) {
+                const bool replace = ConfirmationDialog::confirm(
+                    this, tr("Replace destination"),
+                    tr("Replace the existing file after export completes?\n%1").arg(path),
+                    tr("Replace"), ConfirmationDialog::Consequence::Destructive);
                 if (!adapter() || query_ != query || submissionToken_ != token ||
                     state() != ExportState::Submitting)
                     return;
-                if (!result.error.empty()) {
-                    settle(ExportEvent::Fail,
-                           tr("Could not check destination: %1").arg(fromRust(result.error)));
+                if (!replace) {
+                    apply(ExportEvent::Cancel);
+                    settle(ExportEvent::CancelSettled, tr("Export cancelled."));
                     return;
                 }
-                if (result.exists) {
-                    const bool replace = ConfirmationDialog::confirm(
-                        this, tr("Replace destination"),
-                        tr("Replace the existing file after export completes?\n%1").arg(path),
-                        tr("Replace"), ConfirmationDialog::Consequence::Destructive);
-                    if (!adapter() || query_ != query || submissionToken_ != token ||
-                        state() != ExportState::Submitting)
-                        return;
-                    if (!replace) {
-                        apply(ExportEvent::Cancel);
-                        settle(ExportEvent::CancelSettled, tr("Export cancelled."));
-                        return;
-                    }
-                }
-                submissionError_.clear();
-                showState(tr("Starting export…"));
-                const auto started =
-                    adapter()->startResultExport(query, path, format, table, dialect);
-                if (query_ != query || submissionToken_ != token ||
-                    state() != ExportState::Submitting) {
-                    if (started && adapter())
-                        adapter()->cancelExport(*started);
-                    return;
-                }
-                exportQuery_ = started ? std::optional<quint64>(query) : std::nullopt;
-                launched(started, submissionError_.isEmpty() ? tr("Could not start the export.")
-                                                             : submissionError_);
-            });
+            }
+            submissionError_.clear();
+            showState(tr("Starting export…"));
+            const auto started = adapter()->startResultExport(query, path, format, table, dialect);
+            if (query_ != query || submissionToken_ != token ||
+                state() != ExportState::Submitting) {
+                if (started && adapter())
+                    adapter()->cancelExport(*started);
+                return;
+            }
+            exportQuery_ = started ? std::optional<quint64>(query) : std::nullopt;
+            launched(started, EngineAdapter::failureMessage(tr("Could not start the export"),
+                                                            submissionError_, RecoveryHint::Retry));
+        });
     watcher->setFuture(QtConcurrent::run([path] {
         const auto bytes = path.toUtf8();
         return document_path_status(bridge_detail::utf8View(bytes));

@@ -95,7 +95,8 @@ void QueryWorkspace::submitStatement(quint64 connection) {
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail, QString{});
     if (!busy_) {
         statementQueue_.clear();
-        message(tr("Could not submit the query: %1").arg(commandError_));
+        message(EngineAdapter::failureMessage(tr("Could not submit the query"), commandError_,
+                                              RecoveryHint::RetryQuery));
     }
     updateActions();
 }

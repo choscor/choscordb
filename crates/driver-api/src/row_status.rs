@@ -1,3 +1,5 @@
+use crate::ErrorKind;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowStatusKind {
     None,
@@ -74,10 +76,17 @@ pub enum RecoveryHint {
     ReconnectAndRefreshNavigator,
     CheckFile,
     CheckValue,
+    CheckCredentials,
+    CheckSsl,
+    CheckNetwork,
+    ChooseSupported,
+    ReduceWork,
+    CorrectQuery,
+    ReportFault,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 30] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -101,6 +110,13 @@ impl RecoveryHint {
         Self::ReconnectAndRefreshNavigator,
         Self::CheckFile,
         Self::CheckValue,
+        Self::CheckCredentials,
+        Self::CheckSsl,
+        Self::CheckNetwork,
+        Self::ChooseSupported,
+        Self::ReduceWork,
+        Self::CorrectQuery,
+        Self::ReportFault,
     ];
 }
 
@@ -131,6 +147,29 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::ReconnectAndRefreshNavigator => "Reconnect and refresh the navigator.",
         RecoveryHint::CheckFile => "Check the file and its folder, then retry.",
         RecoveryHint::CheckValue => "Check the value and retry.",
+        RecoveryHint::CheckCredentials => "Check the user name and the password, then retry.",
+        RecoveryHint::CheckSsl => "Check the SSL settings of the connection, then retry.",
+        RecoveryHint::CheckNetwork => {
+            "Check the network or set a longer timeout in Settings, then retry."
+        }
+        RecoveryHint::ChooseSupported => "Choose an option that this database supports.",
+        RecoveryHint::ReduceWork => "Work with fewer rows or close a result, then retry.",
+        RecoveryHint::CorrectQuery => "Correct the SQL and run it again.",
+        RecoveryHint::ReportFault => "Retry, or export the diagnostics from Help.",
+    }
+}
+
+pub fn failure_hint(kind: ErrorKind, action: RecoveryHint) -> RecoveryHint {
+    match kind {
+        ErrorKind::Authentication => RecoveryHint::CheckCredentials,
+        ErrorKind::Tls => RecoveryHint::CheckSsl,
+        ErrorKind::Timeout => RecoveryHint::CheckNetwork,
+        ErrorKind::Connection | ErrorKind::Disconnected => RecoveryHint::CheckConnection,
+        ErrorKind::Unsupported => RecoveryHint::ChooseSupported,
+        ErrorKind::StaleHandle => RecoveryHint::Refresh,
+        ErrorKind::ResourceLimit => RecoveryHint::ReduceWork,
+        ErrorKind::Internal => RecoveryHint::ReportFault,
+        ErrorKind::InvalidInput | ErrorKind::Query | ErrorKind::Cancelled | ErrorKind::Io => action,
     }
 }
 
