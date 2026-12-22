@@ -948,7 +948,7 @@ void ModernUiTest::viewMenuGroupsItsCommandsOnEveryPlatform() {
                 (action->menu() ? action->menu()->objectName() : action->objectName()) + ' ';
     }
     const QStringList expected{
-        "quickSwitch ",
+        "quickSwitch command_next_area command_previous_area ",
         "toggleSidebar focusConnections showSaved showHistory ",
         "toggleResults tableViewMenu ",
         "toggleFullScreen resetLayout ",

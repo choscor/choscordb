@@ -166,6 +166,11 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Item views set the keyboard focus flag on each row, so the flag alone does not show keyboard focus.
   Painted rows use `showsKeyboardFocus` (`field/focus_indicator.h`) to read the window attribute.
   A combo box has only the field focus frame.
+  The frame belongs to the window or to the scroll area. A tight parent cuts the ring.
+- **Areas of the window:** Tab indents in the SQL editor and goes to the next cell in a grid.
+  F6 and Shift+F6 leave them. `focusNextArea` (`desktop/app/window_areas.h`) selects the last control that had the focus in that area.
+- **Focus in a dialog:** Tab goes one time to a group of choices, on the selected choice. The arrow keys go to the other choices.
+  `DialogSections::addFormRow` gives the text of the label to the field as its accessible name.
 - **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
   A field that starts work becomes read-only and keeps the focus.
   If a query toolbar control becomes disabled or hidden, the editor gets the focus.

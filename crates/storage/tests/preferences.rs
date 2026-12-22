@@ -204,7 +204,7 @@ fn grid_commands_use_their_snake_case_ids_and_round_trip() {
         (ShortcutCommand::GridRedo, "grid_redo"),
         (ShortcutCommand::GridPasteCells, "grid_paste_cells"),
     ];
-    assert_eq!(ShortcutCommand::ALL.len(), 65);
+    assert_eq!(ShortcutCommand::ALL.len(), 67);
     for (command, id) in grid {
         assert!(ShortcutCommand::ALL.contains(&command));
         assert_eq!(
@@ -286,4 +286,17 @@ fn a_new_default_yields_its_key_to_the_shortcut_a_person_chose() {
     assert!(displaced(&[("run_statement", "F5"), ("refresh", "F6")]).is_empty());
     assert!(displaced(&[("refresh", "F5")]).is_empty());
     assert!(displaced(&[("unknown", "F5")]).is_empty());
+}
+#[test]
+fn each_command_has_one_id_and_the_old_stored_name_still_loads() {
+    for command in ShortcutCommand::ALL {
+        assert_eq!(
+            serde_json::to_string(&command).unwrap(),
+            format!("\"{}\"", command.id())
+        );
+    }
+    assert_eq!(
+        serde_json::from_str::<ShortcutCommand>("\"choscor_d_b_file\"").unwrap(),
+        ShortcutCommand::ChoscorDBFile
+    );
 }
