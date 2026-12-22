@@ -105,10 +105,35 @@ def validate_linux(linux):
         raise AssertionError("Linux checks must block and must not retry")
 
 
+def validate_release_gate(gate, names):
+    jobs = re.findall(r"(?m)^  ([a-z]+):$", gate.partition("\njobs:\n")[2])
+    called = re.findall(r"(?m)^    uses: \./\.github/workflows/(\S+)$", gate)
+    missing = set(names) - {"release-gate.yml"} - set(called)
+    if missing:
+        raise AssertionError(f"release-gate.yml must call {sorted(missing)}")
+    passed = yaml_block(gate, "passed", 2)
+    needs = re.search(r"(?m)^    needs: \[(.+)\]$", passed)
+    if needs is None or needs.group(1).split(", ") != [
+        job for job in jobs if job != "passed"
+    ]:
+        raise AssertionError("the release result must need each job of the gate")
+    require_values(
+        passed,
+        ("name: Release gate passed", "if: always()", 'all(. == "success")'),
+    )
+    require_values(
+        yaml_block(gate, "candidate", 2),
+        ("refs/tags/v", "git merge-base --is-ancestor HEAD origin/main"),
+    )
+    if "continue-on-error" in gate:
+        raise AssertionError("the release gate must not ignore a failure")
+
+
 def validate_action_pins(text):
     actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, re.MULTILINE)
     if not actions or any(
-        not re.fullmatch(r"[^@]+@[0-9a-f]{40}", item) for item in actions
+        not re.fullmatch(r"[^@]+@[0-9a-f]{40}|\./\.github/workflows/[a-z-]+\.yml", item)
+        for item in actions
     ):
         raise AssertionError("every action must use a full immutable commit")
 
@@ -417,6 +442,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
                 "linux.yml",
+                "release-gate.yml",
                 "security.yml",
             ):
                 continue
@@ -466,6 +492,27 @@ class WorkflowPolicyTests(unittest.TestCase):
                         validate_full_suite_trigger(
                             text.replace("    branches: [main, master]\n", new, 1)
                         )
+
+    def test_the_release_gate_calls_each_workflow_and_needs_each_result(self):
+        gate = self.files["release-gate.yml"]
+        validate_release_gate(gate, self.files)
+        self.assertEqual(yaml_block(gate, "on").split(), ["on:", "workflow_dispatch:"])
+        for name, text in self.files.items():
+            if name != "release-gate.yml":
+                with self.subTest(workflow=name):
+                    self.assertIn("  workflow_call:", yaml_block(text, "on"))
+        with self.assertRaises(AssertionError):
+            validate_release_gate(gate, [*self.files, "new-check.yml"])
+        for old, new in (
+            ("needs: [candidate, linux, ", "needs: [candidate, "),
+            ("    if: always()\n", ""),
+            ('all(. == "success")', 'all(. != "failure")'),
+            ("git merge-base --is-ancestor HEAD origin/main", "true"),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, gate)
+                with self.assertRaises(AssertionError):
+                    validate_release_gate(gate.replace(old, new), self.files)
 
     def test_no_workflow_runs_for_a_branch_other_than_main(self):
         for name, text in self.files.items():

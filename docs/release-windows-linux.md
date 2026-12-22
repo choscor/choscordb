@@ -10,7 +10,8 @@ For the rules that come from earlier release failures, read [Release rules and l
 The [cross-platform workflow](../.github/workflows/cross-platform-release.yml) has the name `Windows and Linux release assets`.
 It builds and tests native Windows x64 and Linux x86_64 binaries.
 It runs on each pull request into `main`.
-It also runs when you start it manually with a stable `vX.Y.Z` tag.
+It also runs when you start it manually with a stable `vX.Y.Z` tag, and when the [release gate](ci.md#release-gate) calls it with the release tag.
+Use the candidates from the gate run for a release. Then the packages and the checks come from one run.
 
 A tagged run makes two candidate packages:
 
@@ -199,9 +200,9 @@ A manual update check shows an error, and a background check stays quiet.
 
 1. Verify the macOS manifest.
 2. Push the exact-commit tag as described in [macOS release](release-macos.md#tag-the-source-commit).
-3. Start the `Windows and Linux release assets` workflow on the default branch with `tag=vX.Y.Z`.
-4. Make sure that both the Windows job and the Linux job pass.
-5. Download the two candidate artifacts to an ignored local directory.
+3. Start the [release gate](ci.md#release-gate) on the tag.
+4. Make sure that `Release gate passed` is green.
+5. Download the two candidate artifacts of that run to an ignored local directory.
 
 ```sh
 gh run download RUN_ID --repo OWNER/REPO \

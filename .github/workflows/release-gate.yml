@@ -1,0 +1,90 @@
+name: Release gate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    name: Release candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Refuse a ref that is not a stable tag on main
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          [[ "$RELEASE_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+  linux:
+    name: Linux checks
+    needs: candidate
+    uses: ./.github/workflows/linux.yml
+  macos:
+    name: macOS checks
+    needs: candidate
+    uses: ./.github/workflows/ci.yml
+  databases:
+    name: PostgreSQL, MySQL and MariaDB
+    needs: candidate
+    uses: ./.github/workflows/database-integration.yml
+  compatible:
+    name: CockroachDB, YugabyteDB and TiDB
+    needs: candidate
+    uses: ./.github/workflows/compatible-servers-integration.yml
+  oracle:
+    name: Oracle
+    needs: candidate
+    uses: ./.github/workflows/oracle-integration.yml
+  sqlserver:
+    name: SQL Server
+    needs: candidate
+    uses: ./.github/workflows/sqlserver-integration.yml
+  duckdb:
+    name: DuckDB
+    needs: candidate
+    uses: ./.github/workflows/duckdb-integration.yml
+  coverage:
+    name: Coverage
+    needs: candidate
+    uses: ./.github/workflows/coverage.yml
+  security:
+    name: Dependency advisories
+    needs: candidate
+    uses: ./.github/workflows/security.yml
+  codeql:
+    name: CodeQL
+    needs: candidate
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+  dynamic:
+    name: Sanitizers and timing stress
+    needs: candidate
+    uses: ./.github/workflows/dynamic-analysis.yml
+  packages:
+    name: Windows and Linux packages
+    needs: candidate
+    uses: ./.github/workflows/cross-platform-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+  passed:
+    name: Release gate passed
+    if: always()
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, coverage, security, codeql, dynamic, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Refuse the release unless every check passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq --exit-status 'length > 0 and all(. == "success")' <<< "$RESULTS"
