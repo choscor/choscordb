@@ -33,12 +33,12 @@ jobs:
       - name: Start the servers
         run: |
           docker run --detach --name cockroachdb --publish 127.0.0.1:26257:26257 "$COCKROACHDB_IMAGE" start-single-node --insecure
-          docker run --detach --name yugabytedb --publish 127.0.0.1:5433:5433 "$YUGABYTEDB_IMAGE" bin/yugabyted start --background=false
+          docker run --detach --name yugabytedb --hostname yugabytedb --publish 127.0.0.1:5433:5433 "$YUGABYTEDB_IMAGE" bin/yugabyted start --background=false
           docker run --detach --name tidb --publish 127.0.0.1:4000:4000 "$TIDB_IMAGE"
       - name: Wait for the servers
         run: |
           timeout 300 bash -c 'until docker exec cockroachdb ./cockroach sql --insecure -e "SELECT 1"; do sleep 2; done'
-          timeout 300 bash -c 'until docker exec yugabytedb bash -c "bin/ysqlsh -h \$(hostname) -c \"SELECT 1\""; do sleep 2; done'
+          timeout 300 bash -c 'until docker exec yugabytedb bin/ysqlsh -h yugabytedb -c "SELECT 1"; do sleep 2; done'
           timeout 300 bash -c 'until docker logs tidb 2>&1 | grep -q "server is running MySQL protocol"; do sleep 2; done'
       - name: Run the compatible server tests
         run: >-
