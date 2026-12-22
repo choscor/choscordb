@@ -117,12 +117,21 @@ pub fn private_key_text_error(text: &str) -> Option<&'static str> {
 const MAX_NAME_BYTES: usize = 1024;
 const MAX_PATH_BYTES: usize = 16 * 1024;
 
-pub const CERTIFICATE_FILES_UNSUPPORTED: &str = "Oracle TLS uses the trust configuration of the Oracle Client. Remove the root certificate file and the client certificate file.";
+const ORACLE_CERTIFICATE_FILES_UNSUPPORTED: &str = "Oracle TLS uses the trust configuration of the Oracle Client. Remove the root certificate file and the client certificate file.";
 
 const ORACLE_TLS_NOTE: &str = "Oracle Client checks the certificate with its own wallet or the system certificates, so there are no certificate files to choose here.";
+pub fn certificate_files_unsupported(driver: &str) -> &'static str {
+    if driver == "sqlserver" {
+        choscordb_driver_api::SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED
+    } else {
+        ORACLE_CERTIFICATE_FILES_UNSUPPORTED
+    }
+}
+
+const SQL_SERVER_TLS_NOTE: &str = "Full verification uses the system certificates, so there are no certificate files to choose here.";
 const OPPORTUNISTIC_TLS: &str = "prefer";
 
-const SERVER_DRIVERS: [&str; 4] = ["postgres", "mysql", "mariadb", "oracle"];
+const SERVER_DRIVERS: [&str; 5] = ["postgres", "mysql", "mariadb", "oracle", "sqlserver"];
 
 fn server(driver: &str) -> bool {
     SERVER_DRIVERS.contains(&driver)
@@ -182,9 +191,13 @@ pub const TLS_MODES: [TlsModeChoice; 3] = [
     },
 ];
 
+const SQL_SERVER_TLS_MODES: [TlsModeChoice; 2] = [TLS_MODES[0], TLS_MODES[2]];
+
 fn tls_modes(driver: &str) -> &'static [TlsModeChoice] {
     if driver == "oracle" {
         &TLS_MODES[1..]
+    } else if driver == "sqlserver" {
+        &SQL_SERVER_TLS_MODES
     } else if server(driver) {
         &TLS_MODES
     } else {
@@ -199,6 +212,8 @@ fn requires_tls(code: &str) -> bool {
 pub fn tls_off_help(driver: &str, code: &str) -> &'static str {
     if driver == "oracle" || code == "disable" {
         "The connection is not encrypted."
+    } else if driver == "sqlserver" {
+        "The login is encrypted. Queries and results are encrypted only if the server requires it."
     } else {
         "SSL is used only if the server offers it, so the connection can be unencrypted."
     }
@@ -208,8 +223,8 @@ pub fn tls_off_help(driver: &str, code: &str) -> &'static str {
 pub struct DriverForm {
     pub server: bool,
     pub user_optional: bool,
-    pub database_selects_server: bool,
     pub database_required: bool,
+    pub database_help: &'static str,
     pub certificate_files: bool,
     pub connect_by: &'static [ConnectByChoice],
     pub tls_modes: &'static [TlsModeChoice],
@@ -219,15 +234,27 @@ pub struct DriverForm {
 pub fn driver_form(driver: &str) -> DriverForm {
     let mysql = matches!(driver, "mysql" | "mariadb");
     let oracle = driver == "oracle";
+    let sql_server = driver == "sqlserver";
     DriverForm {
         server: server(driver),
         user_optional: mysql,
-        database_selects_server: mysql,
         database_required: oracle,
-        certificate_files: server(driver) && !oracle,
+        database_help: match driver {
+            "mysql" | "mariadb" => "If empty, the connection opens no database.",
+            "postgres" => "If empty, the database name is the username.",
+            "sqlserver" => "If empty, the connection opens the master database.",
+            _ => "",
+        },
+        certificate_files: server(driver) && !oracle && !sql_server,
         connect_by: if oracle { &ORACLE_CONNECT_BY } else { &[] },
         tls_modes: tls_modes(driver),
-        tls_note: if oracle { ORACLE_TLS_NOTE } else { "" },
+        tls_note: if oracle {
+            ORACLE_TLS_NOTE
+        } else if sql_server {
+            SQL_SERVER_TLS_NOTE
+        } else {
+            ""
+        },
     }
 }
 
@@ -236,6 +263,7 @@ pub fn default_port(driver: &str) -> u16 {
         "postgres" => 5432,
         "mysql" | "mariadb" => 3306,
         "oracle" => 1521,
+        "sqlserver" => 1433,
         _ => 0,
     }
 }
@@ -511,7 +539,10 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
         && !form.certificate_files
         && (!draft.root_certificate.is_empty() || !draft.tls_client_identity.is_empty())
     {
-        return error(DraftField::Tls, CERTIFICATE_FILES_UNSUPPORTED);
+        return error(
+            DraftField::Tls,
+            certificate_files_unsupported(&draft.driver),
+        );
     }
     if !draft.tls_client_key.is_empty() && draft.tls_client_identity.is_empty() {
         return error(

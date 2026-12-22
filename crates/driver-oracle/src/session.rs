@@ -1,48 +1,7 @@
 use crate::error::{from_oracle, worker_failed};
-use async_trait::async_trait;
-use choscordb_driver_api::{CancelHandle, DriverError, ErrorKind, Result};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use choscordb_driver_api::{CancelSignal, DriverError, ErrorKind, Result};
+use std::sync::Arc;
 use tokio::time::Instant;
-
-pub(crate) struct Cancellation {
-    cancelled: AtomicBool,
-    changed: tokio::sync::Notify,
-}
-
-impl Cancellation {
-    pub(crate) fn new() -> Arc<Self> {
-        Arc::new(Self {
-            cancelled: AtomicBool::new(false),
-            changed: tokio::sync::Notify::new(),
-        })
-    }
-    pub(crate) fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Acquire)
-    }
-    async fn wait(&self) {
-        loop {
-            let notified = self.changed.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            if self.is_cancelled() {
-                return;
-            }
-            notified.await;
-        }
-    }
-}
-
-#[async_trait]
-impl CancelHandle for Cancellation {
-    async fn cancel(&self) -> Result<()> {
-        self.cancelled.store(true, Ordering::Release);
-        self.changed.notify_waiters();
-        Ok(())
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Interrupt {
@@ -51,7 +10,7 @@ pub(crate) enum Interrupt {
 }
 
 pub(crate) struct Guard<'a> {
-    pub(crate) cancel: Option<&'a Cancellation>,
+    pub(crate) cancel: Option<&'a CancelSignal>,
     pub(crate) deadline: Option<Instant>,
 }
 
@@ -62,7 +21,7 @@ impl Guard<'_> {
     };
 }
 
-async fn cancelled(cancel: Option<&Cancellation>) {
+async fn cancelled(cancel: Option<&CancelSignal>) {
     match cancel {
         Some(cancel) => cancel.wait().await,
         None => std::future::pending().await,

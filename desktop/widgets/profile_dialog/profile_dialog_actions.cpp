@@ -161,9 +161,7 @@ void ProfileDialog::updateDriver() {
                               connectBy_->count() > 0 ? connectBy_->currentText() : tr("Database"),
                               form.databaseRequired ? design::FieldNeed::Required
                                                     : design::FieldNeed::Optional);
-    databaseHelp_->setText(form.databaseSelectsServer
-                               ? tr("If empty, the connection opens no database.")
-                               : tr("If empty, the database name is the username."));
+    databaseHelp_->setText(form.databaseHelp);
     updateTrustControls();
     if (auto* choice = driverChoices_->button(driver_->currentIndex()))
         choice->setChecked(true);

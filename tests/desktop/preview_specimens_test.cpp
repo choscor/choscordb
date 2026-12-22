@@ -504,7 +504,9 @@ void PreviewTest::navigationProfileRowsShowRegularAndSelectedStates() {
         QVERIFY(host);
         auto* list = host->findChild<QListWidget*>("previewNavigationProfiles");
         QVERIFY(list);
-        QCOMPARE(list->count(), 5);
+        QCOMPARE(list->count(), 6);
+        QCOMPARE(list->item(5)->text(), QString("test sqlserver"));
+        QCOMPARE(list->item(5)->toolTip(), QString("SQL Server · Lattice icon"));
         QCOMPARE(list->item(4)->text(), QString("test oracle"));
         QCOMPARE(list->item(4)->toolTip(), QString("Oracle · O mark icon"));
         const auto oracleRow = list->visualItemRect(list->item(4));

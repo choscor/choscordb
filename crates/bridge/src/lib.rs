@@ -804,8 +804,8 @@ pub mod ffi {
     struct ProfileDriverFormDto {
         server: bool,
         user_optional: bool,
-        database_selects_server: bool,
         database_required: bool,
+        database_help: String,
         connect_by: Vec<ProfileChoiceDto>,
         certificate_files: bool,
         tls_modes: Vec<ProfileTlsModeDto>,
@@ -2929,6 +2929,7 @@ pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
         Arc::new(choscordb_driver_mysql::MysqlDriver::new()),
         Arc::new(choscordb_driver_mysql::MariadbDriver),
         Arc::new(choscordb_driver_oracle::OracleDriver),
+        Arc::new(choscordb_driver_mssql::SqlServerDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -3652,6 +3653,18 @@ fn profile(dto: ffi::ProfileDto) -> std::result::Result<choscordb_core::Connecti
     profile_with_session_timeout(dto, None)
 }
 
+fn refuse_certificate_files(
+    driver: &str,
+    tls: &choscordb_core::PostgresTls,
+) -> std::result::Result<(), String> {
+    if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
+        return Err(
+            choscordb_core::profile_draft::certificate_files_unsupported(driver).to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3714,9 +3727,7 @@ fn profile_with_session_timeout(
                 tls,
             },
             "oracle" => {
-                if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
-                    return Err(choscordb_core::profile_draft::CERTIFICATE_FILES_UNSUPPORTED.into());
-                }
+                refuse_certificate_files(&dto.driver, &tls)?;
                 ProfileConfiguration::Oracle {
                     proxy,
                     ssh,
@@ -3727,6 +3738,18 @@ fn profile_with_session_timeout(
                         dto.database,
                     )
                     .map_err(|error| error.message)?,
+                    user: dto.user,
+                    tls: mode,
+                }
+            }
+            "sqlserver" => {
+                refuse_certificate_files(&dto.driver, &tls)?;
+                ProfileConfiguration::SqlServer {
+                    proxy,
+                    ssh,
+                    host: dto.host,
+                    port: dto.port,
+                    database: dto.database,
                     user: dto.user,
                     tls: mode,
                 }

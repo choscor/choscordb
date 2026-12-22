@@ -49,6 +49,7 @@ FULL_SUITE_WORKFLOWS = (
     "coverage.yml",
     "cross-platform-release.yml",
     "oracle-integration.yml",
+    "sqlserver-integration.yml",
 )
 
 
@@ -202,9 +203,10 @@ LIVE_SERVER_JOBS = {
     "MySQL": (("ci.yml", "mysql-integration"), ("ci.yml", "mariadb-integration")),
     "MariaDB": (("ci.yml", "mariadb-integration"),),
     "Oracle": (("oracle-integration.yml", "oracle-integration"),),
+    "SQL Server": (("sqlserver-integration.yml", "sqlserver-integration"),),
 }
 
-LINUX_SERVICE_WORKFLOWS = {"oracle-integration.yml"}
+LINUX_SERVICE_WORKFLOWS = {"oracle-integration.yml", "sqlserver-integration.yml"}
 
 
 def validate_live_core_suites(workflows, suites):
@@ -242,6 +244,24 @@ def validate_oracle(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the Oracle job must not retry automatically")
+
+
+def validate_sqlserver(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "sqlserver-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: mcr.microsoft.com/mssql/server:2022-latest",
+            "--health-cmd ",
+            "CHOSCORDB_TEST_SQLSERVER: ",
+            "CREATE DATABASE choscordb_test COLLATE Latin1_General_100_CI_AS_SC_UTF8",
+            "cargo test -p choscordb-driver-mssql --locked -- --include-ignored",
+            "--test sqlserver",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the SQL Server job must not retry automatically")
 
 
 def validate_security(security):
@@ -439,6 +459,9 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
+
+    def test_sqlserver_runs_in_a_linux_service_container(self):
+        validate_sqlserver(self.files["sqlserver-integration.yml"])
 
     def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
         validate_oracle(self.files["oracle-integration.yml"])

@@ -456,6 +456,35 @@ fn oracle_drafts_report_the_field_to_fix() {
     }
 }
 
+#[test]
+fn sql_server_profiles_save_reload_and_refuse_certificate_files() {
+    let draft = || ffi::ProfileDto {
+        id: "ms".into(),
+        name: "SQL Server".into(),
+        driver: "sqlserver".into(),
+        host: "db.example".into(),
+        user: "sa".into(),
+        tls: "verify_full".into(),
+        ..Default::default()
+    };
+    let mut engine = new_engine();
+    let submitted = profile_save(&mut engine, draft(), 78);
+    assert!(submitted.accepted, "{}", submitted.error);
+    let saved = event(&mut engine)
+        .profiles
+        .into_iter()
+        .find(|profile| profile.id == "ms")
+        .unwrap();
+    assert_eq!(saved.driver, "sqlserver");
+    assert_eq!(saved.port, 1433);
+    assert_eq!(saved.tls, "verify_full");
+    assert!(saved.database.is_empty() && saved.connect_by.is_empty());
+    assert!(validate_connection_profile(saved).is_empty());
+    let mut certificate = draft();
+    certificate.root_certificate = "/ca.pem".into();
+    assert!(validate_connection_profile(certificate).contains("SQL Server"));
+}
+
 struct Events(std::collections::VecDeque<ffi::BridgeEvent>);
 impl Events {
     fn next(&mut self, engine: &mut BridgeEngine) -> ffi::BridgeEvent {

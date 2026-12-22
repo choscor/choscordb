@@ -1,9 +1,15 @@
-use choscordb_driver_api::*;
+use crate::{
+    DeferredKind, DeferredReader, DriverError, ErrorKind, Handle, MAX_VALUE_CHUNK_BYTES, Result,
+    Value, ValueChunk,
+};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 const HEADER: u64 = 32;
+const MAX_INLINE_VALUE_BYTES: usize = 16 * 1024;
+const MAX_INLINE_ROW_BYTES: usize = 64 * 1024;
+static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 const MAGIC: u64 = 0x53514c53504f4f4c;
 struct Storage {
     file: std::fs::File,
@@ -15,7 +21,7 @@ struct Reader {
     key: RandomState,
 }
 #[derive(Clone)]
-pub struct Spool {
+pub struct ValueSpool {
     reader: Arc<Reader>,
 }
 fn io(_: std::io::Error) -> DriverError {
@@ -87,8 +93,20 @@ impl DeferredReader for Reader {
         })
     }
 }
-impl Spool {
-    pub fn new(generation: u32) -> Result<Self> {
+impl ValueSpool {
+    pub fn new() -> Result<Self> {
+        let generation = GENERATION
+            .fetch_update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |n| n.checked_add(1),
+            )
+            .map_err(|_| {
+                DriverError::new(
+                    ErrorKind::ResourceLimit,
+                    "Large-value storage generations are exhausted",
+                )
+            })?;
         Ok(Self {
             reader: Arc::new(Reader {
                 storage: Mutex::new(Storage {
@@ -102,6 +120,27 @@ impl Spool {
     }
     pub fn reader(&self) -> Arc<dyn DeferredReader> {
         self.reader.clone()
+    }
+    pub fn defer_large(&mut self, row: &mut [Value]) -> Result<()> {
+        let mut inline = 0usize;
+        for value in row {
+            let too_large = |bytes: usize| {
+                bytes > MAX_INLINE_VALUE_BYTES
+                    || inline.saturating_add(bytes) > MAX_INLINE_ROW_BYTES
+            };
+            let deferred = match value {
+                Value::Text(text) | Value::Json(text) if too_large(text.len()) => {
+                    Some(self.store(text.as_bytes(), true)?)
+                }
+                Value::Binary(bytes) if too_large(bytes.len()) => Some(self.store(bytes, false)?),
+                _ => None,
+            };
+            if let Some(deferred) = deferred {
+                *value = deferred;
+            }
+            inline = inline.saturating_add(value.estimated_bytes());
+        }
+        Ok(())
     }
     pub fn store(&mut self, bytes: &[u8], text: bool) -> Result<Value> {
         let mut storage = self.reader.storage.lock().map_err(|_| stale())?;
@@ -136,6 +175,33 @@ impl Spool {
             database_type: if text { "TEXT" } else { "BLOB" }.into(),
         })
     }
+    pub fn load(&mut self, handle: Handle) -> Result<Value> {
+        let first = self.reader.read_chunk(handle, 0, MAX_VALUE_CHUNK_BYTES)?;
+        if first.total_bytes > 64 * 1024 * 1024 {
+            return Err(DriverError::new(
+                ErrorKind::ResourceLimit,
+                "Value exceeds 64 MiB detail-view limit",
+            ));
+        }
+        let kind = first.kind;
+        let total = first.total_bytes as usize;
+        let mut bytes = Vec::with_capacity(total);
+        bytes.extend(first.bytes);
+        while bytes.len() < total {
+            bytes.extend(
+                self.reader
+                    .read_chunk(handle, bytes.len() as u64, MAX_VALUE_CHUNK_BYTES)?
+                    .bytes,
+            );
+        }
+        if kind == DeferredKind::Text {
+            String::from_utf8(bytes).map(Value::Text).map_err(|_| {
+                DriverError::new(ErrorKind::Query, "Invalid UTF-8 in a stored text value")
+            })
+        } else {
+            Ok(Value::Binary(bytes))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -149,7 +215,7 @@ mod tests {
     }
     #[test]
     fn copied_header_inside_payload_is_not_a_record() {
-        let mut spool = Spool::new(3).unwrap();
+        let mut spool = ValueSpool::new().unwrap();
         let first = handle(spool.store(&[0; 64], false).unwrap());
         let mut storage = spool.reader.storage.lock().unwrap();
         let mut header = [0; HEADER as usize];
@@ -176,7 +242,7 @@ mod tests {
     #[test]
     fn rejects_corrupt_header_and_truncated_record() {
         for word in [0, 8, 16, 24] {
-            let mut spool = Spool::new(4).unwrap();
+            let mut spool = ValueSpool::new().unwrap();
             let first = handle(spool.store(b"hello", true).unwrap());
             let mut storage = spool.reader.storage.lock().unwrap();
             storage.file.seek(SeekFrom::Start(word)).unwrap();
@@ -184,14 +250,14 @@ mod tests {
             drop(storage);
             assert!(spool.reader.read_chunk(first, 0, 1).is_err());
         }
-        let mut spool = Spool::new(4).unwrap();
+        let mut spool = ValueSpool::new().unwrap();
         let first = handle(spool.store(b"hello", true).unwrap());
         spool.reader.storage.lock().unwrap().length -= 1;
         assert!(spool.reader.read_chunk(first, 0, 1).is_err());
     }
     #[test]
     fn independent_reader_and_appends_share_file_position_safely() {
-        let mut spool = Spool::new(5).unwrap();
+        let mut spool = ValueSpool::new().unwrap();
         let first = handle(spool.store(&[42; 100000], false).unwrap());
         let reader = spool.reader();
         let writer = std::thread::spawn(move || {

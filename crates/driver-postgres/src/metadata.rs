@@ -209,48 +209,21 @@ pub(crate) async fn edit_query<C: GenericClient + Sync>(
     sql: &str,
     result_columns: Vec<String>,
 ) -> Result<EditQueryTarget> {
-    let mut output = EditQueryTarget {
-        reason: "Query shape cannot be proven editable".into(),
-        ..Default::default()
-    };
     let Some(shape) = simple_select(sql, &result_columns) else {
-        return Ok(output);
+        return Ok(EditQueryTarget::unproven());
     };
     let relation_name = match &shape.schema {
         Some(schema) => format!("{}.{}", quote(schema), quote(&shape.table)),
         None => quote(&shape.table),
     };
     let Some(target) = relation_edit_target(client, Relation::Name(&relation_name)).await? else {
-        return Ok(output);
+        return Ok(EditQueryTarget::unproven());
     };
-    if target.columns.is_empty() {
-        return Ok(output);
-    }
-    let sources = shape.source_columns;
-    if sources.len() != result_columns.len()
-        || sources.iter().any(|source| {
-            !source.is_empty() && !target.columns.iter().any(|column| column.name == *source)
-        })
-    {
-        return Ok(output);
-    }
-    if sources
-        .iter()
-        .filter(|source| !source.is_empty())
-        .any(|source| sources.iter().filter(|other| *other == source).count() > 1)
-    {
-        output.reason = "Duplicate source columns are ambiguous".into();
-        return Ok(output);
-    }
-    if target.key_columns.is_empty() || target.key_columns.iter().any(|key| !sources.contains(key))
-    {
-        output.reason = "All stable key columns must be present".into();
-        return Ok(output);
-    }
-    output.target = target;
-    output.source_columns = sources;
-    output.reason.clear();
-    Ok(output)
+    Ok(EditQueryTarget::resolve(
+        target,
+        shape.source_columns,
+        result_columns.len(),
+    ))
 }
 pub(crate) async fn result_cells<C: GenericClient + Sync>(
     client: &C,

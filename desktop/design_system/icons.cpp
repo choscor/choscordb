@@ -24,7 +24,8 @@ QByteArray themedSvg(Icon icon, const QColor& color) {
     }
     auto svg = source.uncompressedData();
     if (icon == Icon::AppMark || icon == Icon::PostgreSQL || icon == Icon::SQLite ||
-        icon == Icon::MySQL || icon == Icon::MariaDB || icon == Icon::Oracle) {
+        icon == Icon::MySQL || icon == Icon::MariaDB || icon == Icon::Oracle ||
+        icon == Icon::SqlServer) {
         return svg;
     }
     return svg.replace("currentColor", color.name(QColor::HexRgb).toUtf8());
@@ -145,6 +146,8 @@ QList<IconDefinition> iconCatalog() {
          QStringLiteral("desktop/resources/icons/mariadb.svg")},
         {Icon::Oracle, QStringLiteral("oracle"),
          QStringLiteral("desktop/resources/icons/oracle.svg")},
+        {Icon::SqlServer, QStringLiteral("sqlserver"),
+         QStringLiteral("desktop/resources/icons/sqlserver.svg")},
         {Icon::SQLite, QStringLiteral("sqlite"),
          QStringLiteral("desktop/resources/icons/sqlite.svg")},
         {Icon::Database, QStringLiteral("database"),
@@ -230,6 +233,8 @@ QString iconResourcePath(Icon icon) {
         return QStringLiteral(":/icons/mariadb.svg");
     case Icon::Oracle:
         return QStringLiteral(":/icons/oracle.svg");
+    case Icon::SqlServer:
+        return QStringLiteral(":/icons/sqlserver.svg");
     case Icon::SQLite:
         return QStringLiteral(":/icons/sqlite.svg");
     case Icon::Database:
@@ -300,6 +305,8 @@ Icon driverIcon(const QString& driver) {
         return Icon::MariaDB;
     if (driver == QLatin1String("oracle"))
         return Icon::Oracle;
+    if (driver == QLatin1String("sqlserver"))
+        return Icon::SqlServer;
     return Icon::Database;
 }
 }

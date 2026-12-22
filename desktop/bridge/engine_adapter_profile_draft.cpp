@@ -75,8 +75,8 @@ ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
     ProfileDriverForm value;
     value.server = form.server;
     value.userOptional = form.user_optional;
-    value.databaseSelectsServer = form.database_selects_server;
     value.databaseRequired = form.database_required;
+    value.databaseHelp = fromRust(form.database_help);
     value.certificateFiles = form.certificate_files;
     value.tlsNote = fromRust(form.tls_note);
     for (const auto& choice : form.connect_by)

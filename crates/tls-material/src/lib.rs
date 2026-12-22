@@ -8,7 +8,7 @@ use p12_keystore::{
 use std::{io::Read, path::Path};
 use zeroize::Zeroizing;
 
-pub use failure::{TlsPolicy, ssl_unavailable};
+pub use failure::{TlsPolicy, TrustedRoots, ssl_unavailable};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
 const PEM_BEGIN: &[u8] = b"-----BEGIN ";

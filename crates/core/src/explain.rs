@@ -52,7 +52,9 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
         GridEditDriver::Postgres => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
         GridEditDriver::Sqlite => "EXPLAIN QUERY PLAN",
-        GridEditDriver::Oracle => return Ok(ExplainRequest::DriverPlan(statement.to_owned())),
+        GridEditDriver::Oracle | GridEditDriver::SqlServer => {
+            return Ok(ExplainRequest::DriverPlan(statement.to_owned()));
+        }
     };
     Ok(ExplainRequest::Query(format!("{prefix} {statement}")))
 }
@@ -77,7 +79,7 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
                 mysql_node(key, value, 0, &mut nodes)?;
             }
         }
-        GridEditDriver::Oracle => oracle_plan(rows, &mut nodes)?,
+        GridEditDriver::Oracle | GridEditDriver::SqlServer => driver_plan(rows, &mut nodes)?,
     }
     if nodes.is_empty() {
         return Err(UNREADABLE.into());
@@ -140,29 +142,30 @@ fn sqlite_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
     Ok(())
 }
 
-fn oracle_count(value: &Value) -> Result<String, String> {
+fn plan_number(value: &Value) -> Result<String, String> {
     match value {
         Value::Integer(count) => Ok(count.to_string()),
+        Value::Decimal(count) => Ok(count.clone()),
         Value::Null => Ok(String::new()),
         _ => Err(UNREADABLE.into()),
     }
 }
 
-fn oracle_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+fn driver_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
     for row in rows {
         let [
             Value::Integer(depth),
             Value::Text(operation),
             Value::Text(target),
             cost,
-            cardinality,
+            estimate,
             detail,
         ] = row.as_slice()
         else {
             return Err(UNREADABLE.into());
         };
         let detail = match detail {
-            Value::Text(detail) => detail.clone(),
+            Value::Text(detail) => detail.split_whitespace().collect::<Vec<_>>().join(" "),
             Value::Null => String::new(),
             _ => return Err(UNREADABLE.into()),
         };
@@ -172,8 +175,8 @@ fn oracle_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
                 depth: u32::try_from(*depth).map_err(|_| UNREADABLE)?,
                 operation: operation.clone(),
                 target: target.clone(),
-                cost: oracle_count(cost)?,
-                rows: oracle_count(cardinality)?,
+                cost: plan_number(cost)?,
+                rows: plan_number(estimate)?,
                 detail,
             },
         )?;

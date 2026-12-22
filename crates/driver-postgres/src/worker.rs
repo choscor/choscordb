@@ -6,7 +6,7 @@ struct Active {
     deadline: Option<std::time::Instant>,
     id: u32,
     portal: Portal,
-    spool: Option<spool::Spool>,
+    spool: Option<ValueSpool>,
     index: u64,
     summary: QuerySummary,
     completed: bool,
@@ -203,7 +203,7 @@ fn requires_implicit_transaction(sql: &str) -> bool {
         _ => false,
     }
 }
-pub(super) async fn begin_generation(cancel: &Cancellation) -> Result<u32> {
+pub(super) async fn begin_generation(cancel: &CancelSignal) -> Result<u32> {
     let mut state = cancel.state.lock().await;
     state.current = state.current.checked_add(1).ok_or_else(resource)?;
     cancel
@@ -215,7 +215,7 @@ pub(super) async fn begin_generation(cancel: &Cancellation) -> Result<u32> {
     }
     u32::try_from(state.current).map_err(|_| resource())
 }
-pub(super) async fn start_running(cancel: &Cancellation) -> Result<()> {
+pub(super) async fn start_running(cancel: &CancelSignal) -> Result<()> {
     let mut state = cancel.state.lock().await;
     state.running = state.cancelled != Some(state.current);
     if !state.running {
@@ -223,7 +223,7 @@ pub(super) async fn start_running(cancel: &Cancellation) -> Result<()> {
     }
     Ok(())
 }
-pub(super) async fn stop_running(cancel: &Cancellation) {
+pub(super) async fn stop_running(cancel: &CancelSignal) {
     cancel.state.lock().await.running = false;
 }
 fn clear_notices(notices: &Mutex<Vec<String>>) {
@@ -240,7 +240,7 @@ fn collect_notices(summary: &mut QuerySummary, notices: &Mutex<Vec<String>>) {
         }
     }
 }
-async fn was_cancelled(cancel: &Cancellation, id: u32) -> bool {
+async fn was_cancelled(cancel: &CancelSignal, id: u32) -> bool {
     cancel.state.lock().await.cancelled == Some(u64::from(id))
 }
 pub(super) fn statement_timeout(options: &QueryOptions) -> String {
@@ -259,7 +259,7 @@ fn deadline(options: &QueryOptions) -> Option<std::time::Instant> {
         .timeout
         .and_then(|duration| std::time::Instant::now().checked_add(duration))
 }
-async fn begin_statement(cancel: &Cancellation, notices: &Mutex<Vec<String>>) -> Result<u32> {
+async fn begin_statement(cancel: &CancelSignal, notices: &Mutex<Vec<String>>) -> Result<u32> {
     clear_notices(notices);
     let id = begin_generation(cancel).await?;
     start_running(cancel).await?;
@@ -275,7 +275,7 @@ async fn start(
     begun: Option<Begun>,
     options: &QueryOptions,
     max: usize,
-    cancel: &Cancellation,
+    cancel: &CancelSignal,
     notices: &Mutex<Vec<String>>,
     overrides: &mut OverrideCache,
 ) -> Result<(Active, Started)> {
@@ -386,7 +386,7 @@ async fn start(
                 }
             })
             .collect();
-        let spool = tokio::task::spawn_blocking(move || spool::Spool::new(id))
+        let spool = tokio::task::spawn_blocking(ValueSpool::new)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "Spool worker failed"))??;
         let reader = spool.reader();
@@ -450,7 +450,7 @@ async fn start_implicit(
     sql: String,
     options: &QueryOptions,
     max: usize,
-    cancel: &Cancellation,
+    cancel: &CancelSignal,
     notices: &Mutex<Vec<String>>,
 ) -> Result<(Started, (u32, u64, QuerySummary))> {
     clear_notices(notices);
@@ -486,7 +486,7 @@ async fn start_implicit(
         if max < std::mem::size_of::<Vec<Column>>() {
             return Err(resource());
         }
-        let spool = tokio::task::spawn_blocking(move || spool::Spool::new(id))
+        let spool = tokio::task::spawn_blocking(ValueSpool::new)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "Spool worker failed"))??;
         let reader = spool.reader();
@@ -553,7 +553,7 @@ impl<'a> tokio_postgres::types::FromSql<'a> for Raw<'a> {
 }
 pub(super) fn decode(
     row: tokio_postgres::Row,
-    spool: &mut spool::Spool,
+    spool: &mut ValueSpool,
     max: usize,
     text_overrides: &[Option<String>],
 ) -> Result<Row> {
@@ -666,7 +666,7 @@ async fn execute(
     sent: Option<tokio_postgres::RowStream>,
     max_rows: usize,
     max: usize,
-    cancel: &Cancellation,
+    cancel: &CancelSignal,
 ) -> Result<()> {
     if active.completed {
         return Ok(());
@@ -764,7 +764,7 @@ async fn fetch(
     active: &mut Active,
     size: PageSize,
     max: usize,
-    cancel: &Cancellation,
+    cancel: &CancelSignal,
     notices: &Mutex<Vec<String>>,
 ) -> Result<Fetched> {
     let overhead = std::mem::size_of::<ResultPage>();
@@ -905,7 +905,7 @@ async fn apply_edit_stream(
 pub(super) async fn run(
     mut client: tokio_postgres::Client,
     mut rx: mpsc::Receiver<Command>,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
     notices: Arc<Mutex<Vec<String>>>,
     pump: tokio::task::JoinHandle<()>,
 ) {

@@ -22,12 +22,14 @@ LUCIDE_SOURCE_SHA256 = (
 INTER_SOURCE_SHA256 = "2193ffad3edc5f1641a3c186dd72b396cdcd24495dd1ffeffae42e2855f9fd0b"
 
 DATABASE_LOGOS_SOURCE_SHA256 = (
-    "6577cfdc05e28c158af424994954a2bfff2693a0534084862e22b489368b4613"
+    "01afeb7dfd27061254f271c0b738e18ff691f786ba8124b8abc1cce481543f64"
 )
 
 DEVICON_LICENSE_SHA256 = (
     "121194741d4a915b9f5890fdd6dd95121f9b1f816517c792358d72d7c838d664"
 )
+
+DEVICON_RELEASE_URL = "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz"
 
 QT_PLUGINS = {
     "platforms/libqcocoa.dylib",
@@ -382,8 +384,11 @@ def generate(
     devicon_icons = {
         staged_icons[name]
         for name, record in database_record["icons"].items()
-        if record.get("commit") == devicon_record["commit"]
-        and record["url"].startswith("https://github.com/devicons/devicon/")
+        if (
+            record.get("commit") == devicon_record["commit"]
+            and record["url"].startswith("https://github.com/devicons/devicon/")
+        )
+        or record["url"] == DEVICON_RELEASE_URL
     }
 
     packages, package_ids, license_outputs = [], {}, {}

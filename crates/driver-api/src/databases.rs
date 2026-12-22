@@ -26,7 +26,7 @@ pub enum DatabaseTargetField {
 pub fn database_target_field(driver: &str) -> Option<DatabaseTargetField> {
     match driver {
         "sqlite" => Some(DatabaseTargetField::Path),
-        "postgres" | "mysql" | "mariadb" => Some(DatabaseTargetField::Database),
+        "postgres" | "mysql" | "mariadb" | "sqlserver" => Some(DatabaseTargetField::Database),
         _ => None,
     }
 }

@@ -631,3 +631,50 @@ fn copy_scripts_build_sql_or_request_ddl() {
         Some(ObjectScript::SelectRows)
     );
 }
+
+#[test]
+fn sql_server_actions_read_the_driver_object_id() {
+    let run = |action, kind: &str, id: &str, name: &str| {
+        prepare_object_action(action, "sqlserver", kind, id, "untrusted", name, "")
+    };
+    let renamed = run(
+        ObjectAction::Rename,
+        "table",
+        "mssql:table:d%3Ao:it's",
+        "new:name",
+    )
+    .unwrap();
+    assert_eq!(
+        renamed.sql,
+        "EXEC sp_rename N'\"d:o\".\"it''s\"', N'new:name';"
+    );
+    assert_eq!(renamed.new_object_id, "mssql:table:d%3Ao:new%3Aname");
+    assert_eq!(renamed.new_qualified_name, "\"d:o\".\"new:name\"");
+    assert_eq!(
+        run(ObjectAction::Drop, "sequence", "mssql:sequence:dbo:s", "")
+            .unwrap()
+            .sql,
+        "DROP SEQUENCE \"dbo\".\"s\";"
+    );
+    assert_eq!(
+        run(truncate(false, false), "table", "mssql:table:dbo:t", "")
+            .unwrap()
+            .sql,
+        "TRUNCATE TABLE \"dbo\".\"t\";"
+    );
+    assert!(run(ObjectAction::Rename, "view", "mssql:view:dbo:v", "w").is_err());
+    assert!(run(ObjectAction::Drop, "table", "mssql:index:dbo:t", "").is_err());
+    assert_eq!(
+        object_script(
+            ObjectScript::SelectRows,
+            "sqlserver",
+            "view",
+            "mssql:view:dbo:v",
+            "",
+            ""
+        ),
+        Ok(ObjectScriptText::Sql(
+            "SELECT TOP (100) * FROM \"dbo\".\"v\";".into()
+        ))
+    );
+}

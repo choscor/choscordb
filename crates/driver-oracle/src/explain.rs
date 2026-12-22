@@ -1,6 +1,6 @@
-use crate::session::{Cancellation, Guard, blocking, settle};
+use crate::session::{Guard, blocking, settle};
 use crate::statement::server_text;
-use choscordb_driver_api::{DriverError, ErrorKind, Result, Row, Value};
+use choscordb_driver_api::{CancelSignal, DriverError, ErrorKind, Result, Row, Value};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -116,7 +116,7 @@ fn plan(
 
 pub(crate) async fn explain_plan_rows(
     conn: &Arc<oracle::Connection>,
-    cancel: &Cancellation,
+    cancel: &CancelSignal,
     statement: &str,
 ) -> Result<Vec<Row>> {
     let text = explained_text(statement)?.to_owned();

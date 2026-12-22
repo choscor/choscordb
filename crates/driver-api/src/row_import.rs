@@ -39,7 +39,7 @@ impl ImportConflict {
     pub fn supported(self, driver: GridEditDriver) -> bool {
         match driver {
             GridEditDriver::Sqlite | GridEditDriver::Mysql => true,
-            GridEditDriver::Postgres => self != Self::Replace,
+            GridEditDriver::Postgres | GridEditDriver::SqlServer => self != Self::Replace,
             GridEditDriver::Oracle => false,
         }
     }
@@ -88,7 +88,10 @@ pub fn quote_import_identifier(
 
 pub fn row_import_driver(driver: GridEditDriver) -> Result<GridEditDriver, RowImportError> {
     match driver {
-        GridEditDriver::Sqlite | GridEditDriver::Postgres | GridEditDriver::Mysql => Ok(driver),
+        GridEditDriver::Sqlite
+        | GridEditDriver::Postgres
+        | GridEditDriver::Mysql
+        | GridEditDriver::SqlServer => Ok(driver),
         GridEditDriver::Oracle => Err(RowImportError::UnsupportedDriver),
     }
 }
@@ -127,8 +130,17 @@ pub fn row_import_sql(
         return Err(RowImportError::UnsupportedConflict);
     }
     let names = quoted_names(driver, columns)?;
+    let tsql = driver == GridEditDriver::SqlServer;
     let values: Vec<String> = (1..=columns.len())
-        .map(|position| placeholder(driver, position))
+        .zip(columns)
+        .map(|(position, column)| {
+            let parameter = placeholder(driver, position);
+            if tsql {
+                crate::tsql::imported(column, parameter)
+            } else {
+                parameter
+            }
+        })
         .collect();
     let mysql = driver == GridEditDriver::Mysql;
     let verb = match conflict {
@@ -136,14 +148,16 @@ pub fn row_import_sql(
         ImportConflict::Skip if mysql => MYSQL_SKIP_VERB,
         _ => "INSERT",
     };
-    let insert = format!(
-        "{verb} INTO {qualified_name} ({}) VALUES ({})",
+    let row = format!(
+        "INTO {qualified_name} ({}) VALUES ({})",
         names.join(", "),
         values.join(", ")
     );
+    let insert = format!("{verb} {row}");
     let suffix = match conflict {
         ImportConflict::Stop | ImportConflict::Replace => String::new(),
         ImportConflict::Skip if mysql => String::new(),
+        ImportConflict::Skip if tsql => return Ok(crate::tsql::skip_duplicates(&row)),
         ImportConflict::Skip => " ON CONFLICT DO NOTHING".into(),
         ImportConflict::Update => {
             if key_columns.is_empty()
@@ -152,6 +166,10 @@ pub fn row_import_sql(
                     .all(|key| columns.iter().any(|column| &column.name == key))
             {
                 return Err(RowImportError::KeyNotMapped);
+            }
+            if tsql {
+                return crate::tsql::merge(qualified_name, columns, &names, &values, key_columns)
+                    .map_err(|_| RowImportError::InvalidIdentifier);
             }
             let updates: Vec<&String> = columns
                 .iter()

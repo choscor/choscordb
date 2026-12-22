@@ -18,10 +18,28 @@ const TRUST_MARKERS: [&str; 6] = [
     "unknown ca",
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrustedRoots {
+    #[default]
+    SystemUntilFileChosen,
+    ChosenFile,
+    SystemOnly,
+}
+
+impl TrustedRoots {
+    pub fn for_file<T>(file: Option<&T>) -> Self {
+        if file.is_some() {
+            Self::ChosenFile
+        } else {
+            Self::SystemUntilFileChosen
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TlsPolicy {
     pub mode: TlsMode,
-    pub custom_roots: bool,
+    pub roots: TrustedRoots,
 }
 
 pub fn ssl_unavailable() -> DriverError {
@@ -41,17 +59,30 @@ impl TlsPolicy {
         let mentions = |markers: &[&str]| markers.iter().any(|marker| lower.contains(marker));
         let verifies = matches!(self.mode, TlsMode::VerifyCa | TlsMode::VerifyFull);
         if verifies && mentions(&NAME_MARKERS) {
-            "The server certificate does not match the host name. Check the host, or choose the Verify CA mode."
+            match self.roots {
+                TrustedRoots::SystemOnly => {
+                    "The server certificate does not match the host name. Check the host."
+                }
+                TrustedRoots::SystemUntilFileChosen | TrustedRoots::ChosenFile => {
+                    "The server certificate does not match the host name. Check the host, or choose the Verify CA mode."
+                }
+            }
             .into()
         } else if verifies && mentions(&EXPIRY_MARKERS) {
             "The server certificate is expired or not valid yet. Renew it on the server.".into()
         } else if verifies && mentions(&TRUST_MARKERS) {
-            if self.custom_roots {
-                "The CA file did not sign the server certificate. Choose the CA file of this server."
-                .into()
-            } else {
-                "The server certificate is not signed by a trusted authority. Choose its CA file on the SSL tab.".into()
+            match self.roots {
+                TrustedRoots::ChosenFile => {
+                    "The CA file did not sign the server certificate. Choose the CA file of this server."
+                }
+                TrustedRoots::SystemUntilFileChosen => {
+                    "The server certificate is not signed by a trusted authority. Choose its CA file on the SSL tab."
+                }
+                TrustedRoots::SystemOnly => {
+                    "The server certificate is not signed by a trusted authority. Add its authority to the system certificates."
+                }
             }
+            .into()
         } else {
             format!("Could not open the SSL connection: {detail}")
         }

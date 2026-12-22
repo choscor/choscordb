@@ -3,7 +3,7 @@
   <br>ChoscorDB
 </h1>
 <p align="center">
-  Fast, native SQL client for SQLite, PostgreSQL, MySQL, MariaDB and Oracle.
+  Fast, native SQL client for SQLite, PostgreSQL, MySQL, MariaDB, Oracle and SQL Server.
   <br />
   <a href="#about">About</a>
   ·

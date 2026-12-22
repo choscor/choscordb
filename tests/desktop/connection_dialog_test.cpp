@@ -809,6 +809,8 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
     for (const auto& [object, name] :
          {std::pair{"profileDriverPostgres", "PostgreSQL"},
           std::pair{"profileDriverMysql", "MySQL"}, std::pair{"profileDriverMariadb", "MariaDB"},
+          std::pair{"profileDriverOracle", "Oracle"},
+          std::pair{"profileDriverSqlServer", "SQL Server"},
           std::pair{"profileDriverSqlite", "SQLite"}}) {
         auto* button = dialog.findChild<choscordb::design::Button*>(object);
         QVERIFY2(button && button->isVisible(), object);
@@ -821,4 +823,13 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
         QVERIFY(button->geometry().left() > previousRight);
         previousRight = button->geometry().right();
     }
+    auto* row = dialog.findChild<QWidget*>("profileDriverChoices");
+    auto* first = dialog.findChild<QPushButton*>("profileDriverPostgres");
+    auto* last = dialog.findChild<QPushButton*>("profileDriverSqlite");
+    QCOMPARE(last->y(), first->y());
+    dialog.resize(560, 440);
+    QTRY_VERIFY(last->y() > first->geometry().bottom());
+    QTRY_VERIFY(row->rect().contains(last->geometry()));
+    QTRY_VERIFY(dialog.findChild<QLineEdit*>("profileName")->mapTo(&dialog, QPoint()).y() >
+                row->mapTo(&dialog, row->rect().bottomLeft()).y());
 }

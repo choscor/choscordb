@@ -232,8 +232,8 @@ struct ProfileTlsMode {
     bool checksCertificate = false, checksHost = false;
 };
 struct ProfileDriverForm {
-    bool server = false, userOptional = false, databaseSelectsServer = false;
-    bool databaseRequired = false;
+    bool server = false, userOptional = false, databaseRequired = false;
+    QString databaseHelp;
     QList<CodeLabel> connectBy;
     bool certificateFiles = false;
     QList<ProfileTlsMode> tlsModes;

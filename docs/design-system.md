@@ -247,6 +247,7 @@ The shared cascade paints stock `QPushButton` controls with the same values.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
   `design::PathRow` makes each row that has a path field and a `Browse…` button.
+- **Rows of choices:** A row of logo buttons uses `design::WrapLayout`. When the dialog is narrow, the buttons continue on the next line.
 - **Validation:** The dialog validates when you click the primary action.
 - **Tabs:** A dialog with many settings shows them in text tabs of a `design::SegmentedControl` (`addTextSegment`).
   Left and Right move between the tabs.

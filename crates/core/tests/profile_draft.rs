@@ -384,8 +384,8 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
         DriverForm {
             server: true,
             user_optional: false,
-            database_selects_server: false,
             database_required: false,
+            database_help: "If empty, the database name is the username.",
             certificate_files: true,
             connect_by: &[],
             tls_modes: &TLS_MODES,
@@ -397,8 +397,8 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
         DriverForm {
             server: true,
             user_optional: true,
-            database_selects_server: true,
             database_required: false,
+            database_help: "If empty, the connection opens no database.",
             certificate_files: true,
             connect_by: &[],
             tls_modes: &TLS_MODES,
@@ -411,8 +411,8 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
         DriverForm {
             server: true,
             user_optional: false,
-            database_selects_server: false,
             database_required: true,
+            database_help: "",
             certificate_files: false,
             connect_by: &ORACLE_CONNECT_BY,
             tls_modes: &TLS_MODES[1..],
@@ -420,6 +420,10 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
         }
     );
     assert!(driver_form("oracle").tls_note.contains("Oracle Client"));
+    assert_eq!(
+        driver_form("sqlserver").database_help,
+        "If empty, the connection opens the master database."
+    );
     assert!(driver_form("sqlite").tls_modes.is_empty());
     let codes: Vec<_> = ORACLE_CONNECT_BY.iter().map(|choice| choice.code).collect();
     assert_eq!(codes, ["service_name", "sid"]);
@@ -712,4 +716,32 @@ fn ssl_drafts_explain_a_missing_certificate_and_an_impossible_host_check() {
         Some(DraftField::Tls)
     );
     assert_eq!(field(&tunneled("verify_ca"), &secrets), None);
+}
+
+#[test]
+fn sql_server_drafts_offer_two_tls_modes_and_no_certificate_files() {
+    let form = choscordb_core::profile_draft::driver_form("sqlserver");
+    let codes: Vec<_> = form.tls_modes.iter().map(|mode| mode.code).collect();
+    assert_eq!(codes, ["require", "verify_full"]);
+    assert!(form.server && !form.certificate_files && !form.database_required);
+    assert!(form.tls_note.contains("system certificates"));
+    assert!(tls_off_help("sqlserver", "prefer").contains("login is encrypted"));
+    assert_eq!(default_port("sqlserver"), 1433);
+    assert_eq!(port_for_driver(5432, "sqlserver"), 1433);
+    let secrets = DraftSecrets::default();
+    let draft = ProfileDraft {
+        port: 1433,
+        ..server("sqlserver")
+    };
+    assert_eq!(field(&draft, &secrets), None);
+    let error = field_error(
+        &ProfileDraft {
+            root_certificate: "/ca.pem".into(),
+            ..draft
+        },
+        &secrets,
+    )
+    .unwrap();
+    assert_eq!(error.field, DraftField::Tls);
+    assert!(error.message.contains("SQL Server"), "{}", error.message);
 }

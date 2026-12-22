@@ -1409,13 +1409,13 @@ fn list_filters_match_labels_through_the_core_filter() {
 #[test]
 fn profile_forms_follow_the_driver() {
     let mysql = profile_driver_form("mysql");
-    assert!(mysql.server && mysql.user_optional && mysql.database_selects_server);
+    assert!(mysql.server && mysql.user_optional && mysql.database_help.contains("no database"));
     let sqlite = profile_driver_form("sqlite");
     assert!(!sqlite.server && !sqlite.user_optional);
     assert!(mysql.connect_by.is_empty() && !mysql.database_required);
     let oracle = profile_driver_form("oracle");
     assert!(oracle.server && !oracle.user_optional && oracle.database_required);
-    assert!(!oracle.database_selects_server);
+    assert!(oracle.database_help.is_empty());
     let choices: Vec<_> = oracle
         .connect_by
         .iter()

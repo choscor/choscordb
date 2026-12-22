@@ -211,7 +211,7 @@ void ProfileDialog::updateRowVisibility() {
     for (auto* row : serverRows_)
         show(row, form.server);
     show(connectBy_, form.server && !form.connectBy.isEmpty());
-    show(databaseHelp_, form.server && !form.databaseRequired);
+    show(databaseHelp_, !form.databaseHelp.isEmpty());
     const bool tls = form.server && tlsEnabled_->isChecked();
     const bool files = tls && form.certificateFiles;
     const bool identity = !tlsClientIdentity_->text().isEmpty();

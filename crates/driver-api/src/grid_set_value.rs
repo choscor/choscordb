@@ -109,7 +109,10 @@ impl GridTemporalKind {
         let kind = database_type.trim().to_ascii_lowercase();
         if kind == "date" {
             Some(Self::Date)
-        } else if kind.starts_with("timestamp") || kind.starts_with("datetime") {
+        } else if ["timestamp", "datetime", "smalldatetime"]
+            .iter()
+            .any(|prefix| kind.starts_with(prefix))
+        {
             Some(Self::Timestamp)
         } else if kind == "time" || kind.starts_with("time ") || kind.starts_with("time(") {
             Some(Self::Time)
@@ -155,7 +158,7 @@ impl GridTemporalKind {
 
 pub fn grid_binary_column(database_type: &str) -> bool {
     let kind = database_type.trim().to_ascii_lowercase();
-    kind == "bytea" || kind.contains("blob") || kind.contains("binary")
+    kind == "bytea" || kind == "image" || kind.contains("blob") || kind.contains("binary")
 }
 
 fn text_type(database_type: &str) -> bool {

@@ -6,7 +6,7 @@ use tokio_postgres::GenericClient;
 pub(super) struct Stop {
     cancelled: AtomicBool,
     running: tokio::sync::Mutex<ReadActivity>,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
 }
 #[derive(Default)]
 struct ReadActivity {
@@ -36,7 +36,7 @@ impl CancelHandle for Stop {
 pub(super) struct Opened {
     sql: String,
     columns: Vec<Column>,
-    spool: spool::Spool,
+    spool: ValueSpool,
     summary: QuerySummary,
 }
 #[derive(Clone)]
@@ -54,7 +54,7 @@ pub(super) struct Read {
     max: usize,
     size: PageSize,
     index: u64,
-    spool: spool::Spool,
+    spool: ValueSpool,
     stop: Arc<Stop>,
 }
 struct ObjectCursor {
@@ -83,7 +83,7 @@ fn cancelled() -> DriverError {
 }
 pub(super) async fn open(
     client: Client,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     object: &ObjectId,
     max: usize,
 ) -> Result<Box<dyn ResultCursor>> {
@@ -146,7 +146,7 @@ pub(super) async fn prepare<C: GenericClient + Sync>(
     if bytes > max {
         return Err(limit());
     }
-    let spool = tokio::task::spawn_blocking(|| spool::Spool::new(1))
+    let spool = tokio::task::spawn_blocking(ValueSpool::new)
         .await
         .map_err(|_| limit())??;
     Ok(Opened {
