@@ -164,6 +164,7 @@ impl Load {
     }
     fn wait_for<T>(&mut self, mut accept: impl FnMut(Event) -> Option<T>) -> T {
         loop {
+            self.signal.acknowledge();
             while let Some(event) = self.engine.try_event() {
                 match &event {
                     Event::ConnectionFailed { error, .. }
@@ -189,7 +190,6 @@ impl Load {
                     return value;
                 }
             }
-            self.signal.acknowledge();
             assert!(self.signal.wait(), "the load scenario made no progress");
         }
     }
