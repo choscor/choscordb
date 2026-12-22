@@ -65,6 +65,13 @@ class ConnectionSafetyTest : public QObject {
         QVERIFY(tag && tag->isVisible());
         QCOMPARE(tag->text(), QString("Production"));
         QCOMPARE(tag->property("variant").toString(), QString("error"));
+        auto* footer = window.findChild<QWidget*>("sqlResultFooter");
+        QVERIFY(footer && footer->isAncestorOf(tag));
+        QCOMPARE(footer->mapTo(footer->parentWidget(), QPoint()).x(), 0);
+        QTRY_VERIFY(tag->width() >= tag->sizeHint().width());
+        for (auto* label : footer->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))
+            QVERIFY(label == tag || !label->isVisible() ||
+                    !label->geometry().intersects(tag->geometry()));
         auto* safety = window.findChild<QMenu*>("safetyLevelMenu");
         QVERIFY(safety && !safety->menuAction()->isEnabled());
         QCOMPARE(safety->title(), QString("Safety level: Read-only"));

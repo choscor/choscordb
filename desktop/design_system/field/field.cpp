@@ -33,6 +33,7 @@ FieldValidation::FieldValidation(QWidget* control, QWidget* parent)
     layout->addWidget(control_);
     errorLabel_->setProperty("state", "error");
     errorLabel_->setProperty("designRole", "fieldError");
+    errorLabel_->setTextFormat(Qt::PlainText);
     errorLabel_->setWordWrap(true);
     errorLabel_->hide();
     layout->addWidget(errorLabel_);

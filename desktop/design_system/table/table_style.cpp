@@ -159,9 +159,15 @@ void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const 
     painter.fillRect(option.rect, hovered ? composite(colors.tint, tint) : tint);
 }
 
-void paintCellChangeEdge(QPainter& painter, const QRect& cell, const QModelIndex& index,
+void paintCellChangeMark(QPainter& painter, const QRect& cell, const QModelIndex& index,
                          const Colors& colors) {
-    if (index.data(CellChangeRole).toInt() != int(CellChange::Changed))
+    const auto change = index.data(CellChangeRole).toInt();
+    if (change == int(CellChange::Deleted)) {
+        painter.fillRect(cell.left(), cell.center().y(), cell.width(), focusSpec().borderWidth,
+                         colors.textDanger);
+        return;
+    }
+    if (change != int(CellChange::Changed))
         return;
     auto edge = cell;
     edge.setWidth(focusSpec().ringWidth);
@@ -184,7 +190,7 @@ void ResultTableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
     }
     style->drawControl(QStyle::CE_ItemViewItem, &rowOption, painter, rowOption.widget);
     if (option.widget)
-        paintCellChangeEdge(*painter, option.rect, index, theme(*option.widget).colors);
+        paintCellChangeMark(*painter, option.rect, index, theme(*option.widget).colors);
     if (!link || !option.widget)
         return;
     const QRect hit = linkRect(option.rect);

@@ -4,6 +4,8 @@
 
 - Undo and redo staged grid changes with toolbar buttons, Ctrl+Z and Ctrl+Shift+Z, or the Edit menu, in SQL results and object data. This includes cell edits, NULL, paste, added, duplicated, deleted and restored rows, and Discard. Applied changes are saved in the database and cannot be undone.
 - Each failure now shows one time and says what failed and what to do next. A failed command, connection or file shows one notification that stays until you close it, instead of a dialog or a line in Messages. A failed query stays in Messages, and a failed filter shows below the filter bar and keeps the previous result.
+- A filter error now names the wrong column or part and tells you how to correct it, without internal SQL, and the filter field gets a red border. The filter bar shows only while Results is open.
+- A deleted row now shows one continuous line through the full row, and the status line fills the full width of the result pane.
 
 ## [0.2.1]
 

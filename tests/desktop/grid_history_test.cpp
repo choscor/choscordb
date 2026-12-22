@@ -191,6 +191,34 @@ class GridHistoryTest : public QObject {
                   data.findChild<QPushButton*>("objectDataUndoEdit"),
                   data.findChild<QPushButton*>("objectDataRedoEdit"));
     }
+    void deletedRowHasOneContinuousLine() {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        window.findChild<QAction*>("newQuery")->trigger();
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        auto* model = qobject_cast<ResultTableModel*>(grid->model());
+        QVERIFY(model && load(*model));
+        focus(grid);
+        const auto line = design::resolvedThemeForWidget(*grid).colors.textDanger;
+        const auto lineLength = [&](int row) {
+            const auto first = grid->visualRect(model->index(row, 0));
+            const auto image = grid->viewport()->grab().toImage();
+            int length = 0;
+            for (int x = first.left(); x < image.width(); ++x)
+                length += image.pixelColor(x, first.center().y()) == line;
+            return length;
+        };
+        int rowWidth = 0;
+        for (int column = 0; column < model->columnCount(); ++column)
+            rowWidth += grid->columnWidth(column);
+        model->markRowsDeleted({0}, true);
+        QCOMPARE(lineLength(0), rowWidth);
+        QCOMPARE(lineLength(1), 0);
+        QVERIFY(!model->index(0, 1).data(Qt::FontRole).value<QFont>().strikeOut());
+        model->undoEdit();
+        QCOMPARE(lineLength(0), 0);
+    }
     void editMenuUndoFollowsTheFocus() {
         MainWindow window;
         window.show();

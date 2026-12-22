@@ -157,6 +157,12 @@ void QueryWorkspace::setupResultViewControls() {
             layout->insertWidget(index, filterBar_);
     } else
         filterBar_->hide();
+    if (auto* panes = qobject_cast<QStackedWidget*>(anchor)) {
+        connect(panes, &QStackedWidget::currentChanged, filterBar_,
+                [this, panes] { filterBar_->setVisible(panes->currentIndex() == 0); });
+        connect(filterBar_, &ResultFilterBar::validationFailed, panes,
+                [panes] { panes->setCurrentIndex(0); });
+    }
     connect(filterBar_, &ResultFilterBar::applyRequested, this,
             [this](const QList<ResultFilterCondition>& filters) {
                 requestResultView(filters, viewSorts_);

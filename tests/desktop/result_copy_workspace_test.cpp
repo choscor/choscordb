@@ -87,8 +87,8 @@ class ResultCopyWorkspaceTest : public QObject {
         model.markDeleted({model.index(0, 0), model.index(1, 1)}, true);
         QVERIFY(model.hasPendingEdits());
         QVERIFY(model.deleted()[0] && model.deleted()[1]);
-        QVERIFY(model.index(0, 0).data(Qt::FontRole).value<QFont>().strikeOut());
-        QVERIFY(model.index(1, 1).data(Qt::FontRole).value<QFont>().strikeOut());
+        QCOMPARE(model.index(0, 0).data(choscordb::design::CellChangeRole).toInt(),
+                 int(choscordb::design::CellChange::Deleted));
         QVERIFY(model.index(1, 1).data(Qt::FontRole).value<QFont>().italic());
         model.markDeleted({model.index(0, 0), model.index(1, 0)}, false);
         QVERIFY(!model.deleted()[0] && !model.deleted()[1]);
