@@ -36,6 +36,14 @@
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
 - Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
+- Fixed a crash when you use Toggle block comment on a line that has only spaces.
+- Importing a CSV file now keeps empty text apart from NULL: a quoted field is always text, and only a field without quotes can be NULL. In a file with one column, an empty line is NULL when the NULL text is empty.
+- Format SQL and Minify SQL now keep the `/` line between two selected Oracle statements, so the statements stay separate.
+- Fixed the row limit for a SELECT that ends with a closing parenthesis, such as `SELECT count(*)` or `WHERE id IN (1, 2)`. The limit went before the parenthesis, so the query failed.
+- Fixed a crash when you use Toggle line comment on lines that start with a no-break space.
+- Fixed SQL scripts for databases other than SQL Server in which an array subscript such as `a[b[1]]` joined the next statement to the first one.
+- Format SQL no longer puts a name such as `go` alone on a line, where SQL Server reads it as a batch separator. When a format would change the meaning of the SQL, the text stays the same and an error tells you why.
+- SQL INSERT statements for SQLite now write a whole REAL number with a decimal part, so SQLite does not store it as an INTEGER.
 
 ## [0.2.1]
 

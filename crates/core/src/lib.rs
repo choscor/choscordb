@@ -1,5 +1,6 @@
 mod actor;
 mod catalog;
+mod csv_fields;
 mod data_directory;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
