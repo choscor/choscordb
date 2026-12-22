@@ -346,7 +346,7 @@ The release gate also calls each other workflow.
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
-| `macos-package.yml` | Pull requests into `main` or `master`, manual | Builds, installs and starts the macOS package on macOS 26 |
+| `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
 | `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 

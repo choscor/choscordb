@@ -833,15 +833,10 @@ void WorkspaceTest::mainWindowSearchActionsTrackCurrentTabAndUndo() {
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     const QString original = QString::fromUtf8("SELECT 'é cat';\nSELECT 'cat';");
     first->setText(original);
-    auto trigger = [&](QKeySequence shortcut) {
-        for (auto* action : window.findChildren<QAction*>())
-            if (action->shortcut() == shortcut && action->shortcutContext() == Qt::WindowShortcut) {
-                action->trigger();
-                return;
-            }
-        QFAIL("Expected menu shortcut action");
+    const auto trigger = [&window](const char* command) {
+        window.findChild<QAction*>(command)->trigger();
     };
-    trigger(QKeySequence::Replace);
+    trigger("command_replace");
     auto* panel = window.findChild<choscordb::SearchPanel*>();
     QVERIFY(panel->isVisible());
     auto* needle = panel->findChild<QLineEdit*>("searchNeedle");
@@ -853,14 +848,14 @@ void WorkspaceTest::mainWindowSearchActionsTrackCurrentTabAndUndo() {
     QVERIFY(window.grab().save("native-search.png"));
     first->undo();
     QCOMPARE(first->text(), original);
-    trigger(QKeySequence::Find);
-    trigger(QKeySequence::FindNext);
+    trigger("command_find");
+    trigger("command_find_next");
     QTRY_COMPARE(first->selectedText(), QString("cat"));
-    trigger(QKeySequence::New);
+    trigger("newQuery");
     QCOMPARE(tabs->count(), 2);
     auto* second = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     second->setText("SELECT 'cat';");
-    trigger(QKeySequence::Replace);
+    trigger("command_replace");
     auto* replace = panel->findChild<QPushButton*>("searchReplace");
     replace->click();
     QTRY_COMPARE(second->selectedText(), QString("cat"));

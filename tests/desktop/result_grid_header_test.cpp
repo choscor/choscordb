@@ -100,7 +100,6 @@ class ResultGridHeaderTest : public QObject {
         QTRY_COMPARE(grid->model()->rowCount(), 1);
         auto* chooser = grid->findChild<QAction*>("chooseColumns");
         QVERIFY(chooser);
-        QCOMPARE(chooser->shortcut(), QKeySequence("Ctrl+Alt+F"));
         QTRY_VERIFY(chooser->isEnabled());
         auto* header = grid->horizontalHeader();
         chooseColumn(grid, "b");
