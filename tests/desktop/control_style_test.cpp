@@ -30,6 +30,7 @@
 #include <QTabBar>
 #include <QTableWidget>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QWheelEvent>
 #include <QtTest>
@@ -61,6 +62,28 @@ void saveNativeSurface(QWidget& widget, const QString& filename) {
 }
 }
 
+void ControlStyleTest::labelsAndTooltipsShowMarkupAsText() {
+    const QString markup = "<img src='file:///missing.png'>name";
+    QWidget root;
+    QLabel detected(markup, &root);
+    QLabel rich(markup, &root);
+    rich.setTextFormat(Qt::RichText);
+    root.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&root));
+    QCOMPARE(detected.textFormat(), Qt::PlainText);
+    QCOMPARE(detected.text(), markup);
+    QCOMPARE(rich.textFormat(), Qt::RichText);
+
+    QToolTip::showText(root.mapToGlobal(QPoint(1, 1)), markup, &root);
+    QLabel* tip = nullptr;
+    for (auto* widget : QApplication::topLevelWidgets())
+        if (widget->inherits("QTipLabel"))
+            tip = qobject_cast<QLabel*>(widget);
+    QVERIFY(tip);
+    QCOMPARE(tip->textFormat(), Qt::PlainText);
+    QCOMPARE(tip->text(), markup);
+    QToolTip::hideText();
+}
 void ControlStyleTest::menuCheckmarkUsesTheSharedVectorPath() {
     using namespace choscordb::design;
     ControlStyle style;
