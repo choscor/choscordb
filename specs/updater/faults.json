@@ -1,0 +1,17 @@
+[
+  {
+    "fault": "A failed download is ready to install.",
+    "find": "e = \"Fail\" /\\ s \\in Working -> \"Failed\"",
+    "replace": "e = \"Fail\" /\\ s \\in Working -> \"ReadyToInstall\""
+  },
+  {
+    "fault": "A cancel skips the cancelling state.",
+    "find": "s \\in {\"Checking\", \"Downloading\", \"Cancelling\"} -> \"Cancelling\"",
+    "replace": "s \\in {\"Checking\", \"Downloading\", \"Cancelling\"} -> \"Cancelled\""
+  },
+  {
+    "fault": "A check never ends.",
+    "find": "/\\ WF_vars(Settle)",
+    "replace": ""
+  }
+]

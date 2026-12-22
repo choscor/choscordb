@@ -181,6 +181,10 @@ def tla_check():
     run_command([PYTHON, "scripts/ci/tla.py", "check"])
 
 
+def tla_faults(families=()):
+    run_command([PYTHON, "scripts/ci/tla.py", "faults", *families])
+
+
 def tla_traces():
     run_command([PYTHON, "scripts/ci/tla.py", "traces"])
 
@@ -447,6 +451,7 @@ STAGES = {
     "crash-tests-long": crash_tests_long,
     "tla-check": tla_check,
     "tla-traces": tla_traces,
+    "tla-faults": tla_faults,
     "cargo-deny": cargo_deny,
     "mutation": mutation,
     "native-dependencies": lambda: desktop("dependencies"),
@@ -490,7 +495,7 @@ FAST_STAGES = (
     "tla-traces",
     "cargo-deny",
 )
-FULL_STAGES = (*FAST_STAGES, "native-build", "native-tests")
+FULL_STAGES = (*FAST_STAGES, "tla-faults", "native-build", "native-tests")
 BUILD_STAGES = (
     "rust-check",
     "rust-clippy",
@@ -501,6 +506,7 @@ BUILD_STAGES = (
 )
 STATIC_STAGES = tuple(stage for stage in FAST_STAGES if stage not in BUILD_STAGES)
 STATE_MACHINE_PACKAGE = "choscordb-core"
+SPEC_FILE = re.compile(r"specs/\w+/")
 
 
 def changed_files(base):
@@ -576,6 +582,9 @@ def light_plan(names, packages):
         plan.append(("rust-tests", lambda: rust_tests(changed)))
     if STATE_MACHINE_PACKAGE in changed:
         plan += [(stage, STAGES[stage]) for stage in ("tla-check", "tla-traces")]
+    families = sorted({name.split("/")[1] for name in names if SPEC_FILE.match(name)})
+    if families:
+        plan.append(("tla-faults", lambda: tla_faults(families)))
     if names & {"Cargo.toml", "Cargo.lock", "deny.toml"}:
         plan.append(("cargo-deny", cargo_deny))
     return plan

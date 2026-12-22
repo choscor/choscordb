@@ -37,11 +37,11 @@ It runs each gate that needs no build. Then it runs these stages only for the cr
 
 - Clippy for each changed crate and for each crate that depends on it.
 - The tests of each changed crate.
-- The TLA+ stages for a change in `specs/` or `crates/core`.
+- The TLA+ stages for a change in `specs/` or `crates/core`. `tla-faults` tests only the changed models.
 - `cargo-deny` for a change of the Cargo dependencies.
 
 `fast` runs the same gates and the Rust stages for the whole workspace.
-`full` runs `fast`, then `native-build` and `native-tests`.
+`full` runs `fast`, then `tla-faults`, `native-build` and `native-tests`.
 Run `native-dependencies` one time before `full`.
 It installs the pinned Qt and QScintilla in `build/ci`, and the native stages never use `build/dev`.
 
@@ -286,11 +286,14 @@ A failure names the seed, the system call and its number.
 To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
 [Tests and fixtures](testing.md#crash-and-full-disk-tests) gives the rules that they check.
 
-### tla-check and tla-traces
+### tla-check, tla-traces and tla-faults
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
 Exit code 2 means that Java or the jar is missing. The message gives the install command.
 Exit code 1 means that TLC found a violation, a table differs from its spec, or TLC rejected a trace.
+`tla-faults` changes each model as `specs/<family>/faults.json` tells it, and TLC must reject each changed model.
+If a model accepts a fault, its properties are too weak. Add the property that must find the fault.
+Add one fault for each new property. `find` must match the model one time.
 [Architecture](architecture.md#state-machines) gives the machines and the checks.
 
 ## Add a check for each new error

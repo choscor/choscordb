@@ -91,7 +91,7 @@ These model steps map to code:
 
 ## Run the check
 
-`docs/ci.md` (section "tla-check and tla-traces") gives the TLC install command and the exit codes of `tla.py`.
+`docs/ci.md` (section "tla-check, tla-traces and tla-faults") gives the TLC install command and the exit codes of `tla.py`.
 Run the full check from the repository root. It takes about one minute after a build.
 
 ```sh
@@ -129,6 +129,7 @@ Change the Rust code, the table and the spec in one commit.
 1. Change the Rust `step`, `present` or actor code.
 2. Run `cargo test -p choscordb-core --locked --test state_machines`. Read which rows differ.
 3. Change `specs/<family>/transitions.json` to the new rows. Keep the rows sorted as they are.
+   Then add one fault for each new property to `specs/<family>/faults.json` and run `python3 scripts/ci/tla.py faults <family>`.
 4. Change the `Step` operator (or `Presentation`, or `ReadSession`) in the spec to agree with the table.
 5. If the change adds a state or an event, add it to `States` or `Events` in the spec. Also add it to the table and to `ALL` in Rust.
 6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`. Add an action to `Connection.tla`, and add a trace test.

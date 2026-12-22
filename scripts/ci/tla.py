@@ -24,6 +24,9 @@ TRACE_MODULE = "ConnectionTrace"
 TRACE_FAMILY = "connection"
 TRACE_COMPLETE_INVARIANT = "TraceIncomplete"
 TLC_SAFETY_VIOLATION = 12
+TLC_LIVENESS_VIOLATION = 13
+TLC_CONSTANT_VIOLATION = "is equal to FALSE"
+FAULT_KEYS = {"fault", "find", "replace"}
 TOOL_MISSING = 2
 
 
@@ -212,6 +215,10 @@ def family_configs(root):
     )
 
 
+def family_module(family):
+    return operator_name(family.name)
+
+
 def check_family(java, jar, root, config):
     family = config.parent
     module = config.stem
@@ -253,6 +260,64 @@ def check(root):
     if not configs:
         raise CheckFailed("No TLA+ configurations were found in specs/*/*.cfg.")
     run_all(lambda config: check_family(java, jar, root, config), configs)
+
+
+def planted_faults(family):
+    path = family / "faults.json"
+    if not path.is_file():
+        raise CheckFailed(f"{path} is missing. Plant at least one fault in the model.")
+    faults = load_json(path)
+    if not faults:
+        raise CheckFailed(f"{path} has no faults.")
+    for fault in faults:
+        if not isinstance(fault, dict) or set(fault) != FAULT_KEYS:
+            raise CheckFailed(
+                f"{path}: each fault needs {', '.join(sorted(FAULT_KEYS))}."
+            )
+    return faults
+
+
+def faulty_spec(path, fault):
+    spec = path.read_text(encoding="utf-8")
+    if spec.count(fault["find"]) != 1:
+        raise CheckFailed(
+            f"{path}: the text to replace must occur one time: {fault['fault']}"
+        )
+    return spec.replace(fault["find"], fault["replace"])
+
+
+def check_fault(java, jar, root, spec, number, fault):
+    work = workspace(root, f"fault-{spec.stem}-{number}")
+    copy_specs(root, work)
+    (work / spec.name).write_text(faulty_spec(spec, fault), encoding="utf-8")
+    completed = run_tlc(java, jar, work, spec.stem, spec.with_suffix(".cfg"))
+    rejected = (
+        completed.returncode in (TLC_SAFETY_VIOLATION, TLC_LIVENESS_VIOLATION)
+        or TLC_CONSTANT_VIOLATION in completed.stdout
+    )
+    if not rejected:
+        print(completed.stdout, end="")
+        raise CheckFailed(
+            f"{spec.relative_to(root)} accepts a planted fault: {fault['fault']} "
+            f"(TLC exit code {completed.returncode})."
+        )
+    print(f"{spec.stem}: rejected: {fault['fault']}")
+
+
+def faults(root, names):
+    java, jar = require_tools(root)
+    families = sorted({config.parent for config in family_configs(root)})
+    unknown = set(names) - {family.name for family in families}
+    if unknown:
+        raise CheckFailed(f"specs/ has no family {', '.join(sorted(unknown))}.")
+    planted = [
+        (spec, number, fault)
+        for family in families
+        if not names or family.name in names
+        for spec in [family / f"{family_module(family)}.tla"]
+        for number, fault in enumerate(planted_faults(family))
+    ]
+    run_all(lambda item: check_fault(java, jar, root, *item), planted)
 
 
 def trace_lines(path):
@@ -327,6 +392,8 @@ def main(argv=None, root=ROOT):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("install")
     commands.add_parser("check")
+    fault_parser = commands.add_parser("faults")
+    fault_parser.add_argument("families", nargs="*")
     trace_parser = commands.add_parser("traces")
     trace_parser.add_argument(
         "--directory", type=Path, default=root / "target/tla-traces"
@@ -337,6 +404,8 @@ def main(argv=None, root=ROOT):
             install(root)
         elif args.command == "check":
             check(root)
+        elif args.command == "faults":
+            faults(root, args.families)
         else:
             traces(root, args.directory)
     except ToolMissing as error:

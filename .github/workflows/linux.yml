@@ -103,7 +103,7 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           python3 scripts/ci/tla.py install
       - name: Run Clippy, the Rust tests and the state machine checks
-        run: python3 scripts/ci/quality.py rust-clippy rust-tests tla-check tla-traces
+        run: python3 scripts/ci/quality.py rust-clippy rust-tests tla-check tla-traces tla-faults
       - name: Stop the engine at each write, fail each write and fill a small disk
         run: python3 scripts/ci/quality.py crash-tests
       - name: Show compiler cache statistics

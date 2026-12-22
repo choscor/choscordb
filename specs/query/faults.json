@@ -1,0 +1,22 @@
+[
+  {
+    "fault": "A cancelled query completes.",
+    "find": "e = FinishRows /\\ s = \"Running\" -> CompletedRows",
+    "replace": "e = FinishRows /\\ s \\in {\"Running\", \"Cancelling\"} -> CompletedRows"
+  },
+  {
+    "fault": "A cancel skips the cancelling state.",
+    "find": "e \\in {\"Cancel\", \"TimedOut\"} /\\ s \\in Working -> \"Cancelling\"",
+    "replace": "e \\in {\"Cancel\", \"TimedOut\"} /\\ s \\in Working -> \"Cancelled\""
+  },
+  {
+    "fault": "A failure stays hidden in the grid.",
+    "find": "s = \"Failed\" -> \"Messages\"",
+    "replace": "s = \"Failed\" -> \"Grid\""
+  },
+  {
+    "fault": "A query never ends.",
+    "find": "/\\ WF_vars(Settle)",
+    "replace": ""
+  }
+]
