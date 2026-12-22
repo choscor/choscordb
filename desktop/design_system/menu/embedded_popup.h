@@ -3,6 +3,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/theme.h"
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QDynamicPropertyChangeEvent>
 #include <QEvent>
@@ -76,6 +77,10 @@ class EmbeddedPopup final : public QObject {
             auto* scope = qobject_cast<QWidget*>(watched);
             if (watched == qApp || scope == origin_ || (scope && scope->isAncestorOf(origin_)))
                 updateTheme();
+        }
+        if (keepsEnterKey(watched, event)) {
+            event->accept();
+            return true;
         }
         if (watched == surface_ && event->type() == QEvent::Show) {
             if (origin_ && origin_->window() != owner_) {
@@ -212,6 +217,13 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    [[nodiscard]] bool keepsEnterKey(const QObject* watched, const QEvent* event) const {
+        if (watched != surface_ || event->type() != QEvent::KeyPress ||
+            qobject_cast<const QMenu*>(watched) || qobject_cast<const QAbstractItemView*>(watched))
+            return false;
+        const int key = static_cast<const QKeyEvent*>(event)->key();
+        return key == Qt::Key_Return || key == Qt::Key_Enter;
+    }
     void setCompact(QMenu* menu, bool compact) {
         if (menu->property("compact").toBool() == compact)
             return;

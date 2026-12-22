@@ -6,6 +6,7 @@
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFontComboBox>
@@ -31,6 +32,7 @@
 #include <QTableWidget>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -307,6 +309,33 @@ void ControlStyleTest::appMenusSuppressDuplicateNativeShadows() {
     menu.hide();
 }
 
+void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton_data() {
+    QTest::addColumn<Qt::Key>("key");
+    QTest::newRow("return") << Qt::Key_Return;
+    QTest::newRow("enter") << Qt::Key_Enter;
+}
+void ControlStyleTest::enterChoosesAnOptionWithoutPressingTheDefaultButton() {
+    QFETCH(Qt::Key, key);
+    QDialog dialog;
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* combo = new QComboBox(&dialog);
+    combo->addItems({"First", "Second"});
+    auto* confirm = new QPushButton("Confirm", &dialog);
+    confirm->setDefault(true);
+    layout->addWidget(combo);
+    layout->addWidget(confirm);
+    QSignalSpy pressed(confirm, &QPushButton::clicked);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    combo->showPopup();
+    QTRY_VERIFY(combo->view()->isVisible());
+    QTRY_VERIFY(combo->view()->hasFocus());
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+    QTest::keyClick(QApplication::focusWidget(), key);
+    QTRY_VERIFY(!combo->view()->isVisible());
+    QCOMPARE(combo->currentText(), QString("Second"));
+    QCOMPARE(pressed.count(), 0);
+}
 void ControlStyleTest::selectArrowPreservesPopupInput() {
     using namespace choscordb::design;
     QWidget root;
