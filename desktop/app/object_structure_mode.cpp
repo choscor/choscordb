@@ -105,10 +105,11 @@ QString ObjectStructureMode::begin() {
         if (const auto reason = unavailableReason(); !reason.isEmpty())
             return reason;
         StructureTable table;
-        table.driver = driverResolver_(*connection_);
+        const auto connection = connection_.value_or(0);
+        table.driver = driverResolver_(connection);
         if (table.driver.isEmpty())
             return tr("The driver of this connection is not known.");
-        editor_ = new StructureEditor(adapter_, *connection_, std::move(table), objectId_, this);
+        editor_ = new StructureEditor(adapter_, connection, std::move(table), objectId_, this);
         editor_->setObjectName("objectStructureEditor");
         layout()->addWidget(editor_);
         connect(editor_, &StructureEditor::stateChanged, this, &ObjectStructureMode::refresh);

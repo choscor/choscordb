@@ -65,6 +65,7 @@ void ModernUiTest::sidebarConnectionDoesNotColorUnavailableSqlTargetFooter() {
     QVERIFY(editor->connectionTarget() == quint64{0xF00D});
     QCOMPARE(footer->palette().color(QPalette::Window),
              choscordb::design::secondaryBanner(theme->resolvedTheme().colors).fill);
+    const auto browsingId = *window.browsingConnection();
     for (const auto mode :
          {choscordb::design::ThemeMode::Light, choscordb::design::ThemeMode::Dark}) {
         theme->setMode(mode);
@@ -72,13 +73,12 @@ void ModernUiTest::sidebarConnectionDoesNotColorUnavailableSqlTargetFooter() {
         QCOMPARE(footer->palette().color(QPalette::Window),
                  choscordb::design::secondaryBanner(colors).fill);
         QVERIFY(choscordb::design::contrastRatio(colors.textDefault, colors.elevated) >= 4.5);
-        editor->setConnectionTarget(*window.browsingConnection(), "Sidebar Only");
+        editor->setConnectionTarget(browsingId, "Sidebar Only");
         QCOMPARE(footer->palette().color(QPalette::Window),
                  choscordb::design::secondaryBanner(colors).fill);
         QVERIFY(choscordb::design::contrastRatio(colors.textDefault, colors.elevated) >= 4.5);
         editor->setConnectionTarget(quint64{0xF00D}, "Unavailable target");
     }
-    const auto browsingId = *window.browsingConnection();
     editor->setConnectionTarget(browsingId, "Sidebar Only");
     QCOMPARE(footer->palette().color(QPalette::Window),
              choscordb::design::secondaryBanner(theme->resolvedTheme().colors).fill);

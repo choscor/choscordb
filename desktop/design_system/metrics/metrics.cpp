@@ -87,7 +87,6 @@ int dimension(Dimension value) {
     case Dimension::MenuRow:
         return 33;
     case Dimension::Header:
-        return 36;
     case Dimension::Tab:
         return 36;
     case Dimension::DocumentTab:
@@ -97,7 +96,6 @@ int dimension(Dimension value) {
     case Dimension::Toolbar:
         return 36;
     case Dimension::Progress:
-        return 8;
     case Dimension::Scrollbar:
         return 8;
     case Dimension::ToastProgress:
@@ -109,7 +107,6 @@ int dimension(Dimension value) {
     case Dimension::SwitchWidth:
         return 36;
     case Dimension::SwitchHeight:
-        return 18;
     case Dimension::SwitchThumb:
         return 18;
     case Dimension::SwitchRadius:

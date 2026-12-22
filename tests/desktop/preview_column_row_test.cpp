@@ -273,7 +273,7 @@ void PreviewTest::driverBadgeAndConnectionTileUseNeutralTokensInBothThemes() {
         QCOMPARE(badge->property("variant").toString(), QString("outline"));
         const auto image = badge->grab().toImage();
         const auto scale = image.devicePixelRatio();
-        QCOMPARE(image.pixelColor(qRound(badge->width() / 2 * scale), qRound(2 * scale)),
+        QCOMPARE(image.pixelColor(qRound(badge->width() / 2.0 * scale), qRound(2 * scale)),
                  colors.base);
     }
     QVERIFY(window.selectSpecimen("navigation-profile-row"));

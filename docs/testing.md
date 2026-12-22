@@ -143,6 +143,30 @@ To check one screen, start the test program with the name of the screen:
 QT_QPA_PLATFORM=offscreen build/dev/choscordb-keyboard-walk-tests dialogsAreNamedAndReachable:restore
 ```
 
+## Pictures of the screens
+
+`screen-pictures` takes a picture of each screen and dialog in Light and Dark. It uses the same list as `keyboard-walk`.
+It compares each picture with the approved picture in `tests/desktop/screens/approved/`. It runs on Linux only.
+A picture has a fixed font, fixed times and no movement. Thus two runs give the same picture.
+
+When the test fails, it writes these files to `screen-pictures` in the build folder:
+
+- `<name>.png` is the new picture.
+- `<name>.changes.png` shows the changed pixels in pink.
+
+If the change is not correct, fix the screen. If the change is correct, approve it and commit the new picture:
+
+```sh
+python3 scripts/dev/screen_pictures.py list
+python3 scripts/dev/screen_pictures.py approve light-start dark-start
+```
+
+Without a name, `approve` approves each changed picture. Look at all of them first.
+In GitHub Actions, the Linux workflow keeps the pictures of a failed run as `screen-pictures`.
+To approve these pictures, download them and add `--from <folder>` to the command.
+
+A new Qt version can draw the text differently. Then approve all the pictures in the pull request that changes the version.
+
 ## Sharded native tests
 
 A large native test runs as more than one CTest entry, for example `modern-ui-1-of-6`.

@@ -379,9 +379,9 @@ void QueryWorkspace::requestRowJsonChunk() {
             }));
         return;
     }
-    rowJsonStatus_->showProgress(
-        tr("Loading complete JSON values… %1")
-            .arg(QLocale().formattedDataSize(rowJsonResolvedBytes_ + rowJsonLoadingOffset_)));
+    rowJsonStatus_->showProgress(tr("Loading complete JSON values… %1")
+                                     .arg(QLocale().formattedDataSize(static_cast<qint64>(
+                                         rowJsonResolvedBytes_ + rowJsonLoadingOffset_))));
     adapter_->loadValueChunk(*rowJsonQuery_, rowJsonLoadingHandle_, rowJsonLoadingOffset_);
 }
 void QueryWorkspace::failRowJson(const QString& error) {

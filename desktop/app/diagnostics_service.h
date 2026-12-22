@@ -72,8 +72,8 @@ struct DiagnosticExportResult {
 
 class DiagnosticsService {
   public:
-    DiagnosticsService(QString applicationDataDirectory, QString appVersion,
-                       QString buildVersion = {});
+    DiagnosticsService(const QString& applicationDataDirectory, const QString& appVersion,
+                       const QString& buildVersion = {});
     ~DiagnosticsService();
     DiagnosticsService(const DiagnosticsService&) = delete;
     DiagnosticsService& operator=(const DiagnosticsService&) = delete;

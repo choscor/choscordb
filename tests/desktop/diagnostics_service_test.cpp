@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
 #include <atomic>
 #include <cstdio>
@@ -23,10 +24,10 @@
 
 namespace {
 quint16 le16(const QByteArray& bytes, qsizetype offset) {
-    return quint8(bytes.at(offset)) | (quint16(quint8(bytes.at(offset + 1))) << 8);
+    return qFromLittleEndian<quint16>(bytes.constData() + offset);
 }
 quint32 le32(const QByteArray& bytes, qsizetype offset) {
-    return quint32(le16(bytes, offset)) | (quint32(le16(bytes, offset + 2)) << 16);
+    return qFromLittleEndian<quint32>(bytes.constData() + offset);
 }
 QByteArray zipMember(const QString& path, const QByteArray& wanted) {
     QFile file(path);
@@ -268,13 +269,13 @@ class DiagnosticsServiceTest : public QObject {
             const auto file =
                 QDir(service.folderPath()).filePath(day.toString("yyyy-MM-dd") + ".jsonl");
             QByteArray oversized;
-            while (oversized.size() < 270 * 1024)
+            while (oversized.size() < qsizetype{270} * 1024)
                 oversized += fixtureLine(day, "result_page");
             QVERIFY(writeBytes(file, oversized));
             service.record({.event = choscordb::DiagnosticEvent::QueryFailed,
                             .errorClass = choscordb::DiagnosticErrorClass::Query});
             service.flush();
-            QVERIFY(QFileInfo(file).size() <= 256 * 1024);
+            QVERIFY(QFileInfo(file).size() <= qint64{256} * 1024);
             const auto summary = service.preview();
             QCOMPARE(summary.categoryCounts.value("query_failed"), 1);
             QVERIFY(summary.droppedRecords > 0);
@@ -532,7 +533,7 @@ class DiagnosticsServiceTest : public QObject {
         service.sampleMemory(1);
         service.flush();
         QTest::qSleep(5200);
-        QByteArray allocation(32 * 1024 * 1024, Qt::Uninitialized);
+        QByteArray allocation(qsizetype{32} * 1024 * 1024, Qt::Uninitialized);
         quint32 state = 0x9e3779b9;
         volatile char* bytes = allocation.data();
         for (qsizetype i = 0; i < allocation.size(); ++i) {
@@ -541,7 +542,7 @@ class DiagnosticsServiceTest : public QObject {
             state ^= state << 5;
             bytes[i] = char(state & 0xff);
         }
-        QVERIFY(allocation.size() == 32 * 1024 * 1024);
+        QVERIFY(allocation.size() == qsizetype{32} * 1024 * 1024);
         service.sampleMemory(2, true);
         service.sampleMemory(3, true);
         service.flush();

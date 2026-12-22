@@ -351,8 +351,7 @@ void QueryWorkspace::saveCellEditor() {
                 else
                     cellEditError(evaluation.error);
             });
-    watcher->setFuture(QtConcurrent::run([snapshot = std::move(snapshot)]() mutable {
-        return ResultTableModel::evaluateCellEdit(std::move(snapshot));
-    }));
+    watcher->setFuture(QtConcurrent::run(
+        [snapshot = std::move(snapshot)] { return ResultTableModel::evaluateCellEdit(snapshot); }));
 }
 }

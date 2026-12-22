@@ -348,7 +348,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
         for (auto& object : snapshot.objects)
             items.append(
                 {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
-        completion_->setCatalog(CompletionService(std::move(items), snapshot.partial));
+        completion_->setCatalog(CompletionService(items, snapshot.partial));
     };
     rebuildCompletion_ = rebuildCompletion;
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, rebuildCompletion);
@@ -425,8 +425,9 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
     const auto connection = object.data(NavigatorModel::ConnectionRole);
     if (!connection.isValid())
         return;
-    browsingConnection_ = connection.toULongLong();
-    emit browsingConnectionChanged(*browsingConnection_);
+    const auto browsed = connection.toULongLong();
+    browsingConnection_ = browsed;
+    emit browsingConnectionChanged(browsed);
     if (EngineAdapter::objectKindTraits(kind).opensObjectTab) {
         auto* tree = findChild<QTreeView*>("databaseNavigator");
         const auto verifiedPinPane = tree ? tree->property("verifiedPinPane") : QVariant{};
@@ -437,7 +438,7 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
         const auto pane = verifiedPinTarget
                               ? verifiedPinPane.toInt()
                               : EngineAdapter::objectKindTraits(selectedKind).detailPane;
-        openObjectTab(*browsingConnection_, object.data(NavigatorModel::ObjectIdRole).toString(),
+        openObjectTab(browsed, object.data(NavigatorModel::ObjectIdRole).toString(),
                       object.data(NavigatorModel::QualifiedNameRole).toString(), kind,
                       object.data(NavigatorModel::PropertiesRole).toList(), pane);
     }

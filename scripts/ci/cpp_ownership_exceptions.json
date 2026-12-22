@@ -8,19 +8,19 @@
   {
     "path": "desktop/design_system/json_text_view/json_text_view.cpp",
     "rule": "domain-parsing",
-    "sha256": "b6749db5e8d3602d1e1eebf859f8cb049769287dc4891d146e51c7504840b0ec",
+    "sha256": "9cccc9886b045ea3ea37e855cc049810536022e00122bf8dfcdb87414af763c6",
     "reason": "Regular expressions select syntax highlighting spans; they do not validate or transform backend results."
   },
   {
     "path": "desktop/models/shortcut_catalog.cpp",
     "rule": "domain-parsing",
-    "sha256": "71fe0f32f3e0a90ca14639c743dab78e62a095ffef97b006868689e1228be512",
+    "sha256": "0a1009fe43d7af072e3f466adfba6368ad7c99af81ba4bab0914359674ae1f9d",
     "reason": "QRegularExpression strips modifier names only to compare Qt QKeySequence round trips. Qt owns native key/chord parsing and conflicts between catalog actions; Rust validates the stored preference document (version, font, sizes, duplicate commands)."
   },
   {
     "path": "desktop/models/shortcut_catalog.cpp",
     "rule": "text-matching",
-    "sha256": "71fe0f32f3e0a90ca14639c743dab78e62a095ffef97b006868689e1228be512",
+    "sha256": "0a1009fe43d7af072e3f466adfba6368ad7c99af81ba4bab0914359674ae1f9d",
     "reason": "The case-insensitive compare checks that a Qt QKeySequence PortableText round trip preserved the typed keys; it is native key parsing, not user-text filtering. Rust validates the stored preference document, including sequence size and NUL bytes."
   },
   {
@@ -32,7 +32,7 @@
   {
     "path": "desktop/tools/preview/preview_window.cpp",
     "rule": "sql-text",
-    "sha256": "b7632ea9662a28c2ae00f0eed9e33c307b7c61e77fdc65ecde2be30479d191da",
+    "sha256": "3b68096ebba5badb98e2d182de3201c5d06a9351f98a8225448e4291e4d09076",
     "reason": "The SELECT literal is synthetic content for the SQL-editor gallery specimen in Light and Dark themes. The gallery does not execute it or generate database requests."
   },
   {

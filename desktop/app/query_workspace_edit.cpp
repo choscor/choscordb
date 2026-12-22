@@ -132,7 +132,7 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     updateActions();
     auto* planner = new QFutureWatcher<std::shared_ptr<GridEditPlan>>(this);
     connect(planner, &QFutureWatcher<std::shared_ptr<GridEditPlan>>::finished, this,
-            [this, planner, current, connection = *queryConnection_] {
+            [this, planner, current, connection = queryConnection_.value_or(0)] {
                 const auto plan = planner->result();
                 planner->deleteLater();
                 const bool usable = current();
@@ -156,13 +156,13 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                     return;
                 if (!accepted || !current() || workInFlight())
                     return finishGridEdit(false);
-                applyEditPlan(std::move(*plan), connection);
+                applyEditPlan(*plan, connection);
             });
     planner->setFuture(QtConcurrent::run([request = std::move(request)] {
         return std::make_shared<GridEditPlan>(EngineAdapter::planGridEdits(request));
     }));
 }
-void QueryWorkspace::applyEditPlan(GridEditPlan plan, quint64 connection) {
+void QueryWorkspace::applyEditPlan(const GridEditPlan& plan, quint64 connection) {
     if (!stepGridEdit(GridEditEvent::Apply))
         return finishGridEdit(false);
     editApplyToken_ = nextEditRequestToken();

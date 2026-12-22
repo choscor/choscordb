@@ -30,7 +30,7 @@ class ObjectActionSqlTest : public QObject {
 
     void invalidUtf16DoesNotChangeDuringTransport() {
         const auto statement = choscordb::ObjectActionSql::prepare(
-            request("rename", "sqlite", "[\"main\",\"orders\"]", QString(QChar(0xd800))));
+            request("rename", "sqlite", R"(["main","orders"])", QString(QChar(0xd800))));
         QVERIFY(!statement.valid);
         QVERIFY(statement.sql.isEmpty());
         QVERIFY(!statement.error.isEmpty());
@@ -45,7 +45,7 @@ class ObjectActionSqlTest : public QObject {
     }
 
     void cloneReturnsEachStatementInOrder() {
-        auto clone = request("clone", "mysql", "[\"shop\",\"orders\"]", "orders_copy");
+        auto clone = request("clone", "mysql", R"(["shop","orders"])", "orders_copy");
         clone.withData = true;
         const auto statement = choscordb::ObjectActionSql::prepare(clone);
         QVERIFY2(statement.valid, qPrintable(statement.error));
@@ -60,7 +60,7 @@ class ObjectActionSqlTest : public QObject {
             codes << script.code;
         QCOMPARE(codes, QStringList({"create", "drop", "truncate", "select"}));
         const auto select = choscordb::ObjectActionSql::script(
-            "select", "sqlite", "table", "[\"main\",\"orders\"]", "ignored", {});
+            "select", "sqlite", "table", R"(["main","orders"])", "ignored", {});
         QVERIFY(select.valid && !select.fromDdl);
         QCOMPARE(select.sql, QStringLiteral("SELECT * FROM \"main\".\"orders\" LIMIT 100;"));
         QVERIFY(choscordb::ObjectActionSql::script("create", "sqlite", "table",

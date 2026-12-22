@@ -9,6 +9,7 @@
 #include <QLocale>
 #include <QRect>
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <limits>
 #include <new>
@@ -42,7 +43,7 @@ QString valueText(const Cell& cell) {
                 return QString::number(value);
             else if constexpr (std::is_same_v<T, double>)
                 return EngineAdapter::realText(value);
-            else if constexpr (std::is_same_v<T, DecimalValue>)
+            else if constexpr (std::is_same_v<T, DecimalValue> || std::is_same_v<T, FallbackText>)
                 return value.text;
             else if constexpr (std::is_same_v<T, QString>)
                 return value;
@@ -54,8 +55,6 @@ QString valueText(const Cell& cell) {
             else if constexpr (std::is_same_v<T, DeferredValue>)
                 return QString("[%1 · %2 · open to load]")
                     .arg(value.type, QLocale().formattedDataSize(qint64(value.bytes)));
-            else if constexpr (std::is_same_v<T, FallbackText>)
-                return value.text;
             else if constexpr (std::is_same_v<T, UnavailableValue>)
                 return ResultTableModel::tr("[unavailable · %1]").arg(value.databaseType);
             else
@@ -539,7 +538,8 @@ ResultTableModel::CellEditSnapshot ResultTableModel::cellEditSnapshot(const QMod
             byteBudget_ - residentBytes_ - (stagedBytes_ - editBytes(index.row(), index.column())),
             true};
 }
-ResultTableModel::CellEditEvaluation ResultTableModel::evaluateCellEdit(CellEditSnapshot snapshot) {
+ResultTableModel::CellEditEvaluation
+ResultTableModel::evaluateCellEdit(const CellEditSnapshot& snapshot) {
     CellEditEvaluation result;
     if (!snapshot.eligible) {
         result.error =
@@ -801,15 +801,15 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
                        selectedRows.end());
     std::sort(selectedRows.begin(), selectedRows.end(), std::greater<int>());
     selectedRows.erase(std::unique(selectedRows.begin(), selectedRows.end()), selectedRows.end());
-    startStep();
+    auto& step = startStep();
     for (const int row : selectedRows) {
         if (inserted_[row]) {
             if (!deleted)
                 continue;
-            recording_->bytes += sizeof(EditChange) + rowBytes(row);
+            step.bytes += sizeof(EditChange) + rowBytes(row);
             RowChange change{row, true, {}, {}};
             exchangeRow(change);
-            recording_->changes.emplace_back(std::in_place_type<RowChange>, std::move(change));
+            step.changes.emplace_back(std::in_place_type<RowChange>, std::move(change));
         } else if (canDelete_ &&
                    (!deleted ||
                     std::none_of(rows_[row].begin(), rows_[row].end(), [this](const Cell& cell) {
@@ -818,8 +818,8 @@ void ResultTableModel::markRowsDeleted(std::vector<int> selectedRows, bool delet
             if (deleted_[row] == deleted)
                 continue;
             exchangeDeleted(row);
-            recording_->bytes += sizeof(EditChange);
-            recording_->changes.emplace_back(std::in_place_type<DeletedChange>, row);
+            step.bytes += sizeof(EditChange);
+            step.changes.emplace_back(std::in_place_type<DeletedChange>, row);
         }
     }
     finishStep(deleted ? GridHistoryAction::DeleteRows : GridHistoryAction::RestoreRows);
@@ -880,9 +880,10 @@ ResultTableModel::copyShape(const QItemSelection& selection, int scope) const {
     shape.selected.assign(shape.rows.size() * width, false);
     for (const auto& range : ranges)
         for (int row = range.top(); row <= range.bottom(); ++row) {
-            const auto offset = static_cast<std::size_t>(row - bounds.top()) * width;
-            std::fill(shape.selected.begin() + offset + (range.left() - bounds.left()),
-                      shape.selected.begin() + offset + (range.right() - bounds.left()) + 1, true);
+            const auto line = shape.selected.begin() +
+                              std::ptrdiff_t(row - bounds.top()) * std::ptrdiff_t(bounds.width());
+            std::fill(line + (range.left() - bounds.left()),
+                      line + (range.right() - bounds.left()) + 1, true);
         }
     return shape;
 }
@@ -927,7 +928,7 @@ ResultTableModel::copySnapshot(const QItemSelection& selection, int scope,
     for (std::size_t line = 0; line < shape->rows.size(); ++line) {
         const int row = shape->rows[line];
         auto& output = snapshot.rows.emplace_back();
-        output.reserve(static_cast<std::size_t>(shape->maxColumn - shape->minColumn + 1));
+        output.reserve(static_cast<std::size_t>(shape->maxColumn - shape->minColumn) + 1);
         for (int column = shape->minColumn; column <= shape->maxColumn; ++column) {
             if (!shape->contains(line, column)) {
                 output.emplace_back(std::nullopt);

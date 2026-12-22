@@ -41,7 +41,11 @@ pub const TARGETS: &[Target] = &[
     target("import_file", files::import_file),
     target("pin_file", files::pin_file),
     target("profile_store", files::profile_store),
-    target("sqlite_file", files::sqlite_file),
+    Target {
+        name: "sqlite_file",
+        run: files::sqlite_file,
+        contained_faults: Some("/rusqlite-"),
+    },
     target("certificate_file", files::certificate_file),
     target("postgres_server", server::postgres_server),
     Target {

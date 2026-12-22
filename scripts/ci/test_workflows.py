@@ -217,6 +217,8 @@ def validate_ci(ci):
             "continue-on-error: true",
         ),
     )
+    if yaml_block(ci, "native-static-analysis", 2).count("continue-on-error") != 1:
+        raise AssertionError("only IWYU can be advisory in the static analysis job")
     if "cargo audit" in ci or re.search(r"retry|rerun-failed", ci, re.IGNORECASE):
         raise AssertionError(
             "required gates must not be duplicated or automatically retried"
