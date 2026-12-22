@@ -85,6 +85,7 @@ pub use backup::{
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};
 mod sql_file;
+pub mod sql_file_machine;
 pub use sql_file::{
     MAX_SQL_FILE_ERRORS, MAX_SQL_FILE_STATEMENT_BYTES, SQL_FILE_PROGRESS_STATEMENTS,
     SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileRun, SqlFileSplitter, SqlFileStatement,

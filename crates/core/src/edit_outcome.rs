@@ -6,7 +6,7 @@ use tokio::sync::watch;
 const UNKNOWN: &str =
     "The connection was lost while the server saved the changes. The server can have the changes.";
 
-fn unknown() -> DriverError {
+pub(crate) fn unknown() -> DriverError {
     DriverError::new(ErrorKind::OutcomeUnknown, UNKNOWN)
 }
 

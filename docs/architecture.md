@@ -259,6 +259,19 @@ Its `step` function also returns one effect, for example `SendSave` or `Close`. 
 - An edit after a failed save starts the save timer again.
 - After the user stops, each edit is stored or the user sees an error, and each close ends.
 
+`sql_file_machine.rs` decides what a SQL file run does after each statement. `SqlFile.tla` proves these promises:
+
+- A finished run has a result for each statement of the file.
+- A failed or lost run in a transaction saves nothing.
+- If the commit loses its answer, the user sees that the outcome is unknown.
+- Each run ends, also when the user cancels or the connection closes.
+
+A file can contain its own `BEGIN`. Thus the engine reads the transaction state after each run and sends it to the window.
+A run in a transaction does not start when a transaction is already open.
+A table export, a table import, a SQL file and a backup use `Stops` to hear a cancel and a closed connection.
+If the database does not stop the work in time, the engine closes the connection.
+An import is the exception: after a cancel, it waits for the rollback.
+
 `signal_machine.rs` decides when the engine wakes the window to read its events.
 The window reads at most 64 events in one turn. `Signal.tla` proves these promises:
 

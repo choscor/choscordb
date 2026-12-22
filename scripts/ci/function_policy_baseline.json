@@ -16,24 +16,18 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1668
+    "run lines": 1615
   },
   "crates/core/src/actor/backup.rs": {
-    "run_tool lines": 78
+    "run_tool lines": 76
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
     "run lines": 158
   },
-  "crates/core/src/actor/sql_file.rs": {
-    "run_statements lines": 63
-  },
-  "crates/core/src/actor/table_export.rs": {
-    "run lines": 74
-  },
   "crates/core/src/actor/table_import.rs": {
     "import lines": 64,
-    "write_rows lines": 65
+    "write_rows lines": 61
   },
   "crates/core/src/backup.rs": {
     "BackupTarget::from_options lines": 119
@@ -52,9 +46,6 @@
     "object_action_availability complexity": 24,
     "prepare_object_action complexity": 23,
     "prepare_object_action lines": 96
-  },
-  "crates/core/src/operation.rs": {
-    "perform lines": 63
   },
   "crates/core/src/panel_machine.rs": {
     "texts lines": 85

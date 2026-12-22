@@ -1,10 +1,10 @@
 use super::*;
+use crate::operation::{Stops, session_lost};
 use crate::profiles::ProfileBackup;
 use crate::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupPlan, BackupRequest, BackupTarget, ExportId,
     MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand, backup_output_line, plan_backup,
 };
-use choscordb_export::Cancellation;
 use std::process::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
@@ -97,8 +97,7 @@ async fn run_tool(
     command: ToolCommand,
     direction: BackupDirection,
     output: &mut Output<'_>,
-    cancellation: &Cancellation,
-    shutdown: &watch::Receiver<bool>,
+    stops: &Stops,
 ) -> Result<()> {
     let name = command.name();
     output.line(command.preview()).await;
@@ -133,15 +132,14 @@ async fn run_tool(
     })?;
     let mut stdout = Stream::new(child.stdout.take());
     let mut stderr = Stream::new(child.stderr.take());
-    let mut shutdown = shutdown.clone();
-    let closed = async move { shutdown.wait_for(|stopped| *stopped).await.map(drop) };
+    let closed = stops.closed();
     tokio::pin!(closed);
     let read_error =
         |error: std::io::Error| DriverError::new(ErrorKind::Io, format!("{name} output: {error}"));
     let status = loop {
         let lines = tokio::select! {
             biased;
-            _ = cancellation.cancelled() => {
+            _ = stops.cancellation.cancelled() => {
                 child.kill().await.map_err(|error| DriverError::new(ErrorKind::Io, format!("{name} cannot stop: {error}")))?;
                 return Err(DriverError::new(ErrorKind::Cancelled, stopped_message(direction)));
             }
@@ -179,8 +177,7 @@ async fn run_plan(
     (session, profile): Source<'_>,
     request: &BackupRequest,
     output: &mut Output<'_>,
-    cancellation: &Cancellation,
-    shutdown: &watch::Receiver<bool>,
+    stops: &Stops,
 ) -> Result<()> {
     let resolved;
     let target = match profile {
@@ -201,7 +198,7 @@ async fn run_plan(
     match plan {
         BackupPlan::SqliteVacuum { sql } => {
             output.line(sql.clone()).await;
-            super::sql_file::execute(connection, &sql, cancellation)
+            super::sql_file::execute(connection, &sql, stops)
                 .await
                 .map_err(|error| stopped_error(error, request.direction))
         }
@@ -211,20 +208,10 @@ async fn run_plan(
                 .await;
             let handle = connection.cancellation_handle();
             let copy = connection.copy_database(&file);
-            tokio::pin!(copy);
-            let result = tokio::select! {
-                biased;
-                result = &mut copy => result,
-                _ = cancellation.cancelled() => {
-                    handle.cancel().await?;
-                    copy.await
-                }
-            };
+            let result = stops.interruptible(handle, copy).await;
             result.map_err(|error| stopped_error(error, request.direction))
         }
-        BackupPlan::Tool(command) => {
-            run_tool(command, request.direction, output, cancellation, shutdown).await
-        }
+        BackupPlan::Tool(command) => run_tool(command, request.direction, output, stops).await,
     }
 }
 
@@ -240,24 +227,16 @@ pub(super) async fn run(
     source: Source<'_>,
     run: ExportId,
     request: BackupRequest,
-    cancellation: Cancellation,
+    stops: &Stops,
     events: &EventSink,
-    shutdown: &watch::Receiver<bool>,
-) {
+) -> bool {
     let mut output = Output {
         events,
         run,
         lines: 0,
     };
-    let outcome = run_plan(
-        connection,
-        source,
-        &request,
-        &mut output,
-        &cancellation,
-        shutdown,
-    )
-    .await;
+    let outcome = run_plan(connection, source, &request, &mut output, stops).await;
+    let lost = outcome.as_ref().is_err_and(session_lost);
     send(
         events,
         match outcome {
@@ -265,12 +244,14 @@ pub(super) async fn run(
             Err(error) => Event::BackupFailed { run, error },
         },
     )
-    .await
+    .await;
+    lost
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use choscordb_export::Cancellation;
 
     async fn run_script(
         script: &str,
@@ -302,8 +283,11 @@ mod tests {
             command,
             BackupDirection::Backup,
             &mut output,
-            cancellation,
-            &shutdown,
+            &Stops {
+                cancellation: cancellation.clone(),
+                shutdown,
+                grace: Duration::from_secs(2),
+            },
         )
         .await;
         drop(events);

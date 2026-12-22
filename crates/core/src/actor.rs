@@ -4,6 +4,8 @@ mod export;
 mod sql_file;
 mod table_export;
 mod table_import;
+mod transfer;
+use crate::operation::Stops;
 use crate::{
     Event, QueryState,
     operation::{Control, perform, wait_capacity},
@@ -389,27 +391,27 @@ pub(super) async fn execute_ddl(connection: &mut dyn Connection, sql: &str) -> R
     let closed = cursor.close().await;
     outcome.and(closed)
 }
+async fn show_transaction(events: &EventSink, id: ConnectionId, state: &Result<Option<bool>>) {
+    if let Ok(Some(active)) = state {
+        send(
+            events,
+            Event::TransactionState {
+                connection: id,
+                active: *active,
+            },
+        )
+        .await;
+    }
+}
 async fn session_ended(
     connection: &mut dyn Connection,
     shutdown: &mut watch::Receiver<bool>,
     events: &EventSink,
     id: ConnectionId,
 ) -> bool {
-    match metadata_operation(connection.transaction_state(), shutdown).await {
-        Ok(Some(active)) => {
-            send(
-                events,
-                Event::TransactionState {
-                    connection: id,
-                    active,
-                },
-            )
-            .await;
-            false
-        }
-        Ok(None) => false,
-        Err(error) => error.kind == ErrorKind::Disconnected,
-    }
+    let state = metadata_operation(connection.transaction_state(), shutdown).await;
+    show_transaction(events, id, &state).await;
+    state.is_err_and(|error| error.kind == ErrorKind::Disconnected)
 }
 async fn metadata_operation<T>(
     operation: impl std::future::Future<Output = Result<T>>,
@@ -1049,7 +1051,9 @@ pub(crate) async fn run(
                 | Command::NextResult { .. }
                 | Command::Fetch { .. }
                 | Command::Release(_)
+                | Command::RunSqlFile { .. }
         );
+        let script = matches!(command, Command::RunSqlFile { .. });
         match command {
             Command::SqlMode { request_token } => {
                 let outcome = if let Some(current) = active.as_mut() {
@@ -2213,74 +2217,16 @@ pub(crate) async fn run(
                     .await
                 }
             },
-            Command::ExportTables {
-                export,
-                targets,
-                cancellation,
-            } => {
+            transfer @ (Command::ExportTables { .. }
+            | Command::ImportTable { .. }
+            | Command::RunSqlFile { .. }
+            | Command::Backup { .. }) => {
                 close_active(active, &events).await;
-                table_export::run(
-                    connection.as_mut(),
-                    export,
-                    targets,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
-            }
-            Command::ImportTable {
-                import,
-                request,
-                cancellation,
-            } => {
-                close_active(active, &events).await;
-                let lost = table_import::run(
-                    connection.as_mut(),
-                    import,
-                    *request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await;
-                if lost {
+                let session = connection.as_mut();
+                if transfer::run(session, transfer, &backup_target, &shutdown, grace, &events).await
+                {
                     break;
                 }
-            }
-            Command::RunSqlFile {
-                run,
-                request,
-                cancellation,
-            } => {
-                close_active(active, &events).await;
-                sql_file::run(
-                    connection.as_mut(),
-                    run,
-                    request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
-            }
-            Command::Backup {
-                run,
-                request,
-                cancellation,
-                profile,
-            } => {
-                close_active(active, &events).await;
-                backup::run(
-                    connection.as_mut(),
-                    (&backup_target, profile.as_deref()),
-                    run,
-                    *request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
             }
             Command::SwitchDatabase {
                 options,
@@ -2455,6 +2401,9 @@ pub(crate) async fn run(
                     },
                 )
                 .await;
+            }
+            if script {
+                show_transaction(&events, id, &state).await;
             }
             route.follow(state);
         }

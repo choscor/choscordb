@@ -1,7 +1,7 @@
 use super::*;
+use crate::operation::{Stops, connection_closing, session_lost};
 use crate::{ExportId, TableExportTarget};
-use choscordb_export::{Cancellation, ExportSink, ExportSource, FileSink, Limits};
-use std::path::PathBuf;
+use choscordb_export::{ExportSink, ExportSource, FileSink, Limits};
 
 struct CursorSource {
     cursor: Box<dyn ResultCursor>,
@@ -55,32 +55,21 @@ impl ExportSink for Segment<'_> {
     async fn abort(&mut self) {}
 }
 
-fn stopped(cancellation: &Cancellation, shutdown: &watch::Receiver<bool>) -> Result<()> {
-    if *shutdown.borrow() {
-        return Err(DriverError::new(
-            ErrorKind::Disconnected,
-            "Export interrupted by disconnect",
-        ));
-    }
-    if cancellation.is_cancelled() {
-        return Err(DriverError::new(ErrorKind::Cancelled, "Export cancelled"));
-    }
-    Ok(())
-}
+const CANCELLED: &str = "Export cancelled";
 
 async fn export_table(
     connection: &mut dyn Connection,
     sink: &mut FileSink,
     target: &TableExportTarget,
-    cancellation: &Cancellation,
-    shutdown: &watch::Receiver<bool>,
+    stops: &Stops,
 ) -> Result<u64> {
+    let cancel = connection.cancellation_handle();
     if let Some(drop) = &target.drop {
         sink.write(format!("{drop}\n").as_bytes()).await?;
     }
     if target.structure {
-        let mut shutdown = shutdown.clone();
-        let ddl = metadata_operation(connection.object_ddl(&target.object), &mut shutdown).await?;
+        let ddl = connection.object_ddl(&target.object);
+        let ddl = stops.interruptible(cancel.clone(), ddl).await?;
         let ddl = ddl.trim_end();
         let end = if ddl.ends_with(';') { "" } else { ";" };
         sink.write(format!("{ddl}{end}\n").as_bytes()).await?;
@@ -88,10 +77,9 @@ async fn export_table(
     let Some(data) = &target.data else {
         return Ok(0);
     };
-    stopped(cancellation, shutdown)?;
-    let cursor = connection
-        .execute(&data.select, QueryOptions::default())
-        .await?;
+    stops.check(CANCELLED)?;
+    let cursor = connection.execute(&data.select, QueryOptions::default());
+    let cursor = stops.interruptible(cancel.clone(), cursor).await?;
     let limits = Limits::default();
     let mut source = CursorSource {
         reader: cursor.deferred_reader(),
@@ -100,54 +88,65 @@ async fn export_table(
         page_bytes: limits.page_bytes,
         done: false,
     };
-    let report = choscordb_export::export(
-        &mut source,
-        &mut Segment(sink),
-        data.format.clone(),
-        cancellation.clone(),
-        limits,
-        None,
-    )
-    .await;
-    let closed = source.cursor.close().await;
-    let report = report?;
-    closed?;
-    Ok(report.rows)
+    let mut segment = Segment(sink);
+    let report = tokio::select! {
+        biased;
+        report = choscordb_export::export(
+            &mut source,
+            &mut segment,
+            data.format.clone(),
+            stops.cancellation.clone(),
+            limits,
+            None,
+        ) => report,
+        () = stops.closed() => Err(connection_closing()),
+    };
+    match report {
+        Ok(report) => {
+            stops.until_closed(source.cursor.close()).await?;
+            Ok(report.rows)
+        }
+        Err(error) => match stops.stop(&*cancel, source.cursor.close()).await {
+            Err(lost) if session_lost(&lost) => Err(lost),
+            _ => Err(error),
+        },
+    }
+}
+
+async fn export_target(
+    connection: &mut dyn Connection,
+    open: &mut Option<FileSink>,
+    target: &TableExportTarget,
+    last_in_file: bool,
+    stops: &Stops,
+) -> Result<u64> {
+    stops.check(CANCELLED)?;
+    let sink = match open {
+        Some(sink) => sink,
+        None => open.insert(FileSink::create(target.destination.clone()).await?),
+    };
+    let count = export_table(connection, sink, target, stops).await?;
+    if last_in_file && let Some(mut sink) = open.take() {
+        sink.finish().await?;
+    }
+    Ok(count)
 }
 
 pub(super) async fn run(
     connection: &mut dyn Connection,
     export: ExportId,
     targets: Vec<TableExportTarget>,
-    cancellation: Cancellation,
+    stops: &Stops,
     events: &EventSink,
-    shutdown: &watch::Receiver<bool>,
-) {
+) -> bool {
     let total = targets.len() as u64;
     let mut rows = 0;
-    let mut open: Option<(PathBuf, FileSink)> = None;
+    let mut open: Option<FileSink> = None;
     for (index, target) in targets.iter().enumerate() {
-        let result = async {
-            stopped(&cancellation, shutdown)?;
-            if open.is_none() {
-                open = Some((
-                    target.destination.clone(),
-                    FileSink::create(target.destination.clone()).await?,
-                ));
-            }
-            let (_, sink) = open.as_mut().ok_or_else(|| {
-                DriverError::new(ErrorKind::Internal, "Export destination is unavailable")
-            })?;
-            let count = export_table(connection, sink, target, &cancellation, shutdown).await?;
-            let last_in_file = targets
-                .get(index + 1)
-                .is_none_or(|next| next.destination != target.destination);
-            if last_in_file && let Some((_, mut sink)) = open.take() {
-                sink.finish().await?;
-            }
-            Ok(count)
-        }
-        .await;
+        let last_in_file = targets
+            .get(index + 1)
+            .is_none_or(|next| next.destination != target.destination);
+        let result = export_target(connection, &mut open, target, last_in_file, stops).await;
         match result {
             Ok(count) => {
                 rows += count;
@@ -163,7 +162,8 @@ pub(super) async fn run(
                 .await;
             }
             Err(error) => {
-                if let Some((_, mut sink)) = open.take() {
+                let lost = session_lost(&error);
+                if let Some(mut sink) = open.take() {
                     sink.abort().await;
                 }
                 send(
@@ -175,7 +175,7 @@ pub(super) async fn run(
                     },
                 )
                 .await;
-                return;
+                return lost;
             }
         }
     }
@@ -188,4 +188,5 @@ pub(super) async fn run(
         },
     )
     .await;
+    false
 }

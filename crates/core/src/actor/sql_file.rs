@@ -1,9 +1,10 @@
 use super::*;
+use crate::operation::{Stops, connection_closing, session_lost};
+use crate::sql_file_machine::{SqlFileEvent, SqlFilePhase, step};
 use crate::{
     ExportId, MAX_SQL_FILE_ERRORS, SQL_FILE_PROGRESS_STATEMENTS, SQL_FILE_READ_BYTES, SqlFileMode,
     SqlFileRun, SqlFileSplitter,
 };
-use choscordb_export::Cancellation;
 use tokio::io::AsyncReadExt;
 
 #[derive(Default)]
@@ -15,21 +16,8 @@ struct Tally {
     errors: Vec<String>,
 }
 
-fn stopped(cancellation: &Cancellation, shutdown: &watch::Receiver<bool>) -> Result<()> {
-    if *shutdown.borrow() {
-        return Err(DriverError::new(
-            ErrorKind::Disconnected,
-            "The SQL file run stopped because the connection closed.",
-        ));
-    }
-    if cancellation.is_cancelled() {
-        return Err(DriverError::new(
-            ErrorKind::Cancelled,
-            "The SQL file run was cancelled.",
-        ));
-    }
-    Ok(())
-}
+const CANCELLED: &str = "The SQL file run was cancelled.";
+const DISCARDED: &str = "The database rolls back the transaction.";
 
 fn file_error(error: std::io::Error) -> DriverError {
     DriverError::new(
@@ -41,18 +29,26 @@ fn file_error(error: std::io::Error) -> DriverError {
 pub(super) async fn execute(
     connection: &mut dyn Connection,
     sql: &str,
-    cancellation: &Cancellation,
+    stops: &Stops,
 ) -> Result<()> {
     let handle = connection.cancellation_handle();
-    let run = execute_ddl(connection, sql);
-    tokio::pin!(run);
-    tokio::select! {
-        biased;
-        result = &mut run => result,
-        _ = cancellation.cancelled() => {
-            handle.cancel().await?;
-            run.await
-        }
+    stops
+        .interruptible(handle, execute_ddl(connection, sql))
+        .await
+}
+
+fn event_of(error: &DriverError) -> SqlFileEvent {
+    match error.kind {
+        _ if session_lost(error) => SqlFileEvent::Lost,
+        ErrorKind::Cancelled => SqlFileEvent::Stopped,
+        _ => SqlFileEvent::Refused,
+    }
+}
+
+fn with_note(error: DriverError, note: &str) -> DriverError {
+    DriverError {
+        message: format!("{} {note}", error.message),
+        ..error
     }
 }
 
@@ -74,9 +70,8 @@ async fn run_statements(
     connection: &mut dyn Connection,
     run: ExportId,
     request: &SqlFileRun,
-    cancellation: &Cancellation,
+    stops: &Stops,
     events: &EventSink,
-    shutdown: &watch::Receiver<bool>,
     tally: &mut Tally,
 ) -> Result<()> {
     let mut file = tokio::fs::File::open(&request.file)
@@ -87,7 +82,7 @@ async fn run_statements(
     let mut read_size = SQL_FILE_READ_BYTES;
     let mut buffer = Vec::new();
     loop {
-        stopped(cancellation, shutdown)?;
+        stops.check(CANCELLED)?;
         buffer.clear();
         let read = (&mut file)
             .take(read_size as u64)
@@ -108,21 +103,8 @@ async fn run_statements(
             SQL_FILE_READ_BYTES
         };
         for statement in statements {
-            stopped(cancellation, shutdown)?;
-            match execute(connection, &statement.sql, cancellation).await {
-                Ok(()) => tally.statements += 1,
-                Err(error) if error.kind == ErrorKind::Cancelled => return Err(error),
-                Err(mut error) => {
-                    error.message = format!("Line {}: {}", statement.line, error.message);
-                    if request.mode != SqlFileMode::ContinueOnError {
-                        return Err(error);
-                    }
-                    tally.failed += 1;
-                    if tally.errors.len() < MAX_SQL_FILE_ERRORS {
-                        tally.errors.push(error.message);
-                    }
-                }
-            }
+            stops.check(CANCELLED)?;
+            run_statement(connection, &statement, request.mode, stops, tally).await?;
             if (tally.statements + tally.failed).is_multiple_of(SQL_FILE_PROGRESS_STATEMENTS) {
                 progress(events, run, tally).await;
             }
@@ -134,27 +116,39 @@ async fn run_statements(
     }
 }
 
-async fn run_file(
+async fn run_statement(
     connection: &mut dyn Connection,
-    run: ExportId,
-    request: &SqlFileRun,
-    cancellation: &Cancellation,
-    events: &EventSink,
-    shutdown: &watch::Receiver<bool>,
+    statement: &crate::SqlFileStatement,
+    mode: SqlFileMode,
+    stops: &Stops,
     tally: &mut Tally,
 ) -> Result<()> {
-    stopped(cancellation, shutdown)?;
+    let Err(mut error) = execute(connection, &statement.sql, stops).await else {
+        tally.statements += 1;
+        return Ok(());
+    };
+    let event = event_of(&error);
+    if event != SqlFileEvent::Stopped {
+        error.message = format!("Line {}: {}", statement.line, error.message);
+    }
+    if step(mode, SqlFilePhase::Running, event) != Some(SqlFilePhase::Running) {
+        return Err(error);
+    }
+    tally.failed += 1;
+    if tally.errors.len() < MAX_SQL_FILE_ERRORS {
+        tally.errors.push(error.message);
+    }
+    Ok(())
+}
+
+async fn check_transaction(
+    connection: &mut dyn Connection,
+    request: &SqlFileRun,
+    stops: &Stops,
+) -> Result<()> {
+    stops.check(CANCELLED)?;
     if request.mode != SqlFileMode::Transaction {
-        return run_statements(
-            connection,
-            run,
-            request,
-            cancellation,
-            events,
-            shutdown,
-            tally,
-        )
-        .await;
+        return Ok(());
     }
     if !request.dialect.has_transactions() {
         return Err(DriverError::new(
@@ -162,32 +156,84 @@ async fn run_file(
             "This database has no transactions, so the SQL file cannot run in one. No statement ran.",
         ));
     }
-    execute_ddl(connection, "BEGIN").await?;
-    match run_statements(
-        connection,
-        run,
-        request,
-        cancellation,
-        events,
-        shutdown,
-        tally,
-    )
-    .await
-    {
-        Ok(()) => connection.commit().await,
-        Err(error) => match connection.rollback().await {
-            Ok(()) => Err(DriverError {
-                message: format!("{} The transaction was rolled back.", error.message),
-                ..error
-            }),
-            Err(rollback) => Err(DriverError {
-                message: format!(
-                    "{} The rollback also failed: {}",
-                    error.message, rollback.message
-                ),
-                ..error
-            }),
-        },
+    match stops.until_closed(connection.transaction_state()).await? {
+        Some(true) => Err(DriverError::new(
+            ErrorKind::InvalidInput,
+            "Commit or roll back the open transaction before you run the SQL file. No statement ran.",
+        )),
+        _ => Ok(()),
+    }
+}
+
+async fn run_file(
+    connection: &mut dyn Connection,
+    run: ExportId,
+    request: &SqlFileRun,
+    stops: &Stops,
+    events: &EventSink,
+    tally: &mut Tally,
+) -> Result<()> {
+    check_transaction(connection, request, stops).await?;
+    let mut phase = SqlFilePhase::Ready;
+    let mut event = SqlFileEvent::Start;
+    let mut failure = None;
+    loop {
+        phase = step(request.mode, phase, event).ok_or_else(|| {
+            DriverError::new(
+                ErrorKind::Internal,
+                format!("The SQL file run cannot go from {phase:?} with {event:?}."),
+            )
+        })?;
+        let work = match phase {
+            SqlFilePhase::Beginning => execute(connection, "BEGIN", stops).await,
+            SqlFilePhase::Running => {
+                run_statements(connection, run, request, stops, events, tally).await
+            }
+            SqlFilePhase::Committing => stops.until_closed(connection.commit()).await,
+            SqlFilePhase::RollingBack => stops.until_closed(connection.rollback()).await,
+            SqlFilePhase::Ready | SqlFilePhase::Finished => return Ok(()),
+            SqlFilePhase::Failed | SqlFilePhase::Lost | SqlFilePhase::Unknown => {
+                return Err(failure.unwrap_or_else(connection_closing));
+            }
+        };
+        event = match work.as_ref().map_err(event_of) {
+            Ok(()) => SqlFileEvent::Done,
+            Err(SqlFileEvent::Refused) if phase == SqlFilePhase::Running => SqlFileEvent::Stopped,
+            Err(event) => event,
+        };
+        failure = after(request.mode, phase, event, work, failure);
+    }
+}
+
+fn after(
+    mode: SqlFileMode,
+    phase: SqlFilePhase,
+    event: SqlFileEvent,
+    work: Result<()>,
+    failure: Option<DriverError>,
+) -> Option<DriverError> {
+    match (phase, event, work, failure) {
+        (SqlFilePhase::RollingBack, SqlFileEvent::Done, _, Some(first)) => {
+            Some(with_note(first, "The transaction was rolled back."))
+        }
+        (SqlFilePhase::RollingBack, SqlFileEvent::Refused, Err(rollback), Some(first)) => {
+            Some(with_note(
+                first,
+                &format!("The rollback also failed: {}", rollback.message),
+            ))
+        }
+        (SqlFilePhase::RollingBack, SqlFileEvent::Lost, Err(lost), Some(first)) => {
+            Some(DriverError {
+                message: format!("{} {} {DISCARDED}", first.message, lost.message),
+                ..lost
+            })
+        }
+        (SqlFilePhase::Committing, SqlFileEvent::Lost, ..) => Some(crate::edit_outcome::unknown()),
+        (_, SqlFileEvent::Lost, Err(error), _) if mode == SqlFileMode::Transaction => {
+            Some(with_note(error, DISCARDED))
+        }
+        (_, _, Err(error), _) => Some(error),
+        (_, _, Ok(()), failure) => failure,
     }
 }
 
@@ -195,21 +241,12 @@ pub(super) async fn run(
     connection: &mut dyn Connection,
     run_id: ExportId,
     request: SqlFileRun,
-    cancellation: Cancellation,
+    stops: &Stops,
     events: &EventSink,
-    shutdown: &watch::Receiver<bool>,
-) {
+) -> bool {
     let mut tally = Tally::default();
-    let outcome = run_file(
-        connection,
-        run_id,
-        &request,
-        &cancellation,
-        events,
-        shutdown,
-        &mut tally,
-    )
-    .await;
+    let outcome = run_file(connection, run_id, &request, stops, events, &mut tally).await;
+    let lost = outcome.as_ref().is_err_and(session_lost);
     let event = match outcome {
         Ok(()) => Event::SqlFileFinished {
             run: run_id,
@@ -223,5 +260,6 @@ pub(super) async fn run(
             error,
         },
     };
-    send(events, event).await
+    send(events, event).await;
+    lost
 }
