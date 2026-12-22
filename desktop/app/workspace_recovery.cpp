@@ -9,6 +9,7 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QTabBar>
 #include <QTabWidget>
+#include <utility>
 namespace choscordb {
 quint32 savedObjectPane(int paneIndex) {
     if (paneIndex == 4)
@@ -81,6 +82,17 @@ void WorkspaceRecoveryController::watchEditor(SqlEditor* editor) {
     connect(editor, &SqlEditor::fileSaved, this, fileFinished);
 }
 QList<SavedWorkspaceTab> WorkspaceRecoveryController::snapshotTabs() const {
+    return snapshot({});
+}
+WorkspaceRecoveryController::SqlRevisions WorkspaceRecoveryController::sqlRevisions() const {
+    SqlRevisions revisions;
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (const auto* editor = qobject_cast<SqlEditor*>(tabs_->widget(i)))
+            revisions.insert(editor,
+                             {editor->property("documentId").toString(), editor->revision()});
+    return revisions;
+}
+QList<SavedWorkspaceTab> WorkspaceRecoveryController::snapshot(const SqlRevisions& stored) const {
     QList<SavedWorkspaceTab> tabs;
     for (int i = 0; i < tabs_->count(); ++i) {
         auto* widget = tabs_->widget(i);
@@ -90,7 +102,10 @@ QList<SavedWorkspaceTab> WorkspaceRecoveryController::snapshotTabs() const {
             tab.document.title = tabs_->tabText(i);
             if (tab.document.title.endsWith(QStringLiteral(" •")))
                 tab.document.title.chop(2);
-            tab.document.sql = editor->text();
+            tab.document.sqlStored =
+                stored.value(editor) == SqlRevision{tab.document.id, editor->revision()};
+            if (!tab.document.sqlStored)
+                tab.document.sql = editor->text();
             tab.document.filePath = editor->filePath();
             tab.document.profileId = editor->property("profileId").toString();
             tab.document.modified = editor->isModified();
@@ -185,14 +200,16 @@ void WorkspaceRecoveryController::flush() {
             return;
     pending_ = nextRequestToken();
     sentRevision_ = revision_;
-    emit saveTabsRequested(snapshotTabs(), static_cast<quint32>(qMax(0, tabs_->currentIndex())),
-                           pending_);
+    sentSql_ = sqlRevisions();
+    emit saveTabsRequested(snapshot(storedSql_),
+                           static_cast<quint32>(qMax(0, tabs_->currentIndex())), pending_);
 }
 void WorkspaceRecoveryController::saved(quint64 token) {
     if (token != pending_ || restoring_)
         return;
     pending_ = 0;
     failed_ = false;
+    storedSql_ = std::exchange(sentSql_, {});
     dirty_ = revision_ != sentRevision_;
     emit persistenceSucceeded();
     if (dirty_) {
@@ -210,6 +227,7 @@ void WorkspaceRecoveryController::failed(quint64 token, const QString& error) {
         return;
     pending_ = 0;
     failed_ = true;
+    storedSql_.clear();
     debounce_.stop();
     emit errorOccurred(error, closing_);
 }

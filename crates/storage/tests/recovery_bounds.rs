@@ -452,3 +452,68 @@ fn oversized_first_history_record_is_an_error_not_false_eof() {
         Err(StorageError::ResourceLimit)
     ));
 }
+#[test]
+fn an_update_keeps_the_stored_text_and_writes_only_the_changed_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let mut store = Storage::open(&path).unwrap();
+    let mut second = document();
+    second.id = "second".into();
+    let snapshot = WorkspaceSnapshot {
+        tabs: vec![WorkspaceTab::Sql(document()), WorkspaceTab::Sql(second)],
+        active_index: 0,
+    };
+    store.save_workspace_tabs(&snapshot).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE written(id TEXT);
+         CREATE TRIGGER count_writes AFTER INSERT ON editor_documents
+         BEGIN INSERT INTO written VALUES (new.id); END;",
+    )
+    .unwrap();
+    let stored = |id: &str, cursor_offset| {
+        WorkspaceTabUpdate::StoredSql(EditorDocument {
+            id: id.into(),
+            sql: String::new(),
+            cursor_offset,
+            ..document()
+        })
+    };
+    let update = |first, second| WorkspaceUpdate {
+        tabs: vec![first, second],
+        active_index: 1,
+    };
+    store
+        .update_workspace_tabs(update(stored("tab", 0), stored("second", 2)))
+        .unwrap();
+    let written: Vec<String> = db
+        .prepare("SELECT id FROM written")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(written, ["sql:tab"]);
+    let restored = store.restore_workspace_tabs().unwrap();
+    let WorkspaceTab::Sql(first) = &restored.tabs[0] else {
+        panic!("expected a SQL tab");
+    };
+    assert_eq!((first.sql.as_str(), first.cursor_offset), ("é", 0));
+    assert_eq!(restored.active_index, 1);
+
+    store
+        .update_workspace_tabs(update(stored("second", 2), stored("tab", 0)))
+        .unwrap();
+    let swapped = store.restore_workspace_tabs().unwrap();
+    assert_eq!(swapped.tabs[1], restored.tabs[0]);
+
+    assert!(matches!(
+        store.update_workspace_tabs(update(stored("tab", 0), stored("absent", 0))),
+        Err(StorageError::DocumentMissing)
+    ));
+    assert!(matches!(
+        store.update_workspace_tabs(update(stored("tab", 1), stored("second", 0))),
+        Err(StorageError::InvalidDocument)
+    ));
+    assert_eq!(store.restore_workspace_tabs().unwrap(), swapped);
+}

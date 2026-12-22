@@ -17,6 +17,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/dock/dock_style.cpp
   desktop/design_system/field/field.cpp
   desktop/design_system/field/focus_indicator.cpp
+  desktop/design_system/field/path_row.cpp
   desktop/design_system/fonts/fonts.cpp
   desktop/design_system/history_row/history_row.cpp
   desktop/design_system/icons.cpp
@@ -110,6 +111,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/document_io/document_io.cpp
   desktop/widgets/value_detail_dialog/value_detail_dialog.cpp
+  desktop/widgets/transfer_dialog/transfer_dialog.cpp
   desktop/widgets/export_dialog/export_dialog.cpp
   desktop/widgets/table_export_dialog/table_export_dialog.cpp
   desktop/widgets/table_import_dialog/table_import_dialog.cpp

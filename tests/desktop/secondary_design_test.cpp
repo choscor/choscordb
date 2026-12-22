@@ -57,12 +57,13 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY(destructive.confirmation);
     }
 
-    void exportDialogOffersMysqlDialect() {
+    void exportDialogOffersEachDialect() {
         choscordb::EngineAdapter adapter;
         choscordb::ExportDialog dialog(&adapter);
         auto* dialect = dialog.findChild<QComboBox*>("exportDialect");
         QVERIFY(dialect);
-        QVERIFY(dialect->findData("mysql") >= 0);
+        for (const auto* code : {"sqlite", "postgres", "mysql", "oracle"})
+            QVERIFY(dialect->findData(code) >= 0);
     }
 
     void secondaryDialogsUseSharedActionsAndKeepRejectionSafe_data() {

@@ -156,11 +156,8 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         layout->addWidget(text, 1);
         auto* code = new QPlainTextEdit(host);
         code->setObjectName("previewCodePreview");
-        code->setProperty("designRole", "codePreview");
+        configureCodePreview(*code);
         code->setPlainText("CREATE TABLE example (id INTEGER PRIMARY KEY);");
-        code->setReadOnly(true);
-        code->setFrameShape(QFrame::NoFrame);
-        code->setFont(resolveTypography(TextStyle::Body, FontDesign::Monospaced));
         layout->addWidget(code, 1);
         auto* richText = new QTextEdit(host);
         configureRichTextArea(*richText);

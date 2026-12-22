@@ -221,6 +221,7 @@ The shared cascade paints stock `QPushButton` controls with the same values.
 - **Forms:** A placeholder shows only an example value.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
+  `design::PathRow` makes each row that has a path field and a `Browse…` button.
 - **Validation:** The dialog validates when you click the primary action.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

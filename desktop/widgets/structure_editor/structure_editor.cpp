@@ -2,8 +2,10 @@
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
+#include "design_system/field/field.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
+#include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -88,21 +90,14 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     split->addLayout(sqlColumn, 2);
     layout->addLayout(split, 1);
 
-    error_ = new QLabel(this);
+    error_ = design::createFieldError(this);
     error_->setObjectName("structureEditorError");
-    error_->setProperty("designRole", "fieldError");
-    error_->setWordWrap(true);
-    error_->hide();
     layout->addWidget(error_);
     sqlColumn->addWidget(description(tr("SQL to execute"), this));
     sqlPreview_ = new QPlainTextEdit(this);
     sqlPreview_->setObjectName("structureEditorSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
-    sqlPreview_->setReadOnly(true);
-    sqlPreview_->setProperty("designRole", "codePreview");
-    sqlPreview_->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    sqlPreview_->setFrameShape(QFrame::NoFrame);
+    design::configureCodePreview(*sqlPreview_);
     sqlColumn->addWidget(sqlPreview_, 1);
 
     reviewTimer_.setSingleShot(true);
@@ -407,8 +402,7 @@ void StructureEditor::updateReview() {
     const auto error = !failure_.isEmpty()                  ? failure_
                        : !plan.valid && !editors_.isEmpty() ? plan.error
                                                             : QString();
-    error_->setText(error);
-    error_->setVisible(!error.isEmpty());
+    design::showFieldError(*error_, error);
     sqlPreview_->setPlainText(plan.statements.join(QStringLiteral(";\n\n")) +
                               (plan.statements.isEmpty() ? QString() : QStringLiteral(";")));
     updateActions();
