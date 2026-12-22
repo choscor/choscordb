@@ -1,0 +1,330 @@
+{
+  "crates/bridge/src/completion.rs": {
+    "index": 1
+  },
+  "crates/bridge/src/convert.rs": {
+    "expect": 4
+  },
+  "crates/bridge/src/lib.rs": {
+    "expect": 3,
+    "index": 4
+  },
+  "crates/bridge/src/update.rs": {
+    "expect": 10,
+    "index": 5
+  },
+  "crates/core/src/actor.rs": {
+    "expect": 7,
+    "index": 2,
+    "unwrap": 2
+  },
+  "crates/core/src/actor/backup.rs": {
+    "index": 2
+  },
+  "crates/core/src/backup.rs": {
+    "index": 1
+  },
+  "crates/core/src/deferred.rs": {
+    "expect": 2
+  },
+  "crates/core/src/document_io.rs": {
+    "index": 2,
+    "unwrap": 2
+  },
+  "crates/core/src/grid_edit_machine.rs": {
+    "index": 3
+  },
+  "crates/core/src/grid_paste.rs": {
+    "index": 3
+  },
+  "crates/core/src/hot_cache.rs": {
+    "unwrap": 5
+  },
+  "crates/core/src/memory.rs": {
+    "unwrap": 7
+  },
+  "crates/core/src/object_action.rs": {
+    "expect": 1,
+    "index": 5
+  },
+  "crates/core/src/profile_draft.rs": {
+    "index": 3
+  },
+  "crates/core/src/profiles.rs": {
+    "panic": 2,
+    "unwrap": 1
+  },
+  "crates/core/src/quick_filter.rs": {
+    "expect": 1,
+    "index": 2
+  },
+  "crates/core/src/quick_search.rs": {
+    "index": 2
+  },
+  "crates/core/src/result_predicate.rs": {
+    "expect": 4,
+    "index": 10
+  },
+  "crates/core/src/result_view.rs": {
+    "index": 18,
+    "panic": 1
+  },
+  "crates/core/src/saved_sql.rs": {
+    "index": 4
+  },
+  "crates/core/src/schema_graph_layout.rs": {
+    "index": 20
+  },
+  "crates/core/src/sql_file.rs": {
+    "index": 6
+  },
+  "crates/core/src/store.rs": {
+    "expect": 1
+  },
+  "crates/core/src/table_import.rs": {
+    "index": 4
+  },
+  "crates/core/src/trigger_script.rs": {
+    "index": 3
+  },
+  "crates/core/src/value_preview.rs": {
+    "index": 12
+  },
+  "crates/diagnostics/src/date.rs": {
+    "index": 2
+  },
+  "crates/diagnostics/src/service.rs": {
+    "index": 23,
+    "unwrap": 3
+  },
+  "crates/driver-api/src/bootstrap_transaction.rs": {
+    "index": 19
+  },
+  "crates/driver-api/src/catalog.rs": {
+    "index": 2
+  },
+  "crates/driver-api/src/driver.rs": {
+    "expect": 1,
+    "panic": 1
+  },
+  "crates/driver-api/src/edit_query.rs": {
+    "index": 36
+  },
+  "crates/driver-api/src/grid_edit.rs": {
+    "index": 14
+  },
+  "crates/driver-api/src/ids.rs": {
+    "expect": 1
+  },
+  "crates/driver-api/src/object_data_time.rs": {
+    "index": 3
+  },
+  "crates/driver-api/src/options.rs": {
+    "index": 1
+  },
+  "crates/driver-api/src/result_spool.rs": {
+    "index": 5
+  },
+  "crates/driver-api/src/row_codec.rs": {
+    "index": 1
+  },
+  "crates/driver-api/src/row_import.rs": {
+    "index": 1
+  },
+  "crates/driver-api/src/schema_graph.rs": {
+    "index": 2
+  },
+  "crates/driver-api/src/socks.rs": {
+    "expect": 2,
+    "index": 7
+  },
+  "crates/driver-api/src/sqlite_uri.rs": {
+    "index": 2
+  },
+  "crates/driver-api/src/ssh_context.rs": {
+    "expect": 1,
+    "index": 2
+  },
+  "crates/driver-api/src/ssh_options.rs": {
+    "expect": 1
+  },
+  "crates/driver-api/src/ssh_process.rs": {
+    "expect": 1
+  },
+  "crates/driver-api/src/ssh_proxy.rs": {
+    "index": 3
+  },
+  "crates/driver-api/src/ssh_trust.rs": {
+    "index": 3
+  },
+  "crates/driver-api/src/ssh_trust_store.rs": {
+    "index": 3
+  },
+  "crates/driver-api/src/structure_grid.rs": {
+    "index": 3
+  },
+  "crates/driver-api/src/tsql.rs": {
+    "index": 2
+  },
+  "crates/driver-api/src/value_spool.rs": {
+    "index": 1,
+    "unwrap": 1
+  },
+  "crates/driver-duckdb/src/error.rs": {
+    "index": 1
+  },
+  "crates/driver-duckdb/src/library.rs": {
+    "index": 1
+  },
+  "crates/driver-duckdb/src/value.rs": {
+    "index": 5
+  },
+  "crates/driver-mssql/src/execute.rs": {
+    "index": 2
+  },
+  "crates/driver-mssql/src/explain.rs": {
+    "index": 4
+  },
+  "crates/driver-mssql/src/value.rs": {
+    "expect": 1,
+    "index": 1
+  },
+  "crates/driver-mysql/src/connection.rs": {
+    "expect": 2
+  },
+  "crates/driver-mysql/src/graph.rs": {
+    "index": 4
+  },
+  "crates/driver-mysql/src/idle.rs": {
+    "index": 3
+  },
+  "crates/driver-mysql/src/keys.rs": {
+    "index": 4
+  },
+  "crates/driver-mysql/src/lib.rs": {
+    "expect": 1,
+    "index": 22
+  },
+  "crates/driver-mysql/src/runtime.rs": {
+    "index": 5,
+    "unwrap": 1
+  },
+  "crates/driver-postgres/src/graph.rs": {
+    "index": 1
+  },
+  "crates/driver-postgres/src/lib.rs": {
+    "index": 1
+  },
+  "crates/driver-postgres/src/metadata.rs": {
+    "index": 2
+  },
+  "crates/driver-postgres/src/tls_response.rs": {
+    "index": 1
+  },
+  "crates/driver-postgres/src/transaction_control.rs": {
+    "panic": 1
+  },
+  "crates/driver-postgres/src/worker.rs": {
+    "expect": 2,
+    "index": 13,
+    "panic": 2
+  },
+  "crates/driver-sqlite/src/metadata.rs": {
+    "expect": 8,
+    "index": 10,
+    "unwrap": 1
+  },
+  "crates/export/src/chunked.rs": {
+    "index": 5
+  },
+  "crates/export/src/format.rs": {
+    "expect": 1,
+    "index": 2
+  },
+  "crates/export/src/xlsx.rs": {
+    "index": 6
+  },
+  "crates/pins/src/lib.rs": {
+    "expect": 1,
+    "index": 1
+  },
+  "crates/postgres-values/src/lib.rs": {
+    "index": 11,
+    "unwrap": 5
+  },
+  "crates/result-store/src/codec.rs": {
+    "index": 1
+  },
+  "crates/result-store/src/copy_tsv.rs": {
+    "index": 3
+  },
+  "crates/result-store/src/index.rs": {
+    "index": 16,
+    "unwrap": 6
+  },
+  "crates/result-store/src/json_view.rs": {
+    "index": 18
+  },
+  "crates/result-store/src/value_preview.rs": {
+    "index": 6
+  },
+  "crates/sql-language/src/completion.rs": {
+    "index": 9
+  },
+  "crates/sql-language/src/completion_context.rs": {
+    "index": 34
+  },
+  "crates/sql-language/src/format.rs": {
+    "expect": 4,
+    "index": 83
+  },
+  "crates/sql-language/src/highlight.rs": {
+    "index": 11
+  },
+  "crates/sql-language/src/history_preview.rs": {
+    "index": 15
+  },
+  "crates/sql-language/src/safety.rs": {
+    "expect": 2,
+    "index": 5
+  },
+  "crates/sql-language/src/scanner.rs": {
+    "index": 52
+  },
+  "crates/sql-language/src/script.rs": {
+    "index": 6
+  },
+  "crates/sql-language/src/search.rs": {
+    "index": 4,
+    "unwrap": 2
+  },
+  "crates/sql-language/src/statement_plan.rs": {
+    "index": 1
+  },
+  "crates/sql-language/src/templates.rs": {
+    "index": 3
+  },
+  "crates/sql-language/src/tsql.rs": {
+    "index": 19
+  },
+  "crates/storage/src/preferences.rs": {
+    "index": 1
+  },
+  "crates/storage/src/result_columns.rs": {
+    "index": 1
+  },
+  "crates/update/src/component.rs": {
+    "index": 1
+  },
+  "crates/update/src/lib.rs": {
+    "index": 2
+  },
+  "crates/update/src/linux_helper.rs": {
+    "expect": 1,
+    "index": 1
+  },
+  "crates/update/src/preferences.rs": {
+    "expect": 1,
+    "index": 2
+  }
+}

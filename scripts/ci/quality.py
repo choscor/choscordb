@@ -143,6 +143,18 @@ def drop_policy():
     run_command([PYTHON, "scripts/ci/drop_policy.py"])
 
 
+def panic_policy():
+    run_command([PYTHON, "scripts/ci/panic_policy.py"])
+
+
+def wait_policy():
+    run_command([PYTHON, "scripts/ci/wait_policy.py"])
+
+
+def function_policy():
+    run_command([PYTHON, "scripts/ci/function_policy.py"])
+
+
 def docs_policy():
     run_command([PYTHON, "scripts/ci/docs_policy.py"])
 
@@ -334,6 +346,9 @@ STAGES = {
     "perf-policy": perf_policy,
     "layer-policy": layer_policy,
     "drop-policy": drop_policy,
+    "panic-policy": panic_policy,
+    "wait-policy": wait_policy,
+    "function-policy": function_policy,
     "source-inventory": source_inventory,
     "docs-policy": docs_policy,
     "comment-policy": comment_policy,
@@ -365,6 +380,9 @@ FAST_STAGES = (
     "perf-policy",
     "layer-policy",
     "drop-policy",
+    "panic-policy",
+    "wait-policy",
+    "function-policy",
     "source-inventory",
     "docs-policy",
     "comment-policy",
