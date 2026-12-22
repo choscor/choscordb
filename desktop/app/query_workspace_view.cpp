@@ -253,11 +253,12 @@ bool QueryWorkspace::stepGridEdit(GridEditEvent event, const QString& detail) {
         return false;
     }
     const bool applying = gridEdit_.edits == EditPhase::Applying;
+    const bool moved = gridEdit_.edits != next.state.edits;
     gridEdit_ = next.state;
     if (applying && !gridEditBusy())
         QTimer::singleShot(0, this, [this] { finishGridEdit(std::exchange(editApplied_, false)); });
     if (const auto shown = EngineAdapter::gridEditPresentation(gridEdit_, detail);
-        shown.tone == Tone::Error) {
+        moved && shown.tone == Tone::Error) {
         notice_ = shown.message;
         showFailure(widgets_.dialogParent, notice_);
     }

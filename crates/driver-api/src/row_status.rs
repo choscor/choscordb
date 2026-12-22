@@ -74,10 +74,11 @@ pub enum RecoveryHint {
     ReconnectAndRefreshNavigator,
     CheckFile,
     CheckValue,
+    CheckDataFirst,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -101,6 +102,7 @@ impl RecoveryHint {
         Self::ReconnectAndRefreshNavigator,
         Self::CheckFile,
         Self::CheckValue,
+        Self::CheckDataFirst,
     ];
 }
 
@@ -131,6 +133,9 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::ReconnectAndRefreshNavigator => "Reconnect and refresh the navigator.",
         RecoveryHint::CheckFile => "Check the file and its folder, then retry.",
         RecoveryHint::CheckValue => "Check the value and retry.",
+        RecoveryHint::CheckDataFirst => {
+            "Refresh and check the data before you apply the changes again."
+        }
     }
 }
 

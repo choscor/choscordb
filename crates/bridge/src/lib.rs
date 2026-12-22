@@ -948,6 +948,7 @@ pub mod ffi {
         ReconnectAndRefreshNavigator,
         CheckFile,
         CheckValue,
+        CheckDataFirst,
     }
     #[derive(Default)]
     struct RowStatusDto {
@@ -1168,6 +1169,7 @@ pub mod ffi {
         Planning,
         Applying,
         Failed,
+        Unknown,
     }
     #[derive(Debug, Default)]
     enum TransactionPhaseDto {
@@ -1214,8 +1216,9 @@ pub mod ffi {
         ApprovalUnknown,
         ApprovalStale,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum GridEditEventDto {
+        #[default]
         Edit,
         Plan,
         Planned,
@@ -1223,6 +1226,7 @@ pub mod ffi {
         Apply,
         Applied,
         ApplyFailed,
+        ApplyUnknown,
         Discard,
         Begin,
         Commit,
@@ -1605,6 +1609,7 @@ pub mod ffi {
         parent: String,
         objects: Vec<MetadataDto>,
         edit_affected_rows: Vec<u64>,
+        edit_outcome: GridEditEventDto,
         edit_target: EditTargetDto,
         plan: Vec<PlanNodeDto>,
         result_cell_metadata: Vec<ResultCellMetadataDto>,

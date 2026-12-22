@@ -15,6 +15,7 @@ pub enum ErrorKind {
     ResourceLimit,
     Io,
     Internal,
+    OutcomeUnknown,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct DriverError {

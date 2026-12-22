@@ -517,6 +517,7 @@ fn grid_edit_state(dto: ffi::GridEditStateDto) -> Result<GridEditState, String> 
         E::Planning => EditPhase::Planning,
         E::Applying => EditPhase::Applying,
         E::Failed => EditPhase::Failed,
+        E::Unknown => EditPhase::Unknown,
         _ => return Err(unknown("edit phase", dto.edits.repr)),
     };
     let transaction = match dto.transaction {
@@ -537,6 +538,7 @@ fn grid_edit_state_dto(state: GridEditState) -> ffi::GridEditStateDto {
             EditPhase::Planning => E::Planning,
             EditPhase::Applying => E::Applying,
             EditPhase::Failed => E::Failed,
+            EditPhase::Unknown => E::Unknown,
         },
         transaction: match state.transaction {
             TransactionPhase::Inactive => T::Inactive,
@@ -556,6 +558,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::Apply => GridEditEvent::Apply,
         D::Applied => GridEditEvent::Applied,
         D::ApplyFailed => GridEditEvent::ApplyFailed,
+        D::ApplyUnknown => GridEditEvent::ApplyUnknown,
         D::Discard => GridEditEvent::Discard,
         D::Begin => GridEditEvent::Begin,
         D::Commit => GridEditEvent::Commit,

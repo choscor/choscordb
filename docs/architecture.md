@@ -139,6 +139,14 @@ This section keeps only the reasons that the code does not show.
   A step that is larger than the limit clears the history. An earlier step cannot apply after it.
 - Undo changes only staged grid edits. An undo step cannot restore data that the database committed.
   Thus a new page or an applied change set clears the history.
+- `edit_outcome.rs` in `crates/core` classifies a connection loss while the server saves an edit or an import.
+  If all statements ran, the commit can be complete. Then the error kind is `OutcomeUnknown`.
+- The grid edit machine keeps the staged edits in the `Unknown` phase. It tells the person to check the data.
+  The app must not report that such edits failed, because a second apply can write them twice.
+- An edit or an import that loses the connection also closes the connection in the engine.
+  A completed query keeps its state when the connection closes.
+- PostgreSQL gives the short type names, such as `int4`, for the columns of a query result.
+  The edit rules in `grid_edit.rs` accept the short name and the declared name of each type.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
   DuckDB also only makes the plan.

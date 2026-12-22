@@ -293,6 +293,7 @@ enum class RecoveryHint : uint8_t {
     ReconnectAndRefreshNavigator,
     CheckFile,
     CheckValue,
+    CheckDataFirst
 };
 struct RowStatus {
     RowStatusKind kind = RowStatusKind::None;
@@ -446,7 +447,7 @@ enum class UpdaterEvent : uint8_t {
     Dismiss,
     Staged
 };
-enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed };
+enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed, Unknown };
 enum class TransactionPhase : uint8_t { Inactive, Active, Ending };
 struct GridEditState {
     EditPhase edits = EditPhase::Clean;
@@ -470,6 +471,7 @@ enum class GridEditEvent : uint8_t {
     Apply,
     Applied,
     ApplyFailed,
+    ApplyUnknown,
     Discard,
     Begin,
     Commit,

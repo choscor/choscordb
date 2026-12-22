@@ -17,11 +17,15 @@ pub(crate) struct Outcome<T> {
 }
 impl<T> Outcome<T> {
     fn finished(result: Result<T>) -> Self {
-        let poisoned = result
-            .as_ref()
-            .is_err_and(|error| error.kind == ErrorKind::Disconnected);
+        let poisoned = result.as_ref().is_err_and(session_lost);
         Self { result, poisoned }
     }
+}
+pub(crate) fn session_lost(error: &DriverError) -> bool {
+    matches!(
+        error.kind,
+        ErrorKind::Disconnected | ErrorKind::OutcomeUnknown
+    )
 }
 pub(crate) async fn signalled(receiver: &mut watch::Receiver<bool>) {
     loop {

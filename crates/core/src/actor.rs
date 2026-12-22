@@ -1,4 +1,5 @@
 mod backup;
+mod edit;
 mod export;
 mod sql_file;
 mod table_export;
@@ -192,14 +193,12 @@ async fn end_queued_history(
     }
     queued
 }
+fn connection_closed() -> DriverError {
+    DriverError::new(ErrorKind::Disconnected, "Connection closed")
+}
 async fn fail_queued_queries(queued: Vec<QueryId>, events: &EventSink) {
     for query in queued {
-        failure(
-            events,
-            query,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        failure(events, query, connection_closed()).await;
     }
 }
 #[derive(Clone)]
@@ -1184,46 +1183,16 @@ pub(crate) async fn run(
             }
             Command::Edit {
                 batch,
-                mut history,
+                history,
                 request_token,
             } => {
-                let outcome =
-                    metadata_operation(connection.apply_edit_batch(batch), &mut shutdown).await;
-                if let Some(history) = &mut history {
-                    history.bind_events(events.clone());
-                    match &outcome {
-                        Ok(summary) => {
-                            let rows = summary.affected_rows.iter().sum();
-                            history
-                                .finish(crate::HistoryStatus::Completed, Some(rows))
-                                .await;
-                        }
-                        Err(error) => history.fail(error.kind).await,
-                    }
-                }
-                match outcome {
-                    Ok(summary) => {
-                        send(
-                            &events,
-                            Event::EditApplied {
-                                connection: id,
-                                request_token,
-                                summary,
-                            },
-                        )
-                        .await
-                    }
-                    Err(error) => {
-                        send(
-                            &events,
-                            Event::EditFailed {
-                                connection: id,
-                                request_token,
-                                error,
-                            },
-                        )
-                        .await
-                    }
+                let work = edit::Edit {
+                    batch,
+                    history,
+                    request_token,
+                };
+                if edit::run(connection.as_mut(), id, work, &mut shutdown, &events).await {
+                    break;
                 }
             }
             Command::Execute {
@@ -2231,7 +2200,7 @@ pub(crate) async fn run(
                 cancellation,
             } => {
                 close_active(active, &events).await;
-                table_import::run(
+                let lost = table_import::run(
                     connection.as_mut(),
                     import,
                     *request,
@@ -2239,7 +2208,10 @@ pub(crate) async fn run(
                     &events,
                     &shutdown,
                 )
-                .await
+                .await;
+                if lost {
+                    break;
+                }
             }
             Command::RunSqlFile {
                 run,
@@ -2471,20 +2443,12 @@ pub(crate) async fn run(
             history.fail(ErrorKind::Disconnected).await;
         }
         old.history.take();
-        failure(
-            &events,
-            old.id,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        if !old.completed {
+            failure(&events, old.id, connection_closed()).await;
+        }
     }
     if let Some(old) = object_active.take() {
-        failure(
-            &events,
-            old.id,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        failure(&events, old.id, connection_closed()).await;
     }
     let queued = end_queued_history(&mut commands, &events).await;
     fail_queued_queries(queued, &events).await;

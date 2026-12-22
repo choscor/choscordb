@@ -2,10 +2,12 @@
 #include "app/object_data_workspace.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
+#include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QComboBox>
@@ -324,6 +326,46 @@ class CellEditSqlWorkspaceTest : public QObject {
             QCOMPARE(database->model()->index(row, 4).data().toString(),
                      QString::number(expected[row - 1].size()));
         }
+    }
+
+    void aConnectionThatEndsAfterAFailedApplyGivesOneNoticeAndKeepsTheResultState() {
+        MainWindow window;
+        window.show();
+        auto* sql = window.findChild<QueryWorkspace*>();
+        sql->connectSqlite(":memory:");
+        auto* create = window.findChild<QAction*>("newQuery");
+        QTRY_VERIFY(create->isEnabled());
+        create->trigger();
+        auto* editor =
+            qobject_cast<SqlEditor*>(window.findChild<QTabWidget*>("editorTabs")->currentWidget());
+        auto* run = window.findChild<QAction*>("runStatement");
+        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
+        for (const QString statement :
+             {"CREATE TABLE guarded(id INTEGER PRIMARY KEY, note TEXT CHECK(note <> 'bad'))",
+              "INSERT INTO guarded VALUES (1, 'first')", "SELECT id, note FROM guarded"}) {
+            QTRY_VERIFY(run->isEnabled());
+            messages->clear();
+            editor->setText(statement);
+            run->trigger();
+            QTRY_VERIFY(messages->toPlainText().contains("Completed"));
+        }
+        auto* model =
+            qobject_cast<ResultTableModel*>(window.findChild<QTableView*>("queryResults")->model());
+        QTRY_VERIFY(model->rowCount() == 1 && (model->index(0, 1).flags() & Qt::ItemIsEditable));
+        QVERIFY(model->setData(model->index(0, 1), "bad"));
+        auto* apply = window.findChild<QPushButton*>("queryResultApplyEdits");
+        QTRY_VERIFY(apply->isEnabled());
+        QVERIFY(reviewEdits(apply, &window, true));
+        QTRY_VERIFY(toastMessage(&window).contains("Could not apply the grid changes"));
+        const auto shown = toastMessage(&window);
+        bool ended = false;
+        connect(sql->adapter(), &EngineAdapter::eventReady, &window,
+                [&ended](const BridgeEvent& event) { ended |= event.kind == "disconnected"; });
+        QVERIFY(sql->adapter()->disconnectConnection(editor->connectionTarget().value_or(0)));
+        QTRY_VERIFY(ended);
+        QCOMPARE(toastMessage(&window), shown);
+        QVERIFY(model->hasPendingEdits());
+        QVERIFY(!messages->toPlainText().contains("Connection closed"));
     }
 
     void sqlAliasSheetUsesVerifiedColumnAndPreservesCanceledReview() {
