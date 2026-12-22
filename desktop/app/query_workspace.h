@@ -59,7 +59,7 @@ class QueryWorkspace final : public QObject {
         QWidget* dialogParent;
         QPushButton* previousPage = nullptr;
         QPushButton* exportResult = nullptr;
-        QString storagePath;
+        QString storagePath = {};
         EngineAdapter* sharedAdapter = nullptr;
         bool objectReadOnly = false;
         QPushButton* addRow = nullptr;
@@ -499,15 +499,4 @@ class QueryWorkspace final : public QObject {
     bool proposedFiltersFromDraft_ = false;
     std::optional<quint64> viewRefreshQuery_;
 };
-QLabel* createEditReasonLabel(const char* name, QWidget* parent);
-struct GridEditBarNames {
-    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
-};
-struct GridEditBar {
-    QWidget* bar;
-    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
-};
-GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names);
 }

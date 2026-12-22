@@ -91,27 +91,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto cancel = ui.cancel;
     const auto cancelButton = ui.cancelButton;
     const auto querySettings = ui.querySettings;
-    const auto results = ui.results;
-    const auto empty = ui.empty;
-    const auto grid = ui.grid;
-    const auto compactState = ui.compactState;
-    const auto durationMetric = ui.durationMetric;
-    const auto pageMetric = ui.pageMetric;
-    const auto rowsMetric = ui.rowsMetric;
-    const auto visibleSizeMetric = ui.visibleSizeMetric;
-    const auto previousPage = ui.previousPage;
-    const auto nextPage = ui.nextPage;
-    const auto exportResult = ui.exportResult;
-    const auto addResultRow = ui.addResultRow;
-    const auto deleteResultRows = ui.deleteResultRows;
-    const auto restoreResultRows = ui.restoreResultRows;
-    const auto nullResultCell = ui.nullResultCell;
-    const auto discardResultEdits = ui.discardResultEdits;
-    const auto applyResultEdits = ui.applyResultEdits;
-    const auto resultEditReason = ui.resultEditReason;
-    const auto messages = ui.messages;
+    const auto grid = ui.result.grid;
     connect(completion_, &EditorCompletionController::partialCatalog, this,
-            [resultFooter = ui.resultFooter, partialShown = false](bool partial) mutable {
+            [resultFooter = ui.result.footer, partialShown = false](bool partial) mutable {
                 if (resultFooter->state() == design::StatusLine::State::Error)
                     return;
                 if (partial && !partialShown)
@@ -217,46 +199,18 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         promptSaveSql(editor, tr("Save SQL file as"), suggested, editor->filePath().isEmpty());
     });
     connect(run, &QAction::triggered, this, [this] { showScreen(Screen::Sql); });
-    workspace_ =
-        new QueryWorkspace({run,
-                            runAll,
-                            cancel,
-                            newConnection,
-                            nextPage,
-                            empty,
-                            messages,
-                            grid,
-                            [this] { return qobject_cast<SqlEditor*>(editors_->currentWidget()); },
-                            this,
-                            previousPage,
-                            exportResult,
-                            storagePath,
-                            nullptr,
-                            false,
-                            addResultRow,
-                            deleteResultRows,
-                            nullResultCell,
-                            applyResultEdits,
-                            discardResultEdits,
-                            {},
-                            restoreResultRows,
-                            compactState,
-                            durationMetric,
-                            pageMetric,
-                            rowsMetric,
-                            visibleSizeMetric,
-                            resultEditReason,
-                            ui.resultEditBar,
-                            ui.rowLimit,
-                            ui.safetyLevel,
-                            ui.connectionTag,
-                            ui.statementResults,
-                            ui.stopOnFirstError,
-                            ui.explain,
-                            ui.connectionToneLine,
-                            ui.undoResultEdit,
-                            ui.redoResultEdit},
-                           this);
+    auto widgets = ui.result.workspaceWidgets(
+        run, runAll, cancel, newConnection,
+        [this] { return qobject_cast<SqlEditor*>(editors_->currentWidget()); }, this);
+    widgets.storagePath = storagePath;
+    widgets.rowLimit = ui.rowLimit;
+    widgets.safetyLevel = ui.safetyLevel;
+    widgets.connectionTag = ui.connectionTag;
+    widgets.statementResults = ui.statementResults;
+    widgets.stopOnFirstError = ui.stopOnFirstError;
+    widgets.explain = ui.explain;
+    widgets.connectionToneLine = ui.connectionToneLine;
+    workspace_ = new QueryWorkspace(std::move(widgets), this);
     preferences_->addGrid(workspace_);
     connect(workspace_, &QueryWorkspace::foreignKeyRequested, this, &MainWindow::openReferencedRow);
     const auto widths = resultColumnWidths_;
@@ -299,12 +253,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         fit->fitting = false;
         fit->fitted = true;
     });
-    connect(workspace_, &QueryWorkspace::executionStateChanged, results,
-            [results](QueryState state) {
-                const auto pane = EngineAdapter::queryPresentation(state).pane;
-                if (pane != ResultPane::Unchanged)
-                    results->setCurrentIndex(pane == ResultPane::Messages ? 1 : 0);
-            });
+    followExecutionPane(workspace_, ui.result.views);
     connect(workspace_, &QueryWorkspace::executionStateChanged, this,
             [this, cancelButton](QueryState state) {
                 const bool active = EngineAdapter::queryPresentation(state).busy;

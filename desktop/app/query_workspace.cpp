@@ -41,49 +41,6 @@
 #include <QVBoxLayout>
 #include <QVariantMap>
 namespace choscordb {
-QLabel* createEditReasonLabel(const char* name, QWidget* parent) {
-    auto* label = new design::Text({}, parent);
-    label->setTextStyle(design::TextStyle::Callout);
-    label->setProperty("designRole", "description");
-    label->setObjectName(name);
-    label->setAccessibleName(QueryWorkspace::tr("Edit status"));
-    label->hide();
-    return label;
-}
-GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names) {
-    auto* bar = new QWidget(parent);
-    bar->setObjectName(names.bar);
-    auto* layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::One));
-    layout->addWidget(design::createToolbarSeparator(bar));
-    const auto button = [bar, layout](const QString& label, const char* name, design::Icon icon) {
-        auto* button = new design::Button({}, bar);
-        button->setObjectName(name);
-        button->setAccessibleName(label);
-        button->setToolTip(label);
-        button->setDesignIcon(icon);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setEnabled(false);
-        layout->addWidget(button);
-        return button;
-    };
-    auto* addRow = button(QueryWorkspace::tr("Add row"), names.addRow, design::Icon::Add);
-    auto* deleteRows =
-        button(QueryWorkspace::tr("Delete rows"), names.deleteRows, design::Icon::Trash);
-    auto* restoreRows =
-        button(QueryWorkspace::tr("Restore rows"), names.restoreRows, design::Icon::Refresh);
-    auto* setNull = button(QueryWorkspace::tr("Set NULL"), names.setNull, design::Icon::Prohibit);
-    auto* undoEdit = button(QueryWorkspace::tr("Undo"), names.undoEdit, design::Icon::Undo);
-    auto* redoEdit = button(QueryWorkspace::tr("Redo"), names.redoEdit, design::Icon::Redo);
-    auto* discardEdits =
-        button(QueryWorkspace::tr("Discard"), names.discardEdits, design::Icon::Cancel);
-    auto* applyEdits = button(QueryWorkspace::tr("Apply…"), names.applyEdits, design::Icon::Check);
-    bar->hide();
-    return {bar,      addRow,   deleteRows,   restoreRows, setNull,
-            undoEdit, redoEdit, discardEdits, applyEdits};
-}
 using query_workspace_detail::nextEditRequestToken;
 using query_workspace_detail::text;
 QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)

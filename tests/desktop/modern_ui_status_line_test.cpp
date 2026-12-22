@@ -30,6 +30,7 @@
 
 void ModernUiTest::executionStripKeepsVisibleAndAccessibleTerminalState() {
     choscordb::MainWindow window;
+    window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* run = window.findChild<QAction*>("runStatement");
     auto* summary = window.findChild<QLabel*>("executionSummary");
