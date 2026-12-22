@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -299,6 +300,48 @@ def cargo_deny():
     run_command([cargo_tool(), "deny", "--locked", "check"])
 
 
+MUTATION_PACKAGE = "choscordb-sql-language"
+MUTATION_FILES = (
+    "crates/sql-language/src/reads_only.rs",
+    "crates/sql-language/src/safety.rs",
+)
+
+
+def cargo_mutants_tool():
+    return require_pinned_tool(
+        "cargo-mutants",
+        ["mutants", "--version"],
+        "27.1.0",
+        install="cargo install cargo-mutants --version 27.1.0 --locked",
+    )
+
+
+def mutation():
+    cargo_mutants_tool()
+    missing = [name for name in MUTATION_FILES if not (ROOT / name).is_file()]
+    if missing:
+        raise QualityError(f"The mutation stage has no file {', '.join(missing)}")
+    files = [part for name in MUTATION_FILES for part in ("--file", name)]
+    run_command(
+        [
+            cargo_tool(),
+            "mutants",
+            "--package",
+            MUTATION_PACKAGE,
+            *files,
+            "--jobs",
+            str(min(4, max(1, (os.cpu_count() or 1) - 1))),
+            "--output",
+            "target",
+            "--no-shuffle",
+            "--colors",
+            "never",
+            "--",
+            "--locked",
+        ]
+    )
+
+
 def desktop(stage):
     run_command([PYTHON, "scripts/ci/desktop.py", stage])
 
@@ -388,6 +431,7 @@ STAGES = {
     "tla-check": tla_check,
     "tla-traces": tla_traces,
     "cargo-deny": cargo_deny,
+    "mutation": mutation,
     "native-dependencies": lambda: desktop("dependencies"),
     "native-build": native_build,
     "native-tests": native_tests,
