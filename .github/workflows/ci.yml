@@ -93,6 +93,7 @@ jobs:
         run: cmake --build --preset clang-tidy --target choscordb-header-check
       - name: Run advisory Include-What-You-Use
         continue-on-error: true
+        timeout-minutes: 20
         run: |
           cmake --preset iwyu
           cmake --build --preset iwyu --target choscordb-iwyu

@@ -164,8 +164,9 @@ function(choscordb_add_quality_targets usage_target)
   endif()
 
   if(CHOSCORDB_ENABLE_IWYU)
+    cmake_host_system_information(RESULT processor_count QUERY NUMBER_OF_LOGICAL_CORES)
     add_custom_target(choscordb-iwyu
-      COMMAND "${CHOSCORDB_IWYU_TOOL}" -p "${CMAKE_BINARY_DIR}" ${first_party_sources}
+      COMMAND "${CHOSCORDB_IWYU_TOOL}" -j "${processor_count}" -p "${CMAKE_BINARY_DIR}" ${first_party_sources}
       DEPENDS ${usage_target} ${first_party_sources}
       COMMENT "Running advisory Include-What-You-Use over hand-written first-party sources"
       COMMAND_EXPAND_LISTS VERBATIM
