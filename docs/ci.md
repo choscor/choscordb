@@ -212,7 +212,7 @@ This check needs a base ref, so it is not a `fast` stage.
 
 ## Batches
 
-A small pull request goes into the branch `next` immediately. No workflow runs for it.
+Each pull request goes into the branch `next` immediately, whatever its size. No workflow runs for it.
 One pull request into `main` then runs the full suite one time for the batch.
 
 | Pull request into | Checks that run |
@@ -222,7 +222,7 @@ One pull request into `main` then runs the full suite one time for the batch.
 
 To merge a batch:
 
-1. Merge the small pull requests into `next`. Fix a conflict in the pull request.
+1. Merge the pull requests into `next`. Fix a conflict in the pull request.
 2. Make a branch from the tip of `next`, and open a pull request from it into `main`.
    Thus `next` can take more changes, and they do not start the full suite again.
 3. If a check fails, push the fix to the batch branch.
