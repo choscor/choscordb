@@ -396,6 +396,12 @@ async fn connect_native(
     })
     .await
 }
+const UTF8MB4_BYTES: u32 = 4;
+const TINY_TEXT_BYTES: u32 = 255 * UTF8MB4_BYTES;
+const TEXT_BYTES: u32 = 65_535 * UTF8MB4_BYTES;
+const MEDIUM_TEXT_BYTES: u32 = 16_777_215 * UTF8MB4_BYTES;
+const MAX_FRACTION_DIGITS: u8 = 6;
+
 fn type_label(column: &mysql_async::Column) -> String {
     use mysql_async::consts::{ColumnFlags as F, ColumnType as T};
     let flags = column.flags();
@@ -418,7 +424,12 @@ fn type_label(column: &mysql_async::Column) -> String {
         T::MYSQL_TYPE_VARCHAR | T::MYSQL_TYPE_VAR_STRING => pick("VARBINARY", "VARCHAR"),
         T::MYSQL_TYPE_STRING => pick("BINARY", "CHAR"),
         T::MYSQL_TYPE_TINY_BLOB => pick("TINYBLOB", "TINYTEXT"),
-        T::MYSQL_TYPE_BLOB => pick("BLOB", "TEXT"),
+        T::MYSQL_TYPE_BLOB => match column.column_length() {
+            1..=TINY_TEXT_BYTES => pick("TINYBLOB", "TINYTEXT"),
+            0 | ..=TEXT_BYTES => pick("BLOB", "TEXT"),
+            ..=MEDIUM_TEXT_BYTES => pick("MEDIUMBLOB", "MEDIUMTEXT"),
+            _ => pick("LONGBLOB", "LONGTEXT"),
+        },
         T::MYSQL_TYPE_MEDIUM_BLOB => pick("MEDIUMBLOB", "MEDIUMTEXT"),
         T::MYSQL_TYPE_LONG_BLOB => pick("LONGBLOB", "LONGTEXT"),
         _ => {
@@ -474,8 +485,14 @@ fn value(v: mysql_async::Value, c: &mysql_async::Column, json: bool) -> Result<V
         M::UInt(n) => i64::try_from(n)
             .map(Value::Integer)
             .unwrap_or_else(|_| Value::Decimal(n.to_string())),
-        M::Float(n) => Value::Real(n.into()),
+        M::Float(n) => Value::Real(single_as_double(n)),
         M::Double(n) => Value::Real(n),
+        M::Bytes(b) if c.column_type() == T::MYSQL_TYPE_BIT && b.len() <= 8 => {
+            let bits = b
+                .iter()
+                .fold(0_u64, |bits, byte| bits << 8 | u64::from(*byte));
+            i64::try_from(bits).map_or_else(|_| Value::Decimal(bits.to_string()), Value::Integer)
+        }
         M::Bytes(b) => {
             if c.character_set() == 63
                 && !matches!(
@@ -499,26 +516,38 @@ fn value(v: mysql_async::Value, c: &mysql_async::Column, json: bool) -> Result<V
             if c.column_type() == T::MYSQL_TYPE_DATE {
                 Value::Date(format!("{y:04}-{m:02}-{d:02}"))
             } else {
-                Value::Timestamp(format_mysql_timestamp(y, m, d, h, min, s, micros))
+                Value::Timestamp(format!(
+                    "{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}{}",
+                    fraction(micros, c.decimals())
+                ))
             }
         }
         M::Time(negative, days, h, m, s, micros) => {
-            Value::Time(format_mysql_time(negative, days, h, m, s, micros))
+            let hours = u64::from(days) * 24 + u64::from(h);
+            Value::Time(format!(
+                "{}{hours:02}:{m:02}:{s:02}{}",
+                if negative { "-" } else { "" },
+                fraction(micros, c.decimals())
+            ))
         }
     })
 }
 
-fn format_mysql_timestamp(y: u16, m: u8, d: u8, h: u8, min: u8, s: u8, micros: u32) -> String {
-    format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}.{micros:06}")
+fn fraction(micros: u32, declared_digits: u8) -> String {
+    let digits = match declared_digits {
+        0..=MAX_FRACTION_DIGITS => declared_digits,
+        _ if micros == 0 => 0,
+        _ => MAX_FRACTION_DIGITS,
+    };
+    if digits == 0 {
+        return String::new();
+    }
+    format!(".{micros:06}")
+        .chars()
+        .take(1 + usize::from(digits))
+        .collect()
 }
 
-fn format_mysql_time(negative: bool, days: u32, h: u8, m: u8, s: u8, micros: u32) -> String {
-    format!(
-        "{}{:02}:{m:02}:{s:02}.{micros:06}",
-        if negative { "-" } else { "" },
-        days as u64 * 24 + h as u64
-    )
-}
 fn transaction_active(conn: &Conn) -> Option<bool> {
     conn.last_ok_packet().map(|p| {
         p.status_flags()
@@ -1297,12 +1326,15 @@ mod tests {
     }
 
     #[test]
-    fn formats_temporal_values_without_losing_mysql_duration_semantics() {
-        assert_eq!(format_mysql_time(false, 0, 10, 30, 0, 0), "10:30:00.000000");
-        assert_eq!(format_mysql_time(true, 2, 1, 2, 3, 4), "-49:02:03.000004");
-        assert_eq!(
-            format_mysql_timestamp(2026, 9, 21, 10, 30, 0, 0),
-            "2026-09-21 10:30:00.000000"
-        );
+    fn a_time_shows_the_digits_that_the_column_declares() {
+        for (micros, digits, expected) in [
+            (0, 0, ""),
+            (780_000, 3, ".780"),
+            (4, 6, ".000004"),
+            (0, 31, ""),
+            (500_000, 31, ".500000"),
+        ] {
+            assert_eq!(fraction(micros, digits), expected);
+        }
     }
 }

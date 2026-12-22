@@ -1,11 +1,14 @@
-use choscordb_driver_api::{Column, Value};
+use choscordb_driver_api::{Column, Value, single_as_double};
 use oracle::sql_type::OracleType;
+
+pub(crate) const BFILE_UNAVAILABLE: &str = "ChoscorDB does not read Oracle BFILE values";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Integer,
     Number,
     Decimal,
+    SingleReal,
     Real,
     Bool,
     Text,
@@ -22,7 +25,8 @@ pub(crate) fn kind(oracle_type: &OracleType) -> Kind {
         OracleType::Number(_, scale) if *scale > 0 => Kind::Decimal,
         OracleType::Number(_, _) => Kind::Number,
         OracleType::Float(_) => Kind::Decimal,
-        OracleType::BinaryFloat | OracleType::BinaryDouble => Kind::Real,
+        OracleType::BinaryFloat => Kind::SingleReal,
+        OracleType::BinaryDouble => Kind::Real,
         OracleType::Boolean => Kind::Bool,
         OracleType::Varchar2(_)
         | OracleType::NVarchar2(_)
@@ -41,7 +45,7 @@ pub(crate) fn kind(oracle_type: &OracleType) -> Kind {
         | OracleType::TimestampLTZ(_) => Kind::Timestamp,
         OracleType::Raw(_) | OracleType::LongRaw | OracleType::BLOB => Kind::Binary,
         OracleType::Json => Kind::Json,
-        OracleType::BFILE => Kind::Unavailable("ChoscorDB does not read Oracle BFILE values"),
+        OracleType::BFILE => Kind::Unavailable(BFILE_UNAVAILABLE),
         OracleType::RefCursor => {
             Kind::Unavailable("ChoscorDB does not read Oracle cursor values in a result cell")
         }
@@ -64,7 +68,10 @@ pub(crate) fn column(info: &oracle::ColumnInfo) -> Column {
     };
     Column {
         name: info.name().to_owned(),
-        database_type: oracle_type.to_string(),
+        database_type: match oracle_type {
+            OracleType::Xml => "XMLTYPE".into(),
+            _ => oracle_type.to_string(),
+        },
         precision,
         scale,
         timezone: None,
@@ -111,6 +118,9 @@ pub(crate) fn cell(kind: &Kind, database_type: &str, value: &oracle::SqlValue) -
         Kind::Decimal => value
             .get::<String>()
             .map(|text| Value::Decimal(decimal_text(&text))),
+        Kind::SingleReal => value
+            .get::<f32>()
+            .map(|value| Value::Real(single_as_double(value))),
         Kind::Real => value.get::<f64>().map(Value::Real),
         Kind::Bool => value.get::<bool>().map(Value::Bool),
         Kind::Text => value.get::<String>().map(Value::Text),

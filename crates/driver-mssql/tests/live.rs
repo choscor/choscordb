@@ -172,13 +172,15 @@ async fn special_types_have_readable_cells() {
         "SELECT CAST(CAST(42 AS int) AS sql_variant), CAST(N'x' AS sql_variant), geography::Point(1, 2, 4326).ToString(), CAST('/1/' AS hierarchyid).ToString(), @@DBTS",
     )
     .await;
-    assert!(
-        matches!(&found[0][0], Value::Text(value) if value == "42")
-            || found[0][0] == Value::Integer(42),
-        "{:?}",
-        found[0][0]
-    );
-    assert_eq!(found[0][1], text("x"));
+    for (cell, expected) in found[0].iter().zip(["42", "x"]) {
+        assert_eq!(
+            *cell,
+            Value::FallbackText {
+                text: expected.into(),
+                database_type: "sql_variant".into()
+            }
+        );
+    }
     assert_eq!(found[0][2], text("POINT (2 1)"));
     assert_eq!(found[0][3], text("/1/"));
     connection.close().await.unwrap();

@@ -237,7 +237,7 @@ async fn a_column_type_change_on_the_connection_shows_the_new_domain() {
     };
     assert_eq!(
         column_type(&mut connection, select, auto.clone()).await,
-        "int4"
+        "integer"
     );
     connection
         .execute(
@@ -256,7 +256,7 @@ async fn a_column_type_change_on_the_connection_shows_the_new_domain() {
     connection.rollback().await.unwrap();
     assert_eq!(
         column_type(&mut connection, select, auto.clone()).await,
-        "int4"
+        "integer"
     );
     connection
         .execute(
