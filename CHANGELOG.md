@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0]
+
 - Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.
 - A SQLite database with thousands of tables opens with much less memory work, and its lists of tables, views and indexes no longer stop with an error at about 5,000 entries.
 - Closing the app or a connection now always deletes the temporary result files, and a closed result always releases its memory.
@@ -26,13 +28,11 @@
 - Added ClickHouse connections with their own profile choice and logo. Browse databases, tables, views, materialized views, dictionaries and functions, run and cancel SQL and scripts, change objects with DDL, insert rows, import and export files, and show query plans and table diagrams. SSL, SSH tunnels and proxies work.
 - ClickHouse has no transactions, and its primary keys are not unique. Thus the grid inserts rows but does not edit or delete existing rows. ClickHouse has no foreign keys, so its diagrams have no links. Backup is not available for ClickHouse.
 - For ClickHouse, the questions before you disconnect or close do not mention a rollback, and the Structure view of a table has no Triggers tab.
-- Saving the first ClickHouse connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
 - DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
-- Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - The query plan fits each column to its text and hides the columns that a database does not supply.
 - Added SQL Server and Azure SQL connections with their own profile choice and logo. Run scripts with `GO` batches, browse and edit tables, import files, change table structures, and show DDL, ER diagrams and query plans. No client library is necessary.
-- Saving the first SQL Server connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- Saving the first ClickHouse, DuckDB or SQL Server connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - PostgreSQL connections now work with CockroachDB: a table opens, its DDL shows and the schema has its ER diagram. YugabyteDB is also tested.
 - MySQL connections now open table data on TiDB. TiDB cannot enforce read-only sessions, so a TiDB connection with the read-only safety level does not open and says why.
 - Test connection now also checks that the server can open a read-only session when the safety level is read-only.
@@ -68,6 +68,20 @@
 - Fixed SQL scripts for databases other than SQL Server in which an array subscript such as `a[b[1]]` joined the next statement to the first one.
 - Format SQL no longer puts a name such as `go` alone on a line, where SQL Server reads it as a batch separator. When a format would change the meaning of the SQL, the text stays the same and an error tells you why.
 - SQL INSERT statements for SQLite now write a whole REAL number with a decimal part, so SQLite does not store it as an INTEGER.
+- Each column type now shows, edits and exports its exact value, or says that the value is not available. An invalid value that you type into the grid shows the reason, and the cell keeps its value.
+- Query results from PostgreSQL tables with short type names, such as int4 or bool, can now be edited.
+- The grid, the copied text, the filters and the exports now write a decimal number in the same way, such as 0.1 and not 0.10000000000000001.
+- When a connection ends while the server saves grid edits or an import, the app now tells you to check the data, because the server can have the changes. Before, it offered a retry that could write the rows twice.
+- A SQL file that loses its connection now stops and says so. Before, a run that continues after errors reported that it finished.
+- A dialog of an export, import, SQL file or backup no longer locks the app when its connection closes.
+- An internal fault now shows an error, and the app stays open.
+- A reply from a MySQL server that is not valid now shows an error, and the app stays open.
+- One failed save of the open tabs no longer stops the automatic save.
+- Long SQL scripts are faster: a script with 40,000 statements took 8.8 seconds to split and now takes 0.02 seconds.
+- A restore of a MySQL or MariaDB backup no longer runs the client commands in the file, such as shell commands.
+- Names and text from a database server now always show as plain text in labels and tooltips, so they cannot load an image from the network.
+- On macOS and Linux, only your user account can now read the local data file with the connection profiles and the query history.
+- Updated Qt from 6.8.3 to 6.12.1, because Qt 6.8.3 has known security problems.
 
 ## [0.2.1]
 
