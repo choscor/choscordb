@@ -28,6 +28,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/menu/menu.cpp
   desktop/design_system/menu/menu_indicator.cpp
   desktop/design_system/metrics/metrics.cpp
+  desktop/design_system/metrics/pixel_frame.cpp
   desktop/design_system/modal_panel/modal_panel.cpp
   desktop/design_system/platform_accessibility.cpp
   desktop/design_system/quick_search/quick_search_dialog.cpp
@@ -131,6 +132,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/value_preview_dialog/value_preview_dialog.cpp
   desktop/widgets/profile_dialog/profile_dialog.cpp
   desktop/widgets/profile_dialog/profile_dialog_actions.cpp
+  desktop/widgets/profile_dialog/profile_dialog_form.cpp
   desktop/widgets/profile_dialog/profile_dialog_security.cpp
   desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp
   desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp

@@ -58,6 +58,8 @@ inline QString relationKindPhrase(const QString& kind, const QString& relationSu
         return QCoreApplication::translate("ObjectKind", "materialized view");
     if (relationSubtype == QLatin1String("foreign_table"))
         return QCoreApplication::translate("ObjectKind", "foreign table");
+    if (relationSubtype == QLatin1String("dictionary"))
+        return QCoreApplication::translate("ObjectKind", "dictionary");
     return kind;
 }
 

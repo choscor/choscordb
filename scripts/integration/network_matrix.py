@@ -10,7 +10,6 @@ import pwd
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -244,6 +243,19 @@ def sqlserver_command(_variant):
     ]
 
 
+def clickhouse_command(variant):
+    if variant == "plain":
+        return []
+    return [
+        "--",
+        "--http_port=8124",
+        "--https_port=8123",
+        f"--openSSL.server.certificateFile={MOUNT}/server.crt",
+        f"--openSSL.server.privateKeyFile={MOUNT}/server.key",
+        "--openSSL.server.verificationMode=none",
+    ]
+
+
 def sqlserver_sql(sql):
     return (
         *("/opt/mssql-tools18/bin/sqlcmd", "-b", "-C", "-Slocalhost", "-Usa"),
@@ -394,6 +406,25 @@ PRODUCTS = (
             "WHERE session_id = @@SPID"
         ),
         system_trust=True,
+    ),
+    Product(
+        name="clickhouse",
+        requires_ssl=True,
+        driver="clickhouse",
+        image="clickhouse/clickhouse-server:26.12@sha256:c52c6d004b4aa8e198b915b142604d6cd1f54a7507c8f506b8b22432b9c56507",
+        port=8123,
+        user="matrix_user",
+        database="default",
+        command=clickhouse_command,
+        environment={
+            "CLICKHOUSE_USER": "matrix_user",
+            "CLICKHOUSE_PASSWORD": PASSWORD,
+        },
+        ready=(
+            *("clickhouse-client", "--user", "matrix_user"),
+            *("--password", PASSWORD, "--query", "SELECT 1"),
+        ),
+        encrypted_sql="",
     ),
     Product(
         name="cockroachdb",
@@ -639,15 +670,13 @@ def manifest(servers, certificates, ssh):
     }
 
 
-def run_tests(directory, servers, certificates, ssh):
-    path = directory / "manifest.json"
-    path.write_text(json.dumps(manifest(servers, certificates, ssh), indent=2))
+def run_tests(servers, certificates, ssh):
     environment = {
         name: value
         for name, value in os.environ.items()
         if name not in ("SSL_CERT_FILE", "SSL_CERT_DIR", TRUSTED_VARIABLE)
     }
-    environment[MANIFEST_VARIABLE] = str(path)
+    environment[MANIFEST_VARIABLE] = json.dumps(manifest(servers, certificates, ssh))
     command = [
         *("cargo", "test", "-p", "choscordb-core", "--locked", "--no-fail-fast"),
         *("--test", "ssl_matrix", "--test", "network_faults"),
@@ -712,14 +741,15 @@ def main():
             if failures:
                 raise SystemExit("\n".join(failures))
             if arguments.hold:
-                path = directory / "manifest.json"
-                path.write_text(
-                    json.dumps(manifest(servers, certificates, ssh), indent=2)
+                print("The servers run until you leave this shell.", flush=True)
+                servers_for_tests = json.dumps(manifest(servers, certificates, ssh))
+                subprocess.run(
+                    [os.environ.get("SHELL", "sh")],
+                    cwd=ROOT,
+                    env=os.environ | {MANIFEST_VARIABLE: servers_for_tests},
                 )
-                print(f"{MANIFEST_VARIABLE}={path}", flush=True)
-                sys.stdin.readline()
                 return 0
-            return run_tests(directory, servers, certificates, ssh)
+            return run_tests(servers, certificates, ssh)
         finally:
             ssh.remove()
             with ThreadPoolExecutor(len(servers)) as executor:

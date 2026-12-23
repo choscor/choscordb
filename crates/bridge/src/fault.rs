@@ -108,7 +108,7 @@ returns_the_fault!(error:
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
-    PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileTestTransitionDto,
+    PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
@@ -283,6 +283,15 @@ impl AfterFault for ffi::TransactionGuardDto {
     fn after_fault(fault: Fault) -> Self {
         Self {
             apply_edits: fault.message,
+        }
+    }
+}
+
+impl AfterFault for ffi::ClosingQuestionDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            text: fault.message,
+            action: "Continue".into(),
         }
     }
 }

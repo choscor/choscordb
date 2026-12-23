@@ -606,3 +606,37 @@ fn duckdb_plans_read_the_json_in_the_second_column() {
     let text_only = vec![vec![Value::Text("physical_plan".into())]];
     assert!(parse_explain(GridEditDriver::Duckdb, &text_only).is_err());
 }
+
+#[test]
+fn clickhouse_plans_come_from_the_driver() {
+    assert_eq!(
+        explain_sql(GridEditDriver::ClickHouse, "FROM t;").unwrap(),
+        ExplainRequest::DriverPlan("FROM t".into())
+    );
+    let text = |value: &str| Value::Text(value.into());
+    let rows = vec![
+        vec![
+            Value::Integer(0),
+            text("Expression"),
+            text(""),
+            Value::Null,
+            Value::Null,
+            text("Projection"),
+        ],
+        vec![
+            Value::Integer(1),
+            text("ReadFromMergeTree"),
+            text("db.t"),
+            Value::Null,
+            Value::Integer(9),
+            text("Parts: 1/2"),
+        ],
+    ];
+    assert_eq!(
+        parse_explain(GridEditDriver::ClickHouse, &rows).unwrap(),
+        [
+            node(0, "Expression", "", "", "", "Projection"),
+            node(1, "ReadFromMergeTree", "db.t", "", "9", "Parts: 1/2"),
+        ]
+    );
+}

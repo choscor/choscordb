@@ -42,7 +42,7 @@ void ProfileDialog::createEngineControls() {
     connect(engineAction_, &QPushButton::clicked, this, [this] {
         if (!adapter_)
             return;
-        if (!busy_)
+        if (!busy())
             statusLine_->clearReport();
         const auto driver = driver_->currentData().toString();
         showDriverEngine(engine_.busy ? adapter_->cancelDriverEngine(driver)

@@ -327,7 +327,7 @@ async fn imports_stop_skip_or_update_on_conflict() {
                     Some("\\x00ff".into()),
                     Some("2024-02-29 01:02:03".into()),
                 ];
-                row_import_statement(&sql, &columns, row).unwrap()
+                row_import_statement(GridEditDriver::SqlServer, &sql, &columns, row).unwrap()
             })
             .collect();
         let result = connection

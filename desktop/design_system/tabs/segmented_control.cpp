@@ -1,6 +1,7 @@
 #include "design_system/tabs/segmented_control.h"
 #include "design_system/button/button.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -54,6 +55,6 @@ void SegmentedControl::paintEvent(QPaintEvent*) {
     painter.setPen(Qt::NoPen);
     painter.setBrush(resolvedThemeForWidget(*this).colors.recessed);
     const int rounding = radius(Radius::Large);
-    painter.drawRoundedRect(QRectF(rect()), rounding, rounding);
+    painter.drawRoundedRect(pixelFrame(painter, rect()).outer, rounding, rounding);
 }
 }

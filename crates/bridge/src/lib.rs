@@ -55,13 +55,15 @@ fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
         },
     }
 }
-pub use trigger_script::{trigger_script, trigger_script_kinds};
+pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
+mod closing_question;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
+pub use closing_question::{close_connections_question, disconnect_question};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -84,9 +86,9 @@ pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
     panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    profile_operation_presentation, profile_test_presentation, profile_test_transition,
-    query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation, updater_transition,
+    profile_form_transition, profile_operation_presentation, profile_test_presentation,
+    profile_test_transition, query_presentation, query_result_state, query_transition,
+    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -557,6 +559,10 @@ pub mod ffi {
         source_tables: Vec<String>,
         driver: String,
     }
+    struct ClosingQuestionDto {
+        text: String,
+        action: String,
+    }
     struct CodeLabelDto {
         code: String,
         label: String,
@@ -954,6 +960,7 @@ pub mod ffi {
         ChooseSupported,
         ReduceWork,
         CorrectQuery,
+        CheckDataFirst,
         ReportFault,
     }
     #[derive(Default)]
@@ -1175,6 +1182,7 @@ pub mod ffi {
         Planning,
         Applying,
         Failed,
+        Unknown,
     }
     #[derive(Debug, Default)]
     enum TransactionPhaseDto {
@@ -1211,6 +1219,7 @@ pub mod ffi {
         ConnectionClosed,
         ProfileMissing,
         ListRefreshFailed,
+        FailedAfterClose,
     }
     #[derive(Debug)]
     enum SshTrustNoteDto {
@@ -1221,8 +1230,9 @@ pub mod ffi {
         ApprovalUnknown,
         ApprovalStale,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum GridEditEventDto {
+        #[default]
         Edit,
         Plan,
         Planned,
@@ -1230,6 +1240,7 @@ pub mod ffi {
         Apply,
         Applied,
         ApplyFailed,
+        ApplyUnknown,
         Discard,
         Begin,
         Commit,
@@ -1267,6 +1278,36 @@ pub mod ffi {
     struct PinTransitionDto {
         allowed: bool,
         state: PinStateDto,
+        error: String,
+    }
+    #[derive(Debug, Default)]
+    enum ProfileFormStateDto {
+        #[default]
+        Ready,
+        Loading,
+        Changing,
+        ChangingToConnect,
+        LoadingToConnect,
+        Testing,
+        Connecting,
+    }
+    #[derive(Debug)]
+    enum ProfileFormEventDto {
+        Load,
+        Change,
+        ChangeToConnect,
+        Test,
+        Connect,
+        Stored,
+        Listed,
+        Finished,
+        Failed,
+        Close,
+    }
+    #[derive(Default)]
+    struct ProfileFormTransitionDto {
+        allowed: bool,
+        state: ProfileFormStateDto,
         error: String,
     }
     #[derive(Debug, Default)]
@@ -1612,6 +1653,7 @@ pub mod ffi {
         parent: String,
         objects: Vec<MetadataDto>,
         edit_affected_rows: Vec<u64>,
+        edit_outcome: GridEditEventDto,
         edit_target: EditTargetDto,
         plan: Vec<PlanNodeDto>,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
@@ -2507,6 +2549,10 @@ pub mod ffi {
         ) -> GridEditTransitionDto;
         fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
         fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
+        fn profile_form_transition(
+            state: ProfileFormStateDto,
+            event: ProfileFormEventDto,
+        ) -> ProfileFormTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
@@ -3015,9 +3061,20 @@ pub mod ffi {
             action: &DatabaseActionDto,
             request_token: u64,
         ) -> Submit;
+        fn has_triggers(driver: &str) -> bool;
+        fn disconnect_question(
+            driver: &str,
+            label: &str,
+            transaction_open: bool,
+            active: bool,
+        ) -> ClosingQuestionDto;
+        fn close_connections_question(
+            drivers: Vec<String>,
+            transaction_open: bool,
+        ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
-        fn sql_file_modes() -> Vec<CodeLabelDto>;
+        fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(
             engine: &mut BridgeEngine,
@@ -3136,6 +3193,7 @@ pub(crate) fn drivers(
         Arc::new(choscordb_driver_oracle::OracleDriver),
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
         Arc::new(engines.duckdb_driver()),
+        Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -3853,6 +3911,19 @@ fn refuse_certificate_files(
     Ok(())
 }
 
+fn hop_references(
+    text: &str,
+    problem: &str,
+) -> std::result::Result<std::collections::BTreeMap<String, String>, String> {
+    if text.is_empty() {
+        return Ok(Default::default());
+    }
+    if text.len() > 16 * 1024 {
+        return Err(problem.into());
+    }
+    serde_json::from_str(text).map_err(|_| problem.to_owned())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3902,6 +3973,15 @@ fn profile_with_session_timeout(
                 tls,
             },
             "mariadb" => ProfileConfiguration::Mariadb {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "clickhouse" => ProfileConfiguration::ClickHouse {
                 proxy,
                 ssh,
                 host: dto.host,
@@ -3970,24 +4050,14 @@ fn profile_with_session_timeout(
         tls_credential_ref: (!dto.tls_credential_ref.is_empty()).then_some(dto.tls_credential_ref),
         proxy_credential_ref: (!dto.proxy_credential_ref.is_empty())
             .then_some(dto.proxy_credential_ref),
-        ssh_jump_credential_refs: if dto.ssh_jump_credential_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_credential_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH hop credential references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_credential_refs)
-                .map_err(|_| "Invalid SSH hop credential references".to_string())?
-        },
-        ssh_jump_private_key_refs: if dto.ssh_jump_private_key_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_private_key_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH inline key references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_private_key_refs)
-                .map_err(|_| "Invalid SSH inline key references".to_string())?
-        },
+        ssh_jump_credential_refs: hop_references(
+            &dto.ssh_jump_credential_refs,
+            "Invalid SSH hop credential references",
+        )?,
+        ssh_jump_private_key_refs: hop_references(
+            &dto.ssh_jump_private_key_refs,
+            "Invalid SSH inline key references",
+        )?,
     };
     let configured_ssh = profile.configuration.ssh();
     let active_hops = configured_ssh

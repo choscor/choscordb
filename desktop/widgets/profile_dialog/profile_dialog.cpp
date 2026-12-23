@@ -31,6 +31,18 @@
 #include <QVBoxLayout>
 namespace choscordb {
 
+namespace {
+void addDrivers(QComboBox& drivers) {
+    drivers.addItem(ProfileDialog::tr("SQLite"), "sqlite");
+    drivers.addItem(ProfileDialog::tr("PostgreSQL"), "postgres");
+    drivers.addItem(ProfileDialog::tr("MySQL"), "mysql");
+    drivers.addItem(ProfileDialog::tr("MariaDB"), "mariadb");
+    drivers.addItem(ProfileDialog::tr("Oracle"), "oracle");
+    drivers.addItem(ProfileDialog::tr("SQL Server"), "sqlserver");
+    drivers.addItem(ProfileDialog::tr("DuckDB"), "duckdb");
+    drivers.addItem(ProfileDialog::tr("ClickHouse"), "clickhouse");
+}
+}
 ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     : DialogShell(parent), adapter_(adapter) {
     setObjectName("profileDialog");
@@ -68,13 +80,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                                     QMargins(0, 0, 0, formLayout_->verticalSpacing()));
     driver_ = new QComboBox(form_);
     driver_->setObjectName("profileDriver");
-    driver_->addItem(tr("SQLite"), "sqlite");
-    driver_->addItem(tr("PostgreSQL"), "postgres");
-    driver_->addItem(tr("MySQL"), "mysql");
-    driver_->addItem(tr("MariaDB"), "mariadb");
-    driver_->addItem(tr("Oracle"), "oracle");
-    driver_->addItem(tr("SQL Server"), "sqlserver");
-    driver_->addItem(tr("DuckDB"), "duckdb");
+    addDrivers(*driver_);
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
@@ -101,6 +107,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("MariaDB"), "profileDriverMariadb", 3);
     choice(tr("Oracle"), "profileDriverOracle", 4);
     choice(tr("SQL Server"), "profileDriverSqlServer", 5);
+    choice(tr("ClickHouse"), "profileDriverClickHouse", 7);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
     choice(tr("DuckDB"), "profileDriverDuckdb", 6);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
@@ -278,24 +285,18 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     connect(port_, &QSpinBox::valueChanged, this, &ProfileDialog::touch);
     connect(create, &QPushButton::clicked, this, &ProfileDialog::newProfile);
     connect(save, &QPushButton::clicked, this, [this] { saveDraft(draft()); });
-    connect(saveConnect, &QPushButton::clicked, this, [this] {
-        if (busy_ || !adapter_)
-            return;
-        connectAfterSave_ = true;
-        saveDraft(draft());
-        if (!busy_)
-            connectAfterSave_ = false;
-    });
+    connect(saveConnect, &QPushButton::clicked, this, [this] { saveDraft(draft(), true); });
     connect(test, &QPushButton::clicked, this, [this] { testDraft(draft()); });
     connect(open, &QPushButton::clicked, this, [this] { connectDraft(false); });
     connect(duplicate, &QPushButton::clicked, this, [this] {
-        if (busy_ || !adapter_ || current_.id.isEmpty())
+        if (busy() || !adapter_ || current_.id.isEmpty())
             return;
+        stepForm(ProfileFormEvent::Change);
         present(ProfileOperation::Duplicating);
         adapter_->duplicateProfile(current_.id, name_->text(), ++token_);
     });
     connect(remove, &QPushButton::clicked, this, [this] {
-        if (busy_ || !adapter_ || current_.id.isEmpty())
+        if (busy() || !adapter_ || current_.id.isEmpty())
             return;
         const auto id = current_.id;
         const auto token = token_;
@@ -305,8 +306,9 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                                          tr("Delete"),
                                          ConfirmationDialog::Consequence::Destructive))
             return;
-        if (busy_ || !adapter_ || current_.id != id || token_ != token || revision_ != revision)
+        if (busy() || !adapter_ || current_.id != id || token_ != token || revision_ != revision)
             return;
+        stepForm(ProfileFormEvent::Change);
         present(ProfileOperation::Deleting);
         adapter_->deleteProfile(id, ++token_);
     });
@@ -327,168 +329,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
             }
         }
     });
-    connect(
-        adapter, &EngineAdapter::profilesReady, this,
-        [this](quint64 token, const QList<SavedProfile>& profiles) {
-            if (token != token_)
-                return;
-            profiles_ = profiles;
-            QSignalBlocker blocker(list_);
-            list_->clear();
-            for (const auto& profile : profiles_)
-                list_->addItem(profile.name);
-            const bool connectsNext =
-                connectAfterSave_ && refreshNotice_ && refreshNotice_->tone == Tone::Success;
-            present(refreshNotice_ && !connectsNext
-                        ? *refreshNotice_
-                        : EngineAdapter::profileOperationPresentation(ProfileOperation::Listed));
-            if (isVisible() && focusWidget() == findChild<QPushButton*>("profileDismiss"))
-                name_->setFocus(Qt::OtherFocusReason);
-            refreshNotice_.reset();
-            const auto sessionPassword = preservePasswordOnRefresh_ ? password_->text() : QString();
-            const bool passwordModified = password_->isModified();
-            const auto sessionSshSecret =
-                preserveSshSecretOnRefresh_ ? sshSecret_->text() : QString();
-            const bool sshSecretModified = sshSecret_->isModified();
-            const auto sessionTlsSecret =
-                preserveTlsSecretOnRefresh_ ? tlsSecret_->text() : QString();
-            const bool tlsSecretModified = tlsSecret_->isModified();
-            if (!pendingSelection_.isEmpty()) {
-                const auto id = pendingSelection_;
-                pendingSelection_.clear();
-                selectProfile(id);
-            }
-            if (preservePasswordOnRefresh_) {
-                password_->setText(sessionPassword);
-                password_->setModified(passwordModified);
-                preservePasswordOnRefresh_ = false;
-            }
-            if (preserveSshSecretOnRefresh_) {
-                sshSecret_->setText(sessionSshSecret);
-                sshSecret_->setModified(sshSecretModified);
-                preserveSshSecretOnRefresh_ = false;
-            }
-            if (preserveTlsSecretOnRefresh_) {
-                tlsSecret_->setText(sessionTlsSecret);
-                tlsSecret_->setModified(tlsSecretModified);
-                preserveTlsSecretOnRefresh_ = false;
-            }
-            if (pendingPrivateKey_) {
-                sshPrivateKey_->setDraft(*pendingPrivateKey_);
-                pendingPrivateKey_.reset();
-            }
-            if (connectAfterSave_) {
-                connectAfterSave_ = false;
-                connectDraft(true);
-            }
-            dispatchProfileAction();
-        });
-    connect(adapter, &EngineAdapter::profileSaved, this,
-            [this](quint64 token, const SavedProfile& profile, const QString& warning) {
-                if (token != token_)
-                    return;
-                pendingPrivateKey_ =
-                    savingDraft_ && profile.sshEnabled && profile.sshIdentitySource == "inline" &&
-                            !saveCredentials_->isChecked()
-                        ? std::optional<SshPrivateKeyDraft>(sshPrivateKey_->draft())
-                        : std::nullopt;
-                preserveTlsSecretOnRefresh_ = savingDraft_ && !saveCredentials_->isChecked() &&
-                                              !profile.tlsClientIdentity.isEmpty();
-                preservePasswordOnRefresh_ = savingDraft_ && !saveCredentials_->isChecked();
-                preserveSshSecretOnRefresh_ = savingDraft_ && !saveCredentials_->isChecked() &&
-                                              sshAuthentication_->currentData() != "agent";
-                const auto sessionPassword =
-                    preservePasswordOnRefresh_ ? password_->text() : QString();
-                const bool passwordModified = password_->isModified();
-                const auto sessionSshSecret =
-                    preserveSshSecretOnRefresh_ ? sshSecret_->text() : QString();
-                const bool sshSecretModified = sshSecret_->isModified();
-                const auto sessionTlsSecret =
-                    preserveTlsSecretOnRefresh_ ? tlsSecret_->text() : QString();
-                const bool tlsSecretModified = tlsSecret_->isModified();
-                savingDraft_ = false;
-                setDraft(profile);
-                if (pendingPrivateKey_)
-                    sshPrivateKey_->setDraft(*pendingPrivateKey_);
-                if (preservePasswordOnRefresh_) {
-                    password_->setText(sessionPassword);
-                    password_->setModified(passwordModified);
-                }
-                if (preserveSshSecretOnRefresh_) {
-                    sshSecret_->setText(sessionSshSecret);
-                    sshSecret_->setModified(sshSecretModified);
-                }
-                if (preserveTlsSecretOnRefresh_) {
-                    tlsSecret_->setText(sessionTlsSecret);
-                    tlsSecret_->setModified(tlsSecretModified);
-                }
-                refreshNotice_ =
-                    EngineAdapter::profileOperationPresentation(ProfileOperation::Saved, warning);
-                pendingSelection_ = profile.id;
-                updateTitle();
-                refresh();
-            });
-    connect(adapter, &EngineAdapter::profileDeleted, this,
-            [this](quint64 token, const QString&, const QString& warning) {
-                if (token != token_)
-                    return;
-                setDraft({});
-                refreshNotice_ =
-                    EngineAdapter::profileOperationPresentation(ProfileOperation::Deleted, warning);
-                refresh();
-            });
-    connect(adapter, &EngineAdapter::profileFailed, this,
-            [this](quint64 token, const QString& error) {
-                if (token == token_) {
-                    savingDraft_ = false;
-                    pendingPrivateKey_.reset();
-                    preservePasswordOnRefresh_ = false;
-                    preserveTlsSecretOnRefresh_ = false;
-                    connectAfterSave_ = false;
-                    if (std::exchange(testToken_, 0) == token) {
-                        showTest(ProfileTestState::Failed, error);
-                        return;
-                    }
-                    present(refreshNotice_ ? ProfileOperation::ListRefreshFailed
-                                           : ProfileOperation::Failed,
-                            error);
-                    refreshNotice_.reset();
-                }
-            });
-    connect(adapter, &EngineAdapter::profileTested, this, [this](quint64 token) {
-        if (token == token_ && std::exchange(testToken_, 0) == token)
-            showTest(ProfileTestState::Succeeded);
-    });
-    connect(adapter, &EngineAdapter::profileConnectFailed, this, [this](const QString& error) {
-        if (connecting_)
-            connectionSubmissionError_ = error;
-    });
-    connect(adapter, &EngineAdapter::eventReady, this, [this](const BridgeEvent& event) {
-        if (!pendingConnection_ || event.id != *pendingConnection_)
-            return;
-        const auto kind = bridge_detail::fromRust(event.kind);
-        if (kind != "connected" && kind != "connection_failed" && kind != "disconnected")
-            return;
-        const auto connection = *pendingConnection_;
-        pendingConnection_.reset();
-        if (kind == "connected") {
-            if (openQueryAfterConnect_) {
-                present(ProfileOperation::Connected);
-                openQueryAfterConnect_ = false;
-                emit openQueryRequested(connection);
-                accept();
-            } else
-                present(ProfileOperation::Connected);
-        } else if (kind == "disconnected") {
-            present(ProfileOperation::ConnectionClosed);
-        } else {
-            auto message = bridge_detail::fromRust(event.error);
-            if (!event.vendor_code.empty()) {
-                message += tr(" [Code: %1]").arg(bridge_detail::fromRust(event.vendor_code));
-            }
-            present(ProfileOperation::Failed, message);
-        }
-    });
+    connectForm();
     setDraft({});
     refresh();
 }
@@ -497,11 +338,11 @@ void ProfileDialog::touch() {
         return;
     dirty_ = true;
     ++revision_;
-    if (statusLine_ && !busy_ && !trustToken_ && !trustDialog_)
+    if (statusLine_ && !busy() && !trustToken_ && !trustDialog_)
         statusLine_->clearReport();
 }
 bool ProfileDialog::hasDraft() const {
-    return dirty_ && !busy_;
+    return dirty_ && !busy();
 }
 
 QWidget* ProfileDialog::validated(QWidget* field) {
@@ -544,18 +385,17 @@ void ProfileDialog::present(ProfileOperation operation, const QString& detail) {
     present(EngineAdapter::profileOperationPresentation(operation, detail));
 }
 void ProfileDialog::present(const Presentation& shown) {
-    if (shown.busy && !busy_)
+    if (busy() && !focusBeforeWork_)
         focusBeforeWork_ = focusWidget();
     if (toastShown_ && toastShown_->toast && feedbackToast_)
         feedbackToast_->withdrawToast(toastShown_->toastTitle, *toastShown_->toast);
     toastShown_.reset();
-    busy_ = shown.busy;
-    list_->setEnabled(!busy_);
-    form_->setEnabled(!busy_);
+    list_->setEnabled(!busy());
+    form_->setEnabled(!busy());
     for (auto* action : actions_)
-        action->setEnabled(!busy_ && adapter_);
+        action->setEnabled(!busy() && adapter_);
     updateTrustControls();
-    if (!busy_ && focusBeforeWork_) {
+    if (!busy() && focusBeforeWork_) {
         focusBeforeWork_->setFocus(Qt::OtherFocusReason);
         focusBeforeWork_.clear();
     }
@@ -576,78 +416,5 @@ void ProfileDialog::present(const Presentation& shown) {
     statusLine_->setBusy(shown.busy);
     statusLine_->setState(statusLineState(shown.tone));
     statusLine_->show();
-}
-void ProfileDialog::refresh() {
-    if (!adapter_)
-        return;
-    present(ProfileOperation::Loading);
-    adapter_->listProfiles(++token_);
-}
-void ProfileDialog::selectProfile(const QString& id) {
-    if (busy_) {
-        pendingSelection_ = id;
-        updateTitle();
-        return;
-    }
-    for (qsizetype row = 0; row < profiles_.size(); ++row) {
-        if (profiles_[row].id == id) {
-            QSignalBlocker blocker(list_);
-            list_->setCurrentRow(static_cast<int>(row));
-            setDraft(profiles_[row]);
-            return;
-        }
-    }
-}
-void ProfileDialog::manageProfile(const QString& id, const QString& action) {
-    if (action != "edit" && action != "test" && action != "duplicate" && action != "delete")
-        return;
-    managedProfile_ = id;
-    managedAction_ = action;
-    selectProfile(id);
-    dispatchProfileAction();
-}
-void ProfileDialog::dispatchProfileAction() {
-    if (busy_ || managedAction_.isEmpty())
-        return;
-    const auto action = managedAction_;
-    managedAction_.clear();
-    if (current_.id != managedProfile_) {
-        present(ProfileOperation::ProfileMissing);
-        return;
-    }
-    if (action == "edit")
-        return;
-    const auto id = current_.id;
-    QTimer::singleShot(0, this, [this, id, action] {
-        if (busy_ || current_.id != id)
-            return;
-        const auto object = action == "test"        ? "profileTest"
-                            : action == "duplicate" ? "profileDuplicate"
-                                                    : "profileDelete";
-        if (auto* button = findChild<QPushButton*>(object))
-            button->click();
-    });
-}
-void ProfileDialog::newProfile() {
-    if (discardChanges()) {
-        pendingSelection_.clear();
-        managedProfile_.clear();
-        managedAction_.clear();
-        list_->setCurrentRow(-1);
-        setTab(Tab::General);
-        setDraft({});
-    }
-}
-
-bool ProfileDialog::discardChanges() {
-    if (busy_ || !adapter_)
-        return false;
-    if (!dirty_)
-        return true;
-    const auto token = token_;
-    const auto revision = revision_;
-    if (!confirmDiscardDraft())
-        return false;
-    return !busy_ && adapter_ && token_ == token && revision_ == revision;
 }
 }

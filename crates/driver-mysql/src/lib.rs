@@ -22,6 +22,7 @@ use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use flavor::Flavor;
 use mysql_async::{Conn, Opts, OptsBuilder, prelude::Queryable};
 use std::{sync::Arc, time::Duration};
+const TCP_KEEPALIVE: Duration = Duration::from_secs(7_200);
 
 #[derive(Default)]
 pub struct MysqlDriver;
@@ -382,7 +383,7 @@ async fn connect_native(
             .ssl_opts(ssl)
             .client_found_rows(true)
             .prefer_socket(false)
-            .tcp_keepalive((!unix_socket && forwarding_port.is_none()).then_some(7_200_000u32))
+            .tcp_keepalive((!unix_socket && forwarding_port.is_none()).then_some(TCP_KEEPALIVE))
             .max_allowed_packet(Some(64 * 1024 * 1024));
         let sessions = Sessions {
             flavor,
@@ -876,7 +877,7 @@ async fn describe_object(
     })
     .await
     .map_err(|_| error(ErrorKind::Timeout, "MySQL object metadata timed out"))??;
-    let schema = columns(stmt.columns(), max)?;
+    let schema = columns(&stmt.columns(), max)?;
     conn.connection().close(stmt).await.map_err(normalize)?;
     Ok((transaction_started, sql, schema))
 }

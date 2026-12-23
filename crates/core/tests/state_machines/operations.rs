@@ -166,3 +166,13 @@ fn ssh_trust_and_grid_edit_notes_are_engine_owned() {
          you are ready."
     );
 }
+
+#[test]
+fn profile_form_step_matches_the_spec() {
+    use choscordb_core::profile_form_machine::{ProfileFormEvent, ProfileFormState, step};
+    crate::table::load("profile_form").assert_step(
+        &ProfileFormState::ALL,
+        &ProfileFormEvent::ALL,
+        step,
+    );
+}

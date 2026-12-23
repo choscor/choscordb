@@ -19,14 +19,15 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
         "mariadb" => Box::new(choscordb_driver_mysql::MariadbDriver),
         "sqlserver" => Box::new(choscordb_driver_mssql::SqlServerDriver),
         "oracle" => Box::new(choscordb_driver_oracle::OracleDriver),
+        "clickhouse" => Box::new(choscordb_driver_clickhouse::ClickHouseDriver),
         other => panic!("add the driver {other} to the network tests"),
     }
 }
 
 pub fn manifest() -> serde_json::Value {
-    let path = std::env::var("CHOSCORDB_NETWORK_MATRIX")
+    let servers = std::env::var("CHOSCORDB_NETWORK_MATRIX")
         .expect("start the servers with scripts/integration/network_matrix.py");
-    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    serde_json::from_str(&servers).unwrap()
 }
 
 pub fn live_targets(manifest: &serde_json::Value) -> Vec<(String, Target)> {
@@ -116,6 +117,7 @@ impl Target {
             "mysql" => server!(Mysql { database: database }),
             "mariadb" => server!(Mariadb { database: database }),
             "sqlserver" => server!(SqlServer { database: database }),
+            "clickhouse" => server!(ClickHouse { database: database }),
             "oracle" => server!(Oracle {
                 service: OracleService::ServiceName(database)
             }),

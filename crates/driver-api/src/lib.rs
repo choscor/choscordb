@@ -6,7 +6,12 @@ pub use cancellation::CancelSignal;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
+mod clickhouse;
 pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
+pub use clickhouse::{
+    interval as clickhouse_interval, literal as clickhouse_literal,
+    value_type as clickhouse_value_type,
+};
 mod databases;
 pub use databases::{
     DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,
@@ -25,7 +30,9 @@ mod foreign_key_filter;
 mod geometry;
 mod grid_edit;
 mod grid_set_value;
+mod hex;
 mod ids;
+pub use hex::lowercase_hex;
 mod metadata_policy;
 mod options;
 mod oracle_service;

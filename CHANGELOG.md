@@ -18,10 +18,15 @@
 - Screen readers now read a name for each field in the dialogs.
 - Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
 - A statement without a result, such as INSERT or CREATE TABLE, no longer shows the error "invalid command input" after it succeeds.
+- The borders of fields, buttons, switches, tabs and dialogs are sharp when the display scale is 125% or 150%. Before, they were wide and gray.
 - An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
 - Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
+- Added ClickHouse connections with their own profile choice and logo. Browse databases, tables, views, materialized views, dictionaries and functions, run and cancel SQL and scripts, change objects with DDL, insert rows, import and export files, and show query plans and table diagrams. SSL, SSH tunnels and proxies work.
+- ClickHouse has no transactions, and its primary keys are not unique. Thus the grid inserts rows but does not edit or delete existing rows. ClickHouse has no foreign keys, so its diagrams have no links. Backup is not available for ClickHouse.
+- For ClickHouse, the questions before you disconnect or close do not mention a rollback, and the Structure view of a table has no Triggers tab.
+- Saving the first ClickHouse connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
 - DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
 - Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.

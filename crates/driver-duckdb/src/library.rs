@@ -1,5 +1,5 @@
 use crate::ffi::Api;
-use choscordb_driver_api::{DriverError, ErrorKind, Result};
+use choscordb_driver_api::{DriverError, ErrorKind, Result, lowercase_hex};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -130,7 +130,7 @@ fn verify(path: &Path, release: &EngineRelease) -> Result<()> {
         }
         digest.update(&buffer[..count]);
     }
-    if format!("{:x}", digest.finalize()) != release.library_sha256 {
+    if lowercase_hex(&digest.finalize()) != release.library_sha256 {
         *refused() = InstalledFile::at(path);
         return Err(unusable("the file on this computer is damaged."));
     }

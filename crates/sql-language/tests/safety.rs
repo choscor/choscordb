@@ -8,6 +8,7 @@ fn a_where_after_parentheses_counts_for_the_same_statement() {
         SqlDialect::SqlServer,
         SqlDialect::mysql(),
         SqlDialect::Duckdb,
+        SqlDialect::ClickHouse,
     ] {
         assert_eq!(
             classify("UPDATE t SET a = (1 + 2) WHERE id = 1", dialect),

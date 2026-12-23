@@ -1,8 +1,11 @@
 mod backup;
+mod edit;
 mod export;
 mod sql_file;
 mod table_export;
 mod table_import;
+mod transfer;
+use crate::operation::Stops;
 use crate::{
     Event, QueryState,
     operation::{Control, perform, wait_capacity},
@@ -192,14 +195,12 @@ async fn end_queued_history(
     }
     queued
 }
+fn connection_closed() -> DriverError {
+    DriverError::new(ErrorKind::Disconnected, "Connection closed")
+}
 async fn fail_queued_queries(queued: Vec<QueryId>, events: &EventSink) {
     for query in queued {
-        failure(
-            events,
-            query,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        failure(events, query, connection_closed()).await;
     }
 }
 #[derive(Clone)]
@@ -238,6 +239,7 @@ impl EventSink {
             "oracle" => choscordb_diagnostics::Driver::Oracle,
             "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
             "duckdb" => choscordb_diagnostics::Driver::DuckDB,
+            "clickhouse" => choscordb_diagnostics::Driver::ClickHouse,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -389,27 +391,27 @@ pub(super) async fn execute_ddl(connection: &mut dyn Connection, sql: &str) -> R
     let closed = cursor.close().await;
     outcome.and(closed)
 }
+async fn show_transaction(events: &EventSink, id: ConnectionId, state: &Result<Option<bool>>) {
+    if let Ok(Some(active)) = state {
+        send(
+            events,
+            Event::TransactionState {
+                connection: id,
+                active: *active,
+            },
+        )
+        .await;
+    }
+}
 async fn session_ended(
     connection: &mut dyn Connection,
     shutdown: &mut watch::Receiver<bool>,
     events: &EventSink,
     id: ConnectionId,
 ) -> bool {
-    match metadata_operation(connection.transaction_state(), shutdown).await {
-        Ok(Some(active)) => {
-            send(
-                events,
-                Event::TransactionState {
-                    connection: id,
-                    active,
-                },
-            )
-            .await;
-            false
-        }
-        Ok(None) => false,
-        Err(error) => error.kind == ErrorKind::Disconnected,
-    }
+    let state = metadata_operation(connection.transaction_state(), shutdown).await;
+    show_transaction(events, id, &state).await;
+    state.is_err_and(|error| error.kind == ErrorKind::Disconnected)
 }
 async fn metadata_operation<T>(
     operation: impl std::future::Future<Output = Result<T>>,
@@ -617,7 +619,10 @@ async fn release_results(
     for query in stores.keys() {
         cache.remove(*query);
     }
-    for store in stores.into_values().chain(views.into_values()) {
+    dispose_all(stores.into_values().chain(views.into_values())).await;
+}
+async fn dispose_all(stores: impl IntoIterator<Item = impl Into<Option<crate::store::Store>>>) {
+    for store in stores.into_iter().filter_map(Into::into) {
         store.dispose().await;
     }
 }
@@ -714,7 +719,8 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
         | ConnectionOptions::Oracle { ssh, .. }
-        | ConnectionOptions::SqlServer { ssh, .. } => {
+        | ConnectionOptions::SqlServer { ssh, .. }
+        | ConnectionOptions::ClickHouse { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })
@@ -723,6 +729,26 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
             Duration::from_secs(15)
         }
     }
+}
+
+const MANUAL_COMMIT_UNSUPPORTED: &str = "This database has no transactions, so manual commit is not available. Each statement takes effect at once.";
+
+async fn execute(
+    connection: &mut dyn Connection,
+    driver: &dyn DatabaseDriver,
+    sql: &str,
+    options: QueryOptions,
+    max_schema_bytes: usize,
+) -> Result<Box<dyn ResultCursor>> {
+    if !options.auto_commit && !driver.capabilities().transactions {
+        return Err(DriverError::new(
+            ErrorKind::Unsupported,
+            MANUAL_COMMIT_UNSUPPORTED,
+        ));
+    }
+    connection
+        .execute_bounded(sql, options, max_schema_bytes)
+        .await
 }
 
 type OpenedSession = (Box<dyn Connection>, Option<String>, Option<bool>);
@@ -1028,7 +1054,9 @@ pub(crate) async fn run(
                 | Command::NextResult { .. }
                 | Command::Fetch { .. }
                 | Command::Release(_)
+                | Command::RunSqlFile { .. }
         );
+        let script = matches!(command, Command::RunSqlFile { .. });
         match command {
             Command::SqlMode { request_token } => {
                 let outcome = if let Some(current) = active.as_mut() {
@@ -1197,46 +1225,16 @@ pub(crate) async fn run(
             }
             Command::Edit {
                 batch,
-                mut history,
+                history,
                 request_token,
             } => {
-                let outcome =
-                    metadata_operation(connection.apply_edit_batch(batch), &mut shutdown).await;
-                if let Some(history) = &mut history {
-                    history.bind_events(events.clone());
-                    match &outcome {
-                        Ok(summary) => {
-                            let rows = summary.affected_rows.iter().sum();
-                            history
-                                .finish(crate::HistoryStatus::Completed, Some(rows))
-                                .await;
-                        }
-                        Err(error) => history.fail(error.kind).await,
-                    }
-                }
-                match outcome {
-                    Ok(summary) => {
-                        send(
-                            &events,
-                            Event::EditApplied {
-                                connection: id,
-                                request_token,
-                                summary,
-                            },
-                        )
-                        .await
-                    }
-                    Err(error) => {
-                        send(
-                            &events,
-                            Event::EditFailed {
-                                connection: id,
-                                request_token,
-                                error,
-                            },
-                        )
-                        .await
-                    }
+                let work = edit::Edit {
+                    batch,
+                    history,
+                    request_token,
+                };
+                if edit::run(connection.as_mut(), id, work, &mut shutdown, &events).await {
+                    break;
                 }
             }
             Command::Execute {
@@ -1308,7 +1306,7 @@ pub(crate) async fn run(
                     }
                 } else {
                     perform(
-                        connection.execute_bounded(&sql, options, raw_limit),
+                        execute(&mut *connection, &*driver, &sql, options, raw_limit),
                         cancel.clone(),
                         Control {
                             query,
@@ -2222,71 +2220,16 @@ pub(crate) async fn run(
                     .await
                 }
             },
-            Command::ExportTables {
-                export,
-                targets,
-                cancellation,
-            } => {
+            transfer @ (Command::ExportTables { .. }
+            | Command::ImportTable { .. }
+            | Command::RunSqlFile { .. }
+            | Command::Backup { .. }) => {
                 close_active(active, &events).await;
-                table_export::run(
-                    connection.as_mut(),
-                    export,
-                    targets,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
-            }
-            Command::ImportTable {
-                import,
-                request,
-                cancellation,
-            } => {
-                close_active(active, &events).await;
-                table_import::run(
-                    connection.as_mut(),
-                    import,
-                    *request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
-            }
-            Command::RunSqlFile {
-                run,
-                request,
-                cancellation,
-            } => {
-                close_active(active, &events).await;
-                sql_file::run(
-                    connection.as_mut(),
-                    run,
-                    request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
-            }
-            Command::Backup {
-                run,
-                request,
-                cancellation,
-                profile,
-            } => {
-                close_active(active, &events).await;
-                backup::run(
-                    connection.as_mut(),
-                    (&backup_target, profile.as_deref()),
-                    run,
-                    *request,
-                    cancellation,
-                    &events,
-                    &shutdown,
-                )
-                .await
+                let session = connection.as_mut();
+                if transfer::run(session, transfer, &backup_target, &shutdown, grace, &events).await
+                {
+                    break;
+                }
             }
             Command::SwitchDatabase {
                 options,
@@ -2437,10 +2380,9 @@ pub(crate) async fn run(
                 }
             }
             Command::Release(query) => {
-                stores.remove(&query);
-                views.remove(&query);
                 readers.remove(&query);
                 cache.remove(query);
+                dispose_all([stores.remove(&query), views.remove(&query)]).await;
                 if active.as_ref().is_some_and(|a| a.id == query) {
                     close_active(active, &events).await;
                 }
@@ -2461,6 +2403,9 @@ pub(crate) async fn run(
                     },
                 )
                 .await;
+            }
+            if script {
+                show_transaction(&events, id, &state).await;
             }
             route.follow(state);
         }
@@ -2484,20 +2429,12 @@ pub(crate) async fn run(
             history.fail(ErrorKind::Disconnected).await;
         }
         old.history.take();
-        failure(
-            &events,
-            old.id,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        if !old.completed {
+            failure(&events, old.id, connection_closed()).await;
+        }
     }
     if let Some(old) = object_active.take() {
-        failure(
-            &events,
-            old.id,
-            DriverError::new(ErrorKind::Disconnected, "Connection closed"),
-        )
-        .await;
+        failure(&events, old.id, connection_closed()).await;
     }
     let queued = end_queued_history(&mut commands, &events).await;
     fail_queued_queries(queued, &events).await;

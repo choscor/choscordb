@@ -8,13 +8,14 @@ workspace = true
 [lib]
 crate-type = ["staticlib", "rlib"]
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 choscordb-bridge-guard = { path = "../bridge-guard" }
 choscordb-credentials = { path = "../credentials" }
 choscordb-core = { path = "../core" }
 choscordb-diagnostics = { path = "../diagnostics" }
 choscordb-driver-api = { path = "../driver-api" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
+choscordb-driver-clickhouse = { path = "../driver-clickhouse" }
 choscordb-driver-duckdb = { path = "../driver-duckdb" }
 choscordb-driver-mysql = { path = "../driver-mysql" }
 choscordb-driver-mssql = { path = "../driver-mssql" }
@@ -33,5 +34,5 @@ zeroize = "1"
 cxx-build = "1"
 
 [dev-dependencies]
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 tempfile = "3"

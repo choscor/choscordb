@@ -1,4 +1,5 @@
 mod component;
+mod component_machine;
 mod fetch;
 mod install;
 mod network;

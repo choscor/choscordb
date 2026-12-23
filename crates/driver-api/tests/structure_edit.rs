@@ -934,3 +934,219 @@ fn a_grid_edit_refuses_a_missing_column_an_empty_type_and_an_unknown_null_rule()
         "The NULL rule \"maybe\" is not valid."
     );
 }
+
+#[derive(Clone, Copy)]
+struct ClickHouseRules;
+impl StructureDialect for ClickHouseRules {
+    fn sql(&self) -> GridEditDriver {
+        GridEditDriver::ClickHouse
+    }
+    fn column_types(&self) -> &'static [&'static str] {
+        &["String"]
+    }
+    fn create_reason(&self, kind: StructureChangeKind) -> Option<&'static str> {
+        (kind == K::AddForeignKey).then_some("No foreign keys.")
+    }
+    fn rebuild_reason(&self, kind: StructureChangeKind) -> Option<&'static str> {
+        (kind == K::PrimaryKey).then_some("Fixed primary key.")
+    }
+    fn column_alter_reason(&self) -> Option<&'static str> {
+        None
+    }
+    fn column_comment_reason(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+fn clickhouse(
+    new_table: bool,
+    columns: &[(&str, &str, bool)],
+    changes: &[StructureChange],
+) -> Result<Vec<String>, String> {
+    let table = StructureTable {
+        qualified_name: r#""db"."a\\b""c""#.into(),
+        new_table,
+        columns: columns
+            .iter()
+            .map(|(name, data_type, nullable)| StructureColumn {
+                name: (*name).into(),
+                data_type: (*data_type).into(),
+                nullable: *nullable,
+            })
+            .collect(),
+        indexes: vec!["old".into()],
+        keys: vec![],
+    };
+    plan_structure(&table, &ClickHouseRules, changes).map_err(|error| error.to_string())
+}
+
+#[test]
+fn clickhouse_alters_columns_with_modify_and_wraps_nullable_types() {
+    let columns = [
+        ("id", "UInt64", false),
+        ("tag", "LowCardinality(Nullable(String))", true),
+        ("list", "Array(String)", false),
+    ];
+    let sql = |changes: &[StructureChange]| clickhouse(false, &columns, changes);
+    let head = r#"ALTER TABLE "db"."a\\b""c" "#;
+    for (changed, expected) in [
+        (
+            change(
+                K::AddColumn,
+                &[
+                    ("name", r"x\y"),
+                    ("type", "Enum8('a b' = -1, 'c' = 2)"),
+                    ("default", "'c'"),
+                    ("comment", r"it's \ x"),
+                ],
+            ),
+            vec![
+                r#"ADD COLUMN "x\\y" Nullable(Enum8('a b' = -1, 'c' = 2)) DEFAULT 'c' COMMENT 'it''s \\ x'"#,
+            ],
+        ),
+        (
+            change(
+                K::AddColumn,
+                &[
+                    ("name", "l"),
+                    ("type", "Array(Int8)"),
+                    ("not_null", "true"),
+                    ("default", "[1, 2]"),
+                ],
+            ),
+            vec![r#"ADD COLUMN "l" Array(Int8) DEFAULT [1, 2]"#],
+        ),
+        (
+            change(
+                K::ChangeColumn,
+                &[
+                    ("column", "tag"),
+                    ("nullability", "not_null"),
+                    ("default", "'x'"),
+                    ("comment", "c"),
+                    ("name", "label"),
+                ],
+            ),
+            vec![
+                r#"MODIFY COLUMN "tag" LowCardinality(String) DEFAULT 'x'"#,
+                r#"COMMENT COLUMN "tag" 'c'"#,
+                r#"RENAME COLUMN "tag" TO "label""#,
+            ],
+        ),
+        (
+            change(
+                K::ChangeColumn,
+                &[("column", "tag"), ("type", "FixedString(3)")],
+            ),
+            vec![r#"MODIFY COLUMN "tag" Nullable(FixedString(3))"#],
+        ),
+        (
+            change(K::ChangeColumn, &[("column", "id"), ("default", "7")]),
+            vec![r#"MODIFY COLUMN "id" DEFAULT 7"#],
+        ),
+        (
+            change(
+                K::ChangeColumn,
+                &[("column", "id"), ("drop_default", "true")],
+            ),
+            vec![r#"MODIFY COLUMN "id" REMOVE DEFAULT"#],
+        ),
+        (
+            change(K::DropColumn, &[("column", "id")]),
+            vec![r#"DROP COLUMN "id""#],
+        ),
+        (
+            change(K::AddIndex, &[("name", "i"), ("columns", "id, tag")]),
+            vec![r#"ADD INDEX "i" ("id", "tag") TYPE minmax GRANULARITY 1"#],
+        ),
+        (
+            change(K::DropIndex, &[("index", "old")]),
+            vec![r#"DROP INDEX "old""#],
+        ),
+    ] {
+        let expected: Vec<String> = expected
+            .iter()
+            .map(|clause| format!("{head}{clause}"))
+            .collect();
+        assert_eq!(sql(&[changed]).unwrap(), expected);
+    }
+    for (changed, message) in [
+        (
+            change(
+                K::ChangeColumn,
+                &[("column", "list"), ("nullability", "null")],
+            ),
+            "ClickHouse cannot store NULL in the type Array. Require a value for the column.",
+        ),
+        (
+            change(
+                K::AddColumn,
+                &[
+                    ("name", "n"),
+                    ("type", "Nullable(Int8)"),
+                    ("not_null", "true"),
+                ],
+            ),
+            "The type Nullable(Int8) allows NULL. Remove Nullable from the type or allow NULL.",
+        ),
+        (
+            change(
+                K::AddColumn,
+                &[("name", "n"), ("type", "Int8 CODEC(ZSTD), x Int8")],
+            ),
+            r#"The type "Int8 CODEC(ZSTD), x Int8" is not valid."#,
+        ),
+        (
+            change(
+                K::AddIndex,
+                &[("name", "i"), ("columns", "id"), ("unique", "true")],
+            ),
+            "ClickHouse has no unique indexes.",
+        ),
+        (
+            change(K::PrimaryKey, &[("columns", "id")]),
+            "Fixed primary key.",
+        ),
+    ] {
+        assert_eq!(sql(&[changed]).unwrap_err(), format!("Change 1: {message}"));
+    }
+}
+
+#[test]
+fn clickhouse_new_tables_name_the_engine_and_the_sorting_key() {
+    let id = change(
+        K::AddColumn,
+        &[("name", "id"), ("type", "UInt64"), ("not_null", "true")],
+    );
+    let note = change(K::AddColumn, &[("name", "note"), ("type", "String")]);
+    let key = |columns: &str| change(K::PrimaryKey, &[("columns", columns)]);
+    let index = change(K::AddIndex, &[("name", "i"), ("columns", "note")]);
+    assert_eq!(
+        clickhouse(true, &[], &[id.clone(), note.clone(), key("id"), index]).unwrap(),
+        [
+            r#"CREATE TABLE "db"."a\\b""c" (
+  "id" UInt64,
+  "note" Nullable(String)
+)
+ENGINE = MergeTree
+ORDER BY ("id")"#,
+            r#"ALTER TABLE "db"."a\\b""c" ADD INDEX "i" ("note") TYPE minmax GRANULARITY 1"#,
+        ]
+    );
+    assert!(
+        clickhouse(true, &[], std::slice::from_ref(&id)).unwrap()[0]
+            .ends_with("ENGINE = MergeTree\nORDER BY tuple()")
+    );
+    assert_eq!(
+        clickhouse(true, &[], &[id.clone(), note, key("id, note")]).unwrap_err(),
+        "Change 3: The primary key column note allows NULL. Require a value for it."
+    );
+    let foreign = change(
+        K::AddForeignKey,
+        &[("columns", "id"), ("ref_table", "t"), ("ref_columns", "id")],
+    );
+    assert_eq!(
+        clickhouse(true, &[], &[id, foreign]).unwrap_err(),
+        "Change 2: No foreign keys."
+    );
+}

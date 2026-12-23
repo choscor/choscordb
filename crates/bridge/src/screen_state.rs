@@ -4,6 +4,7 @@ use choscordb_core::{
     grid_edit_machine::{self, EditPhase, GridEditEvent, GridEditState, TransactionPhase},
     panel_machine::{self, PanelEvent, PanelFacts, PanelKind, PanelState, PanelWork},
     pin_machine::{self, PinEvent, PinState},
+    profile_form_machine::{self, ProfileFormEvent, ProfileFormState},
     profile_test_machine::{self, ProfileTestEvent, ProfileTestState},
     query_machine::{self, QueryEvent, QueryState},
     updater_machine::{self, UpdaterEvent, UpdaterState},
@@ -439,6 +440,67 @@ pub fn pin_presentation(state: ffi::PinStateDto, detail: &str) -> ffi::Presentat
     }
 }
 
+fn profile_form_state(dto: ffi::ProfileFormStateDto) -> Result<ProfileFormState, String> {
+    use ffi::ProfileFormStateDto as D;
+    Ok(match dto {
+        D::Ready => ProfileFormState::Ready,
+        D::Loading => ProfileFormState::Loading,
+        D::Changing => ProfileFormState::Changing,
+        D::ChangingToConnect => ProfileFormState::ChangingToConnect,
+        D::LoadingToConnect => ProfileFormState::LoadingToConnect,
+        D::Testing => ProfileFormState::Testing,
+        D::Connecting => ProfileFormState::Connecting,
+        _ => return Err(unknown("connection form state", dto.repr)),
+    })
+}
+
+fn profile_form_state_dto(state: ProfileFormState) -> ffi::ProfileFormStateDto {
+    use ffi::ProfileFormStateDto as D;
+    match state {
+        ProfileFormState::Ready => D::Ready,
+        ProfileFormState::Loading => D::Loading,
+        ProfileFormState::Changing => D::Changing,
+        ProfileFormState::ChangingToConnect => D::ChangingToConnect,
+        ProfileFormState::LoadingToConnect => D::LoadingToConnect,
+        ProfileFormState::Testing => D::Testing,
+        ProfileFormState::Connecting => D::Connecting,
+    }
+}
+
+fn profile_form_event(dto: ffi::ProfileFormEventDto) -> Result<ProfileFormEvent, String> {
+    use ffi::ProfileFormEventDto as D;
+    Ok(match dto {
+        D::Load => ProfileFormEvent::Load,
+        D::Change => ProfileFormEvent::Change,
+        D::ChangeToConnect => ProfileFormEvent::ChangeToConnect,
+        D::Test => ProfileFormEvent::Test,
+        D::Connect => ProfileFormEvent::Connect,
+        D::Stored => ProfileFormEvent::Stored,
+        D::Listed => ProfileFormEvent::Listed,
+        D::Finished => ProfileFormEvent::Finished,
+        D::Failed => ProfileFormEvent::Failed,
+        D::Close => ProfileFormEvent::Close,
+        _ => return Err(unknown("connection form event", dto.repr)),
+    })
+}
+
+pub fn profile_form_transition(
+    state: ffi::ProfileFormStateDto,
+    event: ffi::ProfileFormEventDto,
+) -> ffi::ProfileFormTransitionDto {
+    let (allowed, next, error) = match (profile_form_state(state), profile_form_event(event)) {
+        (Ok(current), Ok(event)) => {
+            transition(current, profile_form_machine::step(&current, &event))
+        }
+        (Err(error), _) | (_, Err(error)) => (false, ProfileFormState::Ready, error),
+    };
+    ffi::ProfileFormTransitionDto {
+        allowed,
+        state: profile_form_state_dto(next),
+        error,
+    }
+}
+
 fn profile_test_state(dto: ffi::ProfileTestStateDto) -> Result<ProfileTestState, String> {
     use ffi::ProfileTestStateDto as D;
     Ok(match dto {
@@ -517,6 +579,7 @@ fn grid_edit_state(dto: ffi::GridEditStateDto) -> Result<GridEditState, String> 
         E::Planning => EditPhase::Planning,
         E::Applying => EditPhase::Applying,
         E::Failed => EditPhase::Failed,
+        E::Unknown => EditPhase::Unknown,
         _ => return Err(unknown("edit phase", dto.edits.repr)),
     };
     let transaction = match dto.transaction {
@@ -537,6 +600,7 @@ fn grid_edit_state_dto(state: GridEditState) -> ffi::GridEditStateDto {
             EditPhase::Planning => E::Planning,
             EditPhase::Applying => E::Applying,
             EditPhase::Failed => E::Failed,
+            EditPhase::Unknown => E::Unknown,
         },
         transaction: match state.transaction {
             TransactionPhase::Inactive => T::Inactive,
@@ -556,6 +620,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::Apply => GridEditEvent::Apply,
         D::Applied => GridEditEvent::Applied,
         D::ApplyFailed => GridEditEvent::ApplyFailed,
+        D::ApplyUnknown => GridEditEvent::ApplyUnknown,
         D::Discard => GridEditEvent::Discard,
         D::Begin => GridEditEvent::Begin,
         D::Commit => GridEditEvent::Commit,
@@ -726,6 +791,7 @@ pub fn profile_operation_presentation(
         Dto::ConnectionClosed => Operation::ConnectionClosed,
         Dto::ProfileMissing => Operation::ProfileMissing,
         Dto::ListRefreshFailed => Operation::ListRefreshFailed,
+        Dto::FailedAfterClose => Operation::FailedAfterClose,
         _ => return invalid(format!("Unknown connection operation {}.", operation.repr)),
     };
     presentation(present_operation(operation, detail))

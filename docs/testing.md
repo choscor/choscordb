@@ -13,11 +13,11 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | Property | `cargo test --workspace --locked --test "*properties"` | Rules that must be true for each input. The inputs come from `crates/test-inputs`. |
 | Fuzz | `python3 scripts/ci/fuzz.py run` | Damaged input for the Rust code that reads data from files and servers. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests that need a running server or the DuckDB engine. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
+The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
 
 ## Column type catalogs
@@ -36,6 +36,8 @@ The test fails in these conditions:
 
 To add a type, add an entry to `types`.
 If the app cannot edit or export a type, give the reason in `not_editable` or `not_exportable`.
+If the type does not accept a `NULL` suffix, give the reason in `no_null_suffix`.
+If the app only adds rows to a product, give the reason in `inserts_only`.
 If a name that the server offers is not a column type, give the reason in `not_a_column_type`.
 To add a product, add its catalog to `CATALOGS` in `catalog.rs`, its connection to `servers.rs` and one test to `main.rs`.
 
@@ -164,6 +166,27 @@ In GitHub Actions, the Linux workflow keeps the pictures of a failed run as `scr
 To approve these pictures, download them and add `--from <folder>` to the command.
 
 A new Qt version can draw the text differently. Then approve all the pictures in the pull request that changes the version.
+
+## Display scaling
+
+`screen-scaling` opens the same screens at 125% and 150%, on Linux only. On each screen, it makes sure of these points:
+
+- No text is cut, and no control is outside its dialog or on top of a different control.
+- Each thin line is sharp. A line that is not on the pixels of the display looks wide and gray.
+
+Use `pixelFrame` to paint a border or a filled shape. It moves the edges to the pixels of the display.
+The test ignores the borders that a Qt style sheet draws: table headers, scroll bars, labels and the buttons of a message box.
+Qt cannot move those borders.
+
+To see a screen at 150%, run `screen-pictures` with the same settings:
+
+```sh
+QT_SCALE_FACTOR=1.5 CHOSCORDB_SCREEN_PICTURES=/tmp/pictures \
+QT_QPA_PLATFORM=offscreen:configfile=$PWD/tests/desktop/screens/large_screen.json \
+build/dev/choscordb-screen-pictures-tests lightMainScreensMatch:start
+```
+
+The comparison fails, because the approved pictures are for 100%. The test writes the picture first.
 
 ## Sharded native tests
 
@@ -383,6 +406,38 @@ If this variable is not set, the live SQL Server tests do not run.
    cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
    ```
 
+## ClickHouse fixture
+
+The ClickHouse tests need a disposable ClickHouse 26.12 server.
+`CHOSCORDB_TEST_CLICKHOUSE` names the server as `user/password@host:port/database`. The port is the HTTP port.
+If this variable is not set, the live ClickHouse tests do not run.
+
+1. Start the server:
+
+   ```sh
+   docker run --detach --name choscordb-clickhouse --publish 127.0.0.1:8123:8123 \
+     --env CLICKHOUSE_USER=choscor --env CLICKHOUSE_PASSWORD=Choscordb_test1 \
+     --env CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.12
+   ```
+
+2. Name the server:
+
+   ```sh
+   export CHOSCORDB_TEST_CLICKHOUSE=choscor/Choscordb_test1@127.0.0.1:8123/default
+   ```
+
+3. Run the driver tests:
+
+   ```sh
+   cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
+   ```
+
+4. Run the core tests:
+
+   ```sh
+   cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1
+   ```
+
 ## CockroachDB, YugabyteDB and TiDB fixtures
 
 CockroachDB and YugabyteDB use the PostgreSQL driver. TiDB uses the MySQL driver.
@@ -510,8 +565,7 @@ python3 scripts/integration/oracle_ssl.py
 ```
 
 - To test some servers only, give their names, for example `network_matrix.py postgres mysql`.
-- To keep the servers for more than one test run, add `--hold`.
-  The command prints the variable that the tests need.
+- To keep the servers for more than one test run, add `--hold`. It opens a shell that has the servers in `CHOSCORDB_NETWORK_MATRIX`. Leave the shell to remove the servers.
 - If Docker Hub refuses a download, give a mirror, for example `--mirror mirror.gcr.io`.
 
 The scripts make new certificate authorities, certificates and SSH keys for each run.

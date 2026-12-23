@@ -1,0 +1,32 @@
+{
+  "modes": ["StopOnError", "ContinueOnError", "Transaction"],
+  "states": ["Ready", "Beginning", "Running", "Committing", "RollingBack", "Finished", "Failed", "Lost", "Unknown"],
+  "events": ["Start", "Done", "Refused", "Stopped", "Lost"],
+  "transitions": [
+    ["ContinueOnError", "Ready", "Start", "Running"],
+    ["ContinueOnError", "Running", "Done", "Finished"],
+    ["ContinueOnError", "Running", "Lost", "Lost"],
+    ["ContinueOnError", "Running", "Refused", "Running"],
+    ["ContinueOnError", "Running", "Stopped", "Failed"],
+    ["StopOnError", "Ready", "Start", "Running"],
+    ["StopOnError", "Running", "Done", "Finished"],
+    ["StopOnError", "Running", "Lost", "Lost"],
+    ["StopOnError", "Running", "Refused", "Failed"],
+    ["StopOnError", "Running", "Stopped", "Failed"],
+    ["Transaction", "Beginning", "Done", "Running"],
+    ["Transaction", "Beginning", "Lost", "Lost"],
+    ["Transaction", "Beginning", "Refused", "Failed"],
+    ["Transaction", "Beginning", "Stopped", "RollingBack"],
+    ["Transaction", "Committing", "Done", "Finished"],
+    ["Transaction", "Committing", "Lost", "Unknown"],
+    ["Transaction", "Committing", "Refused", "RollingBack"],
+    ["Transaction", "Ready", "Start", "Beginning"],
+    ["Transaction", "RollingBack", "Done", "Failed"],
+    ["Transaction", "RollingBack", "Lost", "Lost"],
+    ["Transaction", "RollingBack", "Refused", "Failed"],
+    ["Transaction", "Running", "Done", "Committing"],
+    ["Transaction", "Running", "Lost", "Lost"],
+    ["Transaction", "Running", "Refused", "RollingBack"],
+    ["Transaction", "Running", "Stopped", "RollingBack"]
+  ]
+}

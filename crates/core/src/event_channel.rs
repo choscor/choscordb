@@ -1,56 +1,52 @@
 use crate::Event;
+use crate::signal_machine::{SignalEvent, SignalPhase, step};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use tokio::sync::mpsc;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Phase {
-    #[default]
-    Idle,
-    Raised,
-    Delivered,
-    Closed,
-}
-
 #[derive(Debug, Default)]
 pub struct EventSignal {
-    phase: Mutex<Phase>,
+    phase: Mutex<SignalPhase>,
     changed: Condvar,
 }
 
 impl EventSignal {
-    fn phase(&self) -> MutexGuard<'_, Phase> {
+    fn phase(&self) -> MutexGuard<'_, SignalPhase> {
         self.phase.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    pub fn raise(&self) {
+    fn fire(&self, event: SignalEvent) {
         let mut phase = self.phase();
-        if *phase == Phase::Idle {
-            *phase = Phase::Raised;
+        if let Some(next) = step(*phase, event) {
+            *phase = next;
             drop(phase);
-            self.changed.notify_all();
+            if matches!(next, SignalPhase::Raised | SignalPhase::Closed) {
+                self.changed.notify_all();
+            }
         }
+    }
+    pub fn raise(&self) {
+        self.fire(SignalEvent::Raise);
     }
     pub fn wait(&self) -> bool {
-        let mut phase = self
-            .changed
-            .wait_while(self.phase(), |phase| {
-                matches!(phase, Phase::Idle | Phase::Delivered)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        if *phase == Phase::Closed {
-            return false;
+        let mut phase = self.phase();
+        loop {
+            if let Some(next) = step(*phase, SignalEvent::Wake) {
+                *phase = next;
+                return true;
+            }
+            if *phase == SignalPhase::Closed {
+                return false;
+            }
+            phase = self
+                .changed
+                .wait(phase)
+                .unwrap_or_else(PoisonError::into_inner);
         }
-        *phase = Phase::Delivered;
-        true
     }
     pub fn acknowledge(&self) {
-        let mut phase = self.phase();
-        if *phase != Phase::Closed {
-            *phase = Phase::Idle;
-        }
+        self.fire(SignalEvent::Acknowledge);
     }
     pub fn close(&self) {
-        *self.phase() = Phase::Closed;
-        self.changed.notify_all();
+        self.fire(SignalEvent::Close);
     }
 }
 
@@ -124,7 +120,7 @@ mod tests {
         signal.raise();
         assert!(signal.wait());
         signal.raise();
-        assert_eq!(*signal.phase(), Phase::Delivered);
+        assert_eq!(*signal.phase(), SignalPhase::Delivered);
         signal.acknowledge();
         signal.raise();
         assert!(signal.wait());
@@ -192,6 +188,6 @@ mod tests {
         }
         drop(receiver);
         assert!(sender.try_send(event()).is_err());
-        assert_eq!(*sender.signal().phase(), Phase::Idle);
+        assert_eq!(*sender.signal().phase(), SignalPhase::Idle);
     }
 }

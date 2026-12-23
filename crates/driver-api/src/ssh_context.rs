@@ -1,5 +1,5 @@
 use crate::{Result, Secret, SshTunnel};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use std::{collections::BTreeMap, sync::OnceLock};
 type Digest = Hmac<Sha256>;

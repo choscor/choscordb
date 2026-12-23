@@ -12,6 +12,10 @@ pub fn trigger_script_kinds() -> Vec<ffi::TriggerScriptKindDto> {
         .collect()
 }
 
+pub fn has_triggers(driver: &str) -> bool {
+    choscordb_core::has_triggers(driver)
+}
+
 pub fn trigger_script(dto: &ffi::TriggerScriptDto) -> ffi::SqlPlanDto {
     let script = TriggerScript::from_code(&dto.kind)
         .ok_or_else(|| "Choose a trigger action.".to_string())

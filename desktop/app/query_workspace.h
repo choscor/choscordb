@@ -365,6 +365,8 @@ class QueryWorkspace final : public QObject {
     void reportValueSaved(qint64 bytes, const QString& path, const QString& error);
     void handleCommandFailure(const QString& error);
     void handleConnectionFailure(const BridgeEvent& event);
+    void forgetConnection(quint64 connection);
+    QString endConnectionAttempt(quint64 connection);
     void fetchPage(quint64 page);
     void presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows);
     void keepPreviousResult(const QString& failure);

@@ -19,6 +19,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
 | `driver-mssql` | SQL Server and Azure SQL driver over TDS, with disk-backed results and bounded pages. |
+| `driver-clickhouse` | ClickHouse driver over the HTTP interface, with disk-backed results and bounded pages. |
 | `driver-duckdb` | DuckDB driver over the DuckDB C API. The engine library is a separate download. |
 | `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
@@ -139,9 +140,17 @@ This section keeps only the reasons that the code does not show.
   A step that is larger than the limit clears the history. An earlier step cannot apply after it.
 - Undo changes only staged grid edits. An undo step cannot restore data that the database committed.
   Thus a new page or an applied change set clears the history.
+- `edit_outcome.rs` in `crates/core` classifies a connection loss while the server saves an edit or an import.
+  If all statements ran, the commit can be complete. Then the error kind is `OutcomeUnknown`.
+- The grid edit machine keeps the staged edits in the `Unknown` phase. It tells the person to check the data.
+  The app must not report that such edits failed, because a second apply can write them twice.
+- An edit or an import that loses the connection also closes the connection in the engine.
+  A completed query keeps its state when the connection closes.
+- PostgreSQL gives the short type names, such as `int4`, for the columns of a query result.
+  The edit rules in `grid_edit.rs` accept the short name and the declared name of each type.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
-  DuckDB also only makes the plan.
+  DuckDB and ClickHouse also only make the plan.
   For Oracle and SQL Server, the driver reads the plan rows and does not run the statement.
 
 ### Object actions and DDL
@@ -154,6 +163,10 @@ This section keeps only the reasons that the code does not show.
   If the new session fails, the old session stays.
 - A PostgreSQL trigger definition starts with its trigger function. Thus Edit can change the function body.
 - MySQL and MariaDB read the columns and the triggers in one paged query, so the page offsets stay correct.
+- ClickHouse has no transactions. If a batch fails, the statements that ran before the failure stay.
+- A ClickHouse primary key is not unique, so it cannot identify one row.
+  Thus the grid can insert rows, but it cannot change or delete a row that is in the table.
+- ClickHouse has no foreign keys, so its table diagrams have no links.
 - DuckDB has no triggers. It renames a table only if the table has no index, and it cannot rename a sequence.
 - The SQLite and MySQL drivers put the schema name in each trigger definition.
   Thus Edit makes the trigger again in the schema of its table.
@@ -245,6 +258,37 @@ Its `step` function also returns one effect, for example `SendSave` or `Close`. 
   The user can also discard the work.
 - An edit after a failed save starts the save timer again.
 - After the user stops, each edit is stored or the user sees an error, and each close ends.
+
+`sql_file_machine.rs` decides what a SQL file run does after each statement. `SqlFile.tla` proves these promises:
+
+- A finished run has a result for each statement of the file.
+- A failed or lost run in a transaction saves nothing.
+- If the commit loses its answer, the user sees that the outcome is unknown.
+- Each run ends, also when the user cancels or the connection closes.
+
+A file can contain its own `BEGIN`. Thus the engine reads the transaction state after each run and sends it to the window.
+A run in a transaction does not start when a transaction is already open.
+A table export, a table import, a SQL file and a backup use `Stops` to hear a cancel and a closed connection.
+If the database does not stop the work in time, the engine closes the connection.
+An import is the exception: after a cancel, it waits for the rollback.
+
+`profile_form_machine.rs` decides what the connection dialog waits for. `ProfileForm.tla` proves these promises:
+
+- A closed dialog never connects. If an attempt runs when the user closes the dialog, the attempt stops.
+- The dialog shows the connection that the user asked for, also when older work ends later.
+- A password that the user typed stays with its connection. A closed dialog does not keep it.
+- Each save, list, test and connect ends, and the form becomes usable again.
+
+The dialog reads the saved connections again each time that it opens a saved connection.
+Thus an edit cannot put back an old value, for example an old row limit.
+If a save fails after the user closes the dialog, the window shows the error.
+
+`signal_machine.rs` decides when the engine wakes the window to read its events.
+The window reads at most 64 events in one turn. `Signal.tla` proves these promises:
+
+- The window shows each event that the engine sends, one time and in order, until the app closes.
+- A full reader wakes again after it makes space.
+- Wakes do not collect while the window is busy.
 
 ### Verification
 

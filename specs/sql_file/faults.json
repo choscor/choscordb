@@ -1,0 +1,42 @@
+[
+  {
+    "fault": "Loss ignored in continue mode.",
+    "find": "s = \"Running\" /\\ e = \"Lost\" -> \"Lost\"",
+    "replace": "s = \"Running\" /\\ e = \"Lost\" -> (IF m = \"ContinueOnError\" THEN \"Finished\" ELSE \"Lost\")"
+  },
+  {
+    "fault": "Lost commit is a failure.",
+    "find": "s = \"Committing\" /\\ e = \"Lost\" -> \"Unknown\"",
+    "replace": "s = \"Committing\" /\\ e = \"Lost\" -> \"Failed\""
+  },
+  {
+    "fault": "Refused commit ends.",
+    "find": "s = \"Committing\" /\\ e = \"Refused\" -> \"RollingBack\"",
+    "replace": "s = \"Committing\" /\\ e = \"Refused\" -> \"Finished\""
+  },
+  {
+    "fault": "Stop mode continues.",
+    "find": "[] OTHER -> \"Failed\")",
+    "replace": "[] OTHER -> \"Running\")"
+  },
+  {
+    "fault": "Cancel commits.",
+    "find": "e = \"Stopped\" -> IF m = \"Transaction\" THEN \"RollingBack\" ELSE \"Failed\"",
+    "replace": "e = \"Stopped\" -> IF m = \"Transaction\" THEN \"Committing\" ELSE \"Failed\""
+  },
+  {
+    "fault": "Lost session stays open.",
+    "find": "    \\/ Commit \\/ CommitLosesItsAnswer \\/ Rollback \\/ NoticeLoss \\/ GiveUp \\/ CloseSession",
+    "replace": "    \\/ Commit \\/ CommitLosesItsAnswer \\/ Rollback \\/ NoticeLoss \\/ GiveUp"
+  },
+  {
+    "fault": "Loss is not noticed.",
+    "find": "    \\/ Commit \\/ CommitLosesItsAnswer \\/ Rollback \\/ NoticeLoss \\/ GiveUp \\/ CloseSession",
+    "replace": "    \\/ Commit \\/ CommitLosesItsAnswer \\/ Rollback \\/ CloseSession"
+  },
+  {
+    "fault": "Unknown without commit.",
+    "find": "{\"Beginning\", \"RollingBack\"} /\\ e = \"Lost\" -> \"Lost\"",
+    "replace": "{\"Beginning\", \"RollingBack\"} /\\ e = \"Lost\" -> \"Unknown\""
+  }
+]

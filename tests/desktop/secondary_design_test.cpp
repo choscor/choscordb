@@ -367,6 +367,29 @@ class SecondaryDesignTest final : public QObject {
         QVERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isVisible());
     }
 
+    void clickHouseProfileChoiceUsesServerFieldsAndDefaultPort() {
+        using namespace choscordb;
+        EngineAdapter adapter;
+        ProfileDialog dialog(&adapter);
+        dialog.show();
+        auto* driver = dialog.findChild<QComboBox*>("profileDriver");
+        QTRY_VERIFY(driver->isEnabled());
+        auto* clickHouse = dialog.findChild<QPushButton*>("profileDriverClickHouse");
+        QVERIFY(clickHouse);
+        clickHouse->click();
+        QCOMPARE(driver->currentData().toString(), QString("clickhouse"));
+        QVERIFY(clickHouse->isChecked());
+        QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 8123);
+        QVERIFY(dialog.findChild<QLabel*>("profileDatabaseHelp")->text().contains("default"));
+        QVERIFY(dialog.findChild<QLineEdit*>("profileHost")->isVisible());
+        QVERIFY(dialog.findChild<QLineEdit*>("profileDatabase")->isVisible());
+        QVERIFY(!dialog.findChild<QLineEdit*>("profilePath")->isVisible());
+        QVERIFY(!dialog.findChild<QComboBox*>("profileConnectBy")->isVisibleTo(&dialog));
+        for (const auto* tab :
+             {"profileTabGeneral", "profileTabSsl", "profileTabSsh", "profileTabLabels"})
+            QVERIFY2(dialog.findChild<QPushButton*>(tab)->isVisible(), tab);
+    }
+
     void oracleProfileChoiceConnectsByServiceNameOrSid() {
         using namespace choscordb;
         EngineAdapter adapter;

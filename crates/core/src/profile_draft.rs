@@ -131,7 +131,17 @@ pub fn certificate_files_unsupported(driver: &str) -> &'static str {
 const SQL_SERVER_TLS_NOTE: &str = "Full verification uses the system certificates, so there are no certificate files to choose here.";
 const OPPORTUNISTIC_TLS: &str = "prefer";
 
-const SERVER_DRIVERS: [&str; 5] = ["postgres", "mysql", "mariadb", "oracle", "sqlserver"];
+const CLICKHOUSE_TLS_NOTE: &str = "The HTTPS port is usually 8443. The HTTP port is usually 8123.";
+const CLICKHOUSE_USER: &str = "default";
+const SERVER_DRIVERS: [&str; 6] = [
+    "postgres",
+    "mysql",
+    "mariadb",
+    "oracle",
+    "sqlserver",
+    "clickhouse",
+];
+const SOCKET_DRIVERS: [&str; 3] = ["postgres", "mysql", "mariadb"];
 
 fn server(driver: &str) -> bool {
     SERVER_DRIVERS.contains(&driver)
@@ -236,6 +246,7 @@ pub fn driver_form(driver: &str) -> DriverForm {
     let mysql = matches!(driver, "mysql" | "mariadb");
     let oracle = driver == "oracle";
     let sql_server = driver == "sqlserver";
+    let clickhouse = driver == "clickhouse";
     DriverForm {
         server: server(driver),
         file_example: match driver {
@@ -243,12 +254,13 @@ pub fn driver_form(driver: &str) -> DriverForm {
             "duckdb" => "/path/to/database.duckdb",
             _ => "",
         },
-        user_optional: mysql,
+        user_optional: mysql || clickhouse,
         database_required: oracle,
         database_help: match driver {
             "mysql" | "mariadb" => "If empty, the connection opens no database.",
             "postgres" => "If empty, the database name is the username.",
             "sqlserver" => "If empty, the connection opens the master database.",
+            "clickhouse" => "If empty, the connection opens the default database.",
             _ => "",
         },
         certificate_files: server(driver) && !oracle && !sql_server,
@@ -258,6 +270,8 @@ pub fn driver_form(driver: &str) -> DriverForm {
             ORACLE_TLS_NOTE
         } else if sql_server {
             SQL_SERVER_TLS_NOTE
+        } else if clickhouse {
+            CLICKHOUSE_TLS_NOTE
         } else {
             ""
         },
@@ -270,6 +284,7 @@ pub fn default_port(driver: &str) -> u16 {
         "mysql" | "mariadb" => 3306,
         "oracle" => 1521,
         "sqlserver" => 1433,
+        "clickhouse" => 8123,
         _ => 0,
     }
 }
@@ -310,6 +325,9 @@ pub fn with_defaults(mut draft: ProfileDraft) -> ProfileDraft {
             0 => default_port("postgres"),
             port => port,
         };
+    }
+    if draft.user.is_empty() && draft.driver == "clickhouse" {
+        draft.user = CLICKHOUSE_USER.into();
     }
     draft.connect_by = connect_by_for(&draft.driver, draft.connect_by);
     if draft.tls.is_empty() {
@@ -501,7 +519,7 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
             return error(field, "Credential exceeds the supported size.");
         }
     }
-    let socket = draft.host.starts_with('/');
+    let socket = draft.host.starts_with('/') && SOCKET_DRIVERS.contains(&draft.driver.as_str());
     if socket && draft.tls != "disable" && draft.tls != "prefer" {
         return error(
             DraftField::Host,

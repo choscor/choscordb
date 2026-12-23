@@ -19,7 +19,7 @@ namespace choscordb {
 using bridge_detail::fromRust;
 SqlFileDialog::SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidget* parent)
     : TransferDialog(adapter, parent), target_(std::move(target)), path_(new QLineEdit(this)),
-      mode_(codeLabelChoices(EngineAdapter::sqlFileModes(), this)),
+      mode_(codeLabelChoices(EngineAdapter::sqlFileModes(target_.driver), this)),
       errors_(new QPlainTextEdit(this)) {
     path_->setObjectName("sqlFilePath");
     auto* pathRow = new design::PathRow(path_, this);
@@ -98,7 +98,7 @@ void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value
         settle(ExportEvent::Fail,
                tr("%1 %n statement(s) failed.", nullptr, int(value.exported_tables)).arg(summary));
     } else if (kind == "sql_file_failed") {
-        const auto detail = QStringLiteral("%1 %2").arg(fromRust(value.error), summary);
+        const auto detail = QStringLiteral("%1 %2").arg(summary, fromRust(value.error));
         settleFailure(value, detail, detail);
     }
 }

@@ -181,6 +181,18 @@ struct DeferredValue<'a> {
     total: u64,
     fallback_type: Option<&'a str>,
 }
+fn sql_text(dialect: SqlDialect, text: &str) -> String {
+    match dialect {
+        SqlDialect::Sqlite | SqlDialect::Oracle | SqlDialect::SqlServer | SqlDialect::Duckdb => {
+            text.replace('\'', "''")
+        }
+        SqlDialect::Mysql => lowercase_hex(text.as_bytes()),
+        SqlDialect::Postgres | SqlDialect::ClickHouse => {
+            text.replace('\\', "\\\\").replace('\'', "''")
+        }
+    }
+}
+
 async fn deferred(
     source: &mut dyn ExportSource,
     sink: &mut dyn ExportSink,
@@ -278,7 +290,7 @@ async fn deferred(
                     ) => "HEXTORAW('",
                     (
                         ExportFormat::SqlInsert {
-                            dialect: SqlDialect::Duckdb,
+                            dialect: SqlDialect::Duckdb | SqlDialect::ClickHouse,
                             ..
                         },
                         DeferredKind::Binary,
@@ -299,7 +311,11 @@ async fn deferred(
                     ) => "N'",
                     (
                         ExportFormat::SqlInsert {
-                            dialect: SqlDialect::Sqlite | SqlDialect::Oracle | SqlDialect::Duckdb,
+                            dialect:
+                                SqlDialect::Sqlite
+                                | SqlDialect::Oracle
+                                | SqlDialect::Duckdb
+                                | SqlDialect::ClickHouse,
                             ..
                         },
                         DeferredKind::Text,
@@ -328,7 +344,7 @@ async fn deferred(
             if xlsx && cell_chars > crate::xlsx::XLSX_MAX_CELL_CHARS {
                 return Err(crate::xlsx::cell_too_long());
             }
-            write(sink, &hex(&chunk.bytes), count).await?;
+            write(sink, &lowercase_hex(&chunk.bytes), count).await?;
         } else {
             let mut bytes = Vec::with_capacity(carry.len() + chunk.bytes.len());
             bytes.extend_from_slice(&carry);
@@ -367,14 +383,7 @@ async fn deferred(
                     if valid.contains('\0') && !matches!(dialect, SqlDialect::Mysql) {
                         return Err(invalid());
                     }
-                    match dialect {
-                        SqlDialect::Sqlite
-                        | SqlDialect::Oracle
-                        | SqlDialect::SqlServer
-                        | SqlDialect::Duckdb => valid.replace('\'', "''"),
-                        SqlDialect::Mysql => hex(valid.as_bytes()),
-                        SqlDialect::Postgres => valid.replace('\\', "\\\\").replace('\'', "''"),
-                    }
+                    sql_text(*dialect, valid)
                 }
             };
             write(sink, &encoded, count).await?;
@@ -414,7 +423,7 @@ async fn deferred(
         ) => "', 'hex')",
         (
             ExportFormat::SqlInsert {
-                dialect: SqlDialect::Oracle | SqlDialect::Duckdb,
+                dialect: SqlDialect::Oracle | SqlDialect::Duckdb | SqlDialect::ClickHouse,
                 ..
             },
             DeferredKind::Binary,

@@ -1,5 +1,6 @@
 use crate::{Event, QueryState};
 use choscordb_driver_api::*;
+use choscordb_export::Cancellation;
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::{sync::watch, time::Instant};
 
@@ -17,11 +18,15 @@ pub(crate) struct Outcome<T> {
 }
 impl<T> Outcome<T> {
     fn finished(result: Result<T>) -> Self {
-        let poisoned = result
-            .as_ref()
-            .is_err_and(|error| error.kind == ErrorKind::Disconnected);
+        let poisoned = result.as_ref().is_err_and(session_lost);
         Self { result, poisoned }
     }
+}
+pub(crate) fn session_lost(error: &DriverError) -> bool {
+    matches!(
+        error.kind,
+        ErrorKind::Disconnected | ErrorKind::OutcomeUnknown
+    )
 }
 pub(crate) async fn signalled(receiver: &mut watch::Receiver<bool>) {
     loop {
@@ -30,6 +35,75 @@ pub(crate) async fn signalled(receiver: &mut watch::Receiver<bool>) {
         }
         if receiver.changed().await.is_err() {
             std::future::pending::<()>().await;
+        }
+    }
+}
+async fn settle<T>(
+    cancel: &dyn CancelHandle,
+    work: impl Future<Output = Result<T>>,
+    grace: Duration,
+) -> Option<(Result<()>, Result<T>)> {
+    tokio::time::timeout(grace, async { tokio::join!(cancel.cancel(), work) })
+        .await
+        .ok()
+}
+pub(crate) struct Stops {
+    pub cancellation: Cancellation,
+    pub shutdown: watch::Receiver<bool>,
+    pub grace: Duration,
+}
+pub(crate) fn connection_closing() -> DriverError {
+    DriverError::new(
+        ErrorKind::Disconnected,
+        "The connection closed before the work ended.",
+    )
+}
+impl Stops {
+    pub(crate) fn check(&self, cancelled: &str) -> Result<()> {
+        if *self.shutdown.borrow() {
+            return Err(connection_closing());
+        }
+        if self.cancellation.is_cancelled() {
+            return Err(DriverError::new(ErrorKind::Cancelled, cancelled));
+        }
+        Ok(())
+    }
+    pub(crate) async fn closed(&self) {
+        signalled(&mut self.shutdown.clone()).await;
+    }
+    pub(crate) async fn until_closed<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
+        tokio::select! {
+            biased;
+            result = work => result,
+            () = self.closed() => Err(connection_closing()),
+        }
+    }
+    pub(crate) async fn interruptible<T>(
+        &self,
+        cancel: Arc<dyn CancelHandle>,
+        work: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        tokio::pin!(work);
+        let closing = tokio::select! {
+            biased;
+            result = &mut work => return result,
+            () = self.closed() => true,
+            () = self.cancellation.cancelled() => false,
+        };
+        let result = self.stop(&*cancel, work).await;
+        result.map_err(|error| if closing { connection_closing() } else { error })
+    }
+    pub(crate) async fn stop<T>(
+        &self,
+        cancel: &dyn CancelHandle,
+        work: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        match settle(cancel, work, self.grace).await {
+            Some((_, result)) => result,
+            None => Err(DriverError::new(
+                ErrorKind::Disconnected,
+                "The database did not stop the work in time, so the connection closed.",
+            )),
         }
     }
 }
@@ -73,17 +147,13 @@ pub(crate) async fn perform<T>(
         _ = deadline => ErrorKind::Timeout,
         result = &mut future => return Outcome::finished(result),
     };
-    let settlement = tokio::time::timeout(control.grace, async {
-        let (cancel_result, work_result) = tokio::join!(cancel.cancel(), &mut future);
-        drop(work_result);
-        cancel_result
-    });
+    let settlement = settle(&*cancel, &mut future, control.grace);
     let notice = control.events.send(Event::QueryState {
         query: control.query,
         state: QueryState::Cancelling,
     });
     let (settled, _) = tokio::join!(settlement, notice);
-    let poisoned = !matches!(settled, Ok(Ok(())));
+    let poisoned = !matches!(settled, Some((Ok(()), _)));
     Outcome {
         result: Err(DriverError::new(
             reason,

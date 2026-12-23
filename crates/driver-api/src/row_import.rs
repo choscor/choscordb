@@ -1,4 +1,6 @@
-use crate::grid_edit::{identifier_delimiter, placeholder, quoted, typed_text, valid_qualified};
+use crate::grid_edit::{
+    INTEGER_RANGE, integer_fits, placeholder, quoted, typed_text, valid_qualified,
+};
 use crate::{EditStatement, GridEditDriver, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +44,7 @@ impl ImportConflict {
             GridEditDriver::Postgres | GridEditDriver::SqlServer | GridEditDriver::Duckdb => {
                 self != Self::Replace
             }
+            GridEditDriver::ClickHouse => self == Self::Stop,
             GridEditDriver::Oracle => false,
         }
     }
@@ -62,6 +65,7 @@ pub enum RowImportError {
     KeyNotMapped,
     RowShape,
     UnsupportedDriver,
+    IntegerRange,
 }
 
 impl std::fmt::Display for RowImportError {
@@ -75,6 +79,7 @@ impl std::fmt::Display for RowImportError {
             }
             Self::RowShape => "The import row does not match the import columns.",
             Self::UnsupportedDriver => "This connection cannot import files.",
+            Self::IntegerRange => INTEGER_RANGE,
         })
     }
 }
@@ -85,7 +90,7 @@ pub fn quote_import_identifier(
     driver: GridEditDriver,
     name: &str,
 ) -> Result<String, RowImportError> {
-    quoted(name, identifier_delimiter(driver)).map_err(|_| RowImportError::InvalidIdentifier)
+    quoted(name, driver).map_err(|_| RowImportError::InvalidIdentifier)
 }
 
 pub fn row_import_driver(driver: GridEditDriver) -> Result<GridEditDriver, RowImportError> {
@@ -94,14 +99,15 @@ pub fn row_import_driver(driver: GridEditDriver) -> Result<GridEditDriver, RowIm
         | GridEditDriver::Postgres
         | GridEditDriver::Mysql
         | GridEditDriver::SqlServer
-        | GridEditDriver::Duckdb => Ok(driver),
+        | GridEditDriver::Duckdb
+        | GridEditDriver::ClickHouse => Ok(driver),
         GridEditDriver::Oracle => Err(RowImportError::UnsupportedDriver),
     }
 }
 
 fn checked_target(driver: GridEditDriver, qualified_name: &str) -> Result<(), RowImportError> {
     row_import_driver(driver)?;
-    if valid_qualified(qualified_name, identifier_delimiter(driver) as u8) {
+    if valid_qualified(qualified_name, driver) {
         Ok(())
     } else {
         Err(RowImportError::InvalidIdentifier)
@@ -222,6 +228,7 @@ pub fn mysql_ignores_duplicates(sql: &str) -> bool {
 }
 
 pub fn row_import_statement(
+    driver: GridEditDriver,
     sql: &str,
     columns: &[ImportColumn],
     row: Vec<Option<String>>,
@@ -235,12 +242,24 @@ pub fn row_import_statement(
             .into_iter()
             .zip(columns)
             .map(|(value, column)| match value {
-                None => Value::Null,
-                Some(text) => typed_text(text, &column.database_type),
+                None => Ok(Value::Null),
+                Some(text) => {
+                    let value = typed_text(text, &column.database_type);
+                    integer_fits(driver, &column.database_type, &value)
+                        .then_some(value)
+                        .ok_or(RowImportError::IntegerRange)
+                }
             })
-            .collect(),
+            .collect::<Result<_, _>>()?,
         expected_rows: None,
     })
+}
+
+pub fn import_text_type(driver: GridEditDriver) -> &'static str {
+    match driver {
+        GridEditDriver::ClickHouse => "Nullable(String)",
+        _ => "TEXT",
+    }
 }
 
 pub fn create_import_table_sql(
@@ -255,8 +274,13 @@ pub fn create_import_table_sql(
         .zip(columns)
         .map(|(name, column)| format!("{name} {}", column.database_type))
         .collect();
+    let engine = if driver == GridEditDriver::ClickHouse {
+        crate::clickhouse::table_engine(None)
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "CREATE TABLE {qualified_name} ({})",
+        "CREATE TABLE {qualified_name} ({}){engine}",
         definitions.join(", ")
     ))
 }

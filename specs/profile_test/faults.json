@@ -1,0 +1,22 @@
+[
+  {
+    "fault": "An unknown host key is trusted without approval.",
+    "find": "e = \"HostKeyUnknown\" /\\ s = \"Testing\" -> \"AwaitingTrust\"",
+    "replace": "e = \"HostKeyUnknown\" /\\ s = \"Testing\" -> \"Trusted\""
+  },
+  {
+    "fault": "A failed test succeeds.",
+    "find": "e = \"TestFailed\" /\\ s = \"Testing\" -> \"Failed\"",
+    "replace": "e = \"TestFailed\" /\\ s = \"Testing\" -> \"Succeeded\""
+  },
+  {
+    "fault": "A failed approval is trusted.",
+    "find": "e = \"ApprovalFailed\" /\\ s = \"Trusting\" -> \"Failed\"",
+    "replace": "e = \"ApprovalFailed\" /\\ s = \"Trusting\" -> \"Trusted\""
+  },
+  {
+    "fault": "A test never ends.",
+    "find": "/\\ WF_vars(Settle)",
+    "replace": ""
+  }
+]

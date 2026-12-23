@@ -1,8 +1,11 @@
 #include "design_system/tabs/tab_indicator.h"
 #include "design_system/icons.h"
+#include "design_system/metrics/metrics.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QPainter>
 #include <QStyleOption>
+#include <QTabBar>
 #include <QWidget>
 
 namespace choscordb::design::detail {
@@ -39,4 +42,24 @@ bool drawTabIndicator(QStyle::PrimitiveElement element, const QStyleOption* opti
     return false;
 }
 
+bool paintsSegmentOutline(const QWidget* widget) {
+    const auto* bar = qobject_cast<const QTabBar*>(widget);
+    return bar && bar->currentIndex() >= 0 &&
+           bar->property("designTabVariant").toString() != QLatin1String("document");
+}
+
+void paintSegmentOutline(QWidget& widget) {
+    const auto& bar = static_cast<const QTabBar&>(widget);
+    const int current = bar.currentIndex();
+    const int margin = spacing(Spacing::Half);
+    const auto segment = bar.tabRect(current).adjusted(
+        current == 0 ? margin : 0, margin, current == bar.count() - 1 ? -margin : 0, -margin);
+    QPainter painter(&widget);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto frame = pixelFrame(painter, segment);
+    painter.setPen(QPen(resolvedThemeForWidget(widget).colors.line, frame.line));
+    painter.setBrush(Qt::NoBrush);
+    const qreal rounding = radius(Radius::Medium) - frame.line / 2;
+    painter.drawRoundedRect(frame.center(), rounding, rounding);
+}
 }

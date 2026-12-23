@@ -157,6 +157,22 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     placeholder_->setObjectName("quickSearchPlaceholder");
     layout->addWidget(placeholder_);
 
+    auto* footerSeparator = new QFrame(this);
+    footerSeparator->setObjectName("quickSearchFooterSeparator");
+    footerSeparator->setFrameShape(QFrame::HLine);
+    layout->addWidget(footerSeparator);
+    layout->addWidget(createFooter());
+
+    connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);
+    connect(list_, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
+    connect(list_, &QListWidget::currentRowChanged, this,
+            [this] { updateSelectedAccessibility(); });
+    updateStatus();
+}
+
+QuickSearchDialog::~QuickSearchDialog() = default;
+
+QWidget* QuickSearchDialog::createFooter() {
     auto* footer = new QWidget(this);
     footer->setObjectName("quickSearchFooter");
     auto* footerLayout = new QVBoxLayout(footer);
@@ -187,16 +203,8 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
                                footer);
     hints->setObjectName("quickSearchKeyHints");
     footerLayout->addWidget(hints);
-    layout->addWidget(footer);
-
-    connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);
-    connect(list_, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
-    connect(list_, &QListWidget::currentRowChanged, this,
-            [this] { updateSelectedAccessibility(); });
-    updateStatus();
+    return footer;
 }
-
-QuickSearchDialog::~QuickSearchDialog() = default;
 
 QString QuickSearchDialog::query() const {
     return input_->text();

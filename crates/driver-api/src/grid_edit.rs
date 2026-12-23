@@ -8,6 +8,7 @@ pub enum GridEditDriver {
     Oracle,
     SqlServer,
     Duckdb,
+    ClickHouse,
 }
 
 impl GridEditDriver {
@@ -19,6 +20,7 @@ impl GridEditDriver {
             "oracle" => Some(Self::Oracle),
             "sqlserver" => Some(Self::SqlServer),
             "duckdb" => Some(Self::Duckdb),
+            "clickhouse" => Some(Self::ClickHouse),
             _ => None,
         }
     }
@@ -91,6 +93,23 @@ pub enum GridEditError {
     BinaryReviewLimit,
     NoStatements,
     DriverUnsupported,
+    IntegerRange,
+}
+
+pub(crate) const INTEGER_RANGE: &str =
+    "A number is outside the range of its column type. Enter a smaller number.";
+
+pub(crate) fn integer_fits(driver: GridEditDriver, database_type: &str, value: &Value) -> bool {
+    if driver != GridEditDriver::ClickHouse {
+        return true;
+    }
+    match value {
+        Value::Integer(number) => {
+            crate::clickhouse::integer_fits(database_type, &number.to_string())
+        }
+        Value::Text(text) => crate::clickhouse::integer_fits(database_type, text),
+        _ => true,
+    }
 }
 
 impl GridEditError {
@@ -112,6 +131,7 @@ impl GridEditError {
             }
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
+            Self::IntegerRange => INTEGER_RANGE,
         }
     }
 }
@@ -143,16 +163,25 @@ fn comparable_postgres_type(database_type: &str) -> bool {
     matches!(
         database_type.as_str(),
         "integer"
+            | "int2"
+            | "int4"
+            | "int8"
             | "bigint"
             | "smallint"
+            | "bool"
             | "boolean"
             | "text"
             | "uuid"
             | "date"
             | "inet"
             | "cidr"
+            | "time"
+            | "timetz"
             | "time without time zone"
             | "time with time zone"
+            | "bpchar"
+            | "float4"
+            | "float8"
             | "real"
             | "double precision"
             | "jsonb"
@@ -172,6 +201,15 @@ fn shaped(request: &GridEditRequest) -> bool {
         })
 }
 
+fn parameter_style(driver: GridEditDriver) -> Option<&'static str> {
+    match driver {
+        GridEditDriver::Postgres | GridEditDriver::Duckdb => Some("$"),
+        GridEditDriver::Sqlite | GridEditDriver::Mysql | GridEditDriver::ClickHouse => Some("?"),
+        GridEditDriver::SqlServer => Some("@P"),
+        GridEditDriver::Oracle => None,
+    }
+}
+
 pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
     let width = request.columns.len();
     let mut result = GridEditability {
@@ -184,14 +222,8 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         result.reason = Some(error.to_string());
         return result;
     }
-    let valid_style = match request.driver {
-        GridEditDriver::Postgres | GridEditDriver::Duckdb => request.parameter_style == "$",
-        GridEditDriver::Sqlite | GridEditDriver::Mysql => request.parameter_style == "?",
-        GridEditDriver::SqlServer => request.parameter_style == "@P",
-        GridEditDriver::Oracle => false,
-    };
-    let delimiter = identifier_delimiter(request.driver) as u8;
-    if !valid_qualified(&request.qualified_name, delimiter)
+    let valid_style = parameter_style(request.driver) == Some(request.parameter_style.as_str());
+    if !valid_qualified(&request.qualified_name, request.driver)
         || request
             .columns
             .iter()
@@ -215,7 +247,8 @@ pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
         result.reason = Some("Result columns do not match table metadata.".into());
         return result;
     }
-    let mut keyed = request.columns.iter().any(|column| column.key);
+    let mut keyed = request.driver != GridEditDriver::ClickHouse
+        && request.columns.iter().any(|column| column.key);
     let editability = result.editable.iter_mut().zip(&mut result.insert_editable);
     let opaque_column = |index| {
         let mut values = request.rows.iter().filter_map(|row| row.current.get(index));
@@ -262,7 +295,12 @@ pub(crate) fn identifier_delimiter(driver: GridEditDriver) -> char {
     }
 }
 
-pub(crate) fn valid_qualified(name: &str, delimiter: u8) -> bool {
+fn identifier_escapes(driver: GridEditDriver) -> bool {
+    driver == GridEditDriver::ClickHouse
+}
+
+pub(crate) fn valid_qualified(name: &str, driver: GridEditDriver) -> bool {
+    let delimiter = identifier_delimiter(driver) as u8;
     if name.is_empty() || name.len() > 1024 * 1024 || name.contains('\0') {
         return false;
     }
@@ -272,42 +310,45 @@ pub(crate) fn valid_qualified(name: &str, delimiter: u8) -> bool {
         if bytes.get(position) != Some(&delimiter) {
             return false;
         }
-        position += 1;
-        let start = position;
-        loop {
-            match bytes.get(position) {
-                None => return false,
-                Some(byte) if *byte == delimiter && bytes.get(position + 1) == Some(&delimiter) => {
-                    position += 2;
-                }
-                Some(byte) if *byte == delimiter => {
-                    if position == start {
-                        return false;
-                    }
-                    position += 1;
-                    break;
-                }
-                Some(_) => position += 1,
-            }
-        }
-        if position == bytes.len() {
-            return true;
-        }
-        if bytes.get(position) != Some(&b'.') {
+        let start = position + 1;
+        let Some(end) = quoted_end(bytes, start, driver).filter(|end| *end > start) else {
             return false;
+        };
+        match bytes.get(end + 1) {
+            None => return true,
+            Some(b'.') => position = end + 2,
+            Some(_) => return false,
         }
-        position += 1;
     }
 }
 
-pub(crate) fn quoted(name: &str, delimiter: char) -> Result<String, GridEditError> {
+fn quoted_end(bytes: &[u8], start: usize, driver: GridEditDriver) -> Option<usize> {
+    let delimiter = identifier_delimiter(driver) as u8;
+    let mut position = start;
+    loop {
+        match bytes.get(position)? {
+            b'\\' if identifier_escapes(driver) => position += 2,
+            byte if *byte == delimiter && bytes.get(position + 1) == Some(&delimiter) => {
+                position += 2;
+            }
+            byte if *byte == delimiter => return Some(position),
+            _ => position += 1,
+        }
+    }
+}
+
+pub(crate) fn quoted(name: &str, driver: GridEditDriver) -> Result<String, GridEditError> {
     if name.is_empty() || name.len() > 1024 * 1024 || name.contains('\0') {
         return Err(GridEditError::InvalidIdentifier);
     }
-    Ok(format!(
-        "{delimiter}{}{delimiter}",
-        name.replace(delimiter, &format!("{delimiter}{delimiter}"))
-    ))
+    let delimiter = identifier_delimiter(driver);
+    let doubled = name.replace(delimiter, &format!("{delimiter}{delimiter}"));
+    let escaped = if identifier_escapes(driver) {
+        doubled.replace('\\', "\\\\")
+    } else {
+        doubled
+    };
+    Ok(format!("{delimiter}{escaped}{delimiter}"))
 }
 
 fn single_precision(column: &GridEditColumn) -> bool {
@@ -315,6 +356,12 @@ fn single_precision(column: &GridEditColumn) -> bool {
         .database_type
         .to_ascii_lowercase()
         .starts_with("float")
+}
+
+fn mysql_bits(driver: GridEditDriver, value: &Value, column: &GridEditColumn) -> bool {
+    driver == GridEditDriver::Mysql
+        && *value != Value::Null
+        && column.database_type.to_ascii_lowercase().starts_with("bit")
 }
 
 fn push_param(
@@ -335,6 +382,9 @@ fn push_param(
             return Err(GridEditError::BinaryReviewLimit);
         }
         Value::Null if driver == GridEditDriver::SqlServer => return Ok("NULL".into()),
+        _ if !integer_fits(driver, &column.database_type, value) => {
+            return Err(GridEditError::IntegerRange);
+        }
         _ => {}
     }
     let bound = match value {
@@ -344,13 +394,11 @@ fn push_param(
         }
         _ => value.clone(),
     };
-    let mysql_bits = driver == GridEditDriver::Mysql
-        && bound != Value::Null
-        && column.database_type.to_ascii_lowercase().starts_with("bit");
+    let bits = mysql_bits(driver, &bound, column);
     statement.params.push(bound);
     parameter_types.push(column.database_type.clone());
     let placeholder = placeholder(driver, statement.params.len());
-    Ok(if mysql_bits {
+    Ok(if bits {
         format!("CAST(CAST({placeholder} AS CHAR) AS UNSIGNED)")
     } else {
         placeholder
@@ -363,7 +411,7 @@ pub(crate) fn typed_text(text: String, database_type: &str) -> Value {
         Value::Decimal(text)
     } else if kind == "date" {
         Value::Date(text)
-    } else if kind == "time" || kind.starts_with("time ") {
+    } else if kind == "time" || kind == "timetz" || kind.starts_with("time ") {
         Value::Time(text)
     } else if kind.starts_with("timestamp") {
         Value::Timestamp(text)
@@ -387,7 +435,9 @@ pub(crate) fn placeholder(driver: GridEditDriver, position: usize) -> String {
 fn null_safe_equal(driver: GridEditDriver) -> Result<&'static str, GridEditError> {
     match driver {
         GridEditDriver::Sqlite => Ok(" IS "),
-        GridEditDriver::Postgres | GridEditDriver::Duckdb => Ok(" IS NOT DISTINCT FROM "),
+        GridEditDriver::Postgres | GridEditDriver::Duckdb | GridEditDriver::ClickHouse => {
+            Ok(" IS NOT DISTINCT FROM ")
+        }
         GridEditDriver::Mysql => Ok(" <=> "),
         GridEditDriver::SqlServer => Ok(" = "),
         GridEditDriver::Oracle => Err(GridEditError::DriverUnsupported),
@@ -400,7 +450,29 @@ fn cell_expression(driver: GridEditDriver, expression: GridCellExpression) -> &'
         | (GridEditDriver::SqlServer, GridCellExpression::CurrentTime) => {
             GridCellExpression::CurrentTimestamp.sql()
         }
+        (GridEditDriver::ClickHouse, GridCellExpression::CurrentTime) => "CAST(now() AS Time)",
         _ => expression.sql(),
+    }
+}
+
+fn insert_defaults(
+    request: &GridEditRequest,
+    eligibility: &GridEditability,
+) -> Result<String, GridEditError> {
+    let table = &request.qualified_name;
+    match request.driver {
+        GridEditDriver::Mysql => Ok(format!("INSERT INTO {table} () VALUES ()")),
+        GridEditDriver::ClickHouse => {
+            let (column, _) = request
+                .columns
+                .iter()
+                .zip(&eligibility.insert_editable)
+                .find(|(_, editable)| **editable)
+                .ok_or(GridEditError::ColumnNotEditable)?;
+            let name = quoted(&column.name, request.driver)?;
+            Ok(format!("INSERT INTO {table} ({name}) VALUES (DEFAULT)"))
+        }
+        _ => Ok(format!("INSERT INTO {table} DEFAULT VALUES")),
     }
 }
 
@@ -436,8 +508,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
     if !shaped(request) {
         return Err(GridEditError::InvalidShape);
     }
-    let delimiter = identifier_delimiter(request.driver);
-    if !valid_qualified(&request.qualified_name, delimiter as u8)
+    if !valid_qualified(&request.qualified_name, request.driver)
         || request
             .columns
             .iter()
@@ -477,7 +548,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                 if !*cell(&eligibility.insert_editable, index)? {
                     return Err(GridEditError::ColumnNotEditable);
                 }
-                names.push(quoted(&column.name, delimiter)?);
+                names.push(quoted(&column.name, request.driver)?);
                 values.push(match expression {
                     Some(expression) => cell_expression(request.driver, expression).to_owned(),
                     None => push_param(
@@ -490,11 +561,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                 });
             }
             statement.sql = if names.is_empty() {
-                if request.driver == GridEditDriver::Mysql {
-                    format!("INSERT INTO {} () VALUES ()", request.qualified_name)
-                } else {
-                    format!("INSERT INTO {} DEFAULT VALUES", request.qualified_name)
-                }
+                insert_defaults(request, &eligibility)?
             } else {
                 format!(
                     "INSERT INTO {} ({}) VALUES ({})",
@@ -533,7 +600,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                     };
                     assignments.push(format!(
                         "{} = {placeholder}",
-                        quoted(&column.name, delimiter)?
+                        quoted(&column.name, request.driver)?
                     ));
                 }
             }
@@ -563,7 +630,7 @@ pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEd
                             column,
                             request.driver,
                         )?;
-                        let name = quoted(&column.name, delimiter)?;
+                        let name = quoted(&column.name, request.driver)?;
                         predicates.push(predicate(
                             request.driver,
                             value,

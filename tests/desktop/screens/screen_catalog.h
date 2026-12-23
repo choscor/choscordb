@@ -1,6 +1,6 @@
 #pragma once
 
-#include "screens/screen_stage.h"
+#include "screen_stage.h"
 #include <functional>
 
 namespace choscordb::test {

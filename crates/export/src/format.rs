@@ -7,6 +7,7 @@ pub enum SqlDialect {
     Oracle,
     SqlServer,
     Duckdb,
+    ClickHouse,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -18,6 +19,7 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Oracle => Self::Oracle,
             GridEditDriver::SqlServer => Self::SqlServer,
             GridEditDriver::Duckdb => Self::Duckdb,
+            GridEditDriver::ClickHouse => Self::ClickHouse,
         }
     }
 }
@@ -111,15 +113,6 @@ pub(crate) fn unavailable(database_type: &str, reason: &str) -> DriverError {
 pub(crate) fn unsafe_fallback() -> DriverError {
     invalid("Cannot export a fallback value as a SQL literal")
 }
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    const HEX: &[u8] = b"0123456789abcdef";
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        s.push(HEX[(b >> 4) as usize] as char);
-        s.push(HEX[(b & 15) as usize] as char);
-    }
-    s
-}
 fn quoted(value: &str) -> String {
     serde_json::to_string(value).expect("string serialization is infallible")
 }
@@ -174,7 +167,7 @@ pub(crate) fn plain(value: &Value) -> Result<String> {
         | Value::Timestamp(v)
         | Value::Uuid(v)
         | Value::Json(v) => v.clone(),
-        Value::Binary(v) => format!("\\x{}", hex(v)),
+        Value::Binary(v) => format!("\\x{}", lowercase_hex(v)),
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { text, .. } => text.clone(),
         Value::DeferredFallback { .. } => {
@@ -196,7 +189,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         }
         Value::Real(v) => format!("{{\"float\":{}}}", quoted(&real_text(*v))),
         Value::Decimal(v) => format!("{{\"decimal\":{}}}", quoted(v)),
-        Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&hex(v))),
+        Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&lowercase_hex(v))),
         Value::Json(v) => format!("{{\"json\":{}}}", quoted(v)),
         Value::FallbackText {
             text,
@@ -226,10 +219,13 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
     } else {
         '"'
     };
-    Ok(format!(
-        "{quote}{}{quote}",
-        value.replace(quote, &format!("{quote}{quote}"))
-    ))
+    let doubled = value.replace(quote, &format!("{quote}{quote}"));
+    let escaped = if dialect == SqlDialect::ClickHouse {
+        doubled.replace('\\', "\\\\")
+    } else {
+        doubled
+    };
+    Ok(format!("{quote}{escaped}{quote}"))
 }
 fn real_literal(value: f64, dialect: SqlDialect) -> Result<String> {
     let text = real_text(value);
@@ -237,6 +233,7 @@ fn real_literal(value: f64, dialect: SqlDialect) -> Result<String> {
     Ok(match dialect {
         SqlDialect::Postgres if special => format!("'{text}'::float8"),
         SqlDialect::Duckdb if special => format!("'{text}'::DOUBLE"),
+        SqlDialect::ClickHouse if special => format!("toFloat64('{text}')"),
         SqlDialect::Oracle if value.is_nan() => "BINARY_DOUBLE_NAN".into(),
         SqlDialect::Oracle if value == f64::INFINITY => "BINARY_DOUBLE_INFINITY".into(),
         SqlDialect::Oracle if value == f64::NEG_INFINITY => "-BINARY_DOUBLE_INFINITY".into(),
@@ -249,6 +246,26 @@ fn real_literal(value: f64, dialect: SqlDialect) -> Result<String> {
         _ if special => "-0e0".into(),
         SqlDialect::Sqlite if !text.contains(['.', 'e', 'E']) => format!("{text}.0"),
         _ => text,
+    })
+}
+fn text_literal(value: &str, dialect: SqlDialect) -> Result<String> {
+    if dialect == SqlDialect::Mysql {
+        return Ok(format!(
+            "CONVERT(X'{}' USING utf8mb4)",
+            lowercase_hex(value.as_bytes())
+        ));
+    }
+    if value.contains('\0') && dialect != SqlDialect::ClickHouse {
+        return Err(invalid("SQL text literal contains NUL"));
+    }
+    let quoted = value.replace('\'', "''");
+    Ok(match dialect {
+        SqlDialect::SqlServer => format!("N'{quoted}'"),
+        SqlDialect::Postgres => format!("E'{}'", quoted.replace('\\', "\\\\")),
+        SqlDialect::ClickHouse => {
+            format!("'{}'", quoted.replace('\\', "\\\\").replace('\0', "\\0"))
+        }
+        _ => format!("'{quoted}'"),
     })
 }
 pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
@@ -267,11 +284,11 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         }
         Value::Decimal(_) => return Err(invalid("Invalid exact decimal representation")),
         Value::Binary(v) => match dialect {
-            SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
-            SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
-            SqlDialect::Duckdb => format!("unhex('{}')", hex(v)),
-            SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
-            SqlDialect::SqlServer => format!("0x{}", hex(v)),
+            SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", lowercase_hex(v)),
+            SqlDialect::Postgres => format!("decode('{}', 'hex')", lowercase_hex(v)),
+            SqlDialect::Duckdb | SqlDialect::ClickHouse => format!("unhex('{}')", lowercase_hex(v)),
+            SqlDialect::Oracle => format!("HEXTORAW('{}')", lowercase_hex(v)),
+            SqlDialect::SqlServer => format!("0x{}", lowercase_hex(v)),
         },
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { .. } | Value::DeferredFallback { .. } => {
@@ -284,30 +301,7 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Timestamp(value) if dialect == SqlDialect::Oracle => {
             format!("TIMESTAMP '{}'", value.replace('\'', "''"))
         }
-        _ => {
-            let value = plain(value)?;
-            if matches!(dialect, SqlDialect::Mysql) {
-                return Ok(format!(
-                    "CONVERT(X'{}' USING utf8mb4)",
-                    hex(value.as_bytes())
-                ));
-            }
-            if value.contains('\0') {
-                return Err(invalid("SQL text literal contains NUL"));
-            }
-            match dialect {
-                SqlDialect::Sqlite
-                | SqlDialect::Mysql
-                | SqlDialect::Oracle
-                | SqlDialect::Duckdb => {
-                    format!("'{}'", value.replace('\'', "''"))
-                }
-                SqlDialect::SqlServer => format!("N'{}'", value.replace('\'', "''")),
-                SqlDialect::Postgres => {
-                    format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
-                }
-            }
-        }
+        _ => text_literal(&plain(value)?, dialect)?,
     })
 }
 pub const SQL_EXPORT_TABLE_REQUIRED: &str = "Enter a table for SQL export.";

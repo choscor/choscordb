@@ -2,6 +2,7 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/profile_states.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
 #include "bridge/structure_types.h"
@@ -277,22 +278,6 @@ struct RowStatus {
 };
 enum class Tone : uint8_t { Neutral, Success, Error };
 enum class ToastTone : uint8_t { Error, Success, Warning };
-enum class ProfileOperation : uint8_t {
-    Loading,
-    Saving,
-    Duplicating,
-    Deleting,
-    Connecting,
-    Listed,
-    Saved,
-    Deleted,
-    Connected,
-    Failed,
-    ConnectUnsubmitted,
-    ConnectionClosed,
-    ProfileMissing,
-    ListRefreshFailed
-};
 enum class PanelBody : uint8_t { Content, Empty, NoMatch, FailedPlaceholder, None };
 enum class ResultPane : uint8_t { Grid, Messages, Unchanged };
 struct Presentation {
@@ -422,7 +407,7 @@ enum class UpdaterEvent : uint8_t {
     Dismiss,
     Staged
 };
-enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed };
+enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed, Unknown };
 enum class TransactionPhase : uint8_t { Inactive, Active, Ending };
 struct GridEditState {
     EditPhase edits = EditPhase::Clean;
@@ -446,6 +431,7 @@ enum class GridEditEvent : uint8_t {
     Apply,
     Applied,
     ApplyFailed,
+    ApplyUnknown,
     Discard,
     Begin,
     Commit,
@@ -463,26 +449,6 @@ enum class PinEvent : uint8_t {
     LookupFailed,
     ConnectionLost,
     Close
-};
-enum class ProfileTestState : uint8_t {
-    Idle,
-    Testing,
-    Succeeded,
-    Failed,
-    AwaitingTrust,
-    Trusting,
-    Trusted
-};
-enum class ProfileTestEvent : uint8_t {
-    Test,
-    Passed,
-    TestFailed,
-    HostKeyUnknown,
-    Approve,
-    Approved,
-    ApprovalFailed,
-    Reject,
-    Edit
 };
 struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
@@ -696,7 +662,12 @@ class EngineAdapter final : public QObject {
                                                const QStringList& fileColumns);
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
-    static QList<CodeLabel> sqlFileModes();
+    static QList<CodeLabel> sqlFileModes(const QString& driver);
+    static bool hasTriggers(const QString& driver);
+    static ClosingQuestion disconnectQuestion(const QString& driver, const QString& label,
+                                              bool transactionOpen, bool active);
+    static ClosingQuestion closeConnectionsQuestion(const QStringList& drivers,
+                                                    bool transactionOpen);
     static QList<CodeLabel> savedSqlSorts();
     static QList<DatabaseActionKindInfo> databaseActionKinds();
     static SqlPlan databaseActionPlan(const DatabaseAction& action);
@@ -817,6 +788,8 @@ class EngineAdapter final : public QObject {
     static Presentation pinPresentation(PinState state, const QString& detail = {});
     static Transition<PinState> pinTransition(PinState state, PinEvent event);
     static Presentation profileTestPresentation(ProfileTestState state, const QString& detail = {});
+    static Transition<ProfileFormState> profileFormTransition(ProfileFormState state,
+                                                              ProfileFormEvent event);
     static Transition<ProfileTestState> profileTestTransition(ProfileTestState state,
                                                               ProfileTestEvent event);
     static const QString& recoveryHint(RecoveryHint hint);

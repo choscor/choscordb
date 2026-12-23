@@ -50,6 +50,7 @@ class QualityCommandTest(unittest.TestCase):
                 [quality.PYTHON, "scripts/ci/drop_policy.py"],
                 [quality.PYTHON, "scripts/ci/panic_policy.py"],
                 [quality.PYTHON, "scripts/ci/wait_policy.py"],
+                [quality.PYTHON, "scripts/ci/state_policy.py"],
                 [quality.PYTHON, "scripts/ci/function_policy.py"],
                 [quality.PYTHON, "scripts/ci/source_inventory.py"],
                 [quality.PYTHON, "scripts/ci/docs_policy.py"],
@@ -171,11 +172,13 @@ class QualityCommandTest(unittest.TestCase):
             "drop-policy": 1,
             "panic-policy": 1,
             "wait-policy": 1,
+            "state-policy": 1,
             "function-policy": 1,
             "actionlint": 1,
             "cargo-deny": 1,
             "tla-check": 1,
             "tla-traces": 1,
+            "tla-faults": 1,
             "mutation": 1,
             "native-dependencies": 1,
             "native-build": 1,
@@ -402,6 +405,18 @@ class LightTest(unittest.TestCase):
                     self.stages(name)[-3:], ["rust-tests", "tla-check", "tla-traces"]
                 )
         self.assertNotIn("tla-check", self.stages("crates/driver-mysql/src/lib.rs"))
+
+    def test_only_the_changed_models_get_planted_faults(self):
+        plan = quality.light_plan(
+            {"specs/pin/Pin.tla", "specs/query/Query.cfg"}, self.PACKAGES
+        )
+        with patch.object(quality, "run_command") as run:
+            dict(plan)["tla-faults"]()
+        run.assert_called_once_with(
+            [quality.PYTHON, "scripts/ci/tla.py", "faults", "pin", "query"]
+        )
+        self.assertNotIn("tla-faults", self.stages("crates/core/src/actor.rs"))
+        self.assertIn("tla-faults", quality.FULL_STAGES)
 
     def test_a_failed_diff_is_not_an_empty_change(self):
         with contextlib.redirect_stdout(io.StringIO()):

@@ -247,8 +247,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         e.request_token == editApplyToken_ && queryConnection_ == e.id) {
         editApplied_ = eventKind == "edit_applied";
         if (gridEditBusy())
-            stepGridEdit(editApplied_ ? GridEditEvent::Applied : GridEditEvent::ApplyFailed,
-                         text(e.error));
+            stepGridEdit(static_cast<GridEditEvent>(e.edit_outcome), text(e.error));
         if (editApplied_) {
             model_->clearAppliedEdits();
             quint64 total = 0;
@@ -343,15 +342,9 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             executionModeConnection_.reset();
             executionModeEditor_.clear();
         }
-        disconnecting_.remove(e.id);
+        forgetConnection(e.id);
+        endConnectionAttempt(e.id);
         pendingTransactions_.remove(e.id);
-        connectionProfiles_.remove(e.id);
-        connectionDrivers_.remove(e.id);
-        connectionSources_.remove(e.id);
-        connectionSqlModes_.remove(e.id);
-        connectionTags_.remove(e.id);
-        connectionRowLimits_.remove(e.id);
-        databaseSwitches_.remove(e.id);
         dropStatementResults(e.id);
         liveConnections_.removeIf([&e](const LiveConnection& live) { return live.id == e.id; });
         documentChanged();
