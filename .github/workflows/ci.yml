@@ -40,6 +40,7 @@ jobs:
         run: python scripts/ci/quality.py rust-clippy
       - name: Test all Rust features
         run: python scripts/ci/quality.py rust-tests
+      - uses: ./.github/actions/duckdb-tests
   native:
     name: Native build and tests (macos-15)
     runs-on: macos-15

@@ -1,0 +1,23 @@
+name: DuckDB tests
+description: Downloads the DuckDB engine through ChoscorDB and runs the DuckDB tests with it
+runs:
+  using: composite
+  steps:
+    - name: Download the DuckDB engine through ChoscorDB
+      shell: bash
+      env:
+        CHOSCORDB_TEST_DATA_DIRECTORY: ${{ runner.temp }}/choscordb
+      run: |
+        mkdir -p "$CHOSCORDB_TEST_DATA_DIRECTORY"
+        cargo test -p choscordb-bridge --test driver_engine --locked -- --include-ignored
+        library="$(find "$CHOSCORDB_TEST_DATA_DIRECTORY" -name 'libduckdb.*' -o -name 'duckdb.dll')"
+        echo "CHOSCORDB_TEST_DUCKDB_LIBRARY=$library" >> "$GITHUB_ENV"
+    - name: Run DuckDB driver integration tests
+      shell: bash
+      run: cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
+    - name: Run DuckDB core integration tests
+      shell: bash
+      run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
+    - name: Show every DuckDB column type
+      shell: bash
+      run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored duckdb_shows
