@@ -75,6 +75,7 @@
 - A SQL file that loses its connection now stops and says so. Before, a run that continues after errors reported that it finished.
 - A dialog of an export, import, SQL file or backup no longer locks the app when its connection closes.
 - An internal fault now shows an error, and the app stays open.
+- A reply from a MySQL server that is not valid now shows an error, and the app stays open.
 - One failed save of the open tabs no longer stops the automatic save.
 - Long SQL scripts are faster: a script with 40,000 statements took 8.8 seconds to split and now takes 0.02 seconds.
 - A restore of a MySQL or MariaDB backup no longer runs the client commands in the file, such as shell commands.
