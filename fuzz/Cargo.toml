@@ -21,4 +21,5 @@ overflow-checks = false
 [workspace]
 
 [patch.crates-io]
+mysql_async = { path = "../crates/driver-mysql/third_party/mysql_async" }
 tokio-postgres = { path = "../crates/driver-postgres/third_party/tokio-postgres" }

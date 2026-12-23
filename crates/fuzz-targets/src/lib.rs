@@ -48,11 +48,7 @@ pub const TARGETS: &[Target] = &[
     },
     target("certificate_file", files::certificate_file),
     target("postgres_server", server::postgres_server),
-    Target {
-        name: "mysql_server",
-        run: server::mysql_server,
-        contained_faults: Some("/mysql_async-"),
-    },
+    target("mysql_server", server::mysql_server),
     target("sql_server", server::sql_server),
 ];
 

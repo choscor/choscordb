@@ -232,6 +232,11 @@ This section keeps only the reasons that the code does not show.
 The PostgreSQL driver uses a copy of `tokio-postgres` with a small local delta.
 Read the [PostgreSQL adapter page](../crates/driver-postgres/README.md) for the reason.
 
+### MySQL protocol delta
+
+The MySQL driver uses a copy of `mysql_async` with a small local delta.
+Read the [MySQL adapter page](../crates/driver-mysql/README.md) for the reason.
+
 ## Rust and C++ ownership
 
 [CLAUDE.md](../CLAUDE.md) gives the ownership rules for the Rust engine and the desktop frontend.

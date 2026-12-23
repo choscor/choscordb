@@ -55,6 +55,10 @@ class DropPolicyTest(unittest.TestCase):
             ["new a lint suppression that lets a Result or must-use value drop"],
         )
 
+    def test_skips_vendored_code(self):
+        vendored = "crates/driver-mysql/third_party/x/src/lib.rs"
+        self.assertEqual(self.rules({vendored: ROLLBACK}, {}), [])
+
     def test_accepts_sites_that_the_baseline_records(self):
         self.assertEqual(
             self.rules(
