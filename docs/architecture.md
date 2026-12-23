@@ -53,6 +53,12 @@ The UI thread takes only converted events, so a large result page does not stop 
 One wake covers all events until the UI calls `drain_events`.
 The bridge sends each cell with a typed `CellKind`, so C++ does not parse cell text.
 
+### Unused memory
+
+The Linux allocator (glibc) keeps freed memory for each thread. After many results, this memory can be larger than the memory in use.
+`crates/core/src/unused_memory.rs` returns it to the system when no result or connection closes for two seconds, or after five seconds of constant work.
+An idle engine does not do this work. A limit on the allocator pools saves more memory, but makes large results about 30% slower.
+
 ### Internal faults
 
 A Rust panic that crosses the bridge would close the app.

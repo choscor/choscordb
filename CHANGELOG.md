@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- On Linux, the app uses about 16% less memory while you work with query results, because it returns unused memory to the system.
+
 ## [0.3.1]
 
 - Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.

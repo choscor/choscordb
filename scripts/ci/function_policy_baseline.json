@@ -36,8 +36,7 @@
     "run lines": 89
   },
   "crates/core/src/lib.rs": {
-    "Engine::execute_source lines": 79,
-    "Engine::new_with_credentials lines": 66
+    "Engine::execute_source lines": 79
   },
   "crates/core/src/object_action.rs": {
     "identity complexity": 16,

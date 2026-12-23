@@ -62,7 +62,7 @@
     },
     "sql_text": {
       "allocated_bytes": 9424720,
-      "instructions": 65992403,
+      "instructions": 31389738,
       "peak_heap_bytes": 4059677,
       "peak_rss_bytes": 17420288
     }
