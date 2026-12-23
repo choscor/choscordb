@@ -411,7 +411,7 @@ The release gate also calls each other workflow.
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
 | `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, app performance budgets, one result |
-| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests. Linux: native static analysis |
+| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust with the DuckDB integration, native build and tests. Linux: native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
@@ -424,7 +424,7 @@ The release gate also calls each other workflow.
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `clickhouse-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | ClickHouse 26.12 integration |
 | `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
-| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
 | `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
@@ -433,6 +433,7 @@ The release gate also calls each other workflow.
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - C++ coverage and static analysis run on Linux. They do not examine the Objective-C++ files (`*.mm`). The macOS native job compiles and tests those files.
+- `.github/actions/duckdb-tests` runs the DuckDB integration tests. The macOS Rust job uses it too, so each batch needs only two macOS runners.
 - `.github/actions/linux-native` installs the Linux build libraries, Qt and LLVM 23 for each native Linux job.
 - In static analysis, `choscordb-clang-tidy` and `choscordb-header-check` block and `choscordb-iwyu` is advisory.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
