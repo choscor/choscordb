@@ -1,5 +1,8 @@
 use choscordb_core::{Engine, EngineConfig, Event, HistoryStatus};
-use choscordb_driver_api::{ConnectionOptions, PageSize, QueryOptions};
+use choscordb_driver_api::{
+    Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities, PageSize, QueryOptions,
+};
+use choscordb_driver_sqlite::SqliteDriver;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -244,8 +247,26 @@ fn history_storage_failure_is_redacted_and_does_not_fail_successful_query() {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
+struct HeldDriver(Arc<tokio::sync::Semaphore>);
+#[async_trait::async_trait]
+impl DatabaseDriver for HeldDriver {
+    fn id(&self) -> &'static str {
+        SqliteDriver.id()
+    }
+    fn capabilities(&self) -> DriverCapabilities {
+        SqliteDriver.capabilities()
+    }
+    async fn connect(
+        &self,
+        options: ConnectionOptions,
+    ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+        self.0.acquire().await.unwrap().forget();
+        SqliteDriver.connect(options).await
+    }
+}
 #[test]
 fn queued_history_is_final_before_the_connection_failure_event() {
+    let connect = Arc::new(tokio::sync::Semaphore::new(0));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("history.sqlite");
     let mut engine = Engine::new(
@@ -253,7 +274,7 @@ fn queued_history_is_final_before_the_connection_failure_event() {
             storage_path: Some(path.clone()),
             ..Default::default()
         },
-        vec![Arc::new(choscordb_driver_sqlite::SqliteDriver)],
+        vec![Arc::new(HeldDriver(connect.clone()))],
     )
     .unwrap();
     let connection = engine
@@ -268,6 +289,7 @@ fn queued_history_is_final_before_the_connection_failure_event() {
     engine
         .execute(connection, "SELECT 7".into(), QueryOptions::default())
         .unwrap();
+    connect.add_permits(1);
     until(&mut engine, |e| matches!(e, Event::ConnectionFailed { .. }));
     engine.history_flush(9).unwrap();
     until(&mut engine, |e| {
