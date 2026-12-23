@@ -165,9 +165,9 @@ async fn relation_edit_target<C: GenericClient + Sync>(
     let Some(relation) = relations.first() else {
         return Ok(None);
     };
-    let schema: String = relation.get(1);
-    let table: String = relation.get(2);
-    let relation_kind: String = relation.get(3);
+    let schema: String = field(relation, 1)?;
+    let table: String = field(relation, 2)?;
+    let relation_kind: String = field(relation, 3)?;
     let mut target = EditTarget {
         qualified_name: format!("{}.{}", quote(&schema), quote(&table)),
         parameter_style: "$".into(),
@@ -189,9 +189,9 @@ async fn relation_edit_target<C: GenericClient + Sync>(
         });
     }
     for index in indexes {
-        let primary: bool = index.get(0);
-        let columns: Vec<String> = index.get(1);
-        let not_null: bool = index.get(2);
+        let primary: bool = field(&index, 0)?;
+        let columns: Vec<String> = field(&index, 1)?;
+        let not_null: bool = field(&index, 2)?;
         if (primary || not_null) && !columns.is_empty() {
             target.key_columns = columns;
             break;
@@ -271,10 +271,10 @@ pub(crate) async fn result_cells<C: GenericClient + Sync>(
     let Some(relation) = relations.first() else {
         return Ok(output);
     };
-    let oid: u32 = relation.get(0);
-    let schema: String = relation.get(1);
-    let table: String = relation.get(2);
-    let kind: String = relation.get(3);
+    let oid: u32 = field(relation, 0)?;
+    let schema: String = field(relation, 1)?;
+    let table: String = field(relation, 2)?;
+    let kind: String = field(relation, 3)?;
     if !matches!(kind.as_str(), "r" | "p") {
         return Ok(output);
     }
@@ -396,12 +396,11 @@ pub(crate) async fn list_databases<C: GenericClient + Sync>(
         .iter()
         .map(|row| text(row, "name"))
         .collect::<Result<Vec<_>>>()?;
-    let current: String = client
+    let current = client
         .query_one("SELECT current_database()::text", &[])
         .await
-        .map_err(crate::normalize)?
-        .get(0);
-    choscordb_driver_api::named_database_list(names, current)
+        .map_err(crate::normalize)?;
+    choscordb_driver_api::named_database_list(names, field(&current, 0)?)
 }
 
 pub(crate) async fn load_metadata<C: GenericClient + Sync>(

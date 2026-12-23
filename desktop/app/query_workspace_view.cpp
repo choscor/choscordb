@@ -65,13 +65,14 @@ void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentMode
         return;
     }
     const auto value = model_->cellValue(clicked);
-    if (!value) {
+    if (!value || !query_) {
         quick->menuAction()->setEnabled(false);
         quick->menuAction()->setToolTip(tr("This cell is unavailable."));
         return;
     }
     const auto options =
         EngineAdapter::quickFilterOptions(model_->columns()[clicked.column()].name, *value);
+    const auto query = *query_;
     bool enabled = false;
     for (const auto& option : options) {
         auto* action = quick->addAction(QString(option.label).replace('&', "&&"));
@@ -81,7 +82,7 @@ void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentMode
         action->setToolTip(option.reason);
         enabled |= option.enabled;
         connect(action, &QAction::triggered, this,
-                [this, clicked, query = *query_, operation = option.operation] {
+                [this, clicked, query, operation = option.operation] {
                     activateQuickFilter(clicked, query, operation);
                 });
     }
@@ -227,6 +228,7 @@ void QueryWorkspace::setExecutionState(QueryState state, const QString& detail,
                                         {"page", metrics.page},
                                         {"rows", metrics.rows},
                                         {"memory", metrics.visibleSize},
+                                        {"nextStep", metrics.nextStep},
                                         {"messages", widgets_.messages->toPlainText()}});
     }
     if (!widgets_.objectReadOnly && ((resultEditor_ && widgets_.currentEditor() != resultEditor_) ||
@@ -253,11 +255,12 @@ bool QueryWorkspace::stepGridEdit(GridEditEvent event, const QString& detail) {
         return false;
     }
     const bool applying = gridEdit_.edits == EditPhase::Applying;
+    const bool moved = gridEdit_.edits != next.state.edits;
     gridEdit_ = next.state;
     if (applying && !gridEditBusy())
         QTimer::singleShot(0, this, [this] { finishGridEdit(std::exchange(editApplied_, false)); });
     if (const auto shown = EngineAdapter::gridEditPresentation(gridEdit_, detail);
-        shown.tone == Tone::Error) {
+        moved && shown.tone == Tone::Error) {
         notice_ = shown.message;
         showFailure(widgets_.dialogParent, notice_);
     }
@@ -305,7 +308,7 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     const auto shown = detail.isEmpty() ? EngineAdapter::queryPresentation(state)
                                         : EngineAdapter::queryPresentation(state, detail);
     design::setStatusTone(widgets_.summary, statusLineState(shown.tone));
-    const auto& status = shown.message;
+    const auto& status = metrics.nextStep.isEmpty() ? shown.message : metrics.nextStep;
     if (auto* footer = qobject_cast<design::StatusLine*>(widgets_.summary->parentWidget())) {
         footer->setBusy(shown.busy);
         footer->setContent(

@@ -40,6 +40,7 @@ class WorkspaceTest : public QObject {
     void repeatedPagingReleasesReplacedViews();
     void nestedEventLoopKeepsLiveTransferReserved();
     void shownResultPageRaisesNoLeaseFailure();
+    void statementWithoutColumnsRaisesNoFailure();
     void previousPageUsesSharedHotCache();
     void deferredCellOpensBoundedDetailAndClosesOnNewQuery();
     void deferredTextRemainsInspectableAndDisconnectClosesDetail();
@@ -57,6 +58,13 @@ class WorkspaceTest : public QObject {
     void connectionFormDrawsOnTheDialogSurface();
     void driverChoicesAreSquareLogoButtonsWithTheNameOnHover();
     void connectionDraftUsesTheSharedDiscardPrompt();
+    void closingTheConnectionDialogStopsItsWork_data();
+    void closingTheConnectionDialogStopsItsWork();
+    void theConnectionDialogShowsTheRequestedConnection();
+    void discardedConnectionChangesDoNotComeBack();
+    void aFailedSaveIsReportedAfterTheConnectionDialogCloses();
+    void aConnectionEditKeepsTheRowLimitThatWasSetOutside();
+    void anSshKeyCheckEndsWithTheConnectionDialog();
     void sslTabShowsOnlyTheFieldsThatTheModeUses();
     void duckDbOffersItsEngineAndReportsAFailedDownloadInItsRow();
     void sslSettingsAreSavedAndTurningSslOffForgetsThem();

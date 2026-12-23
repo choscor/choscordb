@@ -30,7 +30,7 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
       drop_(design::createSwitch(tr("DROP statement"), this)),
       data_(design::createSwitch(tr("Data"), this)), target_(new QComboBox(this)),
       path_(new QLineEdit(this)), patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)),
-      tables_(new QListWidget(this)), validation_(nullptr) {
+      tables_(new QListWidget(this)) {
     format_->setObjectName("tableExportFormat");
     delimiter_->setObjectName("tableExportDelimiter");
     quote_->setObjectName("tableExportQuote");
@@ -195,9 +195,8 @@ void TableExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& v
     } else if (kind == "table_export_failed") {
         const auto table = fromRust(value.object);
         settleFailure(value,
-                      table.isEmpty()
-                          ? fromRust(value.error)
-                          : tr("Could not export %1: %2").arg(table, fromRust(value.error)),
+                      table.isEmpty() ? fromRust(value.error)
+                                      : tr("%1: %2").arg(table, fromRust(value.error)),
                       tr("Export cancelled."));
     }
 }

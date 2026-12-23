@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog_rows;
 use std::sync::Mutex;
 
 static CONTROL_TRANSPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
@@ -40,7 +41,7 @@ pub(super) struct Finished {
 pub(super) async fn start(
     conn: Conn,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     request: Start,
 ) -> Result<(
     Result<SpooledCursor>,
@@ -77,7 +78,7 @@ pub(super) async fn start(
         let id = conn.connection().id();
         let timeout = options.timeout;
         let result = {
-            let operation = async {
+            let operation = contain_fault(async {
                 let permit = Arc::new(admit(&worker_cancel).await?);
                 *worker_shared
                     .native
@@ -111,7 +112,7 @@ pub(super) async fn start(
                 }
                 worker_shared.idle.reconcile(conn.connection());
                 result
-            };
+            });
             tokio::pin!(operation);
             let deadline = async {
                 match timeout {
@@ -138,7 +139,7 @@ pub(super) async fn start(
                         })?;
                         let opts =
                             OptsBuilder::from_opts(opts).max_allowed_packet(Some(1024 * 1024));
-                        let mut control = connection::connect(opts.into(), &tls).await?;
+                        let mut control = connection::connect(opts.into(), &server).await?;
                         control
                             .connection()
                             .query_drop(format!("KILL QUERY {id}"))
@@ -253,10 +254,8 @@ async fn produce(
                         error(ErrorKind::Cancelled, "MySQL script interrupted").with_code("1317")
                     );
                 }
-                let mode: Option<String> = conn
-                    .query_first("SELECT @@SESSION.sql_mode")
-                    .await
-                    .map_err(normalize)?;
+                let mode: Option<String> =
+                    catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
                 let mode = sql_mode(shared.flavor, mode.as_deref());
                 let ranges = choscordb_sql_language::statement_ranges(
                     remaining,
@@ -298,10 +297,8 @@ async fn produce(
             }
         }
         Err(mysql_async::Error::Server(e)) if e.code == 1295 => {
-            let mode: Option<String> = conn
-                .query_first("SELECT @@SESSION.sql_mode")
-                .await
-                .map_err(normalize)?;
+            let mode: Option<String> =
+                catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
             let ranges = choscordb_sql_language::statement_ranges(
                 sql,
                 choscordb_sql_language::SqlDialect::Mysql(sql_mode(shared.flavor, mode.as_deref())),
@@ -328,6 +325,12 @@ async fn produce(
     }
     Ok(())
 }
+fn changed_object() -> DriverError {
+    error(
+        ErrorKind::Query,
+        "MySQL object schema changed; reopen the object",
+    )
+}
 async fn produce_statement(
     conn: &mut Conn,
     sql: &str,
@@ -341,19 +344,16 @@ async fn produce_statement(
     let mut json = Arc::from([]);
     if let Some(stmt) = &stmt {
         if shared.flavor == Flavor::Mariadb {
-            json = json_columns(conn, stmt.columns())
+            json = json_columns(conn, &stmt.columns())
                 .await
                 .unwrap_or_else(|_| Arc::from([]));
         }
-        let schema = columns(stmt.columns(), max)?;
+        let schema = columns(&stmt.columns(), max)?;
         if expected
             .as_ref()
             .is_some_and(|expected| expected != &schema)
         {
-            return Err(error(
-                ErrorKind::Query,
-                "MySQL object schema changed; reopen the object",
-            ));
+            return Err(changed_object());
         }
     }
     let started = std::time::Instant::now();
@@ -369,18 +369,16 @@ async fn produce_statement(
     let first = shared.results.lock()?.sets.len();
     if let Some(stmt) = stmt {
         let result = conn.exec_iter(&stmt, ()).await.map_err(normalize)?;
-        collect(result, max, json.clone(), shared).await?;
+        collect(result, max, json.clone(), expected, shared).await?;
         conn.close(stmt).await.map_err(normalize)?;
     } else {
         let result = conn.query_iter(sql).await.map_err(normalize)?;
-        collect(result, max, json, shared).await?;
+        collect(result, max, json, expected, shared).await?;
     }
     shared.idle.observe(conn, sql, started);
     let transaction_active = transaction_active(conn);
-    let sql_mode: Option<String> = conn
-        .query_first("SELECT @@SESSION.sql_mode")
-        .await
-        .map_err(normalize)?;
+    let sql_mode: Option<String> =
+        catalog_rows::row(conn.query_first("SELECT @@SESSION.sql_mode").await)?;
     let mut state = shared.results.lock()?;
     if more_statements && let Some(last) = state.sets.last_mut() {
         last.summary.has_more_results = true;
@@ -409,13 +407,12 @@ async fn json_columns(conn: &mut Conn, columns: &[mysql_async::Column]) -> Resul
     tables.dedup();
     let mut checks = std::collections::HashSet::new();
     for (schema, table) in tables {
-        let clauses: Vec<String> = conn
+        let clauses: Vec<String> = catalog_rows::rows(conn
             .exec(
                 "SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? AND TABLE_NAME = ? AND LEVEL = 'Column'",
                 (&schema, &table),
             )
-            .await
-            .map_err(normalize)?;
+            .await)?;
         checks.extend(
             clauses
                 .into_iter()
@@ -456,52 +453,74 @@ fn spool_row(
         .collect::<Result<_>>()?;
     writer.write(row)
 }
+fn same_names(left: &[Column], right: &[Column]) -> bool {
+    left.iter()
+        .map(|column| &column.name)
+        .eq(right.iter().map(|column| &column.name))
+}
+async fn spool_set<P: mysql_async::prelude::Protocol>(
+    result: &mut mysql_async::QueryResult<'_, '_, P>,
+    index: usize,
+    wire_columns: &Arc<[mysql_async::Column]>,
+    json: &Arc<[bool]>,
+    shared: &Arc<Shared>,
+) -> Result<()> {
+    let mut batch_rows = 1;
+    let mut ended = false;
+    while !ended {
+        let mut batch = Vec::with_capacity(batch_rows);
+        let mut batch_bytes = 0usize;
+        while batch.len() < batch_rows && batch_bytes < SPOOL_BATCH_BYTES {
+            let Some(row) = result.next().await.map_err(normalize)? else {
+                ended = true;
+                break;
+            };
+            batch_bytes = batch_bytes.saturating_add(wire_bytes(&row));
+            batch.push(row);
+        }
+        if batch.is_empty() {
+            break;
+        }
+        let written = batch.len();
+        let wire_columns = wire_columns.clone();
+        let json = json.clone();
+        let native = shared
+            .native
+            .lock()
+            .map_err(|_| error(ErrorKind::Internal, "MySQL admission lock failed"))?
+            .clone();
+        shared
+            .results
+            .append(index, written as u64, move |writer| {
+                let _native = native;
+                for row in batch {
+                    spool_row(row, &wire_columns, &json, writer)?;
+                }
+                Ok(())
+            })
+            .await?;
+        batch_rows = (batch_rows * 2).min(SPOOL_BATCH_ROWS);
+    }
+    Ok(())
+}
 async fn collect<P: mysql_async::prelude::Protocol>(
     mut result: mysql_async::QueryResult<'_, '_, P>,
     max: usize,
     json: Arc<[bool]>,
+    mut expected: Option<Vec<Column>>,
     shared: &Arc<Shared>,
 ) -> Result<()> {
     loop {
         let wire_columns = result.columns().unwrap_or_else(|| Arc::from([]));
         let schema = columns(&wire_columns, max)?;
-        let index = shared.results.begin_set(schema.clone())?;
-        let mut batch_rows = 1;
-        let mut ended = false;
-        while !ended {
-            let mut batch = Vec::with_capacity(batch_rows);
-            let mut batch_bytes = 0usize;
-            while batch.len() < batch_rows && batch_bytes < SPOOL_BATCH_BYTES {
-                let Some(row) = result.next().await.map_err(normalize)? else {
-                    ended = true;
-                    break;
-                };
-                batch_bytes = batch_bytes.saturating_add(wire_bytes(&row));
-                batch.push(row);
-            }
-            if batch.is_empty() {
-                break;
-            }
-            let written = batch.len();
-            let wire_columns = wire_columns.clone();
-            let json = json.clone();
-            let native = shared
-                .native
-                .lock()
-                .map_err(|_| error(ErrorKind::Internal, "MySQL admission lock failed"))?
-                .clone();
-            shared
-                .results
-                .append(index, written as u64, move |writer| {
-                    let _native = native;
-                    for row in batch {
-                        spool_row(row, &wire_columns, &json, writer)?;
-                    }
-                    Ok(())
-                })
-                .await?;
-            batch_rows = (batch_rows * 2).min(SPOOL_BATCH_ROWS);
+        if expected
+            .take()
+            .is_some_and(|expected| !same_names(&expected, &schema))
+        {
+            return Err(changed_object());
         }
+        let index = shared.results.begin_set(schema.clone())?;
+        spool_set(&mut result, index, &wire_columns, &json, shared).await?;
         let more = result.columns().is_some();
         {
             let mut state = shared.results.lock()?;

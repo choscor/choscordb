@@ -73,30 +73,26 @@ void ColumnRowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
 
     const auto colors = resolvedThemeForWidget(*option.widget).colors;
     const auto detailFont = resolveTypography(TextStyle::Callout);
-    const auto nameFont = detailFont;
-    const QFontMetrics nameMetrics(nameFont);
-    const QFontMetrics detailMetrics(detailFont);
+    const QFontMetrics metrics(detailFont);
     const int available = qMax(0, textRect.width());
     const int gap = detail.isEmpty() ? 0 : spacing(Spacing::One);
     const int contentWidth = qMax(0, available - gap);
-    const int nameReserve = detail.isEmpty()
-                                ? contentWidth
-                                : qMin(nameMetrics.horizontalAdvance(name), contentWidth / 2);
-    const int detailWidth = detail.isEmpty() ? 0
-                                             : qMin(detailMetrics.horizontalAdvance(detail),
-                                                    contentWidth - nameReserve);
+    const int nameReserve =
+        detail.isEmpty() ? contentWidth : qMin(metrics.horizontalAdvance(name), contentWidth / 2);
+    const int detailWidth =
+        detail.isEmpty() ? 0 : qMin(metrics.horizontalAdvance(detail), contentWidth - nameReserve);
     const int nameWidth = contentWidth - detailWidth;
 
     painter->save();
     painter->setClipRect(textRect);
     const bool enabled = option.state.testFlag(QStyle::State_Enabled);
-    painter->setFont(nameFont);
+    painter->setFont(detailFont);
     painter->setPen(enabled ? colors.textDefault : colors.textInactive);
     painter->drawText(QRect(textRect.left(), textRect.top(), nameWidth, textRect.height()),
                       Qt::AlignLeft | Qt::AlignVCenter,
-                      nameMetrics.horizontalAdvance(name) <= nameWidth
+                      metrics.horizontalAdvance(name) <= nameWidth
                           ? name
-                          : nameMetrics.elidedText(name, Qt::ElideRight, nameWidth));
+                          : metrics.elidedText(name, Qt::ElideRight, nameWidth));
     if (detailWidth > 0) {
         const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
         const bool selected =
@@ -109,9 +105,9 @@ void ColumnRowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         painter->drawText(QRect(textRect.right() - detailWidth + 1, textRect.top(), detailWidth,
                                 textRect.height()),
                           Qt::AlignRight | Qt::AlignVCenter,
-                          detailMetrics.horizontalAdvance(detail) <= detailWidth
+                          metrics.horizontalAdvance(detail) <= detailWidth
                               ? detail
-                              : detailMetrics.elidedText(detail, Qt::ElideRight, detailWidth));
+                              : metrics.elidedText(detail, Qt::ElideRight, detailWidth));
     }
     painter->restore();
 }

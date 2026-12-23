@@ -10,13 +10,108 @@ Read [Continuous integration and quality gates](ci.md) for the gates that run th
 | Layer | Command | Scope |
 | --- | --- | --- |
 | Rust | `cargo test --workspace --locked` | Engine, drivers, storage and policy. SQLite tests use real databases. |
+| Property | `cargo test --workspace --locked --test "*properties"` | Rules that must be true for each input. The inputs come from `crates/test-inputs`. |
+| Fuzz | `python3 scripts/ci/fuzz.py run` | Damaged input for the Rust code that reads data from files and servers. |
 | Native | `ctest --preset dev` | Qt UI and bridge behavior, with the Qt `offscreen` platform. |
-| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests that need a running server or the DuckDB engine. |
+| Live database | `cargo test ... -- --include-ignored` | PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests that need a running server or the DuckDB engine. |
 
 Test policy in Rust.
 Keep C++ tests on UI and bridge behavior.
-The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server and DuckDB tests.
+The usual test runs skip the live PostgreSQL, MySQL, Oracle, SQL Server, ClickHouse and DuckDB tests.
 These tests have the `#[ignore]` attribute and need a fixture from this page.
+
+## Column type catalogs
+
+`crates/core/tests/column_types/` makes sure that the app shows, edits, copies and exports each column type of each database.
+Each product has a catalog in `catalogs/<product>.json`. A catalog names each column type, its header and its sample values.
+For each type, the test makes a table on the server and reads the samples through the driver.
+Then it compares the shown text, the exports and the edits with the stored values.
+
+The test fails in these conditions:
+
+- A driver crate has no catalog.
+- A server offers a type that its catalog does not name.
+- A type shows a wrong header or a wrong value.
+- An export, a copied row or an edit changes a stored value.
+
+To add a type, add an entry to `types`.
+If the app cannot edit or export a type, give the reason in `not_editable` or `not_exportable`.
+If the type does not accept a `NULL` suffix, give the reason in `no_null_suffix`.
+If the app only adds rows to a product, give the reason in `inserts_only`.
+If a name that the server offers is not a column type, give the reason in `not_a_column_type`.
+To add a product, add its catalog to `CATALOGS` in `catalog.rs`, its connection to `servers.rs` and one test to `main.rs`.
+
+The SQLite test and the catalog checks run without a server.
+The other products use the fixtures on this page. For example, this command tests PostgreSQL:
+
+```sh
+cargo test -p choscordb-core --test column_types -- --include-ignored postgres_shows
+```
+
+To test one type only, set `CHOSCORDB_TEST_COLUMN_TYPE` to its declared type.
+
+## Property tests
+
+A property test makes many inputs and examines one rule with each input.
+For example, the format of a statement must not change its result in SQLite.
+The `cargo test` command for the workspace runs these tests.
+
+`crates/test-inputs` makes the inputs. Use its strategies before you write a new one.
+Put a property test in a file whose name ends with `properties.rs`, and use `config()` for the number of inputs and the seed.
+The seed is constant, thus each run uses the same 1,000 inputs for each rule.
+To search with more inputs or different inputs, set these variables:
+
+```sh
+PROPTEST_CASES=20000 PROPTEST_RNG_SEED=7 cargo test -p choscordb-sql-language --test properties
+```
+
+When a rule fails, the test prints the smallest input that it found.
+Correct the engine, and add that input as a usual test.
+
+## Fuzz tests
+
+A fuzz test gives damaged and random input to the code and looks for a panic, a memory error or a hang.
+It covers the input that ChoscorDB does not control: SQL text, server replies, server values, imported files, saved app files and database files.
+
+- `crates/fuzz-targets/src/` contains one target for each kind of input.
+- `crates/fuzz-targets/corpus/<target>/` contains the saved inputs. `cargo test -p choscordb-fuzz-targets` runs each saved input one time in some seconds.
+- `fuzz/` contains the libFuzzer program. It is not part of the workspace, thus the usual builds do not compile it.
+
+To look for new faults for 60 seconds in each target, on Linux or macOS:
+
+```sh
+python3 scripts/ci/fuzz.py run --seconds 60
+python3 scripts/ci/fuzz.py run --seconds 600 sql_text value_preview
+```
+
+The first build takes some minutes. The script writes its files to `build/fuzz/`.
+If the script finds a fault, it shows the panic and the path of the input.
+
+1. Run the input again with `python3 scripts/ci/fuzz.py replay <target> <input>`.
+2. Write a small test with that input in the crate that has the fault.
+3. Fix the fault.
+4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
+
+The release gate runs each target for ten minutes. If it names a target, run that target on your computer for the same time.
+
+If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
+
+The `postgres_server`, `mysql_server` and `sql_server` targets use a local program that acts as the server.
+It sends recorded replies to the real driver, and the fuzz test changes these replies.
+To record the replies of a new version, start a disposable server without encryption and run:
+
+```sh
+CHOSCORDB_FUZZ_RECORD_TARGET=postgres_server CHOSCORDB_FUZZ_RECORD_PORT=5432 \
+CHOSCORDB_FUZZ_RECORD_USER=tester CHOSCORDB_FUZZ_RECORD_PASSWORD= \
+CHOSCORDB_FUZZ_RECORD_DATABASE=postgres CHOSCORDB_FUZZ_RECORD_SCHEMA=shop \
+CHOSCORDB_FUZZ_RECORD_FOLDER=/tmp/recorded \
+cargo test -p choscordb-fuzz-targets --test record -- --ignored
+```
+
+Use sample data only, because a recording contains the data that the server sends.
+
+To add the useful new inputs to the corpus, run `python3 scripts/ci/fuzz.py minimize`.
+Then copy the small files that you want from `build/fuzz/minimized/`.
 
 ## Dialog layout guard
 
@@ -26,6 +121,72 @@ It fails a test when a dialog cuts text, clips a field or a scroll area, overflo
 
 To see each dialog, set `CHOSCORDB_DIALOG_CAPTURE_DIR` to a folder and run `ctest`.
 The guard writes a PNG file for each dialog to that folder.
+
+## Keyboard and screen reader walk
+
+`keyboard-walk` opens each screen and dialog of the application. It runs on Linux only.
+The list of screens is in `tests/desktop/screens/`: `main_screens.cpp` for the window and `dialog_screens.cpp` for the dialogs.
+When you add a screen or a dialog, add it to the list.
+
+On each screen, the test makes sure of these points:
+
+- Each control has a name for a screen reader.
+- Tab, Shift+Tab and F6 together reach each control, and no control keeps the keyboard.
+- A field shows its full focus ring.
+- The layout comes to rest. A layout that repeats uses the processor all the time.
+- Escape closes a dialog, and the focus goes back to the control that had it.
+- A failure shows in one place only.
+
+To check one screen, start the test program with the name of the screen:
+
+```sh
+QT_QPA_PLATFORM=offscreen build/dev/choscordb-keyboard-walk-tests dialogsAreNamedAndReachable:restore
+```
+
+## Pictures of the screens
+
+`screen-pictures` takes a picture of each screen and dialog in Light and Dark. It uses the same list as `keyboard-walk`.
+It compares each picture with the approved picture in `tests/desktop/screens/approved/`. It runs on Linux only.
+A picture has a fixed font, fixed times and no movement. Thus two runs give the same picture.
+
+When the test fails, it writes these files to `screen-pictures` in the build folder:
+
+- `<name>.png` is the new picture.
+- `<name>.changes.png` shows the changed pixels in pink.
+
+If the change is not correct, fix the screen. If the change is correct, approve it and commit the new picture:
+
+```sh
+python3 scripts/dev/screen_pictures.py list
+python3 scripts/dev/screen_pictures.py approve light-start dark-start
+```
+
+Without a name, `approve` approves each changed picture. Look at all of them first.
+In GitHub Actions, the Linux workflow keeps the pictures of a failed run as `screen-pictures`.
+To approve these pictures, download them and add `--from <folder>` to the command.
+
+A new Qt version can draw the text differently. Then approve all the pictures in the pull request that changes the version.
+
+## Display scaling
+
+`screen-scaling` opens the same screens at 125% and 150%, on Linux only. On each screen, it makes sure of these points:
+
+- No text is cut, and no control is outside its dialog or on top of a different control.
+- Each thin line is sharp. A line that is not on the pixels of the display looks wide and gray.
+
+Use `pixelFrame` to paint a border or a filled shape. It moves the edges to the pixels of the display.
+The test ignores the borders that a Qt style sheet draws: table headers, scroll bars, labels and the buttons of a message box.
+Qt cannot move those borders.
+
+To see a screen at 150%, run `screen-pictures` with the same settings:
+
+```sh
+QT_SCALE_FACTOR=1.5 CHOSCORDB_SCREEN_PICTURES=/tmp/pictures \
+QT_QPA_PLATFORM=offscreen:configfile=$PWD/tests/desktop/screens/large_screen.json \
+build/dev/choscordb-screen-pictures-tests lightMainScreensMatch:start
+```
+
+The comparison fails, because the approved pictures are for 100%. The test writes the picture first.
 
 ## Sharded native tests
 
@@ -245,6 +406,38 @@ If this variable is not set, the live SQL Server tests do not run.
    cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
    ```
 
+## ClickHouse fixture
+
+The ClickHouse tests need a disposable ClickHouse 26.12 server.
+`CHOSCORDB_TEST_CLICKHOUSE` names the server as `user/password@host:port/database`. The port is the HTTP port.
+If this variable is not set, the live ClickHouse tests do not run.
+
+1. Start the server:
+
+   ```sh
+   docker run --detach --name choscordb-clickhouse --publish 127.0.0.1:8123:8123 \
+     --env CLICKHOUSE_USER=choscor --env CLICKHOUSE_PASSWORD=Choscordb_test1 \
+     --env CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.12
+   ```
+
+2. Name the server:
+
+   ```sh
+   export CHOSCORDB_TEST_CLICKHOUSE=choscor/Choscordb_test1@127.0.0.1:8123/default
+   ```
+
+3. Run the driver tests:
+
+   ```sh
+   cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
+   ```
+
+4. Run the core tests:
+
+   ```sh
+   cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1
+   ```
+
 ## CockroachDB, YugabyteDB and TiDB fixtures
 
 CockroachDB and YugabyteDB use the PostgreSQL driver. TiDB uses the MySQL driver.
@@ -294,6 +487,13 @@ The DuckDB tests need the engine library that ChoscorDB downloads. They need no 
    cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
    ```
 
+4. After a change in `crates/driver-duckdb/src/ffi.rs`, look for memory errors with AddressSanitizer. On Linux:
+
+   ```sh
+   RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=address cargo test -p choscordb-driver-duckdb \
+     --target x86_64-unknown-linux-gnu --target-dir target/asan --locked -- --include-ignored
+   ```
+
 ### MySQL fixtures in Docker
 
 Some MySQL fixtures need Docker.
@@ -301,7 +501,6 @@ Each fixture starts its own containers, runs its tests and then removes the cont
 
 | Script | What it tests | Needs |
 | --- | --- | --- |
-| `scripts/integration/mysql_tls_fixture.py` | TLS modes, CA and hostname verification, client certificates | Docker, OpenSSL |
 | `scripts/integration/mysql_ssh_fixture.py` | SSH public-key forwarding, host-key rejection, SSH passwords, encrypted private keys | Docker, OpenSSH, a MySQL container |
 | `scripts/integration/mysql_jump_fixture.py` | SSH ProxyJump with an isolated agent and host trust | Docker, OpenSSH |
 | `scripts/integration/ssh_hop_credentials_fixture.py` | Separate credentials for each SSH hop | Docker, OpenSSH |
@@ -320,6 +519,77 @@ docker run --detach --rm --name choscordb-mysql-implementation \
 
 Wait until `docker exec choscordb-mysql-implementation mysqladmin ping --silent` succeeds.
 Then run the fixture.
+
+## Crash and full-disk tests
+
+`crates/crash-tests` proves that saved work survives. Run it on Linux:
+
+```sh
+python3 scripts/ci/quality.py crash-tests
+```
+
+A seed makes each sequence of saves, and also selects the stop points when a call has more than 60 of them.
+Thus the same seed always gives the same test.
+
+| Test file | Fault | Rule |
+| --- | --- | --- |
+| `engine.rs` | `strace` stops the process at each write of the data file, or fails that write | After a restart, tabs, connections, passwords, settings and history are the last confirmed save or the save in progress. |
+| `documents.rs` | The same faults for SQL files, pins, imports, cell files and each export format | A file is the complete old version or the complete new version. |
+| `full_disk.rs` | A real disk of 2 MB becomes full | The app starts and shows the saved work. Saves work again when space is free. |
+
+A failed save must give one error that names the cause. It must never report success.
+A process stop does not lose data that is in the system cache. Thus these tests do not simulate a power failure.
+
+## Samples of released versions
+
+`crates/storage/tests/released` has one data file for each released version, written by the storage code of that version.
+The JSON file beside it is what that version read back.
+`released_versions.rs` opens each sample with the present code and makes sure that nothing is lost.
+Read [Version and changelog](release-macos.md#version-and-changelog) to add a sample for a release.
+
+## SSL, SSH and network matrix
+
+These tests make sure that a connection is safe, or that it fails with an error that names the cause.
+Two levels run them.
+
+| Level | Tests | What they need |
+| --- | --- | --- |
+| Light | `ssl_handshake` and `network_faults` in `crates/core/tests/`, `ssh_inspection` in `crates/driver-api/tests/` | No server. `ssl_handshake` runs on Linux only. |
+| Full | `ssl_matrix`, `network_faults`, `ssh_tunnels` and `oracle_ssl` in `crates/core/tests/` | Docker, OpenSSL, OpenSSH with `sshd`. Oracle also needs Java. |
+
+Run the full level:
+
+```sh
+python3 scripts/integration/network_matrix.py
+python3 scripts/integration/oracle_ssl.py
+```
+
+- To test some servers only, give their names, for example `network_matrix.py postgres mysql`.
+- To keep the servers for more than one test run, add `--hold`. It opens a shell that has the servers in `CHOSCORDB_NETWORK_MATRIX`. Leave the shell to remove the servers.
+- If Docker Hub refuses a download, give a mirror, for example `--mirror mirror.gcr.io`.
+
+The scripts make new certificate authorities, certificates and SSH keys for each run.
+They delete the containers and the files at the end.
+
+The full level examines these cases:
+
+- Each SSL mode with a correct server and with a server without SSL.
+- Each SSL mode with a wrong authority, an old certificate and a wrong host name.
+- Client certificates: correct, encrypted, from a wrong authority, and with a key that does not agree.
+- The user name must not leave the computer without encryption when the mode is Require or stricter.
+- SSH: an unknown host key, a changed host key and a wrong user key.
+- An SSH tunnel that stops during a session.
+- A query that ends because of a timeout, a cancel or a lost network.
+- A slow link, and a server that accepts a connection but does not answer.
+
+SQL Server and Oracle do not take a CA file. The tests run two times: with an authority that the client trusts, and with one that it does not trust.
+These tests do not run on macOS or Windows, and they do not use Azure SQL.
+
+To add a server, do these steps:
+
+1. Add a `Product` to `PRODUCTS` in `network_matrix.py`. Give it an image with a digest, its SSL settings and its ready command.
+2. For a new driver, add an arm to `driver` and to `Target::options` in `crates/core/tests/network_support/mod.rs`.
+3. Add the driver to `DRIVERS` and to `sleep_sql` in `network_faults.rs`.
 
 ## Network round-trip budgets
 
@@ -354,6 +624,33 @@ It creates SQLite metadata databases with bad query preferences.
 Then it runs the native `query_settings_corruption_test` binary on each database.
 CTest runs this fixture as the `query-settings-corruption` test.
 
+## Performance tests
+
+`crates/core/tests/load` gives the engine a high load through its public API.
+The tests browse, sort, filter, export and import large data, open many connections and results, cancel long queries and run long sessions.
+Each test has a memory limit, so it fails when the memory grows with the data.
+
+`CHOSCORDB_LOAD_LEVEL` sets the size of the data to `light`, `full` or `release`. The default is `light`.
+Use an optimized build for `full` and `release`:
+
+```sh
+cargo test -p choscordb-core --test load --locked
+CHOSCORDB_LOAD_LEVEL=full cargo test --release -p choscordb-core --test load --locked
+```
+
+`gate.py` runs the ignored tests, because they need the PostgreSQL fixture:
+
+```sh
+python3 scripts/performance/gate.py load
+python3 scripts/performance/gate.py soak 10
+python3 scripts/performance/gate.py app-soak build/ci/native/choscordb-desktop-probe 10
+```
+
+- The number is the duration in minutes. The release gate uses 240.
+- `load` and `soak` read the server from the `CHOSCORDB_TEST_POSTGRES_` variables of the fixture.
+- A test stops with an error when the engine makes no progress for 120 seconds.
+- [Performance budgets](ci.md#performance-budgets) gives the levels and the baseline.
+
 ## Desktop performance probe
 
 `tests/performance/desktop_probe.cpp` measures the desktop frontend in a Release build.
@@ -381,16 +678,20 @@ It adds no controls to the UI.
    ```
 
 `CHOSCORDB_BUILD_PERFORMANCE_PROBE` is off by default.
-The native CI build turns it on, so a bridge change that breaks the probe fails CI. CI does not run the probe.
+The native CI build turns it on, so a bridge change that breaks the probe fails CI. The `performance-app` stage runs the probe.
 The probe is a plain executable, not an app bundle, on all platforms.
-The probe takes one argument, the path of the JSON report.
+The probe takes the path of the JSON report. An optional second argument gives the duration of the session in minutes.
 A Debug build writes a report with the status `unverified` and stops.
 The script stops the probe after 600 seconds by default.
 Use `--timeout` to change this limit.
 
 ### What the probe measures
 
-`tests/performance/desktop_probe.cpp` gives the measured steps: startup, idle memory, typing latency, one million paged rows and a wide 10,000-row page.
+`tests/performance/desktop_probe.cpp` gives the measured steps: startup, idle memory, typing latency, one million paged rows, a wide 10,000-row page and a session.
+The session opens 30 tabs, runs queries, scrolls, changes tabs, opens quick search and Settings, and closes tabs.
+The `session_` keys give its memory and its number of Qt objects after the warm cycles and at the end.
+`phase_notify_max_ms` gives the longest event of each phase.
+`phase_blocked_p90_ms` gives the 90th percentile of the longest events, one for each visit of the phase. `calibration_ms` gives the speed of the computer.
 The report records memory peaks and the longest event dispatch of each phase.
 For the wide result, the report has `wide_page_ready_ms`, `wide_sort_ms` and `wide_filter_ms`.
 Each of these has a `_notify_max_ms` key with the longest dispatch of the step.

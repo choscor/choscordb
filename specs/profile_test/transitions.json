@@ -11,13 +11,15 @@
     ["Idle", "Test", "Testing"],
     ["Succeeded", "Edit", "Idle"],
     ["Succeeded", "Test", "Testing"],
+    ["Testing", "Edit", "Idle"],
     ["Testing", "HostKeyUnknown", "AwaitingTrust"],
     ["Testing", "Passed", "Succeeded"],
     ["Testing", "TestFailed", "Failed"],
     ["Trusted", "Edit", "Idle"],
     ["Trusted", "Test", "Testing"],
     ["Trusting", "ApprovalFailed", "Failed"],
-    ["Trusting", "Approved", "Trusted"]
+    ["Trusting", "Approved", "Trusted"],
+    ["Trusting", "Edit", "Idle"]
   ],
   "presentation": {
     "Idle": {"tone": "Neutral", "busy": false, "body": "None", "pane": "Unchanged", "toast": false},

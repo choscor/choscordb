@@ -6,7 +6,9 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -22,28 +24,21 @@
 #endif
 
 namespace {
-quint16 le16(const QByteArray& bytes, qsizetype offset) {
-    return quint8(bytes.at(offset)) | (quint16(quint8(bytes.at(offset + 1))) << 8);
-}
-quint32 le32(const QByteArray& bytes, qsizetype offset) {
-    return quint32(le16(bytes, offset)) | (quint32(le16(bytes, offset + 2)) << 16);
-}
 QByteArray zipMember(const QString& path, const QByteArray& wanted) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    const auto bytes = file.readAll();
-    qsizetype cursor = 0;
-    while (cursor + 30 <= bytes.size() && le32(bytes, cursor) == 0x04034b50) {
-        const auto size = le32(bytes, cursor + 18);
-        const auto nameSize = le16(bytes, cursor + 26);
-        const auto extraSize = le16(bytes, cursor + 28);
-        const auto begin = cursor + 30 + nameSize + extraSize;
-        if (begin + size > bytes.size())
+    std::array<char, 30> header{};
+    while (file.read(header.data(), header.size()) == qint64(header.size()) &&
+           qFromLittleEndian<quint32>(header.data()) == 0x04034b50) {
+        const auto size = qFromLittleEndian<quint32>(header.data() + 18);
+        const auto name = file.read(qFromLittleEndian<quint16>(header.data() + 26));
+        file.skip(qFromLittleEndian<quint16>(header.data() + 28));
+        auto contents = file.read(size);
+        if (contents.size() != qsizetype(size))
             return {};
-        if (bytes.mid(cursor + 30, nameSize) == wanted)
-            return bytes.mid(begin, size);
-        cursor = begin + size;
+        if (name == wanted)
+            return contents;
     }
     return {};
 }
@@ -268,13 +263,13 @@ class DiagnosticsServiceTest : public QObject {
             const auto file =
                 QDir(service.folderPath()).filePath(day.toString("yyyy-MM-dd") + ".jsonl");
             QByteArray oversized;
-            while (oversized.size() < 270 * 1024)
+            while (oversized.size() < qsizetype{270} * 1024)
                 oversized += fixtureLine(day, "result_page");
             QVERIFY(writeBytes(file, oversized));
             service.record({.event = choscordb::DiagnosticEvent::QueryFailed,
                             .errorClass = choscordb::DiagnosticErrorClass::Query});
             service.flush();
-            QVERIFY(QFileInfo(file).size() <= 256 * 1024);
+            QVERIFY(QFileInfo(file).size() <= qint64{256} * 1024);
             const auto summary = service.preview();
             QCOMPARE(summary.categoryCounts.value("query_failed"), 1);
             QVERIFY(summary.droppedRecords > 0);
@@ -532,7 +527,7 @@ class DiagnosticsServiceTest : public QObject {
         service.sampleMemory(1);
         service.flush();
         QTest::qSleep(5200);
-        QByteArray allocation(32 * 1024 * 1024, Qt::Uninitialized);
+        QByteArray allocation(qsizetype{32} * 1024 * 1024, Qt::Uninitialized);
         quint32 state = 0x9e3779b9;
         volatile char* bytes = allocation.data();
         for (qsizetype i = 0; i < allocation.size(); ++i) {
@@ -541,7 +536,7 @@ class DiagnosticsServiceTest : public QObject {
             state ^= state << 5;
             bytes[i] = char(state & 0xff);
         }
-        QVERIFY(allocation.size() == 32 * 1024 * 1024);
+        QVERIFY(allocation.size() == qsizetype{32} * 1024 * 1024);
         service.sampleMemory(2, true);
         service.sampleMemory(3, true);
         service.flush();

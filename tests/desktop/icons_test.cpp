@@ -11,7 +11,7 @@
 
 namespace {
 QByteArray phosphorSvg(const QColor& color, const QByteArray& path) {
-    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"" +
+    return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill=")" +
            color.name().toUtf8() + "\"><path d=\"" + path + "\"/></svg>";
 }
 
@@ -26,10 +26,9 @@ QImage renderReference(const QByteArray& svg) {
     return expected.toImage();
 }
 
-const QByteArray playPath =
-    "M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87"
-    "V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,"
-    "141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z";
+constexpr auto playPath = "M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87"
+                          "V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,"
+                          "141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z";
 }
 
 class IconsTest final : public QObject {
@@ -150,7 +149,7 @@ class IconsTest final : public QObject {
             const auto role = definition.role;
             if (role == Icon::AppMark || role == Icon::PostgreSQL || role == Icon::SQLite ||
                 role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle ||
-                role == Icon::SqlServer || role == Icon::DuckDb) {
+                role == Icon::SqlServer || role == Icon::DuckDb || role == Icon::ClickHouse) {
                 continue;
             }
             for (const auto& color : {QColor("#171717"), QColor("#fafafa")}) {
@@ -179,8 +178,9 @@ class IconsTest final : public QObject {
 
     void brandLogosKeepTheirColorsAndSquareViewBoxesAcrossThemes() {
         using namespace choscordb::design;
-        for (const auto role : {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL,
-                                Icon::MariaDB, Icon::Oracle, Icon::SqlServer, Icon::DuckDb}) {
+        for (const auto role :
+             {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL, Icon::MariaDB,
+              Icon::Oracle, Icon::SqlServer, Icon::DuckDb, Icon::ClickHouse}) {
             QVERIFY(choscordb::test::iconResourceDecodes(role));
             const auto light = themedIcon(role, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
@@ -298,6 +298,15 @@ class IconsTest final : public QObject {
                  QByteArray("f7939d43968d4ae6333bdfcab4b807426352c207b02a21233f281308606266ec"));
     }
 
+    void clickHouseKeepsItsArtworkAcrossThemes() {
+        using namespace choscordb::design;
+        QCOMPARE(iconResourcePath(Icon::ClickHouse), QString(":/icons/clickhouse.svg"));
+        QFile artwork(iconResourcePath(Icon::ClickHouse));
+        QVERIFY(artwork.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
+                 QByteArray("12cde67e9662314d8934293bc609875d111f761cb4ebb71a946f1a46cd66f841"));
+    }
+
     void appIdentityKeepsWhitePawAndOrangeGradientAcrossThemes() {
         using namespace choscordb::design;
         QVERIFY(choscordb::test::iconResourceDecodes(Icon::AppMark));
@@ -351,6 +360,7 @@ class IconsTest final : public QObject {
         QCOMPARE(choscordb::design::driverIcon("oracle"), choscordb::design::Icon::Oracle);
         QCOMPARE(choscordb::design::driverIcon("sqlserver"), choscordb::design::Icon::SqlServer);
         QCOMPARE(choscordb::design::driverIcon("duckdb"), choscordb::design::Icon::DuckDb);
+        QCOMPARE(choscordb::design::driverIcon("clickhouse"), choscordb::design::Icon::ClickHouse);
         QCOMPARE(choscordb::design::driverIcon("unknown"), choscordb::design::Icon::Database);
         QCOMPARE(choscordb::design::driverIcon({}), choscordb::design::Icon::Database);
     }

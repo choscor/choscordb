@@ -910,6 +910,7 @@ fn sources_ambiguous(columns: &[String], source: &str) -> bool {
     columns.iter().filter(|name| *name == source).count() > 1
 }
 const MAX_METADATA_BYTES: usize = 1024 * 1024;
+const MAX_METADATA_OBJECTS: u32 = 10_000;
 fn limit() -> DriverError {
     DriverError::new(
         ErrorKind::ResourceLimit,
@@ -980,7 +981,7 @@ impl Budget {
         kind: ObjectKind,
         has_children: bool,
     ) -> Result<SchemaObject> {
-        if self.objects == 10_000 {
+        if self.objects == MAX_METADATA_OBJECTS as usize {
             return Err(limit());
         }
         let mut encoded = ByteCounter::default();
@@ -1047,9 +1048,130 @@ impl Budget {
         Ok(())
     }
 }
-fn push(output: &mut Vec<SchemaObject>, object: SchemaObject) {
-    output.reserve_exact(1);
-    output.push(object);
+fn index_object(
+    db: &Connection,
+    budget: &mut Budget,
+    parent: &ObjectId,
+    schema: &str,
+    row: &rusqlite::Row<'_>,
+) -> Result<SchemaObject> {
+    let name: String = row.get(0).map_err(normalize)?;
+    let table: String = row.get(1).map_err(normalize)?;
+    let definition: Option<String> = row.get(2).map_err(normalize)?;
+    let mut index = budget.object(
+        &[schema, &table, "index", &name],
+        Some(parent),
+        &name,
+        &[schema, &name],
+        ObjectKind::Index,
+        false,
+    )?;
+    budget.available(
+        &mut index,
+        "Table",
+        format!("{}.{}", quote(schema), quote(&table)),
+    )?;
+    let (unique, partial): (bool, bool) = db
+        .query_row(
+            "SELECT \"unique\",partial FROM pragma_index_list(?1,?2) WHERE name=?3",
+            params![table, schema, name],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(normalize)?;
+    budget.available(&mut index, "Unique", MetadataProperty::flag_text(unique))?;
+    budget.available(&mut index, "Partial", MetadataProperty::flag_text(partial))?;
+    budget.property(&mut index, index_definition(definition))?;
+    Ok(index)
+}
+fn index_definition(ddl: Option<String>) -> MetadataProperty {
+    match ddl {
+        Some(ddl) => MetadataProperty::available("Definition", ddl),
+        None => MetadataProperty {
+            name: "Definition".into(),
+            value: String::new(),
+            availability: MetadataAvailability::Unavailable,
+            reason: "SQLite creates this index implicitly for a constraint".into(),
+        },
+    }
+}
+fn relation_object(
+    budget: &mut Budget,
+    parent: &ObjectId,
+    schema: &str,
+    kind: ObjectKind,
+    row: &rusqlite::Row<'_>,
+) -> Result<SchemaObject> {
+    let name = row
+        .get_ref(0)
+        .map_err(normalize)?
+        .as_str()
+        .map_err(|_| limit())?;
+    budget.object(
+        &[schema, name],
+        Some(parent),
+        name,
+        &[schema, name],
+        kind,
+        true,
+    )
+}
+fn requested_group(parent: &ObjectId) -> Result<Option<(String, ObjectKind)>> {
+    Ok(match parts(parent)?.as_slice() {
+        [schema, marker, requested] if marker == "group" => match requested.as_str() {
+            "table" => Some((schema.clone(), ObjectKind::Table)),
+            "view" => Some((schema.clone(), ObjectKind::View)),
+            "index" => Some((schema.clone(), ObjectKind::Index)),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+fn group_page(
+    db: &Connection,
+    parent: &ObjectId,
+    schema: &str,
+    kind: ObjectKind,
+    window: CatalogWindow,
+) -> Result<MetadataPage> {
+    let selection = match kind {
+        ObjectKind::Index => "name,tbl_name,sql FROM {}.sqlite_schema WHERE type='index'",
+        ObjectKind::View => {
+            "name FROM {}.sqlite_schema WHERE type='view' AND name NOT LIKE 'sqlite_%'"
+        }
+        _ => "name FROM {}.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+    }
+    .replacen("{}", &quote(schema), 1);
+    let mut query = db
+        .prepare(&format!(
+            "SELECT {selection} ORDER BY name LIMIT {} OFFSET {}",
+            window.probe(),
+            window.skip()
+        ))
+        .map_err(normalize)?;
+    let mut rows = query.query([]).map_err(normalize)?;
+    let mut budget = Budget::new();
+    let mut page = MetadataPage::default();
+    while let Some(row) = rows.next().map_err(normalize)? {
+        let read = page.objects.len() as u64;
+        let object = if read + 1 == window.probe() {
+            None
+        } else {
+            let object = match kind {
+                ObjectKind::Index => index_object(db, &mut budget, parent, schema, row),
+                _ => relation_object(&mut budget, parent, schema, kind.clone(), row),
+            };
+            match object {
+                Err(error) if read > 0 && error.kind == ErrorKind::ResourceLimit => None,
+                object => Some(object?),
+            }
+        };
+        let Some(object) = object else {
+            page.next_offset = Some(window.skip() + read);
+            break;
+        };
+        page.objects.push(object);
+    }
+    Ok(page)
 }
 fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
     let mut budget = Budget::new();
@@ -1063,10 +1185,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                 .map_err(normalize)?
                 .as_str()
                 .map_err(|_| limit())?;
-            push(
-                &mut output,
-                budget.object(&[name], None, name, &[name], ObjectKind::Database, true)?,
-            );
+            output.push(budget.object(&[name], None, name, &[name], ObjectKind::Database, true)?);
         }
         return Ok(output);
     };
@@ -1074,109 +1193,14 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
     match names.as_slice() {
         [schema] => {
             for (label, key) in [("Tables", "table"), ("Views", "view"), ("Indexes", "index")] {
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, "group", key],
-                        Some(&parent),
-                        label,
-                        &[schema],
-                        ObjectKind::Group,
-                        true,
-                    )?,
-                );
-            }
-            Ok(output)
-        }
-        [schema, marker, requested]
-            if marker == "group" && matches!(requested.as_str(), "table" | "view" | "index") =>
-        {
-            if requested == "index" {
-                let sql = format!(
-                    "SELECT name,tbl_name,sql FROM {}.sqlite_schema WHERE type='index' ORDER BY name LIMIT 10001",
-                    quote(schema)
-                );
-                let mut q = db.prepare(&sql).map_err(normalize)?;
-                let mut rows = q.query([]).map_err(normalize)?;
-                while let Some(row) = rows.next().map_err(normalize)? {
-                    let name: String = row.get(0).map_err(normalize)?;
-                    let table: String = row.get(1).map_err(normalize)?;
-                    let definition: Option<String> = row.get(2).map_err(normalize)?;
-                    let mut index = budget.object(
-                        &[schema, &table, "index", &name],
-                        Some(&parent),
-                        &name,
-                        &[schema, &name],
-                        ObjectKind::Index,
-                        false,
-                    )?;
-                    budget.available(
-                        &mut index,
-                        "Table",
-                        format!("{}.{}", quote(schema), quote(&table)),
-                    )?;
-                    let (unique, partial): (bool, bool) = db
-                        .query_row(
-                            "SELECT \"unique\",partial FROM pragma_index_list(?1,?2) WHERE name=?3",
-                            params![table, schema, name],
-                            |r| Ok((r.get(0)?, r.get(1)?)),
-                        )
-                        .map_err(normalize)?;
-                    budget.available(&mut index, "Unique", MetadataProperty::flag_text(unique))?;
-                    budget.available(
-                        &mut index,
-                        "Partial",
-                        MetadataProperty::flag_text(partial),
-                    )?;
-                    budget.property(
-                        &mut index,
-                        match definition {
-                            Some(ddl) => MetadataProperty::available("Definition", ddl),
-                            None => MetadataProperty {
-                                name: "Definition".into(),
-                                value: String::new(),
-                                availability: MetadataAvailability::Unavailable,
-                                reason: "SQLite creates this index implicitly for a constraint"
-                                    .into(),
-                            },
-                        },
-                    )?;
-                    push(&mut output, index);
-                }
-                return Ok(output);
-            }
-            let sql = format!(
-                "SELECT name,type FROM {}.sqlite_schema WHERE type=?1 AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 10001",
-                quote(schema)
-            );
-            let mut q = db.prepare(&sql).map_err(normalize)?;
-            let mut rows = q.query([requested]).map_err(normalize)?;
-            while let Some(row) = rows.next().map_err(normalize)? {
-                let name: &str = row
-                    .get_ref(0)
-                    .map_err(normalize)?
-                    .as_str()
-                    .map_err(|_| limit())?;
-                let kind: &str = row
-                    .get_ref(1)
-                    .map_err(normalize)?
-                    .as_str()
-                    .map_err(|_| limit())?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, name],
-                        Some(&parent),
-                        name,
-                        &[schema, name],
-                        if kind == "view" {
-                            ObjectKind::View
-                        } else {
-                            ObjectKind::Table
-                        },
-                        true,
-                    )?,
-                );
+                output.push(budget.object(
+                    &[schema, "group", key],
+                    Some(&parent),
+                    label,
+                    &[schema],
+                    ObjectKind::Group,
+                    true,
+                )?);
             }
             Ok(output)
         }
@@ -1243,19 +1267,16 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                         _ => "No",
                     },
                 )?;
-                push(&mut output, obj);
+                output.push(obj);
                 if pk > 0 {
-                    push(
-                        &mut output,
-                        budget.object(
-                            &[schema, table, "pk", &name],
-                            Some(&parent),
-                            &name,
-                            &[&name],
-                            ObjectKind::PrimaryKey,
-                            false,
-                        )?,
-                    );
+                    output.push(budget.object(
+                        &[schema, table, "pk", &name],
+                        Some(&parent),
+                        &name,
+                        &[&name],
+                        ObjectKind::PrimaryKey,
+                        false,
+                    )?);
                 }
             }
             let mut q = db
@@ -1264,29 +1285,23 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
             let mut rows = q.query(params![table, schema]).map_err(normalize)?;
             while let Some(r) = rows.next().map_err(normalize)? {
                 let name: String = r.get(0).map_err(normalize)?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, table, "index", &name],
+                output.push(budget.object(
+                    &[schema, table, "index", &name],
+                    Some(&parent),
+                    &name,
+                    &[schema, &name],
+                    ObjectKind::Index,
+                    false,
+                )?);
+                if r.get::<_, i64>(1).map_err(normalize)? != 0 {
+                    output.push(budget.object(
+                        &[schema, table, "unique", &name],
                         Some(&parent),
                         &name,
-                        &[schema, &name],
-                        ObjectKind::Index,
+                        &[&name],
+                        ObjectKind::UniqueKey,
                         false,
-                    )?,
-                );
-                if r.get::<_, i64>(1).map_err(normalize)? != 0 {
-                    push(
-                        &mut output,
-                        budget.object(
-                            &[schema, table, "unique", &name],
-                            Some(&parent),
-                            &name,
-                            &[&name],
-                            ObjectKind::UniqueKey,
-                            false,
-                        )?,
-                    );
+                    )?);
                 }
             }
             let mut q = db
@@ -1296,17 +1311,14 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
             while let Some(r) = rows.next().map_err(normalize)? {
                 let key = r.get::<_, i64>(0).map_err(normalize)?.to_string();
                 let name: String = r.get(1).map_err(normalize)?;
-                push(
-                    &mut output,
-                    budget.object(
-                        &[schema, table, "fk", &key, &name],
-                        Some(&parent),
-                        &name,
-                        &[&name],
-                        ObjectKind::ForeignKey,
-                        false,
-                    )?,
-                );
+                output.push(budget.object(
+                    &[schema, table, "fk", &key, &name],
+                    Some(&parent),
+                    &name,
+                    &[&name],
+                    ObjectKind::ForeignKey,
+                    false,
+                )?);
             }
             let mut q = db
                 .prepare(&format!(
@@ -1331,7 +1343,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                 budget.available(&mut obj, "Timing", timing)?;
                 budget.available(&mut obj, "Event", event)?;
                 budget.available(&mut obj, "Definition", definition)?;
-                push(&mut output, obj);
+                output.push(obj);
             }
             for obj in &mut output {
                 let p = parts(&obj.id)?;
@@ -1389,19 +1401,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                             .optional()
                             .map_err(normalize)?
                             .flatten();
-                        budget.property(
-                            obj,
-                            match ddl {
-                                Some(ddl) => MetadataProperty::available("Definition", ddl),
-                                None => MetadataProperty {
-                                    name: "Definition".into(),
-                                    value: String::new(),
-                                    availability: MetadataAvailability::Unavailable,
-                                    reason: "SQLite creates this index implicitly for a constraint"
-                                        .into(),
-                                },
-                            },
-                        )?;
+                        budget.property(obj, index_definition(ddl))?;
                     }
                     ObjectKind::ForeignKey => {
                         let (target, column, update, delete): (String, Option<String>, String, String) = db.query_row("SELECT \"table\",\"to\",on_update,on_delete FROM pragma_foreign_key_list(?1,?2) WHERE id=?3 AND \"from\"=?4", params![table,schema,p[3].parse::<i64>().map_err(|_| DriverError::new(ErrorKind::InvalidInput,"Invalid foreign key identifier"))?,p[4]], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(normalize)?;
@@ -1555,33 +1555,53 @@ pub fn ddl(db: &Connection, object: ObjectId) -> Result<String> {
     Ok(text.to_owned())
 }
 
-pub fn load(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
-    if let Some(ref parent) = parent {
-        let names = parts(parent)?;
-        if let Some(schema) = names.first() {
-            let sql = if names.len() == 1 || names.get(1).is_some_and(|name| name == "group") {
-                format!(
-                    "SELECT COALESCE(SUM(length(CAST(name AS BLOB))),0) FROM {}.sqlite_schema",
-                    quote(schema)
-                )
-            } else {
-                format!(
-                    "SELECT COALESCE(SUM(length(CAST(name AS BLOB)) + COALESCE(length(CAST(sql AS BLOB)),0)),0) FROM {}.sqlite_schema WHERE tbl_name=?1",
-                    quote(schema)
-                )
+pub fn load(
+    db: &Connection,
+    parent: Option<ObjectId>,
+    window: Option<CatalogWindow>,
+) -> Result<MetadataPage> {
+    let Some(window) = window else {
+        return Ok(MetadataPage {
+            objects: load_all(db, parent)?,
+            next_offset: None,
+        });
+    };
+    if let Some(parent) = &parent
+        && let Some((schema, kind)) = requested_group(parent)?
+    {
+        return group_page(db, parent, &schema, kind, window);
+    }
+    let (objects, next_offset) = window.slice(load_all(db, parent)?);
+    Ok(MetadataPage {
+        objects,
+        next_offset,
+    })
+}
+
+fn load_all(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
+    if let Some(parent) = &parent {
+        if let Some((schema, kind)) = requested_group(parent)? {
+            let window = CatalogWindow::new(0, MAX_METADATA_OBJECTS)?;
+            let page = group_page(db, parent, &schema, kind, window)?;
+            return match page.next_offset {
+                Some(_) => Err(limit()),
+                None => Ok(page.objects),
             };
-            let size: i64 = if names.len() == 1 || names.get(1).is_some_and(|name| name == "group")
-            {
-                db.query_row(&sql, [], |r| r.get(0))
-            } else {
-                db.query_row(&sql, [&names[1]], |r| r.get(0))
-            }
-            .map_err(normalize)?;
-            if size > 1024 * 1024 {
-                return Err(DriverError::new(
-                    ErrorKind::ResourceLimit,
-                    "SQLite metadata exceeds the display limit",
-                ));
+        }
+        let names = parts(parent)?;
+        if let [schema, table, ..] = names.as_slice() {
+            let size: i64 = db
+                .query_row(
+                    &format!(
+                        "SELECT COALESCE(SUM(length(CAST(name AS BLOB)) + COALESCE(length(CAST(sql AS BLOB)),0)),0) FROM {}.sqlite_schema WHERE tbl_name=?1",
+                        quote(schema)
+                    ),
+                    [table],
+                    |row| row.get(0),
+                )
+                .map_err(normalize)?;
+            if usize::try_from(size).map_or(true, |size| size > MAX_METADATA_BYTES) {
+                return Err(limit());
             }
         }
     }

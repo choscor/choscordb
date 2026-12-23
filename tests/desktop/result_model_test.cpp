@@ -260,7 +260,7 @@ class ResultModelTest : public QObject {
         ResultCellMetadata metadata;
         metadata.sourceColumn = "parent_id";
         metadata.sourceObject = R"(["main","child"])";
-        metadata.targetObject = "[\"main\",\"parent\"]";
+        metadata.targetObject = R"(["main","parent"])";
         metadata.targetQualifiedName = "parent";
         metadata.targetColumn = "id";
         QVERIFY(model.setCellMetadata({metadata}));
@@ -398,7 +398,7 @@ class ResultModelTest : public QObject {
         QVERIFY(error.contains("non-finite", Qt::CaseInsensitive));
     }
     void rowJsonEscapesLongTextAtSpanBoundaries() {
-        QString value(1024 * 1024, 'x');
+        QString value(qsizetype{1024} * 1024, 'x');
         value[0] = '"';
         value[4096] = '\\';
         value[8192] = QChar(0x001f);
@@ -542,9 +542,8 @@ class ResultModelTest : public QObject {
     }
     void cellJsonRejectsInvalidUnicodeAndClearsOldDocument() {
         ResultTableModel model;
-        QString invalid = "{\"x\":\"";
-        invalid.append(QChar(0xd800));
-        invalid += "\"}";
+        QString invalid = R"({"x":"?"})";
+        invalid[6] = QChar(0xd800);
         QVERIFY(model.setPage({column("document", "jsonb")}, {{invalid}}, 0));
         QString json = "stale", error;
         QCOMPARE(cellJsonState(model, model.index(0, 0), &error),
@@ -787,8 +786,7 @@ class ResultModelTest : public QObject {
                  QString("fallback_text"));
         QCOMPARE(std::get<FallbackText>(*model.cellValue(fallback)).databaseType,
                  QString("custom_type"));
-        QVERIFY(fallback.data().toString().contains("fallback", Qt::CaseInsensitive));
-        QVERIFY(fallback.data().toString().size() < complete.size());
+        QCOMPARE(fallback.data().toString(), complete);
         QVERIFY(fallback.data(Qt::ToolTipRole).toString().contains("custom_type"));
         QVERIFY(!(model.flags(fallback) & Qt::ItemIsEditable));
         QVERIFY(!model.setData(fallback, "changed"));
@@ -796,7 +794,7 @@ class ResultModelTest : public QObject {
         QCOMPARE(copyCells(model, {fallback}), QStringLiteral("\"") + complete + '"');
         QCOMPARE(model.index(0, 2).data(ResultTableModel::ResultValueKindRole).toString(),
                  QString("fallback_text"));
-        QVERIFY(model.index(0, 2).data().toString() != QString());
+        QCOMPARE(model.index(0, 2).data().toString(), QString());
         QCOMPARE(copyCells(model, {model.index(0, 2)}), QString());
     }
     void unavailableCellPreservesOtherCellsAndBlocksCopyAndUnsafeActions() {
@@ -880,7 +878,7 @@ class ResultModelTest : public QObject {
         const auto index = model.index(0, 0);
         QCOMPARE(index.data(ResultTableModel::ResultValueKindRole).toString(),
                  QString("deferred_fallback"));
-        QVERIFY(index.data().toString().contains("fallback", Qt::CaseInsensitive));
+        QVERIFY(index.data().toString().startsWith("[range_type"));
         QCOMPARE(model.deferredValue(index)->handle, quint64(91));
         QCOMPARE(rowJsonState(model, 0), ResultTableModel::JsonViewState::NeedsDeferred);
         QString json, error;
@@ -951,8 +949,9 @@ class ResultModelTest : public QObject {
         QVERIFY(!model.setPage({column("a", "blob")}, std::move(rows), 0));
         QString type("blob");
         type.reserve(10000);
-        rows.push_back({DeferredValue{1, 500000, std::move(type)}});
-        QVERIFY(!model.setPage({column("a", "blob")}, std::move(rows), 0));
+        std::vector<ResultTableModel::Row> deferredRows;
+        deferredRows.push_back({DeferredValue{1, 500000, std::move(type)}});
+        QVERIFY(!model.setPage({column("a", "blob")}, std::move(deferredRows), 0));
         QVERIFY(model.setPage({column("a", "blob")}, {{DeferredValue{1, 500000, "blob"}}}, 0));
         QVERIFY(model.residentBytes() < 4096);
     }

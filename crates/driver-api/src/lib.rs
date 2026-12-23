@@ -6,28 +6,41 @@ pub use cancellation::CancelSignal;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
+mod clickhouse;
 pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
+pub use clickhouse::{
+    interval as clickhouse_interval, literal as clickhouse_literal,
+    value_type as clickhouse_value_type,
+};
 mod databases;
 pub use databases::{
     DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,
     MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
     sibling_databases,
 };
+mod clr_geometry;
+mod disk_failure;
 mod driver;
 mod edit_query;
 mod edit_value;
 mod error;
+mod fault;
+pub use fault::contain_fault;
 mod foreign_key_filter;
+mod geometry;
 mod grid_edit;
 mod grid_set_value;
+mod hex;
 mod ids;
+pub use hex::lowercase_hex;
 mod metadata_policy;
 mod options;
 mod oracle_service;
 mod presentation;
 mod real_text;
 mod reply;
-pub use real_text::real_text;
+pub use geometry::geometry_text;
+pub use real_text::{real_text, single_as_double};
 pub use reply::send_reply;
 mod result_spool;
 pub use result_spool::{
@@ -44,6 +57,8 @@ pub use schema_graph::{
 };
 mod result_cells;
 pub use result_cells::{ResultCellColumn, ResultCellForeignKey, ResultCellTable};
+mod server_address;
+pub use server_address::{ServerAddress, ServerRoute};
 mod socks;
 mod socks_relay;
 pub use socks_relay::SocksRelay;
@@ -51,6 +66,8 @@ mod sqlite_uri;
 mod ssh_askpass;
 mod ssh_command;
 mod ssh_context;
+#[cfg(unix)]
+mod ssh_failure;
 mod ssh_forward;
 mod ssh_identity;
 mod ssh_local;
@@ -75,7 +92,8 @@ pub use row_status::{
     JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
     RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
     RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
-    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, recovery_hint, row_status,
+    TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
+    row_status,
 };
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;
@@ -90,6 +108,7 @@ mod value;
 pub use bootstrap_transaction::{
     Control as PostgresTransactionControl, classify as postgres_transaction_control,
 };
+pub use disk_failure::{DISK_FULL, DISK_NOT_SAVED, disk_failure};
 pub use driver::*;
 pub use edit_query::*;
 pub use edit_value::*;

@@ -1,0 +1,627 @@
+{
+  "driver": "clickhouse",
+  "setup": [
+    "SET join_use_nulls = 1",
+    "SET flatten_nested = 0",
+    "SET session_timezone = 'UTC'"
+  ],
+  "table_id": "SELECT 'clickhouse:table:' || currentDatabase() || ':{table}'",
+  "same": "toString({a}) IS NOT DISTINCT FROM toString({b})",
+  "inserts_only": "A ClickHouse primary key is not unique, so the app adds rows and does not change them.",
+  "not_a_column_type": {
+    "Nothing": "This is the type of a bare NULL literal and of an empty array.",
+    "Nullable": "This is the wrapper that each type gets for its NULL sample."
+  },
+  "offered": "SELECT name FROM system.data_type_families WHERE alias_to = '' ORDER BY name",
+  "types": [
+    {
+      "type": "Int8",
+      "header": "Nullable(Int8)",
+      "values": [
+        ["-128", "integer", "-128"],
+        ["0", "integer", "0"],
+        ["127", "integer", "127"]
+      ]
+    },
+    {
+      "type": "UInt8",
+      "header": "Nullable(UInt8)",
+      "values": [
+        ["0", "integer", "0"],
+        ["255", "integer", "255"]
+      ]
+    },
+    {
+      "type": "Int16",
+      "header": "Nullable(Int16)",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["0", "integer", "0"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "UInt16",
+      "header": "Nullable(UInt16)",
+      "values": [
+        ["0", "integer", "0"],
+        ["65535", "integer", "65535"]
+      ]
+    },
+    {
+      "type": "Int32",
+      "header": "Nullable(Int32)",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["0", "integer", "0"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "UInt32",
+      "header": "Nullable(UInt32)",
+      "values": [
+        ["0", "integer", "0"],
+        ["4294967295", "integer", "4294967295"]
+      ]
+    },
+    {
+      "type": "Int64",
+      "header": "Nullable(Int64)",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["0", "integer", "0"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "UInt64",
+      "header": "Nullable(UInt64)",
+      "values": [
+        ["0", "integer", "0"],
+        ["18446744073709551615", "decimal", "18446744073709551615"]
+      ]
+    },
+    {
+      "type": "Int128",
+      "header": "Nullable(Int128)",
+      "values": [
+        ["toInt128('-170141183460469231731687303715884105728')", "decimal", "-170141183460469231731687303715884105728"],
+        ["toInt128('0')", "integer", "0"],
+        ["toInt128('170141183460469231731687303715884105727')", "decimal", "170141183460469231731687303715884105727"]
+      ]
+    },
+    {
+      "type": "UInt128",
+      "header": "Nullable(UInt128)",
+      "values": [
+        ["toUInt128('0')", "integer", "0"],
+        ["toUInt128('340282366920938463463374607431768211455')", "decimal", "340282366920938463463374607431768211455"]
+      ]
+    },
+    {
+      "type": "Int256",
+      "header": "Nullable(Int256)",
+      "values": [
+        ["toInt256('-57896044618658097711785492504343953926634992332820282019728792003956564819968')", "decimal", "-57896044618658097711785492504343953926634992332820282019728792003956564819968"],
+        ["toInt256('0')", "integer", "0"],
+        ["toInt256('57896044618658097711785492504343953926634992332820282019728792003956564819967')", "decimal", "57896044618658097711785492504343953926634992332820282019728792003956564819967"]
+      ]
+    },
+    {
+      "type": "UInt256",
+      "header": "Nullable(UInt256)",
+      "values": [
+        ["toUInt256('0')", "integer", "0"],
+        ["toUInt256('115792089237316195423570985008687907853269984665640564039457584007913129639935')", "decimal", "115792089237316195423570985008687907853269984665640564039457584007913129639935"]
+      ]
+    },
+    {
+      "type": "Int512",
+      "header": "Nullable(Int512)",
+      "values": [
+        ["toInt512('-6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048')", "decimal", "-6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048"],
+        ["toInt512('0')", "integer", "0"],
+        ["toInt512('6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042047')", "decimal", "6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042047"]
+      ]
+    },
+    {
+      "type": "UInt512",
+      "header": "Nullable(UInt512)",
+      "values": [
+        ["toUInt512('0')", "integer", "0"],
+        ["toUInt512('13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095')", "decimal", "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095"]
+      ]
+    },
+    {
+      "type": "BFloat16",
+      "header": "Nullable(BFloat16)",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["-0.25", "real", "-0.25"]
+      ]
+    },
+    {
+      "type": "Float32",
+      "header": "Nullable(Float32)",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["-3.4028235e38", "real", "-3.4028235e+38"],
+        ["0.1", "real", "0.1"],
+        ["nan", "real", "nan"],
+        ["inf", "real", "inf"],
+        ["-inf", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "Float64",
+      "header": "Nullable(Float64)",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["1.7976931348623157e308", "real", "1.7976931348623157e+308"],
+        ["5e-324", "real", "5e-324"],
+        ["toFloat64('-0')", "real", "-0"],
+        ["nan", "real", "nan"],
+        ["inf", "real", "inf"],
+        ["-inf", "real", "-inf"]
+      ]
+    },
+    {
+      "type": "Decimal(9, 2)",
+      "covers": ["Decimal", "Decimal32"],
+      "header": "Nullable(Decimal(9, 2))",
+      "values": [
+        ["'9999999.99'", "decimal", "9999999.99"],
+        ["'-9999999.99'", "decimal", "-9999999.99"],
+        ["'0.10'", "decimal", "0.1"]
+      ]
+    },
+    {
+      "type": "Decimal(18, 6)",
+      "covers": ["Decimal64"],
+      "header": "Nullable(Decimal(18, 6))",
+      "values": [
+        ["'999999999999.999999'", "decimal", "999999999999.999999"],
+        ["'-999999999999.999999'", "decimal", "-999999999999.999999"],
+        ["'0.10'", "decimal", "0.1"]
+      ]
+    },
+    {
+      "type": "Decimal(38, 10)",
+      "covers": ["Decimal128"],
+      "header": "Nullable(Decimal(38, 10))",
+      "values": [
+        ["'9999999999999999999999999999.9999999999'", "decimal", "9999999999999999999999999999.9999999999"],
+        ["'-9999999999999999999999999999.9999999999'", "decimal", "-9999999999999999999999999999.9999999999"],
+        ["'0.10'", "decimal", "0.1"]
+      ]
+    },
+    {
+      "type": "Decimal(76, 20)",
+      "covers": ["Decimal256"],
+      "header": "Nullable(Decimal(76, 20))",
+      "values": [
+        ["'99999999999999999999999999999999999999999999999999999999.99999999999999999999'", "decimal", "99999999999999999999999999999999999999999999999999999999.99999999999999999999"],
+        ["'-99999999999999999999999999999999999999999999999999999999.99999999999999999999'", "decimal", "-99999999999999999999999999999999999999999999999999999999.99999999999999999999"],
+        ["'0.10'", "decimal", "0.1"]
+      ]
+    },
+    {
+      "type": "Decimal(153, 20)",
+      "covers": ["Decimal512"],
+      "header": "Nullable(Decimal(153, 20))",
+      "values": [
+        ["'9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.99999999999999999999'", "decimal", "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.99999999999999999999"],
+        ["'-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.99999999999999999999'", "decimal", "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.99999999999999999999"],
+        ["'0.10'", "decimal", "0.1"]
+      ]
+    },
+    {
+      "type": "Bool",
+      "header": "Nullable(Bool)",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "String",
+      "header": "Nullable(String)",
+      "values": [
+        ["'plain'", "text", "plain"],
+        ["''", "text", ""],
+        ["'it''s a \\\\ and \\t tab\\nline'", "text", "it's a \\ and \t tab\nline"],
+        ["'Xin chào 🐘'", "text", "Xin chào 🐘"],
+        ["'NULL'", "text", "NULL"],
+        ["'\\\\N'", "text", "\\N"],
+        ["'a\\0b'", "text", "a\u0000b"],
+        ["unhex('ff00fe')", "binary", "ff00fe"]
+      ]
+    },
+    {
+      "type": "FixedString(4)",
+      "covers": ["FixedString"],
+      "header": "Nullable(FixedString(4))",
+      "values": [
+        ["'abcd'", "text", "abcd"],
+        ["'ab'", "text", "ab\u0000\u0000"],
+        ["unhex('ff00fe01')", "binary", "ff00fe01"]
+      ]
+    },
+    {
+      "type": "Date",
+      "header": "Nullable(Date)",
+      "values": [
+        ["'1970-01-01'", "date", "1970-01-01"],
+        ["'2149-06-06'", "date", "2149-06-06"],
+        ["'2024-02-29'", "date", "2024-02-29"]
+      ]
+    },
+    {
+      "type": "Date32",
+      "header": "Nullable(Date32)",
+      "values": [
+        ["'1900-01-01'", "date", "1900-01-01"],
+        ["'2299-12-31'", "date", "2299-12-31"]
+      ]
+    },
+    {
+      "type": "Time",
+      "header": "Nullable(Time)",
+      "values": [
+        ["'00:00:00'", "time", "00:00:00"],
+        ["'23:59:59'", "time", "23:59:59"],
+        ["'-999:59:59'", "time", "-999:59:59"],
+        ["'999:59:59'", "time", "999:59:59"]
+      ]
+    },
+    {
+      "type": "Time64(6)",
+      "covers": ["Time64"],
+      "header": "Nullable(Time64(6))",
+      "values": [
+        ["'12:34:56.123456'", "time", "12:34:56.123456"],
+        ["'-999:59:59.999999'", "time", "-999:59:59.999999"]
+      ]
+    },
+    {
+      "type": "DateTime",
+      "covers": ["DateTime32"],
+      "header": "Nullable(DateTime)",
+      "values": [
+        ["'1970-01-01 00:00:01'", "timestamp", "1970-01-01 00:00:01"],
+        ["'2106-02-07 06:28:15'", "timestamp", "2106-02-07 06:28:15"]
+      ]
+    },
+    {
+      "type": "DateTime('Asia/Ho_Chi_Minh')",
+      "header": "Nullable(DateTime('Asia/Ho_Chi_Minh'))",
+      "values": [
+        ["'2024-02-29 13:14:15'", "timestamp", "2024-02-29 13:14:15"]
+      ]
+    },
+    {
+      "type": "DateTime64(9, 'UTC')",
+      "covers": ["DateTime64"],
+      "header": "Nullable(DateTime64(9, 'UTC'))",
+      "values": [
+        ["'1900-01-01 00:00:00.000000001'", "timestamp", "1900-01-01 00:00:00.000000001"],
+        ["'2024-02-29 23:59:59.999999999'", "timestamp", "2024-02-29 23:59:59.999999999"]
+      ]
+    },
+    {
+      "type": "UUID",
+      "header": "Nullable(UUID)",
+      "values": [
+        ["'00000000-0000-0000-0000-000000000000'", "uuid", "00000000-0000-0000-0000-000000000000"],
+        ["'61f0c404-5cb3-11e7-907b-a6006ad3dba0'", "uuid", "61f0c404-5cb3-11e7-907b-a6006ad3dba0"]
+      ]
+    },
+    {
+      "type": "IPv4",
+      "header": "Nullable(IPv4)",
+      "values": [
+        ["'0.0.0.0'", "text", "0.0.0.0"],
+        ["'255.255.255.255'", "text", "255.255.255.255"]
+      ]
+    },
+    {
+      "type": "IPv6",
+      "header": "Nullable(IPv6)",
+      "values": [
+        ["'::'", "text", "::"],
+        ["'2001:db8::ff00:42:8329'", "text", "2001:db8::ff00:42:8329"],
+        ["'::ffff:1.2.3.4'", "text", "::ffff:1.2.3.4"]
+      ]
+    },
+    {
+      "type": "Enum8('small' = -128, 'it\\'s' = 0, 'large' = 127)",
+      "covers": ["Enum8", "Enum"],
+      "header": "Nullable(Enum8('small' = -128, 'it\\'s' = 0, 'large' = 127))",
+      "values": [
+        ["'small'", "text", "small"],
+        ["'it''s'", "text", "it's"],
+        ["'large'", "text", "large"]
+      ]
+    },
+    {
+      "type": "Enum16('a' = -32768, 'b' = 32767)",
+      "covers": ["Enum16"],
+      "header": "Nullable(Enum16('a' = -32768, 'b' = 32767))",
+      "values": [
+        ["'a'", "text", "a"],
+        ["'b'", "text", "b"]
+      ]
+    },
+    {
+      "type": "LowCardinality(String)",
+      "covers": ["LowCardinality"],
+      "header": "LowCardinality(String)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["'red'", "text", "red"],
+        ["''", "text", ""]
+      ]
+    },
+    {
+      "type": "LowCardinality(Nullable(String))",
+      "header": "LowCardinality(Nullable(String))",
+      "no_null_suffix": "The type itself has the Nullable part.",
+      "values": [
+        ["'red'", "text", "red"],
+        ["NULL", "null", "NULL"]
+      ]
+    },
+    {
+      "type": "Array(Int32)",
+      "covers": ["Array"],
+      "header": "Array(Int32)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[]", "text", "[]"],
+        ["[1, -2, 3]", "text", "[1,-2,3]"]
+      ]
+    },
+    {
+      "type": "Array(Nullable(String))",
+      "header": "Array(Nullable(String))",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["['a', NULL, 'it''s \\\\ x']", "text", "['a',NULL,'it\\'s \\\\ x']"]
+      ]
+    },
+    {
+      "type": "Tuple(Int32, String)",
+      "covers": ["Tuple"],
+      "header": "Nullable(Tuple(Int32, String))",
+      "values": [
+        ["(1, 'it''s')", "text", "(1,'it\\'s')"]
+      ]
+    },
+    {
+      "type": "Tuple(id Int32, name String)",
+      "header": "Nullable(Tuple(id Int32, name String))",
+      "values": [
+        ["(1, 'a')", "text", "(1,'a')"]
+      ]
+    },
+    {
+      "type": "Map(String, Int32)",
+      "covers": ["Map"],
+      "header": "Map(String, Int32)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["map()", "text", "{}"],
+        ["map('a', 1, 'b''c', -2)", "text", "{'a':1,'b\\'c':-2}"]
+      ]
+    },
+    {
+      "type": "Nested(a Int32, b String)",
+      "covers": ["Nested"],
+      "header": "Nested(a Int32, b String)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[(1, 'x'), (2, 'y')]", "text", "[(1,'x'),(2,'y')]"]
+      ]
+    },
+    {
+      "type": "Variant(Array(String), Int32, String)",
+      "covers": ["Variant"],
+      "header": "Variant(Array(String), Int32, String)",
+      "no_null_suffix": "The type accepts NULL without the Nullable part.",
+      "values": [
+        ["['it''s']", "text", "['it\\'s']"],
+        ["'it''s [a]'", "text", "it's [a]"],
+        ["1::Int32", "text", "1"],
+        ["'text'", "text", "text"]
+      ]
+    },
+    {
+      "type": "Dynamic",
+      "header": "Dynamic",
+      "no_null_suffix": "The type accepts NULL without the Nullable part.",
+      "values": [
+        ["1::Int32", "text", "1"],
+        ["'text'", "text", "text"],
+        ["[1, 2]", "text", "[1,2]"]
+      ]
+    },
+    {
+      "type": "JSON",
+      "covers": ["Object"],
+      "header": "Nullable(JSON)",
+      "values": [
+        ["'{\"a\": 1, \"b\": {\"c\": [1, 2]}, \"d\": \"it''s\"}'", "json", "{\"a\":1,\"b\":{\"c\":[1,2]},\"d\":\"it's\"}"],
+        ["'{}'", "json", "{}"]
+      ]
+    },
+    {
+      "type": "SimpleAggregateFunction(sum, UInt64)",
+      "covers": ["SimpleAggregateFunction"],
+      "header": "SimpleAggregateFunction(sum, UInt64)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["1", "integer", "1"],
+        ["18446744073709551615", "decimal", "18446744073709551615"]
+      ]
+    },
+    {
+      "type": "AggregateFunction(sum, UInt64)",
+      "covers": ["AggregateFunction"],
+      "header": "AggregateFunction(sum, UInt64)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["initializeAggregation('sumState', 300::UInt64)", "binary", "2c01000000000000"]
+      ]
+    },
+    {
+      "type": "Point",
+      "header": "Nullable(Point)",
+      "values": [
+        ["(1.5, -2)", "text", "(1.5,-2)"]
+      ]
+    },
+    {
+      "type": "Ring",
+      "header": "Ring",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[(0, 0), (1, 0), (1, 1)]", "text", "[(0,0),(1,0),(1,1)]"]
+      ]
+    },
+    {
+      "type": "LineString",
+      "header": "LineString",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[(0, 0), (1.5, 2)]", "text", "[(0,0),(1.5,2)]"]
+      ]
+    },
+    {
+      "type": "MultiPoint",
+      "header": "MultiPoint",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[(0, 0), (1.5, 2)]", "text", "[(0,0),(1.5,2)]"]
+      ]
+    },
+    {
+      "type": "MultiLineString",
+      "header": "MultiLineString",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[[(0, 0), (1, 1)], [(2, 2), (3, 3)]]", "text", "[[(0,0),(1,1)],[(2,2),(3,3)]]"]
+      ]
+    },
+    {
+      "type": "Polygon",
+      "header": "Polygon",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[[(0, 0), (4, 0), (4, 4)], [(1, 1), (2, 1), (2, 2)]]", "text", "[[(0,0),(4,0),(4,4)],[(1,1),(2,1),(2,2)]]"]
+      ]
+    },
+    {
+      "type": "MultiPolygon",
+      "header": "MultiPolygon",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[[[(0, 0), (4, 0), (4, 4)]]]", "text", "[[[(0,0),(4,0),(4,4)]]]"]
+      ]
+    },
+    {
+      "type": "Geometry",
+      "header": "Geometry",
+      "no_null_suffix": "The type accepts NULL without the Nullable part.",
+      "values": [
+        ["(1, 2)::Point", "text", "(1,2)"]
+      ]
+    },
+    {
+      "type": "QBit(Float32, 8)",
+      "covers": ["QBit"],
+      "header": "QBit(Float32, 8)",
+      "no_null_suffix": "ClickHouse does not allow NULL for this type.",
+      "values": [
+        ["[1, 2, 3, 4, 5, 6, 7, 8]", "text", "[1,2,3,4,5,6,7,8]"]
+      ]
+    },
+    {
+      "type": "IntervalNanosecond",
+      "header": "Nullable(IntervalNanosecond)",
+      "values": [
+        ["INTERVAL 5 NANOSECOND", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalMicrosecond",
+      "header": "Nullable(IntervalMicrosecond)",
+      "values": [
+        ["INTERVAL 5 MICROSECOND", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalMillisecond",
+      "header": "Nullable(IntervalMillisecond)",
+      "values": [
+        ["INTERVAL 5 MILLISECOND", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalSecond",
+      "header": "Nullable(IntervalSecond)",
+      "values": [
+        ["INTERVAL 5 SECOND", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalMinute",
+      "header": "Nullable(IntervalMinute)",
+      "values": [
+        ["INTERVAL 5 MINUTE", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalHour",
+      "header": "Nullable(IntervalHour)",
+      "values": [
+        ["INTERVAL 5 HOUR", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalDay",
+      "header": "Nullable(IntervalDay)",
+      "values": [
+        ["INTERVAL 5 DAY", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalWeek",
+      "header": "Nullable(IntervalWeek)",
+      "values": [
+        ["INTERVAL 5 WEEK", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalMonth",
+      "header": "Nullable(IntervalMonth)",
+      "values": [
+        ["INTERVAL 5 MONTH", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalQuarter",
+      "header": "Nullable(IntervalQuarter)",
+      "values": [
+        ["INTERVAL 5 QUARTER", "integer", "5"]
+      ]
+    },
+    {
+      "type": "IntervalYear",
+      "header": "Nullable(IntervalYear)",
+      "values": [
+        ["INTERVAL 5 YEAR", "integer", "5"]
+      ]
+    }
+  ]
+}

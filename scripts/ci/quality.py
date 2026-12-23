@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -152,6 +153,10 @@ def wait_policy():
     run_command([PYTHON, "scripts/ci/wait_policy.py"])
 
 
+def state_policy():
+    run_command([PYTHON, "scripts/ci/state_policy.py"])
+
+
 def function_policy():
     run_command([PYTHON, "scripts/ci/function_policy.py"])
 
@@ -164,8 +169,20 @@ def comment_policy():
     run_command([PYTHON, "scripts/ci/comment_policy.py"])
 
 
+def crash_tests():
+    run_command([PYTHON, "scripts/ci/crash_tests.py", "main"])
+
+
+def crash_tests_long():
+    run_command([PYTHON, "scripts/ci/crash_tests.py", "release"])
+
+
 def tla_check():
     run_command([PYTHON, "scripts/ci/tla.py", "check"])
+
+
+def tla_faults(families=()):
+    run_command([PYTHON, "scripts/ci/tla.py", "faults", *families])
 
 
 def tla_traces():
@@ -203,8 +220,16 @@ def actionlint():
     run_command([actionlint_tool(), "-color"])
 
 
+PYTHON_TESTS = (
+    "scripts/ci",
+    "scripts/design",
+    "scripts/performance",
+    "scripts/release",
+)
+
+
 def python_tests():
-    for directory in ("scripts/ci", "scripts/design", "scripts/release"):
+    for directory in PYTHON_TESTS:
         run_command(
             [
                 PYTHON,
@@ -291,8 +316,54 @@ def cargo_deny():
     run_command([cargo_tool(), "deny", "--locked", "check"])
 
 
+MUTATION_PACKAGE = "choscordb-sql-language"
+MUTATION_FILES = (
+    "crates/sql-language/src/reads_only.rs",
+    "crates/sql-language/src/safety.rs",
+)
+
+
+def cargo_mutants_tool():
+    return require_pinned_tool(
+        "cargo-mutants",
+        ["mutants", "--version"],
+        "27.1.0",
+        install="cargo install cargo-mutants --version 27.1.0 --locked",
+    )
+
+
+def mutation():
+    cargo_mutants_tool()
+    missing = [name for name in MUTATION_FILES if not (ROOT / name).is_file()]
+    if missing:
+        raise QualityError(f"The mutation stage has no file {', '.join(missing)}")
+    files = [part for name in MUTATION_FILES for part in ("--file", name)]
+    run_command(
+        [
+            cargo_tool(),
+            "mutants",
+            "--package",
+            MUTATION_PACKAGE,
+            *files,
+            "--jobs",
+            str(min(4, max(1, (os.cpu_count() or 1) - 1))),
+            "--output",
+            "target",
+            "--no-shuffle",
+            "--colors",
+            "never",
+            "--",
+            "--locked",
+        ]
+    )
+
+
 def desktop(stage):
     run_command([PYTHON, "scripts/ci/desktop.py", stage])
+
+
+def performance(*command):
+    run_command([PYTHON, "scripts/performance/gate.py", *command])
 
 
 def qt_directory():
@@ -363,6 +434,7 @@ STAGES = {
     "drop-policy": drop_policy,
     "panic-policy": panic_policy,
     "wait-policy": wait_policy,
+    "state-policy": state_policy,
     "function-policy": function_policy,
     "source-inventory": source_inventory,
     "docs-policy": docs_policy,
@@ -375,12 +447,21 @@ STAGES = {
     "rust-check": rust_check,
     "rust-clippy": rust_clippy,
     "rust-tests": rust_tests,
+    "crash-tests": crash_tests,
+    "crash-tests-long": crash_tests_long,
     "tla-check": tla_check,
     "tla-traces": tla_traces,
+    "tla-faults": tla_faults,
     "cargo-deny": cargo_deny,
+    "mutation": mutation,
     "native-dependencies": lambda: desktop("dependencies"),
     "native-build": native_build,
     "native-tests": native_tests,
+    "performance-app": lambda: desktop("performance"),
+    "performance-app-soak": lambda: desktop("soak"),
+    "performance-engine": lambda: performance("engine"),
+    "performance-load": lambda: performance("load"),
+    "performance-soak": lambda: performance("soak", "240"),
 }
 
 FAST_STAGES = (
@@ -397,6 +478,7 @@ FAST_STAGES = (
     "drop-policy",
     "panic-policy",
     "wait-policy",
+    "state-policy",
     "function-policy",
     "source-inventory",
     "docs-policy",
@@ -413,7 +495,7 @@ FAST_STAGES = (
     "tla-traces",
     "cargo-deny",
 )
-FULL_STAGES = (*FAST_STAGES, "native-build", "native-tests")
+FULL_STAGES = (*FAST_STAGES, "tla-faults", "native-build", "native-tests")
 BUILD_STAGES = (
     "rust-check",
     "rust-clippy",
@@ -424,6 +506,7 @@ BUILD_STAGES = (
 )
 STATIC_STAGES = tuple(stage for stage in FAST_STAGES if stage not in BUILD_STAGES)
 STATE_MACHINE_PACKAGE = "choscordb-core"
+SPEC_FILE = re.compile(r"specs/\w+/")
 
 
 def changed_files(base):
@@ -499,6 +582,9 @@ def light_plan(names, packages):
         plan.append(("rust-tests", lambda: rust_tests(changed)))
     if STATE_MACHINE_PACKAGE in changed:
         plan += [(stage, STAGES[stage]) for stage in ("tla-check", "tla-traces")]
+    families = sorted({name.split("/")[1] for name in names if SPEC_FILE.match(name)})
+    if families:
+        plan.append(("tla-faults", lambda: tla_faults(families)))
     if names & {"Cargo.toml", "Cargo.lock", "deny.toml"}:
         plan.append(("cargo-deny", cargo_deny))
     return plan

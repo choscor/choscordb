@@ -69,3 +69,13 @@ fn row_limit_uses_the_driver_lexer() {
     assert_eq!(unchanged.sql, "delete from t");
     assert_eq!(row_limit_choices()[0], 0);
 }
+
+#[test]
+fn clickhouse_statements_use_their_own_lexer() {
+    let limited = sql_apply_row_limit("SELECT * FROM t SETTINGS a = 1", 100, "clickhouse", "");
+    assert!(limited.applied);
+    assert_eq!(limited.sql, "SELECT * FROM t LIMIT 100 SETTINGS a = 1");
+    let edit = sql_format_edit(request("select 'a\\'b' # note", 0, "clickhouse"));
+    assert!(edit.valid, "{}", edit.error);
+    assert_eq!(edit.text, "SELECT\n  'a\\'b' # note");
+}

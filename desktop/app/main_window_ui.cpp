@@ -1,4 +1,5 @@
 #include "app/main_window.h"
+#include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/panel_state/panel_state.h"
 
 #include "app/editor_preferences.h"
@@ -156,10 +157,9 @@ MainWindow::Ui MainWindow::buildUi() {
     navLayout->addLayout(sidebarTabsRow);
     auto* connectionsPanel = new QWidget(sidebarPanels);
     connectionsPanel->setObjectName("connectionsPanel");
-    auto* connectionsScroll = new QScrollArea(sidebarPanels);
+    auto* connectionsScroll =
+        design::DialogSections::createFormScroll(connectionsPanel, sidebarPanels);
     connectionsScroll->setObjectName("connectionsScroll");
-    connectionsScroll->setWidgetResizable(true);
-    connectionsScroll->setFrameShape(QFrame::NoFrame);
     connectionsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto* connectionsLayout = new QVBoxLayout(connectionsPanel);
     connectionsLayout->setContentsMargins(sidebarInset, 0, sidebarInset, 0);

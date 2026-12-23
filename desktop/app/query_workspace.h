@@ -216,6 +216,7 @@ class QueryWorkspace final : public QObject {
         QString page;
         QString rows;
         QString visibleSize;
+        QString nextStep;
     };
     void execute(RunScope scope);
     struct QueuedStatement {
@@ -231,7 +232,7 @@ class QueryWorkspace final : public QObject {
     void openStatementResult(const StatementResult& result);
     void setupStatementResults();
     void setupStopOnFirstError();
-    void submitStatement();
+    void submitStatement(quint64 connection);
     void finishStatement(const QString& outcome, const QString& error);
     void continueResultSets(const QString& outcome);
     void recordStatementResult(const QString& outcome, const QString& error);
@@ -243,6 +244,7 @@ class QueryWorkspace final : public QObject {
     void syncStatementTabs();
     bool statementResultQuery(quint64 query) const;
     void inspectResultEdit();
+    [[nodiscard]] bool inspectsAfterResult() const;
     std::vector<StatementResult> statementResults_;
     QList<QueuedStatement> statementQueue_;
     QString runningStatementLabel_;
@@ -257,7 +259,7 @@ class QueryWorkspace final : public QObject {
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
     void applyStagedEdits(EditsResolved done = {});
-    void applyEditPlan(GridEditPlan plan, quint64 connection);
+    void applyEditPlan(const GridEditPlan& plan, quint64 connection);
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);
     void loadResultPage(bool next);
@@ -333,7 +335,7 @@ class QueryWorkspace final : public QObject {
     std::optional<ResultTableModel::CopySnapshot>
     formattedCopySnapshot(const QItemSelection& selection, int scope, const QString& format,
                           const ResultTableModel::ResolvedCells& resolved = {}) const;
-    void renderCopy(ResultTableModel::CopySnapshot snapshot, QPersistentModelIndex anchor,
+    void renderCopy(ResultTableModel::CopySnapshot snapshot, const QPersistentModelIndex& anchor,
                     quint64 query, quint64 selectionGeneration, int scope, quint64 generation);
     void requestCopyChunk();
     void handleCopyEvent(const BridgeEvent& event);
@@ -358,9 +360,13 @@ class QueryWorkspace final : public QObject {
     void reportBlocked(const QString& reason);
     void reportDone(const QString& title, const QString& detail);
     void clearReport();
+    void showQueryFailure(const BridgeEvent& event, const QString& failure);
+    void showRefreshFailure(const QString& reason);
     void reportValueSaved(qint64 bytes, const QString& path, const QString& error);
     void handleCommandFailure(const QString& error);
     void handleConnectionFailure(const BridgeEvent& event);
+    void forgetConnection(quint64 connection);
+    QString endConnectionAttempt(quint64 connection);
     void fetchPage(quint64 page);
     void presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows);
     void keepPreviousResult(const QString& failure);

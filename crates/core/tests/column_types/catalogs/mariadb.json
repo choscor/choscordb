@@ -1,0 +1,532 @@
+{
+  "driver": "mysql",
+  "setup": [
+    "SET SESSION time_zone = '+00:00'",
+    "SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'"
+  ],
+  "offered": "SELECT DISTINCT LOWER(REGEXP_REPLACE(t.name, ' DATA TYPE$', '')) FROM mysql.help_topic t JOIN mysql.help_category c USING (help_category_id) WHERE c.name LIKE '%Data Types' ORDER BY 1",
+  "not_a_column_type": {
+    "number": "This is a different spelling of a type in this catalog.",
+    "long varcharacter": "This is a different spelling of a type in this catalog.",
+    "char varying": "This is a different spelling of a type in this catalog.",
+    "nchar varchar": "This is a different spelling of a type in this catalog.",
+    "nchar varying": "This is a different spelling of a type in this catalog.",
+    "int1": "This is a different spelling of a type in this catalog.",
+    "int2": "This is a different spelling of a type in this catalog.",
+    "int3": "This is a different spelling of a type in this catalog.",
+    "int4": "This is a different spelling of a type in this catalog.",
+    "int8": "This is a different spelling of a type in this catalog.",
+    "character": "This is a different spelling of a type in this catalog.",
+    "nchar": "This is a different spelling of a type in this catalog.",
+    "bool": "This is a different spelling of a type in this catalog.",
+    "national char": "This is a different spelling of a type in this catalog.",
+    "long char varying": "This is a different spelling of a type in this catalog.",
+    "national character": "This is a different spelling of a type in this catalog.",
+    "long varbinary": "This is a different spelling of a type in this catalog.",
+    "varchar2": "This is a different spelling of a type in this catalog.",
+    "dec, numeric, fixed": "This is a different spelling of a type in this catalog.",
+    "fixed": "This is a different spelling of a type in this catalog.",
+    "national varcharacter": "This is a different spelling of a type in this catalog.",
+    "middleint": "This is a different spelling of a type in this catalog.",
+    "long varchar": "This is a different spelling of a type in this catalog.",
+    "varcharacter": "This is a different spelling of a type in this catalog.",
+    "float4": "This is a different spelling of a type in this catalog.",
+    "float8": "This is a different spelling of a type in this catalog.",
+    "char byte": "This is a different spelling of a type in this catalog.",
+    "dec": "This is a different spelling of a type in this catalog.",
+    "nchar varcharacter": "This is a different spelling of a type in this catalog.",
+    "numeric": "This is a different spelling of a type in this catalog.",
+    "real": "This is a different spelling of a type in this catalog.",
+    "clob": "This is a different spelling of a type in this catalog.",
+    "raw": "This is a different spelling of a type in this catalog.",
+    "national char varying": "This is a different spelling of a type in this catalog.",
+    "long and long varchar": "This is a different spelling of a type in this catalog.",
+    "national character varying": "This is a different spelling of a type in this catalog.",
+    "long character varying": "This is a different spelling of a type in this catalog.",
+    "national varchar": "This is a different spelling of a type in this catalog.",
+    "double precision": "This is a different spelling of a type in this catalog.",
+    "integer": "This is a different spelling of a type in this catalog.",
+    "serial": "This is a different spelling of a type in this catalog.",
+    "null values": "This is a help article and not a type.",
+    "setting character sets and collations": "This is a help article and not a type.",
+    "character set and collation overview": "This is a help article and not a type.",
+    "numeric data types": "This is a help article and not a type.",
+    "coordinated universal time": "This is a help article and not a type.",
+    "string data types": "This is a help article and not a type.",
+    "unicode": "This is a help article and not a type.",
+    "locales plugin": "This is a help article and not a type.",
+    "set names": "This is a help article and not a type.",
+    "data types": "This is a help article and not a type.",
+    "data type storage requirements": "This is a help article and not a type.",
+    "server locale": "This is a help article and not a type.",
+    "date and time data types": "This is a help article and not a type.",
+    "supported character sets and collations": "This is a help article and not a type.",
+    "time zones": "This is a help article and not a type.",
+    "sql_tsi_year": "This is a help article and not a type.",
+    "internationalization and localization": "This is a help article and not a type.",
+    "floating-point accuracy": "This is a help article and not a type.",
+    "auto_increment faq": "This is a help article and not a type.",
+    "numeric data type overview": "This is a help article and not a type.",
+    "set character set": "This is a help article and not a type.",
+    "character sets and collations": "This is a help article and not a type.",
+    "blob and text data types": "This is a help article and not a type.",
+    "setting the language for error messages": "This is a help article and not a type.",
+    "auto_increment": "This is a column attribute and not a type.",
+    "type of": "This is a stored procedure type.",
+    "row type of": "This is a stored procedure type.",
+    "row": "This is a stored procedure type.",
+    "xmltype": "The server documents this type but accepts no column of it.",
+    "vector": "The server documents this type but accepts no column of it."
+  },
+  "table_id": "SELECT CONCAT('[\"',DATABASE(),'\",\"{table}\"]')",
+  "same": "{a} <=> {b} AND HEX({a}) <=> HEX({b})",
+  "types": [
+    {
+      "type": "tinyint",
+      "header": "TINYINT",
+      "values": [
+        ["-128", "integer", "-128"],
+        ["0", "integer", "0"],
+        ["127", "integer", "127"]
+      ]
+    },
+    {
+      "type": "tinyint unsigned",
+      "header": "TINYINT UNSIGNED",
+      "values": [
+        ["0", "integer", "0"],
+        ["255", "integer", "255"]
+      ]
+    },
+    {
+      "type": "smallint",
+      "header": "SMALLINT",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["0", "integer", "0"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "smallint unsigned",
+      "header": "SMALLINT UNSIGNED",
+      "values": [
+        ["0", "integer", "0"],
+        ["65535", "integer", "65535"]
+      ]
+    },
+    {
+      "type": "mediumint",
+      "header": "MEDIUMINT",
+      "values": [
+        ["-8388608", "integer", "-8388608"],
+        ["0", "integer", "0"],
+        ["8388607", "integer", "8388607"]
+      ]
+    },
+    {
+      "type": "mediumint unsigned",
+      "header": "MEDIUMINT UNSIGNED",
+      "values": [
+        ["0", "integer", "0"],
+        ["16777215", "integer", "16777215"]
+      ]
+    },
+    {
+      "type": "int",
+      "header": "INT",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["0", "integer", "0"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "int unsigned",
+      "header": "INT UNSIGNED",
+      "values": [
+        ["0", "integer", "0"],
+        ["4294967295", "integer", "4294967295"]
+      ]
+    },
+    {
+      "type": "bigint",
+      "header": "BIGINT",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["0", "integer", "0"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "bigint unsigned",
+      "header": "BIGINT UNSIGNED",
+      "values": [
+        ["0", "integer", "0"],
+        ["18446744073709551615", "decimal", "18446744073709551615"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "header": "TINYINT",
+      "values": [
+        ["true", "integer", "1"],
+        ["false", "integer", "0"]
+      ]
+    },
+    {
+      "type": "decimal(65,30)",
+      "header": "DECIMAL",
+      "values": [
+        ["-12345678901234567890123456789012345.123456789012345678901234567891", "decimal", "-12345678901234567890123456789012345.123456789012345678901234567891"],
+        ["0.1", "decimal", "0.100000000000000000000000000000"]
+      ]
+    },
+    {
+      "type": "decimal(10,2)",
+      "covers": ["decimal"],
+      "header": "DECIMAL",
+      "values": [
+        ["1.10", "decimal", "1.10"]
+      ]
+    },
+    {
+      "type": "float",
+      "header": "FLOAT",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["-3.40282e38", "real", "-3.40282e+38"],
+        ["16777216", "real", "16777216"],
+        ["3.1415927", "real", "3.1415927"]
+      ]
+    },
+    {
+      "type": "double",
+      "header": "DOUBLE",
+      "values": [
+        ["0.1", "real", "0.1"],
+        ["1.7976931348623157e308", "real", "1.7976931348623157e+308"],
+        ["2.2250738585072014e-308", "real", "2.2250738585072014e-308"]
+      ]
+    },
+    {
+      "type": "bit(10)",
+      "header": "BIT",
+      "values": [
+        ["b'1000000011'", "integer", "515"],
+        ["b'0'", "integer", "0"]
+      ]
+    },
+    {
+      "type": "bit(1)",
+      "covers": ["bit"],
+      "header": "BIT",
+      "values": [
+        ["b'1'", "integer", "1"]
+      ]
+    },
+    {
+      "type": "bit(64)",
+      "header": "BIT",
+      "values": [
+        ["X'FFFFFFFFFFFFFFFF'", "decimal", "18446744073709551615"]
+      ]
+    },
+    {
+      "type": "char(5)",
+      "covers": ["char"],
+      "header": "CHAR",
+      "values": [
+        ["'ab'", "text", "ab"],
+        ["'漢字'", "text", "漢字"]
+      ]
+    },
+    {
+      "type": "varchar(100)",
+      "covers": ["varchar"],
+      "header": "VARCHAR",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\\\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["' padded '", "text", " padded "]
+      ]
+    },
+    {
+      "type": "tinytext",
+      "header": "TINYTEXT",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\\\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "text",
+      "header": "TEXT",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\\\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"],
+        ["'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'", "text", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      ]
+    },
+    {
+      "type": "mediumtext",
+      "header": "MEDIUMTEXT",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\\\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "longtext",
+      "header": "LONGTEXT",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \\\\ \"q\" <b>&'", "text", "it's \\ \"q\" <b>&"],
+        ["'👩‍👩‍👧‍👦 é 漢字'", "text", "👩‍👩‍👧‍👦 é 漢字"],
+        ["'שלום مرحبا'", "text", "שלום مرحبا"],
+        ["'NULL'", "text", "NULL"],
+        ["'two\nlines\ttab'", "text", "two\nlines\ttab"]
+      ]
+    },
+    {
+      "type": "binary(4)",
+      "covers": ["binary"],
+      "header": "BINARY",
+      "values": [
+        ["X'00FF'", "binary", "00ff0000"]
+      ]
+    },
+    {
+      "type": "varbinary(10)",
+      "covers": ["varbinary"],
+      "header": "VARBINARY",
+      "values": [
+        ["X''", "binary", ""],
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "tinyblob",
+      "header": "TINYBLOB",
+      "values": [
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "blob",
+      "header": "BLOB",
+      "values": [
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "mediumblob",
+      "header": "MEDIUMBLOB",
+      "values": [
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "longblob",
+      "header": "LONGBLOB",
+      "values": [
+        ["X'00FF10'", "binary", "00ff10"]
+      ]
+    },
+    {
+      "type": "enum('a','it''s 漢字')",
+      "covers": ["enum"],
+      "header": "ENUM",
+      "values": [
+        ["'a'", "text", "a"],
+        ["'it''s 漢字'", "text", "it's 漢字"]
+      ]
+    },
+    {
+      "type": "set('a','b','c')",
+      "covers": ["set"],
+      "header": "SET",
+      "values": [
+        ["''", "text", ""],
+        ["'a,c'", "text", "a,c"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "DATE",
+      "values": [
+        ["'1000-01-01'", "date", "1000-01-01"],
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'9999-12-31'", "date", "9999-12-31"],
+        ["'0000-00-00'", "date", "0000-00-00"],
+        ["'2024-00-00'", "date", "2024-00-00"]
+      ]
+    },
+    {
+      "type": "time",
+      "header": "TIME",
+      "values": [
+        ["'-838:59:59'", "time", "-838:59:59"],
+        ["'00:00:00'", "time", "00:00:00"],
+        ["'838:59:59'", "time", "838:59:59"]
+      ]
+    },
+    {
+      "type": "time(6)",
+      "header": "TIME",
+      "values": [
+        ["'12:34:56.789012'", "time", "12:34:56.789012"]
+      ]
+    },
+    {
+      "type": "datetime",
+      "header": "DATETIME",
+      "values": [
+        ["'1000-01-01 00:00:00'", "timestamp", "1000-01-01 00:00:00"],
+        ["'9999-12-31 23:59:59'", "timestamp", "9999-12-31 23:59:59"],
+        ["'0000-00-00 00:00:00'", "timestamp", "0000-00-00 00:00:00"]
+      ]
+    },
+    {
+      "type": "datetime(6)",
+      "header": "DATETIME",
+      "values": [
+        ["'2024-02-29 12:34:56.789012'", "timestamp", "2024-02-29 12:34:56.789012"],
+        ["'2024-02-29 12:34:56.000000'", "timestamp", "2024-02-29 12:34:56.000000"]
+      ]
+    },
+    {
+      "type": "datetime(3)",
+      "header": "DATETIME",
+      "values": [
+        ["'2024-02-29 12:34:56.780'", "timestamp", "2024-02-29 12:34:56.780"]
+      ]
+    },
+    {
+      "type": "timestamp",
+      "header": "TIMESTAMP",
+      "values": [
+        ["'1970-01-01 00:00:01'", "timestamp", "1970-01-01 00:00:01"],
+        ["'2038-01-19 03:14:07'", "timestamp", "2038-01-19 03:14:07"]
+      ]
+    },
+    {
+      "type": "timestamp(6)",
+      "header": "TIMESTAMP",
+      "values": [
+        ["'2024-02-29 12:34:56.789012'", "timestamp", "2024-02-29 12:34:56.789012"]
+      ]
+    },
+    {
+      "type": "year",
+      "header": "YEAR",
+      "values": [
+        ["1901", "integer", "1901"],
+        ["2155", "integer", "2155"],
+        ["0", "integer", "0"]
+      ]
+    },
+    {
+      "type": "json",
+      "header": "LONGTEXT",
+      "values": [
+        ["'{\"b\": 1.10,  \"a\": [1, null, \"é\"]}'", "json", "{\"b\": 1.10,  \"a\": [1, null, \"é\"]}"],
+        ["'null'", "json", "null"],
+        ["'\"text\"'", "json", "\"text\""]
+      ]
+    },
+    {
+      "type": "geometry",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('POINT(1 2)')", "binary", "000000000101000000000000000000f03f0000000000000040"]
+      ]
+    },
+    {
+      "type": "point",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('POINT(1.5 -2)')", "binary", "000000000101000000000000000000f83f00000000000000c0"]
+      ]
+    },
+    {
+      "type": "linestring",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('LINESTRING(0 0,1 1)')", "binary", "0000000001020000000200000000000000000000000000000000000000000000000000f03f000000000000f03f"]
+      ]
+    },
+    {
+      "type": "polygon",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('POLYGON((0 0,1 0,1 1,0 0))')", "binary", "000000000103000000010000000400000000000000000000000000000000000000000000000000f03f0000000000000000000000000000f03f000000000000f03f00000000000000000000000000000000"]
+      ]
+    },
+    {
+      "type": "multipoint",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('MULTIPOINT(0 0,1 1)')", "binary", "000000000104000000020000000101000000000000000000000000000000000000000101000000000000000000f03f000000000000f03f"]
+      ]
+    },
+    {
+      "type": "multilinestring",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('MULTILINESTRING((0 0,1 1))')", "binary", "0000000001050000000100000001020000000200000000000000000000000000000000000000000000000000f03f000000000000f03f"]
+      ]
+    },
+    {
+      "type": "multipolygon",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('MULTIPOLYGON(((0 0,1 0,1 1,0 0)))')", "binary", "000000000106000000010000000103000000010000000400000000000000000000000000000000000000000000000000f03f0000000000000000000000000000f03f000000000000f03f00000000000000000000000000000000"]
+      ]
+    },
+    {
+      "type": "geometrycollection",
+      "header": "GEOMETRY",
+      "values": [
+        ["ST_GeomFromText('GEOMETRYCOLLECTION(POINT(1 2))')", "binary", "000000000107000000010000000101000000000000000000f03f0000000000000040"]
+      ]
+    },
+    {
+      "type": "uuid",
+      "header": "CHAR",
+      "values": [
+        ["'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'", "text", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"]
+      ]
+    },
+    {
+      "type": "inet4",
+      "header": "CHAR",
+      "values": [
+        ["'192.168.0.1'", "text", "192.168.0.1"]
+      ]
+    },
+    {
+      "type": "inet6",
+      "header": "CHAR",
+      "values": [
+        ["'2001:db8::1'", "text", "2001:db8::1"]
+      ]
+    }
+  ]
+}

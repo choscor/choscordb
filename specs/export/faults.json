@@ -1,0 +1,17 @@
+[
+  {
+    "fault": "A failed run succeeds.",
+    "find": "e = \"Fail\" /\\ s \\in Working -> \"Failed\"",
+    "replace": "e = \"Fail\" /\\ s \\in Working -> \"Succeeded\""
+  },
+  {
+    "fault": "A cancel skips the cancelling state.",
+    "find": "e = \"Cancel\" /\\ s \\in Working -> \"Cancelling\"",
+    "replace": "e = \"Cancel\" /\\ s \\in Working -> \"Cancelled\""
+  },
+  {
+    "fault": "A cancelled run never settles.",
+    "find": "Results == {\"Start\", \"Finish\", \"Fail\", \"CancelSettled\"}",
+    "replace": "Results == {\"Start\"}"
+  }
+]

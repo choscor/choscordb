@@ -3,7 +3,7 @@
   <br>ChoscorDB
 </h1>
 <p align="center">
-  Fast, native SQL client for SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server and DuckDB.
+  Fast, native SQL client. It works with SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse and DuckDB.
   <br />
   <a href="#about">About</a>
   ·
@@ -33,7 +33,10 @@ A Qt 6 frontend gives a native window on macOS, Windows and Linux.
 Passwords stay in the credential store of the operating system.
 Each connection has a safety level, from no confirmation to read-only.
 CockroachDB and YugabyteDB work with a PostgreSQL connection, and TiDB works with a MySQL connection.
+In CockroachDB, the rows of a query result with more than 10,000 rows are read-only. Add a `LIMIT` to edit them.
+A ClickHouse connection uses the HTTP interface. It runs SQL, inserts rows, and imports and exports data, but it does not edit existing rows.
 A DuckDB connection opens a local file. ChoscorDB downloads the DuckDB engine one time, when you add the first DuckDB connection.
+The result grid shows the exact value of each column type. If ChoscorDB cannot read a type, the cell tells you that it is unavailable.
 A server connection can use SSL with a check of the server certificate, client certificates and an SSH tunnel.
 
 ## Download

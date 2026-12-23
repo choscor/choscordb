@@ -1,7 +1,8 @@
+use crate::csv_fields::{CsvField, CsvRecord, MarkedCsv, csv_record};
 use choscordb_driver_api::{
     DriverError, EditStatement, EditTarget, ErrorKind, GridEditDriver, ImportColumn,
     ImportConflict, ObjectId, RowImportError, create_import_table_sql, drop_import_table_sql,
-    inserts_allowed, row_import_sql, row_import_statement,
+    import_text_type, inserts_allowed, row_import_sql, row_import_statement,
 };
 use serde::de::{
     Deserialize, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor,
@@ -14,7 +15,6 @@ pub const MAX_IMPORT_FILE_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_IMPORT_ROWS: usize = 100_000;
 pub const IMPORT_PREVIEW_ROWS: usize = 100;
 pub const MAX_IMPORT_COLUMNS: usize = 1_000;
-pub const IMPORT_NEW_COLUMN_TYPE: &str = "TEXT";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportEncoding {
@@ -123,7 +123,7 @@ impl<R: Read> Read for Latin1Reader<R> {
             let mut bytes = [0_u8; 8192];
             let count = self.source.read(&mut bytes)?;
             let mut encoded = [0_u8; 2];
-            for byte in &bytes[..count] {
+            for byte in bytes.iter().take(count) {
                 self.pending
                     .extend(char::from(*byte).encode_utf8(&mut encoded).as_bytes());
             }
@@ -221,28 +221,36 @@ fn read_csv(
         .quote(options.quote)
         .has_headers(false)
         .flexible(true)
-        .from_reader(reader);
+        .from_reader(MarkedCsv::new(reader, options.delimiter, options.quote));
     let mut columns = Vec::new();
     let mut width = None;
-    for (index, record) in reader.records().enumerate() {
+    let mut row = 0;
+    for record in reader.byte_records() {
         let record =
             record.map_err(|error| invalid(format!("The CSV file is not valid: {error}")))?;
-        let fields: Vec<&str> = record.iter().collect();
-        let Some(expected) = width else {
-            column_limit(fields.len())?;
-            width = Some(fields.len());
-            columns = (1..=fields.len())
-                .map(|position| match fields[position - 1].trim() {
-                    name if options.header && !name.is_empty() => name.to_owned(),
-                    _ => format!("column_{position}"),
-                })
-                .collect();
-            if !options.header && sink(csv_row(&fields, options))? == ImportFlow::Stop {
-                break;
+        let fields = match csv_record(&record).map_err(|_| invalid(UTF8_ERROR))? {
+            CsvRecord::Fields(fields) => fields,
+            CsvRecord::EmptyLine if width == Some(1) && options.null_text.is_empty() => {
+                vec![CsvField {
+                    text: "",
+                    quoted: false,
+                }]
             }
-            continue;
+            CsvRecord::EmptyLine => continue,
         };
-        let row = if options.header { index } else { index + 1 };
+        let expected = match width {
+            Some(expected) => expected,
+            None => {
+                column_limit(fields.len())?;
+                width = Some(fields.len());
+                columns = csv_columns(&fields, options);
+                if options.header {
+                    continue;
+                }
+                fields.len()
+            }
+        };
+        row += 1;
         if fields.len() != expected {
             return Err(row_error(
                 row - 1,
@@ -259,10 +267,23 @@ fn read_csv(
     Ok(columns)
 }
 
-fn csv_row(fields: &[&str], options: &CsvReadOptions) -> Vec<Option<String>> {
+fn csv_columns(fields: &[CsvField<'_>], options: &CsvReadOptions) -> Vec<String> {
     fields
         .iter()
-        .map(|field| (*field != options.null_text).then(|| (*field).to_owned()))
+        .enumerate()
+        .map(|(position, field)| match field.text.trim() {
+            name if options.header && !name.is_empty() => name.to_owned(),
+            _ => format!("column_{}", position + 1),
+        })
+        .collect()
+}
+
+fn csv_row(fields: &[CsvField<'_>], options: &CsvReadOptions) -> Vec<Option<String>> {
+    fields
+        .iter()
+        .map(|field| {
+            (field.quoted || field.text != options.null_text).then(|| field.text.to_owned())
+        })
         .collect()
 }
 
@@ -344,7 +365,13 @@ impl JsonColumns {
         }
         let mut values = vec![None; self.names.len()];
         for (name, value) in fields {
-            values[self.positions[&name]] = json_text(value);
+            if let Some(slot) = self
+                .positions
+                .get(&name)
+                .and_then(|position| values.get_mut(*position))
+            {
+                *slot = json_text(value);
+            }
         }
         Ok(values)
     }
@@ -516,8 +543,9 @@ pub struct TableImportRequest {
     pub conflict: ImportConflict,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct PlannedImport {
+    driver: GridEditDriver,
     pub insert: String,
     pub create: Option<String>,
     pub drop: Option<String>,
@@ -526,13 +554,24 @@ pub struct PlannedImport {
 }
 
 impl PlannedImport {
+    fn new(driver: GridEditDriver) -> Self {
+        Self {
+            driver,
+            insert: String::new(),
+            create: None,
+            drop: None,
+            columns: Vec::new(),
+            sources: Vec::new(),
+        }
+    }
+
     pub fn statement(&self, row: &[Option<String>]) -> Result<EditStatement, DriverError> {
         let values = self
             .sources
             .iter()
             .map(|source| row.get(*source).cloned().flatten())
             .collect();
-        row_import_statement(&self.insert, &self.columns, values).map_err(rule)
+        row_import_statement(self.driver, &self.insert, &self.columns, values).map_err(rule)
     }
 }
 
@@ -607,7 +646,7 @@ pub fn plan_table_import(
             entry.source + 1
         )));
     }
-    let mut planned = PlannedImport::default();
+    let mut planned = PlannedImport::new(request.driver);
     let (qualified_name, columns, keys) = match (&request.target, target) {
         (TableImportTarget::Existing { .. }, Some(target)) => (
             target.qualified_name.clone(),
@@ -626,7 +665,7 @@ pub fn plan_table_import(
                 .iter()
                 .map(|entry| ImportColumn {
                     name: entry.target.clone(),
-                    database_type: IMPORT_NEW_COLUMN_TYPE.into(),
+                    database_type: import_text_type(request.driver).into(),
                     key: false,
                 })
                 .collect();

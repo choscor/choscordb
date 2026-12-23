@@ -37,11 +37,11 @@ It runs each gate that needs no build. Then it runs these stages only for the cr
 
 - Clippy for each changed crate and for each crate that depends on it.
 - The tests of each changed crate.
-- The TLA+ stages for a change in `specs/` or `crates/core`.
+- The TLA+ stages for a change in `specs/` or `crates/core`. `tla-faults` tests only the changed models.
 - `cargo-deny` for a change of the Cargo dependencies.
 
 `fast` runs the same gates and the Rust stages for the whole workspace.
-`full` runs `fast`, then `native-build` and `native-tests`.
+`full` runs `fast`, then `tla-faults`, `native-build` and `native-tests`.
 Run `native-dependencies` one time before `full`.
 It installs the pinned Qt and QScintilla in `build/ci`, and the native stages never use `build/dev`.
 
@@ -65,6 +65,7 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `drop-policy` | Rust code that drops an error through a lint suppression or an underscore binding. |
 | `panic-policy` | Rust library code that can panic and stop the app. |
 | `wait-policy` | App code that waits for a fixed time. |
+| `state-policy` | Stateful code that has no checked model. |
 | `function-policy` | The length of each function, and the complexity of code that can change or lose data. |
 | `source-inventory` | Dead and copied native code. |
 | `docs-policy` | Documentation links, the code map and sentence length. |
@@ -72,7 +73,7 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `python-lint` | `ruff check` on `scripts` and `examples`. |
 | `python-format` | `ruff format --check` on `scripts` and `examples`. |
 | `actionlint` | The workflow files. |
-| `python-tests` | The `test_*.py` suites in `scripts/ci`, `scripts/design` and `scripts/release`. |
+| `python-tests` | The `test_*.py` suites in `scripts/ci`, `scripts/design`, `scripts/performance` and `scripts/release`. |
 | `rust-format` | `cargo fmt` style. |
 | `rust-check` | `cargo check` on all workspace targets and features. |
 | `rust-clippy` | `cargo clippy` on all targets and features, with warnings as errors. |
@@ -103,6 +104,7 @@ A marker without a reason does not count.
 | `drop-policy` | None | `scripts/ci/drop_policy_baseline.json` |
 | `panic-policy` | None | `scripts/ci/panic_policy_baseline.json` |
 | `wait-policy` | None | `scripts/ci/wait_policy_baseline.json` |
+| `state-policy` | None | `scripts/ci/state_policy_baseline.json` |
 | `function-policy` | None | `scripts/ci/function_policy_baseline.json` |
 | `cpp-ownership` | `// ui-budget: <reason>` for a UI number that is equal to a Rust limit | `scripts/ci/cpp_ownership_exceptions.json` |
 | `source-inventory` | None | `EXCEPTIONS` in `scripts/ci/source_inventory.py` |
@@ -111,13 +113,13 @@ A marker without a reason does not count.
 
 An exception that no longer matches a finding fails its gate.
 Do not use `NOLINT`, directory exclusions, automatic retries or longer timeouts as a fix.
-Put a clang-tidy exception in `.clang-tidy`.
+Put a clang-tidy exception in `.clang-tidy`. Refer to [clang-tidy](#clang-tidy).
 Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smallest item.
 
 ## Gates
 
 Each gate prints one line for each finding.
-To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `panic_policy.py`, `wait_policy.py`, `function_policy.py`, `source_inventory.py` or `docs_policy.py`.
+To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `panic_policy.py`, `wait_policy.py`, `state_policy.py`, `function_policy.py`, `source_inventory.py` or `docs_policy.py`.
 `ui-policy` also makes sure that the design system builds each style sheet in `style/stylesheet.cpp`.
 
 ### cpp-size
@@ -166,7 +168,7 @@ The gate follows helper calls from a hot path into `EngineAdapter`.
 ### layer-policy
 
 Run `python3 scripts/ci/layer_policy.py --json`.
-`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` can depend on a `driver-*` crate.
+`DESKTOP_LAYERS` and `CRATE_LAYERS` give the layer order. Only `bridge` and the test crate `fuzz-targets` can depend on a `driver-*` crate.
 The crate checks do not read `[dev-dependencies]`, because tests can create drivers.
 If two layers need the same type, move the type down.
 
@@ -180,7 +182,7 @@ Propagate the error with `?`. If a rollback fails after a first error, return th
 
 ### Baselines that only go down
 
-`drop-policy`, `panic-policy`, `wait-policy` and `function-policy` use a baseline file.
+`drop-policy`, `panic-policy`, `wait-policy`, `state-policy` and `function-policy` use a baseline file.
 The baseline records the sites that existed when the gate started.
 A change must not add a site or make a recorded function larger.
 When you remove a site or make a function smaller, the gate also fails until the baseline agrees.
@@ -204,6 +206,19 @@ Wait for the event: a signal, a channel, a `Condvar` or a process exit.
 A time limit is not a fixed wait. Use `tokio::time::timeout`, or `sleep_until` with the deadline.
 The gate also counts `processEvents`, because a nested event loop turn can delete the caller.
 
+### state-policy
+
+Run `python3 scripts/ci/state_policy.py --json`.
+The gate finds these types of stateful code:
+
+- A `<family>_machine.rs` file without a model in `specs/<family>`.
+- A model whose `transitions.json` no Rust test loads. Such a model can become different from the code.
+- An `enum` with a name that ends in `State` or `Phase`, outside a `*_machine.rs` file.
+- A C++ file with more than 3 `bool` members. Two flags can disagree, but one state cannot.
+
+Put the states and the step function in a Rust state machine. Then add its model, its table and its conformance test.
+The gate reads names. It cannot find state that has a different name, so a reviewer must look for it.
+
 ### function-policy
 
 Run `python3 scripts/ci/function_policy.py --json`.
@@ -213,10 +228,38 @@ The list has the files for SQL safety, grid edits, import, restore and recovery.
 The complexity is one plus the number of branches: conditions, loops, match arms, `&&` and `||`.
 The gate does not count the `?` operator of Rust.
 
+### clang-tidy
+
+The `choscordb-clang-tidy` target runs LLVM 23 clang-tidy on each first-party C++ file and accepts no finding.
+`misc-no-recursion` rejects a function that calls itself. Use a loop with a list of the items to visit.
+The configuration is in `.clang-tidy`. It turns off these checks:
+
+| Check | Reason |
+| --- | --- |
+| `bugprone-easily-swappable-parameters` | It finds a parameter order, not a defect. |
+| `bugprone-parent-virtual-call` | Three widgets must skip one Qt or design system class, for example to keep the layout of a message box. |
+| `clang-analyzer-cplusplus.NewDeleteLeaks` | The analyzer does not know that a Qt parent deletes its children. |
+| `clang-analyzer-optin.performance.Padding` and `performance-enum-size` | They save some bytes and do not find a defect. |
+| `portability-avoid-pragma-once` | Each supported compiler has `#pragma once`. |
+
+`tests/.clang-tidy` also turns off the null pointer and optional checks, because the analyzer does not know that `QVERIFY` stops a test.
+It also permits an enum value that is out of range, because a test must send bad input.
+It also permits an assignment in a condition, because `QTRY_VERIFY` must do the search again at each attempt.
+It also permits a list that grows in a loop, because the speed of test data is not important.
+
 ### source-inventory
 
 Run `python3 scripts/ci/source_inventory.py --json`.
 Delete the dead code, or merge the copies into one shared helper.
+
+### mutation
+
+Run `python3 scripts/ci/quality.py mutation`. It is not a `fast` stage, because it takes a few minutes.
+`cargo-mutants` changes one rule at a time in `safety.rs` and `reads_only.rs` of `sql-language`, and runs the tests again.
+These files decide which SQL needs a confirmation and which SQL only reads.
+Each `MISSED` line is a change that no test found. Add a test that fails on that change.
+If no test can find the change, the code has no effect, so delete it.
+When a new file gets a safety rule, add the file to `MUTATION_FILES` in `quality.py`.
 
 ### docs-policy
 
@@ -235,11 +278,22 @@ A deleted comment can change a lint result, for example `clippy::collapsible_if`
 The gate does not know shell heredocs, PowerShell here-strings or SQL dollar-quoted strings.
 Do not put `#` or `--` lines in these constructs.
 
-### tla-check and tla-traces
+### crash-tests and crash-tests-long
+
+These stages are not in `fast`. The full level runs `crash-tests`, and the release level runs `crash-tests-long` with more seeds.
+They need Linux, `strace` and the permission to mount a small disk.
+A failure names the seed, the system call and its number.
+To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
+[Tests and fixtures](testing.md#crash-and-full-disk-tests) gives the rules that they check.
+
+### tla-check, tla-traces and tla-faults
 
 Install TLC one time with `python3 scripts/ci/tla.py install`.
 Exit code 2 means that Java or the jar is missing. The message gives the install command.
 Exit code 1 means that TLC found a violation, a table differs from its spec, or TLC rejected a trace.
+`tla-faults` changes each model as `specs/<family>/faults.json` tells it, and TLC must reject each changed model.
+If a model accepts a fault, its properties are too weak. Add the property that must find the fault.
+Add one fault for each new property. `find` must match the model one time.
 [Architecture](architecture.md#state-machines) gives the machines and the checks.
 
 ## Add a check for each new error
@@ -270,8 +324,38 @@ python3 scripts/ci/commit_policy.py --base origin/<base>
 Each subject in `<base>..HEAD` must use Conventional Commits: `<type>(<scope>): <subject>` or `<type>: <subject>`.
 The scope is optional. A `!` before the colon is permitted.
 The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `style` and `test`.
-A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
+A subject that starts with `Merge branch`, `Merge commit`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
 This check needs a base ref, so it is not a `fast` stage.
+
+## Performance budgets
+
+`scripts/performance/gate.py` measures the app and the engine, and compares them with `tests/performance/baseline.json`.
+[Performance tests](testing.md#performance-tests) gives the scenarios.
+
+| Level | Stage | What it checks |
+| --- | --- | --- |
+| Light | `rust-tests` | The load tests of `crates/core/tests/load` with small data. They fail when memory grows with the data. |
+| Full | `performance-engine` | The instructions, the allocated memory and the peak memory of the engine |
+| Full | `performance-app` | The memory of the app, a session with 30 tabs, and a limit of 100 ms for each event |
+| Release | `performance-load` | The load tests with large data, and 32 PostgreSQL connections |
+| Release | `performance-soak` and `performance-app-soak` | An engine session and an app session. Each has four hours, and they run at the same time. |
+
+- The budgets do not use the elapsed time, because a shared computer does not give a stable time.
+  Valgrind counts the instructions. The count changes less than 1% between two runs.
+- `TOLERANCES` in `gate.py` gives the permitted increase for each metric. The gate ignores a difference of less than 1 MiB.
+- The 100 ms limit uses the 90th percentile of the repeated actions, and the best of three runs. Thus one delay from the computer does not fail the gate.
+- The limit becomes longer only on a computer that is slower than the baseline computer.
+- If a budget fails, find the change that causes it.
+- If the change explains the cost, record the new value with `--update` and give the reason in the pull request.
+- If the gate prints `improved`, also record the new value. If not, a later change can lose the improvement.
+
+Run the stages on Linux. The engine stage needs Valgrind, and the app stage needs `native-build`.
+
+```sh
+python3 scripts/ci/quality.py performance-engine
+python3 scripts/ci/quality.py native-build performance-app
+python3 scripts/performance/gate.py engine --update
+```
 
 ## Batches
 
@@ -326,27 +410,36 @@ The release gate also calls each other workflow.
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, one result |
-| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests, native static analysis |
+| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, app performance budgets, one result |
+| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests. Linux: native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
 | `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
+| `crash-tests.yml` | Weekly, manual | Crash and full-disk tests with more seeds |
+| `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
+| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load and the sessions of four hours. |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
-| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
+| `clickhouse-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | ClickHouse 26.12 integration |
+| `network-matrix.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SSL modes, SSH tunnels and network faults of each network driver, with real servers |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads. On Linux, also AddressSanitizer |
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
+| `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
 | `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
-- In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
+- C++ coverage and static analysis run on Linux. They do not examine the Objective-C++ files (`*.mm`). The macOS native job compiles and tests those files.
+- `.github/actions/linux-native` installs the Linux build libraries, Qt and LLVM 23 for each native Linux job.
+- In static analysis, `choscordb-clang-tidy` and `choscordb-header-check` block and `choscordb-iwyu` is advisory.
 - `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
 - `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
 - Do not add the Rust and C++ percentages together.
-- Sanitizers instrument first-party C++ only.
+- The sanitizers in `dynamic-analysis.yml` instrument first-party C++ only. `duckdb-integration.yml` instruments the unsafe Rust code that calls DuckDB, and `fuzz.yml` instruments all Rust code of the fuzz targets.
+- `fuzz.yml` names only the target that has a fault, because the logs are public. Read [Fuzz tests](testing.md#fuzz-tests) to find the fault on your computer.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
 - Read [Windows and Linux release](release-windows-linux.md) for the release workflow.
@@ -361,7 +454,7 @@ The release gate also calls each other workflow.
 | --- | --- |
 | Rust | `rust-toolchain.toml` |
 | Python, Java | Workflow files |
-| Qt, LLVM, actionlint, cargo-deny | `scripts/ci/quality.py` |
+| Qt, LLVM, actionlint, cargo-deny, cargo-mutants | `scripts/ci/quality.py` |
 | QScintilla | `scripts/ci/bootstrap_qscintilla.py` |
 | aqtinstall, CMake, Ninja, Ruff | `scripts/ci/requirements.txt` |
 | TLC (`tla2tools.jar`) | `scripts/ci/tla.py` |

@@ -67,9 +67,8 @@ void QueryWorkspace::setupStopOnFirstError() {
     sync();
 }
 
-void QueryWorkspace::submitStatement() {
+void QueryWorkspace::submitStatement(quint64 connection) {
     const auto next = statementQueue_.takeFirst();
-    const auto connection = *queryConnection_;
     clearViewState();
     const auto limited = EngineAdapter::applyRowLimit(
         next.sql, connectionRowLimits_.value(connection), driverForConnection(connection),
@@ -96,7 +95,8 @@ void QueryWorkspace::submitStatement() {
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail, QString{});
     if (!busy_) {
         statementQueue_.clear();
-        message(tr("Could not submit the query: %1").arg(commandError_));
+        message(EngineAdapter::failureMessage(tr("Could not submit the query"), commandError_,
+                                              RecoveryHint::RetryQuery));
     }
     updateActions();
 }
@@ -106,7 +106,7 @@ QString QueryWorkspace::resultSetLabel() const {
 }
 
 void QueryWorkspace::recordStatementResult(const QString& outcome, const QString& error) {
-    statementResults_.push_back({*query_, *queryConnection_,
+    statementResults_.push_back({query_.value_or(0), queryConnection_.value_or(0),
                                  std::exchange(runningStatementLabel_, QString{}), executedSql_,
                                  outcome, error, columns_, false});
 }
@@ -116,9 +116,10 @@ void QueryWorkspace::continueResultSets(const QString& outcome) {
         return;
     if (resultSetStatement_.isEmpty())
         resultSetStatement_ = runningStatementLabel_;
+    const auto query = *query_;
     runningStatementLabel_ = resultSetLabel();
     recordStatementResult(outcome, {});
-    const auto next = adapter_->nextResultSet(*query_);
+    const auto next = adapter_->nextResultSet(query);
     if (!next) {
         resultSetStatement_.clear();
         resultSet_ = 1;
@@ -142,6 +143,7 @@ void QueryWorkspace::continueResultSets(const QString& outcome) {
 void QueryWorkspace::finishStatement(const QString& outcome, const QString& error) {
     if (runningStatementLabel_.isEmpty() || !query_ || !queryConnection_)
         return;
+    const auto connection = *queryConnection_;
     if (!resultSetStatement_.isEmpty()) {
         runningStatementLabel_ = resultSetLabel();
         resultSetStatement_.clear();
@@ -155,8 +157,8 @@ void QueryWorkspace::finishStatement(const QString& outcome, const QString& erro
         message(step.message);
     }
     syncStatementTabs();
-    if (!statementQueue_.isEmpty() && connectionAvailable(*queryConnection_))
-        submitStatement();
+    if (!statementQueue_.isEmpty() && connectionAvailable(connection))
+        submitStatement(connection);
     else
         statementQueue_.clear();
 }
@@ -260,8 +262,12 @@ void QueryWorkspace::syncStatementTabs() {
     }
 }
 
+bool QueryWorkspace::inspectsAfterResult() const {
+    return queryConnection_ &&
+           EngineAdapter::driverWorkflow(driverForConnection(*queryConnection_)).inspectAfterResult;
+}
 void QueryWorkspace::inspectResultEdit() {
-    if (widgets_.objectReadOnly || executedSql_.isEmpty() || !queryConnection_)
+    if (widgets_.objectReadOnly || executedSql_.isEmpty() || !queryConnection_ || columns_.empty())
         return;
     editTargetToken_ = nextEditRequestToken();
     QStringList names;

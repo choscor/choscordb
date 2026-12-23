@@ -4,6 +4,8 @@
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "bridge/request_token.h"
+#include "bridge/rust_text.h"
+#include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/icons.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
@@ -18,10 +20,13 @@
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTabWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QtTest>
+#include <memory>
 using namespace choscordb;
 namespace {
 SavedWorkspaceTab sqlTab(const SavedEditorDocument& document) {
@@ -208,7 +213,7 @@ class RecoveryTest : public QObject {
         object.profileId = "profile:missing-profile";
         object.objectType = "table";
         object.objectId = "pg:relation:42";
-        object.label = "\"public\".\"orders\"";
+        object.label = R"("public"."orders")";
         object.pane = 3;
         SavedWorkspaceTab sql;
         sql.document.id = "draft";
@@ -306,6 +311,98 @@ class RecoveryTest : public QObject {
                  int(object.pane));
     }
 
+    void aReportedHistoryFailureDoesNotBlockTheNextClose() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("metadata.sqlite");
+        EngineAdapter adapter(nullptr, path);
+        QSignalSpy failed(&adapter, &EngineAdapter::shutdownFailed);
+        QSignalSpy ready(&adapter, &EngineAdapter::shutdownReady);
+        QStringList kinds;
+        connect(&adapter, &EngineAdapter::eventReady, this, [&](const BridgeEvent& event) {
+            kinds.append(bridge_detail::fromRust(event.kind));
+            if (kinds.last() == "schema")
+                adapter.fetchPage(event.id);
+        });
+        const auto connection = adapter.connectSqlite(path);
+        QVERIFY(connection);
+        QTRY_VERIFY(kinds.contains("connected"));
+        QVERIFY(adapter.execute(*connection,
+                                "CREATE TRIGGER refuse_history BEFORE INSERT ON query_history "
+                                "BEGIN SELECT RAISE(FAIL, 'refused'); END"));
+        QTRY_VERIFY(kinds.contains("query_finished"));
+        kinds.clear();
+        QVERIFY(adapter.execute(*connection,
+                                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
+                                "SELECT count(*) FROM n"));
+        QTRY_VERIFY(kinds.contains("schema"));
+        adapter.beginShutdown();
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(failed.constFirst().constFirst().toString().contains("history was not saved"));
+        adapter.beginShutdown();
+        QTRY_COMPARE(ready.count(), 1);
+        QCOMPARE(failed.count(), 1);
+    }
+    void anInterruptedReconnectLetsTheUserConnectAgain_data() {
+        QTest::addColumn<bool>("closeConnection");
+        QTest::newRow("the user clears the connection") << false;
+        QTest::newRow("the connection closes early") << true;
+    }
+    void anInterruptedReconnectLetsTheUserConnectAgain() {
+        QFETCH(bool, closeConnection);
+        QTcpServer silentServer;
+        QVERIFY(silentServer.listen(QHostAddress::LocalHost));
+        QTemporaryDir directory;
+        const auto path = directory.filePath("metadata.sqlite");
+        SavedWorkspaceTab object;
+        object.isObject = true;
+        object.profileId = "profile:silent";
+        object.objectType = "table";
+        object.objectId = "pg:relation:42";
+        object.label = R"("public"."orders")";
+        {
+            EngineAdapter adapter(nullptr, path);
+            QSignalSpy saved(&adapter, &EngineAdapter::workspaceSaved);
+            QVERIFY(adapter.saveWorkspaceTabs({object}, 0, 1));
+            QTRY_COMPARE(saved.count(), 1);
+        }
+        MainWindow window(nullptr, path);
+        auto* controller = window.findChild<WorkspaceRecoveryController*>();
+        controller->start();
+        QTRY_VERIFY(controller->isReady());
+        auto* adapter = window.findChild<QueryWorkspace*>()->adapter();
+        SavedProfile profile;
+        profile.id = "silent";
+        profile.name = "Silent server";
+        profile.driver = "postgres";
+        profile.host = "127.0.0.1";
+        profile.port = silentServer.serverPort();
+        profile.database = "shop";
+        profile.user = "shop";
+        profile.tls = "disable";
+        adapter->saveProfile(profile, 45);
+        auto* connections = window.findChild<QListWidget*>("savedConnections");
+        QTRY_COMPARE(connections->count(), 1);
+        auto* explorer = window.findChild<ObjectExplorer*>();
+        QVERIFY(explorer);
+        auto* reconnect = explorer->findChild<QAction*>("objectReconnect");
+        auto* footer = explorer->findChild<design::StatusLine*>("objectFooter");
+        const auto reconnecting = [footer] {
+            return footer->accessibleDescription().contains("Reconnecting") &&
+                   footer->property("busy").toBool();
+        };
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            reconnect->trigger();
+            QVERIFY(reconnecting());
+            QTRY_VERIFY(silentServer.hasPendingConnections());
+            const std::unique_ptr<QTcpSocket> socket(silentServer.nextPendingConnection());
+            if (closeConnection)
+                QVERIFY(adapter->disconnectConnection(quint64(attempt) << 32));
+            else
+                emit connections->itemClicked(connections->item(0));
+            QTRY_VERIFY(!reconnecting());
+            QVERIFY(reconnect->isEnabled());
+        }
+    }
     void savedDataAndErdPanesRestoreInertWithStableValues() {
         for (const auto persistedPane : {quint32(4), quint32(5)}) {
             QTemporaryDir directory;
@@ -634,6 +731,130 @@ class RecoveryTest : public QObject {
         QCOMPARE(closed.count(), 0);
         recovery.saved(saves.at(1).at(2).toULongLong());
         QTRY_COMPARE(closed.count(), 1);
+    }
+    void autosaveContinuesWhenACloseIsCancelledAfterAFailedSave() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        recovery.requestClose();
+        QCOMPARE(saves.count(), 1);
+        recovery.failed(saves.at(0).at(2).toULongLong(), "Disk full");
+        recovery.cancelClose();
+        QVERIFY(tabs.isEnabled());
+        editor->append(" -- later");
+        QTRY_COMPARE(saves.count(), 2);
+        const auto sent = documentsOf(qvariant_cast<QList<SavedWorkspaceTab>>(saves.at(1).at(0)));
+        QCOMPARE(sent.at(0).sql, QString("SELECT 1; -- later"));
+    }
+    void anEditAfterAFailedSaveIsSaved() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        QTRY_COMPARE(saves.count(), 1);
+        recovery.failed(saves.at(0).at(2).toULongLong(), "Disk full");
+        editor->append(" -- later");
+        QTRY_COMPARE(saves.count(), 2);
+    }
+    void aFailedRestoreStaysReportedWhenACloseIsCancelled() {
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy errors(&recovery, &WorkspaceRecoveryController::errorOccurred);
+        recovery.start();
+        recovery.failed(restores.at(0).at(0).toULongLong(), "Storage unavailable");
+        recovery.requestClose();
+        QCOMPARE(errors.count(), 2);
+        QCOMPARE(errors.at(1).at(1).toBool(), true);
+        recovery.cancelClose();
+        QCOMPARE(errors.count(), 3);
+        QCOMPARE(errors.at(2).at(1).toBool(), false);
+        QVERIFY(!recovery.isReady());
+        recovery.retry();
+        QCOMPARE(restores.count(), 2);
+    }
+    void closeWaitsForAFileThatIsStillWritten() {
+        QTemporaryDir dir;
+        auto* pool = QThreadPool::globalInstance();
+        pool->waitForDone();
+        const int previous = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore started, release;
+        auto blocker = QtConcurrent::run([&] {
+            started.release();
+            release.acquire();
+        });
+        auto cleanup = qScopeGuard([&] {
+            release.release();
+            blocker.waitForFinished();
+            pool->waitForDone();
+            pool->setMaxThreadCount(previous);
+        });
+        QVERIFY(started.tryAcquire(1, 5000));
+        QTabWidget tabs;
+        auto add = [&] {
+            auto* e = new SqlEditor;
+            tabs.addTab(e, "Untitled");
+            return e;
+        };
+        add();
+        WorkspaceRecoveryController recovery(&tabs, add);
+        QSignalSpy restores(&recovery, &WorkspaceRecoveryController::restoreTabsRequested);
+        QSignalSpy saves(&recovery, &WorkspaceRecoveryController::saveTabsRequested);
+        QSignalSpy closed(&recovery, &WorkspaceRecoveryController::closeReady);
+        recovery.start();
+        recovery.restoredTabs(restores.at(0).at(0).toULongLong(), {sqlTab("a")}, 0);
+        auto* editor = qobject_cast<SqlEditor*>(tabs.widget(0));
+        editor->setText("SELECT 1;");
+        recovery.flush();
+        QCOMPARE(saves.count(), 1);
+        const auto path = dir.filePath("written.sql");
+        editor->saveFile(path);
+        recovery.requestClose();
+        recovery.saved(saves.at(0).at(2).toULongLong());
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(editor->isIoBusy());
+        QCOMPARE(closed.count(), 0);
+        release.release();
+        QTRY_VERIFY(!editor->isIoBusy());
+        while (closed.count() == 0) {
+            const auto count = saves.count();
+            QTRY_VERIFY(closed.count() == 1 || saves.count() >= count);
+            if (closed.count() == 0)
+                recovery.saved(saves.last().at(2).toULongLong());
+            QCoreApplication::processEvents();
+        }
+        QFile written(path);
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(written.readAll(), QByteArray("SELECT 1;"));
     }
 };
 QTEST_MAIN(RecoveryTest)

@@ -64,9 +64,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     status_ = statusLine_->findChild<QLabel*>("statusMessage");
     status_->setObjectName("preferencesStatus");
     auto addPage = [pages](QWidget* page, const QString& title) {
-        auto* scroll = new QScrollArea(pages);
-        scroll->setWidgetResizable(true);
-        scroll->setFrameShape(QFrame::NoFrame);
+        auto* scroll = design::DialogSections::createFormScroll(page, pages);
         scroll->viewport()->setProperty("designSurface", "panel");
         page->setProperty("designSurface", "panel");
         page->setAttribute(Qt::WA_StyledBackground);
@@ -77,7 +75,6 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
             page->layout()->setContentsMargins(
                 design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four),
                 design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four));
-        scroll->setWidget(page);
         pages->addTab(scroll, title);
     };
 
@@ -136,6 +133,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     formatLayout->addWidget(formatIndent_);
     formatLayout->addWidget(formatUppercase_);
     formatLayout->addStretch();
+    formatRow->setFocusProxy(formatIndent_);
     sections->addFormRow(form, tr("Format indent"), formatRow);
     preview_ = new SqlEditor(editor);
     preview_->setObjectName("preferencesPreview");
@@ -153,10 +151,10 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     const auto queryLimits = EngineAdapter::queryPreferenceLimits();
     pageSize_ = new QSpinBox(results);
     pageSize_->setObjectName("queryPageSize");
-    pageSize_->setRange(queryLimits.minPageSize, queryLimits.maxPageSize);
+    pageSize_->setRange(int(queryLimits.minPageSize), int(queryLimits.maxPageSize));
     timeout_ = new QSpinBox(results);
     timeout_->setObjectName("queryTimeoutSeconds");
-    timeout_->setRange(0, queryLimits.maxTimeoutSeconds);
+    timeout_->setRange(0, int(queryLimits.maxTimeoutSeconds));
     timeout_->setSpecialValueText(tr("No timeout"));
     sections->addFormRow(resultForm, tr("Rows per page"), pageSize_);
     sections->addFormRow(resultForm, tr("Statement timeout (seconds)"), timeout_);
@@ -167,7 +165,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     auto* connectionForm = new QFormLayout(connections);
     connectionTimeout_ = new QSpinBox(connections);
     connectionTimeout_->setObjectName("connectionTimeoutSeconds");
-    connectionTimeout_->setRange(1, queryLimits.maxConnectionTimeoutSeconds);
+    connectionTimeout_->setRange(1, int(queryLimits.maxConnectionTimeoutSeconds));
     sections->addFormRow(connectionForm, tr("Connection timeout (seconds)"), connectionTimeout_);
     connectionForm->addRow(createDescription(
         tr("Applies to new SSH tunnels and database logins through them."), connections));
@@ -211,6 +209,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         }
         auto* key = new QKeySequenceEdit(keyboard);
         key->setObjectName("shortcut_" + descriptor.id);
+        key->setAccessibleName(descriptor.label);
         key->setEnabled(descriptor.configurable);
         sequences_.append(key);
         auto* validation = new design::FieldValidation(key, keyboard);
@@ -251,10 +250,10 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     connect(font_, &QFontComboBox::currentFontChanged, this, &PreferencesDialog::updatePreview);
     connect(size_, &QSpinBox::valueChanged, this, &PreferencesDialog::updatePreview);
     const auto appearanceChanged = [this] {
-        const QPointer<PreferencesDialog> guard(this);
-        if (appearance_) {
+        if (auto* appearance = appearance_.data()) {
+            const QPointer<PreferencesDialog> guard(this);
             const auto revision = appearanceRevision_;
-            const bool valid = appearance_->preview(theme_->currentData().toString());
+            const bool valid = appearance->preview(theme_->currentData().toString());
             if (!guard)
                 return;
             appearanceValid_ = valid;
@@ -511,9 +510,9 @@ void PreferencesDialog::apply() {
         appearance_->applyPreview();
 }
 void PreferencesDialog::fillQuery(const QueryPreferences& value) {
-    pageSize_->setValue(value.pageSize);
-    timeout_->setValue(value.timeoutSeconds);
-    connectionTimeout_->setValue(value.connectionTimeoutSeconds);
+    pageSize_->setValue(int(value.pageSize));
+    timeout_->setValue(int(value.timeoutSeconds));
+    connectionTimeout_->setValue(int(value.connectionTimeoutSeconds));
     showSystemSchemas_->setChecked(value.showSystemSchemas);
 }
 void PreferencesDialog::fillHistory(const HistoryPolicy& value) {

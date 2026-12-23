@@ -55,6 +55,11 @@ struct ClearOutcome {
 
 using bridge_detail::fromRust;
 
+void showFailedStep(design::StatusLine* status, const QString& failure, const QString& error,
+                    RecoveryHint hint = RecoveryHint::Retry) {
+    status->showError(EngineAdapter::failureMessage(failure, error, hint));
+}
+
 class DiagnosticsWorker final {
   public:
     explicit DiagnosticsWorker(const RustDiagnostics& source)
@@ -171,10 +176,12 @@ void MainWindow::connectDiagnostics() {
         if (diagnostics_)
             diagnostics_->sampleMemory(editors_ ? editors_->count() : 0, true);
     });
-    connect(adapter, &EngineAdapter::commandFailed, this, [this](const QString&) {
+    const auto observeFailure = [this] {
         if (diagnostics_)
             diagnostics_->observeCommandFailure();
-    });
+    };
+    connect(adapter, &EngineAdapter::commandFailed, this, observeFailure);
+    connect(adapter, &EngineAdapter::internalFault, this, observeFailure);
     diagnostics_->sampleMemory(editors_ ? editors_->count() : 0);
     if (editors_)
         connect(editors_, &QTabWidget::currentChanged, this, [this](int) {
@@ -278,7 +285,7 @@ void MainWindow::showDiagnosticsExport() {
     connect(folder, &QPushButton::clicked, dialog, [this, status] {
         if (!diagnostics_ ||
             !QDesktopServices::openUrl(QUrl::fromLocalFile(diagnostics_->folderPath())))
-            status->showError(tr("Could not open the diagnostics folder."));
+            showFailedStep(status, tr("Could not open the diagnostics folder"), {});
     });
     connect(
         clear, &QPushButton::clicked, dialog,
@@ -315,8 +322,8 @@ void MainWindow::showDiagnosticsExport() {
                             clear->setEnabled(true);
                             save->setEnabled(true);
                             if (!outcome.success) {
-                                status->showError(
-                                    tr("Could not clear diagnostics: %1").arg(outcome.error));
+                                showFailedStep(status, tr("Could not clear diagnostics"),
+                                               outcome.error);
                                 return;
                             }
                             summary->setText(summaryText(outcome.summary));
@@ -353,8 +360,8 @@ void MainWindow::showDiagnosticsExport() {
                         return;
                     save->setEnabled(true);
                     if (!result.error.empty()) {
-                        status->showError(
-                            tr("Could not check the destination: %1").arg(fromRust(result.error)));
+                        showFailedStep(status, tr("Could not check the destination"),
+                                       fromRust(result.error), RecoveryHint::CheckFile);
                         return;
                     }
                     if (result.exists &&
@@ -395,8 +402,8 @@ void MainWindow::showDiagnosticsExport() {
                             else if (result.cancelled)
                                 status->showInfo(tr("Diagnostics export cancelled."));
                             else
-                                status->showError(
-                                    tr("Could not export diagnostics: %1").arg(result.error));
+                                showFailedStep(status, tr("Could not export diagnostics"),
+                                               result.error, RecoveryHint::CheckFile);
                         });
                 });
         });

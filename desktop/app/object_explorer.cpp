@@ -4,6 +4,7 @@
 #include "app/object_kind_icon.h"
 #include "app/object_pane_tabs.h"
 #include "app/object_structure_mode.h"
+#include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
@@ -100,7 +101,7 @@ class DdlEditor final : public QPlainTextEdit {
 
   private:
     int gutterWidth() const {
-        const int digits = qMax(3, QString::number(blockCount()).size());
+        const int digits = qMax(3, int(QString::number(blockCount()).size()));
         return fontMetrics().horizontalAdvance(QString(digits, QLatin1Char('0'))) +
                design::spacing(design::Spacing::Three);
     }
@@ -474,6 +475,7 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
         connection_ = connection;
         label_ = label;
         properties_ = properties;
+        showPanes();
         reconnect_->setEnabled(false);
         updateActions();
         updateFooter();
@@ -540,6 +542,8 @@ void ObjectExplorer::showPanes() {
     QList<bool> visible;
     for (int pane = 0; pane < tabs_->count(); ++pane)
         visible.append(pane == 0 || paneVisible(kind_, pane));
+    if (connection_ && !EngineAdapter::hasTriggers(structure_->driver(*connection_)))
+        visible[int(ObjectInspectionPane::Triggers)] = false;
     tabs_->setPanes(visible, basicObject(kind_));
 }
 void ObjectExplorer::selectPane(int index) {
@@ -633,7 +637,7 @@ void ObjectExplorer::requestPane() {
     if (tabs_->currentIndex() == 5) {
         pages_->setCurrentIndex(3);
         setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
-        emit dataRequested(*connection_, object_, label_,
+        emit dataRequested(connection_.value_or(0), object_, label_,
                            NavigatorModel::relationSubtype(properties_));
         updateFooter();
         return;
@@ -649,7 +653,7 @@ void ObjectExplorer::requestPane() {
         erd_->clearGraph();
         requestToken_ = nextRequestToken();
         applyPanelEvent(PanelEvent::Load, tr("%1 · Loading ERD…").arg(label_));
-        adapter_->loadObjectGraph(*connection_, object_, requestToken_);
+        adapter_->loadObjectGraph(connection_.value_or(0), object_, requestToken_);
         return;
     }
     pages_->setCurrentIndex(tabs_->currentIndex() == 3 ? 1 : 0);
@@ -657,7 +661,7 @@ void ObjectExplorer::requestPane() {
     applyPanelEvent(
         PanelEvent::Load,
         tr("%1 · Loading %2…").arg(label_, tabs_->tabText(tabs_->currentIndex()).toLower()));
-    adapter_->loadObjectInspection(*connection_, object_,
+    adapter_->loadObjectInspection(connection_.value_or(0), object_,
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
 }
@@ -864,8 +868,8 @@ void ObjectExplorer::installDataWidget(QWidget* widget) {
         header_->insertWidget(header_->indexOf(erd_->searchBar()), filters, 1);
         header_->addWidget(actions);
         dataHeaderActions_ = {filters, actions};
-        setTabOrder(tabs_->structureTabs(), filters);
-        setTabOrder(refresh_, actions);
+        orderTabsAfter(tabs_->structureTabs(), *filters);
+        orderTabsAfter(refresh_, *actions);
         dataFooter_ = objectData->footerWidget();
         if (dataFooter_) {
             widget->layout()->removeWidget(dataFooter_);

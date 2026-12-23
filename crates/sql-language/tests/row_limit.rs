@@ -78,9 +78,43 @@ fn leaves_writes_subquery_limits_and_multiple_statements_unchanged() {
 }
 
 #[test]
+fn a_limit_follows_a_closing_parenthesis() {
+    assert_eq!(
+        limited("select * from t where a in (1, 2)", 5).0,
+        "select * from t where a in (1, 2) LIMIT 5"
+    );
+    assert_eq!(
+        limited("select * from f(1);", 5).0,
+        "select * from f(1) LIMIT 5;"
+    );
+}
+
+#[test]
 fn row_limit_choices_are_listed_by_rust() {
     assert_eq!(
         ROW_LIMIT_CHOICES,
         [0, 100, 300, 500, 1_000, 5_000, 10_000, 50_000, 100_000]
     );
+}
+
+#[test]
+fn adds_the_limit_after_a_closing_parenthesis() {
+    for sql in [
+        "SELECT count(*)",
+        "SELECT a FROM t WHERE id IN (1, 2)",
+        "SELECT a FROM (SELECT 1 AS a)",
+    ] {
+        for (dialect, limit) in [
+            (SqlDialect::Standard, "LIMIT 10"),
+            (SqlDialect::mysql(), "LIMIT 10"),
+            (SqlDialect::Duckdb, "LIMIT 10"),
+            (SqlDialect::Oracle, "FETCH FIRST 10 ROWS ONLY"),
+        ] {
+            assert_eq!(
+                apply_row_limit(&format!("{sql};"), 10, dialect).sql,
+                format!("{sql} {limit};")
+            );
+        }
+    }
+    assert_eq!(limited("SELECT (1", 10), ("SELECT (1".into(), None));
 }

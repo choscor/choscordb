@@ -55,6 +55,11 @@ bool ControlStyle::eventFilter(QObject* watched, QEvent* event) {
         detail::paintFieldOutline(*field);
         return true;
     }
+    if (event->type() == QEvent::Paint && detail::paintsSegmentOutline(field)) {
+        watched->event(event);
+        detail::paintSegmentOutline(*field);
+        return true;
+    }
     detail::prepareStandardContextMenu(field, event);
     if ((qobject_cast<QAbstractSpinBox*>(field) || qobject_cast<QComboBox*>(field)) &&
         event->type() == QEvent::Wheel) {
@@ -102,6 +107,8 @@ int ControlStyle::styleHint(StyleHint hint, const QStyleOption* option, const QW
         return 0;
     if (hint == SH_UnderlineShortcut)
         return 0;
+    if (hint == SH_FocusFrame_AboveWidget)
+        return 1;
     return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 void ControlStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,

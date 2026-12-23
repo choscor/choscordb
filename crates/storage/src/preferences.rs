@@ -10,152 +10,91 @@ pub const MAX_SHORTCUT_SEQUENCE_BYTES: usize = 128;
 pub const DEFAULT_FORMAT_INDENT: u8 = 2;
 pub const MIN_FORMAT_INDENT: u8 = 1;
 pub const MAX_FORMAT_INDENT: u8 = 8;
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ShortcutCommand {
-    NewQuery,
-    ChoscorDBFile,
-    SaveSqlFile,
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    Find,
-    Replace,
-    FindNext,
-    FindPrevious,
-    RunStatement,
-    RunAll,
-    CancelQuery,
-    GridAddRow,
-    GridDuplicateRow,
-    GridDeleteRows,
-    GridRestoreRows,
-    GridSetNull,
-    GridEditCell,
-    GridApplyEdits,
-    GridDiscardEdits,
-    CloseTab,
-    EditorTabs,
-    MinimizeWindow,
-    Refresh,
-    ToggleSidebar,
-    FormatSql,
-    MinifySql,
-    ToggleLineComment,
-    ToggleBlockComment,
-    GridChooseColumns,
-    SwitchDatabase,
-    GridUndo,
-    GridRedo,
-    SelectAll,
-    QuickSearch,
-    ExplainStatement,
-    RunSqlFile,
-    BackupDatabase,
-    RestoreDatabase,
-    ManageDatabases,
-    SwitchConnection,
-    ReloadTab,
-    PreviousPane,
-    NextPane,
-    PreviousPage,
-    NextPage,
-    ExportResult,
-    ToggleResults,
-    GridPasteCells,
-    NextTab,
-    PreviousTab,
-    ToggleFullScreen,
-    OpenHelp,
-    #[serde(rename = "select_tab_1")]
-    SelectTab1,
-    #[serde(rename = "select_tab_2")]
-    SelectTab2,
-    #[serde(rename = "select_tab_3")]
-    SelectTab3,
-    #[serde(rename = "select_tab_4")]
-    SelectTab4,
-    #[serde(rename = "select_tab_5")]
-    SelectTab5,
-    #[serde(rename = "select_tab_6")]
-    SelectTab6,
-    #[serde(rename = "select_tab_7")]
-    SelectTab7,
-    #[serde(rename = "select_tab_8")]
-    SelectTab8,
-    #[serde(rename = "select_tab_9")]
-    SelectTab9,
+macro_rules! shortcut_commands {
+    ($($(#[$attribute:meta])* $command:ident => $id:literal,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        pub enum ShortcutCommand {
+            $(#[serde(rename = $id)] $(#[$attribute])* $command,)*
+        }
+        impl ShortcutCommand {
+            pub const ALL: [Self; [$($id),*].len()] = [$(Self::$command),*];
+            pub const fn id(self) -> &'static str {
+                match self {
+                    $(Self::$command => $id,)*
+                }
+            }
+        }
+    };
 }
-impl ShortcutCommand {
-    pub const ALL: [Self; 65] = [
-        Self::NewQuery,
-        Self::ChoscorDBFile,
-        Self::SaveSqlFile,
-        Self::Undo,
-        Self::Redo,
-        Self::Cut,
-        Self::Copy,
-        Self::Paste,
-        Self::Find,
-        Self::Replace,
-        Self::FindNext,
-        Self::FindPrevious,
-        Self::RunStatement,
-        Self::RunAll,
-        Self::CancelQuery,
-        Self::GridAddRow,
-        Self::GridDuplicateRow,
-        Self::GridDeleteRows,
-        Self::GridRestoreRows,
-        Self::GridSetNull,
-        Self::GridEditCell,
-        Self::GridApplyEdits,
-        Self::GridDiscardEdits,
-        Self::CloseTab,
-        Self::EditorTabs,
-        Self::MinimizeWindow,
-        Self::Refresh,
-        Self::ToggleSidebar,
-        Self::FormatSql,
-        Self::MinifySql,
-        Self::ToggleLineComment,
-        Self::ToggleBlockComment,
-        Self::GridChooseColumns,
-        Self::SwitchDatabase,
-        Self::GridUndo,
-        Self::GridRedo,
-        Self::SelectAll,
-        Self::QuickSearch,
-        Self::ExplainStatement,
-        Self::RunSqlFile,
-        Self::BackupDatabase,
-        Self::RestoreDatabase,
-        Self::ManageDatabases,
-        Self::SwitchConnection,
-        Self::ReloadTab,
-        Self::PreviousPane,
-        Self::NextPane,
-        Self::PreviousPage,
-        Self::NextPage,
-        Self::ExportResult,
-        Self::ToggleResults,
-        Self::GridPasteCells,
-        Self::NextTab,
-        Self::PreviousTab,
-        Self::ToggleFullScreen,
-        Self::OpenHelp,
-        Self::SelectTab1,
-        Self::SelectTab2,
-        Self::SelectTab3,
-        Self::SelectTab4,
-        Self::SelectTab5,
-        Self::SelectTab6,
-        Self::SelectTab7,
-        Self::SelectTab8,
-        Self::SelectTab9,
-    ];
+shortcut_commands! {
+    NewQuery => "new_query",
+    #[serde(alias = "choscor_d_b_file")]
+    ChoscorDBFile => "open_sql_file",
+    SaveSqlFile => "save_sql_file",
+    Undo => "undo",
+    Redo => "redo",
+    Cut => "cut",
+    Copy => "copy",
+    Paste => "paste",
+    Find => "find",
+    Replace => "replace",
+    FindNext => "find_next",
+    FindPrevious => "find_previous",
+    RunStatement => "run_statement",
+    RunAll => "run_all",
+    CancelQuery => "cancel_query",
+    GridAddRow => "grid_add_row",
+    GridDuplicateRow => "grid_duplicate_row",
+    GridDeleteRows => "grid_delete_rows",
+    GridRestoreRows => "grid_restore_rows",
+    GridSetNull => "grid_set_null",
+    GridEditCell => "grid_edit_cell",
+    GridApplyEdits => "grid_apply_edits",
+    GridDiscardEdits => "grid_discard_edits",
+    CloseTab => "close_tab",
+    EditorTabs => "editor_tabs",
+    MinimizeWindow => "minimize_window",
+    Refresh => "refresh",
+    ToggleSidebar => "toggle_sidebar",
+    FormatSql => "format_sql",
+    MinifySql => "minify_sql",
+    ToggleLineComment => "toggle_line_comment",
+    ToggleBlockComment => "toggle_block_comment",
+    GridChooseColumns => "grid_choose_columns",
+    SwitchDatabase => "switch_database",
+    GridUndo => "grid_undo",
+    GridRedo => "grid_redo",
+    SelectAll => "select_all",
+    QuickSearch => "quick_search",
+    ExplainStatement => "explain_statement",
+    RunSqlFile => "run_sql_file",
+    BackupDatabase => "backup_database",
+    RestoreDatabase => "restore_database",
+    ManageDatabases => "manage_databases",
+    SwitchConnection => "switch_connection",
+    ReloadTab => "reload_tab",
+    PreviousPane => "previous_pane",
+    NextPane => "next_pane",
+    PreviousPage => "previous_page",
+    NextPage => "next_page",
+    ExportResult => "export_result",
+    ToggleResults => "toggle_results",
+    GridPasteCells => "grid_paste_cells",
+    NextTab => "next_tab",
+    PreviousTab => "previous_tab",
+    ToggleFullScreen => "toggle_full_screen",
+    OpenHelp => "open_help",
+    PreviousArea => "previous_area",
+    NextArea => "next_area",
+    SelectTab1 => "select_tab_1",
+    SelectTab2 => "select_tab_2",
+    SelectTab3 => "select_tab_3",
+    SelectTab4 => "select_tab_4",
+    SelectTab5 => "select_tab_5",
+    SelectTab6 => "select_tab_6",
+    SelectTab7 => "select_tab_7",
+    SelectTab8 => "select_tab_8",
+    SelectTab9 => "select_tab_9",
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -261,7 +200,10 @@ impl Storage {
         let preferences: EditorPreferences = serde_json::from_value(stored)?;
         preferences.validate()?;
         if migrate {
-            self.write_editor_preferences(&preferences)?;
+            match self.write_editor_preferences(&preferences) {
+                Err(error) if error.is_unwritable() => {}
+                result => result?,
+            }
         }
         Ok(preferences)
     }

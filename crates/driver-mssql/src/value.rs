@@ -1,4 +1,4 @@
-use choscordb_driver_api::{Column, Result, Value, real_text};
+use choscordb_driver_api::{Column, Result, Value, real_text, single_as_double};
 use mssql_tds::{
     datatypes::{
         column_values::{ColumnValues, SqlDateTime, SqlDateTime2, SqlDateTimeOffset, SqlTime},
@@ -18,6 +18,7 @@ pub(crate) enum Kind {
     Plain,
     RowVersion,
     Json,
+    Variant,
 }
 
 pub(crate) fn sized(name: &str, length: Option<usize>) -> String {
@@ -25,6 +26,12 @@ pub(crate) fn sized(name: &str, length: Option<usize>) -> String {
         Some(length) => format!("{name}({length})"),
         None => format!("{name}(max)"),
     }
+}
+
+fn udt_name(meta: &ColumnMetadata) -> String {
+    meta.type_info
+        .udt_info()
+        .map_or_else(|| "udt".into(), |info| info.type_name().to_owned())
 }
 
 fn type_name(meta: &ColumnMetadata) -> String {
@@ -88,7 +95,7 @@ fn type_name(meta: &ColumnMetadata) -> String {
         T::Json => "json".into(),
         T::Vector => "vector".into(),
         T::SsVariant => "sql_variant".into(),
-        T::Udt => "udt".into(),
+        T::Udt => udt_name(meta),
         T::SqlTable => "table".into(),
         T::Void | T::None => String::new(),
     }
@@ -97,6 +104,7 @@ fn type_name(meta: &ColumnMetadata) -> String {
 pub(crate) fn kind(meta: &ColumnMetadata) -> Kind {
     match meta.data_type {
         TdsDataType::Json => Kind::Json,
+        TdsDataType::SsVariant => Kind::Variant,
         TdsDataType::BigBinary | TdsDataType::Binary | TdsDataType::BigVarBinary
             if meta.user_type == ROWVERSION_USER_TYPE =>
         {
@@ -231,13 +239,22 @@ fn utf16_text(bytes: &[u8]) -> String {
 
 pub(crate) fn cell(kind: Kind, value: ColumnValues) -> Value {
     use ColumnValues as C;
+    if kind == Kind::Variant {
+        return match text(value) {
+            Some(text) => Value::FallbackText {
+                text,
+                database_type: "sql_variant".into(),
+            },
+            None => Value::Null,
+        };
+    }
     match value {
         C::Null => Value::Null,
         C::TinyInt(value) => Value::Integer(value.into()),
         C::SmallInt(value) => Value::Integer(value.into()),
         C::Int(value) => Value::Integer(value.into()),
         C::BigInt(value) => Value::Integer(value),
-        C::Real(value) => Value::Real(value.into()),
+        C::Real(value) => Value::Real(single_as_double(value)),
         C::Float(value) => Value::Real(value),
         C::Decimal(value) | C::Numeric(value) => Value::Decimal(value.to_string()),
         C::Bit(value) => Value::Bool(value),

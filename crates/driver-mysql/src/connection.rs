@@ -1,6 +1,26 @@
-use choscordb_driver_api::{Result, TlsMode};
+use choscordb_driver_api::{Result, ServerAddress, TlsMode};
 use choscordb_tls_material::TlsPolicy;
 use mysql_async::{Conn, DriverError as MysqlDriverError, Error as MysqlError, Opts, OptsBuilder};
+use std::sync::Arc;
+#[derive(Clone)]
+pub(super) struct Server {
+    pub(super) tls: TlsPolicy,
+    pub(super) address: ServerAddress,
+    pub(super) tunnel: Option<Arc<super::ssh::Tunnel>>,
+}
+impl Server {
+    pub(super) fn new(
+        tls: TlsPolicy,
+        address: ServerAddress,
+        tunnel: Option<Arc<super::ssh::Tunnel>>,
+    ) -> Self {
+        Self {
+            tls,
+            address,
+            tunnel,
+        }
+    }
+}
 pub(super) struct PendingConnection(Option<Conn>, pub(super) super::idle::Tracker);
 impl PendingConnection {
     pub(super) fn new(connection: Conn) -> Self {
@@ -32,9 +52,15 @@ impl Drop for PendingConnection {
     }
 }
 
-pub(super) async fn connect(options: Opts, tls: &TlsPolicy) -> Result<PendingConnection> {
-    let failure = |error| super::tls::failure(tls, error);
-    if tls.mode != TlsMode::Prefer {
+pub(super) async fn connect(options: Opts, server: &Server) -> Result<PendingConnection> {
+    let failure = |error| {
+        server
+            .tunnel
+            .as_ref()
+            .and_then(|tunnel| tunnel.take_failure())
+            .unwrap_or_else(|| super::tls::failure(server, error))
+    };
+    if server.tls.mode != TlsMode::Prefer {
         return connect_raw(options).await.map_err(failure);
     }
     match connect_raw(options.clone()).await {

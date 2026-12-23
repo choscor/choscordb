@@ -1,5 +1,6 @@
 mod structure;
 pub use structure::SqliteStructure;
+mod columns;
 mod metadata;
 mod object_data;
 mod worker;
@@ -26,7 +27,7 @@ enum Command {
     Fetch(u32, PageSize, usize, Reply<ResultPage>),
     Load(u32, Handle, Reply<Value>),
     Finish(u32, Reply<()>),
-    Metadata(Option<ObjectId>, Reply<Vec<SchemaObject>>),
+    Metadata(Option<ObjectId>, Option<CatalogWindow>, Reply<MetadataPage>),
     ObjectGraph(ObjectId, Reply<ObjectGraph>),
     Ddl(ObjectId, Reply<String>),
     Edit(EditStream, Reply<EditBatchSummary>),
@@ -260,7 +261,22 @@ impl Connection for SqliteConnection {
         object_data::open(self.client.clone(), object, max).await
     }
     async fn load_metadata(&mut self, parent: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
-        self.client.request(|r| Command::Metadata(parent, r)).await
+        let page = self
+            .client
+            .request(|r| Command::Metadata(parent, None, r))
+            .await?;
+        Ok(page.objects)
+    }
+    async fn load_metadata_page(
+        &mut self,
+        parent: Option<ObjectId>,
+        offset: u64,
+        limit: u32,
+    ) -> Result<MetadataPage> {
+        let window = CatalogWindow::new(offset, limit)?;
+        self.client
+            .request(|r| Command::Metadata(parent, Some(window), r))
+            .await
     }
     async fn load_object_graph(&mut self, object: &ObjectId) -> Result<ObjectGraph> {
         self.client

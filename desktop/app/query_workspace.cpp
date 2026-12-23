@@ -103,8 +103,8 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             if (!detail_)
                 detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
             if (const auto error = detail_->openInlineValue(
-                    fallback->text.toUtf8(),
-                    tr("Server text fallback · %1").arg(fallback->databaseType), false);
+                    fallback->text.toUtf8(), tr("Read-only text · %1").arg(fallback->databaseType),
+                    false);
                 !error.isEmpty())
                 reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
             return;
@@ -129,7 +129,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
         if (!detail_)
             detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
         detail_->openValue(*query_, value->handle,
-                           value->fallback ? tr("Server text fallback · %1").arg(value->type)
+                           value->fallback ? tr("Read-only text · %1").arg(value->type)
                                            : value->type,
                            value->bytes);
     };
@@ -436,16 +436,13 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
     const bool transaction = pendingTransactions_.contains(connection);
     const bool active = queryConnection_ == connection &&
                         (busy_ || fetching_ || viewBusy_ || exporting_ || !executionFinished_);
-    QString notice =
-        tr("Disconnect %1? Any uncommitted transaction will be rolled back.").arg(label);
-    if (active)
-        notice += tr(" Active query, fetch, or export work will be cancelled.");
-    ConfirmationDialog box(QMessageBox::Warning, tr("Disconnect from the database"), notice,
+    const auto question = EngineAdapter::disconnectQuestion(driverForConnection(connection), label,
+                                                            transaction, active);
+    ConfirmationDialog box(QMessageBox::Warning, tr("Disconnect from the database"), question.text,
                            QMessageBox::Cancel, widgets_.dialogParent);
     box.setTextFormat(Qt::PlainText);
     auto* accept =
-        box.addActionButton(transaction ? tr("Roll back and disconnect") : tr("Disconnect"),
-                            ConfirmationDialog::Consequence::Destructive);
+        box.addActionButton(question.action, ConfirmationDialog::Consequence::Destructive);
     confirmingDisconnects_.insert(connection);
     const QPointer<QueryWorkspace> self(this);
     box.exec();
@@ -585,7 +582,8 @@ void QueryWorkspace::readObjectData(quint64 connection, const QString& object, c
         clearViewState();
     }
     if (!query_)
-        message(tr("Could not read the object: %1").arg(commandError_));
+        message(EngineAdapter::failureMessage(tr("Could not read the object"), commandError_,
+                                              RecoveryHint::Refresh));
     if (query_) {
         editTargetToken_ = nextEditRequestToken();
         adapter_->inspectEditTarget(connection, object, editTargetToken_, time);
@@ -685,7 +683,8 @@ void QueryWorkspace::documentChanged() {
         widgets_.messages->setPlainText(saved.value("messages").toString());
         presentExecutionState(documentState(editor), saved.value("detail").toString(),
                               {saved.value("duration").toString(), saved.value("page").toString(),
-                               saved.value("rows").toString(), saved.value("memory").toString()},
+                               saved.value("rows").toString(), saved.value("memory").toString(),
+                               saved.value("nextStep").toString()},
                               source.isEmpty() ? documentTarget(editor) : source);
     }
     updateActions();
@@ -940,8 +939,8 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     resultOrigin_ = tr("%1 · %2").arg(title, editor->targetLabel());
     widgets_.messages->clear();
     message(tr("SQL result: %1").arg(resultOrigin_));
-    statementQueue_ = statements;
+    statementQueue_ = std::move(statements);
     statementEditor_ = editor;
-    submitStatement();
+    submitStatement(*connection);
 }
 }

@@ -16,12 +16,21 @@ pub struct RustDiagnostics {
     service: Arc<Service>,
 }
 
+impl Default for RustDiagnostics {
+    fn default() -> Self {
+        Self {
+            service: Arc::new(Service::new("", "", "")),
+        }
+    }
+}
+
 pub fn diagnostics_clone(service: &RustDiagnostics) -> Box<RustDiagnostics> {
     Box::new(RustDiagnostics {
         service: Arc::clone(&service.service),
     })
 }
 
+#[derive(Default)]
 pub struct DiagnosticCancellation {
     cancelled: AtomicBool,
 }
@@ -195,6 +204,7 @@ fn driver(value: u16) -> Option<Driver> {
         5 => Driver::Oracle,
         6 => Driver::SQLServer,
         7 => Driver::DuckDB,
+        8 => Driver::ClickHouse,
         _ => return None,
     })
 }

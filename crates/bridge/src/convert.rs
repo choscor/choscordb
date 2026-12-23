@@ -190,6 +190,15 @@ fn capabilities(c: DriverCapabilities) -> u64 {
     .enumerate()
     .fold(0, |n, (bit, on)| n | ((on as u64) << bit))
 }
+fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
+    e.edit_outcome = match err.kind {
+        ErrorKind::OutcomeUnknown => ffi::GridEditEventDto::ApplyUnknown,
+        _ => ffi::GridEditEventDto::ApplyFailed,
+    };
+    error(e, err);
+    "edit_failed"
+}
+
 pub fn event(
     event: Event,
     leases: &std::sync::Mutex<Arena<choscordb_core::PageLease>>,
@@ -338,6 +347,7 @@ pub fn event(
             e.id = pack(connection);
             e.request_token = request_token;
             e.edit_affected_rows = summary.affected_rows;
+            e.edit_outcome = ffi::GridEditEventDto::Applied;
             "edit_applied"
         }
         Event::EditFailed {
@@ -347,8 +357,7 @@ pub fn event(
         } => {
             e.id = pack(connection);
             e.request_token = request_token;
-            error(&mut e, err);
-            "edit_failed"
+            edit_failed(&mut e, err)
         }
         Event::ExplainReady {
             connection,
@@ -1092,7 +1101,7 @@ pub fn event(
         e.lease_id = pack(
             leases
                 .lock()
-                .expect("the lease arena lock is not poisoned")
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .insert(lease),
         );
         e.has_lease = true;
@@ -1114,6 +1123,26 @@ fn tls_code(mode: &TlsMode) -> &'static str {
         TlsMode::Require => "require",
         TlsMode::Prefer => "prefer",
     }
+}
+
+fn fill_ssh(dto: &mut ffi::ProfileDto, ssh: choscordb_driver_api::SshTunnel) {
+    dto.ssh_enabled = true;
+    dto.ssh_options = serde_json::to_string(&ssh.options).expect("SSH options serialize");
+    dto.ssh_host = ssh.host;
+    dto.ssh_port = ssh.port;
+    dto.ssh_user = ssh.user;
+    dto.ssh_authentication = match ssh.authentication {
+        SshAuthentication::Agent => "agent",
+        SshAuthentication::PublicKey => "public_key",
+        SshAuthentication::Password => "password",
+    }
+    .into();
+    dto.ssh_identity_source = match ssh.identity_source {
+        choscordb_driver_api::SshIdentitySource::File => "file",
+        choscordb_driver_api::SshIdentitySource::Inline => "inline",
+    }
+    .into();
+    dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
 }
 
 pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileDto {
@@ -1160,6 +1189,15 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             ssh,
         }
         | choscordb_core::ProfileConfiguration::Mariadb {
+            proxy,
+            host,
+            port,
+            database,
+            user,
+            tls,
+            ssh,
+        }
+        | choscordb_core::ProfileConfiguration::ClickHouse {
             proxy,
             host,
             port,
@@ -1225,23 +1263,7 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
         }
     };
     if let Some(ssh) = ssh {
-        dto.ssh_enabled = true;
-        dto.ssh_options = serde_json::to_string(&ssh.options).expect("SSH options serialize");
-        dto.ssh_host = ssh.host;
-        dto.ssh_port = ssh.port;
-        dto.ssh_user = ssh.user;
-        dto.ssh_authentication = match ssh.authentication {
-            SshAuthentication::Agent => "agent",
-            SshAuthentication::PublicKey => "public_key",
-            SshAuthentication::Password => "password",
-        }
-        .into();
-        dto.ssh_identity_source = match ssh.identity_source {
-            choscordb_driver_api::SshIdentitySource::File => "file",
-            choscordb_driver_api::SshIdentitySource::Inline => "inline",
-        }
-        .into();
-        dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
+        fill_ssh(&mut dto, ssh);
     }
     dto
 }

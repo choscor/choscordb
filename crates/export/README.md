@@ -48,8 +48,8 @@ Formats:
 - SQL INSERT quotes each table-name component and column independently.
   `SqlDialect` selects the SQLite, PostgreSQL, MySQL or Oracle literal rules.
   Decimals must satisfy strict JSON numeric grammar before becoming raw numeric
-  literals. NUL text and nonfinite floats are explicitly rejected instead of
-  emitting invalid or unsafe SQL.
+  literals. NUL text is rejected. Nonfinite floats use the literal of the dialect,
+  and MySQL and SQL Server reject them, because they have no such numbers.
 
 Memory does not grow with the number of rows or deferred value length. The service
 holds one borrowed source page, a schema copy, and bounded encoding work. All rows

@@ -1,0 +1,27 @@
+[
+  {
+    "fault": "A failed load shows an empty panel.",
+    "find": "LoadFailed |-> \"Failed\"",
+    "replace": "LoadFailed |-> \"Empty\""
+  },
+  {
+    "fault": "A disconnect hides a failure.",
+    "find": "e = \"Disconnect\" /\\ s = \"Failed\" -> \"Failed\"",
+    "replace": "e = \"Disconnect\" /\\ s = \"Failed\" -> \"Disconnected\""
+  },
+  {
+    "fault": "Facts show empty before a load.",
+    "find": "~f.disconnected /\\ ~f.loaded -> \"Idle\"",
+    "replace": "~f.disconnected /\\ ~f.loaded -> \"Empty\""
+  },
+  {
+    "fault": "Facts hide a failure during work.",
+    "find": "CASE f.failed -> \"Failed\"\n               [] ~f.failed /\\ f.work -> \"Loading\"",
+    "replace": "CASE f.failed /\\ ~f.work -> \"Failed\"\n               [] f.work -> \"Loading\""
+  },
+  {
+    "fault": "A load never ends.",
+    "find": "/\\ WF_vars(Finish)",
+    "replace": ""
+  }
+]

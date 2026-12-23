@@ -1,5 +1,6 @@
 mod actor;
 mod catalog;
+mod csv_fields;
 mod data_directory;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
@@ -9,6 +10,7 @@ mod deferred;
 mod event_channel;
 pub use event_channel::EventSignal;
 mod document_io;
+mod edit_outcome;
 mod metadata_cache;
 mod saved_sql;
 pub use document_io::{
@@ -24,6 +26,7 @@ pub use saved_sql::{
     set_saved_sql_keyword,
 };
 mod hot_cache;
+mod jobs;
 pub use hot_cache::CacheUsage;
 mod memory;
 pub use memory::{LEASE_BOOKKEEPING_BYTES, MemoryUsage, PageLease, PageMemoryConfig, lease_fits};
@@ -47,12 +50,11 @@ pub use table_export::{
     TableExportObject, TableExportRequest, TableExportTarget, plan_table_export,
 };
 pub use table_import::{
-    CsvReadOptions, IMPORT_NEW_COLUMN_TYPE, IMPORT_PREVIEW_ROWS, ImportData, ImportEncoding,
-    ImportFile, ImportFileFormat, ImportFlow, ImportMapping, ImportRead, ImportRowSink,
-    MAX_IMPORT_COLUMNS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, PlannedImport, TableImportRequest,
-    TableImportTarget, count_import_rows, import_failure_row, plan_table_import, read_import_file,
-    read_import_rows, structure_edit_unavailable, table_import_mapping_error,
-    table_import_unavailable,
+    CsvReadOptions, IMPORT_PREVIEW_ROWS, ImportData, ImportEncoding, ImportFile, ImportFileFormat,
+    ImportFlow, ImportMapping, ImportRead, ImportRowSink, MAX_IMPORT_COLUMNS,
+    MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, PlannedImport, TableImportRequest, TableImportTarget,
+    count_import_rows, import_failure_row, plan_table_import, read_import_file, read_import_rows,
+    structure_edit_unavailable, table_import_mapping_error, table_import_unavailable,
 };
 mod database_action;
 pub use database_action::{
@@ -60,8 +62,12 @@ pub use database_action::{
 };
 mod schema_graph_layout;
 pub use schema_graph_layout::{GraphCell, schema_graph_layout};
+mod closing_question;
+pub use closing_question::{
+    ClosingQuestion, ClosingWork, close_connections_question, disconnect_question,
+};
 mod trigger_script;
-pub use trigger_script::{TriggerScript, TriggerScriptRequest, trigger_script};
+pub use trigger_script::{TriggerScript, TriggerScriptRequest, has_triggers, trigger_script};
 mod value_preview;
 pub use value_preview::{
     JsonPreviewNode, MAX_JSON_PREVIEW_NODES, VALUE_PREVIEW_MAX_BYTES, ValuePreview,
@@ -80,6 +86,7 @@ pub use backup::{
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};
 mod sql_file;
+pub mod sql_file_machine;
 pub use sql_file::{
     MAX_SQL_FILE_ERRORS, MAX_SQL_FILE_STATEMENT_BYTES, SQL_FILE_PROGRESS_STATEMENTS,
     SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileRun, SqlFileSplitter, SqlFileStatement,
@@ -110,12 +117,15 @@ pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
 pub mod pin_machine;
+pub mod profile_form_machine;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;
 pub mod quick_filter;
+pub mod recovery_machine;
 mod result_predicate;
 mod result_view;
+mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;
 pub use choscordb_storage::{
@@ -157,10 +167,6 @@ struct ConnectionSlot {
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
 }
-struct ExportSlot {
-    connection: ConnectionId,
-    cancellation: choscordb_export::Cancellation,
-}
 struct QuerySlot {
     connection: ConnectionId,
     page_size: PageSize,
@@ -182,8 +188,7 @@ pub struct Engine {
     connection_count: usize,
     query_count: usize,
     query_owners: HashMap<QueryId, ConnectionId>,
-    exports: Arena<ExportSlot>,
-    export_owners: HashMap<ConnectionId, ExportId>,
+    jobs: jobs::Jobs,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
     events_tx: crate::event_channel::EventSender,
@@ -277,8 +282,7 @@ impl Engine {
             connection_count: 0,
             query_count: 0,
             query_owners: HashMap::new(),
-            exports: Arena::default(),
-            export_owners: HashMap::new(),
+            jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
             events_tx,
@@ -348,21 +352,25 @@ impl Engine {
         self.runtime
             .as_ref()
             .ok_or(SubmitError::ShuttingDown)?
-            .spawn(actor::run(
+            .spawn(actor::supervise(
                 id,
-                driver,
-                options,
-                attempt_timeout,
-                rx,
                 self.events_tx.clone(),
-                self.diagnostics.clone(),
-                disconnected,
-                self.config.cancellation_grace,
-                self.config.result_store.clone(),
-                self.config.result_store_directory.clone(),
-                self.memory.clone(),
-                self.cache.clone(),
-                (route, fallback),
+                actor::run(
+                    id,
+                    driver,
+                    options,
+                    attempt_timeout,
+                    rx,
+                    self.events_tx.clone(),
+                    self.diagnostics.clone(),
+                    disconnected,
+                    self.config.cancellation_grace,
+                    self.config.result_store.clone(),
+                    self.config.result_store_directory.clone(),
+                    self.memory.clone(),
+                    self.cache.clone(),
+                    (route, fallback),
+                ),
             ));
         Ok(id)
     }
@@ -500,7 +508,7 @@ impl Engine {
         self.ensure_running()?;
         let slot = self.queries.get(query).ok_or(SubmitError::StaleHandle)?;
         let connection = slot.connection;
-        if self.export_owners.contains_key(&connection) {
+        if self.jobs.is_busy(connection) {
             return Err(SubmitError::ResourceLimit);
         }
         let released = slot.released.subscribe();
@@ -510,12 +518,13 @@ impl Engine {
             .ok_or(SubmitError::StaleHandle)?;
         let tx = slot.commands.clone();
         let permit = tx.try_reserve().map_err(map_send)?;
-        let cancellation = choscordb_export::Cancellation::default();
-        let id = self.exports.insert(ExportSlot {
-            connection,
-            cancellation: cancellation.clone(),
-        });
-        self.export_owners.insert(connection, id);
+        let (id, cancellation) =
+            self.jobs
+                .start(connection, move |export, error| Event::ExportFailed {
+                    export,
+                    query,
+                    error,
+                });
         permit.send(actor::Request {
             command: actor::Command::Export {
                 export: id,
@@ -531,10 +540,11 @@ impl Engine {
     fn start_transfer(
         &mut self,
         connection: ConnectionId,
+        failed: impl FnOnce(ExportId, DriverError) -> Event + Send + 'static,
         command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
-        if self.export_owners.contains_key(&connection) {
+        if self.jobs.is_busy(connection) {
             return Err(SubmitError::ResourceLimit);
         }
         let slot = self
@@ -546,12 +556,7 @@ impl Engine {
             .clone()
             .try_reserve_owned()
             .map_err(map_send)?;
-        let cancellation = choscordb_export::Cancellation::default();
-        let id = self.exports.insert(ExportSlot {
-            connection,
-            cancellation: cancellation.clone(),
-        });
-        self.export_owners.insert(connection, id);
+        let (id, cancellation) = self.jobs.start(connection, failed);
         permit.send(actor::Request {
             command: command(id, cancellation),
         });
@@ -562,37 +567,57 @@ impl Engine {
         connection: ConnectionId,
         targets: Vec<TableExportTarget>,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |export, cancellation| {
-            actor::Command::ExportTables {
+        self.start_transfer(
+            connection,
+            |export, error| Event::TableExportFailed {
+                export,
+                table: String::new(),
+                error,
+            },
+            |export, cancellation| actor::Command::ExportTables {
                 export,
                 targets,
                 cancellation,
-            }
-        })
+            },
+        )
     }
     pub fn import_table(
         &mut self,
         connection: ConnectionId,
         request: TableImportRequest,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |import, cancellation| {
-            actor::Command::ImportTable {
+        self.start_transfer(
+            connection,
+            |import, error| Event::TableImportFailed {
+                import,
+                row: None,
+                error,
+            },
+            |import, cancellation| actor::Command::ImportTable {
                 import,
                 request: Box::new(request),
                 cancellation,
-            }
-        })
+            },
+        )
     }
     pub fn run_sql_file(
         &mut self,
         connection: ConnectionId,
         request: SqlFileRun,
     ) -> std::result::Result<ExportId, SubmitError> {
-        self.start_transfer(connection, |run, cancellation| actor::Command::RunSqlFile {
-            run,
-            request,
-            cancellation,
-        })
+        self.start_transfer(
+            connection,
+            |run, error| Event::SqlFileFailed {
+                run,
+                statements: 0,
+                error,
+            },
+            |run, cancellation| actor::Command::RunSqlFile {
+                run,
+                request,
+                cancellation,
+            },
+        )
     }
     pub fn start_backup(
         &mut self,
@@ -600,19 +625,22 @@ impl Engine {
         request: BackupRequest,
     ) -> std::result::Result<ExportId, SubmitError> {
         let profile = self.profile_backups.get(&connection).cloned();
-        self.start_transfer(connection, |run, cancellation| actor::Command::Backup {
-            run,
-            request: Box::new(request),
-            cancellation,
-            profile,
-        })
+        self.start_transfer(
+            connection,
+            |run, error| Event::BackupFailed { run, error },
+            |run, cancellation| actor::Command::Backup {
+                run,
+                request: Box::new(request),
+                cancellation,
+                profile,
+            },
+        )
     }
     pub fn cancel_export(&self, export: ExportId) -> std::result::Result<(), SubmitError> {
         self.ensure_running()?;
-        self.exports
-            .get(export)
+        self.jobs
+            .cancellation(export)
             .ok_or(SubmitError::StaleHandle)?
-            .cancellation
             .cancel();
         Ok(())
     }
@@ -1166,7 +1194,7 @@ impl Engine {
             .ok_or(SubmitError::StaleHandle)?
             .view_cancellation
             .send_replace(true);
-        self.submit(owner, actor::Command::Release(query))?;
+        self.submit_release(owner, query)?;
         self.queries.remove(query);
         self.query_owners.remove(&query);
         self.query_count -= 1;
@@ -1198,6 +1226,9 @@ impl Engine {
         if let Some(failed) = self.take_recovery_failure() {
             return Some(failed);
         }
+        if let Some(delayed) = self.jobs.take_delayed() {
+            return Some(delayed);
+        }
         let event = self.events.try_recv().ok()?;
         if matches!(
             &event,
@@ -1218,21 +1249,7 @@ impl Engine {
         ) {
             self.advance_recovery();
         }
-        if let Event::ExportFinished { export, .. }
-        | Event::ExportFailed { export, .. }
-        | Event::TableExportFinished { export, .. }
-        | Event::TableExportFailed { export, .. }
-        | Event::TableImportFinished { import: export, .. }
-        | Event::TableImportFailed { import: export, .. }
-        | Event::SqlFileFinished { run: export, .. }
-        | Event::SqlFileFailed { run: export, .. }
-        | Event::BackupFinished { run: export }
-        | Event::BackupFailed { run: export, .. } = &event
-            && let Some(slot) = self.exports.remove(*export)
-        {
-            self.export_owners.remove(&slot.connection);
-        }
-
+        self.jobs.observe(&event);
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {
@@ -1241,11 +1258,6 @@ impl Engine {
             }
             self.connection_profiles.remove(connection);
             self.profile_backups.remove(connection);
-            if let Some(export) = self.export_owners.remove(connection)
-                && let Some(slot) = self.exports.remove(export)
-            {
-                slot.cancellation.cancel();
-            }
             let ids: Vec<_> = self
                 .query_owners
                 .iter()
@@ -1257,6 +1269,7 @@ impl Engine {
                 self.query_owners.remove(&id);
                 self.query_count -= 1;
             }
+            return Some(self.jobs.end_before(*connection, event));
         }
         Some(event)
     }
@@ -1299,6 +1312,28 @@ impl Engine {
             .try_reserve_owned()
             .map(CatalogPermit::Session)
             .map_err(map_send)
+    }
+    fn submit_release(
+        &self,
+        connection: ConnectionId,
+        query: QueryId,
+    ) -> std::result::Result<(), SubmitError> {
+        self.ensure_running()?;
+        let slot = self
+            .connections
+            .get(connection)
+            .ok_or(SubmitError::StaleHandle)?;
+        let request = actor::Request {
+            command: actor::Command::Release(query),
+        };
+        match (slot.commands.try_send(request), &self.runtime) {
+            (Err(mpsc::error::TrySendError::Full(request)), Some(runtime)) => {
+                let commands = slot.commands.clone();
+                runtime.spawn(async move { commands.send(request).await });
+                Ok(())
+            }
+            (sent, _) => sent.map_err(map_send),
+        }
     }
     fn submit(
         &self,

@@ -98,12 +98,7 @@ class EmbeddedPopup final : public QObject {
         }
         if (watched == surface_ && event->type() == QEvent::Show) {
             if (surface_->isWindow()) {
-                const auto requested = surface_->pos();
-                if (origin_ && origin_->window() != owner_)
-                    bind(origin_, takeFocus_, deleteWithOrigin_);
-                attach(Qt::Widget);
-                surface_->move(requested);
-                surface_->show();
+                embedWindow();
                 return true;
             }
             updateTheme();
@@ -204,11 +199,10 @@ class EmbeddedPopup final : public QObject {
                 }
                 return true;
             }
-            if (watched == origin_ && event->type() == QEvent::Hide) {
-                surface_->hide();
-            } else if (watched == owner_ &&
-                       (event->type() == QEvent::Resize || event->type() == QEvent::Hide ||
-                        event->type() == QEvent::WindowDeactivate)) {
+            if ((watched == origin_ && event->type() == QEvent::Hide) ||
+                (watched == owner_ &&
+                 (event->type() == QEvent::Resize || event->type() == QEvent::Hide ||
+                  event->type() == QEvent::WindowDeactivate))) {
                 surface_->hide();
             } else if (event->type() == QEvent::MouseButtonPress) {
                 auto* target = qobject_cast<QWidget*>(watched);
@@ -236,6 +230,16 @@ class EmbeddedPopup final : public QObject {
     }
 
   private:
+    void embedWindow() {
+        const auto requested = surface_->pos();
+        if (origin_ && origin_->window() != owner_) {
+            const QScopedValueRollback<bool> attaching(attaching_, true);
+            bind(origin_, takeFocus_, deleteWithOrigin_);
+        }
+        attach(Qt::Widget);
+        surface_->move(requested);
+        surface_->show();
+    }
     void attach(Qt::WindowType type) {
         const QScopedValueRollback<bool> attaching(attaching_, true);
         surface_->setParent(owner_, (surface_->windowFlags() & ~Qt::WindowType_Mask) | type);

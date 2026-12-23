@@ -1,4 +1,5 @@
 #include "design_system/tooltip/tooltip.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QAbstractItemView>
 #include <QApplication>
@@ -185,15 +186,16 @@ class TooltipSurface final : public QWidget {
             for (int step = 0; step < layer.blur; ++step) {
                 const qreal grow = step - layer.blur / 2.0;
                 auto tint = layer.color;
-                tint.setAlphaF(layer.opacity / layer.blur);
+                tint.setAlphaF(float(layer.opacity / layer.blur));
                 painter.setBrush(tint);
                 painter.drawRoundedRect(cast.adjusted(-grow, -grow, grow, grow),
                                         qMax(0.0, rounding + grow), qMax(0.0, rounding + grow));
             }
         }
         painter.setBrush(colors.base);
-        painter.setPen(QPen(colors.line, 1));
-        painter.drawRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), rounding, rounding);
+        const auto frame = pixelFrame(painter, body);
+        painter.setPen(QPen(colors.line, frame.line));
+        painter.drawRoundedRect(frame.center(), rounding, rounding);
         paintArrow(painter, body, colors);
         const int horizontal = spacing(Spacing::TwoHalf);
         const int vertical = spacing(Spacing::OneHalf);

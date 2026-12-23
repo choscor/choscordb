@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "A read in a transaction uses the catalog session.",
+    "find": "IF transactionActive \\/ catalog \\in",
+    "replace": "IF catalog \\in"
+  },
+  {
+    "fault": "A switch keeps an open transaction.",
+    "find": "Switch(t) ==\n    /\\ ~TransactionActive\n",
+    "replace": "Switch(t) ==\n"
+  },
+  {
+    "fault": "A switch keeps open runs.",
+    "find": "Switch(t) ==\n    /\\ ~TransactionActive\n    /\\ \\A x \\in Slots : slot[x] \\notin Busy\n",
+    "replace": "Switch(t) ==\n    /\\ ~TransactionActive\n"
+  },
+  {
+    "fault": "Two runs share one session.",
+    "find": "/\\ \\A y \\in Peers(x) : slot[y] \\notin Busy /\\ (slot[y] = \"Queued\" => x # lastSql)",
+    "replace": "/\\ TRUE"
+  },
+  {
+    "fault": "A timed out run completes.",
+    "find": "ELSE Show(x, \"Failed\", \"None\", \"None\", \"Timeout\")",
+    "replace": "ELSE Show(x, CompletedRows, \"None\", \"None\", \"None\")"
+  },
+  {
+    "fault": "A failure is never reported.",
+    "find": "\\/ Drain(x) \\/ Report(x)",
+    "replace": "\\/ Drain(x)"
+  },
+  {
+    "fault": "A cancelled run never settles.",
+    "find": "\\/ Settle(x) \\/ Drain(x)",
+    "replace": "\\/ Drain(x)"
+  }
+]

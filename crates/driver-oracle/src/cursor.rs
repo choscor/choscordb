@@ -1,3 +1,4 @@
+use crate::conversion::Described;
 use crate::error::{closed, from_oracle};
 use crate::session::{Guard, blocking, call, interrupted};
 use crate::value::{Kind, cell, column, kind};
@@ -25,6 +26,22 @@ impl Shape {
             columns: info.iter().map(column).collect(),
             kinds: info.iter().map(|info| kind(info.oracle_type())).collect(),
         }
+    }
+    pub(crate) fn converted(info: &[oracle::ColumnInfo], described: Vec<Described>) -> Self {
+        let mut shape = Self::of(info);
+        for ((column, kind), described) in shape
+            .columns
+            .iter_mut()
+            .zip(&mut shape.kinds)
+            .zip(described)
+        {
+            column.name = described.name;
+            if let Some(conversion) = described.conversion {
+                column.database_type = conversion.database_type.into();
+                *kind = conversion.kind;
+            }
+        }
+        shape
     }
     pub(crate) fn empty() -> Self {
         Self {

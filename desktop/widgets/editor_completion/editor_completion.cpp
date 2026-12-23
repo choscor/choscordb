@@ -197,13 +197,13 @@ void EditorCompletionController::launch() {
                 shownEnd_ = page.end;
                 if (model_->rowCount()) {
                     completer_->setCompletionPrefix({});
-                    const int x = target->SendScintilla(QsciScintilla::SCI_POINTXFROMPOSITION, 0,
-                                                        long(cursor));
-                    const int y = target->SendScintilla(QsciScintilla::SCI_POINTYFROMPOSITION, 0,
-                                                        long(cursor));
-                    const int line =
-                        target->SendScintilla(QsciScintilla::SCI_LINEFROMPOSITION, long(cursor));
-                    const int height = target->SendScintilla(QsciScintilla::SCI_TEXTHEIGHT, line);
+                    const auto measure = [target](int message, unsigned long value, long at = 0) {
+                        return int(target->SendScintilla(message, value, at));
+                    };
+                    const int x = measure(QsciScintilla::SCI_POINTXFROMPOSITION, 0, long(cursor));
+                    const int y = measure(QsciScintilla::SCI_POINTYFROMPOSITION, 0, long(cursor));
+                    const int line = measure(QsciScintilla::SCI_LINEFROMPOSITION, cursor);
+                    const int height = measure(QsciScintilla::SCI_TEXTHEIGHT, line);
                     design::detail::prepareEmbeddedPopup(completer_->popup());
                     completer_->complete(QRect(
                         x, y, design::dimension(design::Dimension::CompletionPopupWidth), height));

@@ -1,0 +1,70 @@
+{
+  "app": {
+    "calibration_ms": 25.592247,
+    "memory": {
+      "connected_sqlite_rss_bytes": 89001984,
+      "idle_rss_bytes": 85913600,
+      "sampled_browse_peak_rss_bytes": 114057216,
+      "session_end_rss_bytes": 172187648
+    }
+  },
+  "engine": {
+    "browse": {
+      "allocated_bytes": 78919657,
+      "instructions": 686248466,
+      "peak_heap_bytes": 16983527,
+      "peak_rss_bytes": 31055872
+    },
+    "cancel": {
+      "allocated_bytes": 354816,
+      "peak_heap_bytes": 127384,
+      "peak_rss_bytes": 17420288
+    },
+    "catalog": {
+      "allocated_bytes": 15768689,
+      "instructions": 403472174,
+      "peak_heap_bytes": 2712547,
+      "peak_rss_bytes": 17838080
+    },
+    "connections": {
+      "allocated_bytes": 127259912,
+      "instructions": 1116567653,
+      "peak_heap_bytes": 117241349,
+      "peak_rss_bytes": 154169344
+    },
+    "export": {
+      "allocated_bytes": 965062182,
+      "instructions": 2728638164,
+      "peak_heap_bytes": 1602579,
+      "peak_rss_bytes": 17420288
+    },
+    "import": {
+      "allocated_bytes": 193802101,
+      "instructions": 991323323,
+      "peak_heap_bytes": 9511280,
+      "peak_rss_bytes": 28561408
+    },
+    "long_session": {
+      "allocated_bytes": 5180982155,
+      "peak_heap_bytes": 1341007,
+      "peak_rss_bytes": 18014208
+    },
+    "open_results": {
+      "allocated_bytes": 161792480,
+      "peak_heap_bytes": 153674544,
+      "peak_rss_bytes": 182165504
+    },
+    "sort_filter": {
+      "allocated_bytes": 881105735,
+      "instructions": 3248387159,
+      "peak_heap_bytes": 1102871,
+      "peak_rss_bytes": 19165184
+    },
+    "sql_text": {
+      "allocated_bytes": 9424720,
+      "instructions": 65992403,
+      "peak_heap_bytes": 4059677,
+      "peak_rss_bytes": 17420288
+    }
+  }
+}

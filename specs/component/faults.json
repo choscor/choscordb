@@ -1,0 +1,22 @@
+[
+  {
+    "fault": "A crash of the worker is not reported.",
+    "find": "    /\\ Fire(\"Fail\")\n    /\\ worker' = NoWorker",
+    "replace": "    /\\ UNCHANGED state\n    /\\ worker' = NoWorker"
+  },
+  {
+    "fault": "A wrong file is installed.",
+    "find": "    /\\ good\n    /\\ Fire(\"Installed\")",
+    "replace": "    /\\ Fire(\"Installed\")"
+  },
+  {
+    "fault": "A start keeps the old cancel.",
+    "find": "/\\ worker' = [run |-> run + 1, at |-> \"Fetching\"]\n    /\\ good' \\in BOOLEAN\n    /\\ UNCHANGED <<cancelled, file>>",
+    "replace": "/\\ worker' = [run |-> run + 1, at |-> \"Fetching\"]\n    /\\ good' \\in BOOLEAN\n    /\\ cancelled' = {run + 1} /\\ UNCHANGED file"
+  },
+  {
+    "fault": "A cancel is ignored while it unpacks and the worker hangs.",
+    "find": "WF_vars(Worker)",
+    "replace": "WF_vars(Fetched)"
+  }
+]

@@ -25,7 +25,7 @@ return `Unsupported`. A driver must explicitly resolve domain base types or add
 another codec; it must not interpret their bytes as UTF-8 by default.
 The PostgreSQL driver uses `supports_binary_oid` to request binary protocol
 results only for native decoders. It requests server text protocol output for
-unfamiliar OIDs and retains the original type in fallback metadata. Directly
+unfamiliar OIDs and shows that text with the SQL type name of the column. Directly
 selected domain columns may be reported with their base OID; the driver uses
 their source-column identity to request text and recover the declared domain.
 

@@ -157,6 +157,22 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     placeholder_->setObjectName("quickSearchPlaceholder");
     layout->addWidget(placeholder_);
 
+    auto* footerSeparator = new QFrame(this);
+    footerSeparator->setObjectName("quickSearchFooterSeparator");
+    footerSeparator->setFrameShape(QFrame::HLine);
+    layout->addWidget(footerSeparator);
+    layout->addWidget(createFooter());
+
+    connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);
+    connect(list_, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
+    connect(list_, &QListWidget::currentRowChanged, this,
+            [this] { updateSelectedAccessibility(); });
+    updateStatus();
+}
+
+QuickSearchDialog::~QuickSearchDialog() = default;
+
+QWidget* QuickSearchDialog::createFooter() {
     auto* footer = new QWidget(this);
     footer->setObjectName("quickSearchFooter");
     auto* footerLayout = new QVBoxLayout(footer);
@@ -187,16 +203,8 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
                                footer);
     hints->setObjectName("quickSearchKeyHints");
     footerLayout->addWidget(hints);
-    layout->addWidget(footer);
-
-    connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);
-    connect(list_, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
-    connect(list_, &QListWidget::currentRowChanged, this,
-            [this] { updateSelectedAccessibility(); });
-    updateStatus();
+    return footer;
 }
-
-QuickSearchDialog::~QuickSearchDialog() = default;
 
 QString QuickSearchDialog::query() const {
     return input_->text();
@@ -356,7 +364,8 @@ bool QuickSearchDialog::eventFilter(QObject* watched, QEvent* event) {
         if (watched == input_ && (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up)) {
             if (!results_.isEmpty()) {
                 const int delta = key->key() == Qt::Key_Down ? 1 : -1;
-                list_->setCurrentRow(qBound(0, list_->currentRow() + delta, results_.size() - 1));
+                list_->setCurrentRow(
+                    qBound(0, list_->currentRow() + delta, int(results_.size()) - 1));
             }
             return true;
         }

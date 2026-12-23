@@ -179,12 +179,15 @@ fn small(value: u64) -> Result<u32> {
     u32::try_from(value).map_err(|_| too_large())
 }
 
+const DEFLATE_CHUNK_BYTES: usize = 32 * 1024;
+
 pub(crate) struct XlsxSink<'a> {
     inner: &'a mut dyn ExportSink,
     entries: Vec<Entry>,
     written: u64,
     sheet_offset: u64,
     started: bool,
+    pending: Vec<u8>,
     encoder: flate2::write::DeflateEncoder<Vec<u8>>,
     crc: crc32fast::Hasher,
     size: u64,
@@ -199,6 +202,7 @@ impl<'a> XlsxSink<'a> {
             written: 0,
             sheet_offset: 0,
             started: false,
+            pending: Vec::with_capacity(DEFLATE_CHUNK_BYTES),
             encoder: flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast()),
             crc: crc32fast::Hasher::new(),
             size: 0,
@@ -247,6 +251,14 @@ impl<'a> XlsxSink<'a> {
         self.emit(&local_header(&sheet)).await
     }
 
+    fn deflate(&mut self) -> Result<()> {
+        self.encoder
+            .write_all(&self.pending)
+            .map_err(|error| DriverError::new(ErrorKind::Io, error.to_string()))?;
+        self.pending.clear();
+        Ok(())
+    }
+
     async fn drain(&mut self) -> Result<()> {
         let bytes = std::mem::take(self.encoder.get_mut());
         self.compressed += bytes.len() as u64;
@@ -255,6 +267,7 @@ impl<'a> XlsxSink<'a> {
 
     async fn close(&mut self) -> Result<()> {
         self.start().await?;
+        self.deflate()?;
         self.encoder
             .try_finish()
             .map_err(|error| DriverError::new(ErrorKind::Io, error.to_string()))?;
@@ -300,9 +313,10 @@ impl ExportSink for XlsxSink<'_> {
             return Err(too_large());
         }
         self.crc.update(bytes);
-        self.encoder
-            .write_all(bytes)
-            .map_err(|error| DriverError::new(ErrorKind::Io, error.to_string()))?;
+        self.pending.extend_from_slice(bytes);
+        if self.pending.len() >= DEFLATE_CHUNK_BYTES {
+            self.deflate()?;
+        }
         if self.encoder.get_ref().len() >= FLUSH_BYTES {
             self.drain().await?;
         }

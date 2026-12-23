@@ -135,18 +135,38 @@ function(choscordb_add_quality_targets usage_target)
   add_custom_target(choscordb-header-check DEPENDS choscordb-header-check-objects)
 
   if(CHOSCORDB_ENABLE_CLANG_TIDY)
-    add_custom_target(choscordb-clang-tidy
-      COMMAND "${CHOSCORDB_CLANG_TIDY}" --config-file="${PROJECT_SOURCE_DIR}/.clang-tidy" --list-checks -p="${CMAKE_BINARY_DIR}" ${first_party_sources}
-      COMMAND "${CHOSCORDB_CLANG_TIDY}" --config-file="${PROJECT_SOURCE_DIR}/.clang-tidy" --warnings-as-errors=* -p="${CMAKE_BINARY_DIR}" ${first_party_sources}
-      DEPENDS ${usage_target} ${first_party_sources}
-      COMMENT "Running blocking LLVM 23 clang-tidy over hand-written first-party sources"
-      COMMAND_EXPAND_LISTS VERBATIM
-    )
+    set(tidy_configs "${PROJECT_SOURCE_DIR}/.clang-tidy" "${PROJECT_SOURCE_DIR}/tests/.clang-tidy")
+    get_property(first_party_targets GLOBAL PROPERTY CHOSCORDB_FIRST_PARTY_TARGETS)
+    add_custom_target(choscordb-clang-tidy-inputs)
+    add_dependencies(choscordb-clang-tidy-inputs ${usage_target})
+    foreach(target IN LISTS first_party_targets)
+      get_target_property(automoc ${target} AUTOMOC)
+      if(automoc)
+        add_dependencies(choscordb-clang-tidy-inputs ${target}_autogen)
+      endif()
+    endforeach()
+    set(tidy_stamps)
+    foreach(source IN LISTS first_party_sources)
+      file(RELATIVE_PATH stamp "${PROJECT_SOURCE_DIR}" "${source}")
+      set(stamp "${CMAKE_BINARY_DIR}/clang-tidy-stamps/${stamp}.stamp")
+      get_filename_component(stamp_directory "${stamp}" DIRECTORY)
+      add_custom_command(OUTPUT "${stamp}"
+        COMMAND "${CHOSCORDB_CLANG_TIDY}" --quiet --warnings-as-errors=* -p="${CMAKE_BINARY_DIR}" "${source}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${stamp_directory}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+        DEPENDS choscordb-clang-tidy-inputs "${source}" ${public_headers} ${tidy_configs}
+        COMMENT "Running clang-tidy on ${source}"
+        VERBATIM
+      )
+      list(APPEND tidy_stamps "${stamp}")
+    endforeach()
+    add_custom_target(choscordb-clang-tidy DEPENDS ${tidy_stamps})
   endif()
 
   if(CHOSCORDB_ENABLE_IWYU)
+    cmake_host_system_information(RESULT processor_count QUERY NUMBER_OF_LOGICAL_CORES)
     add_custom_target(choscordb-iwyu
-      COMMAND "${CHOSCORDB_IWYU_TOOL}" -p "${CMAKE_BINARY_DIR}" ${first_party_sources}
+      COMMAND "${CHOSCORDB_IWYU_TOOL}" -j "${processor_count}" -p "${CMAKE_BINARY_DIR}" ${first_party_sources}
       DEPENDS ${usage_target} ${first_party_sources}
       COMMENT "Running advisory Include-What-You-Use over hand-written first-party sources"
       COMMAND_EXPAND_LISTS VERBATIM

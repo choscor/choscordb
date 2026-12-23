@@ -1,0 +1,30 @@
+[package]
+name = "choscordb-fuzz-targets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+arbitrary = "1"
+choscordb-core = { path = "../core" }
+choscordb-driver-api = { path = "../driver-api" }
+choscordb-driver-mssql = { path = "../driver-mssql" }
+choscordb-driver-mysql = { path = "../driver-mysql" }
+choscordb-driver-postgres = { path = "../driver-postgres" }
+choscordb-driver-sqlite = { path = "../driver-sqlite" }
+choscordb-export = { path = "../export" }
+choscordb-pins = { path = "../pins" }
+choscordb-postgres-values = { path = "../postgres-values" }
+choscordb-result-store = { path = "../result-store" }
+choscordb-sql-language = { path = "../sql-language" }
+choscordb-storage = { path = "../storage" }
+choscordb-tls-material = { path = "../tls-material" }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util"] }

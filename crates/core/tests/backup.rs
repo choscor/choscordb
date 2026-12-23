@@ -40,6 +40,7 @@ fn server_at(
     match driver {
         "postgres" => options!(Postgres),
         "mysql" => options!(Mysql),
+        "clickhouse" => options!(ClickHouse),
         _ => options!(Mariadb),
     }
 }
@@ -442,6 +443,23 @@ fn tunnels_and_proxies_are_unavailable() {
         error.message,
         "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly."
     );
+}
+
+#[test]
+fn clickhouse_backups_return_a_typed_unsupported_error() {
+    let target = BackupTarget::from_options(&server("clickhouse", TlsMode::Prefer, None));
+    let out = tempfile::tempdir().unwrap();
+    for direction in [BackupDirection::Backup, BackupDirection::Restore] {
+        let file = out.path().join("a.dump");
+        let error = plan_backup(
+            &target,
+            &request("clickhouse", direction, &file, Path::new(""), &[]),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Unsupported);
+        assert!(error.message.contains("ClickHouse"), "{error}");
+    }
 }
 
 fn wait(engine: &mut Engine, predicate: impl Fn(&Event) -> bool) -> Event {

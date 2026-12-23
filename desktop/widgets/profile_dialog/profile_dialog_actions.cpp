@@ -51,18 +51,20 @@ QWidget* ProfileDialog::fieldWidget(const QString& field) const {
 }
 
 void ProfileDialog::connectDraft(bool openQuery) {
-    if (busy_ || !adapter_)
-        return;
+    if (adapter_ && stepForm(ProfileFormEvent::Connect))
+        submitConnection(openQuery);
+}
+
+void ProfileDialog::submitConnection(bool openQuery) {
     const auto value = draft();
     if (!validateConnectionDraft(value))
         return;
     ++token_;
     present(ProfileOperation::Connecting);
     connectionSubmissionError_.clear();
-    connecting_ = true;
     const auto id = adapter_->connectProfileDraft(value, secretDrafts());
-    connecting_ = false;
     if (!id) {
+        stepForm(ProfileFormEvent::Failed);
         if (connectionSubmissionError_.isEmpty())
             present(ProfileOperation::ConnectUnsubmitted);
         else
@@ -80,8 +82,8 @@ bool ProfileDialog::isSaved(const QString& id) const {
 }
 
 void ProfileDialog::updateTitle() {
-    const auto title = pendingSelection_.isEmpty() && !isSaved(current_.id) ? tr("New connection")
-                                                                            : tr("Edit connection");
+    const bool saved = requested_ ? !requested_->isEmpty() : isSaved(current_.id);
+    const auto title = saved ? tr("Edit connection") : tr("New connection");
     heading_->setText(title);
     setWindowTitle(title);
 }
@@ -171,43 +173,60 @@ void ProfileDialog::updateDriver() {
     updateTabs();
 }
 
-void ProfileDialog::saveDraft(const SavedProfile& profile) {
-    if (busy_ || !adapter_)
-        return;
-    if (!validateConnectionDraft(profile))
+void ProfileDialog::saveDraft(const SavedProfile& profile, bool connectAfter) {
+    if (busy() || !adapter_ || !validateConnectionDraft(profile))
         return;
     const auto secrets = secretDrafts();
-    const auto privateKey = sshPrivateKey_->draft();
     setDraft(profile);
-    sshPrivateKey_->setDraft(privateKey, !profile.sshPrivateKeyRef.isEmpty());
-    password_->setText(secrets.database);
-    password_->setModified(secrets.databaseModified);
-    saveCredentials_->setChecked(secrets.saveCredentials);
-    sshSecret_->setText(secrets.ssh);
-    sshSecret_->setModified(secrets.sshModified);
-    tlsSecret_->setText(secrets.tls);
-    tlsSecret_->setModified(secrets.tlsModified);
+    restoreSecrets(secrets);
     dirty_ = true;
     ++revision_;
-    savingDraft_ = true;
+    heldSecrets_.reset();
+    if (!secrets.saveCredentials) {
+        heldSecrets_ = secrets;
+        if (profile.sshAuthentication == "agent") {
+            heldSecrets_->ssh.clear();
+            heldSecrets_->sshModified = false;
+        }
+        if (profile.tlsClientIdentity.isEmpty()) {
+            heldSecrets_->tls.clear();
+            heldSecrets_->tlsModified = false;
+        }
+        if (!profile.sshEnabled || profile.sshIdentitySource != "inline") {
+            heldSecrets_->sshPrivateKey.clear();
+            heldSecrets_->sshPrivateKeyModified = false;
+        }
+    }
+    stepForm(connectAfter ? ProfileFormEvent::ChangeToConnect : ProfileFormEvent::Change);
     present(ProfileOperation::Saving);
     adapter_->saveProfileDraft(profile, secrets, ++token_);
 }
 
+void ProfileDialog::restoreSecrets(const ProfileSecretDrafts& secrets) {
+    saveCredentials_->setChecked(secrets.saveCredentials);
+    sshPrivateKey_->setDraft({secrets.sshPrivateKey, secrets.sshPrivateKeyModified},
+                             !current_.sshPrivateKeyRef.isEmpty());
+    password_->setText(secrets.database);
+    password_->setModified(secrets.databaseModified);
+    sshSecret_->setText(secrets.ssh);
+    sshSecret_->setModified(secrets.sshModified);
+    tlsSecret_->setText(secrets.tls);
+    tlsSecret_->setModified(secrets.tlsModified);
+}
+
 void ProfileDialog::testDraft(const SavedProfile& profile) {
-    if (busy_ || !adapter_)
+    if (busy() || !adapter_ || !validateConnectionDraft(profile))
         return;
-    if (!validateConnectionDraft(profile))
-        return;
-    testToken_ = ++token_;
+    stepForm(ProfileFormEvent::Test);
     showTest(ProfileTestState::Testing);
-    adapter_->testProfileDraft(profile, secretDrafts(), token_);
+    adapter_->testProfileDraft(profile, secretDrafts(), ++token_);
 }
 
 bool ProfileDialog::validateConnectionDraft(const SavedProfile& profile) {
     const auto error = EngineAdapter::validateProfileDraft(profile, secretDrafts());
     if (error.message.isEmpty())
         return true;
+    stepForm(ProfileFormEvent::Failed);
     auto* field = fieldWidget(error.field);
     present(ProfileOperation::Failed, field ? QString() : error.message);
     if (field)

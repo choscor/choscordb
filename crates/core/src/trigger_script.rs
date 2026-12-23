@@ -45,6 +45,10 @@ pub struct TriggerScriptRequest {
     pub definition: String,
 }
 
+pub fn has_triggers(driver: &str) -> bool {
+    GridEditDriver::from_id(driver) != Some(GridEditDriver::ClickHouse)
+}
+
 #[derive(Clone, Copy)]
 enum TriggerDialect {
     Postgres,
@@ -62,6 +66,10 @@ fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
         Some(GridEditDriver::Duckdb) => Err(DriverError::new(
             ErrorKind::Unsupported,
             "DuckDB does not support triggers.",
+        )),
+        Some(GridEditDriver::ClickHouse) => Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "ClickHouse does not support triggers. Use a materialized view.",
         )),
         Some(GridEditDriver::Oracle) | None => Err(DriverError::new(
             ErrorKind::Unsupported,

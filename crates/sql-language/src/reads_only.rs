@@ -81,24 +81,32 @@ fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str], writes: &[&str])
     })
 }
 
+pub(crate) fn code_tokens<'a, 'b>(tokens: &'a [Token<'b>]) -> Vec<&'a Token<'b>> {
+    tokens
+        .iter()
+        .filter(|token| !matches!(token.kind, Kind::LineComment | Kind::BlockComment))
+        .collect()
+}
+
+pub(crate) fn ends_statement(token: &&Token<'_>) -> bool {
+    matches!(token.kind, Kind::Semicolon | Kind::BatchEnd)
+}
+
 pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
-    let (starts, writes) = match dialect {
-        SqlDialect::Oracle => (ORACLE_READ_STARTS, &[][..]),
-        SqlDialect::SqlServer => (TSQL_READ_STARTS, TSQL_WRITE_WORDS),
-        SqlDialect::Duckdb => (DUCKDB_READ_STARTS, &[][..]),
-        SqlDialect::Standard | SqlDialect::Mysql(_) => (READ_STARTS, &[][..]),
+    let reads: fn(&[&Token<'_>]) -> bool = match dialect {
+        SqlDialect::Oracle => |tokens| statement_reads_only(tokens, ORACLE_READ_STARTS, &[]),
+        SqlDialect::SqlServer => {
+            |tokens| statement_reads_only(tokens, TSQL_READ_STARTS, TSQL_WRITE_WORDS)
+        }
+        SqlDialect::Duckdb => |tokens| statement_reads_only(tokens, DUCKDB_READ_STARTS, &[]),
+        SqlDialect::ClickHouse => crate::clickhouse::statement_reads_only,
+        SqlDialect::Standard | SqlDialect::Mysql(_) => {
+            |tokens| statement_reads_only(tokens, READ_STARTS, &[])
+        }
     };
     let Ok(tokens) = lex(sql, dialect) else {
         return false;
     };
-    let code: Vec<&Token<'_>> = tokens
-        .iter()
-        .filter(|token| !matches!(token.kind, Kind::LineComment | Kind::BlockComment))
-        .collect();
-    let ends = |token: &&Token<'_>| matches!(token.kind, Kind::Semicolon | Kind::BatchEnd);
-    if code.iter().all(ends) {
-        return false;
-    }
-    code.split(ends)
-        .all(|statement| statement_reads_only(statement, starts, writes))
+    let code = code_tokens(&tokens);
+    !code.iter().all(ends_statement) && code.split(ends_statement).all(reads)
 }

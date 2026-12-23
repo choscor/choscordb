@@ -30,6 +30,7 @@ class ModernUiTest final : public QObject {
     void diagnosticsWindowDestructionCancelsBlockedExport();
     void diagnosticsFailureDuringPreviewDisablesOpenDialog();
     void diagnosticsFailureDuringReplaceConfirmationDoesNotStartExport();
+    void internalFaultShowsOneErrorAndTheAppContinues();
     void diagnosticsFolderOpened(const QUrl& url);
     void applicationMenusProvideWindowControlsWithoutConnectionMenu();
     void quickSwitchOpensOneSearchOverlayFromViewAction();
@@ -60,7 +61,6 @@ class ModernUiTest final : public QObject {
     void savedProfileBadgesDistinguishDriversInBothThemes();
     void completedResultsKeepContentWidthsAndDisableCancel();
     void findFromHistoryReturnsToExistingSqlAndDoesNotCreateClosedDocuments();
-    void captureScreenFixtures();
     void newLayoutUsesReferenceProportionsAndPreservesSavedPlacement();
     void centralScreensPreserveDraftsAndLastCloseReturnsToStart();
     void startListsRealSavedProfilesAndConnectsWithoutExecuting();

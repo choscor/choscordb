@@ -1,0 +1,47 @@
+[
+  {
+    "fault": "Acknowledge after the read.",
+    "find": "    /\\ phase' = After(phase, \"Acknowledge\")\n    /\\ reader' = \"Reading\"\n    /\\ UNCHANGED <<waiter,",
+    "replace": "    /\\ reader' = \"Reading\"\n    /\\ UNCHANGED <<phase, waiter,"
+  },
+  {
+    "fault": "Full reader does not raise.",
+    "find": "IF full THEN After(phase, \"Raise\") ELSE phase",
+    "replace": "phase"
+  },
+  {
+    "fault": "Full read after the take.",
+    "find": "full' = (~HasCapacity /\\ ready # <<>>)",
+    "replace": "full' = FALSE"
+  },
+  {
+    "fault": "Converter does not raise.",
+    "find": "    /\\ converted' = FALSE\n    /\\ phase' = After(phase, \"Raise\")\n    /\\ UNCHANGED <<posted",
+    "replace": "    /\\ converted' = FALSE\n    /\\ UNCHANGED <<phase, posted"
+  },
+  {
+    "fault": "Sender does not raise.",
+    "find": "    /\\ raising' = raising - 1\n    /\\ phase' = After(phase, \"Raise\")\n    /\\ UNCHANGED <<posted",
+    "replace": "    /\\ raising' = raising - 1\n    /\\ UNCHANGED <<phase, posted"
+  },
+  {
+    "fault": "Acknowledge clears close.",
+    "find": "p \\in {\"Raised\", \"Delivered\"} -> \"Idle\"",
+    "replace": "p \\in {\"Raised\", \"Delivered\", \"Closed\"} -> \"Idle\""
+  },
+  {
+    "fault": "Budget ignored.",
+    "find": "/\\ reader = \"Reading\" /\\ HasCapacity /\\ queue # <<>>",
+    "replace": "/\\ reader = \"Reading\" /\\ queue # <<>>"
+  },
+  {
+    "fault": "Newest first.",
+    "find": "Append(ready, Head(raw))",
+    "replace": "<<Head(raw)>> \\o ready"
+  },
+  {
+    "fault": "Wake repeats.",
+    "find": "a = \"Wake\" /\\ p = \"Raised\" -> \"Delivered\"",
+    "replace": "a = \"Wake\" /\\ p = \"Raised\" -> \"Raised\""
+  }
+]

@@ -2,12 +2,14 @@
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
+#include "choscordb-bridge/src/lib.rs.h"
 #include "confirmation_checks.h"
 #include "design_system/toast_region/toast_region.h"
 #include "diagnostics_legacy_lock.h"
 #include "dialog_sections_checks.h"
 #include "menu_actions.h"
 #include "modern_ui_test.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -501,4 +503,20 @@ void ModernUiTest::diagnosticsFailureDuringReplaceConfirmationDoesNotStartExport
     QCOMPARE(existing.readAll(), QByteArray("keep existing bytes"));
     dialog->close();
     diagnostics.stop();
+}
+
+void ModernUiTest::internalFaultShowsOneErrorAndTheAppContinues() {
+    choscordb::MainWindow window;
+    window.show();
+    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+    QVERIFY(workspace);
+    QSignalSpy faults(workspace->adapter(), &choscordb::EngineAdapter::internalFault);
+    QVERIFY(!choscordb::internal_fault_fixture());
+    QVERIFY(!choscordb::internal_fault_fixture());
+    QTRY_COMPARE(faults.count(), 1);
+    QVERIFY(toastMessage(&window).contains("internal fault"));
+    QVERIFY(toastMessage(&window).contains("[Fault: internal_fault_fixture]"));
+    QVERIFY(dismissToast(&window));
+    QTRY_VERIFY(toastMessage(&window).isEmpty());
+    QVERIFY(workspace->adapter()->connectSqlite(":memory:", false).has_value());
 }

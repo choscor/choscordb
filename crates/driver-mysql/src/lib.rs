@@ -1,5 +1,6 @@
 mod structure;
 pub use structure::MysqlStructure;
+mod catalog_rows;
 mod connection;
 mod editing;
 mod flavor;
@@ -21,6 +22,7 @@ use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use flavor::Flavor;
 use mysql_async::{Conn, Opts, OptsBuilder, prelude::Queryable};
 use std::{sync::Arc, time::Duration};
+const TCP_KEEPALIVE: Duration = Duration::from_secs(7_200);
 
 #[derive(Default)]
 pub struct MysqlDriver;
@@ -70,7 +72,7 @@ fn close_objects(objects: &Objects) {
 struct Sessions {
     flavor: Flavor,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     connect_timeout: Duration,
     tunnel: Option<Arc<ssh::Tunnel>>,
     proxy: Option<Arc<proxy::Tunnel>>,
@@ -78,14 +80,15 @@ struct Sessions {
 impl Sessions {
     async fn open_session(self) -> Result<MysqlConnection> {
         let transport = reserve_transport()?;
-        let pending = connection::connect(self.opts.clone(), &self.tls).await?;
+        let pending = connection::connect(self.opts.clone(), &self.server).await?;
         let idle = pending.1.clone();
         let mut conn = pending.ready();
-        let (version, sql_mode): (Option<String>, Option<String>) = conn
-            .query_first("SELECT VERSION(), @@SESSION.sql_mode")
-            .await
-            .unwrap_or(None)
-            .unwrap_or_default();
+        let (version, sql_mode): (Option<String>, Option<String>) = catalog_rows::row(
+            conn.query_first("SELECT VERSION(), @@SESSION.sql_mode")
+                .await,
+        )
+        .unwrap_or(None)
+        .unwrap_or_default();
         let server = Flavor::of_server(version.as_deref().unwrap_or_default());
         let notices = self
             .flavor
@@ -102,7 +105,7 @@ impl Sessions {
             sql_mode,
             objects: Objects::default(),
             opts: self.opts,
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             next: CancelSignal::new(),
             pending: None,
             active: None,
@@ -115,9 +118,9 @@ impl Sessions {
 #[async_trait]
 impl SessionOpener for Sessions {
     async fn open(&self) -> Result<Box<dyn Connection>> {
-        let session = tokio::time::timeout(self.connect_timeout, self.clone().open_session())
-            .await
-            .map_err(|_| DriverError::new(ErrorKind::Timeout, "MySQL connection timed out"))??;
+        let opening = self.clone().open_session();
+        let address = self.server.address.clone();
+        let session = ServerAddress::answer_within(address, self.connect_timeout, opening).await?;
         Ok(Box::new(session))
     }
 }
@@ -130,7 +133,7 @@ struct MysqlConnection {
     sql_mode: Option<String>,
     objects: Objects,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     next: Arc<CancelSignal>,
     pending: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     active: Option<Arc<CancelSignal>>,
@@ -150,10 +153,10 @@ fn normalize(e: mysql_async::Error) -> DriverError {
             error(ErrorKind::Tls, "MySQL TLS verification failed")
         }
         mysql_async::Error::Server(e) => DriverError::new(
-            if e.code == 1045 {
-                ErrorKind::Authentication
-            } else {
-                ErrorKind::Query
+            match e.code {
+                1045 => ErrorKind::Authentication,
+                1053 | 1927 | 4031 => ErrorKind::Disconnected,
+                _ => ErrorKind::Query,
             },
             e.message,
         )
@@ -169,8 +172,8 @@ fn normalize(e: mysql_async::Error) -> DriverError {
             )
         }
         _ => error(
-            ErrorKind::Connection,
-            "Could not communicate with MySQL. Check the server, the network and the TLS options.",
+            ErrorKind::Disconnected,
+            "The connection to the MySQL server was lost. Check the server and the network, then connect again.",
         ),
     }
 }
@@ -309,10 +312,10 @@ async fn connect_native(
     if let Some(settings) = &ssh {
         settings.validate()?;
     }
-    let connect_timeout = ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
-        Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-    });
-    tokio::time::timeout(connect_timeout, async move {
+    let connect_timeout = SshTunnel::connect_timeout(ssh.as_ref());
+    let address =
+        ServerAddress::routed(flavor.product(), &host, port, ssh.as_ref(), proxy.as_ref());
+    ServerAddress::answer_within(address.clone(), connect_timeout, async move {
         let policy = TlsPolicy {
             mode: if unix_socket { TlsMode::Disable } else { tls },
             roots: TrustedRoots::for_file(root_certificate.as_ref()),
@@ -380,12 +383,12 @@ async fn connect_native(
             .ssl_opts(ssl)
             .client_found_rows(true)
             .prefer_socket(false)
-            .tcp_keepalive((!unix_socket && forwarding_port.is_none()).then_some(7_200_000u32))
+            .tcp_keepalive((!unix_socket && forwarding_port.is_none()).then_some(TCP_KEEPALIVE))
             .max_allowed_packet(Some(64 * 1024 * 1024));
         let sessions = Sessions {
             flavor,
             opts: builder.into(),
-            tls: policy,
+            server: connection::Server::new(policy, address, tunnel.clone()),
             connect_timeout,
             tunnel,
             proxy,
@@ -393,8 +396,13 @@ async fn connect_native(
         Ok(Box::new(sessions.open_session().await?) as Box<dyn Connection>)
     })
     .await
-    .map_err(|_| DriverError::new(ErrorKind::Timeout, "MySQL connection timed out"))?
 }
+const UTF8MB4_BYTES: u32 = 4;
+const TINY_TEXT_BYTES: u32 = 255 * UTF8MB4_BYTES;
+const TEXT_BYTES: u32 = 65_535 * UTF8MB4_BYTES;
+const MEDIUM_TEXT_BYTES: u32 = 16_777_215 * UTF8MB4_BYTES;
+const MAX_FRACTION_DIGITS: u8 = 6;
+
 fn type_label(column: &mysql_async::Column) -> String {
     use mysql_async::consts::{ColumnFlags as F, ColumnType as T};
     let flags = column.flags();
@@ -417,7 +425,12 @@ fn type_label(column: &mysql_async::Column) -> String {
         T::MYSQL_TYPE_VARCHAR | T::MYSQL_TYPE_VAR_STRING => pick("VARBINARY", "VARCHAR"),
         T::MYSQL_TYPE_STRING => pick("BINARY", "CHAR"),
         T::MYSQL_TYPE_TINY_BLOB => pick("TINYBLOB", "TINYTEXT"),
-        T::MYSQL_TYPE_BLOB => pick("BLOB", "TEXT"),
+        T::MYSQL_TYPE_BLOB => match column.column_length() {
+            1..=TINY_TEXT_BYTES => pick("TINYBLOB", "TINYTEXT"),
+            0 | ..=TEXT_BYTES => pick("BLOB", "TEXT"),
+            ..=MEDIUM_TEXT_BYTES => pick("MEDIUMBLOB", "MEDIUMTEXT"),
+            _ => pick("LONGBLOB", "LONGTEXT"),
+        },
         T::MYSQL_TYPE_MEDIUM_BLOB => pick("MEDIUMBLOB", "MEDIUMTEXT"),
         T::MYSQL_TYPE_LONG_BLOB => pick("LONGBLOB", "LONGTEXT"),
         _ => {
@@ -473,8 +486,14 @@ fn value(v: mysql_async::Value, c: &mysql_async::Column, json: bool) -> Result<V
         M::UInt(n) => i64::try_from(n)
             .map(Value::Integer)
             .unwrap_or_else(|_| Value::Decimal(n.to_string())),
-        M::Float(n) => Value::Real(n.into()),
+        M::Float(n) => Value::Real(single_as_double(n)),
         M::Double(n) => Value::Real(n),
+        M::Bytes(b) if c.column_type() == T::MYSQL_TYPE_BIT && b.len() <= 8 => {
+            let bits = b
+                .iter()
+                .fold(0_u64, |bits, byte| bits << 8 | u64::from(*byte));
+            i64::try_from(bits).map_or_else(|_| Value::Decimal(bits.to_string()), Value::Integer)
+        }
         M::Bytes(b) => {
             if c.character_set() == 63
                 && !matches!(
@@ -498,26 +517,38 @@ fn value(v: mysql_async::Value, c: &mysql_async::Column, json: bool) -> Result<V
             if c.column_type() == T::MYSQL_TYPE_DATE {
                 Value::Date(format!("{y:04}-{m:02}-{d:02}"))
             } else {
-                Value::Timestamp(format_mysql_timestamp(y, m, d, h, min, s, micros))
+                Value::Timestamp(format!(
+                    "{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}{}",
+                    fraction(micros, c.decimals())
+                ))
             }
         }
         M::Time(negative, days, h, m, s, micros) => {
-            Value::Time(format_mysql_time(negative, days, h, m, s, micros))
+            let hours = u64::from(days) * 24 + u64::from(h);
+            Value::Time(format!(
+                "{}{hours:02}:{m:02}:{s:02}{}",
+                if negative { "-" } else { "" },
+                fraction(micros, c.decimals())
+            ))
         }
     })
 }
 
-fn format_mysql_timestamp(y: u16, m: u8, d: u8, h: u8, min: u8, s: u8, micros: u32) -> String {
-    format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}.{micros:06}")
+fn fraction(micros: u32, declared_digits: u8) -> String {
+    let digits = match declared_digits {
+        0..=MAX_FRACTION_DIGITS => declared_digits,
+        _ if micros == 0 => 0,
+        _ => MAX_FRACTION_DIGITS,
+    };
+    if digits == 0 {
+        return String::new();
+    }
+    format!(".{micros:06}")
+        .chars()
+        .take(1 + usize::from(digits))
+        .collect()
 }
 
-fn format_mysql_time(negative: bool, days: u32, h: u8, m: u8, s: u8, micros: u32) -> String {
-    format!(
-        "{}{:02}:{m:02}:{s:02}.{micros:06}",
-        if negative { "-" } else { "" },
-        days as u64 * 24 + h as u64
-    )
-}
 fn transaction_active(conn: &Conn) -> Option<bool> {
     conn.last_ok_packet().map(|p| {
         p.status_flags()
@@ -546,7 +577,7 @@ impl Connection for MysqlConnection {
         Some(Arc::new(Sessions {
             flavor: self.flavor,
             opts: self.opts.clone(),
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             connect_timeout: self.connect_timeout,
             tunnel: self._tunnel.clone(),
             proxy: self._proxy.clone(),
@@ -605,7 +636,7 @@ impl Connection for MysqlConnection {
         let (cursor, task) = runtime::start(
             conn,
             self.opts.clone(),
-            self.tls.clone(),
+            self.server.clone(),
             runtime::Start {
                 flavor: self.flavor,
                 sql: sql.to_owned(),
@@ -645,29 +676,23 @@ impl Connection for MysqlConnection {
         let limit = u64::try_from(choscordb_driver_api::MAX_DATABASE_CHOICES + 1)
             .map_err(|_| error(ErrorKind::Internal, "Database list limit overflow"))?;
         let conn = self.connection().await?;
-        let names: Vec<String> = conn
-            .exec(
+        let names: Vec<String> = catalog_rows::rows(
+            conn.exec(
                 "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT ?",
                 (limit,),
             )
-            .await
-            .map_err(normalize)?;
-        let current: Option<Option<String>> = conn
-            .query_first("SELECT DATABASE()")
-            .await
-            .map_err(normalize)?;
+            .await,
+        )?;
+        let current: Option<Option<String>> =
+            catalog_rows::row(conn.query_first("SELECT DATABASE()").await)?;
         choscordb_driver_api::named_database_list(names, current.flatten().unwrap_or_default())
     }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
         self.connection().await?;
         if self.sql_mode.is_none() {
-            self.sql_mode = self
-                .conn
-                .as_mut()
-                .ok_or_else(closed)?
-                .query_first("SELECT @@SESSION.sql_mode")
-                .await
-                .map_err(normalize)?;
+            let connection = self.conn.as_mut().ok_or_else(closed)?;
+            self.sql_mode =
+                catalog_rows::row(connection.query_first("SELECT @@SESSION.sql_mode").await)?;
         }
         Ok(self.sql_mode.clone())
     }
@@ -699,7 +724,7 @@ impl Connection for MysqlConnection {
             None => {
                 let mut conn = tokio::time::timeout(
                     self.connect_timeout,
-                    connection::connect(self.opts.clone(), &self.tls),
+                    connection::connect(self.opts.clone(), &self.server),
                 )
                 .await
                 .map_err(|_| {
@@ -723,7 +748,7 @@ impl Connection for MysqlConnection {
             cancel: CancelSignal::new(),
             inner: None,
             opts: self.opts.clone(),
-            tls: self.tls.clone(),
+            server: self.server.clone(),
             task: None,
             _tunnel: self._tunnel.clone(),
             _proxy: self._proxy.clone(),
@@ -801,7 +826,7 @@ impl Connection for MysqlConnection {
             .await
             .map_err(normalize)?;
         let ddl: String = row
-            .and_then(|r| r.get(1))
+            .and_then(|row| row.get_opt(1)?.ok())
             .ok_or_else(|| error(ErrorKind::Query, "MySQL object DDL is unavailable"))?;
         schema_ddl(&db, &table, &ddl)
     }
@@ -852,7 +877,7 @@ async fn describe_object(
     })
     .await
     .map_err(|_| error(ErrorKind::Timeout, "MySQL object metadata timed out"))??;
-    let schema = columns(stmt.columns(), max)?;
+    let schema = columns(&stmt.columns(), max)?;
     conn.connection().close(stmt).await.map_err(normalize)?;
     Ok((transaction_started, sql, schema))
 }
@@ -877,13 +902,12 @@ async fn object_select(
         ObjectDataTime::AsOf(at) => format!("FOR SYSTEM_TIME AS OF TIMESTAMP '{}'", at.as_str()),
         ObjectDataTime::All => "FOR SYSTEM_TIME ALL".to_owned(),
     };
-    let periods: Vec<(String, String)> = conn
+    let periods: Vec<(String, String)> = catalog_rows::rows(conn
         .exec(
             "SELECT COLUMN_NAME, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND GENERATION_EXPRESSION IN ('ROW START', 'ROW END') ORDER BY GENERATION_EXPRESSION DESC",
             (db, table),
         )
-        .await
-        .map_err(normalize)?;
+        .await)?;
     let extra: Vec<String> = if periods.is_empty() {
         vec!["ROW_START".into(), "ROW_END".into()]
     } else {
@@ -912,7 +936,7 @@ struct ObjectCursor {
     cancel: Arc<CancelSignal>,
     inner: Option<SpooledCursor>,
     opts: Opts,
-    tls: TlsPolicy,
+    server: connection::Server,
     task: Option<tokio::task::JoinHandle<Option<runtime::Finished>>>,
     spool: ValueSpool,
     _tunnel: Option<Arc<ssh::Tunnel>>,
@@ -945,7 +969,7 @@ impl ResultCursor for ObjectCursor {
             let (cursor, task) = runtime::start(
                 conn.ready(),
                 self.opts.clone(),
-                self.tls.clone(),
+                self.server.clone(),
                 runtime::Start {
                     flavor: self.flavor,
                     sql: self.sql.clone(),
@@ -1070,7 +1094,7 @@ async fn metadata(
         let parts: Vec<String> = serde_json::from_str(&parent.0)
             .map_err(|_| error(ErrorKind::InvalidInput, "Invalid MySQL object"))?;
         if parts.len() == 1 {
-            let rows: Vec<(String,String)> = conn.exec("SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?", (&parts[0],count,offset)).await.map_err(normalize)?;
+            let rows: Vec<(String,String)> = catalog_rows::rows(conn.exec("SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME LIMIT ? OFFSET ?", (&parts[0],count,offset)).await)?;
             for (name, table_type) in rows {
                 let relation = flavor.relation(&table_type);
                 out.push(SchemaObject {
@@ -1089,7 +1113,7 @@ async fn metadata(
                 });
             }
         } else if parts.len() == 2 {
-            let rows: Vec<RelationChildRow> = conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3", (&parts[0],&parts[1],&parts[0],&parts[1])).await.map_err(normalize)?;
+            let rows: Vec<RelationChildRow> = catalog_rows::rows(conn.exec("SELECT 0, CAST(ORDINAL_POSITION AS SIGNED), COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, '', '', '' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? UNION ALL SELECT 1, CAST(ACTION_ORDER AS SIGNED), TRIGGER_NAME, '', '', ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY 1, 2, 3", (&parts[0],&parts[1],&parts[0],&parts[1])).await)?;
             for (kind, _, name, typ, nullable, timing, event, statement) in rows {
                 let qualified_name =
                     format!("{}.{}.{}", quote(&parts[0]), quote(&parts[1]), quote(&name));
@@ -1137,7 +1161,7 @@ async fn metadata(
             out = out.into_iter().skip(skip).take(take).collect();
         }
     } else {
-        let names: Vec<String> = conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY LOWER(SCHEMA_NAME) IN ('information_schema','mysql','performance_schema','sys'), SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await.map_err(normalize)?;
+        let names: Vec<String> = catalog_rows::rows(conn.exec("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY LOWER(SCHEMA_NAME) IN ('information_schema','mysql','performance_schema','sys'), SCHEMA_NAME LIMIT ? OFFSET ?", (count,offset)).await)?;
         for name in names {
             out.push(SchemaObject {
                 id: id(&[&name]),
@@ -1303,12 +1327,15 @@ mod tests {
     }
 
     #[test]
-    fn formats_temporal_values_without_losing_mysql_duration_semantics() {
-        assert_eq!(format_mysql_time(false, 0, 10, 30, 0, 0), "10:30:00.000000");
-        assert_eq!(format_mysql_time(true, 2, 1, 2, 3, 4), "-49:02:03.000004");
-        assert_eq!(
-            format_mysql_timestamp(2026, 9, 21, 10, 30, 0, 0),
-            "2026-09-21 10:30:00.000000"
-        );
+    fn a_time_shows_the_digits_that_the_column_declares() {
+        for (micros, digits, expected) in [
+            (0, 0, ""),
+            (780_000, 3, ".780"),
+            (4, 6, ".000004"),
+            (0, 31, ""),
+            (500_000, 31, ".500000"),
+        ] {
+            assert_eq!(fraction(micros, digits), expected);
+        }
     }
 }

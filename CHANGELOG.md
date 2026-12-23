@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.
+- A SQLite database with thousands of tables opens with much less memory work, and its lists of tables, views and indexes no longer stop with an error at about 5,000 entries.
+- Closing the app or a connection now always deletes the temporary result files, and a closed result always releases its memory.
 - The menu bar has a new order: File, Edit, View, Query, Rows, Database, Window and Help. Rows and Database are new, and Window now shows on Windows and Linux. Export result is in File, the SQL text commands are in Query, and Workspace recovery is in Help. Items that cannot run now are gray.
 - View has new items for Saved queries, the views of a table and full screen. Database has Edit connection and Disconnect. Help opens the list of keyboard shortcuts.
 - Start page, SQL workspace, Object explorer, Refresh saved connections and Query preferences are no longer in the menu bar. Quick search opens the first three. Refresh sidebar (F5) also refreshes the saved connections.
@@ -9,9 +12,21 @@
 - These shortcuts did nothing and now work: switch connection, refresh rows, next and previous view, next and previous page, export result, show results, and go to tab 1 to 9.
 - Changed keys: on macOS, Complete SQL is Option+Esc, Choose columns is Option+Command+C, Replace is Option+Command+F and Show results is Control+`. On Windows and Linux, the next and previous result pages are Alt+Page Down and Alt+Page Up, and Replace is always Ctrl+H. Manage databases has no key.
 - New keys: Ctrl+Tab and Ctrl+Shift+Tab change the tab from each part of the window, and F11 (Control+Command+F on macOS) changes to full screen. F1 opens the help on Windows and Linux.
+- F6 and Shift+F6 go to the next and the previous area of the window: sidebar, toolbar, tabs, editor and results. Before, the keyboard could not leave the SQL editor or a grid. The commands are in View, and you can change the keys.
+- Tab now leaves the number fields in a dialog, such as Port and Font size, and goes to the selected choice in a group, such as the database type. It also reaches the row filter, Add row and Export in a table tab, and the zoom buttons of a diagram.
+- The blue focus ring now shows around each field. In many fields, the ring was cut and only its corners showed.
+- Screen readers now read a name for each field in the dialogs.
+- Error messages now tell you the next step for the type of error. For example, a wrong password, an SSL problem and a wrong SQL statement each have their own step.
+- A statement without a result, such as INSERT or CREATE TABLE, no longer shows the error "invalid command input" after it succeeds.
+- The borders of fields, buttons, switches, tabs and dialogs are sharp when the display scale is 125% or 150%. Before, they were wide and gray.
+- An open confirmation box no longer keeps the processor busy.
 - Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
 - The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
 - Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
+- Added ClickHouse connections with their own profile choice and logo. Browse databases, tables, views, materialized views, dictionaries and functions, run and cancel SQL and scripts, change objects with DDL, insert rows, import and export files, and show query plans and table diagrams. SSL, SSH tunnels and proxies work.
+- ClickHouse has no transactions, and its primary keys are not unique. Thus the grid inserts rows but does not edit or delete existing rows. ClickHouse has no foreign keys, so its diagrams have no links. Backup is not available for ClickHouse.
+- For ClickHouse, the questions before you disconnect or close do not mention a rollback, and the Structure view of a table has no Triggers tab.
+- Saving the first ClickHouse connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
 - DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
 - Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
@@ -26,6 +41,10 @@
 - The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
 - Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
 - A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- A failed connection now says why: the host is unknown, the port refuses the connection, the server does not answer, or the port belongs to a different server type. SSH failures say if the host key is not trusted, if it changed, or if the server refused the sign-in.
+- A connection that the server or the network drops now shows as disconnected, also during a query.
+- Fixed PostgreSQL: the query after a timeout or a stop could fail with "current transaction is aborted".
+- A client certificate that the server refuses, or a client key that does not belong to the certificate, now has a clear error.
 - The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
 - Errors in dialogs now have more space and rounded corners.
 - Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.
@@ -36,6 +55,19 @@
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
 - Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
+- Fixed all saved connections that disappeared after an update when one of them used a password file or a password command from ChoscorDB 0.1.4 to 0.1.6. The connections show again. Enter the user name and the password of that connection one time.
+- ChoscorDB now starts and shows your tabs and connections when the disk is full.
+- An error about a full disk, a damaged data file or data from a newer ChoscorDB version now says so and tells you what to do.
+- A SQL file that you import into Saved queries is now complete or not there, also when ChoscorDB stops during the import.
+- When an export of more than one table fails, the error now names the correct table.
+- Fixed a crash when you use Toggle block comment on a line that has only spaces.
+- Importing a CSV file now keeps empty text apart from NULL: a quoted field is always text, and only a field without quotes can be NULL. In a file with one column, an empty line is NULL when the NULL text is empty.
+- Format SQL and Minify SQL now keep the `/` line between two selected Oracle statements, so the statements stay separate.
+- Fixed the row limit for a SELECT that ends with a closing parenthesis, such as `SELECT count(*)` or `WHERE id IN (1, 2)`. The limit went before the parenthesis, so the query failed.
+- Fixed a crash when you use Toggle line comment on lines that start with a no-break space.
+- Fixed SQL scripts for databases other than SQL Server in which an array subscript such as `a[b[1]]` joined the next statement to the first one.
+- Format SQL no longer puts a name such as `go` alone on a line, where SQL Server reads it as a batch separator. When a format would change the meaning of the SQL, the text stays the same and an error tells you why.
+- SQL INSERT statements for SQLite now write a whole REAL number with a decimal part, so SQLite does not store it as an INTEGER.
 
 ## [0.2.1]
 

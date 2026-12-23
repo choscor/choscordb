@@ -86,6 +86,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     arrangeMenus(ui);
     connectWorkspace(ui, storagePath);
     connectDiagnostics();
+    showInternalFaults();
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
     initializePins(ui);
@@ -288,10 +289,13 @@ bool MainWindow::showScreen(Screen screen) {
         addEditor();
         return true;
     }
+    enterScreen(screen);
+    return true;
+}
+void MainWindow::enterScreen(Screen screen) {
     screens_->setCurrentIndex(static_cast<int>(screen));
     if (screen == Screen::Sql && editors_->currentWidget())
         editors_->currentWidget()->setFocus();
-    return true;
 }
 ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
@@ -524,14 +528,12 @@ SqlEditor* MainWindow::addEditor() {
                 editor->setProfileId(workspace_->profileIdForConnection(id));
             }
         } else {
-            auto target = browsingConnection_;
-            if (!target && workspace_->liveConnections().size() == 1)
+            auto target = browsingConnection_.value_or(0);
+            if (!browsingConnection_ && workspace_->liveConnections().size() == 1)
                 target = workspace_->liveConnections().constFirst().id;
-            if (target) {
-                if (const auto label = workspace_->liveConnectionLabel(*target)) {
-                    editor->setConnectionTarget(*target, *label);
-                    editor->setProfileId(workspace_->profileIdForConnection(*target));
-                }
+            if (const auto label = workspace_->liveConnectionLabel(target)) {
+                editor->setConnectionTarget(target, *label);
+                editor->setProfileId(workspace_->profileIdForConnection(target));
             }
         }
     }
@@ -541,8 +543,9 @@ SqlEditor* MainWindow::addEditor() {
                            design::dimension(design::Dimension::Icon)),
         title);
     editors_->setCurrentIndex(index);
-    if (!constructing_)
-        showScreen(Screen::Sql);
+    if (!constructing_ && screens_ &&
+        (screens_->currentIndex() == static_cast<int>(Screen::Sql) || allowDocumentChange()))
+        enterScreen(Screen::Sql);
     connect(editor, &SqlEditor::modificationChanged, this, [this, editor](bool modified) {
         auto title = editor->filePath().isEmpty() ? editor->property("documentTitle").toString()
                                                   : QFileInfo(editor->filePath()).fileName();

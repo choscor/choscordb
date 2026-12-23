@@ -74,6 +74,7 @@ class MainWindow final : public QMainWindow {
 #endif
 
   private:
+    void enterScreen(Screen screen);
     void refreshNavigatorAfterChange(quint64 connection, const QString& objectId,
                                      const QString& outcome);
     struct Ui;
@@ -95,6 +96,8 @@ class MainWindow final : public QMainWindow {
     void addHelpCommands();
     void addScreenCommands();
     void addNavigationCommands();
+    void addAreaCommands();
+    QList<QWidget*> areas() const;
     void addTableViewMenu();
     void fillRowsMenu(QMenu& menu);
     void syncRowsMenu(QMenu& menu);
@@ -124,6 +127,7 @@ class MainWindow final : public QMainWindow {
     void connectNavigator(const Ui& ui);
     void attachTabsToConnection(quint64 connection);
     void connectDiagnostics();
+    void showInternalFaults();
     void showDiagnosticsExport();
     void initializePins(const Ui& ui);
     void renderPins();
@@ -178,6 +182,9 @@ class MainWindow final : public QMainWindow {
     std::optional<quint64> browsingConnection_;
     QSet<QString> selectedProfileIds_;
     QHash<QString, PendingBrowse> pendingBrowseProfiles_;
+    PendingBrowse takePendingBrowse(const QString& profileId);
+    void retirePendingBrowse(const QString& profileId);
+    QString pendingProfile(quint64 connection) const;
     QHash<quint64, QString> sessionProfileIds_;
     QHash<QString, quint64> selectedSessionIds_;
     QSet<quint64> retiredBrowseConnections_;

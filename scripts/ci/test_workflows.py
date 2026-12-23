@@ -46,6 +46,7 @@ def validate_change_triggers(text):
 
 FULL_SUITE_WORKFLOWS = (
     "ci.yml",
+    "clickhouse-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",
@@ -53,7 +54,10 @@ FULL_SUITE_WORKFLOWS = (
     "database-integration.yml",
     "duckdb-integration.yml",
     "linux.yml",
+    "mutation.yml",
+    "network-matrix.yml",
     "oracle-integration.yml",
+    "performance.yml",
     "security.yml",
     "sqlserver-integration.yml",
 )
@@ -105,6 +109,42 @@ def validate_linux(linux):
         raise AssertionError("Linux checks must block and must not retry")
 
 
+HEAVY_PERFORMANCE_JOBS = {
+    "load": "quality.py performance-load",
+    "session": "quality.py performance-soak",
+    "desktop": "quality.py performance-app-soak",
+}
+
+
+def validate_performance(performance, linux, gate):
+    validate_change_triggers(performance)
+    require_values(yaml_block(performance, "on"), ("schedule:",))
+    engine = yaml_block(performance, "engine", 2)
+    require_values(engine, ("quality.py performance-engine", " valgrind"))
+    if re.search(r"(?m)^    if:", engine):
+        raise AssertionError("the engine budgets must run on each pull request")
+    selected = "github.event_name == 'schedule' || inputs.heavy"
+    for job, command in HEAVY_PERFORMANCE_JOBS.items():
+        require_values(
+            yaml_block(performance, job, 2), (f"    if: {selected}", command)
+        )
+    require_values(
+        yaml_block(performance, "passed", 2),
+        (
+            "name: Performance passed",
+            f"needs: [{', '.join(('engine', *HEAVY_PERFORMANCE_JOBS))}]",
+            "if: always()",
+            f"HEAVY: ${{{{ {selected} }}}}",
+            '.engine.result == "success"',
+            'then ["success"] else ["skipped"]',
+        ),
+    )
+    require_values(yaml_block(linux, "native", 2), ("quality.py performance-app",))
+    require_values(yaml_block(gate, "performance", 2), ("heavy: true",))
+    if re.search(r"continue-on-error|retry|rerun-failed", performance, re.IGNORECASE):
+        raise AssertionError("the performance checks must block and must not retry")
+
+
 def validate_release_gate(gate, names):
     jobs = re.findall(r"(?m)^  ([a-z]+):$", gate.partition("\njobs:\n")[2])
     called = re.findall(r"(?m)^    uses: \./\.github/workflows/(\S+)$", gate)
@@ -132,7 +172,10 @@ def validate_release_gate(gate, names):
 def validate_action_pins(text):
     actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, re.MULTILINE)
     if not actions or any(
-        not re.fullmatch(r"[^@]+@[0-9a-f]{40}|\./\.github/workflows/[a-z-]+\.yml", item)
+        not re.fullmatch(
+            r"[^@]+@[0-9a-f]{40}|\./\.github/(?:workflows/[a-z-]+\.yml|actions/[a-z-]+)",
+            item,
+        )
         for item in actions
     ):
         raise AssertionError("every action must use a full immutable commit")
@@ -165,13 +208,17 @@ def validate_ci(ci):
     require_values(
         yaml_block(ci, "native-static-analysis", 2),
         (
-            "brew install llvm include-what-you-use",
+            "runs-on: ubuntu-24.04",
+            "uses: ./.github/actions/linux-native",
+            "llvm: 'true'",
             "choscordb-clang-tidy",
             "choscordb-header-check",
             "choscordb-iwyu",
             "continue-on-error: true",
         ),
     )
+    if yaml_block(ci, "native-static-analysis", 2).count("continue-on-error") != 1:
+        raise AssertionError("only IWYU can be advisory in the static analysis job")
     if "cargo audit" in ci or re.search(r"retry|rerun-failed", ci, re.IGNORECASE):
         raise AssertionError(
             "required gates must not be duplicated or automatically retried"
@@ -216,11 +263,14 @@ LIVE_SERVER_JOBS = {
     "MariaDB": (("database-integration.yml", "mariadb-integration"),),
     "Oracle": (("oracle-integration.yml", "oracle-integration"),),
     "SQL Server": (("sqlserver-integration.yml", "sqlserver-integration"),),
+    "ClickHouse": (("clickhouse-integration.yml", "clickhouse-integration"),),
 }
 
 LINUX_SERVICE_WORKFLOWS = {
+    "clickhouse-integration.yml",
     "compatible-servers-integration.yml",
     "database-integration.yml",
+    "network-matrix.yml",
     "oracle-integration.yml",
     "sqlserver-integration.yml",
 }
@@ -279,6 +329,25 @@ def validate_sqlserver(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the SQL Server job must not retry automatically")
+
+
+def validate_clickhouse(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "clickhouse-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: clickhouse/clickhouse-server:26.12",
+            'CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"',
+            "until curl --silent --fail http://127.0.0.1:8123/ping",
+            "CHOSCORDB_TEST_CLICKHOUSE: ",
+            "@127.0.0.1:8123/default",
+            "cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored",
+            "--test clickhouse",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the ClickHouse job must not retry automatically")
 
 
 def validate_compatible_servers(workflow):
@@ -372,7 +441,15 @@ def validate_coverage(coverage):
             ),
         )
     cpp = yaml_block(coverage, "cpp", 2)
-    require_values(cpp, ("brew install llvm", "6.12.1/macos:"))
+    require_values(
+        cpp,
+        (
+            "runs-on: ubuntu-24.04",
+            "uses: ./.github/actions/linux-native",
+            "llvm: 'true'",
+            "6.12.1/gcc_64:",
+        ),
+    )
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -418,7 +495,11 @@ class WorkflowPolicyTests(unittest.TestCase):
             validate_live_core_suites(workflows, {"oracle_catalog": oracle})
 
     def test_every_action_is_pinned_to_a_full_commit(self):
-        for name, text in self.files.items():
+        shared = {
+            path.parent.name: path.read_text()
+            for path in (ROOT / ".github" / "actions").glob("*/action.yml")
+        }
+        for name, text in (self.files | shared).items():
             with self.subTest(workflow=name):
                 validate_action_pins(text)
 
@@ -427,7 +508,10 @@ class WorkflowPolicyTests(unittest.TestCase):
             with self.subTest(workflow=name):
                 self.assertRegex(text, r"(?m)^permissions:\n  contents: read$")
                 self.assertNotIn("permissions: write-all", text)
-                self.assertEqual(text.count("runs-on:"), text.count("timeout-minutes:"))
+                self.assertEqual(
+                    text.count("runs-on:"),
+                    len(re.findall(r"(?m)^    timeout-minutes:", text)),
+                )
                 self.assertIn("concurrency:", text)
                 self.assertIn("cancel-in-progress: true", text)
                 for checkout in re.finditer(r"uses:\s*actions/checkout@", text):
@@ -438,9 +522,14 @@ class WorkflowPolicyTests(unittest.TestCase):
         for name, content in self.files.items():
             if name in (
                 "codeql.yml",
+                "coverage.yml",
+                "crash-tests.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
+                "fuzz.yml",
                 "linux.yml",
+                "mutation.yml",
+                "performance.yml",
                 "release-gate.yml",
                 "security.yml",
             ):
@@ -448,14 +537,12 @@ class WorkflowPolicyTests(unittest.TestCase):
             if name in LINUX_SERVICE_WORKFLOWS:
                 continue
             with self.subTest(workflow=name):
+                if name == "ci.yml":
+                    content = "".join(
+                        yaml_block(content, job, 2) for job in ("rust", "native")
+                    )
                 runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 self.assertTrue(runners)
-                if name == "coverage.yml":
-                    require_values(
-                        yaml_block(content, "rust", 2), ("runs-on: ubuntu-24.04",)
-                    )
-                    content = yaml_block(content, "cpp", 2)
-                    runners = re.findall(r"(?m)^\s+runs-on:\s*(.+)$", content)
                 runner = "macos-26" if name == "macos-package.yml" else "macos-15"
                 self.assertEqual(set(runners), {runner})
                 self.assertNotIn("apt-get", content)
@@ -543,6 +630,26 @@ class WorkflowPolicyTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     validate_linux(linux.replace(old, new, 1))
 
+    def test_performance_budgets_block_and_the_release_runs_the_heavy_load(self):
+        names = ("performance.yml", "linux.yml", "release-gate.yml")
+        texts = [self.files[name] for name in names]
+        validate_performance(*texts)
+        for index, old, new in (
+            (0, "quality.py performance-engine", "true"),
+            (0, "quality.py performance-app-soak", "true"),
+            (0, "    if: github.event_name == 'schedule' || inputs.heavy\n", ""),
+            (0, "    if: always()\n", ""),
+            (0, 'else ["skipped"]', 'else ["failure"]'),
+            (1, "quality.py performance-app", "true"),
+            (2, "heavy: true", "heavy: false"),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, texts[index])
+                changed = [*texts]
+                changed[index] = changed[index].replace(old, new, 1)
+                with self.assertRaises(AssertionError):
+                    validate_performance(*changed)
+
     def test_ci_has_required_blocking_and_advisory_jobs(self):
         validate_ci(self.files["ci.yml"])
 
@@ -551,6 +658,9 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_sqlserver_runs_in_a_linux_service_container(self):
         validate_sqlserver(self.files["sqlserver-integration.yml"])
+
+    def test_clickhouse_runs_in_a_linux_service_container(self):
+        validate_clickhouse(self.files["clickhouse-integration.yml"])
 
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
@@ -565,7 +675,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             {
                 name
                 for name, text in self.files.items()
-                if ("services:" in text or "docker run" in text)
+                if ("services:" in text or "docker run" in text or "_matrix.py" in text)
                 and name != "cross-platform-release.yml"
             },
         )
@@ -574,6 +684,32 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(AssertionError, "sha256sum"):
             validate_oracle(unpinned)
+
+    def test_the_network_matrix_runs_each_live_suite(self):
+        workflow = self.files["network-matrix.yml"]
+        validate_change_triggers(workflow)
+        fixtures = {
+            name: (ROOT / "scripts" / "integration" / f"{name}.py").read_text()
+            for name in ("network_matrix", "oracle_ssl")
+        }
+        for name in fixtures:
+            self.assertIn(f"run: python3 scripts/integration/{name}.py\n", workflow)
+        text = "\n".join(fixtures.values())
+        suites = [
+            path.stem
+            for path in (ROOT / "crates" / "core" / "tests").glob("*.rs")
+            if "scripts/integration/" in path.read_text()
+        ]
+        self.assertEqual(
+            sorted(suites),
+            ["network_faults", "oracle_ssl", "ssh_tunnels", "ssl_matrix"],
+        )
+        for suite in suites:
+            self.assertIn(f'"--test", "{suite}"', text)
+        images = re.findall(r"(?mi)^\s*image\s*=\s*\(?\s*\"([^\"]+)\"", text)
+        self.assertEqual(len(images), 9)
+        for image in images:
+            self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 
     def test_security_keeps_dependency_review_without_codeql(self):
         validate_security(self.files["security.yml"])
@@ -617,7 +753,18 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         self.assertNotRegex(dynamic.lower(), r"retry|rerun-failed")
 
-    def test_macos_cmake_prefix_paths_use_platform_separator(self):
+    def test_crash_tests_run_on_linux_with_more_seeds(self):
+        crash = self.files["crash-tests.yml"]
+        triggers = yaml_block(crash, "on")
+        require_values(triggers, ("schedule:", "workflow_dispatch:", "workflow_call:"))
+        self.assertNotIn("pull_request:", triggers)
+        job = yaml_block(crash, "crash", 2)
+        require_values(
+            job, ("runs-on: ubuntu-24.04", "strace", "quality.py crash-tests-long")
+        )
+        self.assertNotRegex(crash.lower(), r"retry|rerun-failed")
+
+    def test_unix_cmake_prefix_paths_use_platform_separator(self):
         for name in ("ci.yml", "coverage.yml", "dynamic-analysis.yml"):
             with self.subTest(workflow=name):
                 values = re.findall(
@@ -625,8 +772,8 @@ class WorkflowPolicyTests(unittest.TestCase):
                 )
                 self.assertTrue(values)
                 for value in values:
-                    self.assertIn("macos:${{ github.workspace }}", value)
-                    self.assertNotIn("macos;${{ github.workspace }}", value)
+                    self.assertRegex(value, r"/(macos|gcc_64):\$\{\{ github\.workspace")
+                    self.assertNotIn(";", value)
 
     def test_dependabot_and_cargo_policy_cover_all_dependency_classes(self):
         dependabot = (ROOT / ".github" / "dependabot.yml").read_text()

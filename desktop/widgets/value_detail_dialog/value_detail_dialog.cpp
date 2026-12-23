@@ -35,13 +35,7 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
     setWindowTitle(tr("Value detail"));
     setModal(false);
     resize(design::dialogInitialSize(design::DialogSize::Detail));
-    table_->setObjectName("valuePreview");
-    table_->setModel(model_);
-    table_->setWordWrap(false);
-    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table_->horizontalHeader()->setStretchLastSection(false);
-    table_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    configureTable();
     auto* sections = createSections();
     auto* heading = new design::Text(tr("Value detail"), sections);
     heading->setTextStyle(design::TextStyle::Headline);
@@ -88,6 +82,17 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
                     fail(error);
             });
     updateActions();
+}
+void ValueDetailDialog::configureTable() {
+    table_->setObjectName("valuePreview");
+    table_->setAccessibleName(tr("Value content"));
+    table_->setTabKeyNavigation(false);
+    table_->setModel(model_);
+    table_->setWordWrap(false);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->horizontalHeader()->setStretchLastSection(false);
+    table_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 }
 ValueDetailDialog::~ValueDetailDialog() {
     dropChunk();
@@ -224,7 +229,7 @@ void ValueDetailDialog::request(quint64 offset, quint32 maxBytes) {
     loading_ = true;
     statusLine_->showProgress(tr("Loading bytes at offset %1…").arg(offset));
     updateActions();
-    if (adapter_)
+    if (adapter_ && query_)
         adapter_->loadValueChunk(*query_, handle_, offset, maxBytes);
     else
         fail(tr("The connection is no longer available."));
@@ -232,7 +237,8 @@ void ValueDetailDialog::request(quint64 offset, quint32 maxBytes) {
 void ValueDetailDialog::fail(const QString& error) {
     loading_ = false;
     alignmentTarget_.reset();
-    statusLine_->showError(tr("Could not load the value: %1").arg(error));
+    statusLine_->showError(
+        EngineAdapter::failureMessage(tr("Could not load the value"), error, RecoveryHint::Retry));
     retry_->show();
     updateActions();
 }
@@ -256,7 +262,7 @@ void ValueDetailDialog::startPreview() {
 void ValueDetailDialog::requestPreviewChunk() {
     statusLine_->showProgress(
         tr("Loading the value for the preview: %1 of %2 bytes…").arg(previewOffset_).arg(total_));
-    if (adapter_)
+    if (adapter_ && query_)
         adapter_->loadValueChunk(*query_, handle_, previewOffset_);
     else {
         previewing_ = false;

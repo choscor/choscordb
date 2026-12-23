@@ -24,6 +24,7 @@ class QualityCommandTest(unittest.TestCase):
             patch.object(quality, "clang_format_tool", return_value="clang-format"),
             patch.object(quality, "actionlint_tool", return_value="actionlint"),
             patch.object(quality, "cargo_deny_tool", return_value="cargo-deny"),
+            patch.object(quality, "cargo_mutants_tool", return_value="cargo-mutants"),
             patch.object(quality, "require_native_dependencies"),
             patch.object(quality, "run_command", side_effect=record),
         ):
@@ -49,6 +50,7 @@ class QualityCommandTest(unittest.TestCase):
                 [quality.PYTHON, "scripts/ci/drop_policy.py"],
                 [quality.PYTHON, "scripts/ci/panic_policy.py"],
                 [quality.PYTHON, "scripts/ci/wait_policy.py"],
+                [quality.PYTHON, "scripts/ci/state_policy.py"],
                 [quality.PYTHON, "scripts/ci/function_policy.py"],
                 [quality.PYTHON, "scripts/ci/source_inventory.py"],
                 [quality.PYTHON, "scripts/ci/docs_policy.py"],
@@ -73,6 +75,16 @@ class QualityCommandTest(unittest.TestCase):
                     "discover",
                     "-s",
                     "scripts/design",
+                    "-p",
+                    "test_*.py",
+                ],
+                [
+                    quality.PYTHON,
+                    "-m",
+                    "unittest",
+                    "discover",
+                    "-s",
+                    "scripts/performance",
                     "-p",
                     "test_*.py",
                 ],
@@ -145,7 +157,7 @@ class QualityCommandTest(unittest.TestCase):
 
     def test_each_gate_is_a_focused_stage(self):
         expected = {
-            "python-tests": 3,
+            "python-tests": 4,
             "rust-format": 1,
             "rust-check": 1,
             "rust-clippy": 1,
@@ -160,11 +172,14 @@ class QualityCommandTest(unittest.TestCase):
             "drop-policy": 1,
             "panic-policy": 1,
             "wait-policy": 1,
+            "state-policy": 1,
             "function-policy": 1,
             "actionlint": 1,
             "cargo-deny": 1,
             "tla-check": 1,
             "tla-traces": 1,
+            "tla-faults": 1,
+            "mutation": 1,
             "native-dependencies": 1,
             "native-build": 1,
             "native-tests": 1,
@@ -172,6 +187,22 @@ class QualityCommandTest(unittest.TestCase):
         for stage, count in expected.items():
             with self.subTest(stage=stage):
                 self.assertEqual(len(self.run_stage(stage)), count)
+
+    def test_mutation_changes_only_the_safety_rules(self):
+        (command,) = self.run_stage("mutation")
+        files = [
+            command[index + 1]
+            for index, argument in enumerate(command)
+            if argument == "--file"
+        ]
+        self.assertEqual(files, list(quality.MUTATION_FILES))
+        self.assertNotIn("mutation", quality.FAST_STAGES)
+        with (
+            patch.object(quality, "MUTATION_FILES", ("crates/missing.rs",)),
+            patch.object(quality, "cargo_mutants_tool"),
+            self.assertRaisesRegex(quality.QualityError, "missing.rs"),
+        ):
+            quality.mutation()
 
     def test_cpp_scope_is_only_hand_written_sources_and_headers(self):
         files = quality.cpp_files()
@@ -374,6 +405,18 @@ class LightTest(unittest.TestCase):
                     self.stages(name)[-3:], ["rust-tests", "tla-check", "tla-traces"]
                 )
         self.assertNotIn("tla-check", self.stages("crates/driver-mysql/src/lib.rs"))
+
+    def test_only_the_changed_models_get_planted_faults(self):
+        plan = quality.light_plan(
+            {"specs/pin/Pin.tla", "specs/query/Query.cfg"}, self.PACKAGES
+        )
+        with patch.object(quality, "run_command") as run:
+            dict(plan)["tla-faults"]()
+        run.assert_called_once_with(
+            [quality.PYTHON, "scripts/ci/tla.py", "faults", "pin", "query"]
+        )
+        self.assertNotIn("tla-faults", self.stages("crates/core/src/actor.rs"))
+        self.assertIn("tla-faults", quality.FULL_STAGES)
 
     def test_a_failed_diff_is_not_an_empty_change(self):
         with contextlib.redirect_stdout(io.StringIO()):

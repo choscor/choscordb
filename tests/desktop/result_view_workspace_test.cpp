@@ -131,7 +131,6 @@ class ResultViewWorkspaceTest : public QObject {
         const auto point = bar->tabRect(0).center();
         QHelpEvent help(QEvent::ToolTip, point, bar->mapToGlobal(point));
         QApplication::sendEvent(bar, &help);
-        QApplication::processEvents();
         auto* tooltip = window.findChild<QWidget*>("designTooltip");
         QVERIFY(tooltip && tooltip->isVisible());
         QCOMPARE(tooltip->accessibleName(), bar->tabText(0));
@@ -741,8 +740,8 @@ class ResultViewWorkspaceTest : public QObject {
             run->trigger();
             QTRY_VERIFY(messages->toPlainText().contains("Completed"));
         };
-        execute("CREATE TABLE parent(\"key\"\"name\" TEXT PRIMARY KEY)");
-        execute("CREATE TABLE child(ref TEXT REFERENCES parent(\"key\"\"name\"))");
+        execute(R"(CREATE TABLE parent("key""name" TEXT PRIMARY KEY))");
+        execute(R"(CREATE TABLE child(ref TEXT REFERENCES parent("key""name")))");
         execute("INSERT INTO parent VALUES ('O''Reilly')");
         execute("INSERT INTO child VALUES ('O''Reilly')");
         execute("SELECT ref FROM child");

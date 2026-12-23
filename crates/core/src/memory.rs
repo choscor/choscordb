@@ -1,7 +1,7 @@
 use choscordb_driver_api::{DriverError, ErrorKind, QueryId, Result};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 use tokio::sync::Notify;
 
@@ -56,8 +56,14 @@ impl Memory {
     pub fn raw_limit(&self) -> usize {
         self.per_result() / 32 - 64
     }
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn cache(&self) -> MutexGuard<'_, Weak<crate::hot_cache::HotCache>> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
     pub fn usage(&self) -> MemoryUsage {
-        self.state.lock().unwrap().usage
+        self.state().usage
     }
     pub async fn acquire(self: &Arc<Self>, query: QueryId, source: bool) -> PageLease {
         let bytes = self.raw_limit() * if source { 8 } else { 16 } + LEASE_BOOKKEEPING_BYTES;
@@ -68,11 +74,10 @@ impl Memory {
             if let Some(lease) = self.try_acquire(query, bytes, source) {
                 return lease;
             }
-            let source_blocked = source
-                && bytes
-                    > self.config.global_bytes / 4 - self.state.lock().unwrap().usage.source_bytes;
+            let source_blocked =
+                source && bytes > self.config.global_bytes / 4 - self.state().usage.source_bytes;
             if !source_blocked {
-                let cache = self.cache.lock().unwrap().upgrade();
+                let cache = self.cache().upgrade();
                 if cache.is_some_and(|cache| cache.evict_for(self.eviction_scope(query, bytes))) {
                     continue;
                 }
@@ -81,7 +86,7 @@ impl Memory {
         }
     }
     pub fn eviction_scope(&self, query: QueryId, bytes: usize) -> Option<QueryId> {
-        let state = self.state.lock().unwrap();
+        let state = self.state();
         let used = state.results.get(&query).copied().unwrap_or(0);
         (bytes > self.per_result() - used).then_some(query)
     }
@@ -89,7 +94,7 @@ impl Memory {
         self.changed.notify_waiters();
     }
     pub fn set_cache(&self, cache: &Arc<crate::hot_cache::HotCache>) {
-        *self.cache.lock().unwrap() = Arc::downgrade(cache);
+        *self.cache() = Arc::downgrade(cache);
     }
     pub fn try_acquire(
         self: &Arc<Self>,
@@ -97,7 +102,7 @@ impl Memory {
         bytes: usize,
         source: bool,
     ) -> Option<PageLease> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state();
         let result = state.results.get(&query).copied().unwrap_or(0);
         if bytes > self.config.global_bytes - state.usage.used_bytes
             || bytes > self.per_result() - result
@@ -119,7 +124,7 @@ impl Memory {
         })
     }
     fn release(&self, query: QueryId, bytes: usize, source: bool) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state();
         state.usage.used_bytes -= bytes;
         if source {
             state.usage.source_bytes -= bytes;

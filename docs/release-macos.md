@@ -35,8 +35,10 @@ Packaging does not change versions, tags, branches, feed history or remote objec
 2. Run `cargo check --workspace` once to refresh `Cargo.lock`.
 3. Review the `Cargo.lock` diff.
 4. Add a `## [X.Y.Z]` heading to `CHANGELOG.md`.
-5. Run `python scripts/ci/quality.py full`.
-6. Commit the version, the lockfile and the changelog.
+5. Write the storage sample of this version from the committed code:
+   `python scripts/release/write_storage_sample.py vX.Y.Z --ref HEAD`.
+6. Run `python scripts/ci/quality.py full`.
+7. Commit the version, the lockfile, the changelog and the sample.
 
 The release commands use `--locked` and do not repair a stale lockfile.
 `preflight` refuses a dirty tree, a version mismatch and a missing changelog heading.

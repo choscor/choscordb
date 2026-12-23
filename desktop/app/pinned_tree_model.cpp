@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace choscordb {
 struct PinnedTreeModel::Entry {
@@ -329,18 +330,29 @@ QModelIndex PinnedTreeModel::indexFor(Entry* value) const {
 }
 std::unique_ptr<PinnedTreeModel::Entry> PinnedTreeModel::makeEntry(const QModelIndex& sourceIndex,
                                                                    Entry* parent, int row) {
-    auto value = std::make_unique<Entry>();
-    value->parent = parent;
-    value->row = row;
-    value->source = sourceIndex;
-    value->sourceKey = sourceIndex.internalPointer();
-    entriesBySource_.insert(value->sourceKey, value.get());
-    const auto count = source_->rowCount(sourceIndex);
-    value->children.reserve(static_cast<size_t>(count));
-    for (int child = 0; child < count; ++child)
-        value->children.push_back(
-            makeEntry(source_->index(child, 0, sourceIndex), value.get(), child));
-    return value;
+    const auto create = [this](const QModelIndex& source, Entry* owner, int position) {
+        auto value = std::make_unique<Entry>();
+        value->parent = owner;
+        value->row = position;
+        value->source = source;
+        value->sourceKey = source.internalPointer();
+        entriesBySource_.insert(value->sourceKey, value.get());
+        return value;
+    };
+    auto root = create(sourceIndex, parent, row);
+    std::vector<Entry*> stack{root.get()};
+    while (!stack.empty()) {
+        auto* current = stack.back();
+        stack.pop_back();
+        const auto count = source_->rowCount(current->source);
+        current->children.reserve(static_cast<size_t>(count));
+        for (int child = 0; child < count; ++child)
+            stack.push_back(
+                current->children
+                    .emplace_back(create(source_->index(child, 0, current->source), current, child))
+                    .get());
+    }
+    return root;
 }
 void PinnedTreeModel::unregisterSources(Entry* value) {
     std::vector<Entry*> stack{value};

@@ -1,0 +1,32 @@
+[
+  {
+    "fault": "Undone steps are not dropped.",
+    "find": "(Range(ids[1]) \\ Range(kept)) \\cup Range(ids[2])",
+    "replace": "(Range(ids[1]) \\ Range(kept))"
+  },
+  {
+    "fault": "Trimmed steps are not dropped.",
+    "find": "(Range(ids[1]) \\ Range(kept)) \\cup Range(ids[2])",
+    "replace": "Range(ids[2])"
+  },
+  {
+    "fault": "A step over the limit keeps the earlier steps.",
+    "find": "ELSE Without(stored, dropped)",
+    "replace": "ELSE stored"
+  },
+  {
+    "fault": "A new page keeps the steps.",
+    "find": "    /\\ stored' = <<>>\n    /\\ past' = <<>>\n    /\\ future' = <<>>\n\nNext",
+    "replace": "    /\\ UNCHANGED stored\n    /\\ past' = <<>>\n    /\\ future' = <<>>\n\nNext"
+  },
+  {
+    "fault": "Undo takes the oldest step.",
+    "find": "LET id == Last(ids[1]) IN",
+    "replace": "LET id == Head(ids[1]) IN"
+  },
+  {
+    "fault": "A replay does not keep the content that it replaces.",
+    "find": "/\\ doc' = stored[id]\n        /\\ stored' = [stored EXCEPT ![id] = doc]\n    /\\ past' = Front(past)",
+    "replace": "/\\ doc' = stored[id]\n        /\\ UNCHANGED stored\n    /\\ past' = Front(past)"
+  }
+]

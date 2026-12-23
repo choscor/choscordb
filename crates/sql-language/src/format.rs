@@ -28,6 +28,7 @@ pub enum EditError {
     Unterminated,
     NestedBlockComment,
     InvalidOptions,
+    ChangedMeaning,
 }
 
 impl std::fmt::Display for EditError {
@@ -39,6 +40,7 @@ impl std::fmt::Display for EditError {
                 "Cannot format SQL that has an unterminated string, identifier or comment."
             }
             Self::InvalidOptions => "The SQL format options are not valid.",
+            Self::ChangedMeaning => "Cannot format this SQL without a change to its meaning.",
             Self::NestedBlockComment => {
                 "Cannot put a block comment around text that contains \"*/\"."
             }
@@ -68,7 +70,7 @@ pub(crate) enum Kind {
 pub(crate) struct Token<'a> {
     pub(crate) kind: Kind,
     pub(crate) text: &'a str,
-    start: usize,
+    pub(crate) start: usize,
     newline_before: bool,
 }
 
@@ -185,6 +187,14 @@ fn word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$' || byte >= 0x80
 }
 
+fn word_part(byte: u8, second: bool, dialect: SqlDialect) -> bool {
+    match byte {
+        b'@' => second || dialect == SqlDialect::SqlServer,
+        b'#' => matches!(dialect, SqlDialect::Oracle | SqlDialect::SqlServer),
+        _ => word_byte(byte),
+    }
+}
+
 pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, EditError> {
     let mysql = dialect.mysql_mode().is_some();
     let oracle = dialect == SqlDialect::Oracle;
@@ -203,7 +213,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             continue;
         } else if (b[i..].starts_with(b"--")
             && (!mysql || b.get(i + 2).is_none_or(|c| c.is_ascii_whitespace())))
-            || (mysql && byte == b'#')
+            || dialect.hash_comment(b, i)
         {
             while i < b.len() && b[i] != b'\n' {
                 i += 1;
@@ -213,7 +223,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if (standard || tsql) && b[i..].starts_with(b"/*") {
+                if dialect.nested_comments() && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -239,7 +249,10 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
         } else if let Some(line) = tsql.then(|| go_line(b, i)).flatten() {
             i = line.end;
             Kind::BatchEnd
-        } else if standard && byte == b'$' && dollar_tag(b, i).is_some() {
+        } else if oracle && byte == b'/' && slash_line(b, i) {
+            i += 1;
+            Kind::BatchEnd
+        } else if dialect.dollar_quotes() && byte == b'$' && dollar_tag(b, i).is_some() {
             let tag_end = dollar_tag(b, i).unwrap_or(i);
             let delimiter = &sql[i..=tag_end];
             let Some(offset) = sql[tag_end + 1..].find(delimiter) else {
@@ -262,14 +275,13 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             || tsql && byte == b'#'
         {
             i += 1;
-            while i < b.len()
-                && (word_byte(b[i])
-                    || (b[i] == b'@' && i == start + 1)
-                    || ((oracle || tsql) && b[i] == b'#'))
+            while b
+                .get(i)
+                .is_some_and(|byte| word_part(*byte, i == start + 1, dialect))
             {
                 i += 1;
             }
-            if i < b.len() && b[i] == b'\'' && i > start {
+            if b.get(i) == Some(&b'\'') {
                 i = quoted_end(sql, i, dialect)?;
                 Kind::Literal
             } else {
@@ -288,14 +300,12 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
                         && b"+-*/<>=~!@#%^&|:?".contains(&b[i])
                         && !b[i..].starts_with(b"--")
                         && !b[i..].starts_with(b"/*")
-                        && !(mysql && b[i] == b'#')
+                        && !dialect.hash_comment(b, i)
                     {
                         i += 1;
                     }
-                    if !sql.is_char_boundary(i) {
-                        while !sql.is_char_boundary(i) {
-                            i += 1;
-                        }
+                    while !sql.is_char_boundary(i) {
+                        i += 1;
                     }
                     Kind::Operator
                 }
@@ -330,13 +340,7 @@ fn dollar_tag(b: &[u8], i: usize) -> Option<usize> {
 fn quoted_end(sql: &str, open: usize, dialect: SqlDialect) -> Result<usize, EditError> {
     let b = sql.as_bytes();
     let close = if b[open] == b'[' { b']' } else { b[open] };
-    let escape = dialect.mysql_mode().is_some_and(|mode| {
-        !mode.no_backslash_escapes && (b[open] == b'\'' || (b[open] == b'"' && !mode.ansi_quotes))
-    }) || (dialect == SqlDialect::Standard
-        && b[open] == b'\''
-        && open > 0
-        && matches!(b[open - 1], b'e' | b'E')
-        && (open < 2 || !b[open - 2].is_ascii_alphanumeric()));
+    let escape = dialect.backslash_escapes(b, open);
     let mut i = open + 1;
     while i < b.len() {
         if escape && b[i] == b'\\' {
@@ -403,6 +407,14 @@ impl<'a> Writer<'a> {
     }
 
     fn push(&mut self, token: &Token<'a>) {
+        if self.line_start
+            && self.previous.is_some()
+            && token.kind == Kind::Word
+            && token.text.eq_ignore_ascii_case("GO")
+        {
+            self.output.truncate(self.output.trim_end().len());
+            self.line_start = false;
+        }
         let tight = match (self.previous, token.kind) {
             (None, _) => true,
             _ if self.line_start => true,
@@ -583,7 +595,24 @@ pub fn format_sql(
     style: FormatStyle,
 ) -> Result<String, EditError> {
     let tokens = lex(sql, dialect)?;
-    Ok(render(&tokens, options, style))
+    let formatted = render(&tokens, options, style);
+    let unchanged = lex(&formatted, dialect)?
+        .iter()
+        .map(identity)
+        .eq(tokens.iter().map(identity));
+    if unchanged {
+        Ok(formatted)
+    } else {
+        Err(EditError::ChangedMeaning)
+    }
+}
+
+fn identity(token: &Token<'_>) -> (Kind, String) {
+    let text = token.text.trim_end();
+    match token.kind {
+        Kind::Word => (token.kind, text.to_ascii_uppercase()),
+        _ => (token.kind, text.to_owned()),
+    }
 }
 
 fn checked_range(sql: &str, start: usize, end: usize) -> Result<Range<usize>, EditError> {
@@ -658,7 +687,7 @@ pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdi
             .all(|line| line.trim_start().starts_with("--"));
     let indent = filled
         .iter()
-        .map(|line| line.len() - line.trim_start().len())
+        .map(|line| line.len() - line.trim_start_matches([' ', '\t']).len())
         .min()
         .unwrap_or(0);
     let text = lines
@@ -686,9 +715,8 @@ pub fn toggle_block_comment(sql: &str, selection: Range<usize>) -> Result<TextEd
     let range = if selection.is_empty() {
         let line = line_range(sql, selection);
         let text = &sql[line.clone()];
-        let lead = text.len() - text.trim_start().len();
-        let trail = text.len() - text.trim_end().len();
-        line.start + lead..line.end - trail
+        let start = line.end - text.trim_start().len();
+        start..start + text.trim().len()
     } else {
         selection
     };
@@ -725,6 +753,22 @@ fn significant(token: &Token<'_>) -> bool {
     !matches!(token.kind, Kind::LineComment | Kind::BlockComment)
 }
 
+fn top_level_words(tokens: &[Token<'_>]) -> Option<Vec<(usize, String)>> {
+    let mut depth = 0usize;
+    let mut words = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        match token.kind {
+            Kind::Open => depth += 1,
+            Kind::Close => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth == 0 && significant(token) {
+            words.push((index, upper_word(token)));
+        }
+    }
+    (depth == 0).then_some(words)
+}
+
 pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     let unchanged = || RowLimit {
         sql: sql.to_string(),
@@ -736,20 +780,9 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     let Ok(tokens) = lex(sql, dialect) else {
         return unchanged();
     };
-    let mut depth = 0usize;
-    let mut top = Vec::new();
-    for (index, token) in tokens.iter().enumerate() {
-        match token.kind {
-            Kind::Open => depth += 1,
-            Kind::Close => depth = depth.saturating_sub(1),
-            _ if depth == 0 && significant(token) => top.push(index),
-            _ => {}
-        }
-    }
-    let words = top
-        .iter()
-        .map(|index| (*index, upper_word(&tokens[*index])))
-        .collect::<Vec<_>>();
+    let Some(words) = top_level_words(&tokens) else {
+        return unchanged();
+    };
     let terminator = words
         .iter()
         .position(|(index, _)| tokens[*index].kind == Kind::Semicolon);
@@ -770,24 +803,24 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
                     matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
                 }))
     });
-    if !matches!(first, Some("SELECT" | "WITH"))
+    let clickhouse = dialect == SqlDialect::ClickHouse;
+    if !(matches!(first, Some("SELECT" | "WITH")) || (clickhouse && first == Some("FROM")))
         || writes
         || statement
             .iter()
-            .any(|(_, word)| matches!(word.as_str(), "INTO" | "FETCH"))
+            .any(|(_, word)| word == "FETCH" || (word == "INTO" && !clickhouse))
     {
         return unchanged();
     }
     if dialect == SqlDialect::Oracle {
         let body = match statement.split_last() {
-            Some(((index, word), rest))
-                if word == "/" && slash_line(sql.as_bytes(), tokens[*index].start) =>
-            {
-                rest
-            }
+            Some(((index, _), rest)) if tokens[*index].kind == Kind::BatchEnd => rest,
             _ => statement,
         };
-        if body.iter().any(|(_, word)| word == "FOR") {
+        if body
+            .iter()
+            .any(|(index, word)| word == "FOR" || tokens[*index].kind == Kind::BatchEnd)
+        {
             return unchanged();
         }
         let Some((last, _)) = body.last() else {
@@ -806,28 +839,11 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if dialect == SqlDialect::SqlServer {
         return tsql_row_limit(sql, limit, &tokens, statement);
     }
+    if clickhouse {
+        return crate::clickhouse::row_limit(sql, limit, &tokens, statement);
+    }
     if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
-        let mut count = statement.get(position + 1).map(|(index, _)| *index);
-        if let (Some((_, comma)), Some((after, _))) =
-            (statement.get(position + 2), statement.get(position + 3))
-            && comma == ","
-        {
-            count = Some(*after);
-        }
-        let Some(token) = count.map(|index| &tokens[index]) else {
-            return unchanged();
-        };
-        return match token.text.parse::<u64>() {
-            Ok(value) if token.kind == Kind::Number && value > u64::from(limit) => RowLimit {
-                sql: format!(
-                    "{}{limit}{}",
-                    &sql[..token.start],
-                    &sql[token.start + token.text.len()..]
-                ),
-                applied: Some(limit),
-            },
-            _ => unchanged(),
-        };
+        return clamp_limit(sql, limit, &tokens, statement, position);
     }
     let before = statement
         .iter()
@@ -846,6 +862,40 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     RowLimit {
         sql,
         applied: Some(limit),
+    }
+}
+
+pub(crate) fn clamp_limit(
+    sql: &str,
+    limit: u32,
+    tokens: &[Token<'_>],
+    statement: &[(usize, String)],
+    position: usize,
+) -> RowLimit {
+    let unchanged = || RowLimit {
+        sql: sql.to_string(),
+        applied: None,
+    };
+    let mut count = statement.get(position + 1).map(|(index, _)| *index);
+    if let (Some((_, comma)), Some((after, _))) =
+        (statement.get(position + 2), statement.get(position + 3))
+        && comma == ","
+    {
+        count = Some(*after);
+    }
+    let Some(token) = count.map(|index| &tokens[index]) else {
+        return unchanged();
+    };
+    match token.text.parse::<u64>() {
+        Ok(value) if token.kind == Kind::Number && value > u64::from(limit) => RowLimit {
+            sql: format!(
+                "{}{limit}{}",
+                &sql[..token.start],
+                &sql[token.start + token.text.len()..]
+            ),
+            applied: Some(limit),
+        },
+        _ => unchanged(),
     }
 }
 

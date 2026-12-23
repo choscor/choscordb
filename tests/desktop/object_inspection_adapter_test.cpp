@@ -29,7 +29,7 @@ class ObjectInspectionAdapterTest final : public QObject {
         adapter.fetchPage(*create);
         QTRY_COMPARE(finished, 1);
         ObjectExplorer explorer(&adapter);
-        explorer.openObject(*connection, R"(["main","keyed"])", "\"main\".\"keyed\"", "table");
+        explorer.openObject(*connection, R"(["main","keyed"])", R"("main"."keyed")", "table");
         auto* model = explorer.findChild<QTableView*>("objectMetadata")->model();
         QTRY_COMPARE(model->rowCount(), 2);
         constexpr int iconRole = Qt::UserRole + 1;

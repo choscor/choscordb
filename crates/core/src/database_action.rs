@@ -78,7 +78,10 @@ fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
             "DuckDB keeps each database in its own file. Create, rename or delete the file instead.",
         )),
         Some(
-            driver @ (GridEditDriver::Postgres | GridEditDriver::Mysql | GridEditDriver::SqlServer),
+            driver @ (GridEditDriver::Postgres
+            | GridEditDriver::Mysql
+            | GridEditDriver::SqlServer
+            | GridEditDriver::ClickHouse),
         ) => Ok(driver),
         Some(GridEditDriver::Oracle) | None => {
             Err(unsupported("This connection cannot manage databases."))
@@ -94,7 +97,7 @@ fn name(driver: GridEditDriver, text: &str) -> Result<String, DriverError> {
         if text.encode_utf16().count() > 128 {
             return Err(invalid("A database name has at most 128 characters."));
         }
-    } else if text.len() > 63 {
+    } else if driver != GridEditDriver::ClickHouse && text.len() > 63 {
         return Err(invalid("A database name has at most 63 bytes."));
     }
     quote_import_identifier(driver, text)
@@ -115,48 +118,61 @@ fn setting(text: &str) -> Result<Option<&str>, DriverError> {
         .ok_or_else(|| invalid(SETTING_RULE))
 }
 
+fn create_database(
+    driver: GridEditDriver,
+    quoted: &str,
+    request: &DatabaseActionRequest,
+) -> Result<String, DriverError> {
+    let encoding = setting(&request.encoding)?;
+    let collation = setting(&request.collation)?;
+    let mut sql = format!("CREATE DATABASE {quoted}");
+    match driver {
+        GridEditDriver::Mysql => {
+            if let Some(encoding) = encoding {
+                sql.push_str(&format!(" CHARACTER SET {encoding}"));
+            }
+            if let Some(collation) = collation {
+                sql.push_str(&format!(" COLLATE {collation}"));
+            }
+        }
+        GridEditDriver::SqlServer => {
+            if encoding.is_some() {
+                return Err(unsupported(
+                    "SQL Server has no database encoding. Enter a collation instead.",
+                ));
+            }
+            if let Some(collation) = collation {
+                sql.push_str(&format!(" COLLATE {collation}"));
+            }
+        }
+        GridEditDriver::ClickHouse => {
+            if encoding.is_some() || collation.is_some() {
+                return Err(unsupported(
+                    "ClickHouse has no database encoding or collation. Leave these fields empty.",
+                ));
+            }
+        }
+        _ => {
+            if encoding.is_some() || collation.is_some() {
+                sql.push_str(" TEMPLATE template0");
+            }
+            if let Some(encoding) = encoding {
+                sql.push_str(&format!(" ENCODING '{encoding}'"));
+            }
+            if let Some(collation) = collation {
+                sql.push_str(&format!(" LC_COLLATE '{collation}' LC_CTYPE '{collation}'"));
+            }
+        }
+    }
+    sql.push(';');
+    Ok(sql)
+}
+
 pub fn plan_database_action(request: &DatabaseActionRequest) -> Result<String, DriverError> {
     let driver = driver(&request.driver)?;
     let quoted = name(driver, &request.name)?;
     match request.kind {
-        DatabaseActionKind::Create => {
-            let encoding = setting(&request.encoding)?;
-            let collation = setting(&request.collation)?;
-            let mut sql = format!("CREATE DATABASE {quoted}");
-            match driver {
-                GridEditDriver::Mysql => {
-                    if let Some(encoding) = encoding {
-                        sql.push_str(&format!(" CHARACTER SET {encoding}"));
-                    }
-                    if let Some(collation) = collation {
-                        sql.push_str(&format!(" COLLATE {collation}"));
-                    }
-                }
-                GridEditDriver::SqlServer => {
-                    if encoding.is_some() {
-                        return Err(unsupported(
-                            "SQL Server has no database encoding. Enter a collation instead.",
-                        ));
-                    }
-                    if let Some(collation) = collation {
-                        sql.push_str(&format!(" COLLATE {collation}"));
-                    }
-                }
-                _ => {
-                    if encoding.is_some() || collation.is_some() {
-                        sql.push_str(" TEMPLATE template0");
-                    }
-                    if let Some(encoding) = encoding {
-                        sql.push_str(&format!(" ENCODING '{encoding}'"));
-                    }
-                    if let Some(collation) = collation {
-                        sql.push_str(&format!(" LC_COLLATE '{collation}' LC_CTYPE '{collation}'"));
-                    }
-                }
-            }
-            sql.push(';');
-            Ok(sql)
-        }
+        DatabaseActionKind::Create => create_database(driver, &quoted, request),
         DatabaseActionKind::Rename => {
             if driver == GridEditDriver::Mysql {
                 return Err(unsupported("MySQL and MariaDB cannot rename a database."));
@@ -172,6 +188,8 @@ pub fn plan_database_action(request: &DatabaseActionRequest) -> Result<String, D
             }
             Ok(if driver == GridEditDriver::SqlServer {
                 format!("ALTER DATABASE {quoted} MODIFY NAME = {new_name};")
+            } else if driver == GridEditDriver::ClickHouse {
+                format!("RENAME DATABASE {quoted} TO {new_name};")
             } else {
                 format!("ALTER DATABASE {quoted} RENAME TO {new_name};")
             })

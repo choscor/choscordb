@@ -1,4 +1,5 @@
 #include "design_system/status_line/status_line.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/spinner/spinner.h"
 
 #include "design_system/button/button.h"
@@ -195,9 +196,7 @@ void StatusLine::setPendingWidget(QWidget* widget) {
 int StatusLine::pendingWidth() const {
     return pending_ && !pending_->isHidden() ? pending_->sizeHint().width() : 0;
 }
-void StatusLine::fitContent(bool reserveDetails) {
-    if (!configured_)
-        return;
+bool StatusLine::fitContent(bool reserveDetails) {
     const auto margins = content_->contentsMargins();
     const int gap = content_->spacing();
     const int itemHeight = height() - margins.top() - margins.bottom();
@@ -321,11 +320,12 @@ void StatusLine::fitContent(bool reserveDetails) {
                               (showsOutcome && fields_.outcome &&
                                fields_.outcome->text() != values[outcome].simplified());
     details_->setVisible(needsDetails || reserveDetails);
-    if (needsDetails && !reserveDetails) {
-        fitContent(true);
-        return;
-    }
     update();
+    return needsDetails && !reserveDetails;
+}
+void StatusLine::fitContent() {
+    if (configured_ && fitContent(false))
+        fitContent(true);
 }
 void StatusLine::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
@@ -492,7 +492,8 @@ void StatusLine::paintEvent(QPaintEvent*) {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(palette().color(QPalette::Window));
-        painter.drawRoundedRect(QRectF(rect().marginsRemoved(outer_)), rounding, rounding);
+        painter.drawRoundedRect(pixelFrame(painter, rect().marginsRemoved(outer_)).outer, rounding,
+                                rounding);
     } else
         painter.fillRect(rect(), palette().color(QPalette::Window));
     painter.setFont(font());

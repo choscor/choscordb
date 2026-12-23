@@ -46,10 +46,18 @@ jobs:
     name: SQL Server
     needs: candidate
     uses: ./.github/workflows/sqlserver-integration.yml
+  network:
+    name: SSL and network
+    needs: candidate
+    uses: ./.github/workflows/network-matrix.yml
   duckdb:
     name: DuckDB
     needs: candidate
     uses: ./.github/workflows/duckdb-integration.yml
+  clickhouse:
+    name: ClickHouse
+    needs: candidate
+    uses: ./.github/workflows/clickhouse-integration.yml
   coverage:
     name: Coverage
     needs: candidate
@@ -69,6 +77,16 @@ jobs:
     name: Sanitizers and timing stress
     needs: candidate
     uses: ./.github/workflows/dynamic-analysis.yml
+  performance:
+    name: Performance and long sessions
+    needs: candidate
+    uses: ./.github/workflows/performance.yml
+    with:
+      heavy: true
+  crash:
+    name: Crash and full disk
+    needs: candidate
+    uses: ./.github/workflows/crash-tests.yml
   packages:
     name: Windows and Linux packages
     needs: candidate
@@ -79,10 +97,18 @@ jobs:
     name: macOS package
     needs: candidate
     uses: ./.github/workflows/macos-package.yml
+  mutation:
+    name: Mutation tests
+    needs: candidate
+    uses: ./.github/workflows/mutation.yml
+  fuzz:
+    name: Fuzz tests
+    needs: candidate
+    uses: ./.github/workflows/fuzz.yml
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, duckdb, coverage, security, codeql, dynamic, packages, macpackage]
+    needs: [candidate, linux, macos, databases, compatible, oracle, sqlserver, network, duckdb, clickhouse, coverage, security, codeql, dynamic, performance, crash, packages, macpackage, mutation, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

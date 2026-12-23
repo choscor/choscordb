@@ -19,6 +19,7 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `driver-mysql` | MySQL driver with disk-backed results and bounded pages. |
 | `driver-oracle` | Oracle driver over ODPI-C. It needs Oracle Instant Client at run time. |
 | `driver-mssql` | SQL Server and Azure SQL driver over TDS, with disk-backed results and bounded pages. |
+| `driver-clickhouse` | ClickHouse driver over the HTTP interface, with disk-backed results and bounded pages. |
 | `driver-duckdb` | DuckDB driver over the DuckDB C API. The engine library is a separate download. |
 | `tls-material` | Reads CA, client certificate and key files for the server drivers, and explains TLS failures. |
 | `postgres-values` | Decodes PostgreSQL binary values. |
@@ -31,8 +32,12 @@ The `Cargo.toml` file of each crate gives its dependencies.
 | `pins` | Pin storage and pin identity. |
 | `diagnostics` | Local diagnostics with privacy limits. It never records SQL, row values or paths. |
 | `update` | Signed update metadata and package verification. |
+| `test-inputs` | Generates SQL text and table data for the property tests. Only tests use it. |
 | `core` | Composes the services and schedules I/O on per-connection actors. |
 | `bridge` | The CXX bridge and the composition root. |
+| `crash-tests` | Test-only worker and tests that stop the engine, fail its writes and fill a small disk. |
+| `fuzz-targets` | Test code only. It gives untrusted input to the other crates. ChoscorDB does not ship it. |
+| `bridge-guard` | The attribute macro that puts a fault guard around each bridge function. |
 
 `core` depends on `driver-api` only, not on a concrete driver.
 `bridge` creates the drivers and gives them to `core`.
@@ -47,6 +52,21 @@ The UI thread takes only converted events, so a large result page does not stop 
 `EventSignal` in `crates/core/src/event_channel.rs` wakes the UI when an event is ready. There is no timer, so an idle application does no work.
 One wake covers all events until the UI calls `drain_events`.
 The bridge sends each cell with a typed `CellKind`, so C++ does not parse cell text.
+
+### Internal faults
+
+A Rust panic that crosses the bridge would close the app.
+`#[guarded]` on the bridge module puts `guard` in `crates/bridge/src/fault.rs` around each bridge function. A new function gets the guard automatically.
+
+- If the result has an error field, the caller gets the fault as its error and shows it.
+- If the result has no error field, the app gets one `internal_fault` event. The main window shows it in the toast.
+- A result that controls SQL refuses the SQL after a fault. For example, the safety check returns `reject`.
+- A new result type needs an `AfterFault` implementation, or the build fails.
+- A new function that returns `String` must be in `error_text` or in `text`, or the build fails.
+  In `error_text`, an empty string means success, so the fault becomes the text.
+- `actor::supervise` ends a connection whose actor has a fault. The app shows one error, and the user can connect again.
+
+The guard cannot catch a stack overflow or a fault in C++.
 
 ### Connection sessions
 
@@ -96,7 +116,7 @@ This section keeps only the reasons that the code does not show.
 | Structure editor | `crates/driver-api/src/structure_edit.rs`, `crates/driver-api/src/structure_grid.rs` |
 | Result tabs for each statement | `crates/sql-language/src/statement_plan.rs`, `crates/core/src/run_all.rs` |
 | Metadata cache | `crates/storage/src/metadata_cache.rs` |
-| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `desktop/app/workspace_recovery.cpp` |
+| Changed-tab recovery saves | `crates/storage/src/workspace_update.rs`, `crates/core/src/recovery_machine.rs`, `desktop/app/workspace_recovery.cpp` |
 | Menus and shortcuts | `desktop/app/main_window_menus.cpp`, `desktop/app/main_window_edit_commands.cpp`, `desktop/app/main_window_shortcuts.cpp` |
 
 ### Menus and shortcuts
@@ -120,9 +140,17 @@ This section keeps only the reasons that the code does not show.
   A step that is larger than the limit clears the history. An earlier step cannot apply after it.
 - Undo changes only staged grid edits. An undo step cannot restore data that the database committed.
   Thus a new page or an applied change set clears the history.
+- `edit_outcome.rs` in `crates/core` classifies a connection loss while the server saves an edit or an import.
+  If all statements ran, the commit can be complete. Then the error kind is `OutcomeUnknown`.
+- The grid edit machine keeps the staged edits in the `Unknown` phase. It tells the person to check the data.
+  The app must not report that such edits failed, because a second apply can write them twice.
+- An edit or an import that loses the connection also closes the connection in the engine.
+  A completed query keeps its state when the connection closes.
+- PostgreSQL gives the short type names, such as `int4`, for the columns of a query result.
+  The edit rules in `grid_edit.rs` accept the short name and the declared name of each type.
 - A save of a large value holds one page lease until its worker stops. Thus it waits for memory like a chunk read.
 - The Explain forms of PostgreSQL, MySQL and SQLite do not run the statement.
-  DuckDB also only makes the plan.
+  DuckDB and ClickHouse also only make the plan.
   For Oracle and SQL Server, the driver reads the plan rows and does not run the statement.
 
 ### Object actions and DDL
@@ -135,6 +163,10 @@ This section keeps only the reasons that the code does not show.
   If the new session fails, the old session stays.
 - A PostgreSQL trigger definition starts with its trigger function. Thus Edit can change the function body.
 - MySQL and MariaDB read the columns and the triggers in one paged query, so the page offsets stay correct.
+- ClickHouse has no transactions. If a batch fails, the statements that ran before the failure stay.
+- A ClickHouse primary key is not unique, so it cannot identify one row.
+  Thus the grid can insert rows, but it cannot change or delete a row that is in the table.
+- ClickHouse has no foreign keys, so its table diagrams have no links.
 - DuckDB has no triggers. It renames a table only if the table has no index, and it cannot rename a sequence.
 - The SQLite and MySQL drivers put the schema name in each trigger definition.
   Thus Edit makes the trigger again in the schema of its table.
@@ -156,6 +188,8 @@ This section keeps only the reasons that the code does not show.
   Thus the script makes the table again in its own database from a session on another database.
 - `INSERT IGNORE` also changes bad values into warnings.
   Thus the MySQL driver reads `SHOW WARNINGS` after a Skip statement and accepts only a duplicate key.
+- In a CSV import, a quoted field is always text. Only a field without quotes can be NULL. Thus an export and an import with the same options keep empty text and NULL apart.
+- An empty line in a CSV file with one column is a NULL row when the NULL text is empty. In other files, the import ignores empty lines.
 - An import counts each row statement that changed rows. Thus an update or a replace counts one row on each driver.
 
 ### SQL files, backup and restore
@@ -181,6 +215,11 @@ This section keeps only the reasons that the code does not show.
   When the next statement of Run all starts, the earlier statement keeps only the pages that it loaded.
 - The metadata cache does not keep children that the query session reads in a transaction or in an unknown state.
 - The metadata cache contains schema and object names. It does not contain credentials or row values.
+
+### SQL editor
+
+- `format_sql` reads its own output again and compares the tokens. If a token changed, it returns an error and the text stays the same.
+- SQL Server reads a line that contains only `GO` as a batch separator. Thus the formatter keeps a name such as `go` on the line of the text before it.
 
 ### Shortcuts
 
@@ -210,12 +249,54 @@ Each machine has a TLA+ spec and a `transitions.json` table in `specs/<machine>/
 C++ keeps the typed state, asks Rust for the next state and shows the presentation.
 C++ does not compare state names and does not choose a tone or a failure message.
 
+`recovery_machine.rs` decides when the open tabs are restored and saved, and when the window can close.
+Its `step` function also returns one effect, for example `SendSave` or `Close`. C++ does the effect and adds no condition.
+`Recovery.tla` proves these promises:
+
+- Work that is not stored always has a timer, a save, a busy file or a visible error.
+- The window closes only when the last edit is stored and no file is still written.
+  The user can also discard the work.
+- An edit after a failed save starts the save timer again.
+- After the user stops, each edit is stored or the user sees an error, and each close ends.
+
+`sql_file_machine.rs` decides what a SQL file run does after each statement. `SqlFile.tla` proves these promises:
+
+- A finished run has a result for each statement of the file.
+- A failed or lost run in a transaction saves nothing.
+- If the commit loses its answer, the user sees that the outcome is unknown.
+- Each run ends, also when the user cancels or the connection closes.
+
+A file can contain its own `BEGIN`. Thus the engine reads the transaction state after each run and sends it to the window.
+A run in a transaction does not start when a transaction is already open.
+A table export, a table import, a SQL file and a backup use `Stops` to hear a cancel and a closed connection.
+If the database does not stop the work in time, the engine closes the connection.
+An import is the exception: after a cancel, it waits for the rollback.
+
+`profile_form_machine.rs` decides what the connection dialog waits for. `ProfileForm.tla` proves these promises:
+
+- A closed dialog never connects. If an attempt runs when the user closes the dialog, the attempt stops.
+- The dialog shows the connection that the user asked for, also when older work ends later.
+- A password that the user typed stays with its connection. A closed dialog does not keep it.
+- Each save, list, test and connect ends, and the form becomes usable again.
+
+The dialog reads the saved connections again each time that it opens a saved connection.
+Thus an edit cannot put back an old value, for example an old row limit.
+If a save fails after the user closes the dialog, the window shows the error.
+
+`signal_machine.rs` decides when the engine wakes the window to read its events.
+The window reads at most 64 events in one turn. `Signal.tla` proves these promises:
+
+- The window shows each event that the engine sends, one time and in order, until the app closes.
+- A full reader wakes again after it makes space.
+- Wakes do not collect while the window is busy.
+
 ### Verification
 
 Each spec has a `transitions.json` table in its directory.
 The table gives the states, the events, the transitions and the presentation.
 The Rust tests in `crates/core/tests/state_machines` compare `step` and `present` with the table.
 The panel table also has `settlements`: the state that `settle` selects for each combination of panel facts.
+The recovery table also has `effects`: the effect of each transition.
 `scripts/ci/tla.py check` makes TLC compare the same table with the spec and check the invariants and the liveness properties.
 If the Rust code, the table or the spec changes alone, one of these checks fails.
 

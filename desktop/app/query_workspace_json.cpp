@@ -226,38 +226,38 @@ void QueryWorkspace::scheduleJsonViewEvaluation(bool afterDeferred) {
     rowJsonRendering_ = true;
     const auto generation = ++rowJsonGeneration_;
     auto* watcher = new QFutureWatcher<ResultTableModel::JsonViewEvaluation>(this);
-    connect(
-        watcher, &QFutureWatcher<ResultTableModel::JsonViewEvaluation>::finished, this,
-        [this, watcher, generation, afterDeferred] {
-            const auto result = watcher->result();
-            watcher->deleteLater();
-            if (generation != rowJsonGeneration_ || !rowJsonSheet_ || !rowJsonSheet_->isVisible())
-                return;
-            rowJsonRendering_ = false;
-            if (!jsonResultCurrent() || !rowJsonIndex_.isValid() ||
-                rowJsonIndex_.model() != model_) {
-                failRowJson(tr("This result is no longer available."));
-                return;
-            }
-            if (result.state == ResultTableModel::JsonViewState::Ready) {
-                rowJsonText_->setPlainText(result.json);
-                rowJsonCopy_->setEnabled(true);
-                rowJsonStatus_->clearReport();
-                rowJsonQuery_.reset();
-                rowJsonResolved_.clear();
-            } else if (!afterDeferred &&
-                       result.state == ResultTableModel::JsonViewState::NeedsDeferred && query_ &&
-                       queryAvailable()) {
-                rowJsonQuery_ = query_;
-                rowJsonStatus_->showProgress(tr("Loading complete JSON values…"));
-                requestRowJsonChunk();
-            } else if (afterDeferred) {
-                failRowJson(result.error.isEmpty() ? tr("Could not read the JSON.") : result.error);
-            } else {
-                rowJsonStatus_->showError(result.error.isEmpty() ? tr("Could not read the JSON.")
-                                                                 : result.error);
-            }
-        });
+    connect(watcher, &QFutureWatcher<ResultTableModel::JsonViewEvaluation>::finished, this,
+            [this, watcher, generation, afterDeferred] {
+                const auto result = watcher->result();
+                watcher->deleteLater();
+                if (generation != rowJsonGeneration_ || !rowJsonSheet_ ||
+                    !rowJsonSheet_->isVisible())
+                    return;
+                rowJsonRendering_ = false;
+                if (!jsonResultCurrent() || !rowJsonIndex_.isValid() ||
+                    rowJsonIndex_.model() != model_) {
+                    failRowJson(tr("This result is no longer available."));
+                    return;
+                }
+                if (result.state == ResultTableModel::JsonViewState::Ready) {
+                    rowJsonText_->setPlainText(result.json);
+                    rowJsonCopy_->setEnabled(true);
+                    rowJsonStatus_->clearReport();
+                    rowJsonQuery_.reset();
+                    rowJsonResolved_.clear();
+                } else if (!afterDeferred &&
+                           result.state == ResultTableModel::JsonViewState::NeedsDeferred &&
+                           query_ && queryAvailable()) {
+                    rowJsonQuery_ = query_;
+                    rowJsonStatus_->showProgress(tr("Loading complete JSON values…"));
+                    requestRowJsonChunk();
+                } else if (afterDeferred) {
+                    failRowJson(result.error);
+                } else {
+                    rowJsonStatus_->showError(EngineAdapter::failureMessage(
+                        tr("Could not show the row as JSON"), result.error, RecoveryHint::Refresh));
+                }
+            });
     watcher->setFuture(QtConcurrent::run([snapshot = std::move(*snapshot)]() mutable {
         return ResultTableModel::evaluateJsonView(std::move(snapshot));
     }));
@@ -379,9 +379,9 @@ void QueryWorkspace::requestRowJsonChunk() {
             }));
         return;
     }
-    rowJsonStatus_->showProgress(
-        tr("Loading complete JSON values… %1")
-            .arg(QLocale().formattedDataSize(rowJsonResolvedBytes_ + rowJsonLoadingOffset_)));
+    rowJsonStatus_->showProgress(tr("Loading complete JSON values… %1")
+                                     .arg(QLocale().formattedDataSize(static_cast<qint64>(
+                                         rowJsonResolvedBytes_ + rowJsonLoadingOffset_))));
     adapter_->loadValueChunk(*rowJsonQuery_, rowJsonLoadingHandle_, rowJsonLoadingOffset_);
 }
 void QueryWorkspace::failRowJson(const QString& error) {
@@ -399,7 +399,8 @@ void QueryWorkspace::failRowJson(const QString& error) {
     if (rowJsonCopy_)
         rowJsonCopy_->setEnabled(false);
     if (rowJsonStatus_)
-        rowJsonStatus_->showError(tr("Could not show the complete JSON: %1").arg(error.left(1024)));
+        rowJsonStatus_->showError(EngineAdapter::failureMessage(
+            tr("Could not show the complete JSON"), error.left(1024), RecoveryHint::Refresh));
 }
 void QueryWorkspace::handleRowJsonEvent(const BridgeEvent& event) {
     if (!rowJsonQuery_ || rowJsonLoadingColumn_ < 0 || event.id != *rowJsonQuery_ ||

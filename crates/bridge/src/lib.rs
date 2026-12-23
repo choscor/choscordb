@@ -9,11 +9,13 @@ pub use data_directory::application_data_directory;
 mod convert;
 mod deferred_assembler;
 mod event_forwarder;
+mod fault;
 pub use deferred_assembler::{
     RustDeferredAssembler, deferred_assembler_initial_error, deferred_assembler_new,
     deferred_assembler_push,
 };
 pub use event_forwarder::EVENT_DRAIN_BUDGET;
+pub use fault::internal_fault_fixture;
 mod diagnostics;
 mod document_io;
 mod driver_engine;
@@ -28,6 +30,11 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod workspace_recovery;
+pub use workspace_recovery::{
+    RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
+    workspace_recovery_step,
+};
 mod quick_filter;
 pub use quick_filter::{quick_filter_compose_policy, quick_filter_options_policy};
 mod backup;
@@ -48,13 +55,15 @@ fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
         },
     }
 }
-pub use trigger_script::{trigger_script, trigger_script_kinds};
+pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
+mod closing_question;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
+pub use closing_question::{close_connections_question, disconnect_question};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -77,9 +86,9 @@ pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
     panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    profile_operation_presentation, profile_test_presentation, profile_test_transition,
-    query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation, updater_transition,
+    profile_form_transition, profile_operation_presentation, profile_test_presentation,
+    profile_test_transition, query_presentation, query_result_state, query_transition,
+    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -119,8 +128,9 @@ pub use profile_draft::{
     profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
-    QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_query,
-    quick_search_status, text_filter_query, text_finder,
+    QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_plan,
+    quick_search_query, quick_search_score, quick_search_status, text_filter_accepts,
+    text_filter_blank, text_filter_query, text_finder, text_finder_find_all,
 };
 mod result_columns;
 pub use result_columns::{
@@ -174,6 +184,58 @@ pub use update::{
     unsafe_code,
     reason = "audited cxx::bridge expansion is the sole generated FFI boundary"
 )]
+#[choscordb_bridge_guard::guarded(
+    error_text(
+        create_template_unavailable_reason,
+        deferred_assembler_initial_error,
+        diagnostics_warning,
+        grid_row_insert_error_policy,
+        initialization_error,
+        json_cell_readiness_policy,
+        json_page_readiness_policy,
+        json_row_readiness_policy,
+        object_action_unavailable_reason,
+        object_script_unavailable_reason,
+        page_shape_error,
+        saved_sql_create_folder,
+        saved_sql_import,
+        saved_sql_prepare_directory,
+        saved_sql_set_keyword,
+        sql_template_unavailable_reason,
+        ssh_known_hosts_path_error,
+        ssh_private_key_text_error,
+        structure_unavailable_reason,
+        table_import_error,
+        table_import_unavailable_reason,
+        text_replacement_error,
+        update_consent_save,
+        validate_connection_profile,
+        value_detail_error,
+        value_preview_error
+    ),
+    text(
+        change_count_text,
+        clone_object_name,
+        diagnostics_export_destination,
+        diagnostics_folder_path,
+        failure_text,
+        grid_edit_note,
+        grid_temporal_kind_policy,
+        object_tab_context,
+        pending_changes_text,
+        pin_identity_key,
+        profile_tls_off_help,
+        quick_search_status,
+        real_text,
+        recovery_document_id,
+        recovery_hint_text,
+        result_columns_context,
+        result_export_dialect,
+        saved_sql_root,
+        ssh_known_hosts_path_rule,
+        ssh_trust_note
+    )
+)]
 #[cxx::bridge(namespace = "choscordb")]
 pub mod ffi {
     #[derive(Default)]
@@ -201,6 +263,7 @@ pub mod ffi {
         os: String,
         controls: Vec<PreviewControlDto>,
     }
+    #[derive(Default)]
     struct PreviewCaptureResultDto {
         png_written: bool,
         error: String,
@@ -350,6 +413,7 @@ pub mod ffi {
         minute: u32,
         second: u32,
     }
+    #[derive(Default)]
     struct GridTemporalTextDto {
         text: String,
         error: String,
@@ -495,6 +559,10 @@ pub mod ffi {
         source_tables: Vec<String>,
         driver: String,
     }
+    struct ClosingQuestionDto {
+        text: String,
+        action: String,
+    }
     struct CodeLabelDto {
         code: String,
         label: String,
@@ -504,6 +572,7 @@ pub mod ffi {
         label: String,
         default_on: bool,
     }
+    #[derive(Default)]
     struct BackupFormDto {
         options: Vec<BackupOptionDto>,
         unavailable: String,
@@ -627,6 +696,7 @@ pub mod ffi {
         code: String,
         label: String,
     }
+    #[derive(Default)]
     struct ProfileTagOptionsDto {
         environments: Vec<ProfileChoiceDto>,
         colors: Vec<ProfileChoiceDto>,
@@ -699,6 +769,7 @@ pub mod ffi {
         insert_text: String,
         kind: String,
     }
+    #[derive(Default)]
     struct CompletionLimitsDto {
         max_metadata_entries: u64,
         max_metadata_bytes: u64,
@@ -734,6 +805,7 @@ pub mod ffi {
         error_field: TextSearchField,
         count: u64,
     }
+    #[derive(Default)]
     struct ObjectKindTraitsDto {
         opens_object_tab: bool,
         ddl: bool,
@@ -754,6 +826,7 @@ pub mod ffi {
         object_actions: bool,
         schema_diagram: bool,
     }
+    #[derive(Default)]
     struct DriverWorkflowDto {
         inspect_after_result: bool,
         sql_mode_before_execution: bool,
@@ -771,12 +844,14 @@ pub mod ffi {
         context: String,
         id: String,
     }
+    #[derive(Default)]
     struct QuickSearchPlanDto {
         destinations: Vec<u32>,
         editor_rows: u32,
         history_rows: u32,
         more: bool,
     }
+    #[derive(Default)]
     struct QuickSearchLimitsDto {
         editor_rows: u32,
         recent_objects: u32,
@@ -812,6 +887,7 @@ pub mod ffi {
         text: String,
         action: String,
     }
+    #[derive(Default)]
     struct ProfileDriverFormDto {
         server: bool,
         file_example: String,
@@ -839,15 +915,17 @@ pub mod ffi {
         ChildrenCached,
         ChildrenCachedFailed,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum RowStatusKindDto {
+        #[default]
         None,
         Loading,
         Failed,
         Unavailable,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum RowRetryDto {
+        #[default]
         None,
         Refresh,
     }
@@ -876,32 +954,45 @@ pub mod ffi {
         ReconnectAndRefreshNavigator,
         CheckFile,
         CheckValue,
+        CheckCredentials,
+        CheckSsl,
+        CheckNetwork,
+        ChooseSupported,
+        ReduceWork,
+        CorrectQuery,
+        CheckDataFirst,
+        ReportFault,
     }
+    #[derive(Default)]
     struct RowStatusDto {
         kind: RowStatusKindDto,
         retry: RowRetryDto,
         message: String,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum ToneDto {
         Neutral,
         Success,
+        #[default]
         Error,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum BodyDto {
         Content,
         Empty,
         NoMatch,
         FailedPlaceholder,
+        #[default]
         None,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum PaneDto {
         Grid,
         Messages,
+        #[default]
         Unchanged,
     }
+    #[derive(Default)]
     struct PresentationDto {
         tone: ToneDto,
         busy: bool,
@@ -914,8 +1005,9 @@ pub mod ffi {
         toast: String,
         toast_variant: ToastVariantDto,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum ToastVariantDto {
+        #[default]
         Error,
         Success,
         Warning,
@@ -950,6 +1042,7 @@ pub mod ffi {
         Disconnect,
         Reset,
     }
+    #[derive(Default)]
     struct QueryTransitionDto {
         allowed: bool,
         state: QueryStateDto,
@@ -968,13 +1061,14 @@ pub mod ffi {
         Welcome,
         ObjectSelection,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum PanelStateDto {
         Idle,
         Loading,
         Ready,
         Empty,
         NoMatch,
+        #[default]
         Failed,
         Disconnected,
         Incomplete,
@@ -992,6 +1086,7 @@ pub mod ffi {
         FilterMissed,
         Disconnect,
     }
+    #[derive(Default)]
     struct PanelTransitionDto {
         allowed: bool,
         state: PanelStateDto,
@@ -1013,12 +1108,14 @@ pub mod ffi {
         paged: bool,
         disconnected: bool,
     }
+    #[derive(Default)]
     struct PanelObservationDto {
         state: PanelStateDto,
         presentation: PresentationDto,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum ExportStateDto {
+        #[default]
         Idle,
         Submitting,
         Running,
@@ -1037,8 +1134,9 @@ pub mod ffi {
         CancelSettled,
         Reset,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum UpdaterStateDto {
+        #[default]
         Idle,
         Checking,
         UpToDate,
@@ -1064,31 +1162,36 @@ pub mod ffi {
         Dismiss,
         Staged,
     }
+    #[derive(Default)]
     struct UpdaterTransitionDto {
         allowed: bool,
         state: UpdaterStateDto,
         error: String,
     }
+    #[derive(Default)]
     struct ExportTransitionDto {
         allowed: bool,
         state: ExportStateDto,
         error: String,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum EditPhaseDto {
+        #[default]
         Clean,
         Pending,
         Planning,
         Applying,
         Failed,
+        Unknown,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum TransactionPhaseDto {
+        #[default]
         Inactive,
         Active,
         Ending,
     }
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Default)]
     struct GridEditStateDto {
         edits: EditPhaseDto,
         transaction: TransactionPhaseDto,
@@ -1116,6 +1219,7 @@ pub mod ffi {
         ConnectionClosed,
         ProfileMissing,
         ListRefreshFailed,
+        FailedAfterClose,
     }
     #[derive(Debug)]
     enum SshTrustNoteDto {
@@ -1126,8 +1230,9 @@ pub mod ffi {
         ApprovalUnknown,
         ApprovalStale,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum GridEditEventDto {
+        #[default]
         Edit,
         Plan,
         Planned,
@@ -1135,6 +1240,7 @@ pub mod ffi {
         Apply,
         Applied,
         ApplyFailed,
+        ApplyUnknown,
         Discard,
         Begin,
         Commit,
@@ -1143,13 +1249,15 @@ pub mod ffi {
         EndFailed,
         Disconnect,
     }
+    #[derive(Default)]
     struct GridEditTransitionDto {
         allowed: bool,
         state: GridEditStateDto,
         error: String,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum PinStateDto {
+        #[default]
         Idle,
         Connecting,
         Locating,
@@ -1166,13 +1274,45 @@ pub mod ffi {
         ConnectionLost,
         Close,
     }
+    #[derive(Default)]
     struct PinTransitionDto {
         allowed: bool,
         state: PinStateDto,
         error: String,
     }
+    #[derive(Debug, Default)]
+    enum ProfileFormStateDto {
+        #[default]
+        Ready,
+        Loading,
+        Changing,
+        ChangingToConnect,
+        LoadingToConnect,
+        Testing,
+        Connecting,
+    }
     #[derive(Debug)]
+    enum ProfileFormEventDto {
+        Load,
+        Change,
+        ChangeToConnect,
+        Test,
+        Connect,
+        Stored,
+        Listed,
+        Finished,
+        Failed,
+        Close,
+    }
+    #[derive(Default)]
+    struct ProfileFormTransitionDto {
+        allowed: bool,
+        state: ProfileFormStateDto,
+        error: String,
+    }
+    #[derive(Debug, Default)]
     enum ProfileTestStateDto {
+        #[default]
         Idle,
         Testing,
         Succeeded,
@@ -1193,14 +1333,17 @@ pub mod ffi {
         Reject,
         Edit,
     }
+    #[derive(Default)]
     struct ProfileTestTransitionDto {
         allowed: bool,
         state: ProfileTestStateDto,
         error: String,
     }
+    #[derive(Default)]
     struct TransactionGuardDto {
         apply_edits: String,
     }
+    #[derive(Default)]
     struct NavigatorSearchBudgetDto {
         quick_visits: u32,
         quick_requests: u32,
@@ -1235,6 +1378,7 @@ pub mod ffi {
         Needle,
         Replacement,
     }
+    #[derive(Default)]
     struct TextLimitsDto {
         max_document_bytes: u64,
         max_search_pattern_bytes: u64,
@@ -1278,6 +1422,7 @@ pub mod ffi {
         has_screen_name: bool,
         screen_name: String,
     }
+    #[derive(Default)]
     struct QueryPreferenceLimitsDto {
         version: u32,
         min_page_size: u32,
@@ -1288,6 +1433,7 @@ pub mod ffi {
         max_connection_timeout_seconds: u32,
         default_stop_on_first_error: bool,
     }
+    #[derive(Default)]
     struct RunAllStepDto {
         stop: bool,
         message: String,
@@ -1301,6 +1447,7 @@ pub mod ffi {
         format_indent: u8,
         format_uppercase_keywords: bool,
     }
+    #[derive(Default)]
     struct EditorPreferenceLimitsDto {
         version: u32,
         default_font_size: u16,
@@ -1310,6 +1457,7 @@ pub mod ffi {
         min_format_indent: u8,
         max_format_indent: u8,
     }
+    #[derive(Default)]
     struct RowLimitDto {
         sql: String,
         applied: bool,
@@ -1505,6 +1653,7 @@ pub mod ffi {
         parent: String,
         objects: Vec<MetadataDto>,
         edit_affected_rows: Vec<u64>,
+        edit_outcome: GridEditEventDto,
         edit_target: EditTargetDto,
         plan: Vec<PlanNodeDto>,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
@@ -1522,6 +1671,7 @@ pub mod ffi {
         source_bytes: u64,
         peak_bytes: u64,
     }
+    #[derive(Default)]
     struct ResultExportErrorsDto {
         found: bool,
         destination: String,
@@ -1559,6 +1709,41 @@ pub mod ffi {
         path: String,
         pattern: String,
     }
+    #[derive(Debug)]
+    enum RecoveryEventDto {
+        Start,
+        Restored,
+        Change,
+        SaveDue,
+        FileFinished,
+        Saved,
+        Failed,
+        Retry,
+        StartEmpty,
+        RequestClose,
+        CancelClose,
+        CloseWithoutRecovery,
+    }
+    #[derive(Debug)]
+    enum RecoveryEffectDto {
+        None,
+        RequestRestore,
+        ScheduleSave,
+        SendSave,
+        ReportUnrestored,
+        Close,
+    }
+    struct RecoveryStepDto {
+        allowed: bool,
+        effect: RecoveryEffectDto,
+        error: String,
+    }
+    struct RecoveryStatusDto {
+        restored: bool,
+        editable: bool,
+        closing: bool,
+        can_close: bool,
+    }
     enum GridHistoryActionDto {
         EditCell,
         SetNull,
@@ -1569,14 +1754,17 @@ pub mod ffi {
         RestoreRows,
         Discard,
     }
+    #[derive(Default)]
     struct GridHistoryRecordDto {
         id: u64,
         dropped: Vec<u64>,
     }
+    #[derive(Default)]
     struct GridHistoryLabelsDto {
         undo: String,
         redo: String,
     }
+    #[derive(Default)]
     struct GridPastePlanDto {
         error: String,
         rows: Vec<u32>,
@@ -1592,13 +1780,15 @@ pub mod ffi {
         hint: String,
         choices: Vec<CodeLabelDto>,
     }
-    #[derive(Debug)]
+    #[derive(Debug, Default)]
     enum TableExportFieldDto {
+        #[default]
         None,
         Tables,
         Options,
         Destination,
     }
+    #[derive(Default)]
     struct TableExportErrorDto {
         field: TableExportFieldDto,
         message: String,
@@ -1670,6 +1860,7 @@ pub mod ffi {
         value: String,
         kind: String,
     }
+    #[derive(Default)]
     struct ValuePreviewDto {
         kind: String,
         summary: String,
@@ -1680,10 +1871,12 @@ pub mod ffi {
         page_image: Vec<u8>,
         pdf_pages: usize,
     }
+    #[derive(Default)]
     struct PdfPageDto {
         png: Vec<u8>,
         error: String,
     }
+    #[derive(Default)]
     struct SqlPlanDto {
         sql: String,
         error: String,
@@ -1701,6 +1894,7 @@ pub mod ffi {
         trigger: String,
         definition: String,
     }
+    #[derive(Default)]
     struct StructurePlanDto {
         valid: bool,
         error: String,
@@ -1747,6 +1941,7 @@ pub mod ffi {
         cells: Vec<StructureGridCellDto>,
         drop_unavailable: String,
     }
+    #[derive(Default)]
     struct StructureGridDto {
         error: String,
         fields: Vec<StructureGridFieldDto>,
@@ -1760,6 +1955,7 @@ pub mod ffi {
         field: String,
         value: String,
     }
+    #[derive(Default)]
     struct StructureGridEditResultDto {
         error: String,
         changes: Vec<StructureChangeDto>,
@@ -1787,6 +1983,7 @@ pub mod ffi {
         mapping: Vec<TableImportMappingDto>,
         conflict: String,
     }
+    #[derive(Default)]
     struct TableImportReviewDto {
         valid: bool,
         error: String,
@@ -1855,6 +2052,7 @@ pub mod ffi {
         new_object_id: String,
         new_qualified_name: String,
     }
+    #[derive(Default)]
     struct TruncateTraitsDto {
         cascade: bool,
         restart_identity: bool,
@@ -1905,10 +2103,12 @@ pub mod ffi {
         pins: Vec<PinRecordDto>,
         error: String,
     }
+    #[derive(Default)]
     struct ValuePreviewRowsDto {
         end: u32,
         boundaries: Vec<u32>,
     }
+    #[derive(Default)]
     struct HistoryPreviewDto {
         text: String,
         truncated: bool,
@@ -1919,6 +2119,7 @@ pub mod ffi {
         connection: u64,
         profile_id: String,
     }
+    #[derive(Default)]
     struct PinChangeDto {
         changed: bool,
         pins: Vec<PinRecordDto>,
@@ -1989,6 +2190,7 @@ pub mod ffi {
         limit: u32,
         error: String,
     }
+    #[derive(Default)]
     struct SavedSqlPathDto {
         path: String,
         error: String,
@@ -1999,6 +2201,7 @@ pub mod ffi {
         open_paths: Vec<String>,
         error: String,
     }
+    #[derive(Default)]
     struct DataDirectoryDto {
         path: String,
         overridden: bool,
@@ -2240,11 +2443,19 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustWorkspaceRecovery;
+        fn workspace_recovery_new() -> Box<RustWorkspaceRecovery>;
+        fn workspace_recovery_step(
+            recovery: &mut RustWorkspaceRecovery,
+            event: RecoveryEventDto,
+            file_busy: bool,
+        ) -> RecoveryStepDto;
+        fn workspace_recovery_status(recovery: &RustWorkspaceRecovery) -> RecoveryStatusDto;
         type QuickSearchQuery;
         fn quick_search_query(query: &str) -> Box<QuickSearchQuery>;
-        fn score(self: &QuickSearchQuery, name: &str) -> i32;
-        fn plan(
-            self: &QuickSearchQuery,
+        fn quick_search_score(query: &QuickSearchQuery, name: &str) -> i32;
+        fn quick_search_plan(
+            query: &QuickSearchQuery,
             destinations: &[QuickSearchDestinationDto],
             editor_rows: u32,
             history_rows: u32,
@@ -2253,11 +2464,15 @@ pub mod ffi {
         fn quick_search_status(facts: &QuickSearchStatusDto) -> String;
         type TextFinderQuery;
         fn text_finder(needle: &str) -> Box<TextFinderQuery>;
-        fn find_all(self: &TextFinderQuery, source: &str, limit: u32) -> Vec<TextRangeDto>;
+        fn text_finder_find_all(
+            finder: &TextFinderQuery,
+            source: &str,
+            limit: u32,
+        ) -> Vec<TextRangeDto>;
         type TextFilterQuery;
         fn text_filter_query(query: &str) -> Box<TextFilterQuery>;
-        fn blank(self: &TextFilterQuery) -> bool;
-        fn accepts(self: &TextFilterQuery, text: &str) -> bool;
+        fn text_filter_blank(filter: &TextFilterQuery) -> bool;
+        fn text_filter_accepts(filter: &TextFilterQuery, text: &str) -> bool;
         type BridgeEngine;
         fn new_engine() -> Box<BridgeEngine>;
         fn new_engine_with_storage(path: &str) -> Box<BridgeEngine>;
@@ -2334,12 +2549,17 @@ pub mod ffi {
         ) -> GridEditTransitionDto;
         fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
         fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
+        fn profile_form_transition(
+            state: ProfileFormStateDto,
+            event: ProfileFormEventDto,
+        ) -> ProfileFormTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
             event: ProfileTestEventDto,
         ) -> ProfileTestTransitionDto;
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
+        fn failure_next_step(error_kind: &str, action: RecoveryHintDto) -> RecoveryHintDto;
         fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
         fn object_action_unavailable_reason(
             action: &str,
@@ -2615,6 +2835,7 @@ pub mod ffi {
             ssh_secret: &str,
             has_ssh_secret: bool,
         ) -> Submit;
+        fn internal_fault_fixture() -> bool;
         fn initialization_error(engine: &BridgeEngine) -> String;
         fn ssh_askpass_exit_code() -> i32;
         fn connect_sqlite(engine: &mut BridgeEngine, path: &str, read_only: bool) -> Submit;
@@ -2840,9 +3061,20 @@ pub mod ffi {
             action: &DatabaseActionDto,
             request_token: u64,
         ) -> Submit;
+        fn has_triggers(driver: &str) -> bool;
+        fn disconnect_question(
+            driver: &str,
+            label: &str,
+            transaction_open: bool,
+            active: bool,
+        ) -> ClosingQuestionDto;
+        fn close_connections_question(
+            drivers: Vec<String>,
+            transaction_open: bool,
+        ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
-        fn sql_file_modes() -> Vec<CodeLabelDto>;
+        fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(
             engine: &mut BridgeEngine,
@@ -2917,6 +3149,7 @@ pub mod ffi {
 pub fn ssh_askpass_exit_code() -> i32 {
     choscordb_driver_api::run_ssh_askpass_if_requested().unwrap_or(-1)
 }
+#[derive(Default)]
 pub struct BridgeEngine {
     events: Option<event_forwarder::EventForwarder>,
     engine: Option<Engine>,
@@ -2960,22 +3193,21 @@ pub(crate) fn drivers(
         Arc::new(choscordb_driver_oracle::OracleDriver),
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
         Arc::new(engines.duckdb_driver()),
+        Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
     let driver_engines = driver_engine::DriverEngines::new(config.storage_path.as_deref());
     let drivers = drivers(&driver_engines);
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        let credentials: Arc<dyn choscordb_credentials::CredentialStore> =
-            if config.storage_path.is_some() {
-                Arc::new(choscordb_credentials::NativeCredentialStore::new())
-            } else {
-                Arc::new(choscordb_credentials::UnavailableStore)
-            };
-        Engine::new_with_credentials(config, drivers, credentials)
-    }));
-    match result {
-        Ok(Ok(engine)) => {
+    let credentials: Arc<dyn choscordb_credentials::CredentialStore> =
+        if config.storage_path.is_some() {
+            Arc::new(choscordb_credentials::NativeCredentialStore::new())
+        } else {
+            Arc::new(choscordb_credentials::UnavailableStore)
+        };
+    match Engine::new_with_credentials(config, drivers, credentials) {
+        Ok(engine) => {
+            fault::listen(&engine.event_signal());
             let leases = Arc::new(Mutex::new(Arena::default()));
             let events = engine.runtime_handle().map(|runtime| {
                 event_forwarder::EventForwarder::new(
@@ -2992,12 +3224,9 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
                 error: String::new(),
             })
         }
-        _ => Box::new(BridgeEngine {
-            events: None,
-            engine: None,
-            driver_engines: driver_engine::DriverEngines::default(),
-            leases: Arc::default(),
+        Err(_) => Box::new(BridgeEngine {
             error: "Application engine initialization failed".into(),
+            ..Default::default()
         }),
     }
 }
@@ -3008,24 +3237,13 @@ fn submit(
     engine: &mut BridgeEngine,
     f: impl FnOnce(&mut Engine) -> std::result::Result<u64, String>,
 ) -> ffi::Submit {
-    match catch_unwind(AssertUnwindSafe(|| {
-        let core = engine.engine.as_mut().ok_or_else(|| engine.error.clone())?;
-        f(core)
-    })) {
-        Ok(Ok(id)) => ffi::Submit {
-            accepted: true,
-            id,
-            error: String::new(),
-        },
-        Ok(Err(error)) => ffi::Submit {
-            error,
-            ..Default::default()
-        },
-        Err(_) => ffi::Submit {
-            error: "Internal command failure".into(),
-            ..Default::default()
-        },
-    }
+    submitted(
+        engine
+            .engine
+            .as_mut()
+            .ok_or_else(|| engine.error.clone())
+            .and_then(f),
+    )
 }
 pub fn connect_sqlite(engine: &mut BridgeEngine, path: &str, read_only: bool) -> ffi::Submit {
     submit(engine, |e| {
@@ -3175,11 +3393,14 @@ fn filter_value(kind: &str, value: String) -> std::result::Result<Option<Value>,
                     "Binary filter value must contain an even number of hexadecimal digits".into(),
                 );
             }
-            let bytes = (0..value.len())
-                .step_by(2)
-                .map(|index| {
-                    u8::from_str_radix(&value[index..index + 2], 16)
-                        .map_err(|_| "Invalid hexadecimal binary filter value".to_string())
+            let bytes = value
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|digits| {
+                    std::str::from_utf8(digits)
+                        .ok()
+                        .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+                        .ok_or_else(|| "Invalid hexadecimal binary filter value".to_string())
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Value::Binary(bytes)
@@ -3308,6 +3529,7 @@ pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
         Ok(0)
     })
 }
+#[derive(Default)]
 pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
 
 pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
@@ -3331,17 +3553,22 @@ pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
             return vec![];
         };
         core.event_signal().acknowledge();
+        let reported = fault::take_event();
         while forwarder.has_capacity() {
             let Some(event) = core.try_event() else {
                 break;
             };
             if forwarder.send(event).is_err() {
-                return vec![event_forwarder::failed()];
+                return std::iter::once(event_forwarder::failed())
+                    .chain(reported)
+                    .collect();
             }
         }
-        forwarder
+        let mut events = forwarder
             .take()
-            .unwrap_or_else(|()| vec![event_forwarder::failed()])
+            .unwrap_or_else(|()| vec![event_forwarder::failed()]);
+        events.extend(reported);
+        events
     }))
     .unwrap_or_else(|_| vec![event_forwarder::failed()])
 }
@@ -3355,40 +3582,37 @@ pub fn sql_execution_range(
     sql_mode: &str,
 ) -> ffi::SqlRange {
     use choscordb_sql_language as language;
-    catch_unwind(|| {
-        let scope = match scope {
-            ffi::ExecutionScope::All => language::ExecutionScope::All,
-            ffi::ExecutionScope::Current => language::ExecutionScope::Current,
-            _ => return ffi::SqlRange::default(),
-        };
-        let dialect = sql_edit::sql_dialect(driver, sql_mode);
-        let Ok(cursor) = usize::try_from(cursor) else {
+    let scope = match scope {
+        ffi::ExecutionScope::All => language::ExecutionScope::All,
+        ffi::ExecutionScope::Current => language::ExecutionScope::Current,
+        _ => return ffi::SqlRange::default(),
+    };
+    let dialect = sql_edit::sql_dialect(driver, sql_mode);
+    let Ok(cursor) = usize::try_from(cursor) else {
+        return ffi::SqlRange::default();
+    };
+    let selection = if selection_start == selection_end {
+        None
+    } else {
+        let (Ok(start), Ok(end)) = (
+            usize::try_from(selection_start),
+            usize::try_from(selection_end),
+        ) else {
             return ffi::SqlRange::default();
         };
-        let selection = if selection_start == selection_end {
-            None
-        } else {
-            let (Ok(start), Ok(end)) = (
-                usize::try_from(selection_start),
-                usize::try_from(selection_end),
-            ) else {
-                return ffi::SqlRange::default();
-            };
-            Some(start..end)
-        };
-        let Some(range) = language::execution_range(sql, cursor, selection, scope, dialect) else {
-            return ffi::SqlRange::default();
-        };
-        let safety = language::classify(&sql[range.clone()], dialect);
-        ffi::SqlRange {
-            valid: true,
-            start: range.start as u64,
-            end: range.end as u64,
-            confirmation_required: safety == language::Safety::ConfirmationRequired,
-            reads_only: language::reads_only(&sql[range.clone()], dialect),
-        }
-    })
-    .unwrap_or_default()
+        Some(start..end)
+    };
+    let Some(range) = language::execution_range(sql, cursor, selection, scope, dialect) else {
+        return ffi::SqlRange::default();
+    };
+    let safety = language::classify(&sql[range.clone()], dialect);
+    ffi::SqlRange {
+        valid: true,
+        start: range.start as u64,
+        end: range.end as u64,
+        confirmation_required: safety == language::Safety::ConfirmationRequired,
+        reads_only: language::reads_only(&sql[range.clone()], dialect),
+    }
 }
 
 pub fn sql_statement_plan(
@@ -3478,86 +3702,74 @@ pub fn object_graph_request(
 }
 
 pub fn release_page_lease(engine: &mut BridgeEngine, lease: u64) -> ffi::Submit {
-    lease_command(|| {
-        engine
-            .leases
-            .lock()
-            .map_err(|_| "Page lease table failed".to_string())?
-            .remove(unpack(lease))
-            .ok_or_else(|| {
-                "The result page is no longer available. Run the query again.".to_string()
-            })?;
-        Ok(lease)
-    })
+    submitted(with_leases(engine, |leases| leases.remove(unpack(lease))).map(|_| lease))
+}
+fn with_leases<T>(
+    engine: &BridgeEngine,
+    f: impl FnOnce(&mut Arena<choscordb_core::PageLease>) -> Option<T>,
+) -> std::result::Result<T, String> {
+    let mut leases = engine
+        .leases
+        .lock()
+        .map_err(|_| "Page lease table failed".to_string())?;
+    f(&mut leases)
+        .ok_or_else(|| "The result page is no longer available. Run the query again.".to_string())
 }
 pub fn shrink_page_lease(engine: &mut BridgeEngine, lease: u64, payload_bytes: u64) -> ffi::Submit {
-    lease_command(|| {
-        let bytes = usize::try_from(payload_bytes)
-            .map_err(|_| "Page allocation size exceeds platform limits".to_string())?;
-        engine
-            .leases
-            .lock()
-            .map_err(|_| "Page lease table failed".to_string())?
-            .get_mut(unpack(lease))
-            .ok_or_else(|| {
-                "The result page is no longer available. Run the query again.".to_string()
-            })?
-            .shrink_to(bytes)
-            .map_err(|e| e.message)?;
-        Ok(lease)
-    })
+    submitted(
+        usize::try_from(payload_bytes)
+            .map_err(|_| "Page allocation size exceeds platform limits".to_string())
+            .and_then(|bytes| {
+                with_leases(engine, |leases| {
+                    leases
+                        .get_mut(unpack(lease))
+                        .map(|page| page.shrink_to(bytes))
+                })
+            })
+            .and_then(|shrunk| shrunk.map(|_| lease).map_err(|error| error.message)),
+    )
 }
-fn lease_command(f: impl FnOnce() -> std::result::Result<u64, String>) -> ffi::Submit {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(id)) => ffi::Submit {
+fn submitted(result: std::result::Result<u64, String>) -> ffi::Submit {
+    match result {
+        Ok(id) => ffi::Submit {
             accepted: true,
             id,
             error: String::new(),
         },
-        Ok(Err(error)) => ffi::Submit {
+        Err(error) => ffi::Submit {
             error,
-            ..Default::default()
-        },
-        Err(_) => ffi::Submit {
-            error: "Page allocation bookkeeping failed".into(),
             ..Default::default()
         },
     }
 }
 pub fn memory_usage(engine: &BridgeEngine) -> ffi::MemoryUsageDto {
-    catch_unwind(AssertUnwindSafe(|| {
-        engine
-            .engine
-            .as_ref()
-            .map(|engine| {
-                let usage = engine.memory_usage();
-                ffi::MemoryUsageDto {
-                    used_bytes: usage.used_bytes as u64,
-                    source_bytes: usage.source_bytes as u64,
-                    peak_bytes: usage.peak_bytes as u64,
-                }
-            })
-            .unwrap_or_default()
-    }))
-    .unwrap_or_default()
+    engine
+        .engine
+        .as_ref()
+        .map(|engine| {
+            let usage = engine.memory_usage();
+            ffi::MemoryUsageDto {
+                used_bytes: usage.used_bytes as u64,
+                source_bytes: usage.source_bytes as u64,
+                peak_bytes: usage.peak_bytes as u64,
+            }
+        })
+        .unwrap_or_default()
 }
 
 pub fn cache_usage(engine: &BridgeEngine) -> ffi::CacheUsageDto {
-    catch_unwind(AssertUnwindSafe(|| {
-        engine
-            .engine
-            .as_ref()
-            .map(|engine| {
-                let usage = engine.cache_usage();
-                ffi::CacheUsageDto {
-                    hits: usage.hits,
-                    misses: usage.misses,
-                    resident_bytes: usage.resident_bytes as u64,
-                }
-            })
-            .unwrap_or_default()
-    }))
-    .unwrap_or_default()
+    engine
+        .engine
+        .as_ref()
+        .map(|engine| {
+            let usage = engine.cache_usage();
+            ffi::CacheUsageDto {
+                hits: usage.hits,
+                misses: usage.misses,
+                resident_bytes: usage.resident_bytes as u64,
+            }
+        })
+        .unwrap_or_default()
 }
 
 pub fn value_preview_rows(
@@ -3699,6 +3911,19 @@ fn refuse_certificate_files(
     Ok(())
 }
 
+fn hop_references(
+    text: &str,
+    problem: &str,
+) -> std::result::Result<std::collections::BTreeMap<String, String>, String> {
+    if text.is_empty() {
+        return Ok(Default::default());
+    }
+    if text.len() > 16 * 1024 {
+        return Err(problem.into());
+    }
+    serde_json::from_str(text).map_err(|_| problem.to_owned())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3748,6 +3973,15 @@ fn profile_with_session_timeout(
                 tls,
             },
             "mariadb" => ProfileConfiguration::Mariadb {
+                proxy,
+                ssh,
+                host: dto.host,
+                port: dto.port,
+                database: dto.database,
+                user: dto.user,
+                tls,
+            },
+            "clickhouse" => ProfileConfiguration::ClickHouse {
                 proxy,
                 ssh,
                 host: dto.host,
@@ -3816,24 +4050,14 @@ fn profile_with_session_timeout(
         tls_credential_ref: (!dto.tls_credential_ref.is_empty()).then_some(dto.tls_credential_ref),
         proxy_credential_ref: (!dto.proxy_credential_ref.is_empty())
             .then_some(dto.proxy_credential_ref),
-        ssh_jump_credential_refs: if dto.ssh_jump_credential_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_credential_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH hop credential references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_credential_refs)
-                .map_err(|_| "Invalid SSH hop credential references".to_string())?
-        },
-        ssh_jump_private_key_refs: if dto.ssh_jump_private_key_refs.is_empty() {
-            Default::default()
-        } else {
-            if dto.ssh_jump_private_key_refs.len() > 16 * 1024 {
-                return Err("Invalid SSH inline key references".into());
-            }
-            serde_json::from_str(&dto.ssh_jump_private_key_refs)
-                .map_err(|_| "Invalid SSH inline key references".to_string())?
-        },
+        ssh_jump_credential_refs: hop_references(
+            &dto.ssh_jump_credential_refs,
+            "Invalid SSH hop credential references",
+        )?,
+        ssh_jump_private_key_refs: hop_references(
+            &dto.ssh_jump_private_key_refs,
+            "Invalid SSH inline key references",
+        )?,
     };
     let configured_ssh = profile.configuration.ssh();
     let active_hops = configured_ssh

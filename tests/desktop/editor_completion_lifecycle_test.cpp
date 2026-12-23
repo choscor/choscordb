@@ -123,6 +123,8 @@ class EditorCompletionLifecycleTest : public QObject {
         case 7:
             QTest::keyClick(editor.get(), Qt::Key_Escape);
             break;
+        default:
+            break;
         }
         release.release();
         blocker.waitForFinished();

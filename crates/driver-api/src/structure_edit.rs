@@ -215,7 +215,7 @@ impl StructureChangeKind {
             return Some("A new table has no columns, indexes or keys to change yet.");
         }
         if new_table {
-            return None;
+            return dialect.create_reason(self);
         }
         dialect.rebuild_reason(self)
     }
@@ -224,6 +224,9 @@ impl StructureChangeKind {
 pub trait StructureDialect: Send + Sync {
     fn sql(&self) -> GridEditDriver;
     fn column_types(&self) -> &'static [&'static str];
+    fn create_reason(&self, _kind: StructureChangeKind) -> Option<&'static str> {
+        None
+    }
     fn rebuild_reason(&self, kind: StructureChangeKind) -> Option<&'static str>;
     fn column_alter_reason(&self) -> Option<&'static str>;
     fn column_comment_reason(&self) -> Option<&'static str>;
@@ -340,9 +343,24 @@ impl Dialect {
         self.driver == GridEditDriver::SqlServer
     }
 
+    fn clickhouse(&self) -> bool {
+        self.driver == GridEditDriver::ClickHouse
+    }
+
+    fn inline_comments(&self) -> bool {
+        self.mysql() || self.clickhouse()
+    }
+
+    fn data_type(&self, text: &str) -> Checked<String> {
+        if self.clickhouse() {
+            crate::clickhouse::data_type(text)
+        } else {
+            data_type(text)
+        }
+    }
+
     fn name(&self, name: &str) -> Checked<String> {
-        quoted(name, identifier_delimiter(self.driver))
-            .map_err(|_| format!("The name {name:?} is not valid."))
+        quoted(name, self.driver).map_err(|_| format!("The name {name:?} is not valid."))
     }
 
     fn joined(&self, names: &[String], separator: &str) -> Checked<String> {
@@ -365,27 +383,34 @@ impl Dialect {
         if self.mysql() && text.contains('\\') {
             return Err("A MySQL column comment cannot contain a backslash.".into());
         }
+        if self.clickhouse() {
+            return Ok(crate::clickhouse::literal(text));
+        }
         Ok(format!("'{}'", text.replace('\'', "''")))
     }
 }
 
-fn hides_more_sql(text: &str) -> bool {
-    let mut depth = 0usize;
+pub(crate) fn hides_more_sql(text: &str) -> bool {
+    let mut open = Vec::new();
     let mut quote: Option<char> = None;
     for c in text.chars() {
         match (quote, c) {
             (Some(open), _) if c == open => quote = None,
             (Some(_), _) => {}
             (None, '\'' | '"') => quote = Some(c),
-            (None, '(') => depth += 1,
-            (None, ')') if depth == 0 => return true,
-            (None, ')') => depth -= 1,
-            (None, ',') if depth == 0 => return true,
+            (None, '(') => open.push(')'),
+            (None, '[') => open.push(']'),
+            (None, ')' | ']') if open.pop() != Some(c) => return true,
+            (None, ',') if open.is_empty() => return true,
             (None, '$') => return true,
             _ => {}
         }
     }
-    depth > 0 || quote.is_some()
+    !open.is_empty() || quote.is_some()
+}
+
+pub(crate) fn invalid_type(text: &str) -> String {
+    format!("The type {text:?} is not valid.")
 }
 
 fn data_type(text: &str) -> Checked<String> {
@@ -397,11 +422,11 @@ fn data_type(text: &str) -> Checked<String> {
     if valid {
         Ok(text.to_owned())
     } else {
-        Err(format!("The type {text:?} is not valid."))
+        Err(invalid_type(text))
     }
 }
 
-fn expression(text: &str) -> Checked<String> {
+pub(crate) fn expression(text: &str) -> Checked<String> {
     if text.len() > 1024
         || text.contains(';')
         || text.contains('\0')
@@ -466,6 +491,15 @@ struct Planner<'a> {
     statements: Vec<String>,
     after: Vec<String>,
     primary_key: bool,
+    engine: String,
+}
+
+struct ColumnEdit<'a> {
+    new_type: Option<&'a str>,
+    nullable: Option<bool>,
+    default: Option<&'a str>,
+    drop_default: bool,
+    comment: Option<&'a str>,
 }
 
 impl Planner<'_> {
@@ -517,12 +551,17 @@ impl Planner<'_> {
         default: Option<&str>,
         comment: Option<&str>,
     ) -> Checked<String> {
-        let mut definition = format!("{} {data_type}", self.dialect.name(name)?);
-        definition.push_str(if nullable { "" } else { " NOT NULL" });
+        let mut definition = if self.dialect.clickhouse() {
+            let data_type = crate::clickhouse::column_type(data_type, nullable)?;
+            format!("{} {data_type}", self.dialect.name(name)?)
+        } else {
+            let rule = if nullable { "" } else { " NOT NULL" };
+            format!("{} {data_type}{rule}", self.dialect.name(name)?)
+        };
         if let Some(default) = default {
             definition.push_str(&format!(" DEFAULT {default}"));
         }
-        if let (true, Some(comment)) = (self.dialect.mysql(), comment) {
+        if let (true, Some(comment)) = (self.dialect.inline_comments(), comment) {
             definition.push_str(&format!(" COMMENT {}", self.dialect.literal(comment)?));
         }
         Ok(definition)
@@ -574,37 +613,8 @@ impl Planner<'_> {
                 Ok(())
             }
             StructureChangeKind::AddIndex => self.add_index(change),
-            StructureChangeKind::DropIndex => {
-                let index = change.required("index")?;
-                if !self.indexes.contains(&index) {
-                    return Err(format!("The table has no index {index}."));
-                }
-                self.indexes.retain(|existing| *existing != index);
-                let statement = if self.dialect.mysql() || self.dialect.tsql() {
-                    format!(
-                        "DROP INDEX {} ON {}",
-                        self.dialect.name(&index)?,
-                        self.table.qualified_name
-                    )
-                } else {
-                    format!("DROP INDEX {}", self.index_name(&index)?)
-                };
-                self.statements.push(statement);
-                Ok(())
-            }
-            StructureChangeKind::PrimaryKey => {
-                if self.primary_key {
-                    return Err("A table has only one primary key.".into());
-                }
-                self.primary_key = true;
-                let columns = self.existing_columns(change.list("columns"))?;
-                if self.table.new_table {
-                    self.constraints.push(format!("PRIMARY KEY ({columns})"));
-                } else {
-                    self.alter(format!("ADD PRIMARY KEY ({columns})"));
-                }
-                Ok(())
-            }
+            StructureChangeKind::DropIndex => self.drop_index(change),
+            StructureChangeKind::PrimaryKey => self.add_primary_key(change),
             StructureChangeKind::AddForeignKey => self.add_foreign_key(change),
             StructureChangeKind::DropKey => {
                 let name = change.required("key")?;
@@ -633,7 +643,7 @@ impl Planner<'_> {
         if self.columns.iter().any(|column| column.name == name) {
             return Err(format!("The table already has a column {name}."));
         }
-        let data_type = data_type(&change.required("type")?)?;
+        let data_type = self.dialect.data_type(&change.required("type")?)?;
         let nullable = !change.flag("not_null");
         let default = change.text("default").map(|d| expression(&d)).transpose()?;
         let comment = change.text("comment");
@@ -659,7 +669,7 @@ impl Planner<'_> {
             };
             self.alter(format!("{verb} {definition}"));
         }
-        if let (false, Some(comment)) = (self.dialect.mysql(), &comment) {
+        if let (false, Some(comment)) = (self.dialect.inline_comments(), &comment) {
             self.comment(&name, comment)?;
         }
         self.columns.push(StructureColumn {
@@ -670,11 +680,50 @@ impl Planner<'_> {
         Ok(())
     }
 
+    fn change_clickhouse_column(
+        &mut self,
+        current: &StructureColumn,
+        column: &str,
+        edit: ColumnEdit<'_>,
+    ) -> Checked<Option<String>> {
+        use crate::clickhouse::{allows_null, column_type, nullable_type, required_type};
+        let target = match (edit.new_type, edit.nullable) {
+            (None, None) => None,
+            (None, Some(false)) => Some(required_type(&current.data_type)),
+            (None, Some(true)) => Some(nullable_type(&current.data_type)?),
+            (Some(new_type), None) if allows_null(new_type) => Some(new_type.to_owned()),
+            (Some(new_type), rule) => {
+                Some(column_type(new_type, rule.unwrap_or(current.nullable))?)
+            }
+        };
+        if target.is_some() || edit.default.is_some() {
+            let mut clause = format!("MODIFY COLUMN {column}");
+            if let Some(target) = &target {
+                clause.push_str(&format!(" {target}"));
+            }
+            if let Some(default) = edit.default {
+                clause.push_str(&format!(" DEFAULT {default}"));
+            }
+            self.alter(clause);
+        }
+        if edit.drop_default {
+            self.alter(format!("MODIFY COLUMN {column} REMOVE DEFAULT"));
+        }
+        if let Some(comment) = edit.comment {
+            let comment = self.dialect.literal(comment)?;
+            self.alter(format!("COMMENT COLUMN {column} {comment}"));
+        }
+        Ok(target)
+    }
+
     fn change_column(&mut self, change: &StructureChange) -> Checked<()> {
         let current = self.column(&change.required("column")?)?;
         let rename = change.text("name").filter(|name| *name != current.name);
-        let new_type = change.text("type").map(|t| data_type(&t)).transpose()?;
-        let nullable = match change.text("nullability").as_deref() {
+        let mut new_type = change
+            .text("type")
+            .map(|t| self.dialect.data_type(&t))
+            .transpose()?;
+        let mut nullable = match change.text("nullability").as_deref() {
             None | Some("keep") => None,
             Some("null") => Some(true),
             Some("not_null") => Some(false),
@@ -719,6 +768,18 @@ impl Planner<'_> {
             if drop_default {
                 self.alter(format!("ALTER COLUMN {column} DROP DEFAULT"));
             }
+        } else if self.dialect.clickhouse() {
+            let edit = ColumnEdit {
+                new_type: new_type.as_deref(),
+                nullable,
+                default: default.as_deref(),
+                drop_default,
+                comment: comment.as_deref(),
+            };
+            if let Some(target) = self.change_clickhouse_column(&current, &column, edit)? {
+                nullable = Some(crate::clickhouse::allows_null(&target));
+                new_type = Some(target);
+            }
         } else if self.dialect.tsql() {
             if comment.is_some()
                 && let Some(reason) = self.rules.column_comment_reason()
@@ -761,38 +822,88 @@ impl Planner<'_> {
                 self.comment(&current.name, comment)?;
             }
         }
-        if let Some(name) = rename {
+        if let Some(name) = &rename {
             if self.dialect.tsql() {
                 self.statements.push(format!(
                     "EXEC sp_rename N{}, N{}, N'COLUMN'",
                     self.dialect
                         .literal(&format!("{}.{column}", self.table.qualified_name))?,
-                    self.dialect.literal(&name)?
+                    self.dialect.literal(name)?
                 ));
             } else {
-                let clause = format!("RENAME COLUMN {column} TO {}", self.dialect.name(&name)?);
+                let clause = format!("RENAME COLUMN {column} TO {}", self.dialect.name(name)?);
                 self.alter(clause);
             }
-            if let Some(entry) = self
-                .columns
-                .iter_mut()
-                .find(|entry| entry.name == current.name)
-            {
-                entry.name = name;
+        }
+        self.record_column(&current.name, rename, new_type, nullable);
+        Ok(())
+    }
+
+    fn record_column(
+        &mut self,
+        column: &str,
+        rename: Option<String>,
+        data_type: Option<String>,
+        nullable: Option<bool>,
+    ) {
+        if let Some(entry) = self.columns.iter_mut().find(|entry| entry.name == column) {
+            entry.data_type = data_type.unwrap_or_else(|| std::mem::take(&mut entry.data_type));
+            entry.nullable = nullable.unwrap_or(entry.nullable);
+            entry.name = rename.unwrap_or_else(|| std::mem::take(&mut entry.name));
+        }
+    }
+
+    fn drop_index(&mut self, change: &StructureChange) -> Checked<()> {
+        let index = change.required("index")?;
+        if !self.indexes.contains(&index) {
+            return Err(format!("The table has no index {index}."));
+        }
+        self.indexes.retain(|existing| *existing != index);
+        if self.dialect.clickhouse() {
+            let clause = format!("DROP INDEX {}", self.dialect.name(&index)?);
+            self.alter(clause);
+            return Ok(());
+        }
+        let statement = if self.dialect.mysql() || self.dialect.tsql() {
+            format!(
+                "DROP INDEX {} ON {}",
+                self.dialect.name(&index)?,
+                self.table.qualified_name
+            )
+        } else {
+            format!("DROP INDEX {}", self.index_name(&index)?)
+        };
+        self.statements.push(statement);
+        Ok(())
+    }
+
+    fn add_primary_key(&mut self, change: &StructureChange) -> Checked<()> {
+        if self.primary_key {
+            return Err("A table has only one primary key.".into());
+        }
+        self.primary_key = true;
+        let names = change.list("columns");
+        let columns = self.existing_columns(names.clone())?;
+        if self.dialect.clickhouse() {
+            return self.sorting_key(names, columns);
+        }
+        if self.table.new_table {
+            self.constraints.push(format!("PRIMARY KEY ({columns})"));
+        } else {
+            self.alter(format!("ADD PRIMARY KEY ({columns})"));
+        }
+        Ok(())
+    }
+
+    fn sorting_key(&mut self, names: Vec<String>, columns: String) -> Checked<()> {
+        for name in names {
+            if self.column(&name)?.nullable {
+                return Err(format!(
+                    "The primary key column {name} allows NULL. Require a value for it."
+                ));
             }
         }
-        if let Some(entry) = self
-            .columns
-            .iter_mut()
-            .find(|entry| entry.name == current.name)
-        {
-            if let Some(new_type) = new_type {
-                entry.data_type = new_type;
-            }
-            if let Some(nullable) = nullable {
-                entry.nullable = nullable;
-            }
-        }
+        self.engine = crate::clickhouse::table_engine(Some(&columns));
         Ok(())
     }
 
@@ -802,6 +913,25 @@ impl Planner<'_> {
             return Err(format!("The table already has an index {name}."));
         }
         let columns = self.existing_columns(change.list("columns"))?;
+        if self.dialect.clickhouse() {
+            if change.flag("unique") {
+                return Err("ClickHouse has no unique indexes.".into());
+            }
+            let clause = format!(
+                "ADD INDEX {} ({columns}) TYPE minmax GRANULARITY 1",
+                self.dialect.name(&name)?
+            );
+            if self.table.new_table {
+                self.after.push(format!(
+                    "ALTER TABLE {} {clause}",
+                    self.table.qualified_name
+                ));
+            } else {
+                self.alter(clause);
+            }
+            self.indexes.push(name);
+            return Ok(());
+        }
         let unique = if change.flag("unique") { "UNIQUE " } else { "" };
         let statement = if self.dialect.driver == GridEditDriver::Sqlite {
             let parts = self.table_parts();
@@ -864,10 +994,7 @@ pub fn plan_structure(
     changes: &[StructureChange],
 ) -> Result<Vec<String>, StructureError> {
     let failure = |change: Option<usize>, message: String| StructureError { change, message };
-    if !valid_qualified(
-        &table.qualified_name,
-        identifier_delimiter(rules.sql()) as u8,
-    ) {
+    if !valid_qualified(&table.qualified_name, rules.sql()) {
         return Err(failure(None, "The table name is not valid.".into()));
     }
     if changes.is_empty() {
@@ -886,6 +1013,11 @@ pub fn plan_structure(
         statements: Vec::new(),
         after: Vec::new(),
         primary_key: false,
+        engine: if rules.sql() == GridEditDriver::ClickHouse {
+            crate::clickhouse::table_engine(None)
+        } else {
+            String::new()
+        },
     };
     for (index, change) in changes.iter().enumerate() {
         planner
@@ -908,9 +1040,10 @@ pub fn plan_structure(
         .map(|line| format!("  {line}"))
         .collect();
     let mut statements = vec![format!(
-        "CREATE TABLE {} (\n{}\n)",
+        "CREATE TABLE {} (\n{}\n){}",
         table.qualified_name,
-        body.join(",\n")
+        body.join(",\n"),
+        planner.engine
     )];
     statements.extend(planner.after);
     Ok(statements)

@@ -297,6 +297,9 @@ pub(crate) enum Native {
     TimestampMs,
     TimestampNs,
     TimestampTz,
+    TimestampTzNs,
+    Bignum,
+    Geometry,
     Interval,
     Uuid,
     Null,
@@ -338,8 +341,11 @@ impl Native {
             30 => Self::TimeTz,
             31 => Self::TimestampTz,
             32 => Self::UHugeInt,
+            35 => Self::Bignum,
             36 => Self::Null,
             39 => Self::TimeNs,
+            40 => Self::Geometry,
+            42 => Self::TimestampTzNs,
             id => Self::Other(id),
         }
     }
@@ -907,6 +913,16 @@ impl Chunk {
     }
 }
 
+impl RawInterval {
+    fn cell<'a>(self) -> Cell<'a> {
+        Cell::Interval {
+            months: self.months,
+            days: self.days,
+            micros: self.micros,
+        }
+    }
+}
+
 impl Vector {
     pub(crate) fn cell<'a>(&'a self, native: &'a Native, row: usize) -> Cell<'a> {
         if row >= self.rows {
@@ -951,7 +967,8 @@ impl Vector {
                 | Native::TimestampS
                 | Native::TimestampMs
                 | Native::TimestampNs
-                | Native::TimestampTz => Cell::Integer(self.at::<i64>(row).into()),
+                | Native::TimestampTz
+                | Native::TimestampTzNs => Cell::Integer(self.at::<i64>(row).into()),
                 Native::UTinyInt => Cell::Integer(self.at::<u8>(row).into()),
                 Native::USmallInt => Cell::Integer(self.at::<u16>(row).into()),
                 Native::UInteger => Cell::Integer(self.at::<u32>(row).into()),
@@ -966,19 +983,12 @@ impl Vector {
                     10..=18 => self.at::<i64>(row).into(),
                     _ => self.huge(row),
                 }),
-                Native::Varchar | Native::Blob | Native::Bit => Cell::Bytes(self.bytes(row)),
-                Native::Interval => {
-                    let RawInterval {
-                        months,
-                        days,
-                        micros,
-                    } = self.at(row);
-                    Cell::Interval {
-                        months,
-                        days,
-                        micros,
-                    }
-                }
+                Native::Varchar
+                | Native::Blob
+                | Native::Bit
+                | Native::Bignum
+                | Native::Geometry => Cell::Bytes(self.bytes(row)),
+                Native::Interval => self.at::<RawInterval>(row).cell(),
                 Native::Enum(labels) => {
                     let position = match labels.len() {
                         0..=0xFF => self.at::<u8>(row).into(),

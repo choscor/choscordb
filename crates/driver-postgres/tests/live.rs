@@ -142,42 +142,28 @@ async fn unfamiliar_values_keep_server_text_and_native_binary_across_results() {
         assert_eq!(page.rows[1][1], Value::Binary(vec![]));
         assert_eq!(page.rows[2][1], Value::Null);
         for (column, expected, database_type) in [
-            (2, "{1,2}", "_int4"),
+            (2, "{1,2}", "integer[]"),
             (3, "A-1", "universal_values.code"),
-            (4, "ready", "mood"),
-            (5, "(7,hello)", "pair"),
+            (4, "ready", "universal_values.mood"),
+            (5, "(7,hello)", "universal_values.pair"),
             (6, "1 day 02:03:04", "interval"),
             (7, "(2,3)", "point"),
             (8, "{9,8}", "universal_values.number_list"),
         ] {
-            let Value::FallbackText {
-                text,
-                database_type: actual_type,
-            } = &page.rows[0][column]
-            else {
-                panic!(
-                    "column {column} did not use text fallback; column metadata {:?}",
-                    cursor.columns()[column]
-                );
-            };
-            assert_eq!(text, expected, "column {column}");
-            assert_eq!(actual_type, database_type, "column {column}");
+            assert_eq!(
+                page.rows[0][column],
+                Value::Text(expected.into()),
+                "column {column}"
+            );
+            assert_eq!(
+                cursor.columns()[column].database_type,
+                database_type,
+                "column {column}"
+            );
             assert_eq!(page.rows[2][column], Value::Null);
         }
-        assert_eq!(
-            page.rows[1][2],
-            Value::FallbackText {
-                text: "{}".into(),
-                database_type: "_int4".into()
-            }
-        );
-        assert_eq!(
-            page.rows[1][3],
-            Value::FallbackText {
-                text: "".into(),
-                database_type: "universal_values.code".into()
-            }
-        );
+        assert_eq!(page.rows[1][2], Value::Text("{}".into()));
+        assert_eq!(page.rows[1][3], Value::Text("".into()));
         cursor.close().await.unwrap();
     }
     let mut cursor = connection
@@ -199,27 +185,9 @@ async fn unfamiliar_values_keep_server_text_and_native_binary_across_results() {
         .unwrap();
     assert_eq!(page.rows.len(), 3);
     assert_eq!(page.rows[0][0], Value::Integer(1));
-    assert_eq!(
-        page.rows[0][2],
-        Value::FallbackText {
-            text: "{1,2}".into(),
-            database_type: "_int4".into()
-        }
-    );
-    assert_eq!(
-        page.rows[0][3],
-        Value::FallbackText {
-            text: "A-1".into(),
-            database_type: "universal_values.code".into()
-        }
-    );
-    assert_eq!(
-        page.rows[0][8],
-        Value::FallbackText {
-            text: "{9,8}".into(),
-            database_type: "universal_values.number_list".into()
-        }
-    );
+    assert_eq!(page.rows[0][2], Value::Text("{1,2}".into()));
+    assert_eq!(page.rows[0][3], Value::Text("A-1".into()));
+    assert_eq!(page.rows[0][8], Value::Text("{9,8}".into()));
     cursor.close().await.unwrap();
     drop(connection);
     admin
@@ -265,15 +233,15 @@ async fn large_fallback_is_chunk_readable_and_sql_portal_executes_once() {
         assert_eq!(page.rows.len(), expected_len);
         observed.extend(page.rows.iter().map(|row| row[0].clone()));
         for row in &page.rows {
-            let Value::DeferredFallback {
+            let Value::Deferred {
                 handle,
                 byte_length,
                 database_type,
             } = &row[1]
             else {
-                panic!("large array must have a deferred text representation");
+                panic!("large array must be deferred");
             };
-            assert_eq!(database_type, "_text");
+            assert_eq!(database_type, "text[]");
             assert_eq!(*byte_length, 70002);
             let first = reader.read_chunk(*handle, 0, 64 * 1024).unwrap();
             let second = reader
@@ -377,18 +345,12 @@ async fn invalid_server_text_marks_only_the_affected_cell_unavailable() {
         assert_eq!(
             page.rows[0][2],
             Value::Unavailable {
-                database_type: "_text".into(),
+                database_type: "text[]".into(),
                 reason: "Invalid server text encoding".into(),
             }
         );
         assert_eq!(page.rows[1][1], Value::Text("healthy".into()));
-        assert_eq!(
-            page.rows[1][2],
-            Value::FallbackText {
-                text: "{fine}".into(),
-                database_type: "_text".into(),
-            }
-        );
+        assert_eq!(page.rows[1][2], Value::Text("{fine}".into()));
         assert_eq!(page.rows[2][2], Value::Null);
         cursor.close().await.unwrap();
     }
@@ -603,6 +565,99 @@ async fn reviewed_batch_is_atomic_and_binds_values() {
         vec![vec![Value::Text("a'b".into())]]
     );
     run(&mut *c, "DROP TABLE choscordb_edit_batch", true).await;
+}
+#[tokio::test]
+#[ignore = "requires disposable live PostgreSQL fixture"]
+async fn rows_of_a_query_result_are_editable_for_each_comparable_type() {
+    let mut connection = PostgresDriver.connect(settings()).await.unwrap();
+    run(
+        &mut *connection,
+        "CREATE TEMP TABLE typed_rows(
+             id integer PRIMARY KEY, big bigint, small smallint, flag boolean, note text,
+             token uuid, day date, moment time, moment_zone time with time zone,
+             stamp timestamp, stamp_zone timestamptz, ratio real, exact double precision,
+             amount numeric(8,2), label varchar(20), code char(4), body jsonb)",
+        true,
+    )
+    .await;
+    run(
+        &mut *connection,
+        "INSERT INTO typed_rows VALUES (1, 2, 3, true, 'before',
+             '00000000-0000-0000-0000-000000000001', '2024-02-29', '01:02:03.5', '01:02:03+02',
+             '2024-02-29 01:02:03', '2024-02-29 01:02:03+00', 0.1, 0.1, 12.50, 'label', 'ab',
+             '{\"a\": 1}')",
+        true,
+    )
+    .await;
+    let mut cursor = connection
+        .execute("SELECT * FROM typed_rows", QueryOptions::default())
+        .await
+        .unwrap();
+    let columns = cursor.columns().to_vec();
+    let original = cursor
+        .fetch_page(PageSize::default())
+        .await
+        .unwrap()
+        .rows
+        .remove(0);
+    drop(cursor);
+    connection.commit().await.unwrap();
+    let mut request = GridEditRequest {
+        driver: GridEditDriver::Postgres,
+        qualified_name: "\"typed_rows\"".into(),
+        parameter_style: "$".into(),
+        reason: String::new(),
+        object_read_only: false,
+        columns: columns
+            .iter()
+            .map(|column| GridEditColumn {
+                name: column.name.clone(),
+                result_name: column.name.clone(),
+                database_type: column.database_type.clone(),
+                key: column.name == "id",
+                generated: false,
+                enum_source_column: String::new(),
+                enum_choices: vec![],
+            })
+            .collect(),
+        rows: vec![],
+    };
+    for column in &request.columns {
+        let mut single = request.clone();
+        single.columns = vec![GridEditColumn {
+            key: true,
+            ..column.clone()
+        }];
+        assert!(
+            grid_editability(&single).can_delete,
+            "a {} column stops the edit",
+            column.database_type
+        );
+    }
+    let mut current = original.clone();
+    current[4] = Value::Text("after".into());
+    let touched = (0..columns.len()).map(|index| index == 4).collect();
+    request.rows = vec![GridEditRow {
+        current,
+        original,
+        touched,
+        expressions: vec![],
+        inserted: false,
+        deleted: false,
+    }];
+    let plan = plan_grid_edits(&request).unwrap();
+    let statements = plan
+        .statements
+        .into_iter()
+        .map(|planned| planned.statement)
+        .collect();
+    connection
+        .apply_edit_batch(EditBatch { statements })
+        .await
+        .unwrap();
+    let rows = run(&mut *connection, "SELECT note FROM typed_rows", true).await;
+    assert_eq!(rows, vec![vec![Value::Text("after".into())]]);
+    connection.close().await.unwrap();
 }
 #[tokio::test]
 #[ignore = "requires disposable live PostgreSQL fixture"]

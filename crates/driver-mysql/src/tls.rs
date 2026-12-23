@@ -1,5 +1,8 @@
+use crate::connection::Server;
 use choscordb_driver_api::{DriverError, ErrorKind, Result, TlsIdentity, TlsMode};
-use choscordb_tls_material::{TlsPolicy, client_identity, root_certificates, ssl_unavailable};
+use choscordb_tls_material::{
+    client_certificate_refused, client_identity, root_certificates, ssl_unavailable,
+};
 use mysql_async::{ClientIdentity, SslOpts};
 use std::path::PathBuf;
 
@@ -38,15 +41,26 @@ pub async fn options(
     .map_err(|_| DriverError::new(ErrorKind::Internal, "MySQL TLS worker failed"))?
 }
 
-pub fn failure(policy: &TlsPolicy, error: mysql_async::Error) -> DriverError {
+pub(crate) fn failure(server: &Server, error: mysql_async::Error) -> DriverError {
     match error {
         mysql_async::Error::Io(mysql_async::IoError::Tls(error)) => {
-            policy.handshake_failure(&error.to_string())
+            server.tls.handshake_failure(&error.to_string())
         }
         mysql_async::Error::Driver(mysql_async::DriverError::NoClientSslFlagFromServer) => {
             ssl_unavailable()
         }
-        error => super::normalize(error),
+        mysql_async::Error::Io(mysql_async::IoError::Io(error)) => {
+            client_certificate_refused(&error.to_string())
+                .unwrap_or_else(|| server.address.connection_failure(&error))
+        }
+        error => {
+            let error = super::normalize(error);
+            if error.kind == ErrorKind::Disconnected {
+                server.address.closed_early()
+            } else {
+                error
+            }
+        }
     }
 }
 

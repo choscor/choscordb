@@ -16,7 +16,7 @@ pub enum UpdatePreferenceError {
     Malformed,
     #[error("Update preference file is too large")]
     TooLarge,
-    #[error("Could not access update settings: {0}")]
+    #[error("Could not access update settings: {}", choscordb_driver_api::disk_failure(.0))]
     Io(#[from] std::io::Error),
 }
 
@@ -224,7 +224,7 @@ fn read_registry_consent(
     };
     let value = match raw.vtype {
         REG_DWORD if raw.bytes.len() == 4 => {
-            match u32::from_le_bytes(raw.bytes.try_into().expect("four bytes")) {
+            match u32::from_le_bytes(raw.bytes.as_ref().try_into().expect("four bytes")) {
                 0 => false,
                 1 => true,
                 _ => return Err(UpdatePreferenceError::Malformed),

@@ -110,6 +110,8 @@ Qt cannot draw some Kumo effects. The design system uses these replacements:
 - Qt has no backdrop blur. A dialog dims the window with `kumo-recessed` at 80% and no blur.
 - Qt has no inset shadow. The top inner row of an emphasis button uses the lighter emphasis color in place of the Kumo inner highlight.
 - Qt cannot draw the Kumo `shadow-sm` of a segment, the `kumo-hairline/70` ring of a track or the 0.3px toast ring.
+- A line of 1 px is blurred at a display scale of 125% or 150%. Paint a border or a filled shape with `pixelFrame`.
+  It moves the edges to the pixels of the display. `screen-scaling` checks each screen.
 - The QSS border painter draws each corner as two square-capped arcs, and the corners look rough.
   Thus `ControlStyle` paints the field ring as one anti-aliased rounded path (`field/field.cpp`).
 - Qt 6.8 ignores the padding of a table item without a border or a background.
@@ -166,6 +168,11 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Item views set the keyboard focus flag on each row, so the flag alone does not show keyboard focus.
   Painted rows use `showsKeyboardFocus` (`field/focus_indicator.h`) to read the window attribute.
   A combo box has only the field focus frame.
+  The frame belongs to the window or to the scroll area. A tight parent cuts the ring.
+- **Areas of the window:** Tab indents in the SQL editor and goes to the next cell in a grid.
+  F6 and Shift+F6 leave them. `focusNextArea` (`desktop/app/window_areas.h`) selects the last control that had the focus in that area.
+- **Focus in a dialog:** Tab goes one time to a group of choices, on the selected choice. The arrow keys go to the other choices.
+  `DialogSections::addFormRow` gives the text of the label to the field as its accessible name.
 - **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
   A field that starts work becomes read-only and keeps the focus.
   If a query toolbar control becomes disabled or hidden, the editor gets the focus.
@@ -222,7 +229,11 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Rust makes the count text (`pending_changes_text`, `change_count_text`).
 - **Status line fields:** The line does not show the source name or the memory size. The tooltip and the accessible description give them.
 - **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
-- **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
+- **Failure text:** Rust makes the sentence of a failure: what failed, the reason and the next step (`failure_text`).
+  Use `reportFailure` or `EngineAdapter::failureMessage`. The `ui-policy` gate refuses a "Could not" text without a next step.
+- **Next step:** `failure_hint` in `crates/driver-api/src/row_status.rs` gives one next step for each error type.
+  When you add an `ErrorKind`, Rust does not compile until you give it a next step.
+  A failure shows one next step only.
 
 - **Loading:** The spinner shows each load in the place of its result.
   A navigator row shows the `IconSmall` `Loader` mark, because a row has no space for a spinner.

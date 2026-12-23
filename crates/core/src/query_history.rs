@@ -40,7 +40,12 @@ impl Write {
         storage
             .record_history(&entry, now())
             .map(|_| ())
-            .map_err(|_| DriverError::new(ErrorKind::Io, "Could not save query history"))
+            .map_err(|error| {
+                DriverError::new(
+                    ErrorKind::Io,
+                    error.describe("Could not save query history."),
+                )
+            })
     }
 }
 pub(crate) fn now() -> i64 {
@@ -146,7 +151,7 @@ impl Ticket {
         self.finish(
             match kind {
                 ErrorKind::Cancelled => HistoryStatus::Cancelled,
-                ErrorKind::Disconnected => HistoryStatus::Disconnected,
+                ErrorKind::Disconnected | ErrorKind::OutcomeUnknown => HistoryStatus::Disconnected,
                 _ => HistoryStatus::Failed,
             },
             None,

@@ -50,7 +50,7 @@ class ToastRegion final : public QLabel {
         int count = 0;
     };
     void renderNotice(const Notice& notice);
-    [[nodiscard]] std::optional<Notice> replacingNotice() const;
+    [[nodiscard]] Notice replacingNotice() const;
     void refreshReplacingNotice();
     void display(const QString& text);
     void renderToast(const QString& title, const QString& body, ToastVariant variant,

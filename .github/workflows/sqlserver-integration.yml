@@ -48,3 +48,5 @@ jobs:
         run: cargo test -p choscordb-driver-mssql --locked -- --include-ignored --test-threads=1
       - name: Run SQL Server core integration tests
         run: cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
+      - name: Show every SQL Server column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored sqlserver_shows

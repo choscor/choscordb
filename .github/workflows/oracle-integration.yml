@@ -51,3 +51,5 @@ jobs:
         run: cargo test -p choscordb-driver-oracle --locked -- --include-ignored --test-threads=1
       - name: Run Oracle core integration tests
         run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
+      - name: Show every Oracle column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored oracle_shows

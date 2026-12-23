@@ -15,6 +15,30 @@ pub enum ErrorKind {
     ResourceLimit,
     Io,
     Internal,
+    OutcomeUnknown,
+}
+impl ErrorKind {
+    pub const ALL: [Self; 14] = [
+        Self::InvalidInput,
+        Self::Connection,
+        Self::Authentication,
+        Self::Tls,
+        Self::Query,
+        Self::Cancelled,
+        Self::Timeout,
+        Self::Disconnected,
+        Self::Unsupported,
+        Self::StaleHandle,
+        Self::ResourceLimit,
+        Self::Io,
+        Self::Internal,
+        Self::OutcomeUnknown,
+    ];
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| format!("{kind:?}") == name)
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct DriverError {

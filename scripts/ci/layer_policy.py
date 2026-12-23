@@ -27,6 +27,8 @@ CRATE_LAYERS = {
     "driver-api": CONTRACTS,
     "core": COMPOSITION,
     "bridge": COMPOSITION_ROOT,
+    "crash-tests": COMPOSITION_ROOT,
+    "fuzz-targets": COMPOSITION_ROOT,
 }
 DRIVER = re.compile(r"^driver-(?!api$)")
 LAYERED_SECTIONS = ("dependencies", "build-dependencies")
