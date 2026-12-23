@@ -67,6 +67,7 @@ pub use closing_question::{
     ClosingQuestion, ClosingWork, close_connections_question, disconnect_question,
 };
 mod trigger_script;
+mod unused_memory;
 pub use trigger_script::{TriggerScript, TriggerScriptRequest, has_triggers, trigger_script};
 mod value_preview;
 pub use value_preview::{
@@ -188,6 +189,7 @@ pub struct Engine {
     connection_count: usize,
     query_count: usize,
     query_owners: HashMap<QueryId, ConnectionId>,
+    released_memory: Arc<tokio::sync::Notify>,
     jobs: jobs::Jobs,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
@@ -208,6 +210,19 @@ fn invalid_profile_id(profile_id: &Option<String>) -> bool {
     profile_id
         .as_ref()
         .is_some_and(|id| id.is_empty() || id.len() > 256 || id.contains('\0'))
+}
+fn require_capacities(config: &EngineConfig) -> std::io::Result<()> {
+    if config.command_capacity == 0
+        || config.event_capacity == 0
+        || config.max_connections == 0
+        || config.max_queries == 0
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "engine capacities must be positive",
+        ));
+    }
+    Ok(())
 }
 pub const METADATA_PAGE_SIZE: u32 = 1_000;
 pub const MAX_METADATA_PAGE: u32 = 10_000;
@@ -233,16 +248,7 @@ impl Engine {
         drivers: Vec<Arc<dyn DatabaseDriver>>,
         credentials: Arc<dyn choscordb_credentials::CredentialStore>,
     ) -> std::io::Result<Self> {
-        if config.command_capacity == 0
-            || config.event_capacity == 0
-            || config.max_connections == 0
-            || config.max_queries == 0
-        {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "engine capacities must be positive",
-            ));
-        }
+        require_capacities(&config)?;
         let memory = memory::Memory::new(config.page_memory.clone())?;
         let cache = hot_cache::HotCache::new(&config.page_memory);
         memory.set_cache(&cache);
@@ -250,6 +256,7 @@ impl Engine {
             .worker_threads(2)
             .enable_all()
             .build()?;
+        let released_memory = unused_memory::start(runtime.handle());
         let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
         let mut registry = HashMap::new();
@@ -282,6 +289,7 @@ impl Engine {
             connection_count: 0,
             query_count: 0,
             query_owners: HashMap::new(),
+            released_memory,
             jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
@@ -1198,6 +1206,7 @@ impl Engine {
         self.queries.remove(query);
         self.query_owners.remove(&query);
         self.query_count -= 1;
+        self.released_memory.notify_one();
         Ok(())
     }
     pub fn disconnect(&mut self, connection: ConnectionId) -> std::result::Result<(), SubmitError> {
@@ -1211,6 +1220,7 @@ impl Engine {
         self.connection_profiles.remove(&connection);
         self.profile_backups.remove(&connection);
         self.connection_count -= 1;
+        self.released_memory.notify_one();
         Ok(())
     }
     pub fn cache_usage(&self) -> CacheUsage {

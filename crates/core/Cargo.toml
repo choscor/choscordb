@@ -46,6 +46,7 @@ peak_alloc = "0.3"
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 native-tls = "0.2"
 openssl = "0.10"
+tokio = { version = "1", features = ["test-util"] }
 tokio-native-tls = "0.3"
 
 [target.'cfg(unix)'.dependencies]

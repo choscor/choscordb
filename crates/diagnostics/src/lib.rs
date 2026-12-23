@@ -4,6 +4,7 @@ mod date;
 mod memory;
 mod service;
 mod zip;
+pub use memory::return_unused_memory;
 pub use service::Service;
 
 pub const MEMORY_SAMPLE_INTERVAL_SECONDS: u64 = 60;
