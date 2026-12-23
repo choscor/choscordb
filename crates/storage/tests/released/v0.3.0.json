@@ -1,0 +1,775 @@
+{
+  "active_tab": 1,
+  "appearance": {
+    "geometry": {
+      "height": 800,
+      "maximized": false,
+      "screen_name": "Main",
+      "width": 1200,
+      "x": 10,
+      "y": 20
+    },
+    "layout": {
+      "editor_results_split": 400,
+      "history_height": 222,
+      "history_visible": true,
+      "navigator_visible": true,
+      "navigator_width": 333,
+      "result_column_widths": [
+        {
+          "name": "email",
+          "width": 240
+        }
+      ],
+      "sidebar_tab": "query_history"
+    },
+    "theme": "dark",
+    "version": 2
+  },
+  "editor_preferences": {
+    "font_family": "Menlo",
+    "font_size": 17,
+    "format_indent": 3,
+    "format_uppercase_keywords": true,
+    "shortcuts": [
+      {
+        "command": "new_query",
+        "sequence": "Ctrl+Alt+Shift+F1"
+      },
+      {
+        "command": "open_sql_file",
+        "sequence": "Ctrl+Alt+Shift+F2"
+      },
+      {
+        "command": "save_sql_file",
+        "sequence": "Ctrl+Alt+Shift+F3"
+      },
+      {
+        "command": "undo",
+        "sequence": "Ctrl+Alt+Shift+F4"
+      },
+      {
+        "command": "redo",
+        "sequence": "Ctrl+Alt+Shift+F5"
+      },
+      {
+        "command": "cut",
+        "sequence": "Ctrl+Alt+Shift+F6"
+      },
+      {
+        "command": "copy",
+        "sequence": "Ctrl+Alt+Shift+F7"
+      },
+      {
+        "command": "paste",
+        "sequence": "Ctrl+Alt+Shift+F8"
+      },
+      {
+        "command": "find",
+        "sequence": "Ctrl+Alt+Shift+F9"
+      },
+      {
+        "command": "replace",
+        "sequence": "Ctrl+Alt+Shift+F10"
+      },
+      {
+        "command": "find_next",
+        "sequence": "Ctrl+Alt+Shift+F11"
+      },
+      {
+        "command": "find_previous",
+        "sequence": "Ctrl+Alt+Shift+F12"
+      },
+      {
+        "command": "run_statement",
+        "sequence": "Ctrl+Alt+Shift+F13"
+      },
+      {
+        "command": "run_all",
+        "sequence": "Ctrl+Alt+Shift+F14"
+      },
+      {
+        "command": "cancel_query",
+        "sequence": "Ctrl+Alt+Shift+F15"
+      },
+      {
+        "command": "grid_add_row",
+        "sequence": "Ctrl+Alt+Shift+F16"
+      },
+      {
+        "command": "grid_duplicate_row",
+        "sequence": "Ctrl+Alt+Shift+F17"
+      },
+      {
+        "command": "grid_delete_rows",
+        "sequence": "Ctrl+Alt+Shift+F18"
+      },
+      {
+        "command": "grid_restore_rows",
+        "sequence": "Ctrl+Alt+Shift+F19"
+      },
+      {
+        "command": "grid_set_null",
+        "sequence": "Ctrl+Alt+Shift+F20"
+      },
+      {
+        "command": "grid_edit_cell",
+        "sequence": "Ctrl+Alt+Shift+F21"
+      },
+      {
+        "command": "grid_apply_edits",
+        "sequence": "Ctrl+Alt+Shift+F22"
+      },
+      {
+        "command": "grid_discard_edits",
+        "sequence": "Ctrl+Alt+Shift+F23"
+      },
+      {
+        "command": "close_tab",
+        "sequence": "Ctrl+Alt+Shift+F24"
+      },
+      {
+        "command": "editor_tabs",
+        "sequence": "Ctrl+Alt+Shift+F25"
+      },
+      {
+        "command": "minimize_window",
+        "sequence": "Ctrl+Alt+Shift+F26"
+      },
+      {
+        "command": "refresh",
+        "sequence": "Ctrl+Alt+Shift+F27"
+      },
+      {
+        "command": "toggle_sidebar",
+        "sequence": "Ctrl+Alt+Shift+F28"
+      },
+      {
+        "command": "format_sql",
+        "sequence": "Ctrl+Alt+Shift+F29"
+      },
+      {
+        "command": "minify_sql",
+        "sequence": "Ctrl+Alt+Shift+F30"
+      },
+      {
+        "command": "toggle_line_comment",
+        "sequence": "Ctrl+Alt+Shift+F31"
+      },
+      {
+        "command": "toggle_block_comment",
+        "sequence": "Ctrl+Alt+Shift+F32"
+      },
+      {
+        "command": "grid_choose_columns",
+        "sequence": "Ctrl+Alt+Shift+F33"
+      },
+      {
+        "command": "switch_database",
+        "sequence": "Ctrl+Alt+Shift+F34"
+      },
+      {
+        "command": "grid_undo",
+        "sequence": "Ctrl+Alt+Shift+F35"
+      },
+      {
+        "command": "grid_redo",
+        "sequence": "Ctrl+Alt+Shift+F36"
+      },
+      {
+        "command": "select_all",
+        "sequence": "Ctrl+Alt+Shift+F37"
+      },
+      {
+        "command": "quick_search",
+        "sequence": "Ctrl+Alt+Shift+F38"
+      },
+      {
+        "command": "explain_statement",
+        "sequence": "Ctrl+Alt+Shift+F39"
+      },
+      {
+        "command": "run_sql_file",
+        "sequence": "Ctrl+Alt+Shift+F40"
+      },
+      {
+        "command": "backup_database",
+        "sequence": "Ctrl+Alt+Shift+F41"
+      },
+      {
+        "command": "restore_database",
+        "sequence": "Ctrl+Alt+Shift+F42"
+      },
+      {
+        "command": "manage_databases",
+        "sequence": "Ctrl+Alt+Shift+F43"
+      },
+      {
+        "command": "switch_connection",
+        "sequence": "Ctrl+Alt+Shift+F44"
+      },
+      {
+        "command": "reload_tab",
+        "sequence": "Ctrl+Alt+Shift+F45"
+      },
+      {
+        "command": "previous_pane",
+        "sequence": "Ctrl+Alt+Shift+F46"
+      },
+      {
+        "command": "next_pane",
+        "sequence": "Ctrl+Alt+Shift+F47"
+      },
+      {
+        "command": "previous_page",
+        "sequence": "Ctrl+Alt+Shift+F48"
+      },
+      {
+        "command": "next_page",
+        "sequence": "Ctrl+Alt+Shift+F49"
+      },
+      {
+        "command": "export_result",
+        "sequence": "Ctrl+Alt+Shift+F50"
+      },
+      {
+        "command": "toggle_results",
+        "sequence": "Ctrl+Alt+Shift+F51"
+      },
+      {
+        "command": "grid_paste_cells",
+        "sequence": "Ctrl+Alt+Shift+F52"
+      },
+      {
+        "command": "next_tab",
+        "sequence": "Ctrl+Alt+Shift+F53"
+      },
+      {
+        "command": "previous_tab",
+        "sequence": "Ctrl+Alt+Shift+F54"
+      },
+      {
+        "command": "toggle_full_screen",
+        "sequence": "Ctrl+Alt+Shift+F55"
+      },
+      {
+        "command": "open_help",
+        "sequence": "Ctrl+Alt+Shift+F56"
+      },
+      {
+        "command": "previous_area",
+        "sequence": "Ctrl+Alt+Shift+F57"
+      },
+      {
+        "command": "next_area",
+        "sequence": "Ctrl+Alt+Shift+F58"
+      },
+      {
+        "command": "select_tab_1",
+        "sequence": "Ctrl+Alt+Shift+F59"
+      },
+      {
+        "command": "select_tab_2",
+        "sequence": "Ctrl+Alt+Shift+F60"
+      },
+      {
+        "command": "select_tab_3",
+        "sequence": "Ctrl+Alt+Shift+F61"
+      },
+      {
+        "command": "select_tab_4",
+        "sequence": "Ctrl+Alt+Shift+F62"
+      },
+      {
+        "command": "select_tab_5",
+        "sequence": "Ctrl+Alt+Shift+F63"
+      },
+      {
+        "command": "select_tab_6",
+        "sequence": "Ctrl+Alt+Shift+F64"
+      },
+      {
+        "command": "select_tab_7",
+        "sequence": "Ctrl+Alt+Shift+F65"
+      },
+      {
+        "command": "select_tab_8",
+        "sequence": "Ctrl+Alt+Shift+F66"
+      },
+      {
+        "command": "select_tab_9",
+        "sequence": "Ctrl+Alt+Shift+F67"
+      }
+    ],
+    "version": 2
+  },
+  "history": [
+    {
+      "duration_ms": 12,
+      "id": "query-3",
+      "profile_id": "postgres",
+      "row_count": 3,
+      "sql": "SELECT 3",
+      "status": "disconnected",
+      "timestamp": 4000000003
+    },
+    {
+      "duration_ms": 12,
+      "id": "query-2",
+      "profile_id": "postgres",
+      "row_count": 2,
+      "sql": "SELECT 2",
+      "status": "cancelled",
+      "timestamp": 4000000002
+    },
+    {
+      "duration_ms": 12,
+      "id": "query-1",
+      "profile_id": "postgres",
+      "row_count": 1,
+      "sql": "SELECT 1",
+      "status": "failed",
+      "timestamp": 4000000001
+    },
+    {
+      "duration_ms": 12,
+      "id": "query-0",
+      "profile_id": "postgres",
+      "row_count": 0,
+      "sql": "SELECT 0",
+      "status": "completed",
+      "timestamp": 4000000000
+    }
+  ],
+  "history_policy": {
+    "enabled": true,
+    "max_age_days": 30,
+    "max_records": 500
+  },
+  "profiles": [
+    {
+      "configuration": {
+        "driver": "duckdb",
+        "path": "/data/a.duckdb",
+        "read_only": false
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "duckdb",
+      "name": "Connection duckdb"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "mariadb",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "mariadb",
+      "name": "Connection mariadb"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "mysql",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": "mysql-password",
+      "group_id": null,
+      "id": "mysql",
+      "name": "Connection mysql"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "mysql",
+        "host": "db.example",
+        "port": 5432,
+        "proxy": {
+          "host": "proxy.example",
+          "port": 1080,
+          "protocol": "socks5",
+          "username": "proxy-user"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "mysql-proxy",
+      "name": "Connection mysql-proxy"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "mysql",
+        "host": "db.example",
+        "port": 5432,
+        "ssh": {
+          "authentication": "public_key",
+          "host": "jump.example",
+          "identity_file": "/keys/id_ed25519",
+          "port": 22,
+          "user": "ops"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "mysql-ssh",
+      "name": "Connection mysql-ssh"
+    },
+    {
+      "configuration": {
+        "driver": "oracle",
+        "host": "ora.example",
+        "port": 1521,
+        "service": {
+          "service_name": "FREEPDB1"
+        },
+        "tls": "Require",
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "oracle-service",
+      "name": "Connection oracle-service"
+    },
+    {
+      "configuration": {
+        "driver": "oracle",
+        "host": "ora.example",
+        "port": 1521,
+        "service": {
+          "sid": "FREEPDB1"
+        },
+        "tls": "Require",
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "oracle-sid",
+      "name": "Connection oracle-sid"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": "password",
+      "group_id": null,
+      "id": "postgres",
+      "name": "Connection postgres"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "client_identity_path": "/client.p12",
+          "mode": "VerifyCa",
+          "root_certificate_path": "/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-certificate",
+      "name": "Connection postgres-certificate",
+      "tls_credential_ref": "certificate-password"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "ssh": {
+          "authentication": "public_key",
+          "host": "jump.example",
+          "identity_file": "/keys/id_ed25519",
+          "options": {
+            "agent_socket": null,
+            "connect_timeout_seconds": 9,
+            "jump_hosts": [
+              {
+                "authentication": "password",
+                "host": "hop.example",
+                "id": "hop",
+                "port": 2222,
+                "user": "hopper"
+              }
+            ],
+            "known_hosts_file": "/keys/known_hosts",
+            "server_alive_count_max": 2,
+            "server_alive_interval_seconds": 11
+          },
+          "port": 22,
+          "user": "ops"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-hops",
+      "name": "Connection postgres-hops",
+      "ssh_jump_credential_refs": {
+        "hop": "hop-password"
+      }
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "mode": "Disable",
+          "root_certificate_path": null
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-off",
+      "name": "Connection postgres-off"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "proxy": {
+          "host": "proxy.example",
+          "port": 1080,
+          "protocol": "socks5",
+          "username": "proxy-user"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-proxy",
+      "name": "Connection postgres-proxy",
+      "proxy_credential_ref": "proxy-password"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "ssh": {
+          "authentication": "public_key",
+          "host": "jump.example",
+          "identity_file": "/keys/id_ed25519",
+          "port": 22,
+          "user": "ops"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-ssh",
+      "name": "Connection postgres-ssh"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "ssh": {
+          "authentication": "password",
+          "host": "jump.example",
+          "identity_file": null,
+          "port": 22,
+          "user": "ops"
+        },
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "postgres-ssh-password",
+      "name": "Connection postgres-ssh-password",
+      "ssh_credential_ref": "ssh-password"
+    },
+    {
+      "color": "red",
+      "configuration": {
+        "database": "app",
+        "driver": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "tls": {
+          "mode": "VerifyFull",
+          "root_certificate_path": "/certificates/ca.pem"
+        },
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "environment": "production",
+      "group_id": null,
+      "id": "postgres-tags",
+      "name": "Connection postgres-tags",
+      "row_limit": 500
+    },
+    {
+      "configuration": {
+        "driver": "sqlite",
+        "path": "/data/é.db",
+        "read_only": true
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "sqlite",
+      "name": "Connection sqlite"
+    },
+    {
+      "configuration": {
+        "database": "app",
+        "driver": "sqlserver",
+        "host": "db.example",
+        "port": 1433,
+        "tls": "Require",
+        "user": "ada"
+      },
+      "credential_ref": null,
+      "group_id": null,
+      "id": "sqlserver",
+      "name": "Connection sqlserver"
+    }
+  ],
+  "query_preferences": {
+    "connection_timeout_seconds": 33,
+    "page_size": 250,
+    "show_system_schemas": true,
+    "stop_on_first_error": false,
+    "timeout_seconds": 45,
+    "version": 1
+  },
+  "tabs": [
+    {
+      "data": {
+        "cursor_offset": 7,
+        "file_path": null,
+        "id": "one",
+        "modified": true,
+        "profile_id": "postgres",
+        "selection_anchor": 0,
+        "sql": "SELECT 'é';\nSELECT 2;",
+        "title": "Query one"
+      },
+      "kind": "sql"
+    },
+    {
+      "data": {
+        "cursor_offset": 7,
+        "file_path": "/sql/report.sql",
+        "id": "two",
+        "modified": true,
+        "profile_id": "postgres",
+        "selection_anchor": 0,
+        "sql": "SELECT 3;",
+        "title": "Query two"
+      },
+      "kind": "sql"
+    },
+    {
+      "data": {
+        "label": "table",
+        "object_id": "[\"public\",\"table\"]",
+        "object_type": "table",
+        "pane": 0,
+        "profile_id": "postgres"
+      },
+      "kind": "object"
+    },
+    {
+      "data": {
+        "label": "view",
+        "object_id": "[\"public\",\"view\"]",
+        "object_type": "view",
+        "pane": 1,
+        "profile_id": "postgres"
+      },
+      "kind": "object"
+    },
+    {
+      "data": {
+        "label": "index",
+        "object_id": "[\"public\",\"index\"]",
+        "object_type": "index",
+        "pane": 2,
+        "profile_id": "postgres"
+      },
+      "kind": "object"
+    },
+    {
+      "data": {
+        "label": "sequence",
+        "object_id": "[\"public\",\"sequence\"]",
+        "object_type": "sequence",
+        "pane": 3,
+        "profile_id": "postgres"
+      },
+      "kind": "object"
+    },
+    {
+      "data": {
+        "label": "function",
+        "object_id": "[\"public\",\"function\"]",
+        "object_type": "function",
+        "pane": 4,
+        "profile_id": "postgres"
+      },
+      "kind": "object"
+    }
+  ]
+}
