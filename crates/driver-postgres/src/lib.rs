@@ -58,6 +58,11 @@ fn configure_tcp(
         None => Ok(()),
     }
 }
+async fn direct_stream(endpoint: &Endpoint) -> std::io::Result<tokio::net::TcpStream> {
+    let stream = tokio::net::TcpStream::connect((endpoint.host.as_str(), endpoint.port)).await?;
+    configure_tcp(&stream, endpoint.tcp_keepalive.as_ref())?;
+    Ok(stream)
+}
 fn cancellation_failure(_: std::io::Error) -> DriverError {
     DriverError::new(
         ErrorKind::Connection,
@@ -351,13 +356,8 @@ impl CancelSignal {
             })?
         } else if self.endpoint.prefer_tls {
             tokio::time::timeout(self.endpoint.connect_timeout, async {
-                let stream = tokio::net::TcpStream::connect((
-                    self.endpoint.host.as_str(),
-                    self.endpoint.port,
-                ))
-                .await
-                .map_err(cancellation_failure)?;
-                configure_tcp(&stream, self.endpoint.tcp_keepalive.as_ref())
+                let stream = direct_stream(&self.endpoint)
+                    .await
                     .map_err(cancellation_failure)?;
                 let tls = <MakeTlsConnector as MakeTlsConnect<
                     TlsResponseGuard<tokio::net::TcpStream>,
@@ -678,10 +678,8 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
             .map_err(connection_error)?;
         (client, inspect(connection))
     } else if e.prefer_tls {
-        let stream = tokio::net::TcpStream::connect((e.host.as_str(), e.port))
+        let stream = direct_stream(e)
             .await
-            .map_err(|error| e.server.connection_failure(&error))?;
-        configure_tcp(&stream, e.tcp_keepalive.as_ref())
             .map_err(|error| e.server.connection_failure(&error))?;
         let tls=<MakeTlsConnector as MakeTlsConnect<TlsResponseGuard<tokio::net::TcpStream>>>::make_tls_connect(&mut e.tls.clone(),&e.host).map_err(|_|DriverError::new(ErrorKind::Tls,"Cannot initialize TLS"))?;
         let (client, connection) = e

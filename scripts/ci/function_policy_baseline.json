@@ -231,9 +231,9 @@
     "schema_graph lines": 64
   },
   "crates/driver-postgres/src/lib.rs": {
-    "CancelSignal::send_cancel lines": 94,
+    "CancelSignal::send_cancel lines": 85,
     "PostgresDriver::connect_native lines": 129,
-    "open_session lines": 107
+    "open_session lines": 106
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
