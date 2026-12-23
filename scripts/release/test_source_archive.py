@@ -38,20 +38,23 @@ class SourceArchiveTest(unittest.TestCase):
             names = archive.getnames()
         self.assertIn("choscordb-source/docs/example.txt", names)
 
-    def test_repository_postgres_patch_is_shipped_with_sources_and_licenses(self):
+    def test_repository_patches_are_shipped_with_sources_and_licenses(self):
         repository = Path(__file__).resolve().parents[2]
         manifest = tomllib.loads((repository / "Cargo.toml").read_text())
-        dependency = manifest["patch"]["crates-io"]["tokio-postgres"]["path"]
+        patches = manifest["patch"]["crates-io"]
+        shared = ["Cargo.toml", "LICENSE-MIT", "LICENSE-APACHE", "CHOSCORDB_PATCH.md"]
+        sources = {
+            "mysql_async": ["src/conn/mod.rs", "src/conn/routines/helpers.rs"],
+            "tokio-postgres": ["src/client.rs", "src/transaction.rs"],
+        }
+        self.assertEqual(set(patches), set(sources))
         output = Path(self.temporary.name) / "repository-output"
         source_archive.create_candidate(repository, output)
         with tarfile.open(output / "choscordb-source.tar.gz") as archive:
-            for relative in [
-                "Cargo.toml",
-                "src/client.rs",
-                "src/transaction.rs",
-                "LICENSE-MIT",
-                "LICENSE-APACHE",
-                "CHOSCORDB_PATCH.md",
+            for dependency, relative in [
+                (patches[crate]["path"], relative)
+                for crate, files in sources.items()
+                for relative in shared + files
             ]:
                 name = f"choscordb-source/{dependency}/{relative}"
                 self.assertIn(name, archive.getnames())
