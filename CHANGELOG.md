@@ -2,9 +2,7 @@
 
 ## [Unreleased]
 
-- Fixed PostgreSQL on macOS: when the server closes a new connection at once, the error now says so and tells you what to check. Before, it said only that the connection could not be configured.
-
-## [0.3.0]
+## [0.3.1]
 
 - Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.
 - A SQLite database with thousands of tables opens with much less memory work, and its lists of tables, views and indexes no longer stop with an error at about 5,000 entries.
@@ -85,6 +83,7 @@
 - Names and text from a database server now always show as plain text in labels and tooltips, so they cannot load an image from the network.
 - On macOS and Linux, only your user account can now read the local data file with the connection profiles and the query history.
 - Updated Qt from 6.8.3 to 6.12.1, because Qt 6.8.3 has known security problems.
+- Fixed PostgreSQL on macOS: when the server closes a new connection at once, the error now says so and tells you what to check. Before, it said only that the connection could not be configured.
 
 ## [0.2.1]
 
