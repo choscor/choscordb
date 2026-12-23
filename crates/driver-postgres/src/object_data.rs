@@ -16,21 +16,38 @@ struct ReadActivity {
 }
 impl ReadActivity {
     async fn cancel(&mut self, send: impl std::future::Future<Output = Result<()>>) -> Result<()> {
-        if self.active && !self.cancellation_sent {
+        if !self.cancellation_sent {
+            self.interrupt(send).await?;
+        }
+        Ok(())
+    }
+    async fn interrupt(
+        &mut self,
+        send: impl std::future::Future<Output = Result<()>>,
+    ) -> Result<bool> {
+        if self.active {
             send.await?;
             self.cancellation_sent = true;
         }
-        Ok(())
+        Ok(self.active)
+    }
+}
+impl Stop {
+    async fn clear_the_server(&self) -> Result<()> {
+        self.cancelled.store(true, Ordering::Release);
+        let mut running = self.running.lock().await;
+        running.cancel(self.shared.send_cancel()).await
     }
 }
 #[async_trait]
 impl CancelHandle for Stop {
     async fn cancel(&self) -> Result<()> {
         self.cancelled.store(true, Ordering::Release);
-        self.running
-            .lock()
-            .await
-            .cancel(self.shared.send_cancel())
+        self.shared
+            .until_stopped(|| async {
+                let mut running = self.running.lock().await;
+                running.interrupt(self.shared.send_cancel()).await
+            })
             .await
     }
 }
@@ -195,9 +212,10 @@ pub(super) async fn read<C: GenericClient + Sync>(
             clippy::let_underscore_must_use,
             reason = "the read already failed; that error goes to the caller"
         )]
-        let _ = request.stop.cancel().await;
+        let _ = request.stop.clear_the_server().await;
     }
     request.stop.running.lock().await.active = false;
+    request.stop.shared.stopped.notify_waiters();
     if transaction {
         let cleanup = if result.is_err() {
             format!("ROLLBACK TO SAVEPOINT {savepoint}; RELEASE SAVEPOINT {savepoint}")

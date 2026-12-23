@@ -44,6 +44,7 @@
 - A failed connection now says why: the host is unknown, the port refuses the connection, the server does not answer, or the port belongs to a different server type. SSH failures say if the host key is not trusted, if it changed, or if the server refused the sign-in.
 - A connection that the server or the network drops now shows as disconnected, also during a query.
 - Fixed PostgreSQL: the query after a timeout or a stop could fail with "current transaction is aborted".
+- Fixed PostgreSQL, MySQL and MariaDB: a query that you stopped just after its start could continue on the server, and the connection could close.
 - A client certificate that the server refuses, or a client key that does not belong to the certificate, now has a clear error.
 - The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
 - Errors in dialogs now have more space and rounded corners.
