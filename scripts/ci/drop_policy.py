@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 
+from comment_policy import VENDORED_DIRECTORY
 from ratchet import Kind, Ratchet, counted
 
 PATTERNS = {
@@ -16,6 +17,8 @@ PATTERNS = {
 def census(root):
     counts = {}
     for path in sorted((root / "crates").rglob("*.rs")):
+        if VENDORED_DIRECTORY in path.relative_to(root).parts:
+            continue
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         for kind, pattern in PATTERNS.items():
             hits = [

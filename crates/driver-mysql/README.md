@@ -4,6 +4,10 @@ This crate implements the `choscordb-driver-api` contracts for MySQL. The
 `mysql_async` client types stay inside the adapter. The common contracts do not
 require PostgreSQL-style portals.
 
+The adapter uses a copy of `mysql_async` in `third_party/mysql_async`. The copy
+keeps the upstream licenses, and `CHOSCORDB_PATCH.md` describes the local delta.
+The workspace root patches `mysql_async` for the full dependency graph.
+
 `MariadbDriver` (id `mariadb`) shares this implementation through `Flavor`. The
 MariaDB flavor maps sequences and system-versioned tables in the catalog, edits
 and reads the history of system-versioned tables, and decodes columns with a
