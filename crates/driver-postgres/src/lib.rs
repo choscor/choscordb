@@ -17,6 +17,7 @@ use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use futures_util::StreamExt;
 use postgres_native_tls::MakeTlsConnector;
 use socket2::{SockRef, TcpKeepalive};
+use std::future::Future;
 use std::sync::{Arc, Mutex};
 use tls_response::TlsResponseGuard;
 use tokio::sync::{mpsc, oneshot};
@@ -218,6 +219,9 @@ struct Closing {
     changed: tokio::sync::Notify,
 }
 impl Closing {
+    fn is_requested(&self) -> bool {
+        self.requested.load(std::sync::atomic::Ordering::Acquire)
+    }
     fn request(&self) {
         self.requested
             .store(true, std::sync::atomic::Ordering::Release);
@@ -232,7 +236,7 @@ impl Closing {
         tokio::pin!(changed);
         changed.as_mut().enable();
         let stopped = async {
-            if !self.requested.load(std::sync::atomic::Ordering::Acquire) {
+            if !self.is_requested() {
                 changed.await;
             }
         };
@@ -267,12 +271,28 @@ struct Endpoint {
 struct CancelSignal {
     closing: Closing,
     state: tokio::sync::Mutex<Generation>,
+    stopped: tokio::sync::Notify,
     next: std::sync::atomic::AtomicU64,
     token: tokio_postgres::CancelToken,
     endpoint: Arc<Endpoint>,
     exclusive_portal: bool,
 }
 impl CancelSignal {
+    fn new(
+        token: tokio_postgres::CancelToken,
+        endpoint: Arc<Endpoint>,
+        exclusive_portal: bool,
+    ) -> Self {
+        Self {
+            closing: Closing::default(),
+            state: tokio::sync::Mutex::new(Generation::default()),
+            stopped: tokio::sync::Notify::new(),
+            next: std::sync::atomic::AtomicU64::new(1),
+            token,
+            endpoint,
+            exclusive_portal,
+        }
+    }
     async fn send_cancel(&self) -> Result<()> {
         if let Some(settings) = &self.endpoint.ssh {
             tokio::time::timeout(self.endpoint.connect_timeout, async {
@@ -367,6 +387,21 @@ impl CancelSignal {
             .map_err(normalize)
         }
     }
+    async fn until_stopped<F: Future<Output = Result<bool>>>(
+        &self,
+        interrupt: impl Fn() -> F,
+    ) -> Result<()> {
+        let mut repeat = CancelRepeat::default();
+        loop {
+            let stopped = self.stopped.notified();
+            tokio::pin!(stopped);
+            stopped.as_mut().enable();
+            if !interrupt().await? || self.closing.is_requested() {
+                return Ok(());
+            }
+            repeat.wait(stopped).await;
+        }
+    }
     async fn interrupt_current(&self) -> Result<()> {
         self.closing.request();
         let mut state = self.state.lock().await;
@@ -381,19 +416,25 @@ struct QueryCancellation {
     shared: Arc<CancelSignal>,
     generation: u64,
 }
-#[async_trait]
-impl CancelHandle for QueryCancellation {
-    async fn cancel(&self) -> Result<()> {
+impl QueryCancellation {
+    async fn interrupt(&self) -> Result<bool> {
         let mut state = self.shared.state.lock().await;
         if state.current == self.generation {
             state.cancelled = Some(self.generation);
             if state.running {
                 self.shared.send_cancel().await?;
+                return Ok(true);
             }
         } else if state.current.checked_add(1) == Some(self.generation) {
             state.cancelled = Some(self.generation);
         }
-        Ok(())
+        Ok(false)
+    }
+}
+#[async_trait]
+impl CancelHandle for QueryCancellation {
+    async fn cancel(&self) -> Result<()> {
+        self.shared.until_stopped(|| self.interrupt()).await
     }
 }
 struct PostgresConnection {
@@ -676,14 +717,11 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
             }
         }
     });
-    let cancel = Arc::new(CancelSignal {
-        closing: Closing::default(),
-        state: tokio::sync::Mutex::new(Generation::default()),
-        next: std::sync::atomic::AtomicU64::new(1),
-        token: client.cancel_token(),
-        endpoint: endpoint.clone(),
+    let cancel = Arc::new(CancelSignal::new(
+        client.cancel_token(),
+        endpoint.clone(),
         exclusive_portal,
-    });
+    ));
     let (tx, rx) = mpsc::channel(32);
     tokio::spawn(worker::run(client, rx, cancel.clone(), notices, pump));
     let connection = PostgresConnection {

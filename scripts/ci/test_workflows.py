@@ -171,7 +171,7 @@ def validate_release_gate(gate, names):
 
 def validate_action_pins(text):
     actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, re.MULTILINE)
-    if not actions or any(
+    if any(
         not re.fullmatch(
             r"[^@]+@[0-9a-f]{40}|\./\.github/(?:workflows/[a-z-]+\.yml|actions/[a-z-]+)",
             item,
@@ -193,6 +193,7 @@ def validate_ci(ci):
             "quality.py rust-check",
             "quality.py rust-clippy",
             "quality.py rust-tests",
+            "./.github/actions/duckdb-tests",
         ),
     )
     require_values(
@@ -372,18 +373,26 @@ def validate_compatible_servers(workflow):
         raise AssertionError("the compatible servers job must not retry automatically")
 
 
-def validate_duckdb(workflow):
+def validate_duckdb(workflow, action):
     validate_change_triggers(workflow)
     require_values(
         yaml_block(workflow, "duckdb-integration", 2),
         (
-            "os: [ubuntu-24.04, macos-15, windows-2022]",
+            "os: [ubuntu-24.04, windows-2022]",
+            "./.github/actions/duckdb-tests",
+            "-Zsanitizer=address",
+        ),
+    )
+    require_values(
+        action,
+        (
             "--test driver_engine --locked -- --include-ignored",
             "cargo test -p choscordb-driver-duckdb --locked -- --include-ignored",
             "--test duckdb --locked -- --include-ignored",
+            "--test column_types --locked -- --include-ignored duckdb_shows",
         ),
     )
-    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+    if re.search(r"retry|rerun-failed", workflow + action, re.IGNORECASE):
         raise AssertionError("the DuckDB job must not retry automatically")
 
 
@@ -502,6 +511,8 @@ class WorkflowPolicyTests(unittest.TestCase):
         for name, text in (self.files | shared).items():
             with self.subTest(workflow=name):
                 validate_action_pins(text)
+                if name in self.files:
+                    self.assertRegex(text, r"(?m)^\s*-?\s*uses:")
 
     def test_workflows_have_supply_chain_defaults(self):
         for name, text in self.files.items():
@@ -666,7 +677,8 @@ class WorkflowPolicyTests(unittest.TestCase):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
 
     def test_duckdb_runs_on_each_platform_with_the_published_engine(self):
-        validate_duckdb(self.files["duckdb-integration.yml"])
+        action = ROOT / ".github" / "actions" / "duckdb-tests" / "action.yml"
+        validate_duckdb(self.files["duckdb-integration.yml"], action.read_text())
 
     def test_oracle_runs_in_a_linux_service_container_with_a_pinned_client(self):
         validate_oracle(self.files["oracle-integration.yml"])

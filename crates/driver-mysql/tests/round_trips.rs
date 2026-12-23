@@ -5,6 +5,7 @@ mod round_trip_proxy;
 #[path = "support/server.rs"]
 mod server;
 use round_trip_proxy::RoundTripProxy;
+use std::time::Duration;
 
 fn through(proxy: &RoundTripProxy) -> ConnectionOptions {
     let mut options = server::options(TlsMode::Disable);
@@ -114,6 +115,32 @@ async fn the_known_sql_mode_follows_the_session() {
         Some(initial.as_str())
     );
     reconnected.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable MySQL server on localhost:33306"]
+async fn a_cancel_that_overtakes_its_statement_still_stops_it() {
+    let proxy = RoundTripProxy::start("127.0.0.1", server::port()).await;
+    let mut connection = server::driver().connect(through(&proxy)).await.unwrap();
+    proxy.delay_first_client(Duration::from_millis(80));
+    for step in 0..12 {
+        let cancel = connection.cancellation_handle();
+        let started = std::time::Instant::now();
+        let (outcome, sent) = tokio::join!(run(&mut connection, "SELECT SLEEP(600)"), async {
+            tokio::time::sleep(Duration::from_millis(20 + step * 40)).await;
+            cancel.cancel().await
+        });
+        sent.unwrap();
+        assert_eq!(
+            outcome.unwrap_err().kind,
+            ErrorKind::Cancelled,
+            "step {step}"
+        );
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(5), "step {step}: {elapsed:?}");
+        run(&mut connection, "SELECT 1").await.unwrap();
+    }
+    connection.close().await.unwrap();
 }
 
 const BASELINE_CONNECT: usize = 2;

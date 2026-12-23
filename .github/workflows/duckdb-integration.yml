@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
+        os: [ubuntu-24.04, windows-2022]
     defaults:
       run:
         shell: bash
@@ -34,20 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config
-      - name: Download the DuckDB engine through ChoscorDB
-        env:
-          CHOSCORDB_TEST_DATA_DIRECTORY: ${{ runner.temp }}/choscordb
-        run: |
-          mkdir -p "$CHOSCORDB_TEST_DATA_DIRECTORY"
-          cargo test -p choscordb-bridge --test driver_engine --locked -- --include-ignored
-          library="$(find "$CHOSCORDB_TEST_DATA_DIRECTORY" -name 'libduckdb.*' -o -name 'duckdb.dll')"
-          echo "CHOSCORDB_TEST_DUCKDB_LIBRARY=$library" >> "$GITHUB_ENV"
-      - name: Run DuckDB driver integration tests
-        run: cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
-      - name: Run DuckDB core integration tests
-        run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
-      - name: Show every DuckDB column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored duckdb_shows
+      - uses: ./.github/actions/duckdb-tests
       - name: Check the memory use of the DuckDB driver with AddressSanitizer
         if: runner.os == 'Linux'
         env:

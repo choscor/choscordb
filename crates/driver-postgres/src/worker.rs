@@ -228,12 +228,14 @@ pub(super) async fn start_running(cancel: &CancelSignal) -> Result<()> {
     let mut state = cancel.state.lock().await;
     state.running = state.cancelled != Some(state.current);
     if !state.running {
+        cancel.stopped.notify_waiters();
         return Err(DriverError::new(ErrorKind::Cancelled, "Query cancelled"));
     }
     Ok(())
 }
 pub(super) async fn stop_running(cancel: &CancelSignal) {
     cancel.state.lock().await.running = false;
+    cancel.stopped.notify_waiters();
 }
 fn clear_notices(notices: &Mutex<Vec<String>>) {
     if let Ok(mut notices) = notices.lock() {

@@ -381,14 +381,18 @@ void ModernUiTest::savedAndHistoryEmptyStatesUseOneLineBreak() {
         environment.insert("APPDATA", home.filePath("data"));
         environment.insert("LOCALAPPDATA", home.filePath("data"));
         environment.insert("CHOSCORDB_EMPTY_STATES_CHILD", "1");
+        environment.remove("CHOSCORDB_TEST_SHARD");
         child.setProcessEnvironment(environment);
+        QFile log(home.filePath("qtest.txt"));
         child.start(QCoreApplication::applicationFilePath(),
-                    {"savedAndHistoryEmptyStatesUseOneLineBreak"});
+                    {"savedAndHistoryEmptyStatesUseOneLineBreak", "-o", log.fileName() + ",txt"});
         QVERIFY(child.waitForStarted());
         QVERIFY(child.waitForFinished(30000));
-        const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto output = log.readAll() + child.readAllStandardError();
         QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
                  output.constData());
+        QCOMPARE(output.count("PASS   : "), 3);
         return;
     }
     QTemporaryDir storage;
