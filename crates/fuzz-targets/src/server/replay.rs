@@ -9,13 +9,14 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 
-const SILENCE: Duration = Duration::from_millis(60);
+const FUZZ_SILENCE: Duration = Duration::from_millis(60);
 const HANG: Duration = Duration::from_secs(10);
 const MAX_UNKNOWN_REQUESTS: usize = 8;
 
 struct Script {
     protocol: Protocol,
     replies: Mutex<Vec<Reply>>,
+    silence: Duration,
 }
 
 impl Script {
@@ -45,7 +46,7 @@ impl Script {
         let mut unknown = 0;
         while unknown < MAX_UNKNOWN_REQUESTS {
             let request =
-                tokio::time::timeout(SILENCE, self.protocol.read(stream, first)).await??;
+                tokio::time::timeout(self.silence, self.protocol.read(stream, first)).await??;
             first = false;
             if request.answered && !self.answer(stream, &request).await? {
                 unknown += 1;
@@ -70,6 +71,7 @@ async fn listen(listener: TcpListener, script: Arc<Script>) {
 pub fn converse(
     protocol: Protocol,
     conversation: Conversation,
+    silence: Duration,
 ) -> io::Result<choscordb_driver_api::Result<()>> {
     let Conversation { operation, replies } = conversation;
     runtime()?.block_on(async {
@@ -84,6 +86,7 @@ pub fn converse(
         let script = Arc::new(Script {
             protocol,
             replies: Mutex::new(replies),
+            silence,
         });
         let server = tokio::spawn(listen(listener, script));
         let finished = tokio::time::timeout(
@@ -103,7 +106,7 @@ pub fn converse(
 
 fn replay(protocol: Protocol, data: &[u8]) -> io::Result<()> {
     if let Ok(conversation) = serde_json::from_slice(data) {
-        drop(converse(protocol, conversation)?);
+        drop(converse(protocol, conversation, FUZZ_SILENCE)?);
     }
     Ok(())
 }

@@ -103,7 +103,7 @@ fn clickhouse_profile_connects_and_streams_rows_through_engine() {
     let query = engine
         .execute(
             connection,
-            "SELECT 'hello' AS greeting UNION ALL SELECT 'goodbye'".into(),
+            "SELECT arrayJoin(['hello', 'goodbye']) AS greeting ORDER BY greeting DESC".into(),
             QueryOptions {
                 page_size: PageSize::new(100).unwrap(),
                 ..QueryOptions::default()
