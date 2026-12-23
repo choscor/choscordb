@@ -604,6 +604,10 @@ The MySQL tests have `BASELINE_CONNECT` and `BASELINE_SECOND_OPEN`.
 If a change adds round trips, the test fails.
 Do not increase a budget to make a test pass. Find the cause.
 
+A server ignores a cancel request that arrives before its statement.
+The `a_cancel_that_overtakes_its_statement_still_stops_it` tests delay the client messages of the first connection.
+Thus the cancel arrives first. The driver must send the cancel again until the statement stops.
+
 Run the tests with the applicable fixture:
 
 ```sh

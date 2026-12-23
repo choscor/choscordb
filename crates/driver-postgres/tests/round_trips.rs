@@ -5,6 +5,7 @@ mod round_trip_proxy;
 use choscordb_driver_api::*;
 use choscordb_driver_postgres::PostgresDriver;
 use round_trip_proxy::RoundTripProxy;
+use std::time::Duration;
 
 fn fixture() -> tokio_postgres::Config {
     std::env::var("CHOSCORDB_TEST_POSTGRES")
@@ -315,6 +316,39 @@ async fn each_later_object_page_reuses_the_prepared_read() {
     assert!(second.has_more);
     assert_eq!(turnarounds, 1, "{turnarounds} turnarounds");
     cursor.close().await.unwrap();
+    connection.close().await.unwrap();
+}
+
+async fn run(connection: &mut Box<dyn Connection>, sql: &str) -> Result<()> {
+    let mut cursor = connection.execute(sql, QueryOptions::default()).await?;
+    let page = cursor.fetch_page(PageSize::default()).await;
+    cursor.close().await?;
+    page.map(drop)
+}
+
+#[tokio::test]
+#[ignore = "requires disposable live PostgreSQL fixture"]
+async fn a_cancel_that_overtakes_its_statement_still_stops_it() {
+    let proxy = proxy().await;
+    let mut connection = PostgresDriver.connect(options(proxy.port)).await.unwrap();
+    proxy.delay_first_client(Duration::from_millis(80));
+    for step in 0..12 {
+        let cancel = connection.cancellation_handle();
+        let started = std::time::Instant::now();
+        let (outcome, sent) = tokio::join!(run(&mut connection, "SELECT pg_sleep(600)"), async {
+            tokio::time::sleep(Duration::from_millis(20 + step * 40)).await;
+            cancel.cancel().await
+        });
+        sent.unwrap();
+        assert_eq!(
+            outcome.unwrap_err().kind,
+            ErrorKind::Cancelled,
+            "step {step}"
+        );
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(5), "step {step}: {elapsed:?}");
+        run(&mut connection, "SELECT 1").await.unwrap();
+    }
     connection.close().await.unwrap();
 }
 

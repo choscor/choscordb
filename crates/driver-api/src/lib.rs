@@ -2,7 +2,7 @@ mod blocking_call;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
-pub use cancellation::CancelSignal;
+pub use cancellation::{CancelRepeat, CancelSignal};
 mod catalog;
 pub use catalog::*;
 mod civil_time;

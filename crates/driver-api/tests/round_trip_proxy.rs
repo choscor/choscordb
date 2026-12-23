@@ -61,3 +61,18 @@ async fn counts_one_turnaround_for_each_request_and_response_exchange() {
     exchange(&mut second, b"again\n").await;
     assert_eq!(proxy.connection_turnarounds(), vec![0, 1]);
 }
+
+#[tokio::test]
+async fn a_delay_holds_only_the_messages_of_the_first_client() {
+    let delay = std::time::Duration::from_millis(200);
+    let proxy = RoundTripProxy::start("127.0.0.1", echo_server().await).await;
+    let mut first = TcpStream::connect(("127.0.0.1", proxy.port)).await.unwrap();
+    exchange(&mut first, b"open\n").await;
+    let mut second = TcpStream::connect(("127.0.0.1", proxy.port)).await.unwrap();
+    proxy.delay_first_client(delay);
+    let started = std::time::Instant::now();
+    exchange(&mut second, b"fast\n").await;
+    assert!(started.elapsed() < delay);
+    exchange(&mut first, b"slow\n").await;
+    assert!(started.elapsed() >= delay);
+}

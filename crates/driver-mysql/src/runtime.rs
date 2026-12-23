@@ -38,6 +38,22 @@ pub(super) struct Finished {
     pub conn: Conn,
     pub sql_mode: Option<String>,
 }
+async fn kill_until_stopped<T>(
+    control: &mut Conn,
+    id: u32,
+    mut operation: std::pin::Pin<&mut impl std::future::Future<Output = T>>,
+) -> Result<T> {
+    let mut repeat = CancelRepeat::default();
+    loop {
+        control
+            .query_drop(format!("KILL QUERY {id}"))
+            .await
+            .map_err(normalize)?;
+        if let Some(stopped) = repeat.wait(operation.as_mut()).await {
+            return Ok(stopped);
+        }
+    }
+}
 pub(super) async fn start(
     conn: Conn,
     opts: Opts,
@@ -140,13 +156,10 @@ pub(super) async fn start(
                         let opts =
                             OptsBuilder::from_opts(opts).max_allowed_packet(Some(1024 * 1024));
                         let mut control = connection::connect(opts.into(), &server).await?;
-                        control
-                            .connection()
-                            .query_drop(format!("KILL QUERY {id}"))
-                            .await
-                            .map_err(normalize)?;
+                        let drained =
+                            kill_until_stopped(control.connection(), id, operation.as_mut())
+                                .await?;
                         drop(control);
-                        let drained = operation.await;
                         match drained {
                             Ok(()) => Ok(()),
                             Err(e) if e.vendor_code.is_some() => Ok(()),

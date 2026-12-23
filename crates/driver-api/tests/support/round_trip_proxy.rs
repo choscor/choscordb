@@ -10,6 +10,7 @@ struct Counts {
     accepted: usize,
     turnarounds: Vec<usize>,
     client_sent_last: Vec<bool>,
+    first_client_delay: std::time::Duration,
 }
 
 pub struct RoundTripProxy {
@@ -75,6 +76,10 @@ impl RoundTripProxy {
         self.counts.lock().unwrap().accepted
     }
 
+    pub fn delay_first_client(&self, delay: std::time::Duration) {
+        self.counts.lock().unwrap().first_client_delay = delay;
+    }
+
     pub fn reset(&self) {
         let mut counts = self.counts.lock().unwrap();
         counts.accepted = 0;
@@ -101,12 +106,16 @@ async fn relay(
             Ok(0) | Err(_) => break,
             Ok(read) => read,
         };
-        {
+        let delay = {
             let mut counts = counts.lock().unwrap();
             if from_client && !counts.client_sent_last[index] {
                 counts.turnarounds[index] += 1;
             }
             counts.client_sent_last[index] = from_client;
+            counts.first_client_delay
+        };
+        if from_client && index == 0 && !delay.is_zero() {
+            tokio::time::sleep(delay).await;
         }
         if to.write_all(&buffer[..read]).await.is_err() {
             break;
