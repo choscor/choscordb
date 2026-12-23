@@ -15,7 +15,13 @@ fn only_drivers_with_system_schemas_hide_objects_until_shown() {
 
 #[test]
 fn postgres_system_schemas_are_hidden_until_enabled() {
-    for name in ["pg_catalog", "pg_temp_3", "pg_toast", "information_schema"] {
+    for name in [
+        "pg_catalog",
+        "pg_temp_3",
+        "pg_toast",
+        "information_schema",
+        "crdb_internal",
+    ] {
         assert!(is_postgres_system_schema(name));
         assert!(!navigator_object_visible(
             "postgres",

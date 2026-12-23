@@ -34,9 +34,20 @@ pub fn split_script(
         let scan = scan_script(rest, dialect, delimiter.as_bytes(), true);
         let held = |end: usize| {
             !at_end
-                && dialect == SqlDialect::Oracle
-                && slash_line(rest.as_bytes(), end - 1)
-                && !rest[end..].contains('\n')
+                && match dialect {
+                    SqlDialect::Oracle => {
+                        slash_line(rest.as_bytes(), end - 1) && !rest[end..].contains('\n')
+                    }
+                    SqlDialect::SqlServer => {
+                        !rest[end..].contains('\n')
+                            || scan.open_batch.is_some_and(|start| end > start)
+                    }
+                    SqlDialect::Standard | SqlDialect::Duckdb | SqlDialect::Mysql(_) => false,
+                }
+        };
+        let terminator = match dialect {
+            SqlDialect::SqlServer => 0,
+            _ => delimiter.len(),
         };
         let mut tokens = scan.tokens.iter().peekable();
         let mut start = 0;
@@ -52,7 +63,7 @@ pub fn split_script(
             }
         };
         for &end in scan.ends.iter().filter(|end| !held(**end)) {
-            push(start, end - delimiter.len(), &mut statements);
+            push(start, end - terminator, &mut statements);
             start = end;
         }
         let Some(directive) = scan.directive else {

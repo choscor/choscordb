@@ -32,6 +32,8 @@ void NavigatorSqlWorkspaceTest::recoveryActionsRemainInMenuWithoutToolButtons() 
     QVERIFY(recovery);
     auto* menu = window.findChild<QMenu*>("workspaceRecoveryMenu");
     QVERIFY(menu);
+    QVERIFY(window.findChild<QMenu*>("helpMenu")->actions().contains(menu->menuAction()));
+    QVERIFY(menu->menuAction()->isVisible());
     for (const char* name : {"retryWorkspaceRecovery", "startNewWorkspace", "closeWithoutRecovery",
                              "cancelRecoveryClose"}) {
         QVERIFY(!window.findChild<QPushButton*>(name));
@@ -78,7 +80,7 @@ void NavigatorSqlWorkspaceTest::recoveryFailuresUsePersistentWindowToast() {
     QVERIFY(
         toast->accessibleDescription().startsWith(QStringLiteral("Could not restore workspace.")));
     QVERIFY(toast->accessibleDescription().contains(restoreDetail));
-    QVERIFY(toast->accessibleDescription().contains(QStringLiteral("File → Workspace recovery")));
+    QVERIFY(toast->accessibleDescription().contains(QStringLiteral("Help → Workspace recovery")));
     QVERIFY(!header->findChild<QWidget*>("workspaceRecoveryActions"));
     for (auto* label : header->findChildren<QLabel*>())
         QVERIFY(!label->text().contains(restoreDetail));

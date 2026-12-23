@@ -9,14 +9,14 @@
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "design_system/wrap_layout/wrap_layout.h"
+#include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGuiApplication>
-#include <QHBoxLayout>
 #include <QHideEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -62,14 +62,13 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     formScroll->setWidget(form_);
     form_->setAutoFillBackground(false);
     const auto bodyMargins = sections->bodyLayout()->contentsMargins();
-    sections->bodyLayout()->setContentsMargins(bodyMargins.left(), 0, 0, 0);
+    sections->bodyLayout()->setContentsMargins({});
+    sections->bodyLayout()->setSpacing(0);
     sections->bodyLayout()->addWidget(formScroll);
     formLayout_ = new QFormLayout(form_);
     design::DialogSections::configureForm(formLayout_);
-    formLayout_->setContentsMargins(0, bodyMargins.top(), design::spacing(design::Spacing::Six),
-                                    bodyMargins.bottom());
-    formLayout_->addRow(
-        createDescription(tr("Connect to a server or open a local database file."), form_));
+    formLayout_->setContentsMargins(bodyMargins -
+                                    QMargins(0, 0, 0, formLayout_->verticalSpacing()));
     driver_ = new QComboBox(form_);
     driver_->setObjectName("profileDriver");
     driver_->addItem(tr("SQLite"), "sqlite");
@@ -77,10 +76,12 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     driver_->addItem(tr("MySQL"), "mysql");
     driver_->addItem(tr("MariaDB"), "mariadb");
     driver_->addItem(tr("Oracle"), "oracle");
+    driver_->addItem(tr("SQL Server"), "sqlserver");
+    driver_->addItem(tr("DuckDB"), "duckdb");
     driver_->hide();
     auto* driverRow = new QWidget(form_);
     driverRow->setObjectName("profileDriverChoices");
-    auto* drivers = new QHBoxLayout(driverRow);
+    auto* drivers = new design::WrapLayout(driverRow);
     drivers->setContentsMargins(0, 0, 0, 0);
     drivers->setSpacing(design::spacing(design::Spacing::Two));
     driverChoices_ = new QButtonGroup(this);
@@ -102,21 +103,20 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     choice(tr("MySQL"), "profileDriverMysql", 2);
     choice(tr("MariaDB"), "profileDriverMariadb", 3);
     choice(tr("Oracle"), "profileDriverOracle", 4);
+    choice(tr("SQL Server"), "profileDriverSqlServer", 5);
     choice(tr("SQLite"), "profileDriverSqlite", 0);
-    drivers->addStretch(1);
+    choice(tr("DuckDB"), "profileDriverDuckdb", 6);
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
     auto line = [this](const char* object) {
         auto* edit = new QLineEdit(form_);
         edit->setObjectName(object);
-        connect(edit, &QLineEdit::textEdited, this, [this] {
-            dirty_ = true;
-            ++revision_;
-        });
+        connect(edit, &QLineEdit::textEdited, this, &ProfileDialog::touch);
         return edit;
     };
-    const auto port = [this](const char* object) {
+    const auto port = [this](const char* object, const QString& name) {
         auto* spin = new QSpinBox(form_);
         spin->setObjectName(object);
+        spin->setAccessibleName(name);
         spin->setRange(1, 65535);
         spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
         return spin;
@@ -124,38 +124,28 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     name_ = line("profileName");
     nameValidation_ = new design::FieldValidation(name_, form_);
     sections->addFormRow(formLayout_, tr("Name"), nameValidation_);
+    createTabs();
     connect(name_, &QLineEdit::textChanged, this, [this] { nameValidation_->setError({}); });
-    createTagControls();
     path_ = line("profilePath");
     path_->setAccessibleName(tr("Database file"));
-    path_->setPlaceholderText(tr("/path/to/database.sqlite"));
-    auto* pathRow = new QWidget(form_);
-    auto* pathLayout = new QHBoxLayout(pathRow);
-    pathLayout->setContentsMargins(0, 0, 0, 0);
-    pathLayout->setSpacing(design::spacing(design::Spacing::Two));
-    pathLayout->addWidget(validated(path_));
-    auto* browse = new design::Button(tr("Browse…"), pathRow);
-    browse->setObjectName("profileBrowse");
-    browse->setVariant(design::ButtonVariant::Outline);
-    pathLayout->addWidget(browse, 0, Qt::AlignTop);
-    sections->addFormRow(formLayout_, tr("Database file"), pathRow);
-    pathRow->setFocusProxy(path_);
+    auto* pathRow = fileRow(path_, "profileBrowse", tr("database file"));
+    addTabRow(Tab::General, tr("Database file"), pathRow);
     readOnly_ = design::createSwitch(tr("Open read-only"), form_);
     readOnly_->setObjectName("profileReadOnly");
-    formLayout_->addRow(QString(), readOnly_);
-    auto* readOnlyHelp = createDescription(tr("Browse without changes to the file."), form_);
-    formLayout_->addRow(QString(), readOnlyHelp);
-    sqliteRows_ = {pathRow, readOnly_, readOnlyHelp};
+    addTabRow(Tab::General, {}, readOnly_);
+    auto* readOnlyHelp = addHelpRow(Tab::General, tr("Browse without changes to the file."));
+    fileRows_ = {pathRow, readOnly_, readOnlyHelp};
+    createEngineControls();
     host_ = line("profileHost");
     host_->setPlaceholderText(tr("localhost"));
     host_->setToolTip(
         tr("TCP hostname/IP address, or Unix socket path (PostgreSQL directory; MySQL file). "
-           "Unix sockets use a local connection without TLS or SSH. Enter TCP ports separately. "
+           "Unix sockets use a local connection without SSL or SSH. Enter TCP ports separately. "
            "With SSH enabled, this address is reached from the SSH server; "
            "localhost refers to that server."));
     database_ = line("profileDatabase");
     user_ = line("profileUser");
-    port_ = port("profilePort");
+    port_ = port("profilePort", tr("Port"));
     password_ = line("profilePassword");
     password_->setEchoMode(QLineEdit::Password);
     password_->setMaxLength(EngineAdapter::profileSecretMaxBytes());
@@ -166,43 +156,30 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     auto* databaseField = validated(database_);
     auto* userField = validated(user_);
     auto* passwordField = validated(password_);
-    sections->addFormRow(formLayout_, tr("Host"), hostField);
-    sections->addFormRow(formLayout_, tr("Port"), port_);
-    sections->addFormRow(formLayout_, tr("Connect by"), connectByField);
-    sections->addFormRow(formLayout_, tr("Database"), databaseField, design::FieldNeed::Optional);
+    auto* hostRow = hostPortRow(hostField, port_);
+    addTabRow(Tab::General, tr("Host"), hostRow);
+    addTabRow(Tab::General, tr("Connect by"), connectByField);
+    addTabRow(Tab::General, tr("Database"), databaseField, design::FieldNeed::Optional);
     connect(connectBy_, &QComboBox::currentIndexChanged, this, [this] {
         updateDriver();
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
+        touch();
     });
-    databaseHelp_ = createDescription({}, form_);
+    databaseHelp_ = addHelpRow(Tab::General, {});
     databaseHelp_->setObjectName("profileDatabaseHelp");
-    formLayout_->addRow(QString(), databaseHelp_);
-    sections->addFormRow(formLayout_, tr("Username"), userField);
-    sections->addFormRow(formLayout_, tr("Password"), passwordField, design::FieldNeed::Optional);
+    addTabRow(Tab::General, tr("Username"), userField);
+    addTabRow(Tab::General, tr("Password"), passwordField, design::FieldNeed::Optional);
     saveCredentials_ = design::createSwitch(tr("Save credentials in OS credential store"), form_);
     saveCredentials_->setObjectName("profileSaveCredentials");
-    formLayout_->addRow(QString(), saveCredentials_);
-    tlsSecret_ = line("profileTlsSecret");
-    tlsSecret_->setEchoMode(QLineEdit::Password);
-    tlsSecret_->setToolTip(
-        tr("Password for a client identity from an earlier version of this connection"));
-    tlsSecretField_ = validated(tlsSecret_);
-    sections->addFormRow(formLayout_, tr("Client identity password"), tlsSecretField_);
-    connect(saveCredentials_, &QCheckBox::toggled, this, [this] {
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
-    });
+    addTabRow(Tab::General, {}, saveCredentials_);
+    connect(saveCredentials_, &QCheckBox::toggled, this, &ProfileDialog::touch);
+    createTlsControls(line("profileRootCertificate"), line("profileTlsClientIdentity"),
+                      line("profileTlsClientKey"), line("profileTlsSecret"));
     sshEnabled_ = design::createSwitch(tr("Connect through SSH tunnel"), form_);
     sshEnabled_->setObjectName("profileSshEnabled");
     auto* sshEnabledField = validated(sshEnabled_);
-    formLayout_->addRow(QString(), sshEnabledField);
-    serverRows_ = {hostField,        port_,          databaseField, userField, passwordField,
-                   saveCredentials_, sshEnabledField};
+    addTabRow(Tab::Ssh, {}, sshEnabledField);
+    serverRows_ = {hostRow,       databaseField,    userField,
+                   passwordField, saveCredentials_, sshEnabledField};
     connect(host_, &QLineEdit::textChanged, this,
             [this] { validationFor(sshEnabled_)->setError({}); });
     sshHost_ = line("profileSshHost");
@@ -218,35 +195,25 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     sshSecret_ = line("profileSshSecret");
     sshSecret_->setEchoMode(QLineEdit::Password);
     sshSecret_->setMaxLength(EngineAdapter::profileSecretMaxBytes());
-    sshPort_ = port("profileSshPort");
+    sshPort_ = port("profileSshPort", tr("SSH port"));
     auto* sshHostField = validated(sshHost_);
     auto* sshUserField = validated(sshUser_);
-    sections->addFormRow(formLayout_, tr("SSH host"), sshHostField);
-    auto* sshHostHelp = createDescription(
-        tr("The SSH server that this computer can reach. Enter its port in SSH port."), form_);
+    auto* sshHostRow = hostPortRow(sshHostField, sshPort_);
+    addTabRow(Tab::Ssh, tr("SSH host"), sshHostRow);
+    auto* sshHostHelp = addHelpRow(Tab::Ssh, tr("The SSH server that this computer can reach."));
     sshHostHelp->setObjectName("profileSshHostHelp");
-    formLayout_->addRow(QString(), sshHostHelp);
-    sections->addFormRow(formLayout_, tr("SSH port"), sshPort_);
-    sections->addFormRow(formLayout_, tr("SSH username"), sshUserField);
-    sections->addFormRow(formLayout_, tr("Authentication"), sshAuthentication_);
-    sshRows_ = {sshHostField, sshHostHelp, sshPort_, sshUserField, sshAuthentication_};
+    addTabRow(Tab::Ssh, tr("SSH username"), sshUserField);
+    addTabRow(Tab::Ssh, tr("Authentication"), sshAuthentication_);
+    sshRows_ = {sshHostRow, sshHostHelp, sshUserField, sshAuthentication_};
     createPrivateKeyControls();
-    sections->addFormRow(formLayout_, tr("SSH password"), validated(sshSecret_));
+    addTabRow(Tab::Ssh, tr("SSH password"), validated(sshSecret_));
     createTrustControls();
     sshRows_.append(inspectSshKeys_);
     connect(sshEnabled_, &QCheckBox::toggled, this, [this] {
         updateRowVisibility();
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
+        touch();
     });
-    connect(sshPort_, &QSpinBox::valueChanged, this, [this] {
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
-    });
+    connect(sshPort_, &QSpinBox::valueChanged, this, &ProfileDialog::touch);
     const auto updateSshAuthentication = [this] {
         const bool publicKey = sshAuthentication_->currentData().toString() == "public_key";
         sections_->relabelFormRow(formLayout_, validationFor(sshSecret_),
@@ -264,13 +231,15 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                         sshPrivateKey_->setDraft({});
                 }
                 updateSshAuthentication();
-                if (!filling_) {
-                    dirty_ = true;
-                    ++revision_;
-                }
+                touch();
             });
     updateSshAuthentication();
+    createTagControls();
+    formLayout_->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
+    orderFocus();
     statusLine_ = sections->addStatusLine();
+    statusLine_->setInset({bodyMargins.left(), design::spacing(design::Spacing::Two),
+                           bodyMargins.right(), bodyMargins.top()});
     statusLine_->setObjectName("profileStatusLine");
     auto* status = statusLine_->findChild<QLabel*>("statusMessage");
     status->setObjectName("profileStatus");
@@ -301,38 +270,15 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     auto* saveConnect =
         action(design::DialogActionRole::Primary, tr("Save && connect"), "profileSaveConnect");
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const auto revision = revision_;
-        const auto token = token_;
-        const auto path = QFileDialog::getOpenFileName(this, tr("SQLite database"), path_->text());
-        if (!path.isEmpty() && !busy_ && revision_ == revision && token_ == token) {
-            path_->setText(path);
-            dirty_ = true;
-            ++revision_;
-        }
-    });
     connect(driver_, &QComboBox::currentIndexChanged, this, [this] {
         if (!filling_)
             port_->setValue(EngineAdapter::profilePortForDriver(
                 static_cast<quint16>(port_->value()), driver_->currentData().toString()));
         updateDriver();
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
+        touch();
     });
-    connect(readOnly_, &QCheckBox::toggled, this, [this] {
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
-    });
-    connect(port_, &QSpinBox::valueChanged, this, [this] {
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
-    });
+    connect(readOnly_, &QCheckBox::toggled, this, &ProfileDialog::touch);
+    connect(port_, &QSpinBox::valueChanged, this, &ProfileDialog::touch);
     connect(create, &QPushButton::clicked, this, &ProfileDialog::newProfile);
     connect(save, &QPushButton::clicked, this, [this] { saveDraft(draft()); });
     connect(saveConnect, &QPushButton::clicked, this, [this] {
@@ -394,7 +340,9 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
             list_->clear();
             for (const auto& profile : profiles_)
                 list_->addItem(profile.name);
-            present(refreshNotice_
+            const bool connectsNext =
+                connectAfterSave_ && refreshNotice_ && refreshNotice_->tone == Tone::Success;
+            present(refreshNotice_ && !connectsNext
                         ? *refreshNotice_
                         : EngineAdapter::profileOperationPresentation(ProfileOperation::Listed));
             if (isVisible() && focusWidget() == findChild<QPushButton*>("profileDismiss"))
@@ -480,6 +428,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                 refreshNotice_ =
                     EngineAdapter::profileOperationPresentation(ProfileOperation::Saved, warning);
                 pendingSelection_ = profile.id;
+                updateTitle();
                 refresh();
             });
     connect(adapter, &EngineAdapter::profileDeleted, this,
@@ -546,35 +495,25 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     setDraft({});
     refresh();
 }
+void ProfileDialog::touch() {
+    if (filling_)
+        return;
+    dirty_ = true;
+    ++revision_;
+    if (statusLine_ && !busy_ && !trustToken_ && !trustDialog_)
+        statusLine_->clearReport();
+}
 bool ProfileDialog::hasDraft() const {
     return dirty_ && !busy_;
 }
 
-void ProfileDialog::updateRowVisibility() {
-    const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
-    const bool ssh = form.server && sshEnabled_->isChecked();
-    const auto authentication = sshAuthentication_->currentData().toString();
-    const bool key = authentication == "public_key";
-    const bool inlineKey = key && sshIdentitySource_->currentData() == "inline";
-    for (auto* row : sqliteRows_)
-        formLayout_->setRowVisible(row, !form.server);
-    for (auto* row : serverRows_)
-        formLayout_->setRowVisible(row, form.server);
-    formLayout_->setRowVisible(validationFor(connectBy_), form.server && !form.connectBy.isEmpty());
-    formLayout_->setRowVisible(databaseHelp_, form.server && !form.databaseRequired);
-    formLayout_->setRowVisible(tlsSecretField_, form.server && current_.tls != "disable" &&
-                                                    !current_.tlsClientIdentity.isEmpty());
-    for (auto* row : sshRows_)
-        formLayout_->setRowVisible(row, ssh);
-    formLayout_->setRowVisible(sshIdentitySource_, ssh && key);
-    formLayout_->setRowVisible(validationFor(sshIdentityFile_), ssh && key && !inlineKey);
-    formLayout_->setRowVisible(sshPrivateKey_, ssh && inlineKey);
-    formLayout_->setRowVisible(sshPrivateKeyHelp_, ssh && inlineKey);
-    formLayout_->setRowVisible(validationFor(sshSecret_), ssh && authentication != "agent");
-}
-
 QWidget* ProfileDialog::validated(QWidget* field) {
     auto* validation = new design::FieldValidation(field, form_);
+    trackValidation(field, validation);
+    return validation;
+}
+
+void ProfileDialog::trackValidation(QWidget* field, design::FieldValidation* validation) {
     validations_.insert(field, validation);
     if (auto* line = qobject_cast<QLineEdit*>(field))
         connect(line, &QLineEdit::textChanged, validation,
@@ -584,7 +523,6 @@ QWidget* ProfileDialog::validated(QWidget* field) {
                 [validation] { validation->setError({}); });
     if (auto* check = qobject_cast<QCheckBox*>(field))
         connect(check, &QCheckBox::toggled, validation, [validation] { validation->setError({}); });
-    return validation;
 }
 
 design::FieldValidation* ProfileDialog::validationFor(QWidget* field) const {
@@ -596,6 +534,7 @@ void ProfileDialog::showFieldError(QWidget* field, const QString& message) {
         validation->setError(message);
     else if (field == name_)
         nameValidation_->setError(message);
+    showTabFor(field);
     field->setFocus();
     if (auto* scroll = findChild<QScrollArea*>("profileFormScroll"))
         scroll->ensureWidgetVisible(field);
@@ -608,17 +547,27 @@ void ProfileDialog::present(ProfileOperation operation, const QString& detail) {
     present(EngineAdapter::profileOperationPresentation(operation, detail));
 }
 void ProfileDialog::present(const Presentation& shown) {
+    if (shown.busy && !busy_)
+        focusBeforeWork_ = focusWidget();
+    if (toastShown_ && feedbackToast_)
+        feedbackToast_->withdrawToast(toastShown_->toastTitle, *toastShown_->toast);
+    toastShown_.reset();
     busy_ = shown.busy;
     list_->setEnabled(!busy_);
     form_->setEnabled(!busy_);
     for (auto* action : actions_)
         action->setEnabled(!busy_ && adapter_);
     updateTrustControls();
+    if (!busy_ && focusBeforeWork_) {
+        focusBeforeWork_->setFocus(Qt::OtherFocusReason);
+        focusBeforeWork_.clear();
+    }
     if (shown.toast && isVisible()) {
         feedbackToast_ = windowToast(this);
         if (feedbackToast_) {
             statusLine_->clearReport();
             showPresentationToast(this, shown);
+            toastShown_ = shown;
             return;
         }
     }
@@ -640,6 +589,7 @@ void ProfileDialog::refresh() {
 void ProfileDialog::selectProfile(const QString& id) {
     if (busy_) {
         pendingSelection_ = id;
+        updateTitle();
         return;
     }
     for (qsizetype row = 0; row < profiles_.size(); ++row) {
@@ -687,6 +637,7 @@ void ProfileDialog::newProfile() {
         managedProfile_.clear();
         managedAction_.clear();
         list_->setCurrentRow(-1);
+        setTab(Tab::General);
         setDraft({});
     }
 }

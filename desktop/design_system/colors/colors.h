@@ -18,6 +18,7 @@ struct Colors final {
     QColor overlay;
     QColor base;
     QColor control;
+    QColor segment;
     QColor tint;
     QColor fill;
     QColor contrast;

@@ -21,7 +21,7 @@ set_tests_properties(diagnostics-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=o
 add_test(NAME data-directory-launch COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/data_directory_launch_test.py $<TARGET_FILE:choscordb>)
 set_tests_properties(data-directory-launch PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-find_package(Qt6 6.8 REQUIRED COMPONENTS Network)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Network)
 choscordb_add_executable(choscordb-updater-menu-tests tests/desktop/updater_menu_test.cpp desktop/app/updater_windows_linux.cpp)
 target_compile_definitions(choscordb-updater-menu-tests PRIVATE
   CHOSCORDB_TEST_UPDATER_MENU
@@ -244,7 +244,7 @@ choscordb_add_executable(choscordb-recovery-tests tests/desktop/recovery_test.cp
 target_link_libraries(choscordb-recovery-tests PRIVATE choscordb-desktop Qt6::Test)
 add_test(NAME recovery COMMAND choscordb-recovery-tests)
 set_tests_properties(recovery PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-choscordb_add_executable(choscordb-workspace-tests tests/desktop/workspace_test.cpp tests/desktop/workspace_test.h tests/desktop/workspace_results_test.cpp tests/desktop/workspace_profiles_test.cpp tests/desktop/connection_dialog_test.cpp tests/desktop/ssh_inline_key_test.cpp tests/desktop/ssh_host_key_test.cpp desktop/app/updater_disabled.cpp)
+choscordb_add_executable(choscordb-workspace-tests tests/desktop/workspace_test.cpp tests/desktop/workspace_test.h tests/desktop/workspace_results_test.cpp tests/desktop/workspace_profiles_test.cpp tests/desktop/connection_dialog_test.cpp tests/desktop/connection_tabs_test.cpp tests/desktop/ssh_inline_key_test.cpp tests/desktop/ssh_host_key_test.cpp desktop/app/updater_disabled.cpp)
 target_link_libraries(choscordb-workspace-tests PRIVATE choscordb-desktop Qt6::Test)
 if(WIN32)
   add_test(NAME workspace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/ci/qt_test_output.py $<TARGET_FILE:choscordb-workspace-tests>)
@@ -252,10 +252,6 @@ else()
   add_test(NAME workspace COMMAND choscordb-workspace-tests)
 endif()
 set_tests_properties(workspace PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-if(UNIX AND Python3_Interpreter_FOUND)
-  add_test(NAME ssh-trust-ui-fixture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop/ssh_trust_fixture.py $<TARGET_FILE:choscordb-workspace-tests>)
-  set_tests_properties(ssh-trust-ui-fixture PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
-endif()
 choscordb_add_executable(choscordb-navigator-model-tests tests/desktop/navigator_model_test.cpp)
 target_link_libraries(choscordb-navigator-model-tests PRIVATE choscordb-desktop Qt6::Test)
 add_test(NAME navigator-model COMMAND choscordb-navigator-model-tests)

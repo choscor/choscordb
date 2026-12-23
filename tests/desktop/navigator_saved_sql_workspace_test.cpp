@@ -3,6 +3,7 @@
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "navigator_sql_workspace_test.h"
 #include "toast_checks.h"
 #include "widgets/editor_completion/editor_completion.h"
@@ -262,7 +263,7 @@ void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
     const auto emptyPoint = [list] {
         return QPoint(list->viewport()->width() / 2, list->viewport()->height() - 2);
     };
-    const auto drop = [list](const QMimeData& data, const QPoint& point) {
+    const auto drop = [list](const QMimeData& data, const QPointF& point) {
         const auto actions = Qt::MoveAction | Qt::CopyAction;
         QDragEnterEvent enter(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(list->viewport(), &enter);
@@ -270,7 +271,7 @@ void NavigatorSqlWorkspaceTest::savedPanelDropMovesEntriesAndKeepsOpenTabs() {
         QCoreApplication::sendEvent(list->viewport(), &move);
         if (!move.isAccepted())
             return false;
-        QDropEvent dropped(QPointF(point), actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QDropEvent dropped(point, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(list->viewport(), &dropped);
         return dropped.isAccepted();
     };
@@ -371,7 +372,7 @@ bool triggerSavedMenu(QTreeWidget* list, const QPoint& point, const char* name) 
         auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
         if (!menu)
             return;
-        auto* action = menu->findChild<QAction*>(name);
+        auto* action = menuAction(menu, name);
         menu->close();
         if (action) {
             action->trigger();

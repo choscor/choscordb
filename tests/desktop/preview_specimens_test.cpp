@@ -504,7 +504,11 @@ void PreviewTest::navigationProfileRowsShowRegularAndSelectedStates() {
         QVERIFY(host);
         auto* list = host->findChild<QListWidget*>("previewNavigationProfiles");
         QVERIFY(list);
-        QCOMPARE(list->count(), 5);
+        QCOMPARE(list->count(), 7);
+        QCOMPARE(list->item(6)->text(), QString("test duckdb"));
+        QCOMPARE(list->item(6)->toolTip(), QString("DuckDB · Duck icon"));
+        QCOMPARE(list->item(5)->text(), QString("test sqlserver"));
+        QCOMPARE(list->item(5)->toolTip(), QString("SQL Server · Lattice icon"));
         QCOMPARE(list->item(4)->text(), QString("test oracle"));
         QCOMPARE(list->item(4)->toolTip(), QString("Oracle · O mark icon"));
         const auto oracleRow = list->visualItemRect(list->item(4));
@@ -879,7 +883,7 @@ void PreviewTest::documentTabSpecimenShowsFixedWidthTabsInBothThemes() {
         const auto paneRect = paneTabs->tabRect(paneTabs->currentIndex());
         const auto paneImage = paneTabs->grab().toImage();
         const auto colors = choscordb::design::resolvedThemeForWidget(*paneTabs).colors;
-        QCOMPARE(paneImage.pixelColor(paneRect.left() + 4, paneRect.center().y()), colors.base);
+        QCOMPARE(paneImage.pixelColor(paneRect.left() + 4, paneRect.center().y()), colors.segment);
         QCOMPARE(paneImage.pixelColor(paneRect.left() + 1, paneRect.top() + 1), colors.recessed);
         while (tabs->count() > 1)
             tabs->removeTab(tabs->count() - 1);

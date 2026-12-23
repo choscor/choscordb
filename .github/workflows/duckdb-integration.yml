@@ -1,0 +1,48 @@
+name: DuckDB integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  duckdb-integration:
+    name: DuckDB integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      RUSTC_WRAPPER: ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Download the DuckDB engine through ChoscorDB
+        env:
+          CHOSCORDB_TEST_DATA_DIRECTORY: ${{ runner.temp }}/choscordb
+        run: |
+          mkdir -p "$CHOSCORDB_TEST_DATA_DIRECTORY"
+          cargo test -p choscordb-bridge --test driver_engine --locked -- --include-ignored
+          library="$(find "$CHOSCORDB_TEST_DATA_DIRECTORY" -name 'libduckdb.*' -o -name 'duckdb.dll')"
+          echo "CHOSCORDB_TEST_DUCKDB_LIBRARY=$library" >> "$GITHUB_ENV"
+      - name: Run DuckDB driver integration tests
+        run: cargo test -p choscordb-driver-duckdb --locked -- --include-ignored
+      - name: Run DuckDB core integration tests
+        run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored

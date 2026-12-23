@@ -124,12 +124,8 @@ pub(crate) async fn inspect_query(
     sql: &str,
     columns: Vec<String>,
 ) -> Result<EditQueryTarget> {
-    let mut output = EditQueryTarget {
-        reason: "Query shape cannot be proven editable".into(),
-        ..Default::default()
-    };
     let Some(shape) = query_shape(sql, &columns) else {
-        return Ok(output);
+        return Ok(EditQueryTarget::unproven());
     };
     let database = match shape.schema {
         Some(database) => database,
@@ -140,32 +136,11 @@ pub(crate) async fn inspect_query(
             .ok_or_else(|| error(ErrorKind::Query, "No MySQL database selected"))?,
     };
     let target = inspect_target(conn, flavor, &id(&[&database, &shape.table])).await?;
-    let sources = shape.source_columns;
-    if target.columns.is_empty()
-        || sources.len() != columns.len()
-        || sources.iter().any(|source| {
-            !source.is_empty() && !target.columns.iter().any(|column| column.name == *source)
-        })
-    {
-        return Ok(output);
-    }
-    if sources
-        .iter()
-        .filter(|s| !s.is_empty())
-        .any(|source| sources.iter().filter(|other| *other == source).count() > 1)
-    {
-        output.reason = "Duplicate source columns are ambiguous".into();
-        return Ok(output);
-    }
-    if target.key_columns.is_empty() || target.key_columns.iter().any(|key| !sources.contains(key))
-    {
-        output.reason = "All primary key columns must be present".into();
-        return Ok(output);
-    }
-    output.target = target;
-    output.source_columns = sources;
-    output.reason.clear();
-    Ok(output)
+    Ok(EditQueryTarget::resolve(
+        target,
+        shape.source_columns,
+        columns.len(),
+    ))
 }
 fn enum_labels(database_type: &str) -> Option<Vec<String>> {
     let mut text = database_type
@@ -205,7 +180,7 @@ pub(crate) async fn result_cells(
     sql: &str,
     result_columns: Vec<String>,
 ) -> Result<Vec<ResultCellMetadata>> {
-    let mut output = vec![ResultCellMetadata::default(); result_columns.len()];
+    let output = vec![ResultCellMetadata::default(); result_columns.len()];
     let (database, table, sources) = if let Some(object) = object {
         let (database, table) = parse_table(object)?;
         (database, table, result_columns.clone())
@@ -250,10 +225,6 @@ pub(crate) async fn result_cells(
             "MySQL metadata exceeds the display limit",
         ));
     }
-    let columns: std::collections::HashMap<_, _> = columns
-        .into_iter()
-        .map(|(name, data_type, column_type, nullable)| (name, (data_type, column_type, nullable)))
-        .collect();
     let fk_rows: Vec<ForeignKeyCatalogRow> = conn.exec("SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, t.TABLE_TYPE, tc.COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE k LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND t.TABLE_NAME=k.REFERENCED_TABLE_NAME LEFT JOIN information_schema.COLUMNS tc ON tc.TABLE_SCHEMA=k.REFERENCED_TABLE_SCHEMA AND tc.TABLE_NAME=k.REFERENCED_TABLE_NAME AND tc.COLUMN_NAME=k.REFERENCED_COLUMN_NAME WHERE k.TABLE_SCHEMA=? AND k.TABLE_NAME=? AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION LIMIT 10001", (&database, &table)).await.map_err(normalize)?;
     if fk_rows.len() > 10_000 {
         return Err(error(
@@ -280,66 +251,41 @@ pub(crate) async fn result_cells(
             "MySQL metadata exceeds the display limit",
         ));
     }
-    let mut groups =
-        std::collections::HashMap::<String, Vec<(String, String, String, String, bool)>>::new();
-    for (constraint, from, target_schema, target_table, target_column, kind, found_column) in
-        fk_rows
-    {
-        groups.entry(constraint).or_default().push((
-            from,
-            target_schema,
-            target_table,
-            target_column,
-            kind.is_some_and(|kind| flavor.base_table(&kind)) && found_column.is_some(),
-        ));
+    Ok(ResultCellTable {
+        table: TableRef::new(database, table),
+        columns: columns
+            .into_iter()
+            .map(
+                |(name, data_type, column_type, nullable)| ResultCellColumn {
+                    name,
+                    nullable: nullable == "YES",
+                    boolean: false,
+                    enum_choices: (data_type == "enum")
+                        .then(|| enum_labels(&column_type))
+                        .flatten()
+                        .unwrap_or_default(),
+                },
+            )
+            .collect(),
+        foreign_keys: fk_rows
+            .into_iter()
+            .map(
+                |(constraint, column, schema, table, target_column, kind, found)| {
+                    ResultCellForeignKey {
+                        constraint,
+                        column,
+                        target: TableRef::new(schema, table),
+                        target_column,
+                        available: kind.is_some_and(|kind| flavor.base_table(&kind))
+                            && found.is_some(),
+                    }
+                },
+            )
+            .collect(),
+        object: &|table| id(&[&table.schema, &table.name]).0,
+        qualified: &|table| format!("{}.{}", quote(&table.schema), quote(&table.name)),
     }
-    let mut fks = std::collections::HashMap::<String, Vec<(String, String, String, bool)>>::new();
-    for rows in groups.into_values() {
-        if rows.len() == 1 {
-            let (from, schema, table, column, supported) = rows.into_iter().next().unwrap();
-            fks.entry(from)
-                .or_default()
-                .push((schema, table, column, supported));
-        } else {
-            for (from, _, _, _, _) in rows {
-                fks.entry(from).or_default().push((
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                    false,
-                ));
-            }
-        }
-    }
-    let source_object = id(&[&database, &table]).0;
-    let qualified = format!("{}.{}", quote(&database), quote(&table));
-    for (meta, source) in output.iter_mut().zip(&sources) {
-        if source.is_empty() || sources.iter().filter(|name| *name == source).count() != 1 {
-            continue;
-        }
-        let Some((data_type, column_type, nullable)) = columns.get(source) else {
-            continue;
-        };
-        meta.source_column = source.clone();
-        meta.source_object = source_object.clone();
-        meta.source_qualified_name = qualified.clone();
-        meta.nullable = Some(nullable == "YES");
-        if data_type == "enum" {
-            meta.enum_choices = enum_labels(column_type).unwrap_or_default();
-        }
-        if let Some(entries) = fks.get(source)
-            && entries.len() == 1
-        {
-            let (target_schema, target_table, target_column, supported) = &entries[0];
-            if *supported {
-                meta.fk_target_object = id(&[target_schema, target_table]).0;
-                meta.fk_target_qualified_name =
-                    format!("{}.{}", quote(target_schema), quote(target_table));
-                meta.fk_target_column = target_column.clone();
-            }
-        }
-    }
-    Ok(output)
+    .cells(&sources))
 }
 
 fn bound_value(value: Value) -> Result<mysql_async::Value> {

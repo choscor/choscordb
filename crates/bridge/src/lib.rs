@@ -16,10 +16,13 @@ pub use deferred_assembler::{
 pub use event_forwarder::EVENT_DRAIN_BUDGET;
 mod diagnostics;
 mod document_io;
+mod driver_engine;
+pub use driver_engine::{driver_engine_cancel, driver_engine_download, driver_engine_status};
 mod edit_value;
 mod foreign_key_filter;
 mod grid_edit;
 mod grid_history;
+mod result_page;
 pub use grid_history::{
     RustGridHistory, grid_history_clear, grid_history_labels, grid_history_new,
     grid_history_record, grid_history_redo, grid_history_undo,
@@ -71,14 +74,17 @@ mod sql_edit;
 pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_toggle_comment};
 mod screen_state;
 pub use screen_state::{
-    export_presentation, export_transition, grid_edit_note, grid_edit_presentation,
-    grid_edit_transition, import_presentation, panel_observation, panel_presentation,
-    panel_transition, profile_operation_presentation, profile_test_presentation,
-    profile_test_transition, query_presentation, query_result_state, query_transition,
-    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
+    change_count_text, export_presentation, export_transition, grid_edit_note,
+    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
+    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
+pub use choscordb_core::clone_object_name;
+pub use choscordb_driver_api::{real_text, saved_object_pane};
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
@@ -95,11 +101,13 @@ pub use grid_edit::{
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
+pub use object_action::object_lookup_request_limit;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
     render_json_cell_policy, render_json_page_policy, render_json_row_policy,
 };
+pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
 mod profile_tags;
@@ -108,7 +116,7 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver,
+    profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_query,
@@ -298,11 +306,18 @@ pub mod ffi {
         sorts: Vec<ResultSortDto>,
         error: String,
     }
+    #[derive(Default)]
     struct ResultFilterDto {
         column: u32,
         operation: String,
         value_kind: String,
         value: String,
+    }
+    #[derive(Default)]
+    struct ResultFilterDraftDto {
+        valid: bool,
+        condition: ResultFilterDto,
+        error: String,
     }
     struct EditStatementDto {
         sql: String,
@@ -578,8 +593,10 @@ pub mod ffi {
         connect_by: String,
         user: String,
         tls: String,
+        tls_enabled: bool,
         root_certificate: String,
         tls_client_identity: String,
+        tls_client_key: String,
         tls_credential_ref: String,
         proxy_options: String,
         proxy_credential_ref: String,
@@ -778,12 +795,33 @@ pub mod ffi {
         recent_status: String,
         more: bool,
     }
+    struct ProfileTlsModeDto {
+        code: String,
+        label: String,
+        badge: String,
+        help: String,
+        checks_certificate: bool,
+        checks_host: bool,
+    }
+    #[derive(Default)]
+    struct DriverEngineDto {
+        required: bool,
+        busy: bool,
+        failed: bool,
+        percent: u8,
+        text: String,
+        action: String,
+    }
     struct ProfileDriverFormDto {
         server: bool,
+        file_example: String,
         user_optional: bool,
-        database_selects_server: bool,
         database_required: bool,
+        database_help: String,
         connect_by: Vec<ProfileChoiceDto>,
+        certificate_files: bool,
+        tls_modes: Vec<ProfileTlsModeDto>,
+        tls_note: String,
     }
     #[derive(Debug)]
     enum RowStatusCauseDto {
@@ -792,7 +830,6 @@ pub mod ffi {
         ChildrenFailed,
         ConnectionFailed,
         ConnectionUnavailable,
-        ConnectionNotReady,
         ConnectionDeselected,
         RevealFailed,
         ObjectUnavailable,
@@ -1112,6 +1149,29 @@ pub mod ffi {
         error: String,
     }
     #[derive(Debug)]
+    enum PinStateDto {
+        Idle,
+        Connecting,
+        Locating,
+        Shown,
+        Failed,
+    }
+    #[derive(Debug)]
+    enum PinEventDto {
+        Open,
+        NavigatorReady,
+        Found,
+        ObjectMissing,
+        LookupFailed,
+        ConnectionLost,
+        Close,
+    }
+    struct PinTransitionDto {
+        allowed: bool,
+        state: PinStateDto,
+        error: String,
+    }
+    #[derive(Debug)]
     enum ProfileTestStateDto {
         Idle,
         Testing,
@@ -1183,6 +1243,11 @@ pub mod ffi {
     struct ShortcutOverrideDto {
         command: String,
         sequence: String,
+    }
+    struct ShortcutDefaultDto {
+        command: String,
+        sequence: String,
+        group: u8,
     }
     #[derive(Default)]
     struct QueryPreferencesDto {
@@ -2033,6 +2098,7 @@ pub mod ffi {
             value: CellDto,
         ) -> ForeignKeyPredicateDto;
         fn parse_grid_edit_value_policy(database_type: &str, text: &str) -> ParsedGridEditValueDto;
+        fn real_text(value: f64) -> String;
         fn navigator_object_visible_policy(
             driver: &str,
             show_system_schemas: bool,
@@ -2217,7 +2283,6 @@ pub mod ffi {
         fn filter_delay_milliseconds() -> u32;
         fn layout_save_delay_milliseconds() -> u32;
         fn tab_count_sample_milliseconds() -> u32;
-        fn pin_reveal_retry_milliseconds() -> u32;
         fn recovery_save_delay_milliseconds() -> u32;
         fn completion_delay_milliseconds() -> u32;
         fn json_menu_retry_milliseconds() -> u32;
@@ -2256,6 +2321,8 @@ pub mod ffi {
         ) -> UpdaterTransitionDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
+        fn change_count_text(count: u64) -> String;
+        fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String;
         fn ssh_trust_note(note: SshTrustNoteDto) -> String;
         fn profile_operation_presentation(
             operation: ProfileOperationDto,
@@ -2265,6 +2332,8 @@ pub mod ffi {
             state: GridEditStateDto,
             event: GridEditEventDto,
         ) -> GridEditTransitionDto;
+        fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
+        fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
         fn profile_test_presentation(state: ProfileTestStateDto, detail: &str) -> PresentationDto;
         fn profile_test_transition(
             state: ProfileTestStateDto,
@@ -2398,6 +2467,10 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn editor_preference_limits() -> EditorPreferenceLimitsDto;
+        fn displaced_shortcut_defaults(
+            defaults: Vec<ShortcutDefaultDto>,
+            custom: Vec<ShortcutOverrideDto>,
+        ) -> Vec<String>;
         fn history_flush(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn history_clear(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn history_policy_default() -> HistoryPolicyDto;
@@ -2431,6 +2504,10 @@ pub mod ffi {
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
+        fn driver_engine_status(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
+        fn driver_engine_download(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
+        fn driver_engine_cancel(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
+        fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
@@ -2679,6 +2756,11 @@ pub mod ffi {
             filters: Vec<ResultFilterDto>,
             sorts: Vec<ResultSortDto>,
         ) -> Submit;
+        fn page_shape_error(event: &BridgeEvent, columns: u64) -> String;
+        fn result_filter_draft(expression: &str) -> ResultFilterDraftDto;
+        fn saved_object_pane(pane: u32) -> u32;
+        fn object_lookup_request_limit() -> u32;
+        fn clone_object_name(source: &str) -> String;
         fn result_sort_toggle(
             sorts: Vec<ResultSortDto>,
             column: u32,
@@ -2802,6 +2884,10 @@ pub mod ffi {
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
+        type EventWaiter;
+        fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter>;
+        fn wait_for_events(waiter: &EventWaiter) -> bool;
+        fn stop_waiting(waiter: &EventWaiter);
         fn release_page_lease(engine: &mut BridgeEngine, lease: u64) -> Submit;
         fn shrink_page_lease(engine: &mut BridgeEngine, lease: u64, payload_bytes: u64) -> Submit;
         fn memory_usage(engine: &BridgeEngine) -> MemoryUsageDto;
@@ -2834,6 +2920,7 @@ pub fn ssh_askpass_exit_code() -> i32 {
 pub struct BridgeEngine {
     events: Option<event_forwarder::EventForwarder>,
     engine: Option<Engine>,
+    driver_engines: driver_engine::DriverEngines,
     error: String,
     leases: Arc<Mutex<Arena<choscordb_core::PageLease>>>,
 }
@@ -2862,34 +2949,45 @@ pub fn new_engine_with_storage(path: &str) -> Box<BridgeEngine> {
         ..Default::default()
     })
 }
-pub(crate) fn drivers() -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
+pub(crate) fn drivers(
+    engines: &driver_engine::DriverEngines,
+) -> Vec<Arc<dyn choscordb_driver_api::DatabaseDriver>> {
     vec![
         Arc::new(choscordb_driver_sqlite::SqliteDriver),
         Arc::new(choscordb_driver_postgres::PostgresDriver),
         Arc::new(choscordb_driver_mysql::MysqlDriver::new()),
         Arc::new(choscordb_driver_mysql::MariadbDriver),
         Arc::new(choscordb_driver_oracle::OracleDriver),
+        Arc::new(choscordb_driver_mssql::SqlServerDriver),
+        Arc::new(engines.duckdb_driver()),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
-    let result = catch_unwind(|| {
+    let driver_engines = driver_engine::DriverEngines::new(config.storage_path.as_deref());
+    let drivers = drivers(&driver_engines);
+    let result = catch_unwind(AssertUnwindSafe(|| {
         let credentials: Arc<dyn choscordb_credentials::CredentialStore> =
             if config.storage_path.is_some() {
                 Arc::new(choscordb_credentials::NativeCredentialStore::new())
             } else {
                 Arc::new(choscordb_credentials::UnavailableStore)
             };
-        Engine::new_with_credentials(config, drivers(), credentials)
-    });
+        Engine::new_with_credentials(config, drivers, credentials)
+    }));
     match result {
         Ok(Ok(engine)) => {
             let leases = Arc::new(Mutex::new(Arena::default()));
-            let events = engine
-                .runtime_handle()
-                .map(|runtime| event_forwarder::EventForwarder::new(&runtime, leases.clone()));
+            let events = engine.runtime_handle().map(|runtime| {
+                event_forwarder::EventForwarder::new(
+                    &runtime,
+                    leases.clone(),
+                    engine.event_signal(),
+                )
+            });
             Box::new(BridgeEngine {
                 events,
                 engine: Some(engine),
+                driver_engines,
                 leases,
                 error: String::new(),
             })
@@ -2897,6 +2995,7 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
         _ => Box::new(BridgeEngine {
             events: None,
             engine: None,
+            driver_engines: driver_engine::DriverEngines::default(),
             leases: Arc::default(),
             error: "Application engine initialization failed".into(),
         }),
@@ -3209,11 +3308,29 @@ pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
         Ok(0)
     })
 }
+pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
+
+pub fn event_waiter(engine: &BridgeEngine) -> Box<EventWaiter> {
+    let signal = engine
+        .engine
+        .as_ref()
+        .map(Engine::event_signal)
+        .unwrap_or_default();
+    Box::new(EventWaiter(signal))
+}
+pub fn wait_for_events(waiter: &EventWaiter) -> bool {
+    catch_unwind(AssertUnwindSafe(|| waiter.0.wait())).unwrap_or(false)
+}
+pub fn stop_waiting(waiter: &EventWaiter) {
+    waiter.0.close();
+}
+
 pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     catch_unwind(AssertUnwindSafe(|| {
         let (Some(core), Some(forwarder)) = (engine.engine.as_mut(), engine.events.as_mut()) else {
             return vec![];
         };
+        core.event_signal().acknowledge();
         while forwarder.has_capacity() {
             let Some(event) = core.try_event() else {
                 break;
@@ -3570,6 +3687,18 @@ fn profile(dto: ffi::ProfileDto) -> std::result::Result<choscordb_core::Connecti
     profile_with_session_timeout(dto, None)
 }
 
+fn refuse_certificate_files(
+    driver: &str,
+    tls: &choscordb_core::PostgresTls,
+) -> std::result::Result<(), String> {
+    if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
+        return Err(
+            choscordb_core::profile_draft::certificate_files_unsupported(driver).to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3581,6 +3710,11 @@ fn profile_with_session_timeout(
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
         ProfileConfiguration::Sqlite {
+            path: dto.path,
+            read_only: dto.read_only,
+        }
+    } else if dto.driver == "duckdb" {
+        ProfileConfiguration::Duckdb {
             path: dto.path,
             read_only: dto.read_only,
         }
@@ -3597,6 +3731,7 @@ fn profile_with_session_timeout(
         let tls = PostgresTls {
             client_identity_path: (!dto.tls_client_identity.is_empty())
                 .then(|| dto.tls_client_identity.clone()),
+            client_key_path: (!dto.tls_client_key.is_empty()).then(|| dto.tls_client_key.clone()),
             mode: mode.clone(),
             root_certificate_path: (!dto.root_certificate.is_empty())
                 .then(|| dto.root_certificate.clone()),
@@ -3631,9 +3766,7 @@ fn profile_with_session_timeout(
                 tls,
             },
             "oracle" => {
-                if tls.root_certificate_path.is_some() || tls.client_identity_path.is_some() {
-                    return Err(choscordb_core::profile_draft::CERTIFICATE_FILES_UNSUPPORTED.into());
-                }
+                refuse_certificate_files(&dto.driver, &tls)?;
                 ProfileConfiguration::Oracle {
                     proxy,
                     ssh,
@@ -3644,6 +3777,18 @@ fn profile_with_session_timeout(
                         dto.database,
                     )
                     .map_err(|error| error.message)?,
+                    user: dto.user,
+                    tls: mode,
+                }
+            }
+            "sqlserver" => {
+                refuse_certificate_files(&dto.driver, &tls)?;
+                ProfileConfiguration::SqlServer {
+                    proxy,
+                    ssh,
+                    host: dto.host,
+                    port: dto.port,
+                    database: dto.database,
                     user: dto.user,
                     tls: mode,
                 }

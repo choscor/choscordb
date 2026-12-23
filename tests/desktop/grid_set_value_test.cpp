@@ -5,6 +5,8 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/menu/embedded_popup.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
+#include "models/result_table_model.h"
 #include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -82,6 +84,7 @@ class GridSetValueTest : public QObject {
                 &choscordb::ObjectDataWorkspace::openObject);
         explorer.restoreObject(connection, R"(["main","stamped"])", "stamped", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");
@@ -174,6 +177,7 @@ class GridSetValueTest : public QObject {
                 &choscordb::ObjectDataWorkspace::openObject);
         explorer.restoreObject(connection, R"(["main","people"])", "people", "table");
         explorer.selectPane(5);
+        explorer.resize(960, 640);
         explorer.show();
         explorer.activateRestoredObject();
         auto* grid = data.findChild<QTableView*>("objectDataResults");
@@ -237,7 +241,7 @@ class GridSetValueTest : public QObject {
         });
         reviewPoll.start(10);
         explorer.findChild<QPushButton*>("objectDataApply")->click();
-        QTRY_VERIFY(!explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
+        QTRY_VERIFY(!qobject_cast<choscordb::ResultTableModel*>(model)->hasPendingEdits());
         reviewPoll.stop();
         QVERIFY(run(window, editor, "SELECT count(*) FROM people WHERE name = 'z' AND age = 42;"));
         auto* results = window.findChild<QTableView*>("queryResults");
@@ -279,7 +283,7 @@ class GridSetValueTest : public QObject {
             if (!menu)
                 return;
             poll.stop();
-            QPointer<QAction> save = menu->findChild<QAction*>("saveCellFile");
+            QPointer<QAction> save = menuAction(menu, "saveCellFile");
             offered = save && save->isEnabled();
             menu->close();
             if (offered)

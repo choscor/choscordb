@@ -39,7 +39,7 @@ QTabBar::tab:last, QTabBar::tab:only-one {
 }
 
 QTabBar::tab:selected {
-  background: @kumo-base;
+  background: @segment-selected;
   border-color: @kumo-line;
   color: @text-kumo-default;
 }
@@ -57,6 +57,7 @@ QTabBar[designTabVariant="document"]::tab {
 }
 
 QTabBar[designTabVariant="document"]::tab:selected {
+  background: @kumo-base;
   border-bottom-color: @kumo-brand;
 }
 

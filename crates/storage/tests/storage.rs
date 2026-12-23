@@ -605,6 +605,7 @@ fn every_supported_profile_option_reaches_driver_unchanged() {
             tls: PostgresTls {
                 mode: mode.clone(),
                 client_identity_path: None,
+                client_key_path: None,
                 root_certificate_path: Some("/tmp/root.pem".into()),
             },
         };
@@ -760,6 +761,7 @@ fn postgres_required_fields_and_certificate_path_are_validated() {
             user: user.into(),
             tls: PostgresTls {
                 client_identity_path: None,
+                client_key_path: None,
                 root_certificate_path: root.map(Into::into),
                 ..Default::default()
             },
@@ -793,6 +795,7 @@ fn prefer_profiles_can_use_local_socket_without_tls_configuration() {
             mode: TlsMode::Prefer,
             root_certificate_path: None,
             client_identity_path: None,
+            client_key_path: None,
         },
     };
     store.save_profile(&p).unwrap();

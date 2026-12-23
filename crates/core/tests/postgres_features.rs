@@ -1021,6 +1021,7 @@ fn read_only_profile() -> ConnectionProfile {
                 mode: TlsMode::VerifyFull,
                 root_certificate_path: Some(get("CHOSCORDB_TEST_POSTGRES_ROOT_CERTIFICATE")),
                 client_identity_path: None,
+                client_key_path: None,
             },
             ssh: None,
         },

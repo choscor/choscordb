@@ -1,5 +1,6 @@
 use choscordb_core::grid_edit_machine::{
-    EditPhase, GridEditEvent, GridEditState, TransactionPhase, present, step,
+    EditPhase, GridEditEvent, GridEditState, TransactionPhase, change_count_text,
+    pending_changes_text, present, step,
 };
 use choscordb_driver_api::{EDITS_NEED_NO_TRANSACTION, Tone};
 
@@ -61,4 +62,21 @@ fn a_failed_apply_ends_with_a_recovery_hint() {
         "Could not apply the grid changes: duplicate key. Retry."
     );
     assert_eq!(failed.toast, None);
+}
+
+#[test]
+fn the_unsaved_changes_text_gives_the_total_and_only_the_kinds_that_exist() {
+    assert_eq!(pending_changes_text(0, 0, 0), "No unsaved changes");
+    assert_eq!(pending_changes_text(1, 0, 0), "1 change · 1 edited");
+    assert_eq!(
+        pending_changes_text(1, 0, 1),
+        "2 changes · 1 edited, 1 deleted"
+    );
+    assert_eq!(
+        pending_changes_text(1, 2, 3),
+        "6 changes · 1 edited, 2 added, 3 deleted"
+    );
+    assert_eq!(change_count_text(0), "No changes yet");
+    assert_eq!(change_count_text(1), "1 change");
+    assert_eq!(change_count_text(4), "4 changes");
 }

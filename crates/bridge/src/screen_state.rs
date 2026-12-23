@@ -3,6 +3,7 @@ use choscordb_core::{
     export_machine::{self, ExportEvent, ExportState},
     grid_edit_machine::{self, EditPhase, GridEditEvent, GridEditState, TransactionPhase},
     panel_machine::{self, PanelEvent, PanelFacts, PanelKind, PanelState, PanelWork},
+    pin_machine::{self, PinEvent, PinState},
     profile_test_machine::{self, ProfileTestEvent, ProfileTestState},
     query_machine::{self, QueryEvent, QueryState},
     updater_machine::{self, UpdaterEvent, UpdaterState},
@@ -387,6 +388,57 @@ pub fn export_transition(
     }
 }
 
+fn pin_state(dto: ffi::PinStateDto) -> Result<PinState, String> {
+    PinState::ALL
+        .into_iter()
+        .find(|state| pin_state_dto(*state) == dto)
+        .ok_or_else(|| unknown("pin state", dto.repr))
+}
+
+fn pin_state_dto(state: PinState) -> ffi::PinStateDto {
+    use ffi::PinStateDto as D;
+    match state {
+        PinState::Idle => D::Idle,
+        PinState::Connecting => D::Connecting,
+        PinState::Locating => D::Locating,
+        PinState::Shown => D::Shown,
+        PinState::Failed => D::Failed,
+    }
+}
+
+fn pin_event(dto: ffi::PinEventDto) -> Result<PinEvent, String> {
+    use ffi::PinEventDto as D;
+    Ok(match dto {
+        D::Open => PinEvent::Open,
+        D::NavigatorReady => PinEvent::NavigatorReady,
+        D::Found => PinEvent::Found,
+        D::ObjectMissing => PinEvent::ObjectMissing,
+        D::LookupFailed => PinEvent::LookupFailed,
+        D::ConnectionLost => PinEvent::ConnectionLost,
+        D::Close => PinEvent::Close,
+        _ => return Err(unknown("pin event", dto.repr)),
+    })
+}
+
+pub fn pin_transition(state: ffi::PinStateDto, event: ffi::PinEventDto) -> ffi::PinTransitionDto {
+    let (allowed, next, error) = match (pin_state(state), pin_event(event)) {
+        (Ok(current), Ok(event)) => transition(current, pin_machine::step(&current, &event)),
+        (Err(error), _) | (_, Err(error)) => (false, PinState::Failed, error),
+    };
+    ffi::PinTransitionDto {
+        allowed,
+        state: pin_state_dto(next),
+        error,
+    }
+}
+
+pub fn pin_presentation(state: ffi::PinStateDto, detail: &str) -> ffi::PresentationDto {
+    match pin_state(state) {
+        Ok(state) => presentation(pin_machine::present(&state, detail)),
+        Err(error) => invalid(error),
+    }
+}
+
 fn profile_test_state(dto: ffi::ProfileTestStateDto) -> Result<ProfileTestState, String> {
     use ffi::ProfileTestStateDto as D;
     Ok(match dto {
@@ -628,6 +680,14 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
         _ => return format!("Unknown grid edit note {}.", note.repr),
     };
     grid_edit_machine::note(note).to_owned()
+}
+
+pub fn change_count_text(count: u64) -> String {
+    grid_edit_machine::change_count_text(count)
+}
+
+pub fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String {
+    grid_edit_machine::pending_changes_text(edited, added, deleted)
 }
 
 pub fn ssh_trust_note(note: ffi::SshTrustNoteDto) -> String {

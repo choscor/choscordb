@@ -3,6 +3,7 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "object_pane_support.h"
 #include "screen_state_checks.h"
 #include "widgets/object_erd_widget.h"
 #include <QAction>
@@ -35,7 +36,7 @@ class ObjectExplorerTest final : public QObject {
     void erdPaneAppearsOnlyForTables() {
         EngineAdapter adapter;
         ObjectExplorer explorer(&adapter);
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         explorer.restoreObject(std::nullopt, R"(["main","t"])", "main.t", "table");
         QVERIFY(tabs->isTabVisible(4));
         QVERIFY(tabs->isTabVisible(5));
@@ -297,7 +298,7 @@ class ObjectExplorerTest final : public QObject {
         explorer.show();
         QSignalSpy graphs(&adapter, &EngineAdapter::objectGraphReady);
         explorer.openObject(*connection, R"(["main","parent"])", "main.parent", "table");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* status = explorer.findChild<QLabel*>("objectStatus");
         auto* erd = explorer.findChild<ObjectErdWidget*>("objectErd");
         QVERIFY(tabs->isTabVisible(4));
@@ -557,7 +558,7 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(!explorer.findChild<QLabel*>("objectStatus")->wordWrap());
         explorer.show();
         QCoreApplication::processEvents();
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* refresh = explorer.findChild<QPushButton*>("objectRefresh");
         QVERIFY(tabs && refresh);
         QCOMPARE(header->geometry().top(), 0);
@@ -581,18 +582,13 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(!labels.contains("Retry"));
         QCOMPARE(explorer.findChild<QPushButton*>("objectRefresh")->accessibleName(),
                  QString("Refresh"));
-        QCOMPARE(tabs->parentWidget(), header);
-        QCOMPARE(tabs->width(), tabs->sizeHint().width());
-        QFrame* separator = nullptr;
-        for (auto* frame : header->findChildren<QFrame*>(Qt::FindDirectChildrenOnly))
-            if (frame->frameShape() == QFrame::VLine)
-                separator = frame;
-        QVERIFY(separator);
-        QVERIFY(tabs->geometry().right() < separator->geometry().left());
-        QVERIFY(separator->geometry().right() < refresh->geometry().left());
-        QVERIFY(refresh->geometry().left() - tabs->geometry().right() < header->width() / 4);
-        QVERIFY(tabs->geometry().top() <= refresh->geometry().top());
-        QVERIFY(refresh->geometry().bottom() <= tabs->geometry().bottom());
+        QCOMPARE(tabs->viewTabs()->parentWidget(), header);
+        QCOMPARE(tabs->viewTabs()->width(), tabs->viewTabs()->sizeHint().width());
+        QCOMPARE(tabs->structureTabs()->parentWidget(), header);
+        QVERIFY(tabs->viewTabs()->geometry().right() < tabs->structureTabs()->geometry().left());
+        QVERIFY(header->width() - refresh->geometry().right() < refresh->width());
+        QVERIFY(tabs->viewTabs()->geometry().top() <= refresh->geometry().top());
+        QVERIFY(refresh->geometry().bottom() <= tabs->viewTabs()->geometry().bottom());
     }
     void reopeningSameObjectKeepsSelectedPaneWithoutReadingAgain() {
         EngineAdapter adapter;
@@ -616,7 +612,7 @@ class ObjectExplorerTest final : public QObject {
         QSignalSpy inspections(&adapter, &EngineAdapter::objectInspectionReady);
         const QString identity = R"(["main","account"])";
         explorer.openObject(*connection, identity, "account");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QVERIFY(tabs);
         tabs->setCurrentIndex(3);
         QTRY_VERIFY(inspections.count() >= 2);
@@ -656,7 +652,7 @@ class ObjectExplorerTest final : public QObject {
         QSignalSpy generated(&explorer, &ObjectExplorer::sqlGenerated);
         explorer.openObject(*connection, R"(["main","account","index","account_id_idx"])",
                             "\"main\".\"account_id_idx\"", "index");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
         QVERIFY(tabs);
         QTRY_COMPARE(table->model()->rowCount(), 4);
@@ -682,7 +678,7 @@ class ObjectExplorerTest final : public QObject {
                          {"availability", "unsupported"},
                          {"reason", "Definition is hidden"}}});
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QCOMPARE(table->model()->rowCount(), 5);
         QCOMPARE(table->model()->index(2, 1).data().toString(), QString("public"));
         QCOMPARE(table->model()->index(3, 1).data().toString(), QString("sql"));
@@ -715,31 +711,31 @@ class ObjectExplorerTest final : public QObject {
         QSignalSpy data(&explorer, &ObjectExplorer::dataRequested);
         explorer.openObject(*connection, R"(["main","account"])", "\"main\".\"account\"");
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QCOMPARE(tabs->count(), 7);
         QCOMPARE(tabs->tabText(4), QString("ERD"));
         QCOMPARE(tabs->tabText(5), QString("Data"));
         QTRY_COMPARE(inspection.count(), 1);
         QCOMPARE(data.count(), 0);
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(1).center());
+        clickObjectPane(tabs, 1);
         QTRY_COMPARE(inspection.count(), 2);
         QCOMPARE(table->model()->rowCount(), 1);
         QCOMPARE(table->model()->index(0, 0).data().toString(),
                  QString("sqlite_autoindex_account_1"));
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(2).center());
+        clickObjectPane(tabs, 2);
         QTRY_COMPARE(inspection.count(), 3);
         QCOMPARE(table->model()->rowCount(), 2);
         QCOMPARE(table->model()->index(0, 0).data().toString(), QString("id"));
         QCOMPARE(table->model()->index(0, 1).data().toString(), QString("Primary key"));
         QCOMPARE(table->model()->index(1, 1).data().toString(), QString("Unique key"));
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(3).center());
+        clickObjectPane(tabs, 3);
         QTRY_COMPARE(inspection.count(), 4);
         auto* ddl = explorer.findChild<QPlainTextEdit*>("objectDdl");
         QVERIFY(ddl);
         QVERIFY(ddl->toPlainText().contains("nickname TEXT UNIQUE"));
         QVERIFY(ddl->isReadOnly());
         QCOMPARE(data.count(), 0);
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(5).center());
+        clickObjectPane(tabs, 5);
         QCOMPARE(data.count(), 1);
         QCOMPARE(data.first().at(0).toULongLong(), *connection);
         QCOMPARE(data.first().at(1).toString(), QString(R"(["main","account"])"));
@@ -799,7 +795,7 @@ class ObjectExplorerTest final : public QObject {
         auto* status = explorer.findChild<QLabel*>("objectStatus");
         auto* footer = explorer.findChild<QWidget*>("objectFooter");
         const auto colors = design::resolvedThemeForWidget(explorer).colors;
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         QTRY_COMPARE(table->model()->rowCount(), 1);
         auto alter = adapter.execute(*connection, "ALTER TABLE changing ADD COLUMN extra INTEGER");
         QVERIFY(alter);

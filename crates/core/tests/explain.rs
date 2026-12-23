@@ -78,6 +78,33 @@ fn oracle_sends_the_bare_statement_to_the_driver_plan_and_keeps_the_refusals() {
 }
 
 #[test]
+fn sql_server_plans_come_from_the_driver_and_keep_exact_costs() {
+    assert_eq!(
+        explain_sql(GridEditDriver::SqlServer, " SELECT 1; ").unwrap(),
+        ExplainRequest::DriverPlan("SELECT 1".into())
+    );
+    let rows = vec![vec![
+        Value::Integer(0),
+        Value::Text("Table Scan".into()),
+        Value::Text("db.dbo.t".into()),
+        Value::Decimal("0.0033".into()),
+        Value::Integer(12),
+        Value::Text("WHERE:(\n  [id]=1)".into()),
+    ]];
+    assert_eq!(
+        parse_explain(GridEditDriver::SqlServer, &rows).unwrap(),
+        [node(
+            0,
+            "Table Scan",
+            "db.dbo.t",
+            "0.0033",
+            "12",
+            "WHERE:( [id]=1)"
+        )]
+    );
+}
+
+#[test]
 fn oracle_plan_rows_map_to_plan_nodes_in_order() {
     let rows = vec![
         vec![
@@ -554,4 +581,28 @@ mod driver_plan {
         assert_eq!(error.kind, ErrorKind::Unsupported);
         assert_eq!(error.message, PLAN_UNSUPPORTED);
     }
+}
+
+#[test]
+fn duckdb_plans_read_the_json_in_the_second_column() {
+    assert_eq!(
+        explain_sql(GridEditDriver::Duckdb, "FROM t;").unwrap(),
+        ExplainRequest::Query("EXPLAIN (FORMAT JSON) FROM t".into())
+    );
+    let plan = r#"[{"name": "HASH_JOIN ", "children": [{"name": "SEQ_SCAN", "children": [],
+        "extra_info": {"Table": "db.main.t", "Filters": ["a>5", "b<2"], "Estimated Cardinality": "200"}}],
+        "extra_info": {"Join Type": "INNER", "Estimated Cardinality": "40"}}]"#;
+    let rows = vec![vec![
+        Value::Text("physical_plan".into()),
+        Value::Text(plan.into()),
+    ]];
+    assert_eq!(
+        parse_explain(GridEditDriver::Duckdb, &rows).unwrap(),
+        [
+            node(0, "HASH_JOIN", "", "", "40", "Join Type: INNER"),
+            node(1, "SEQ_SCAN", "db.main.t", "", "200", "Filters: a>5, b<2"),
+        ]
+    );
+    let text_only = vec![vec![Value::Text("physical_plan".into())]];
+    assert!(parse_explain(GridEditDriver::Duckdb, &text_only).is_err());
 }

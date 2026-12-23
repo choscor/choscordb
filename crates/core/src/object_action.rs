@@ -1,3 +1,4 @@
+use choscordb_driver_api::{escape_object_part, unescape_object_part};
 use serde_json::Value;
 
 const MAX_NAME_UNITS: usize = 1024 * 1024;
@@ -125,6 +126,8 @@ fn valid_name(name: &str, driver: &str, is_new: bool) -> bool {
                 && name.chars().all(|character| character.len_utf16() == 1)
         }
         "postgres" => name.len() <= 63,
+        "sqlserver" => name.encode_utf16().count() <= 128,
+        "duckdb" => true,
         "sqlite" => !is_new || !name.to_ascii_lowercase().starts_with("sqlite_"),
         _ => false,
     }
@@ -156,6 +159,14 @@ fn quoted_part(input: &str, position: &mut usize) -> Option<String> {
         return Some(part);
     }
     None
+}
+
+fn named_id_prefix(driver: &str) -> Option<&'static str> {
+    match driver {
+        "sqlserver" => Some("mssql"),
+        "duckdb" => Some("duckdb"),
+        _ => None,
+    }
 }
 
 pub(crate) fn identity(
@@ -198,6 +209,18 @@ pub(crate) fn identity(
         }
         return Some((schema, name));
     }
+    if let Some(prefix) = named_id_prefix(driver) {
+        let mut parts = object_id.split(':');
+        if parts.next()? != prefix || !matches!(parts.next()?, "table" | "view" | "sequence") {
+            return None;
+        }
+        let schema = unescape_object_part(parts.next()?)?;
+        let name = unescape_object_part(parts.next()?)?;
+        let valid = parts.next().is_none()
+            && valid_name(&schema, driver, false)
+            && valid_name(&name, driver, false);
+        return valid.then_some((schema, name));
+    }
     if !matches!(driver, "sqlite" | "mysql" | "mariadb") {
         return None;
     }
@@ -215,6 +238,10 @@ pub(crate) fn identity(
     Some((schema.to_owned(), name.to_owned()))
 }
 
+pub fn clone_object_name(source: &str) -> String {
+    format!("{source}_copy")
+}
+
 pub fn object_action_availability(
     action: ObjectAction,
     driver: &str,
@@ -224,10 +251,13 @@ pub fn object_action_availability(
     if !matches!(kind, "table" | "view" | "sequence") {
         return Err("Only tables, views and sequences support this action.");
     }
-    if !matches!(driver, "sqlite" | "postgres" | "mysql" | "mariadb") {
+    if !matches!(
+        driver,
+        "sqlite" | "postgres" | "mysql" | "mariadb" | "sqlserver" | "duckdb"
+    ) {
         return Err("This connection does not support this action.");
     }
-    if kind == "sequence" && driver != "mariadb" {
+    if kind == "sequence" && !matches!(driver, "mariadb" | "sqlserver" | "duckdb") {
         return Err("This connection does not support sequence actions.");
     }
     if !matches!(
@@ -243,6 +273,12 @@ pub fn object_action_availability(
         ObjectAction::Rename if driver == "sqlite" && kind == "view" => {
             Err("SQLite does not support renaming views directly.")
         }
+        ObjectAction::Rename if driver == "sqlserver" && kind == "view" => Err(
+            "SQL Server keeps the old name in the definition of a renamed view. Drop the view and create it again.",
+        ),
+        ObjectAction::Rename if driver == "duckdb" && kind == "sequence" => {
+            Err("DuckDB does not support renaming sequences.")
+        }
         ObjectAction::Truncate { .. } | ObjectAction::Clone { .. }
             if kind != "table" || !relation_subtype.is_empty() =>
         {
@@ -250,6 +286,12 @@ pub fn object_action_availability(
         }
         ObjectAction::Clone { .. } if driver == "sqlite" => {
             Err("SQLite cannot clone a table with its keys and indexes.")
+        }
+        ObjectAction::Clone { .. } if driver == "duckdb" => {
+            Err("DuckDB cannot clone a table with its keys and indexes.")
+        }
+        ObjectAction::Clone { .. } if driver == "sqlserver" => {
+            Err("SQL Server cannot clone a table with its keys and indexes.")
         }
         _ => Ok(()),
     }
@@ -358,6 +400,13 @@ pub fn prepare_object_action(
     }
     let sql = if mysql {
         format!("RENAME TABLE {original} TO {target};")
+    } else if driver == "sqlserver" {
+        let text = |value: &str| value.replace('\'', "''");
+        format!(
+            "EXEC sp_rename N'{}', N'{}';",
+            text(&original),
+            text(target_name)
+        )
     } else {
         format!(
             "ALTER {keyword} {original} RENAME TO {};",
@@ -366,6 +415,9 @@ pub fn prepare_object_action(
     };
     let new_object_id = if driver == "postgres" {
         object_id.to_owned()
+    } else if named_id_prefix(driver).is_some() {
+        let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
+        format!("{owner}:{}", escape_object_part(target_name))
     } else {
         json_id()
     };
@@ -431,9 +483,11 @@ pub fn object_script(
                 relation_subtype,
             )?
             .new_qualified_name;
-            return Ok(ObjectScriptText::Sql(format!(
-                "SELECT * FROM {original} LIMIT {SCRIPT_SELECT_ROWS};"
-            )));
+            return Ok(ObjectScriptText::Sql(if driver == "sqlserver" {
+                format!("SELECT TOP ({SCRIPT_SELECT_ROWS}) * FROM {original};")
+            } else {
+                format!("SELECT * FROM {original} LIMIT {SCRIPT_SELECT_ROWS};")
+            }));
         }
     };
     prepare_object_action(

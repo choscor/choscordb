@@ -3,6 +3,8 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
+#include "object_pane_support.h"
 #include "screen_state_checks.h"
 #include "widgets/object_erd_widget.h"
 #include <QAction>
@@ -66,7 +68,7 @@ class ObjectExplorerDdlTest final : public QObject {
                     requests.append(request);
                 });
         explorer.openObject(*connection, R"(["main","orders"])", "main.orders", "table");
-        auto* tabs = explorer.findChild<QTabBar*>("objectTabs");
+        auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
         auto* table = explorer.findChild<QTableView*>("objectMetadata");
         auto* button = explorer.findChild<QPushButton*>("objectTriggerSql");
         QVERIFY(button);
@@ -74,7 +76,7 @@ class ObjectExplorerDdlTest final : public QObject {
         QVERIFY(tabs->isTabVisible(6));
         QTRY_COMPARE(inspection.count(), 1);
         QVERIFY(!button->isVisible());
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(6).center());
+        clickObjectPane(tabs, 6);
         QTRY_COMPARE(inspection.count(), 2);
         QVERIFY(button->isVisible());
         auto* model = table->model();
@@ -87,7 +89,7 @@ class ObjectExplorerDdlTest final : public QObject {
         QVERIFY(menu);
         auto action = [&](const QString& code) {
             emit menu->aboutToShow();
-            return menu->findChild<QAction*>("objectTrigger_" + code);
+            return menuAction(menu, "objectTrigger_" + code);
         };
         table->setCurrentIndex(QModelIndex());
         QVERIFY(action("create")->isEnabled());

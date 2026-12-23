@@ -1,4 +1,5 @@
 use crate::scanner::{q_quote_end, q_quote_open, slash_line};
+use crate::tsql::{go_line, without_repeat};
 use crate::{ExecutionScope, SqlDialect, execution_range};
 use std::ops::Range;
 
@@ -60,6 +61,7 @@ pub(crate) enum Kind {
     Semicolon,
     Dot,
     Operator,
+    BatchEnd,
 }
 
 #[derive(Clone, Debug)]
@@ -187,6 +189,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
     let mysql = dialect.mysql_mode().is_some();
     let oracle = dialect == SqlDialect::Oracle;
     let standard = dialect == SqlDialect::Standard;
+    let tsql = dialect == SqlDialect::SqlServer;
     let b = sql.as_bytes();
     let mut tokens = Vec::new();
     let mut i = 0;
@@ -210,7 +213,7 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             i += 2;
             let mut nesting = 1;
             while i < b.len() && nesting > 0 {
-                if standard && b[i..].starts_with(b"/*") {
+                if (standard || tsql) && b[i..].starts_with(b"/*") {
                     nesting += 1;
                     i += 2;
                 } else if b[i..].starts_with(b"*/") {
@@ -228,11 +231,14 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
             i = q_quote_end(sql, open).ok_or(EditError::Unterminated)?;
             Kind::Literal
         } else if matches!(byte, b'\'' | b'"')
-            || (!oracle && byte == b'`')
-            || (standard && byte == b'[')
+            || (!oracle && !tsql && byte == b'`')
+            || ((standard || tsql) && byte == b'[')
         {
             i = quoted_end(sql, i, dialect)?;
             Kind::Literal
+        } else if let Some(line) = tsql.then(|| go_line(b, i)).flatten() {
+            i = line.end;
+            Kind::BatchEnd
         } else if standard && byte == b'$' && dollar_tag(b, i).is_some() {
             let tag_end = dollar_tag(b, i).unwrap_or(i);
             let delimiter = &sql[i..=tag_end];
@@ -251,10 +257,15 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
                 i += 1;
             }
             Kind::Number
-        } else if word_byte(byte) || matches!(byte, b'@' | b':' | b'?') && word_follows(b, i) {
+        } else if word_byte(byte)
+            || matches!(byte, b'@' | b':' | b'?') && word_follows(b, i)
+            || tsql && byte == b'#'
+        {
             i += 1;
             while i < b.len()
-                && (word_byte(b[i]) || (b[i] == b'@' && i == start + 1) || (oracle && b[i] == b'#'))
+                && (word_byte(b[i])
+                    || (b[i] == b'@' && i == start + 1)
+                    || ((oracle || tsql) && b[i] == b'#'))
             {
                 i += 1;
             }
@@ -332,7 +343,7 @@ fn quoted_end(sql: &str, open: usize, dialect: SqlDialect) -> Result<usize, Edit
             i = (i + 2).min(b.len());
         } else if b[i] == close {
             i += 1;
-            if i < b.len() && b[i] == close && close != b']' {
+            if i < b.len() && b[i] == close && (close != b']' || dialect == SqlDialect::SqlServer) {
                 i += 1;
             } else {
                 return Ok(i);
@@ -525,6 +536,17 @@ fn render(tokens: &[Token<'_>], options: FormatOptions, style: FormatStyle) -> S
                     writer.line_start = true;
                 }
             }
+            Kind::BatchEnd => {
+                if !writer.output.is_empty() && !writer.output.ends_with('\n') {
+                    writer.output.push('\n');
+                }
+                writer.output.push_str(token.text.trim_end());
+                writer.output.push('\n');
+                writer.previous = None;
+                writer.line_start = true;
+                frames.truncate(1);
+                frames[0].clause = None;
+            }
             Kind::LineComment | Kind::BlockComment if token.newline_before => {
                 let base = frames.last().expect("frame").base;
                 if style == FormatStyle::Pretty && !writer.line_start {
@@ -593,6 +615,12 @@ pub fn format_edit(
     let range = match sql[range.clone()].strip_suffix('/') {
         Some(statement) if dialect == SqlDialect::Oracle => {
             range.start..range.start + statement.trim_end().len()
+        }
+        _ => range,
+    };
+    let range = match dialect {
+        SqlDialect::SqlServer => {
+            range.start..range.start + without_repeat(&sql[range.clone()]).trim_end().len()
         }
         _ => range,
     };
@@ -775,6 +803,9 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
             applied: Some(limit),
         };
     }
+    if dialect == SqlDialect::SqlServer {
+        return tsql_row_limit(sql, limit, &tokens, statement);
+    }
     if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
         let mut count = statement.get(position + 1).map(|(index, _)| *index);
         if let (Some((_, comma)), Some((after, _))) =
@@ -814,6 +845,73 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     };
     RowLimit {
         sql,
+        applied: Some(limit),
+    }
+}
+
+const TSQL_UNLIMITED_WORDS: &[&str] = &[
+    "OFFSET", "FOR", "PERCENT", "TIES", "EXEC", "EXECUTE", "DECLARE", "IF", "SET", "PRINT", "USE",
+];
+
+fn tsql_row_limit(
+    sql: &str,
+    limit: u32,
+    tokens: &[Token<'_>],
+    statement: &[(usize, String)],
+) -> RowLimit {
+    let unchanged = || RowLimit {
+        sql: sql.to_string(),
+        applied: None,
+    };
+    let selects = || {
+        statement
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, word))| word == "SELECT")
+    };
+    let batch_end = |(index, _): &(usize, String)| tokens[*index].kind == Kind::BatchEnd;
+    if statement
+        .iter()
+        .any(|(_, word)| TSQL_UNLIMITED_WORDS.contains(&word.as_str()))
+        || statement.iter().any(batch_end)
+        || selects().count() != 1
+    {
+        return unchanged();
+    }
+    let Some((mut position, _)) = selects().next() else {
+        return unchanged();
+    };
+    let word = |position: usize| statement.get(position).map(|(_, word)| word.as_str());
+    if matches!(word(position + 1), Some("DISTINCT" | "ALL")) {
+        position += 1;
+    }
+    if word(position + 1) == Some("TOP") {
+        let top = statement[position + 1].0;
+        let count = match tokens.get(top + 1).map(|token| token.kind) {
+            Some(Kind::Number) => tokens.get(top + 1),
+            Some(Kind::Open)
+                if tokens.get(top + 3).map(|token| token.kind) == Some(Kind::Close) =>
+            {
+                tokens.get(top + 2)
+            }
+            _ => None,
+        };
+        return match count.map(|token| (token, token.text.parse::<u64>())) {
+            Some((token, Ok(value))) if value > u64::from(limit) => RowLimit {
+                sql: format!(
+                    "{}{limit}{}",
+                    &sql[..token.start],
+                    &sql[token.start + token.text.len()..]
+                ),
+                applied: Some(limit),
+            },
+            _ => unchanged(),
+        };
+    }
+    let select = &tokens[statement[position].0];
+    let end = select.start + select.text.len();
+    RowLimit {
+        sql: format!("{} TOP ({limit}){}", &sql[..end], &sql[end..]),
         applied: Some(limit),
     }
 }

@@ -34,7 +34,6 @@ fn failed_rows_name_the_one_refresh_gesture() {
     for cause in [
         RowStatusCause::ConnectionFailed,
         RowStatusCause::ConnectionUnavailable,
-        RowStatusCause::ConnectionNotReady,
         RowStatusCause::ConnectionDeselected,
     ] {
         let status = row_status(cause, "");
@@ -81,7 +80,7 @@ fn recovery_hints_are_one_sentence_and_rows_use_them() {
     );
     assert_eq!(
         recovery_hint(RecoveryHint::OpenPreferences),
-        "Open Preferences to retry."
+        "Open Settings to retry."
     );
     for hint in RecoveryHint::ALL {
         let text = recovery_hint(hint);

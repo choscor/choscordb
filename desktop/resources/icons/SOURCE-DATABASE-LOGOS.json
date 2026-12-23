@@ -33,6 +33,20 @@
       "license": "CC0-1.0",
       "adaptation": "Simple Icons 13.21.0 Oracle mark; removed the role attribute and the title element, and added the brand color fill #F80000 from the Simple Icons data; path and square 24 viewBox unchanged. Downloaded 2026-12-02. Oracle is a registered trademark of Oracle and/or its affiliates. Logo usage policy: https://www.oracle.com/legal/logos.html. This provenance record does not grant trademark or logo-use permission.",
       "upstreamSha256": "d355bd1561de9aea08928e662bdce5b4834f0dcb6096aa0b04b4eed23fc1fcb9"
+    },
+    "sqlserver.svg": {
+      "sha256": "b49115d6dc952690790cea30383a41a7cc8923cd8b7dd070b2e3fb71e1a04d8d",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 microsoftsqlserver-plain mark (single #ee352c color, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-22. Microsoft and SQL Server are trademarks of the Microsoft group of companies. Trademark policy: https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "b49115d6dc952690790cea30383a41a7cc8923cd8b7dd070b2e3fb71e1a04d8d"
+    },
+    "duckdb.svg": {
+      "sha256": "f7939d43968d4ae6333bdfcab4b807426352c207b02a21233f281308606266ec",
+      "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-16.41.0.tgz",
+      "license": "CC0-1.0",
+      "adaptation": "Simple Icons 16.41.0 DuckDB mark; removed the role attribute and the title element, colored the path black and put a circle in the brand color #FFF000 behind it; path and square 24 viewBox unchanged. Downloaded 2026-12-22. DuckDB is a trademark of the DuckDB Foundation. Trademark policy: https://duckdb.org/trademark_guidelines. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "2d53f8978d58ac12411fc618569a492922bb15e3e1798b56ba1511e72c62f826"
     }
   }
 }

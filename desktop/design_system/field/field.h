@@ -17,7 +17,7 @@ class FieldValidation final : public QWidget {
 
   private:
     QWidget* control_;
-    QLabel* errorLabel_;
+    QLabel* errorLabel_ = nullptr;
 };
 [[nodiscard]] QLabel* createFieldError(QWidget* parent);
 void showFieldError(QLabel& label, const QString& message);

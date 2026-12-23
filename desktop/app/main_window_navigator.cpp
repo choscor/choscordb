@@ -246,10 +246,9 @@ void MainWindow::connectNavigator(const Ui& ui) {
             });
     auto* refreshNavigatorAction = new QAction(tr("Refresh"), tree);
     refreshNavigatorAction->setObjectName("navigatorRefreshAction");
-    refreshNavigatorAction->setShortcut(QKeySequence(Qt::Key_F5));
-    refreshNavigatorAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     refreshNavigatorAction->setEnabled(false);
-    preferences_->addAction("refresh", refreshNavigatorAction);
+    connect(findChild<QAction*>("refreshSidebar"), &QAction::triggered, refreshNavigatorAction,
+            &QAction::trigger);
     auto* disconnectNavigatorAction = new QAction(tr("Disconnect"), tree);
     disconnectNavigatorAction->setObjectName("navigatorDisconnectAction");
     disconnectNavigatorAction->setEnabled(false);
@@ -353,7 +352,10 @@ void MainWindow::connectNavigator(const Ui& ui) {
     };
     rebuildCompletion_ = rebuildCompletion;
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, rebuildCompletion);
-    scheduleTabTags_ = coalescedCall(this, [this] { syncDocumentTabTones(); });
+    scheduleTabTags_ = coalescedCall(this, [this] {
+        syncDocumentTabTones();
+        syncConnectionButton();
+    });
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, scheduleTabTags_);
     connect(editors_, &QTabWidget::currentChanged, this, scheduleTabTags_);
     const auto rebuildLoadedCompletion = coalescedCall(this, rebuildCompletion);
@@ -378,25 +380,34 @@ void MainWindow::connectNavigator(const Ui& ui) {
                 navigatorController->reloadConnection(
                     id, workspace_->liveConnectionLabel(id).value_or(QString{}));
             });
-    connect(workspace_, &QueryWorkspace::connectionReady, this, [this](quint64 id) {
-        const auto profileId = workspace_->profileIdForConnection(id);
-        if (profileId.isEmpty())
-            return;
-        for (int i = 0; i < editors_->count(); ++i) {
-            auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-            if (!object || !object->needsConnection())
-                continue;
-            if (object->property("objectProfileId").toString() !=
-                EngineAdapter::objectTabContext(profileId, id))
-                continue;
-            object->setProperty("objectConnection", QVariant::fromValue<qulonglong>(id));
-            object->restoreObject(id, object->property("objectId").toString(),
-                                  object->property("objectLabel").toString(),
-                                  object->property("objectType").toString());
-            if (editors_->currentWidget() == object)
-                object->activateRestoredObject();
+    connect(workspace_, &QueryWorkspace::connectionReady, this,
+            &MainWindow::attachTabsToConnection);
+}
+void MainWindow::attachTabsToConnection(quint64 connection) {
+    const auto profileId = workspace_->profileIdForConnection(connection);
+    const auto label = workspace_->liveConnectionLabel(connection);
+    if (profileId.isEmpty() || !label)
+        return;
+    const auto context = EngineAdapter::objectTabContext(profileId, connection);
+    for (int i = 0; i < editors_->count(); ++i) {
+        if (auto* editor = qobject_cast<SqlEditor*>(editors_->widget(i))) {
+            const auto target = editor->connectionTarget();
+            if (editor->property("profileId").toString() == profileId &&
+                !(target && workspace_->connectionAvailable(*target)))
+                editor->setConnectionTarget(connection, *label);
+            continue;
         }
-    });
+        auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+        if (!object || !object->needsConnection() ||
+            object->property("objectProfileId").toString() != context)
+            continue;
+        object->setProperty("objectConnection", QVariant::fromValue<qulonglong>(connection));
+        object->restoreObject(connection, object->property("objectId").toString(),
+                              object->property("objectLabel").toString(),
+                              object->property("objectType").toString());
+        if (editors_->currentWidget() == object)
+            object->activateRestoredObject();
+    }
 }
 
 void MainWindow::activateNavigatorObject(const QModelIndex& current) {

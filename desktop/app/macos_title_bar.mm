@@ -11,6 +11,12 @@ void MainWindow::showEvent(QShowEvent* event) {
     updateNativeTitleBar();
 }
 
+void MainWindow::keepOneFullScreenItem() {
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{
+        @"NSFullScreenMenuItemEverywhere" : @NO
+    }];
+}
+
 void MainWindow::updateNativeTitleBar() {
     if (QApplication::platformName() != QStringLiteral("cocoa") ||
         !testAttribute(Qt::WA_WState_Created)) {

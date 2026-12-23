@@ -5,7 +5,7 @@ fn tls_identity_profile_preserves_policy_and_queues_replaced_credential() {
     let json = serde_json::json!({"id":"tls", "name":"TLS", "group_id":null,
         "credential_ref":null,"tls_credential_ref":"identity-passphrase",
         "configuration":{"driver":"postgres","host":"localhost","port":5432,"database":"app","user":"reader",
-        "tls":{"mode":"VerifyCa","root_certificate_path":"/certs/ca.pem","client_identity_path":"/certs/client.p12"}}});
+        "tls":{"mode":"VerifyCa","root_certificate_path":"/certs/ca.pem","client_identity_path":"/certs/client.pem","client_key_path":"/certs/client.key"}}});
     let mut profile: ConnectionProfile = serde_json::from_value(json.clone()).expect("TLS profile");
     let mut storage = Storage::in_memory().unwrap();
     storage.save_profile(&profile).unwrap();

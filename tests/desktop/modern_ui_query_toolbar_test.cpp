@@ -14,6 +14,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QTableView>
 #include <QTest>
 #include <QToolBar>
 #include <QtTest>
@@ -53,14 +54,14 @@ void ModernUiTest::queryToolbarShowsOnlyQueryControlsAtOneHeight() {
     window.findChild<QAction*>("newQuery")->trigger();
     auto* toolbar = window.findChild<QToolBar*>("queryToolbar");
     QVERIFY(toolbar);
-    const QStringList idle{"runStatementButton", "runModeButton", "rowLimit", "queryOptionsButton"};
+    const QStringList idle{"runStatementButton", "runModeButton", "queryConnectionButton",
+                           "queryOptionsButton"};
     QTRY_COMPARE(visibleToolbarControls(toolbar), idle);
     for (const char* removed : {"saveSqlButton", "safetyLevel", "switchDatabaseButton",
                                 "explainStatementButton", "toolbarQuerySettings"})
         QVERIFY2(!window.findChild<QWidget*>(removed), removed);
     for (const char* moved :
-         {"queryResultAddRow", "queryResultDeleteRows", "queryResultRestoreRows",
-          "queryResultSetNull", "queryResultDiscardEdits", "queryResultApplyEdits", "exportResult"})
+         {"queryResultAddRow", "queryResultDiscardEdits", "queryResultApplyEdits", "exportResult"})
         QVERIFY2(!toolbar->isAncestorOf(window.findChild<QWidget*>(moved)), moved);
     auto* run = window.findChild<choscordb::design::Button*>("runStatementButton");
     QCOMPARE(run->variant(), choscordb::design::ButtonVariant::Default);
@@ -75,15 +76,16 @@ void ModernUiTest::queryToolbarShowsOnlyQueryControlsAtOneHeight() {
     editor->setText("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE "
                     "x<100000000) SELECT sum(x) FROM n");
     runAction->trigger();
-    QStringList running = idle;
-    running.insert(2, "cancelQueryButton");
+    const int runWidth = run->parentWidget()->width();
+    const QStringList running{"cancelQueryButton", "queryConnectionButton", "queryOptionsButton"};
     QTRY_COMPARE(visibleToolbarControls(toolbar), running);
     const int height = choscordb::design::dimension(choscordb::design::Dimension::ControlSmall);
     for (const auto& name : running)
         QCOMPARE(toolbar->findChild<QWidget*>(name)->height(), height);
-    auto* limit = window.findChild<QComboBox*>("rowLimit");
-    QCOMPARE(limit->width(), limit->sizeHint().width());
-    window.findChild<QPushButton*>("cancelQueryButton")->click();
+    auto* stop = window.findChild<QPushButton*>("cancelQueryButton");
+    QCOMPARE(stop->text(), QString("Stop"));
+    QCOMPARE(stop->width(), runWidth);
+    stop->click();
     QTRY_COMPARE(visibleToolbarControls(toolbar), idle);
 }
 
@@ -99,11 +101,14 @@ void ModernUiTest::queryOptionsMenuReachesTheMovedActions() {
     QVERIFY(menu && safety && switchDatabase && preferences);
     QCOMPARE(switchDatabase->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_K));
     const auto actions = menu->actions();
-    QCOMPARE(actions.size(), 4);
-    QCOMPARE(actions.at(0), switchDatabase);
-    QCOMPARE(actions.at(1), safety->menuAction());
-    QVERIFY(actions.at(2)->isSeparator());
-    QCOMPARE(actions.at(3), preferences);
+    auto* rowLimit = window.findChild<QMenu*>("rowLimitMenu");
+    QCOMPARE(actions.size(), 6);
+    QCOMPARE(actions.at(0), rowLimit->menuAction());
+    QVERIFY(actions.at(1)->isSeparator());
+    QCOMPARE(actions.at(2), switchDatabase);
+    QCOMPARE(actions.at(3), safety->menuAction());
+    QVERIFY(actions.at(4)->isSeparator());
+    QCOMPARE(actions.at(5), preferences);
     QVERIFY(!safety->menuAction()->isEnabled());
     window.findChild<choscordb::QueryWorkspace*>()->connectSqlite(":memory:");
     QTRY_VERIFY(safety->menuAction()->isEnabled());
@@ -133,7 +138,8 @@ void ModernUiTest::resultEditBarShowsOnlyForEditableResults() {
     auto* bar = window.findChild<QWidget*>("queryResultEditBar");
     auto* header = window.findChild<QWidget*>("sqlResultPaneHeader");
     auto* reason = window.findChild<QLabel*>("queryResultEditReason");
-    QVERIFY(bar && header && reason && header->isAncestorOf(bar));
+    QVERIFY(bar && header && reason &&
+            window.findChild<QWidget*>("sqlResultFooter")->isAncestorOf(bar));
     QVERIFY(bar->isHidden());
     window.findChild<choscordb::QueryWorkspace*>()->connectSqlite(":memory:");
     runQuery(window,
@@ -141,13 +147,29 @@ void ModernUiTest::resultEditBarShowsOnlyForEditableResults() {
              window.findChild<QAction*>("runAll"));
     auto* run = window.findChild<QAction*>("runStatement");
     runQuery(window, "SELECT id, v FROM t", run);
+    auto* addRow = window.findChild<QPushButton*>("queryResultAddRow");
+    QVERIFY(header->isAncestorOf(addRow));
+    QTRY_VERIFY(addRow->isVisible() && addRow->isEnabled());
+    QVERIFY(bar->isHidden());
+    auto* model = window.findChild<QTableView*>("queryResults")->model();
+    auto* outcome = window.findChild<QLabel*>("executionStateCompact");
+    auto* summary = window.findChild<QLabel*>("queryResultEditSummary");
+    QVERIFY(outcome->isVisible());
+    QVERIFY(model->setData(model->index(0, 1), QString("b")));
     QTRY_VERIFY(bar->isVisible());
-    for (const char* name :
-         {"queryResultAddRow", "queryResultDeleteRows", "queryResultRestoreRows",
-          "queryResultSetNull", "queryResultDiscardEdits", "queryResultApplyEdits"})
-        QVERIFY2(bar->isAncestorOf(window.findChild<QWidget*>(name)), name);
-    QTRY_VERIFY(window.findChild<QPushButton*>("queryResultAddRow")->isEnabled());
+    QCOMPARE(summary->text(), QString("1 change · 1 edited"));
+    QTRY_VERIFY(!outcome->isVisible());
+    addRow->click();
+    QCOMPARE(summary->text(), QString("2 changes · 1 edited, 1 added"));
+    auto* undo = window.findChild<QPushButton*>("queryResultUndoEdit");
+    undo->click();
+    undo->click();
+    QCOMPARE(summary->text(), QString("No unsaved changes"));
+    QVERIFY(bar->isVisible());
+    QVERIFY(!window.findChild<QPushButton*>("queryResultApplyEdits")->isEnabled());
     runQuery(window, "SELECT 1 AS one", run);
     QTRY_VERIFY(bar->isHidden());
     QTRY_VERIFY(reason->isVisible());
+    QCOMPARE(reason->text(), QString("Read-only"));
+    QVERIFY(!addRow->isVisible());
 }

@@ -4,7 +4,7 @@ mod graph;
 mod idle_transaction;
 mod metadata;
 mod object_data;
-mod spool;
+mod row_field;
 mod ssh;
 mod tls;
 mod tls_response;
@@ -12,6 +12,7 @@ mod transaction_control;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;
+use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use futures_util::StreamExt;
 use postgres_native_tls::MakeTlsConnector;
 use socket2::{SockRef, TcpKeepalive};
@@ -196,7 +197,7 @@ impl Closing {
 }
 struct Endpoint {
     config: tokio_postgres::Config,
-    tls_mode: TlsMode,
+    tls_policy: TlsPolicy,
     tls: MakeTlsConnector,
     proxy: Option<SocksProxy>,
     proxy_secret: Option<Secret>,
@@ -211,14 +212,14 @@ struct Endpoint {
     prefer_tls: bool,
     tcp_keepalive: Option<TcpKeepalive>,
 }
-struct Cancellation {
+struct CancelSignal {
     closing: Closing,
     state: tokio::sync::Mutex<Generation>,
     next: std::sync::atomic::AtomicU64,
     token: tokio_postgres::CancelToken,
     endpoint: Arc<Endpoint>,
 }
-impl Cancellation {
+impl CancelSignal {
     async fn send_cancel(&self) -> Result<()> {
         if let Some(settings) = &self.endpoint.ssh {
             tokio::time::timeout(self.endpoint.connect_timeout, async {
@@ -324,7 +325,7 @@ impl Cancellation {
     }
 }
 struct QueryCancellation {
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     generation: u64,
 }
 #[async_trait]
@@ -344,7 +345,7 @@ impl CancelHandle for QueryCancellation {
 }
 struct PostgresConnection {
     client: Client,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
 }
 struct Cursor {
     client: Client,
@@ -451,6 +452,10 @@ impl PostgresDriver {
         });
         tokio::time::timeout(connect_timeout, async move {
             let tls_mode_is_prefer = tls == TlsMode::Prefer;
+            let tls_policy = TlsPolicy {
+                mode: tls.clone(),
+                roots: TrustedRoots::for_file(root_certificate.as_ref()),
+            };
             let connector = tls::connector(tls.clone(), root_certificate, tls_identity).await?;
             let mut config = tokio_postgres::Config::new();
             config
@@ -475,7 +480,7 @@ impl PostgresDriver {
             let endpoint = Arc::new(Endpoint {
                 tcp_keepalive: tcp_keepalive(&config),
                 config,
-                tls_mode: tls,
+                tls_policy,
                 tls: connector,
                 proxy,
                 proxy_secret,
@@ -512,9 +517,11 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let connection_error = |error: tokio_postgres::Error| {
         if error.as_db_error().is_some() {
             normalize(error)
+        } else if let Some(failure) = tls::failure(&e.tls_policy, &error) {
+            failure
         } else {
             DriverError::new(
-                if e.tls_mode != TlsMode::Disable
+                if e.tls_policy.mode != TlsMode::Disable
                     && !std::error::Error::source(&error)
                         .is_some_and(|source| source.is::<std::io::Error>())
                 {
@@ -623,7 +630,7 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
             }
         }
     });
-    let cancel = Arc::new(Cancellation {
+    let cancel = Arc::new(CancelSignal {
         closing: Closing::default(),
         state: tokio::sync::Mutex::new(Generation::default()),
         next: std::sync::atomic::AtomicU64::new(1),

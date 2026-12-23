@@ -29,7 +29,7 @@ pub(crate) fn kind(source: Source) -> ErrorKind {
         Source::Database(1017 | 1004 | 1005 | 1045 | 28000 | 28001 | 28009 | 28040 | 1031) => {
             ErrorKind::Authentication
         }
-        Source::Database(28759 | 28860 | 28862 | 29002 | 29003 | 29024 | 29039 | 29040) => {
+        Source::Database(28759 | 28860 | 28862 | 28864 | 29002 | 29003 | 29024 | 29039 | 29040) => {
             ErrorKind::Tls
         }
         Source::Database(3113 | 3114 | 3135 | 12537 | 12547 | 12152 | 12571) => {
@@ -51,6 +51,10 @@ pub(crate) fn driver_error(code: i32, message: &str) -> DriverError {
         Source::Client(1047) => format!("{CLIENT_MISSING} ({})", first_line(message)),
         Source::Client(1072) => format!(
             "The installed Oracle Client is too old. Install Oracle Instant Client 19 or later. ({})",
+            first_line(message)
+        ),
+        Source::Database(28864) => format!(
+            "The server closed the SSL connection. Check that the port accepts SSL, or turn off Use SSL. ({})",
             first_line(message)
         ),
         _ => message.trim_end().to_owned(),
@@ -107,12 +111,20 @@ mod tests {
             (12505, ErrorKind::Connection),
             (12170, ErrorKind::Timeout),
             (3113, ErrorKind::Disconnected),
+            (28864, ErrorKind::Tls),
             (29024, ErrorKind::Tls),
         ] {
             let error = driver_error(code, "ORA-xxxxx: message");
             assert_eq!(error.kind, expected, "ORA-{code}");
             assert_eq!(error.vendor_code, Some(format!("ORA-{code:05}")));
         }
+    }
+
+    #[test]
+    fn a_port_without_ssl_gives_an_actionable_error() {
+        let error = driver_error(28864, "ORA-28864: SSL connection closed gracefully");
+        assert!(error.message.contains("Check that the port accepts SSL"));
+        assert!(error.message.contains("ORA-28864"));
     }
 
     #[test]

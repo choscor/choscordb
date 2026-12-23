@@ -37,7 +37,7 @@ QuerySettingsController::QuerySettingsController(EngineAdapter* adapter, QObject
         else {
             initialToken_ = 0;
             ready_ = true;
-            emit failed(tr("Query preferences are not available."));
+            emit failed(tr("The query settings are not available."));
             emit readyChanged(true);
         }
     });

@@ -336,6 +336,10 @@ impl Dialect {
         self.driver == GridEditDriver::Mysql
     }
 
+    fn tsql(&self) -> bool {
+        self.driver == GridEditDriver::SqlServer
+    }
+
     fn name(&self, name: &str) -> Checked<String> {
         quoted(name, identifier_delimiter(self.driver))
             .map_err(|_| format!("The name {name:?} is not valid."))
@@ -415,8 +419,11 @@ fn expression(text: &str) -> Checked<String> {
     Ok(text.to_owned())
 }
 
-fn action(code: Option<String>) -> Checked<Option<&'static str>> {
+fn action(code: Option<String>, tsql: bool) -> Checked<Option<&'static str>> {
     match code.as_deref() {
+        Some("restrict") if tsql => {
+            Err("SQL Server has no RESTRICT action. Choose NO ACTION.".into())
+        }
         None => Ok(None),
         Some("no_action") => Ok(Some("NO ACTION")),
         Some("restrict") => Ok(Some("RESTRICT")),
@@ -528,6 +535,19 @@ impl Planner<'_> {
         )
     }
 
+    fn drop_tsql_default(&mut self, column: &str) -> Checked<()> {
+        let table = self.dialect.literal(&self.table.qualified_name)?;
+        self.statements.push(format!(
+            "DECLARE @change nvarchar(max) = (SELECT {} + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.default_object_id = d.object_id WHERE c.object_id = OBJECT_ID(N{table}) AND c.name = N{}); IF @change IS NOT NULL EXEC (@change)",
+            format_args!("N{}", self.dialect.literal(&format!(
+                "ALTER TABLE {} DROP CONSTRAINT ",
+                self.table.qualified_name
+            ))?),
+            self.dialect.literal(column)?
+        ));
+        Ok(())
+    }
+
     fn index_name(&self, name: &str) -> Checked<String> {
         let mut parts = self.table_parts();
         parts.pop();
@@ -546,6 +566,9 @@ impl Planner<'_> {
                 let column = change.required("column")?;
                 self.column(&column)?;
                 self.columns.retain(|existing| existing.name != column);
+                if self.dialect.tsql() {
+                    self.drop_tsql_default(&column)?;
+                }
                 let clause = format!("DROP COLUMN {}", self.dialect.name(&column)?);
                 self.alter(clause);
                 Ok(())
@@ -557,7 +580,7 @@ impl Planner<'_> {
                     return Err(format!("The table has no index {index}."));
                 }
                 self.indexes.retain(|existing| *existing != index);
-                let statement = if self.dialect.mysql() {
+                let statement = if self.dialect.mysql() || self.dialect.tsql() {
                     format!(
                         "DROP INDEX {} ON {}",
                         self.dialect.name(&index)?,
@@ -629,7 +652,12 @@ impl Planner<'_> {
         if self.table.new_table {
             self.definitions.push(definition);
         } else {
-            self.alter(format!("ADD COLUMN {definition}"));
+            let verb = if self.dialect.tsql() {
+                "ADD"
+            } else {
+                "ADD COLUMN"
+            };
+            self.alter(format!("{verb} {definition}"));
         }
         if let (false, Some(comment)) = (self.dialect.mysql(), &comment) {
             self.comment(&name, comment)?;
@@ -691,6 +719,29 @@ impl Planner<'_> {
             if drop_default {
                 self.alter(format!("ALTER COLUMN {column} DROP DEFAULT"));
             }
+        } else if self.dialect.tsql() {
+            if comment.is_some()
+                && let Some(reason) = self.rules.column_comment_reason()
+            {
+                return Err(reason.into());
+            }
+            if new_type.is_some() || nullable.is_some() {
+                let rule = if nullable.unwrap_or(current.nullable) {
+                    "NULL"
+                } else {
+                    "NOT NULL"
+                };
+                self.alter(format!(
+                    "ALTER COLUMN {column} {} {rule}",
+                    new_type.as_deref().unwrap_or(&current.data_type)
+                ));
+            }
+            if default.is_some() || drop_default {
+                self.drop_tsql_default(&current.name)?;
+            }
+            if let Some(default) = &default {
+                self.alter(format!("ADD DEFAULT {default} FOR {column}"));
+            }
         } else {
             if let Some(new_type) = &new_type {
                 self.alter(format!("ALTER COLUMN {column} TYPE {new_type}"));
@@ -711,8 +762,17 @@ impl Planner<'_> {
             }
         }
         if let Some(name) = rename {
-            let clause = format!("RENAME COLUMN {column} TO {}", self.dialect.name(&name)?);
-            self.alter(clause);
+            if self.dialect.tsql() {
+                self.statements.push(format!(
+                    "EXEC sp_rename N{}, N{}, N'COLUMN'",
+                    self.dialect
+                        .literal(&format!("{}.{column}", self.table.qualified_name))?,
+                    self.dialect.literal(&name)?
+                ));
+            } else {
+                let clause = format!("RENAME COLUMN {column} TO {}", self.dialect.name(&name)?);
+                self.alter(clause);
+            }
             if let Some(entry) = self
                 .columns
                 .iter_mut()
@@ -783,10 +843,10 @@ impl Planner<'_> {
         clause.push_str(&format!(
             "FOREIGN KEY ({columns}) REFERENCES {table} ({references})"
         ));
-        if let Some(action) = action(change.text("on_update"))? {
+        if let Some(action) = action(change.text("on_update"), self.dialect.tsql())? {
             clause.push_str(&format!(" ON UPDATE {action}"));
         }
-        if let Some(action) = action(change.text("on_delete"))? {
+        if let Some(action) = action(change.text("on_delete"), self.dialect.tsql())? {
             clause.push_str(&format!(" ON DELETE {action}"));
         }
         if self.table.new_table {

@@ -26,9 +26,13 @@ class Store:
         self.actions = []
         self.commit = "a" * 40
         self.fail = None
+        self.gate = True
 
     def tag_commit(self, tag):
         return self.commit
+
+    def gate_passed(self, commit):
+        return self.gate and commit == self.commit
 
     def releases(self):
         return self.records
@@ -147,6 +151,22 @@ class PublishTests(unittest.TestCase):
             self.root, manifest, self.store, notes_file=self.root / "notes.md"
         )
         self.assertEqual(len(self.store.actions), 5)
+
+    def test_a_release_without_a_green_gate_is_refused_also_in_a_dry_run(self):
+        self.store.gate = False
+        for dry_run in (True, False):
+            with (
+                self.subTest(dry_run=dry_run),
+                self.assertRaisesRegex(ValueError, "release gate did not pass"),
+            ):
+                publish.publish(
+                    self.root,
+                    self.release(),
+                    self.store,
+                    dry_run=dry_run,
+                    notes_file=self.root / "notes.md",
+                )
+        self.assertEqual(self.store.actions, [])
 
     def test_conflicting_release_notes_refuse_before_mutations(self):
         manifest = self.release()
@@ -349,6 +369,9 @@ if args[0]=='api':
     endpoint=args[1]
     if 'git/ref/tags/' in endpoint: print(json.dumps({'object':{'type':'tag','sha':'b'*40}}))
     elif 'git/tags/' in endpoint: print(json.dumps({'object':{'type':'commit','sha':'a'*40}}))
+    elif 'actions/workflows/release-gate.yml/runs?' in endpoint:
+        assert 'head_sha='+'a'*40 in endpoint and 'event=workflow_dispatch' in endpoint
+        print(json.dumps({'workflow_runs':json.loads(os.environ['GATE_RUNS'])}))
     elif '/releases/assets/' in endpoint:
         assert args[-2:]==['-H','Accept: application/octet-stream']
         sys.stdout.buffer.write(b'dmg')
@@ -371,6 +394,27 @@ if args[0]=='api':
         ):
             store = publish.GitHubStore("choscor/choscordb")
             self.assertEqual(store.tag_commit("v1.0.0"), "a" * 40)
+            passed = {
+                "head_sha": "a" * 40,
+                "run_number": 2,
+                "status": "completed",
+                "conclusion": "success",
+            }
+            for runs, expected in (
+                ([], False),
+                ([passed], True),
+                ([{**passed, "conclusion": "failure"}], False),
+                ([{**passed, "conclusion": "cancelled"}], False),
+                ([{**passed, "status": "in_progress", "conclusion": None}], False),
+                ([{**passed, "head_sha": "b" * 40}], False),
+                ([passed, {**passed, "run_number": 3, "conclusion": "failure"}], False),
+                ([{**passed, "run_number": 1, "conclusion": "failure"}, passed], True),
+            ):
+                with (
+                    self.subTest(runs=runs),
+                    patch.dict(os.environ, {"GATE_RUNS": json.dumps(runs)}),
+                ):
+                    self.assertEqual(store.gate_passed("a" * 40), expected)
             self.assertEqual(store.releases(), [])
             release = store.create("v1.0.0", self.root / "notes.md")
             self.assertEqual(release["id"], 392485694)
@@ -508,7 +552,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
         (app / "Contents/Resources/AppIcon.icns").write_bytes(
             b"icns" + (12).to_bytes(4, "big") + b"test"
         )
-        for framework, version in [("QtCore", "6.8.3"), ("Sparkle", "2.9.6")]:
+        for framework, version in [("QtCore", "6.12.1"), ("Sparkle", "2.9.6")]:
             info = (
                 app / f"Contents/Frameworks/{framework}.framework/Resources/Info.plist"
             )
@@ -517,7 +561,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
                 plistlib.dumps(
                     {
                         "CFBundleShortVersionString": (
-                            "6.8" if framework == "QtCore" else version
+                            "6.12" if framework == "QtCore" else version
                         ),
                         "CFBundleVersion": version,
                     }
@@ -528,7 +572,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
                 "QScintilla",
                 {
                     "version": "2.14.1",
-                    "qt_version": "6.8.3",
+                    "qt_version": "6.12.1",
                     "sha256": "dfe13c6acc9d85dfcba76ccc8061e71a223957a6c02f3c343b30a9d43a4cdd4d",
                 },
             ),
@@ -578,8 +622,8 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
             ("THIRD_PARTY_NOTICES.md", "metadata"),
             ("licenses.tar.gz", "metadata"),
             ("cargo-source.tar.gz", "source"),
-            ("qtbase-6.8.3.tar.xz", "source"),
-            ("qtsvg-6.8.3.tar.xz", "source"),
+            ("qtbase-6.12.1.tar.xz", "source"),
+            ("qtsvg-6.12.1.tar.xz", "source"),
             ("QScintilla_src-2.14.1.tar.gz", "source"),
             ("SHA256SUMS", "metadata"),
         ]:
@@ -633,7 +677,7 @@ pathlib.Path(args[args.index('--output')+1]).write_bytes(b'dmg')
             sha256=hashlib.sha256(sums.read_bytes()).hexdigest(),
         )
         manifest["dependencies"] = {
-            "Qt": "6.8.3",
+            "Qt": "6.12.1",
             "QScintilla": "2.14.1",
             "Sparkle": "2.9.6",
             "Sparkle_sha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",
@@ -661,6 +705,8 @@ if name == 'gh':
     assert sys.argv[1] == 'api'
     endpoint = sys.argv[2]
     if 'git/ref/tags/' in endpoint: print('{{"object":{{"type":"commit","sha":"' + 'a'*40 + '"}}}}')
+    elif 'release-gate.yml/runs?head_sha=' + 'a'*40 in endpoint:
+        print('{{"workflow_runs":[{{"head_sha":"' + 'a'*40 + '","run_number":1,"status":"completed","conclusion":"success"}}]}}')
     elif 'releases?' in endpoint: print('[]')
     else: sys.exit(99)
 """.format(python=os.sys.executable, public=public)

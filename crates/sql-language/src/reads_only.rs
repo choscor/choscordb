@@ -6,6 +6,27 @@ const READ_STARTS: &[&str] = &[
     "COMMIT", "ROLLBACK", "END",
 ];
 
+const DUCKDB_READ_STARTS: &[&str] = &[
+    "SELECT",
+    "WITH",
+    "FROM",
+    "SUMMARIZE",
+    "PIVOT",
+    "UNPIVOT",
+    "SHOW",
+    "EXPLAIN",
+    "DESCRIBE",
+    "DESC",
+    "VALUES",
+    "TABLE",
+    "BEGIN",
+    "START",
+    "COMMIT",
+    "ROLLBACK",
+    "ABORT",
+    "END",
+];
+
 const WRITE_WORDS: &[&str] = &[
     "INSERT", "UPDATE", "DELETE", "MERGE", "UPSERT", "REPLACE", "CREATE", "ALTER", "DROP",
     "TRUNCATE", "GRANT", "REVOKE", "RENAME", "CALL", "EXEC", "EXECUTE", "DO", "COPY", "LOAD",
@@ -13,13 +34,42 @@ const WRITE_WORDS: &[&str] = &[
     "CLUSTER", "REFRESH", "IMPORT", "HANDLER", "OPTIMIZE", "REPAIR", "FLUSH", "KILL",
 ];
 
+const TSQL_READ_STARTS: &[&str] = &["SELECT", "WITH", "BEGIN", "COMMIT", "ROLLBACK"];
+
+const TSQL_WRITE_WORDS: &[&str] = &[
+    "EXEC",
+    "EXECUTE",
+    "DECLARE",
+    "DBCC",
+    "BACKUP",
+    "RESTORE",
+    "DENY",
+    "SHUTDOWN",
+    "RECONFIGURE",
+    "WRITETEXT",
+    "UPDATETEXT",
+    "BULK",
+    "SEND",
+    "RECEIVE",
+    "USE",
+    "SP_EXECUTESQL",
+    "OPENQUERY",
+    "OPENROWSET",
+    "OPENDATASOURCE",
+];
+
 const ORACLE_READ_STARTS: &[&str] = &["SELECT", "WITH", "COMMIT", "ROLLBACK"];
 
-fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str]) -> bool {
+fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str], writes: &[&str]) -> bool {
     let Some(first) = tokens.first() else {
         return true;
     };
     if first.kind != Kind::Word || !starts.contains(&first.text.to_ascii_uppercase().as_str()) {
+        return false;
+    }
+    if tokens.iter().any(|token| {
+        token.kind == Kind::Word && writes.contains(&token.text.to_ascii_uppercase().as_str())
+    }) {
         return false;
     }
     !tokens.iter().enumerate().any(|(index, token)| {
@@ -32,9 +82,11 @@ fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str]) -> bool {
 }
 
 pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
-    let starts = match dialect {
-        SqlDialect::Oracle => ORACLE_READ_STARTS,
-        SqlDialect::Standard | SqlDialect::Mysql(_) => READ_STARTS,
+    let (starts, writes) = match dialect {
+        SqlDialect::Oracle => (ORACLE_READ_STARTS, &[][..]),
+        SqlDialect::SqlServer => (TSQL_READ_STARTS, TSQL_WRITE_WORDS),
+        SqlDialect::Duckdb => (DUCKDB_READ_STARTS, &[][..]),
+        SqlDialect::Standard | SqlDialect::Mysql(_) => (READ_STARTS, &[][..]),
     };
     let Ok(tokens) = lex(sql, dialect) else {
         return false;
@@ -43,9 +95,10 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
         .iter()
         .filter(|token| !matches!(token.kind, Kind::LineComment | Kind::BlockComment))
         .collect();
-    if code.iter().all(|token| token.kind == Kind::Semicolon) {
+    let ends = |token: &&Token<'_>| matches!(token.kind, Kind::Semicolon | Kind::BatchEnd);
+    if code.iter().all(ends) {
         return false;
     }
-    code.split(|token| token.kind == Kind::Semicolon)
-        .all(|statement| statement_reads_only(statement, starts))
+    code.split(ends)
+        .all(|statement| statement_reads_only(statement, starts, writes))
 }

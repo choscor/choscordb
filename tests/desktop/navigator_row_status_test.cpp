@@ -30,7 +30,6 @@ class NavigatorRowStatusTest : public QObject {
             {RowStatusCause::ChildrenFailed, RowStatusKind::Failed, RowRetry::Refresh},
             {RowStatusCause::ConnectionFailed, RowStatusKind::Failed, RowRetry::Refresh},
             {RowStatusCause::ConnectionUnavailable, RowStatusKind::Failed, RowRetry::Refresh},
-            {RowStatusCause::ConnectionNotReady, RowStatusKind::Failed, RowRetry::Refresh},
             {RowStatusCause::ConnectionDeselected, RowStatusKind::Failed, RowRetry::Refresh},
             {RowStatusCause::ObjectUnavailable, RowStatusKind::Unavailable, RowRetry::None},
             {RowStatusCause::Connected, RowStatusKind::None, RowRetry::None},

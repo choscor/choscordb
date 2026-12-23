@@ -44,7 +44,9 @@ class EditorPreferencesController final : public QObject {
     QPointer<EngineAdapter> adapter_;
     QPointer<PreferencesDialog> dialog_;
     QPointer<AppearanceController> appearance_;
+    void yieldDefaults(const QList<ShortcutOverride>& custom);
     QList<ShortcutDescriptor> catalog_;
+    QStringList displacedDefaults_;
     QSet<quint64> pendingSaves_;
     QHash<QString, QAction*> actions_;
     QList<QPointer<SqlEditor>> editors_;

@@ -69,7 +69,7 @@ Use `--dependencies PATH` to select a different isolated prefix.
 The release commands never use Homebrew Qt or QScintilla.
 `prepare` installs these pinned items:
 
-- Qt 6.8.3 through aqtinstall 3.3.0, with only the `qtbase`, `qttools` and `qtsvg` archives.
+- Qt 6.12.1 through aqtinstall 3.3.0, with only the `qtbase`, `qttools` and `qtsvg` archives.
 - QScintilla 2.14.1, built from its pinned SHA-256 source with deployment target 26.0.
 - Sparkle 2.9.6 framework and tools from one archive with this SHA-256:
 
@@ -141,6 +141,9 @@ No automatic key rotation is available.
 The output must be a new directory under `build/`.
 `--version X.Y.Z` is optional and must match `Cargo.toml`.
 No production mode skips the code signature or notarization.
+`scripts/release/ChoscorDB.entitlements` permits the app to load libraries from other developers.
+The DuckDB engine needs this, because the DuckDB developers sign it, not ChoscorDB.
+ChoscorDB loads the engine only if its SHA-256 is equal to the value in `crates/driver-duckdb/src/library.rs`.
 `package` refuses missing tools, a bad dependency hash, a missing certificate, notary profile or Sparkle key, and a Pages feed that is not live.
 `verify` checks the signatures, notarization, Gatekeeper, architecture, minimum OS, feed metadata and hashes.
 Keep the staged app and the dependency tools for verification and publication.
@@ -236,6 +239,17 @@ If it points to a different commit, stop.
 For a replacement of an unpublished tag, read [Release rules and lessons](release-lessons.md#tags-and-assets).
 Packaging and `publish.py` never create a tag.
 
+### Run the release gate
+
+Start each check on the pushed tag, and wait for the result:
+
+```sh
+gh workflow run release-gate.yml --ref "$CHOSCORDB_RELEASE_TAG"
+```
+
+The job `Release gate passed` must be green. If a check fails, find the cause before you continue.
+[Release gate](ci.md#release-gate) gives its rules.
+
 ### Release notes
 
 The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) gives the layout and the source of the notes.
@@ -260,6 +274,7 @@ The publisher uploads exactly the three assets that [Release scope](#release-sco
 It refuses these conditions:
 
 - A remote tag that is not the manifest `source_commit`.
+- A source commit without a green [release gate](ci.md#release-gate).
 - A candidate without its checksum or source receipt, or with a different commit.
 - An unexpected or conflicting remote asset, or conflicting notes.
 - A version older than the latest stable Release.
@@ -346,12 +361,12 @@ cmake -S . -B "$CHOSCORDB_REHEARSAL_OUT/build" -G Ninja \
   -DCHOSCORDB_SPARKLE_ROOT="$CHOSCORDB_REHEARSAL_DEPS/sparkle" \
   -DCHOSCORDB_SPARKLE_PUBLIC_KEY="$CHOSCORDB_REHEARSAL_PUBLIC_KEY" \
   -DCHOSCORDB_REHEARSAL_FEED_URL="$CHOSCORDB_REHEARSAL_FEED" \
-  -DCMAKE_PREFIX_PATH="$CHOSCORDB_REHEARSAL_DEPS/qt/6.8.3/macos;$CHOSCORDB_REHEARSAL_DEPS/qscintilla"
+  -DCMAKE_PREFIX_PATH="$CHOSCORDB_REHEARSAL_DEPS/qt/6.12.1/macos;$CHOSCORDB_REHEARSAL_DEPS/qscintilla"
 cmake --build "$CHOSCORDB_REHEARSAL_OUT/build"
 python scripts/release/source_archive.py --output "$CHOSCORDB_REHEARSAL_OUT/source"
 python scripts/release/stage.py --build "$CHOSCORDB_REHEARSAL_OUT/build" \
   --output "$CHOSCORDB_REHEARSAL_OUT/staged" \
-  --qt-bin "$CHOSCORDB_REHEARSAL_DEPS/qt/6.8.3/macos/bin" \
+  --qt-bin "$CHOSCORDB_REHEARSAL_DEPS/qt/6.12.1/macos/bin" \
   --qscintilla-prefix "$CHOSCORDB_REHEARSAL_DEPS/qscintilla" \
   --source-candidate-manifest "$CHOSCORDB_REHEARSAL_OUT/source/manifest.json"
 ```

@@ -17,6 +17,7 @@
 #include "design_system/spinner/spinner.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
 #include "sharded_test_main.h"
@@ -93,13 +94,10 @@ void NavigatorSqlWorkspaceTest::sqlRowActionsLiveInResultContextMenu() {
         grid->customContextMenuRequested(QPoint(10, 10));
     };
     invoke(names[0], false);
+    QVERIFY(!window.findChild<QPushButton*>("queryResultAddRow")->isVisible());
     for (const auto& name : names) {
-        auto* button = window.findChild<QPushButton*>(name);
-        QVERIFY(button);
-        QVERIFY(!button->isVisible());
-        QVERIFY(!button->isEnabled());
-        QVERIFY2(window.findChild<QWidget*>("queryResultEditBar")->isAncestorOf(button),
-                 qPrintable(name));
+        auto* action = grid->findChild<QAction*>(name);
+        QVERIFY2(action && !action->isEnabled(), qPrintable(name));
     }
     choscordb::ResultColumn column{};
     column.name = "value";
@@ -144,15 +142,15 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonUsesClickedRowAndCopiesDisplayedDocume
                 popup->close();
             QFAIL("Row context menu did not open");
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         if (!action) {
             menu->close();
-            QFAIL("View row as JSON action is missing");
+            QFAIL("View as JSON row action is missing");
         }
         const auto label = action->text();
         const bool enabled = QTest::qWaitFor([action] { return action->isEnabled(); });
         menu->close();
-        QCOMPARE(label, QString("View row as JSON"));
+        QCOMPARE(label, QString("Row"));
         QVERIFY(enabled);
         action->trigger();
     });
@@ -184,7 +182,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonUsesClickedRowAndCopiesDisplayedDocume
                 popup->close();
             QFAIL("Row context menu did not open");
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         const bool disabled = action && !action->isEnabled();
         menu->close();
         QVERIFY(disabled);
@@ -200,7 +198,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonUsesClickedRowAndCopiesDisplayedDocume
                 popup->close();
             QFAIL("Row context menu did not open");
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         const bool disabled = action && !action->isEnabled();
         menu->close();
         QVERIFY(disabled);
@@ -231,7 +229,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsFullDeferredBinaryAndRejectsOvers
                     popup->close();
                 QFAIL("Row context menu did not open");
             }
-            auto* action = menu->findChild<QAction*>("viewRowJson");
+            auto* action = menuAction(menu, "viewRowJson");
             if (action)
                 QTRY_VERIFY(action->isEnabled());
             const bool enabled = action && action->isEnabled();
@@ -316,7 +314,7 @@ void NavigatorSqlWorkspaceTest::sqlRowJsonLoadsFullDeferredBinaryAndRejectsOvers
                 popup->close();
             QFAIL("Row context menu did not open");
         }
-        auto* action = menu->findChild<QAction*>("viewRowJson");
+        auto* action = menuAction(menu, "viewRowJson");
         if (action)
             QTRY_VERIFY(action->isEnabled());
         const bool enabled = action && action->isEnabled();
@@ -507,7 +505,7 @@ void NavigatorSqlWorkspaceTest::tabContextMenuClosesRequestedDocuments() {
     for (auto* item : menu->actions())
         labels.append(item->text());
     QCOMPARE(labels, (QStringList{"Close", "Close others", "Close all", "Close tabs to the right",
-                                  "", "Change connection"}));
+                                  "", "Switch connection"}));
     menu->actions().at(action)->trigger();
     QStringList actual;
     for (int index = 0; index < tabs->count(); ++index)

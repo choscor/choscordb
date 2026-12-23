@@ -49,9 +49,47 @@ pub enum ShortcutCommand {
     SwitchDatabase,
     GridUndo,
     GridRedo,
+    SelectAll,
+    QuickSearch,
+    ExplainStatement,
+    RunSqlFile,
+    BackupDatabase,
+    RestoreDatabase,
+    ManageDatabases,
+    SwitchConnection,
+    ReloadTab,
+    PreviousPane,
+    NextPane,
+    PreviousPage,
+    NextPage,
+    ExportResult,
+    ToggleResults,
+    GridPasteCells,
+    NextTab,
+    PreviousTab,
+    ToggleFullScreen,
+    OpenHelp,
+    #[serde(rename = "select_tab_1")]
+    SelectTab1,
+    #[serde(rename = "select_tab_2")]
+    SelectTab2,
+    #[serde(rename = "select_tab_3")]
+    SelectTab3,
+    #[serde(rename = "select_tab_4")]
+    SelectTab4,
+    #[serde(rename = "select_tab_5")]
+    SelectTab5,
+    #[serde(rename = "select_tab_6")]
+    SelectTab6,
+    #[serde(rename = "select_tab_7")]
+    SelectTab7,
+    #[serde(rename = "select_tab_8")]
+    SelectTab8,
+    #[serde(rename = "select_tab_9")]
+    SelectTab9,
 }
 impl ShortcutCommand {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 65] = [
         Self::NewQuery,
         Self::ChoscorDBFile,
         Self::SaveSqlFile,
@@ -88,6 +126,35 @@ impl ShortcutCommand {
         Self::SwitchDatabase,
         Self::GridUndo,
         Self::GridRedo,
+        Self::SelectAll,
+        Self::QuickSearch,
+        Self::ExplainStatement,
+        Self::RunSqlFile,
+        Self::BackupDatabase,
+        Self::RestoreDatabase,
+        Self::ManageDatabases,
+        Self::SwitchConnection,
+        Self::ReloadTab,
+        Self::PreviousPane,
+        Self::NextPane,
+        Self::PreviousPage,
+        Self::NextPage,
+        Self::ExportResult,
+        Self::ToggleResults,
+        Self::GridPasteCells,
+        Self::NextTab,
+        Self::PreviousTab,
+        Self::ToggleFullScreen,
+        Self::OpenHelp,
+        Self::SelectTab1,
+        Self::SelectTab2,
+        Self::SelectTab3,
+        Self::SelectTab4,
+        Self::SelectTab5,
+        Self::SelectTab6,
+        Self::SelectTab7,
+        Self::SelectTab8,
+        Self::SelectTab9,
     ];
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +162,31 @@ impl ShortcutCommand {
 pub struct ShortcutOverride {
     pub command: ShortcutCommand,
     pub sequence: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShortcutDefault {
+    pub command: String,
+    pub sequence: String,
+    pub group: u8,
+}
+pub fn displaced_shortcut_defaults(
+    defaults: &[ShortcutDefault],
+    custom: &[(String, String)],
+) -> Vec<String> {
+    let taken: std::collections::HashSet<(u8, String)> = custom
+        .iter()
+        .filter(|(_, sequence)| !sequence.is_empty())
+        .filter_map(|(command, sequence)| {
+            let owner = defaults.iter().find(|entry| entry.command == *command)?;
+            Some((owner.group, sequence.to_lowercase()))
+        })
+        .collect();
+    defaults
+        .iter()
+        .filter(|entry| !custom.iter().any(|(command, _)| *command == entry.command))
+        .filter(|entry| taken.contains(&(entry.group, entry.sequence.to_lowercase())))
+        .map(|entry| entry.command.clone())
+        .collect()
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

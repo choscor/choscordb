@@ -11,8 +11,14 @@ bool QueryWorkspace::switchDatabase(quint64 connection, const SavedProfile& prof
         reportBlocked(tr("Finish or cancel active database work before you switch the database."));
         return false;
     }
-    if (queryConnection_ == connection && !resolvePendingEdits())
-        return false;
+    if (queryConnection_ != connection || !model_->hasPendingEdits())
+        return submitDatabaseSwitch(connection, profile);
+    continueWithoutEdits(
+        [this, connection, profile] { submitDatabaseSwitch(connection, profile); });
+    return true;
+}
+
+bool QueryWorkspace::submitDatabaseSwitch(quint64 connection, const SavedProfile& profile) {
     const auto token = nextRequestToken();
     if (!adapter_->switchDatabase(connection, profile, token))
         return false;

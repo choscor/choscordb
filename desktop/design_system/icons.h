@@ -23,6 +23,8 @@ enum class Icon {
     MySQL,
     MariaDB,
     Oracle,
+    SqlServer,
+    DuckDb,
     Check,
     CheckCircle,
     Settings,

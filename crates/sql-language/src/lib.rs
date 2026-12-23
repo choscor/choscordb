@@ -32,6 +32,7 @@ pub use search::{
     SearchOptions, TextFinder, find, find_all, pattern_usable, replace_all, replacement_fits,
 };
 mod templates;
+mod tsql;
 pub use completion::{
     Completion, CompletionError, CompletionKind, CompletionPage, MAX_COMPLETION_METADATA_BYTES,
     MAX_COMPLETION_METADATA_ENTRIES, MAX_COMPLETION_METADATA_VISITS, MAX_COMPLETION_PREFIX_BYTES,
@@ -39,12 +40,13 @@ pub use completion::{
 };
 pub use editor::{ExecutionScope, execution_range};
 pub use safety::{Safety, classify, parse};
-pub use scanner::statement_ranges;
+pub use scanner::{leading_word, statement_ranges};
 pub use templates::{
     MAX_TEMPLATE_BYTES, MAX_TEMPLATE_COLUMNS, NameError, TemplateKind, navigator_template,
     qualified_name, quote_identifier, template, template_from_qualified,
     template_unavailable_reason,
 };
+pub use tsql::{MAX_BATCH_REPEATS, TsqlBatch, tsql_batches};
 
 #[cfg(test)]
 mod tests {
@@ -334,6 +336,8 @@ pub enum SqlDialect {
     Standard,
     Mysql(MysqlSqlMode),
     Oracle,
+    SqlServer,
+    Duckdb,
 }
 impl SqlDialect {
     pub fn mysql() -> Self {
@@ -342,7 +346,7 @@ impl SqlDialect {
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
             Self::Mysql(mode) => Some(mode),
-            Self::Standard | Self::Oracle => None,
+            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb => None,
         }
     }
 }

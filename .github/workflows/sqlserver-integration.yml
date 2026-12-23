@@ -1,0 +1,50 @@
+name: SQL Server integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: sqlserver-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sqlserver-integration:
+    name: SQL Server 2022 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: Choscordb_test1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Choscordb_test1 -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CHOSCORDB_TEST_SQLSERVER: sa/Choscordb_test1@127.0.0.1:1433/choscordb_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Create the test database
+        run: >-
+          docker exec "${{ job.services.sqlserver.id }}" /opt/mssql-tools18/bin/sqlcmd -b -C -S localhost -U sa -P Choscordb_test1
+          -Q "CREATE DATABASE choscordb_test COLLATE Latin1_General_100_CI_AS_SC_UTF8"
+      - name: Run SQL Server driver integration tests
+        run: cargo test -p choscordb-driver-mssql --locked -- --include-ignored --test-threads=1
+      - name: Run SQL Server core integration tests
+        run: cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1

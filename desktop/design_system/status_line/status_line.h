@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QMargins>
 #include <QPoint>
 #include <QPointer>
 #include <QString>
@@ -29,7 +30,6 @@ class StatusLine final : public QWidget {
         QLabel* source = nullptr;
         QLabel* outcome = nullptr;
         QLabel* duration = nullptr;
-        QLabel* memory = nullptr;
         QLabel* page = nullptr;
         QLabel* rows = nullptr;
         QPushButton* previous = nullptr;
@@ -38,10 +38,12 @@ class StatusLine final : public QWidget {
     struct Content {
         QString source, outcome, duration, memory, page, rows;
     };
+    void setInset(const QMargins& outer = {});
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
     QWidget* pagingWidget() const { return paging_; }
     void setLeadingWidget(QWidget* widget);
+    void setPendingWidget(QWidget* widget);
     State state() const { return state_; }
     void setAvailable(bool available);
     void setNeutral(bool neutral = true);
@@ -56,6 +58,7 @@ class StatusLine final : public QWidget {
     void clearReport();
 
   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     bool event(QEvent* event) override;
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -64,18 +67,23 @@ class StatusLine final : public QWidget {
   private:
     void refreshAppearance();
     [[nodiscard]] int leadingWidth() const;
+    [[nodiscard]] int pendingWidth() const;
     void fitContent(bool reserveDetails = false);
     void refreshContentDescription();
     void refreshDetailsVisibility();
     void openDetails();
     Fields fields_;
     Content values_;
+    bool inset_ = false;
+    QMargins outer_;
     bool centered_ = false;
     bool configured_ = false;
     QList<QPoint> separators_;
     QWidget* paging_ = nullptr;
     QWidget* leading_ = nullptr;
     int leadingWidth_ = 0;
+    QWidget* pending_ = nullptr;
+    int pendingWidth_ = 0;
     QHBoxLayout* content_ = nullptr;
     QLabel* message_ = nullptr;
     Spinner* loading_ = nullptr;

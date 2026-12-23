@@ -11,6 +11,7 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/field/field.h"
 #include "design_system/toast_region/toast_region.h"
+#include "held_thread_pool.h"
 #include "models/history_model.h"
 #include "widgets/export_dialog/export_dialog.h"
 #include "widgets/history_dock/history_dock.h"
@@ -35,9 +36,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QScopeGuard>
 #include <QScrollBar>
-#include <QSemaphore>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -331,19 +330,7 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     QList<choscordb::QueryState> states;
     WorkspaceFixture f;
     QTRY_VERIFY(f.run.isEnabled());
-    auto* pool = QThreadPool::globalInstance();
-    const int workers = pool->maxThreadCount();
-    QSemaphore started, release;
-    const auto unblock = qScopeGuard([&] {
-        release.release(workers);
-        pool->waitForDone();
-    });
-    for (int worker = 0; worker < workers; ++worker)
-        pool->start([&] {
-            started.release();
-            release.acquire();
-        });
-    QTRY_VERIFY(started.available() == workers);
+    HeldThreadPool pool;
     auto* adapter = f.workspace.adapter();
     connect(adapter, &choscordb::EngineAdapter::eventReady, &f.parent,
             [&](const choscordb::BridgeEvent& event) {
@@ -369,9 +356,9 @@ void WorkspaceTest::aPageThatFinishesAfterANewerPageIsDropped() {
     f.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE "
               "x < 100000000) SELECT x FROM n;");
     QTRY_VERIFY(invalidated);
-    release.release(workers);
+    pool.release();
     QTRY_VERIFY(f.run.isEnabled());
-    QVERIFY(pool->waitForDone(5000));
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
     QTest::qWait(100);
     QCOMPARE(shown, QStringList{});
     QVERIFY2(!states.contains(choscordb::QueryState::Failed), qPrintable(f.messages.toPlainText()));
@@ -438,9 +425,9 @@ void WorkspaceTest::connectionPanelRetainsFailedSaveConnectDraftAndRetries() {
     auto* completion =
         f.parent.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly);
     QVERIFY(completion && completion->isVisible());
-    QVERIFY(completion->text().contains("Connection saved"));
+    QVERIFY(completion->text().contains("Connected"));
     completion->findChild<QAbstractButton*>("toastDismiss")->click();
-    QTRY_VERIFY(completion->text().contains("Connected"));
+    QTRY_VERIFY(!completion->isVisible());
 }
 
 void WorkspaceTest::saveAndConnectPersistsProfileBeforeOpeningSession() {
@@ -846,15 +833,10 @@ void WorkspaceTest::mainWindowSearchActionsTrackCurrentTabAndUndo() {
     auto* first = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     const QString original = QString::fromUtf8("SELECT 'é cat';\nSELECT 'cat';");
     first->setText(original);
-    auto trigger = [&](QKeySequence shortcut) {
-        for (auto* action : window.findChildren<QAction*>())
-            if (action->shortcut() == shortcut && action->shortcutContext() == Qt::WindowShortcut) {
-                action->trigger();
-                return;
-            }
-        QFAIL("Expected menu shortcut action");
+    const auto trigger = [&window](const char* command) {
+        window.findChild<QAction*>(command)->trigger();
     };
-    trigger(QKeySequence::Replace);
+    trigger("command_replace");
     auto* panel = window.findChild<choscordb::SearchPanel*>();
     QVERIFY(panel->isVisible());
     auto* needle = panel->findChild<QLineEdit*>("searchNeedle");
@@ -866,14 +848,14 @@ void WorkspaceTest::mainWindowSearchActionsTrackCurrentTabAndUndo() {
     QVERIFY(window.grab().save("native-search.png"));
     first->undo();
     QCOMPARE(first->text(), original);
-    trigger(QKeySequence::Find);
-    trigger(QKeySequence::FindNext);
+    trigger("command_find");
+    trigger("command_find_next");
     QTRY_COMPARE(first->selectedText(), QString("cat"));
-    trigger(QKeySequence::New);
+    trigger("newQuery");
     QCOMPARE(tabs->count(), 2);
     auto* second = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     second->setText("SELECT 'cat';");
-    trigger(QKeySequence::Replace);
+    trigger("command_replace");
     auto* replace = panel->findChild<QPushButton*>("searchReplace");
     replace->click();
     QTRY_COMPARE(second->selectedText(), QString("cat"));

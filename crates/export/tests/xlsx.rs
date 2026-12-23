@@ -168,7 +168,7 @@ async fn a_workbook_has_one_sheet_with_header_numbers_booleans_and_text() {
              <row><c t=\"b\"><v>1</v></c><c/></row>\
              <row><c><v>12.50</v></c>{TEXT}12345678901234567890.1</t></is></c></row>\
              <row>{TEXT}9007199254740993</t></is></c><c><v>1.5</v></c></row>\
-             <row>{TEXT}\\x01ff</t></is></c>{TEXT}NaN</t></is></c></row>\
+             <row>{TEXT}\\x01ff</t></is></c>{TEXT}nan</t></is></c></row>\
              </sheetData></worksheet>"
         )
     );

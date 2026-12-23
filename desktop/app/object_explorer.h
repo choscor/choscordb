@@ -5,11 +5,12 @@
 #include <QStringList>
 #include <QVariant>
 #include <QWidget>
+#include <functional>
 #include <optional>
 class QAction;
+class QHBoxLayout;
 class QMenu;
 class QPushButton;
-class QTabBar;
 class QTimer;
 class QTableView;
 class QStandardItemModel;
@@ -23,6 +24,7 @@ class StatusLine;
 }
 class EngineAdapter;
 class ObjectErdWidget;
+class ObjectPaneTabs;
 class ObjectStructureMode;
 struct ObjectGraph;
 struct ObjectInspection;
@@ -37,6 +39,8 @@ class ObjectExplorer final : public QWidget {
                        const QVariantList& properties = {});
     void activateRestoredObject();
     int paneIndex() const { return activePane_; }
+    ObjectPaneTabs* paneTabs() const { return tabs_; }
+    void saveChanges();
     bool needsConnection() const { return !connection_.has_value(); }
     std::optional<quint64> connection() const { return connection_; }
     bool operationInFlight() const { return requestToken_ != 0 || operationBusy_; }
@@ -51,7 +55,7 @@ class ObjectExplorer final : public QWidget {
     void showError(const QString& message);
     ObjectStructureMode* structureMode() const { return structure_; }
     void beginStructureEdit();
-    [[nodiscard]] bool resolvePendingChanges();
+    void resolvePendingChanges(std::function<void(bool resolved)> done);
   signals:
     void dataRequested(quint64 connection, const QString& object, const QString& label,
                        const QString& relationSubtype);
@@ -64,6 +68,7 @@ class ObjectExplorer final : public QWidget {
     void structureChanged(quint64 connection, const QString& objectId);
 
   private:
+    void showPanes();
     void requestPane();
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
@@ -78,7 +83,8 @@ class ObjectExplorer final : public QWidget {
     void showStatus(const QString& text, Tone tone, bool busy);
     void showOperationNotice(const QString& text);
     EngineAdapter* adapter_;
-    QTabBar* tabs_;
+    ObjectPaneTabs* tabs_;
+    QHBoxLayout* header_;
     QTableView* table_;
     QStandardItemModel* model_;
     QStackedWidget* pages_;

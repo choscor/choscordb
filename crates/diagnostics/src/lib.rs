@@ -63,6 +63,8 @@ pub enum Driver {
     MySQL,
     MariaDB,
     Oracle,
+    SQLServer,
+    DuckDB,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ErrorClass {

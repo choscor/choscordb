@@ -5,6 +5,8 @@ pub enum SqlDialect {
     Postgres,
     Mysql,
     Oracle,
+    SqlServer,
+    Duckdb,
 }
 
 impl From<GridEditDriver> for SqlDialect {
@@ -14,6 +16,8 @@ impl From<GridEditDriver> for SqlDialect {
             GridEditDriver::Postgres => Self::Postgres,
             GridEditDriver::Mysql => Self::Mysql,
             GridEditDriver::Oracle => Self::Oracle,
+            GridEditDriver::SqlServer => Self::SqlServer,
+            GridEditDriver::Duckdb => Self::Duckdb,
         }
     }
 }
@@ -162,7 +166,7 @@ pub(crate) fn plain(value: &Value) -> Result<String> {
         Value::Null => String::new(),
         Value::Bool(v) => v.to_string(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) => v.to_string(),
+        Value::Real(v) => real_text(*v),
         Value::Decimal(v)
         | Value::Text(v)
         | Value::Date(v)
@@ -190,7 +194,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         Value::Real(v) if v.is_finite() => {
             serde_json::to_string(v).map_err(|_| invalid("Invalid floating value"))?
         }
-        Value::Real(v) => format!("{{\"float\":{}}}", quoted(&v.to_string())),
+        Value::Real(v) => format!("{{\"float\":{}}}", quoted(&real_text(*v))),
         Value::Decimal(v) => format!("{{\"decimal\":{}}}", quoted(v)),
         Value::Binary(v) => format!("{{\"binary_hex\":{}}}", quoted(&hex(v))),
         Value::Json(v) => format!("{{\"json\":{}}}", quoted(v)),
@@ -230,9 +234,10 @@ pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
 pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
     Ok(match value {
         Value::Null => "NULL".into(),
+        Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
         Value::Bool(v) => if *v { "TRUE" } else { "FALSE" }.into(),
         Value::Integer(v) => v.to_string(),
-        Value::Real(v) if v.is_finite() => v.to_string(),
+        Value::Real(v) if v.is_finite() => real_text(*v),
         Value::Real(_) => {
             return Err(invalid(
                 "Nonfinite floating values require a database-specific cast",
@@ -243,7 +248,9 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
         Value::Binary(v) => match dialect {
             SqlDialect::Sqlite | SqlDialect::Mysql => format!("X'{}'", hex(v)),
             SqlDialect::Postgres => format!("decode('{}', 'hex')", hex(v)),
+            SqlDialect::Duckdb => format!("unhex('{}')", hex(v)),
             SqlDialect::Oracle => format!("HEXTORAW('{}')", hex(v)),
+            SqlDialect::SqlServer => format!("0x{}", hex(v)),
         },
         Value::Deferred { .. } => return Err(invalid("Deferred value was not resolved")),
         Value::FallbackText { .. } | Value::DeferredFallback { .. } => {
@@ -265,9 +272,13 @@ pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
                 return Err(invalid("SQL text literal contains NUL"));
             }
             match dialect {
-                SqlDialect::Sqlite | SqlDialect::Mysql | SqlDialect::Oracle => {
+                SqlDialect::Sqlite
+                | SqlDialect::Mysql
+                | SqlDialect::Oracle
+                | SqlDialect::Duckdb => {
                     format!("'{}'", value.replace('\'', "''"))
                 }
+                SqlDialect::SqlServer => format!("N'{}'", value.replace('\'', "''")),
                 SqlDialect::Postgres => {
                     format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
                 }

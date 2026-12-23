@@ -1,5 +1,5 @@
 use crate::SqlDialect;
-use crate::scanner::{PlsqlUnit, scan};
+use crate::scanner::{PlsqlUnit, Token, scan};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Safety {
     Ordinary,
@@ -24,8 +24,39 @@ const ORACLE_CONFIRMED_STARTS: &[&str] = &[
     "PURGE",
 ];
 
+const TSQL_ORDINARY_STARTS: &[&str] = &[
+    "SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "CREATE", "SET", "USE", "BEGIN", "COMMIT",
+    "ROLLBACK", "SAVE", "PRINT", "DECLARE", "IF", "WHILE",
+];
+
+const TSQL_CONFIRMED_WORDS: &[&str] = &[
+    "ALTER",
+    "BACKUP",
+    "BULK",
+    "DBCC",
+    "DENY",
+    "DISABLE",
+    "ENABLE",
+    "EXEC",
+    "EXECUTE",
+    "GRANT",
+    "KILL",
+    "MERGE",
+    "RECONFIGURE",
+    "RESTORE",
+    "REVOKE",
+    "SHUTDOWN",
+    "SP_EXECUTESQL",
+];
+
+const TSQL_STATEMENT_WORDS: &[&str] = &[
+    "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DECLARE", "BEGIN", "COMMIT", "ROLLBACK",
+    "PRINT", "IF", "WHILE", "END", "ELSE", "RETURN",
+];
+
 pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
     let oracle = dialect == SqlDialect::Oracle;
+    let tsql = dialect == SqlDialect::SqlServer;
     let (tokens, mut ends, valid) = scan(sql, dialect);
     if !valid {
         return Safety::ConfirmationRequired;
@@ -40,13 +71,18 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
             Some(statement) if oracle => statement,
             _ => source,
         };
-        if parse(source).is_none_or(|tree| tree.root_node().has_error())
+        if !tsql
+            && parse(source).is_none_or(|tree| tree.root_node().has_error())
             && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
+            && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
             && !transaction_control_statement(source)
         {
             return Safety::ConfirmationRequired;
         }
         let statement: Vec<_> = tokens.iter().filter(|t| range.contains(&t.start)).collect();
+        if tsql && tsql_confirmation_required(&statement) {
+            return Safety::ConfirmationRequired;
+        }
         if oracle && oracle_confirmation_required(&statement) {
             return Safety::ConfirmationRequired;
         }
@@ -59,6 +95,9 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
                     .iter()
                     .take_while(|next| {
                         next.depth >= token.depth
+                            && !(tsql
+                                && next.depth == token.depth
+                                && TSQL_STATEMENT_WORDS.contains(&next.word.as_str()))
                             && !(next.word == ")" && next.depth == token.depth)
                     })
                     .any(|next| next.depth == token.depth && next.word == "WHERE");
@@ -71,7 +110,17 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
     Safety::Ordinary
 }
 
-fn oracle_confirmation_required(statement: &[&crate::scanner::Token]) -> bool {
+fn tsql_confirmation_required(statement: &[&Token]) -> bool {
+    let Some(first) = statement.first() else {
+        return false;
+    };
+    !TSQL_ORDINARY_STARTS.contains(&first.word.as_str())
+        || statement
+            .iter()
+            .any(|token| TSQL_CONFIRMED_WORDS.contains(&token.word.as_str()))
+}
+
+fn oracle_confirmation_required(statement: &[&Token]) -> bool {
     let mut unit = PlsqlUnit::default();
     for (index, token) in statement.iter().enumerate() {
         unit.word(&token.word, index == 0);

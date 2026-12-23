@@ -1,4 +1,7 @@
-use choscordb_driver_api::{DriverError, ErrorKind, ObjectId, Result};
+use choscordb_driver_api::{
+    DriverError, ErrorKind, ObjectId, Result, TableRef, escape_object_part as escape,
+    unescape_object_part as unescape,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Group {
@@ -94,6 +97,9 @@ impl Name {
             name: name.into(),
         }
     }
+    pub(crate) fn table(&self) -> TableRef {
+        TableRef::new(self.owner.clone(), self.name.clone())
+    }
     pub(crate) fn qualified(&self) -> String {
         format!("{}.{}", quote(&self.owner), quote(&self.name))
     }
@@ -132,29 +138,6 @@ fn tag(object: &OracleObject) -> &'static str {
         OracleObject::Key(_, Key::Unique) => "uk",
         OracleObject::Column(..) => "column",
     }
-}
-
-fn escape(part: &str) -> String {
-    part.replace('%', "%25").replace(':', "%3A")
-}
-
-fn unescape(part: &str) -> Option<String> {
-    let mut output = String::with_capacity(part.len());
-    let mut rest = part;
-    while let Some(position) = rest.find('%') {
-        output.push_str(&rest[..position]);
-        let tail = &rest[position..];
-        let (character, after) =
-            [("%25", '%'), ("%3A", ':')]
-                .into_iter()
-                .find_map(|(code, character)| {
-                    tail.strip_prefix(code).map(|after| (character, after))
-                })?;
-        output.push(character);
-        rest = after;
-    }
-    output.push_str(rest);
-    (!output.is_empty() && !output.contains('\0')).then_some(output)
 }
 
 pub(crate) fn invalid() -> DriverError {

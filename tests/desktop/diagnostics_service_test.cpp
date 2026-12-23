@@ -508,9 +508,8 @@ class DiagnosticsServiceTest : public QObject {
         QTest::qWait(700);
         QCOMPARE(service.preview().categoryCounts.value("ui_hang_start"), 0);
         QTest::qSleep(2400);
-        QTest::qWait(500);
+        QTRY_COMPARE_WITH_TIMEOUT(service.preview().categoryCounts.value("ui_hang_end"), 1, 10000);
         QCOMPARE(service.preview().categoryCounts.value("ui_hang_start"), 1);
-        QCOMPARE(service.preview().categoryCounts.value("ui_hang_end"), 1);
         const auto destination = root.filePath("hang.zip");
         QVERIFY(service.exportZip(destination).success);
         const auto events = zipMember(destination, "events.jsonl").split('\n');

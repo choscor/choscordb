@@ -155,11 +155,13 @@ const MYSQL_RESTORE: &[BackupOption] = &[option(
     "",
 )];
 
+const DUCKDB_RESTORE_UNAVAILABLE: &str = "ChoscorDB cannot restore over an open DuckDB database. Open the backup file as a new connection.";
 const SQLITE_RESTORE_UNAVAILABLE: &str = "ChoscorDB cannot restore over an open SQLite database. Open the backup file as a new connection.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupFamily {
     Sqlite,
+    Duckdb,
     Postgres,
     Mysql,
     Mariadb,
@@ -169,6 +171,7 @@ impl BackupFamily {
     pub fn from_driver(driver: &str) -> Option<Self> {
         match driver {
             "sqlite" => Some(Self::Sqlite),
+            "duckdb" => Some(Self::Duckdb),
             "postgres" => Some(Self::Postgres),
             "mysql" => Some(Self::Mysql),
             "mariadb" => Some(Self::Mariadb),
@@ -177,7 +180,7 @@ impl BackupFamily {
     }
     pub fn options(self, direction: BackupDirection) -> &'static [BackupOption] {
         match (self, direction) {
-            (Self::Sqlite, _) => &[],
+            (Self::Sqlite | Self::Duckdb, _) => &[],
             (Self::Postgres, BackupDirection::Backup) => POSTGRES_BACKUP,
             (Self::Postgres, BackupDirection::Restore) => POSTGRES_RESTORE,
             (Self::Mysql | Self::Mariadb, BackupDirection::Backup) => MYSQL_BACKUP,
@@ -185,15 +188,19 @@ impl BackupFamily {
         }
     }
     pub fn uses_tool(self) -> bool {
-        self != Self::Sqlite
+        !matches!(self, Self::Sqlite | Self::Duckdb)
     }
     pub fn unavailable(self, direction: BackupDirection) -> Option<&'static str> {
-        (self == Self::Sqlite && direction == BackupDirection::Restore)
-            .then_some(SQLITE_RESTORE_UNAVAILABLE)
+        match (self, direction) {
+            (Self::Sqlite, BackupDirection::Restore) => Some(SQLITE_RESTORE_UNAVAILABLE),
+            (Self::Duckdb, BackupDirection::Restore) => Some(DUCKDB_RESTORE_UNAVAILABLE),
+            _ => None,
+        }
     }
     fn client(self) -> &'static str {
         match self {
             Self::Sqlite => "SQLite",
+            Self::Duckdb => "DuckDB",
             Self::Postgres => "PostgreSQL",
             Self::Mysql => "MySQL",
             Self::Mariadb => "MariaDB",
@@ -310,7 +317,7 @@ impl Clone for ServerTarget {
 
 #[derive(Clone, Debug)]
 pub enum BackupTarget {
-    Sqlite,
+    File(BackupFamily),
     Server(Box<ServerTarget>),
     Unavailable(&'static str),
 }
@@ -330,10 +337,16 @@ impl BackupTarget {
             tls_identity,
             ssh,
         ) = match options {
-            ConnectionOptions::Sqlite { .. } => return Self::Sqlite,
+            ConnectionOptions::Sqlite { .. } => return Self::File(BackupFamily::Sqlite),
+            ConnectionOptions::Duckdb { .. } => return Self::File(BackupFamily::Duckdb),
             ConnectionOptions::Oracle { .. } => {
                 return Self::Unavailable(
                     "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.",
+                );
+            }
+            ConnectionOptions::SqlServer { .. } => {
+                return Self::Unavailable(
+                    "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.",
                 );
             }
             ConnectionOptions::Postgres {
@@ -483,6 +496,7 @@ fn shell_word(word: &str) -> String {
 #[derive(Debug)]
 pub enum BackupPlan {
     SqliteVacuum { sql: String },
+    DriverCopy { file: PathBuf },
     Tool(ToolCommand),
 }
 
@@ -494,9 +508,9 @@ pub fn plan_backup(
     let invalid = |message: String| DriverError::new(ErrorKind::InvalidInput, message);
     match target {
         BackupTarget::Unavailable(reason) => Err(DriverError::new(ErrorKind::Unsupported, *reason)),
-        BackupTarget::Sqlite => match BackupFamily::Sqlite.unavailable(request.direction) {
+        BackupTarget::File(family) => match family.unavailable(request.direction) {
             Some(reason) => Err(DriverError::new(ErrorKind::Unsupported, reason)),
-            None => plan_sqlite(request).map_err(invalid),
+            None => plan_file(*family, request).map_err(invalid),
         },
         BackupTarget::Server(server) => plan_server(server, request, path).map_err(invalid),
     }
@@ -516,12 +530,20 @@ fn plan_server(
     }))
 }
 
-fn plan_sqlite(request: &BackupRequest) -> Result<BackupPlan, String> {
-    request.chosen(BackupFamily::Sqlite)?;
+fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan, String> {
+    request.chosen(family)?;
     if request.file.exists() {
-        return Err("Choose a new file. SQLite cannot back up into an existing file.".to_owned());
+        return Err(format!(
+            "Choose a new file. {} cannot back up into an existing file.",
+            family.client()
+        ));
     }
     check_file(request)?;
+    if family == BackupFamily::Duckdb {
+        return Ok(BackupPlan::DriverCopy {
+            file: request.file.clone(),
+        });
+    }
     let path = request
         .file
         .to_str()
@@ -547,7 +569,7 @@ fn check_file(request: &BackupRequest) -> Result<(), String> {
 
 fn tool_names(family: BackupFamily, direction: BackupDirection) -> &'static [&'static str] {
     match (family, direction) {
-        (BackupFamily::Sqlite, _) => &[],
+        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => &[],
         (BackupFamily::Postgres, BackupDirection::Backup) => &["pg_dump"],
         (BackupFamily::Postgres, BackupDirection::Restore) => &["pg_restore"],
         (BackupFamily::Mysql, BackupDirection::Backup) => &["mysqldump"],

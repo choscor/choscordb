@@ -119,18 +119,22 @@ ObjectErdWidget::ObjectErdWidget(QWidget* parent)
                                  spacing(design::Spacing::Two), spacing(design::Spacing::One));
     controls->setSpacing(spacing(design::Spacing::One));
     controls->addStretch(1);
-    search_ = new FilterField(this);
+    searchBar_ = new QWidget(this);
+    searchBar_->setObjectName("objectErdSearchBar");
+    auto* searchLayout = new QHBoxLayout(searchBar_);
+    searchLayout->setContentsMargins(0, 0, 0, 0);
+    searchLayout->setSpacing(spacing(design::Spacing::Two));
+    search_ = new FilterField(searchBar_);
     search_->setObjectName("objectErdSearch");
     search_->setPlaceholderText(tr("Find a table…"));
     search_->setAccessibleName(tr("Find a table in the diagram"));
-    search_->hide();
-    controls->addWidget(search_, 1);
-    auto* matches = new design::Text({}, this);
+    searchLayout->addWidget(search_, 1);
+    auto* matches = new design::Text({}, searchBar_);
     matches->setTextStyle(design::TextStyle::Callout);
     matches_ = matches;
     matches_->setObjectName("objectErdMatches");
-    matches_->hide();
-    controls->addWidget(matches_);
+    searchLayout->addWidget(matches_);
+    searchBar_->hide();
     connect(search_, &FilterField::filterChanged, this, &ObjectErdWidget::search);
     const auto addZoomButton = [this, controls](const QString& name, const QString& text,
                                                 const QString& label) {
@@ -180,8 +184,6 @@ void ObjectErdWidget::setGraph(const ObjectGraph& graph, const QString& selected
     graph_ = graph;
     selectedId_ = selectedId;
     schema_ = selectedId.isEmpty();
-    search_->setVisible(schema_);
-    matches_->setVisible(schema_);
     search_->clear();
     matches_->clear();
     userNavigated_ = false;

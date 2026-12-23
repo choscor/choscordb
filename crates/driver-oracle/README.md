@@ -35,6 +35,8 @@ The error has the ODPI-C code `DPI-1047` and tells you which library is missing.
 
 TLS uses the trust configuration of the Oracle Client.
 Thus the driver rejects a root certificate file and a client certificate file with an `Unsupported` error.
+Through an SSH tunnel or a proxy, the Oracle Client connects to a local port and cannot check the host name of the server.
+Thus the driver rejects `VerifyFull` with a tunnel or a proxy. Use `VerifyCa`.
 
 ChoscorDB has no Oracle backup and restore. Use Oracle Data Pump.
 

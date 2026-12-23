@@ -1,13 +1,11 @@
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
-#include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/status_line/status_line.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
 #include <QTimer>
 namespace choscordb {
 void ProfileDialog::createTrustControls() {
@@ -15,7 +13,7 @@ void ProfileDialog::createTrustControls() {
     inspect->setObjectName("profileSshInspectHostKeys");
     inspect->setVariant(design::ButtonVariant::Outline);
     inspectSshKeys_ = inspect;
-    sections_->addFormRow(formLayout_, tr("SSH server trust"), inspect);
+    addTabRow(Tab::Ssh, tr("SSH server trust"), inspect);
     connect(inspectSshKeys_, &QPushButton::clicked, this, &ProfileDialog::inspectHostKeys);
     connect(sshEnabled_, &QCheckBox::toggled, this, &ProfileDialog::updateTrustControls);
     connect(adapter_, &EngineAdapter::sshHostKeysInspected, this,

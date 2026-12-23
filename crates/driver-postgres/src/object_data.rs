@@ -1,4 +1,5 @@
 use super::*;
+use crate::row_field::field;
 use futures_util::TryStreamExt;
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -6,7 +7,7 @@ use tokio_postgres::GenericClient;
 pub(super) struct Stop {
     cancelled: AtomicBool,
     running: tokio::sync::Mutex<ReadActivity>,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
 }
 #[derive(Default)]
 struct ReadActivity {
@@ -36,7 +37,7 @@ impl CancelHandle for Stop {
 pub(super) struct Opened {
     sql: String,
     columns: Vec<Column>,
-    spool: spool::Spool,
+    spool: ValueSpool,
     summary: QuerySummary,
 }
 #[derive(Clone)]
@@ -54,7 +55,7 @@ pub(super) struct Read {
     max: usize,
     size: PageSize,
     index: u64,
-    spool: spool::Spool,
+    spool: ValueSpool,
     stop: Arc<Stop>,
 }
 struct ObjectCursor {
@@ -83,7 +84,7 @@ fn cancelled() -> DriverError {
 }
 pub(super) async fn open(
     client: Client,
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     object: &ObjectId,
     max: usize,
 ) -> Result<Box<dyn ResultCursor>> {
@@ -127,7 +128,7 @@ pub(super) async fn prepare<C: GenericClient + Sync>(
         ));
     }
     let row=client.query_opt("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1 AND c.relkind IN ('r','p','v','m','f')",&[&oid]).await.map_err(normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
-    let name: &str = row.get(0);
+    let name: &str = field(&row, 0)?;
     if name.len() > max {
         return Err(limit());
     }
@@ -146,7 +147,7 @@ pub(super) async fn prepare<C: GenericClient + Sync>(
     if bytes > max {
         return Err(limit());
     }
-    let spool = tokio::task::spawn_blocking(|| spool::Spool::new(1))
+    let spool = tokio::task::spawn_blocking(ValueSpool::new)
         .await
         .map_err(|_| limit())??;
     Ok(Opened {

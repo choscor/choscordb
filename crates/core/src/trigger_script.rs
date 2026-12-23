@@ -50,6 +50,7 @@ enum TriggerDialect {
     Postgres,
     Mysql,
     Sqlite,
+    SqlServer,
 }
 
 fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
@@ -57,6 +58,11 @@ fn dialect(driver: &str) -> Result<TriggerDialect, DriverError> {
         Some(GridEditDriver::Postgres) => Ok(TriggerDialect::Postgres),
         Some(GridEditDriver::Mysql) => Ok(TriggerDialect::Mysql),
         Some(GridEditDriver::Sqlite) => Ok(TriggerDialect::Sqlite),
+        Some(GridEditDriver::SqlServer) => Ok(TriggerDialect::SqlServer),
+        Some(GridEditDriver::Duckdb) => Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "DuckDB does not support triggers.",
+        )),
         Some(GridEditDriver::Oracle) | None => Err(DriverError::new(
             ErrorKind::Unsupported,
             "This connection cannot manage triggers.",
@@ -77,7 +83,7 @@ fn drop_statement(dialect: TriggerDialect, schema: &str, table: &str, trigger: &
             quoted(schema, '`'),
             quoted(trigger, '`')
         ),
-        TriggerDialect::Sqlite => format!(
+        TriggerDialect::Sqlite | TriggerDialect::SqlServer => format!(
             "DROP TRIGGER {}.{};",
             quoted(schema, '"'),
             quoted(trigger, '"')
@@ -110,7 +116,41 @@ fn create_template(dialect: TriggerDialect, schema: &str, table: &str) -> String
             quoted(&trigger, '"'),
             quoted(table, '"')
         ),
+        TriggerDialect::SqlServer => format!(
+            "CREATE TRIGGER {}.{} ON {}.{}\nAFTER INSERT\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND;",
+            quoted(schema, '"'),
+            quoted(&trigger, '"'),
+            quoted(schema, '"'),
+            quoted(table, '"')
+        ),
     }
+}
+
+fn altered(definition: &str) -> Option<String> {
+    let mut head = definition;
+    loop {
+        head = head.trim_start();
+        if let Some(comment) = head.strip_prefix("--") {
+            head = &comment[comment.find('\n')?..];
+        } else if let Some(comment) = head.strip_prefix("/*") {
+            head = &comment[comment.find("*/")? + 2..];
+        } else {
+            break;
+        }
+    }
+    let start = definition.len() - head.len();
+    let (verb, rest) = (head.get(..6)?, head.get(6..)?);
+    (verb.eq_ignore_ascii_case("create") && rest.starts_with(char::is_whitespace)).then(|| {
+        if rest
+            .trim_start()
+            .get(..3)
+            .is_some_and(|word| word.eq_ignore_ascii_case("or "))
+        {
+            definition.to_owned()
+        } else {
+            format!("{}ALTER{rest}", &definition[..start])
+        }
+    })
 }
 
 pub fn trigger_script(
@@ -134,8 +174,13 @@ pub fn trigger_script(
     if definition.is_empty() {
         return Err(invalid("The trigger definition is unavailable."));
     }
+    if matches!(dialect, TriggerDialect::SqlServer) {
+        return altered(definition)
+            .map(|script| format!("{script};"))
+            .ok_or_else(|| invalid("The trigger definition does not start with CREATE."));
+    }
     let delimiter = match dialect {
-        TriggerDialect::Postgres => None,
+        TriggerDialect::Postgres | TriggerDialect::SqlServer => None,
         TriggerDialect::Mysql => Some('`'),
         TriggerDialect::Sqlite => Some('"'),
     };

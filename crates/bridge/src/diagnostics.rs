@@ -193,6 +193,8 @@ fn driver(value: u16) -> Option<Driver> {
         3 => Driver::MySQL,
         4 => Driver::MariaDB,
         5 => Driver::Oracle,
+        6 => Driver::SQLServer,
+        7 => Driver::DuckDB,
         _ => return None,
     })
 }

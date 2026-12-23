@@ -31,7 +31,7 @@ class ConsistencyTests(unittest.TestCase):
             "source_commit": "a" * 40,
             "app_path": "staged/ChoscorDB.app",
             "dependencies": {
-                "Qt": "6.8.3",
+                "Qt": "6.12.1",
                 "QScintilla": "2.14.1",
                 "Sparkle": "2.9.6",
                 "Sparkle_sha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",
@@ -41,7 +41,7 @@ class ConsistencyTests(unittest.TestCase):
             "artifacts": [],
         }
         app = self.root / self.manifest["app_path"]
-        for framework, version in [("QtCore", "6.8.3"), ("Sparkle", "2.9.6")]:
+        for framework, version in [("QtCore", "6.12.1"), ("Sparkle", "2.9.6")]:
             path = (
                 app / f"Contents/Frameworks/{framework}.framework/Resources/Info.plist"
             )
@@ -49,7 +49,7 @@ class ConsistencyTests(unittest.TestCase):
             path.write_bytes(
                 plistlib.dumps(
                     {
-                        "CFBundleShortVersionString": "6.8"
+                        "CFBundleShortVersionString": "6.12"
                         if framework == "QtCore"
                         else version,
                         "CFBundleVersion": version,
@@ -61,7 +61,7 @@ class ConsistencyTests(unittest.TestCase):
                 "QScintilla",
                 {
                     "version": "2.14.1",
-                    "qt_version": "6.8.3",
+                    "qt_version": "6.12.1",
                     "sha256": "dfe13c6acc9d85dfcba76ccc8061e71a223957a6c02f3c343b30a9d43a4cdd4d",
                 },
             ),
@@ -164,7 +164,7 @@ class ConsistencyTests(unittest.TestCase):
         )
         path.write_bytes(
             plistlib.dumps(
-                {"CFBundleShortVersionString": "6.8", "CFBundleVersion": "6.8.4"}
+                {"CFBundleShortVersionString": "6.12", "CFBundleVersion": "6.12.2"}
             )
         )
         with self.assertRaisesRegex(ValueError, "Qt framework"):
@@ -203,7 +203,7 @@ class ConsistencyTests(unittest.TestCase):
             verify_release_consistency(self.root, self.manifest)
 
     def test_coherent_wrong_native_source_is_rejected(self):
-        native = self.root / "ChoscorDB-1.2.3-qtbase-6.8.3.tar.xz"
+        native = self.root / "ChoscorDB-1.2.3-qtbase-6.12.1.tar.xz"
         native.write_bytes(b"wrong native source")
         self.refresh_checksums()
         with self.assertRaisesRegex(ValueError, "native source"):
@@ -215,8 +215,8 @@ class ProductionPinsTests(unittest.TestCase):
         self.assertEqual(
             release_consistency.NATIVE_SOURCE_HASHES,
             {
-                "qtbase-6.8.3.tar.xz": "56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80",
-                "qtsvg-6.8.3.tar.xz": "35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438",
+                "qtbase-6.12.1.tar.xz": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+                "qtsvg-6.12.1.tar.xz": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
                 "QScintilla_src-2.14.1.tar.gz": "dfe13c6acc9d85dfcba76ccc8061e71a223957a6c02f3c343b30a9d43a4cdd4d",
             },
         )

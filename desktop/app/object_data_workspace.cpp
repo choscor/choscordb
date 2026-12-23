@@ -1,7 +1,7 @@
 #include "app/object_data_workspace.h"
 #include "app/query_workspace.h"
-#include "app/result_column_header.h"
-#include "app/result_pane_tabs.h"
+#include "app/result_filter_bar.h"
+#include "app/result_pane.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
 #include "design_system/status_line/status_line.h"
@@ -36,92 +36,51 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     setProperty("designSurface", "panel");
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::One));
-    auto* summary = new design::Text(tr("Open Data to read an object."), this);
-    summary->setObjectName("objectDataSummary");
-    auto* table = new QTableView(this);
-    table->setObjectName("objectDataResults");
-    table->setHorizontalHeader(new ResultColumnHeader(table));
-    table->setAccessibleName(tr("Object data"));
-    table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    design::configureResultTable(*table);
-    table->setWordWrap(false);
-    table->setFrameShape(QFrame::NoFrame);
-    table->verticalHeader()->setDefaultSectionSize(design::dimension(design::Dimension::TableRow));
-    table->horizontalHeader()->setFixedHeight(design::dimension(design::Dimension::Header));
-    table->horizontalHeader()->setDefaultSectionSize(
-        design::dimension(design::Dimension::TableColumn));
-    table->horizontalHeader()->setStretchLastSection(false);
-    auto* messages = new QPlainTextEdit(this);
-    messages->setObjectName("objectDataMessages");
-    messages->setAccessibleName(tr("Object data messages"));
-    messages->setReadOnly(true);
-    messages->setProperty("designRole", "log");
-    messages->setFont(
-        design::resolveTypography(design::TextStyle::Body, design::FontDesign::Monospaced));
-    messages->setMaximumBlockCount(1000);
-    auto* panes = new QStackedWidget(this);
-    panes->setObjectName("objectDataViews");
-    auto* resultPage = new QWidget(panes);
-    auto* resultPageLayout = new QVBoxLayout(resultPage);
-    resultPageLayout->setContentsMargins(0, 0, 0, 0);
-    resultPageLayout->setSpacing(0);
-    resultPageLayout->addWidget(table, 1);
-    panes->addWidget(resultPage);
-    panes->addWidget(messages);
-    auto* paneHeader = new QWidget(this);
-    paneHeader->setObjectName("objectDataPaneHeader");
-    auto* paneHeaderLayout = new QHBoxLayout(paneHeader);
-    paneHeaderLayout->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
-    paneHeaderLayout->addWidget(createResultPaneTabs(panes, "objectDataPaneTabs"));
-    paneHeaderLayout->addStretch(1);
-    layout->addWidget(paneHeader);
-    layout->addWidget(panes, 1);
-    auto* statusLine = new design::StatusLine(this);
-    footer_ = statusLine;
-    footer_->setObjectName("objectDataFooter");
+    layout->setSpacing(0);
     toolbar_ = new QWidget(this);
     toolbar_->setObjectName("objectDataToolbar");
+    const auto pane = createResultPane(
+        {.views = "objectDataViews",
+         .grid = "objectDataResults",
+         .messages = "objectDataMessages",
+         .footer = "objectDataFooter",
+         .summary = "objectDataSummary",
+         .outcome = "objectDataOutcome",
+         .duration = "objectDataDuration",
+         .page = "objectDataPage",
+         .rows = "objectDataRows",
+         .previous = "objectDataPrevious",
+         .next = "objectDataNext",
+         .exportResult = "objectDataExport",
+         .editReason = "objectDataEditReason",
+         .addRow = "objectDataAddRow",
+         .rowCommands = "objectData",
+         .edits = {"objectDataEditBar", "objectDataEditSummary", "objectDataUndoEdit",
+                   "objectDataRedoEdit", "objectDataDiscardEdits", "objectDataApply"}},
+        {tr("Object data"), tr("Object data messages"), tr("Open Data to read an object.")}, this,
+        toolbar_);
+    auto* table = pane.grid;
+    setFocusProxy(table);
+    table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    table->horizontalHeader()->setDefaultSectionSize(
+        design::dimension(design::Dimension::TableColumn));
+    pane.messages->setMaximumBlockCount(1000);
+    footer_ = pane.footer;
     auto* toolbar = new QHBoxLayout(toolbar_);
-    toolbar->setContentsMargins(
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
-        design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
-    layout->insertWidget(0, toolbar_);
-    auto makeButton = [](QHBoxLayout* target, const QString& label, const char* name,
-                         design::Icon icon) {
-        auto* button = new design::Button({}, target->parentWidget());
-        button->setObjectName(name);
-        button->setAccessibleName(label);
-        button->setToolTip(label);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setDesignIcon(icon);
-        target->addWidget(button);
-        return button;
-    };
-    const auto metric = [statusLine](const char* name) {
-        auto* text = new design::Text({}, statusLine);
-        text->setObjectName(QString::fromLatin1(name));
-        return text;
-    };
-    auto* outcome = metric("objectDataOutcome");
-    auto* duration = metric("objectDataDuration");
-    auto* memory = metric("objectDataVisibleSize");
-    auto* page = metric("objectDataPage");
-    auto* rows = metric("objectDataRows");
-    auto* previous = new design::Button({}, statusLine);
-    previous->setObjectName("objectDataPrevious");
-    previous->setAccessibleName(tr("Previous page"));
-    previous->setToolTip(tr("Previous page"));
-    auto* next = new design::Button({}, statusLine);
-    next->setObjectName("objectDataNext");
-    next->setAccessibleName(tr("Next page"));
-    next->setToolTip(tr("Next page"));
-    statusLine->configure({summary, outcome, duration, memory, page, rows, previous, next});
-    statusLine->setContent({{}, tr("Open Data to read an object."), {}, {}, {}, {}},
-                           design::StatusLine::State::Neutral);
+    toolbar->setContentsMargins(0, 0, 0, 0);
+    toolbar->setSpacing(design::spacing(design::Spacing::Two));
+    actions_ = new QWidget(this);
+    actions_->setObjectName("objectDataActions");
+    auto* actions = new QHBoxLayout(actions_);
+    actions->setContentsMargins(0, 0, 0, 0);
+    actions->setSpacing(design::spacing(design::Spacing::Two));
+    auto* header = new QHBoxLayout;
+    header->setSpacing(design::spacing(design::Spacing::Two));
+    header->addWidget(toolbar_, 1);
+    header->addWidget(actions_);
+    layout->addLayout(header);
+    layout->addWidget(pane.views, 1);
+    layout->addWidget(footer_);
     history_ = new QWidget(toolbar_);
     history_->setObjectName("objectDataHistory");
     auto* historyLayout = new QHBoxLayout(history_);
@@ -143,56 +102,35 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     historyLayout->addWidget(asOf_);
     toolbar->addWidget(history_);
     history_->hide();
-    auto* exportButton =
-        makeButton(toolbar, tr("Export…"), "objectDataExport", design::Icon::Export);
-    const auto edits = createGridEditBar(
-        toolbar_, {"objectDataEditBar", "objectDataAddRow", "objectDataDeleteRows",
-                   "objectDataRestoreRows", "objectDataSetNull", "objectDataUndoEdit",
-                   "objectDataRedoEdit", "objectDataDiscardEdits", "objectDataApply"});
-    toolbar->addWidget(edits.bar);
-    auto* editReason = createEditReasonLabel("objectDataEditReason", this);
-    toolbar->addWidget(editReason);
-    auto* cancelButton =
-        makeButton(toolbar, tr("Cancel query"), "objectDataCancel", design::Icon::Cancel);
-    cancelButton->hide();
-    toolbar->addStretch(1);
-    layout->addWidget(footer_);
+    toolbar->addWidget(pane.filter, 1);
+    toolbar->addWidget(pane.editReason);
+    toolbar->addWidget(pane.addRow);
+    auto* cancelButton = new design::Button({}, actions_);
+    cancelButton->setObjectName("objectDataCancel");
+    cancelButton->setVariant(design::ButtonVariant::Outline);
+    cancelButton->setButtonSize(design::ButtonSize::IconSmall);
+    cancelButton->setDesignIcon(design::Icon::Cancel);
+    actions->addWidget(cancelButton);
+    actions->addWidget(pane.exportResult);
+    QWidget* previous = timeMode_;
+    for (QWidget* next :
+         {static_cast<QWidget*>(asOf_), static_cast<QWidget*>(pane.filter),
+          static_cast<QWidget*>(pane.addRow), static_cast<QWidget*>(cancelButton),
+          static_cast<QWidget*>(pane.exportResult), static_cast<QWidget*>(pane.grid)}) {
+        setTabOrder(previous, next);
+        previous = next;
+    }
     auto* run = new QAction(this);
     auto* runAll = new QAction(this);
-    auto* cancel = new QAction(tr("Cancel query"), this);
+    auto* cancel = new QAction(tr("Stop"), this);
     auto* newConnection = new QAction(this);
-    QueryWorkspace::Widgets widgets{
-        run,
-        runAll,
-        cancel,
-        newConnection,
-        next,
-        summary,
-        messages,
-        table,
-        [] { return nullptr; },
-        this,
-        previous,
-        exportButton,
-        {},
-        sql_->adapter(),
-        true,
-        edits.addRow,
-        edits.deleteRows,
-        edits.setNull,
-        edits.applyEdits,
-        edits.discardEdits,
-        [this](quint64 connection) { return sql_ && sql_->activeTransaction(connection); },
-        edits.restoreRows,
-        outcome,
-        duration,
-        page,
-        rows,
-        memory,
-        editReason,
-        edits.bar};
-    widgets.undoEdit = edits.undoEdit;
-    widgets.redoEdit = edits.redoEdit;
+    auto widgets =
+        pane.workspaceWidgets(run, runAll, cancel, newConnection, [] { return nullptr; }, this);
+    widgets.sharedAdapter = sql_->adapter();
+    widgets.objectReadOnly = true;
+    widgets.transactionActive = [this](quint64 connection) {
+        return sql_ && sql_->activeTransaction(connection);
+    };
     result_ = new QueryWorkspace(std::move(widgets), this);
     auto headerSizing = std::make_shared<HeaderSizingState>();
     connect(table->model(), &QAbstractItemModel::modelReset, table, [table, headerSizing] {
@@ -224,19 +162,16 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
                 }
                 headerSizing->newLabels = false;
             });
-    connect(cancel, &QAction::changed, cancelButton, [cancel, cancelButton] {
+    const auto showCancel = [cancel, cancelButton] {
         cancelButton->setEnabled(cancel->isEnabled());
         cancelButton->setVisible(cancel->isEnabled());
         cancelButton->setAccessibleName(cancel->text());
         cancelButton->setToolTip(cancel->text());
-    });
-    cancelButton->setEnabled(cancel->isEnabled());
+    };
+    connect(cancel, &QAction::changed, cancelButton, showCancel);
+    showCancel();
     connect(cancelButton, &QPushButton::clicked, cancel, &QAction::trigger);
-    connect(result_, &QueryWorkspace::executionStateChanged, panes, [panes](QueryState state) {
-        const auto pane = EngineAdapter::queryPresentation(state).pane;
-        if (pane != ResultPane::Unchanged)
-            panes->setCurrentIndex(pane == ResultPane::Messages ? 1 : 0);
-    });
+    followExecutionPane(result_, pane.views);
     connect(result_, &QueryWorkspace::activityChanged, this, [this, cancelButton](bool busy) {
         if (sql_)
             sql_->setExternalWork(this, busy);
@@ -285,28 +220,32 @@ ObjectDataTime ObjectDataWorkspace::time() const {
     const auto mode = ObjectDataTime::Mode(timeMode_->currentData().toInt());
     return {mode, mode == ObjectDataTime::Mode::AsOf ? asOf_->text() : QString{}};
 }
-bool ObjectDataWorkspace::read(const QString& filter) {
+void ObjectDataWorkspace::read(const QString& filter, const std::function<void(bool)>& done) {
     result_->setDriverForConnection(connection_, sql_->driverForConnection(connection_));
     result_->setColumnContext(
         EngineAdapter::resultColumnsContext(sql_->profileIdForConnection(connection_), object_));
-    return result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false,
-                                   filter, time());
+    result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false, filter,
+                            time(), done);
 }
 void ObjectDataWorkspace::readSelectedTime() {
-    if (canRead() && read({})) {
-        shownTimeMode_ = timeMode_->currentIndex();
-        return;
-    }
-    const QSignalBlocker blocker(timeMode_);
-    timeMode_->setCurrentIndex(shownTimeMode_);
-    asOf_->setVisible(time().mode == ObjectDataTime::Mode::AsOf);
+    const auto settle = [this](bool opened) {
+        if (opened) {
+            shownTimeMode_ = timeMode_->currentIndex();
+            return;
+        }
+        const QSignalBlocker blocker(timeMode_);
+        timeMode_->setCurrentIndex(shownTimeMode_);
+        asOf_->setVisible(time().mode == ObjectDataTime::Mode::AsOf);
+    };
+    if (canRead())
+        read({}, settle);
+    else
+        settle(false);
 }
 void ObjectDataWorkspace::invalidate(bool connectionLost) {
-    if (!resolvePendingEdits())
-        return;
     result_->invalidateResult(connectionLost);
 }
-bool ObjectDataWorkspace::resolvePendingEdits() {
-    return !result_ || result_->resolvePendingEdits();
+void ObjectDataWorkspace::resolvePendingEdits(QueryWorkspace::EditsResolved done) {
+    result_->resolvePendingEdits(std::move(done));
 }
 }

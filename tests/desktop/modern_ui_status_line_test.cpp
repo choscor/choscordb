@@ -30,6 +30,7 @@
 
 void ModernUiTest::executionStripKeepsVisibleAndAccessibleTerminalState() {
     choscordb::MainWindow window;
+    window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* run = window.findChild<QAction*>("runStatement");
     auto* summary = window.findChild<QLabel*>("executionSummary");
@@ -100,8 +101,8 @@ void ModernUiTest::resultFooterTracksOperationOutcome() {
              QString("choscordb::design::StatusLine"));
     QCOMPARE(footer->font().pixelSize(), 13);
     QCOMPARE(summary->font().pixelSize(), footer->font().pixelSize());
-    for (const char* name : {"executionStateCompact", "executionDuration", "executionPage",
-                             "executionRows", "executionVisibleSize"}) {
+    for (const char* name :
+         {"executionStateCompact", "executionDuration", "executionPage", "executionRows"}) {
         auto* label = footer->findChild<QLabel*>(name);
         QVERIFY(label);
         QCOMPARE(label->font().pixelSize(), footer->font().pixelSize());
@@ -248,9 +249,9 @@ void ModernUiTest::completedResultFooterSeparatesAndClearsMetrics() {
     auto* duration = window.findChild<QLabel*>("executionDuration");
     auto* page = window.findChild<QLabel*>("executionPage");
     auto* rows = window.findChild<QLabel*>("executionRows");
-    auto* size = window.findChild<QLabel*>("executionVisibleSize");
+    auto* footer = window.findChild<QWidget*>("sqlResultFooter");
     auto* previous = window.findChild<QPushButton*>("previousPage");
-    QVERIFY(workspace && tabs && run && source && outcome && duration && page && rows && size &&
+    QVERIFY(workspace && tabs && run && source && outcome && duration && page && rows && footer &&
             previous);
     workspace->connectSqlite(":memory:");
     QTRY_VERIFY(run->isEnabled());
@@ -262,16 +263,16 @@ void ModernUiTest::completedResultFooterSeparatesAndClearsMetrics() {
     QTRY_COMPARE(page->text(), QString("Page 1"));
     QCOMPARE(rows->text(), QString("1 row"));
     QTRY_VERIFY(duration->text().endsWith(" ms"));
-    QVERIFY(QRegularExpression("^\\d+(\\.\\d+)? (bytes|KiB|MiB) in memory$")
-                .match(size->text())
+    QVERIFY(QRegularExpression(" \\d+(\\.\\d+)? (bytes|KiB|MiB) in memory")
+                .match(footer->toolTip())
                 .hasMatch());
-    QVERIFY(duration->isVisible() && page->isVisible() && rows->isVisible() && size->isVisible());
+    QVERIFY(duration->isVisible() && page->isVisible() && rows->isVisible());
+    QVERIFY(!source->isVisible());
     QVERIFY(outcome->text().contains("Completed"));
-    QVERIFY(source->text().contains(editor->property("documentTitle").toString()));
-    QVERIFY(!source->text().contains(" ms"));
+    QVERIFY(footer->toolTip().contains(editor->property("documentTitle").toString()));
     QCoreApplication::processEvents();
-    QVERIFY(source->geometry().right() < duration->geometry().left());
-    QVERIFY(size->geometry().right() < previous->mapTo(size->parentWidget(), QPoint()).x());
+    QVERIFY(outcome->geometry().right() < duration->geometry().left());
+    QVERIFY(rows->geometry().right() < previous->mapTo(rows->parentWidget(), QPoint()).x());
 
     QTRY_VERIFY(run->isEnabled());
     editor->setText("CREATE TABLE metric_reset(value INTEGER)");
@@ -281,7 +282,7 @@ void ModernUiTest::completedResultFooterSeparatesAndClearsMetrics() {
     QTRY_VERIFY(!duration->text().isEmpty());
     QVERIFY(page->text().isEmpty());
     QVERIFY(rows->text().contains("rows affected"));
-    QVERIFY(size->text().isEmpty());
+    QVERIFY(!footer->toolTip().contains("in memory"));
 
     QTRY_VERIFY(run->isEnabled());
     editor->setText("INSERT INTO metric_reset(value) VALUES (1), (2) RETURNING value");
@@ -323,10 +324,7 @@ void ModernUiTest::narrowResultFooterPreservesOutcomeNavigationAndDetails() {
     QTRY_VERIFY(queryCompleted(summaryState(source)));
     QTRY_VERIFY(next->isEnabled());
     QCoreApplication::processEvents();
-    QVERIFY2(source->text().contains(QChar(0x2026)),
-             qPrintable(QString("source width=%1 text=%2 full=%3")
-                            .arg(source->width())
-                            .arg(source->text(), source->property("fullSource").toString())));
+    QVERIFY(!source->isVisible());
     QVERIFY(source->toolTip().contains(longTitle));
     QVERIFY(source->toolTip().contains("Page 1"));
     QVERIFY(source->accessibleName().contains(longTitle));

@@ -12,6 +12,7 @@
 #include "design_system/table/table_style.h"
 #include "design_system/theme.h"
 #include "main_window_ready.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include "screen_state_checks.h"
 #include "toast_checks.h"
@@ -45,9 +46,8 @@
 namespace {
 QWidget* sqlFilterBar(QTableView* grid) {
     for (auto* ancestor = grid->parentWidget(); ancestor; ancestor = ancestor->parentWidget())
-        if (qobject_cast<QStackedWidget*>(ancestor))
-            return ancestor->parentWidget()->findChild<QWidget*>("resultFilterBar",
-                                                                 Qt::FindDirectChildrenOnly);
+        if (auto* bar = ancestor->findChild<QWidget*>("resultFilterBar"))
+            return bar;
     return nullptr;
 }
 }
@@ -58,7 +58,7 @@ class ResultViewWorkspaceTest : public QObject {
         QTimer::singleShot(0, grid, [label] {
             auto* menu = qobject_cast<QMenu*>(choscordb::design::detail::activeEmbeddedPopup());
             QVERIFY(menu);
-            const auto actions = menu->actions();
+            const auto actions = menuActions(menu);
             menu->close();
             for (auto* action : actions) {
                 if (action->text() == label) {
@@ -146,19 +146,12 @@ class ResultViewWorkspaceTest : public QObject {
         QCoreApplication::processEvents();
         auto* field = data.findChild<QLineEdit*>("resultFilterSql");
         QVERIFY(field);
-        for (const auto* name : {"resultFilterApply", "resultFilterClear"}) {
-            auto* button = data.findChild<QPushButton*>(name);
-            QVERIFY(button);
-            QCOMPARE(button->height(), field->height());
-            QCOMPARE(button->mapToGlobal(button->rect().center()).y(),
-                     field->mapToGlobal(field->rect().center()).y());
-        }
-        auto* panes = data.findChild<QTabBar*>("objectDataPaneTabs");
-        QVERIFY(panes);
-        panes->setCurrentIndex(1);
-        QVERIFY(!field->isVisible());
-        panes->setCurrentIndex(0);
-        QVERIFY(field->isVisible());
+        field->setText("x");
+        auto* clear = data.findChild<QPushButton*>("resultFilterClear");
+        QVERIFY(clear && clear->isVisible());
+        QVERIFY(field->isAncestorOf(clear));
+        QCOMPARE(field->height(),
+                 choscordb::design::dimension(choscordb::design::Dimension::Control));
     }
     void readOnlyMessagesAreAPlainLogWithoutAFieldFrame() {
         choscordb::MainWindow window;
@@ -385,16 +378,8 @@ class ResultViewWorkspaceTest : public QObject {
             QVERIFY(!bar->findChild<QLineEdit*>("resultFilterValue"));
             QVERIFY(!bar->findChild<QPushButton*>("resultFilterAdd"));
             QVERIFY(!bar->findChild<QListWidget*>("resultFilterConditions"));
-            QVERIFY(bar->findChild<QPushButton*>("resultFilterApply"));
+            QVERIFY(!bar->findChild<QPushButton*>("resultFilterApply"));
             QVERIFY(bar->findChild<QPushButton*>("resultFilterClear"));
-            const auto* toolbarButton =
-                window.findChild<choscordb::design::Button*>("queryResultAddRow");
-            for (const char* name : {"resultFilterApply", "resultFilterClear"}) {
-                const auto* button = bar->findChild<choscordb::design::Button*>(name);
-                QCOMPARE(button->variant(), toolbarButton->variant());
-                QCOMPARE(button->sizeHint().height(),
-                         bar->findChild<QLineEdit*>("resultFilterSql")->sizeHint().height());
-            }
         }
     }
     void sqlResultHeaderSortsAndTheFilterBarFiltersTheResult() {
@@ -445,8 +430,7 @@ class ResultViewWorkspaceTest : public QObject {
         auto* bar = sqlFilterBar(grid);
         QVERIFY(bar && bar->isVisible());
         bar->findChild<QLineEdit*>("resultFilterSql")->setText("value > 1");
-        QTRY_VERIFY(bar->findChild<QPushButton*>("resultFilterApply")->isEnabled());
-        bar->findChild<QPushButton*>("resultFilterApply")->click();
+        QTest::keyClick(bar->findChild<QLineEdit*>("resultFilterSql"), Qt::Key_Return);
         QTRY_COMPARE(grid->model()->rowCount(), 2);
         QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("3"));
     }
@@ -458,11 +442,10 @@ class ResultViewWorkspaceTest : public QObject {
         bar.setColumns({column});
         bar.show();
         auto* sql = bar.findChild<QLineEdit*>("resultFilterSql");
-        auto* apply = bar.findChild<QPushButton*>("resultFilterApply");
         auto* clear = bar.findChild<QPushButton*>("resultFilterClear");
         auto* error = bar.findChild<QLabel*>("resultFilterError");
         QSignalSpy requested(&bar, &choscordb::ResultFilterBar::applyRequested);
-        apply->click();
+        emit sql->returnPressed();
         QCOMPARE(requested.count(), 0);
         QVERIFY(error->isVisible());
         QVERIFY(sql->property("invalid").toBool());
@@ -470,7 +453,7 @@ class ResultViewWorkspaceTest : public QObject {
         QVERIFY(!error->isVisible());
         QVERIFY(!sql->property("invalid").toBool());
         sql->setText("name LIKE 'B%' OR name = 'Alice'");
-        apply->click();
+        emit sql->returnPressed();
         QCOMPARE(requested.count(), 1);
         QCOMPARE(bar.conditions().size(), 1);
         QCOMPARE(bar.conditions().first().operation, QString("sql"));
@@ -479,22 +462,19 @@ class ResultViewWorkspaceTest : public QObject {
         bar.markApplied(bar.conditions());
         QVERIFY(!bar.findChild<QListWidget*>("resultFilterConditions"));
         sql->setText("name = 'Bob'");
-        apply->setFocus();
+        sql->setFocus();
         bar.setBusy(true);
         QVERIFY(sql->isEnabled() && sql->isReadOnly());
         QCOMPARE(bar.focusWidget(), sql);
-        QVERIFY(!apply->isEnabled());
+        QVERIFY(!clear->isEnabled());
         bar.setColumns({column});
         bar.setBusy(false);
         QVERIFY(!sql->isReadOnly());
         bar.restoreApplied();
         QCOMPARE(sql->text(), QString("name LIKE 'B%' OR name = 'Alice'"));
         QVERIFY(clear->isEnabled());
-        for (auto* button : {apply, clear}) {
-            QVERIFY(button->text().isEmpty());
-            QVERIFY(!button->icon().isNull());
-            QVERIFY(!button->accessibleName().isEmpty());
-        }
+        QVERIFY(!clear->icon().isNull());
+        QVERIFY(!clear->accessibleName().isEmpty());
         QSignalSpy cleared(&bar, &choscordb::ResultFilterBar::clearRequested);
         clear->click();
         QCOMPARE(cleared.count(), 1);
@@ -532,11 +512,10 @@ class ResultViewWorkspaceTest : public QObject {
         auto* next = data.findChild<QPushButton*>("objectDataNext");
         auto* filterBar = sqlFilterBar(grid);
         auto* sqlFilter = filterBar->findChild<QLineEdit*>("resultFilterSql");
-        auto* apply = filterBar->findChild<QPushButton*>("resultFilterApply");
         auto* clear = filterBar->findChild<QPushButton*>("resultFilterClear");
         QTRY_COMPARE(grid->model()->rowCount(), 1000);
         sqlFilter->setText("x > 3");
-        apply->click();
+        emit sqlFilter->returnPressed();
         QTRY_COMPARE(grid->model()->index(0, 0).data().toString(), QString("4"));
         QTRY_COMPARE(grid->model()->rowCount(), 1000);
         QVERIFY(!filterBar->findChild<QListWidget*>("resultFilterConditions"));
@@ -547,7 +526,7 @@ class ResultViewWorkspaceTest : public QObject {
         QTRY_VERIFY(queryCompleted(summaryState(summary)));
         grid->selectionModel()->select(grid->model()->index(0, 0),
                                        QItemSelectionModel::ClearAndSelect);
-        triggerTableAction(grid, "Copy selected rows");
+        triggerTableAction(grid, "Selected rows");
         QTRY_COMPARE(QApplication::clipboard()->text(), QString("4\tALPHA"));
         QTRY_VERIFY(next->isEnabled());
         next->click();
@@ -570,7 +549,7 @@ class ResultViewWorkspaceTest : public QObject {
         data.openObject(connection, R"(["main","replacement"])", "replacement");
         QTRY_COMPARE(grid->model()->rowCount(), 1);
         QTRY_COMPARE(grid->model()->index(0, 0).data().toString(), QString("9"));
-        QVERIFY(!clear->isEnabled());
+        QVERIFY(sqlFilter->text().isEmpty());
     }
     void objectDataUsesSqlFilterAndKeepsAppliedResultsOnError() {
         choscordb::MainWindow window;
@@ -600,22 +579,21 @@ class ResultViewWorkspaceTest : public QObject {
         auto* grid = data.findChild<QTableView*>("objectDataResults");
         auto* filterBar = data.findChild<QWidget*>("resultFilterBar");
         auto* sqlFilter = filterBar->findChild<QLineEdit*>("resultFilterSql");
-        auto* apply = filterBar->findChild<QPushButton*>("resultFilterApply");
         auto* clear = filterBar->findChild<QPushButton*>("resultFilterClear");
         auto* error = filterBar->findChild<QLabel*>("resultFilterError");
         QTRY_COMPARE(grid->model()->rowCount(), 2);
         sqlFilter->setText("id = 2 AND amount IN (1.5, 2)");
-        apply->click();
+        emit sqlFilter->returnPressed();
         QTRY_COMPARE(grid->model()->rowCount(), 1);
         QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("2"));
         QVERIFY(!filterBar->findChild<QListWidget*>("resultFilterConditions"));
         sqlFilter->setText("id = (");
-        apply->click();
+        emit sqlFilter->returnPressed();
         QTRY_VERIFY(error->isVisible());
         QCOMPARE(sqlFilter->text(), QString("id = ("));
         QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("2"));
         sqlFilter->setText("missing_backend_column = 1");
-        apply->click();
+        emit sqlFilter->returnPressed();
         auto* summary = data.findChild<QLabel*>("objectDataSummary");
         QTRY_VERIFY(
             error->isVisible() &&
@@ -627,7 +605,7 @@ class ResultViewWorkspaceTest : public QObject {
         QVERIFY(toastMessage(&data).isEmpty());
         QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("2"));
         sqlFilter->setText("id = 1");
-        apply->click();
+        emit sqlFilter->returnPressed();
         QTRY_COMPARE(grid->model()->index(0, 0).data().toString(), QString("1"));
         QTRY_VERIFY(queryCompleted(summaryState(summary)));
         QCOMPARE(data.footerWidget()->palette().color(QPalette::Window),

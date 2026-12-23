@@ -234,7 +234,8 @@ class KumoComponentsTest final : public QObject {
             };
             const int middle = control->height() / 2;
             QCOMPARE(at({1, middle}), colors.recessed);
-            QCOMPARE(at({first->geometry().left() + 4, middle}), colors.base);
+            QCOMPARE(at({first->geometry().left() + 4, middle}), colors.segment);
+            QVERIFY(qAbs(colors.segment.lightness() - colors.recessed.lightness()) >= 12);
             QCOMPARE(at({first->geometry().left(), middle}),
                      composite(colors.line, colors.recessed));
             QCOMPARE(at({second->geometry().left() + 4, middle}), colors.recessed);

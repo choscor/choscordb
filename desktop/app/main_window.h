@@ -79,9 +79,42 @@ class MainWindow final : public QMainWindow {
     struct Ui;
     struct PendingObjectAction;
     Ui buildUi();
-    QAction* addSqlTextActions(QMenu* editMenu);
-    void addRunSqlFileAction(QMenu* fileMenu);
-    void addNavigationShortcuts(QMenu* viewMenu);
+    struct MenuCommand {
+        QAction* action;
+        std::function<bool()> available;
+    };
+    QAction* addMenuItem(const QString& name, const QString& text);
+    QAction* addCommand(const QString& id, const QString& text, const QKeySequence& shortcut = {},
+                        const QString& name = {}, bool configurable = true);
+    void addTabCommands();
+    void addEditCommands();
+    void addSearchCommands();
+    void addQueryCommands();
+    void addDatabaseCommands();
+    void addWindowCommands();
+    void addHelpCommands();
+    void addScreenCommands();
+    void addNavigationCommands();
+    void addTableViewMenu();
+    void fillRowsMenu(QMenu& menu);
+    void syncRowsMenu(QMenu& menu);
+    void arrangeMenus(const Ui& ui);
+    void enableInTab(QAction* action, std::function<bool()> available);
+    void enableWhileOpen(QMenu* menu, const QList<MenuCommand>& commands);
+    void syncTabCommands();
+    void showTabList();
+    bool documentTabShown() const;
+    SqlEditor* currentEditor() const;
+    ObjectExplorer* currentObject() const;
+    std::optional<quint64> currentConnection() const;
+    QWidget* editTarget() const;
+    QueryWorkspace* targetGrid(const QWidget* target) const;
+    QList<QPointer<QWidget>> otherTabs(int index) const;
+    void closeTabs(const QList<QPointer<QWidget>>& targets);
+    QList<MenuCommand> tabCommands_, editCommands_;
+    QPointer<QWidget> editTarget_;
+    QMenu* rowsMenu_ = nullptr;
+    bool documentsEditable_ = true;
     static QKeySequence replaceShortcut();
     void showConnectionPicker();
     void renderConnectionPicker();
@@ -89,6 +122,7 @@ class MainWindow final : public QMainWindow {
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
+    void attachTabsToConnection(quint64 connection);
     void connectDiagnostics();
     void showDiagnosticsExport();
     void initializePins(const Ui& ui);
@@ -96,12 +130,25 @@ class MainWindow final : public QMainWindow {
     QHash<QString, QString> savedProfileNames() const;
     void activatePin(const QString& key);
     void expandPin(const QString& key);
+    struct PinFlow {
+        PinState state = PinState::Idle;
+        quint64 generation = 0;
+        std::optional<quint64> connection;
+        bool rebinding = false;
+    };
+    static bool movePin(PinFlow& flow, PinEvent event);
+    PinFlow openPinFlow(std::optional<quint64> connection = std::nullopt, bool rebinding = false);
+    bool locatingPin(const PinFlow& flow, quint64 generation) const;
+    void continuePins();
+    void closeOpeningPin();
     void tryExpandPendingPins();
     void activateNavigatorObject(const QModelIndex& index);
     void tryRevealPendingPin();
     void updatePinsForObjectAction(const PendingObjectAction& action);
     void savePinsAsync(QList<PinRecord> updated, const QString& failureMessage,
                        bool background = false);
+    void openPinnedDetail(const PinRecord& pin, quint64 connection);
+    void markPinUnavailable(const QString& key, bool background = false);
     void failPinExpansion(const QString& key, const RowStatus& status, bool rebinding);
     void requestObjectAction(const QString& action, quint64 connection, const QString& objectId,
                              const QString& shortName, const QString& kind,
@@ -120,6 +167,7 @@ class MainWindow final : public QMainWindow {
                            const QString& relationSubtype);
 #ifdef Q_OS_MACOS
     void updateNativeTitleBar();
+    static void keepOneFullScreenItem();
 #endif
     quint64 profileListToken_ = 0;
     struct PendingBrowse {
@@ -168,30 +216,25 @@ class MainWindow final : public QMainWindow {
     quint64 pinSaveGeneration_ = 0;
     quint64 pinPersistedGeneration_ = 0;
     QString pinSaveNotice_;
+    bool pinsRequested_ = false;
     bool pinsLoaded_ = false;
     std::optional<Presentation> pinsLoadFailure_;
     QPointer<QTreeView> pinnedList_;
     PinnedTreeModel* pinnedModel_ = nullptr;
-    QSet<QString> pendingExpansionKeys_;
-    QSet<QString> pinExpansionInFlight_;
-    QSet<QString> pinExpansionRebinding_;
-    QHash<QString, int> pinExpansionAttempts_;
-    QHash<QString, quint64> pinExpansionGenerations_;
+    QHash<QString, PinFlow> pinExpansions_;
     QHash<QString, RowStatus> pinExpansionErrors_;
-    QHash<QString, quint64> pinExpansionConnectionIds_;
-    QString pendingPinKey_;
-    quint64 pinActivationGeneration_ = 0;
-    bool pinRevealInFlight_ = false;
-    int pinStartAttempts_ = 0;
+    QString openingPinKey_;
+    PinFlow openingPin_;
+    quint64 pinGeneration_ = 0;
     QStackedWidget* screens_ = nullptr;
     ToastRegion* toast_ = nullptr;
     bool constructing_ = true;
     std::function<void()> updateInstall_;
     void finishClose(QCloseEvent* event);
+    void closeDocument(QWidget* document);
+    bool resolveObjectChanges();
     void showQuickSearch();
-    void switchDatabase();
     void syncDocumentTabTones();
-    void manageDatabases();
     void requestDatabases(bool forActions);
     void openDatabaseActions(const DatabaseList& list);
     void showDatabasePicker(const DatabaseList& list);
@@ -286,8 +329,9 @@ class MainWindow final : public QMainWindow {
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
     design::ThemeManager* theme_ = nullptr;
     QueryWorkspace* workspace_ = nullptr;
-    QPointer<QueryWorkspace> objectResults_;
-    bool replayFocusedGridEdit(bool redo);
+    design::Button* connectionButton_ = nullptr;
+    QueryWorkspace* currentGridWorkspace() const;
+    void syncConnectionButton();
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

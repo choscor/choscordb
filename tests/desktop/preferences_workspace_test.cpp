@@ -33,6 +33,32 @@
 #include <QTreeView>
 #include <Qsci/qscilexer.h>
 #include <QtTest>
+static bool storeAppearanceText(const QString& path, const QString& text) {
+    using namespace choscordb;
+    bool connected = false, completed = false;
+    EngineAdapter writer(nullptr, path);
+    QSignalSpy storageOpened(&writer, &EngineAdapter::appearanceLayoutReady);
+    if (!writer.getAppearanceLayout(901) ||
+        !QTest::qWaitFor([&] { return !storageOpened.isEmpty(); }))
+        return false;
+    QObject::connect(&writer, &EngineAdapter::eventReady, &writer, [&](const BridgeEvent& event) {
+        const auto kind = QString::fromUtf8(event.kind.data(), qsizetype(event.kind.size()));
+        connected = connected || kind == "connected";
+        completed = completed ||
+                    (kind == "query_state" && (event.query_state == QueryStateDto::CompletedRows ||
+                                               event.query_state == QueryStateDto::CompletedEmpty));
+    });
+    const auto connection = writer.connectSqlite(path);
+    if (!connection || !QTest::qWaitFor([&] { return connected; }))
+        return false;
+    const auto query = writer.execute(
+        *connection,
+        QStringLiteral("INSERT INTO appearance_layout(singleton,value) VALUES(1,'%1')").arg(text));
+    if (!query)
+        return false;
+    writer.fetchPage(*query);
+    return QTest::qWaitFor([&] { return completed; });
+}
 class PreferencesWorkspaceTest : public QObject {
     Q_OBJECT
   private slots:
@@ -347,7 +373,7 @@ class PreferencesWorkspaceTest : public QObject {
         auto* select = dialog->findChild<QComboBox*>("appearanceTheme");
         QTRY_VERIFY(select->isEnabled());
         const auto rowTops = [select] {
-            select->showPopup();
+            QTest::keyClick(select, Qt::Key_Down, Qt::AltModifier);
             QList<int> tops;
             if (!QTest::qWaitFor([select] { return select->view()->isVisible(); }))
                 return tops;
@@ -379,33 +405,17 @@ class PreferencesWorkspaceTest : public QObject {
         QFETCH(bool, save);
         QTemporaryDir directory;
         const auto path = directory.filePath("reset.sqlite");
-        {
+        if (corrupt) {
+            QVERIFY(storeAppearanceText(path, "{bad json"));
+        } else {
             EngineAdapter writer(nullptr, path);
-            if (corrupt) {
-                bool connected = false, completed = false;
-                connect(&writer, &EngineAdapter::eventReady, &writer,
-                        [&](const BridgeEvent& event) {
-                            connected = connected || event.kind == "connected";
-                            completed = completed || event.kind == "query_finished";
-                        });
-                const auto connection = writer.connectSqlite(path);
-                QVERIFY(connection);
-                QTRY_VERIFY(connected);
-                const auto query = writer.execute(
-                    *connection,
-                    "INSERT INTO appearance_layout(singleton,value) VALUES(1,'{bad json')");
-                QVERIFY(query);
-                writer.fetchPage(*query);
-                QTRY_VERIFY(completed);
-            } else {
-                AppearanceLayout initial;
-                initial.theme = "dark";
-                initial.width = 1100;
-                initial.height = 760;
-                QSignalSpy saved(&writer, &EngineAdapter::appearanceLayoutReady);
-                QVERIFY(writer.setAppearanceLayout(initial, 902));
-                QTRY_COMPARE(saved.count(), 1);
-            }
+            AppearanceLayout initial;
+            initial.theme = "dark";
+            initial.width = 1100;
+            initial.height = 760;
+            QSignalSpy saved(&writer, &EngineAdapter::appearanceLayoutReady);
+            QVERIFY(writer.setAppearanceLayout(initial, 902));
+            QTRY_COMPARE(saved.count(), 1);
         }
         {
             MainWindow window(nullptr, path);
@@ -453,28 +463,7 @@ class PreferencesWorkspaceTest : public QObject {
         QFETCH(QString, payload);
         QTemporaryDir directory;
         const auto path = directory.filePath("broken-appearance.sqlite");
-        {
-            EngineAdapter writer(nullptr, path);
-            bool connected = false, completed = false;
-            connect(&writer, &EngineAdapter::eventReady, &writer, [&](const BridgeEvent& event) {
-                const auto kind =
-                    QString::fromUtf8(event.kind.data(), qsizetype(event.kind.size()));
-                connected = connected || kind == "connected";
-                completed = completed || (kind == "query_state" &&
-                                          (event.query_state == QueryStateDto::CompletedRows ||
-                                           event.query_state == QueryStateDto::CompletedEmpty));
-            });
-            const auto connection = writer.connectSqlite(path);
-            QVERIFY(connection.has_value());
-            QTRY_VERIFY(connected);
-            const auto query = writer.execute(
-                *connection,
-                QStringLiteral("INSERT INTO appearance_layout(singleton,value) VALUES(1,'%1')")
-                    .arg(payload));
-            QVERIFY(query.has_value());
-            writer.fetchPage(*query);
-            QTRY_VERIFY(completed);
-        }
+        QVERIFY(storeAppearanceText(path, payload));
         MainWindow window(nullptr, path);
         window.show();
         auto* appearance = window.findChild<AppearanceController*>();

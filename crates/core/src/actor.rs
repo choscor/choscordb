@@ -204,7 +204,7 @@ async fn fail_queued_queries(queued: Vec<QueryId>, events: &EventSink) {
 }
 #[derive(Clone)]
 pub(crate) struct EventSink {
-    sender: mpsc::Sender<Event>,
+    sender: crate::event_channel::EventSender,
     shutdown: watch::Receiver<bool>,
     query_states: Arc<std::sync::Mutex<HashMap<QueryId, QueryState>>>,
     diagnostics: Option<crate::DiagnosticsSlot>,
@@ -212,7 +212,10 @@ pub(crate) struct EventSink {
 }
 impl EventSink {
     #[cfg(test)]
-    pub(crate) fn new(sender: mpsc::Sender<Event>, shutdown: watch::Receiver<bool>) -> Self {
+    pub(crate) fn new(
+        sender: crate::event_channel::EventSender,
+        shutdown: watch::Receiver<bool>,
+    ) -> Self {
         Self {
             sender,
             shutdown,
@@ -222,7 +225,7 @@ impl EventSink {
         }
     }
     fn with_diagnostics(
-        sender: mpsc::Sender<Event>,
+        sender: crate::event_channel::EventSender,
         shutdown: watch::Receiver<bool>,
         diagnostics: crate::DiagnosticsSlot,
         driver: &str,
@@ -233,6 +236,8 @@ impl EventSink {
             "mysql" => choscordb_diagnostics::Driver::MySQL,
             "mariadb" => choscordb_diagnostics::Driver::MariaDB,
             "oracle" => choscordb_diagnostics::Driver::Oracle,
+            "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
+            "duckdb" => choscordb_diagnostics::Driver::DuckDB,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -673,12 +678,15 @@ fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
         ConnectionOptions::Postgres { ssh, .. }
         | ConnectionOptions::Mysql { ssh, .. }
         | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. } => {
+        | ConnectionOptions::Oracle { ssh, .. }
+        | ConnectionOptions::SqlServer { ssh, .. } => {
             ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
                 Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
             })
         }
-        ConnectionOptions::Sqlite { .. } => Duration::from_secs(15),
+        ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => {
+            Duration::from_secs(15)
+        }
     }
 }
 
@@ -738,7 +746,7 @@ pub(crate) async fn run(
     options: ConnectionOptions,
     attempt_timeout: Option<Duration>,
     mut commands: mpsc::Receiver<Request>,
-    events: mpsc::Sender<Event>,
+    events: crate::event_channel::EventSender,
     diagnostics: crate::DiagnosticsSlot,
     mut shutdown: watch::Receiver<bool>,
     grace: Duration,
@@ -2474,7 +2482,7 @@ mod diagnostics_tests {
         ));
         assert!(service.start());
         let slot = Arc::new(std::sync::RwLock::new(Some(Arc::clone(&service))));
-        let (sender, _receiver) = mpsc::channel(1);
+        let (sender, _receiver) = crate::event_channel::event_channel(1);
         let (_shutdown_sender, shutdown) = watch::channel(false);
         let sink = EventSink::with_diagnostics(sender, shutdown, Arc::clone(&slot), "sqlite");
         let reader = slot.read().unwrap();
@@ -2498,7 +2506,7 @@ mod query_state_tests {
 
     #[tokio::test]
     async fn a_settled_state_after_release_is_not_tracked() {
-        let (sender, _receiver) = mpsc::channel(8);
+        let (sender, _receiver) = crate::event_channel::event_channel(8);
         let (_shutdown_sender, shutdown) = watch::channel(false);
         let sink = EventSink::new(sender, shutdown);
         let query = QueryId {

@@ -107,3 +107,19 @@ fn oracle_templates_use_oracle_syntax_and_slash_terminated_program_units() {
         Some("Oracle makes a schema for each user. Create a user to get a new schema.")
     );
 }
+
+#[test]
+fn duckdb_templates_use_macros_and_have_no_procedures() {
+    assert_eq!(
+        create_template(CreateTemplate::Function, "duckdb", "schema", "\"main\"").unwrap(),
+        "CREATE FUNCTION \"main\".new_function(value) AS value + 1;"
+    );
+    assert_eq!(
+        create_template(CreateTemplate::Table, "duckdb", "connection", "").unwrap(),
+        "CREATE TABLE new_table (\n  id BIGINT PRIMARY KEY\n);"
+    );
+    assert_eq!(
+        create_template_unavailable(CreateTemplate::Procedure, "duckdb"),
+        Some("DuckDB does not support procedures.")
+    );
+}

@@ -6,6 +6,58 @@ use std::collections::{BTreeMap, HashMap};
 
 pub const MAX_SCHEMA_GRAPH_TABLES: usize = 500;
 pub const MAX_SCHEMA_GRAPH_COLUMNS: usize = 20_000;
+pub const MAX_TABLE_GRAPH_KEYS: usize = 128;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TableRef {
+    pub schema: String,
+    pub name: String,
+}
+
+impl TableRef {
+    pub fn new(schema: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            schema: schema.into(),
+            name: name.into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForeignKeyPair {
+    pub constraint: String,
+    pub source: TableRef,
+    pub source_column: String,
+    pub target: TableRef,
+    pub target_column: String,
+}
+
+pub fn graph_neighbours(focus: &TableRef, pairs: &[ForeignKeyPair]) -> Vec<TableRef> {
+    let mut tables = vec![focus.clone()];
+    for table in pairs.iter().flat_map(|pair| [&pair.source, &pair.target]) {
+        if !tables.contains(table) {
+            tables.push(table.clone());
+        }
+    }
+    tables
+}
+
+pub fn first_foreign_keys(pairs: Vec<ForeignKeyPair>) -> (Vec<ForeignKeyPair>, bool) {
+    let mut kept: Vec<ForeignKeyPair> = Vec::new();
+    let mut keys = 0usize;
+    for pair in pairs {
+        if kept.last().is_none_or(|last| {
+            last.constraint != pair.constraint || last.source.schema != pair.source.schema
+        }) {
+            keys += 1;
+            if keys > MAX_TABLE_GRAPH_KEYS {
+                return (kept, true);
+            }
+        }
+        kept.push(pair);
+    }
+    (kept, false)
+}
 
 #[derive(Default)]
 pub struct SchemaGraphBuilder {
@@ -71,6 +123,21 @@ impl SchemaGraphBuilder {
         edge.target_columns.push(target_column.into());
     }
 
+    pub fn finish_table(self, keys_cut: bool) -> ObjectGraph {
+        let mut graph = self.finish();
+        if keys_cut {
+            let reason = format!(
+                "The table has more than {MAX_TABLE_GRAPH_KEYS} direct foreign keys. The diagram shows the first {MAX_TABLE_GRAPH_KEYS}."
+            );
+            graph.availability = MetadataAvailability::Unavailable;
+            if graph.reason.is_empty() {
+                graph.reason = reason.clone();
+            }
+            graph.warnings.push(reason);
+        }
+        graph
+    }
+
     pub fn finish(mut self) -> ObjectGraph {
         let mut graph = ObjectGraph::default();
         let mut outside = 0usize;
@@ -108,5 +175,50 @@ impl SchemaGraphBuilder {
         }
         graph.tables = self.tables;
         graph
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(constraint: &str, source: &str, target: &str) -> ForeignKeyPair {
+        ForeignKeyPair {
+            constraint: constraint.into(),
+            source: TableRef::new("S", source),
+            source_column: "X".into(),
+            target: TableRef::new("S", target),
+            target_column: "ID".into(),
+        }
+    }
+
+    #[test]
+    fn one_hop_tables_start_at_the_focus_and_stay_unique() {
+        let tables = graph_neighbours(
+            &TableRef::new("S", "ORDERS"),
+            &[
+                pair("FK1", "ORDERS", "CUSTOMERS"),
+                pair("FK2", "LINES", "ORDERS"),
+                pair("FK3", "ORDERS", "ORDERS"),
+            ],
+        );
+        assert_eq!(
+            tables,
+            ["ORDERS", "CUSTOMERS", "LINES"].map(|name| TableRef::new("S", name))
+        );
+    }
+
+    #[test]
+    fn the_key_limit_counts_constraints_not_column_pairs() {
+        let mut pairs: Vec<_> = (0..MAX_TABLE_GRAPH_KEYS)
+            .flat_map(|key| {
+                let name = format!("FK{key}");
+                [pair(&name, "A", "B"), pair(&name, "A", "B")]
+            })
+            .collect();
+        assert_eq!(first_foreign_keys(pairs.clone()), (pairs.clone(), false));
+        let kept = pairs.clone();
+        pairs.push(pair("FK_LAST", "A", "C"));
+        assert_eq!(first_foreign_keys(pairs), (kept, true));
     }
 }

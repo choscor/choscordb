@@ -3,10 +3,12 @@
 #include "bridge/deferred_assembler.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QFutureWatcher>
 #include <QItemSelectionModel>
+#include <QMenu>
 #include <QTableView>
 #include <QTimer>
 #include <QtConcurrentRun>
@@ -34,6 +36,27 @@ QueryWorkspace::formattedCopySnapshot(const QItemSelection& selection, int scope
         snapshot->driver = driverForConnection(queryConnection_.value_or(0));
     }
     return snapshot;
+}
+
+void QueryWorkspace::appendCopyMenu(QMenu& menu, bool current, bool selected) {
+    auto* copyAs = menu.addMenu(tr("Copy as"));
+    copyAs->setObjectName("copyRowsAs");
+    const bool page = current && model_->rowCount() > 0 && model_->columnCount() > 0;
+    copyAs->menuAction()->setEnabled(page);
+    const auto add = [this, copyAs](const QString& name, const QString& label, bool enabled,
+                                    int scope, const QString& format) {
+        auto* action = copyAs->addAction(label);
+        action->setObjectName(name);
+        action->setEnabled(enabled);
+        connect(action, &QAction::triggered, this,
+                [this, scope, format] { copyResult(scope, format); });
+    };
+    const auto plain = QStringLiteral("tsv");
+    add("copySelectedRows", tr("Selected rows"), selected, 1, plain);
+    add("copyCurrentPage", tr("Current page"), page, 2, plain);
+    copyAs->addSeparator();
+    for (const auto& format : EngineAdapter::copyFormats())
+        add(QStringLiteral("copyRowsAs_") + format.code, format.label, selected, 1, format.code);
 }
 
 void QueryWorkspace::copyResult(int scope, const QString& format) {

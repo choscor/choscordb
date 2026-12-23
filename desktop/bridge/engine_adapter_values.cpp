@@ -196,6 +196,33 @@ QString EngineAdapter::gridRowInsertError(qsizetype rows) {
     return fromRust(grid_row_insert_error_policy(
         static_cast<quint32>(std::clamp<qsizetype>(rows, 0, std::numeric_limits<quint32>::max()))));
 }
+QString EngineAdapter::realText(double value) {
+    return fromRust(real_text(value));
+}
+QString EngineAdapter::pageShapeError(const BridgeEvent& event, std::size_t columns) {
+    return fromRust(page_shape_error(event, columns));
+}
+ResultFilterDraft EngineAdapter::resultFilterDraft(const QString& expression) {
+    const auto bytes = expression.toUtf8();
+    const auto draft = result_filter_draft(utf8View(bytes));
+    if (!draft.valid)
+        return {std::nullopt, fromRust(draft.error)};
+    return {ResultFilterCondition{draft.condition.column, fromRust(draft.condition.operation),
+                                  fromRust(draft.condition.value_kind),
+                                  fromRust(draft.condition.value)},
+            {}};
+}
+quint32 EngineAdapter::savedObjectPane(quint32 pane) {
+    return saved_object_pane(pane);
+}
+int EngineAdapter::objectLookupRequestLimit() {
+    static const int limit = int(object_lookup_request_limit());
+    return limit;
+}
+QString EngineAdapter::cloneObjectName(const QString& source) {
+    const auto bytes = source.toUtf8();
+    return fromRust(clone_object_name(utf8View(bytes)));
+}
 std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& databaseType,
                                                       const QString& text, QString* error) {
     const auto typeBytes = databaseType.toUtf8();
@@ -274,7 +301,6 @@ CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ChildrenLoading);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ChildrenFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionUnavailable);
-CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionNotReady);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ConnectionDeselected);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, RevealFailed);
 CHOSCORDB_SAME_ENUMERATOR(RowStatusCause, RowStatusCauseDto, ObjectUnavailable);
@@ -448,6 +474,18 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Rollback);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Ended);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, EndFailed);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Disconnect);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Idle);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Connecting);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Locating);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Shown);
+CHOSCORDB_SAME_ENUMERATOR(PinState, PinStateDto, Failed);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Open);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, NavigatorReady);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Found);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ObjectMissing);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, LookupFailed);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, ConnectionLost);
+CHOSCORDB_SAME_ENUMERATOR(PinEvent, PinEventDto, Close);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Idle);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Testing);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Succeeded);
@@ -582,6 +620,14 @@ Transition<GridEditState> EngineAdapter::gridEditTransition(GridEditState state,
              static_cast<TransactionPhase>(next.state.transaction)},
             fromRust(next.error)};
 }
+Presentation EngineAdapter::pinPresentation(PinState state, const QString& detail) {
+    const auto bytes = detail.toUtf8();
+    return fromDto(pin_presentation(static_cast<PinStateDto>(state), utf8View(bytes)));
+}
+Transition<PinState> EngineAdapter::pinTransition(PinState state, PinEvent event) {
+    return fromDto<PinState>(
+        pin_transition(static_cast<PinStateDto>(state), static_cast<PinEventDto>(event)));
+}
 Transition<ProfileTestState> EngineAdapter::profileTestTransition(ProfileTestState state,
                                                                   ProfileTestEvent event) {
     return fromDto<ProfileTestState>(profile_test_transition(
@@ -610,6 +656,12 @@ RowStatus EngineAdapter::rowStatus(RowStatusCause cause, const QString& detail) 
 }
 QString EngineAdapter::gridEditNote(GridEditNote note) {
     return fromRust(grid_edit_note(static_cast<GridEditNoteDto>(note)));
+}
+QString EngineAdapter::changeCountText(quint64 count) {
+    return fromRust(change_count_text(count));
+}
+QString EngineAdapter::pendingChangesText(quint64 edited, quint64 added, quint64 deleted) {
+    return fromRust(pending_changes_text(edited, added, deleted));
 }
 Presentation EngineAdapter::profileOperationPresentation(ProfileOperation operation,
                                                          const QString& detail) {
@@ -653,10 +705,6 @@ int EngineAdapter::layoutSaveDelayMs() {
 }
 int EngineAdapter::tabCountSampleMs() {
     static const int milliseconds = int(tab_count_sample_milliseconds());
-    return milliseconds;
-}
-int EngineAdapter::pinRevealRetryMs() {
-    static const int milliseconds = int(pin_reveal_retry_milliseconds());
     return milliseconds;
 }
 int EngineAdapter::recoverySaveDelayMs() {

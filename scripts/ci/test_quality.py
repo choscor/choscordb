@@ -47,6 +47,9 @@ class QualityCommandTest(unittest.TestCase):
                 [quality.PYTHON, "scripts/ci/perf_policy.py"],
                 [quality.PYTHON, "scripts/ci/layer_policy.py"],
                 [quality.PYTHON, "scripts/ci/drop_policy.py"],
+                [quality.PYTHON, "scripts/ci/panic_policy.py"],
+                [quality.PYTHON, "scripts/ci/wait_policy.py"],
+                [quality.PYTHON, "scripts/ci/function_policy.py"],
                 [quality.PYTHON, "scripts/ci/source_inventory.py"],
                 [quality.PYTHON, "scripts/ci/docs_policy.py"],
                 [quality.PYTHON, "scripts/ci/comment_policy.py"],
@@ -155,6 +158,9 @@ class QualityCommandTest(unittest.TestCase):
             "cpp-ownership": 1,
             "layer-policy": 1,
             "drop-policy": 1,
+            "panic-policy": 1,
+            "wait-policy": 1,
+            "function-policy": 1,
             "actionlint": 1,
             "cargo-deny": 1,
             "tla-check": 1,
@@ -268,6 +274,112 @@ class QualityCommandTest(unittest.TestCase):
             (qsci / "lib").mkdir()
             (qsci / "lib/libqscintilla2.a").touch()
             quality.require_native_dependencies()
+
+
+class LightTest(unittest.TestCase):
+    PACKAGES = {
+        "choscordb-driver-api": {
+            "directory": "crates/driver-api",
+            "dependencies": set(),
+        },
+        "choscordb-driver-mysql": {
+            "directory": "crates/driver-mysql",
+            "dependencies": {"choscordb-driver-api"},
+        },
+        "choscordb-core": {
+            "directory": "crates/core",
+            "dependencies": {"choscordb-driver-api"},
+        },
+        "choscordb-bridge": {
+            "directory": "crates/bridge",
+            "dependencies": {"choscordb-core", "choscordb-driver-mysql"},
+        },
+    }
+
+    def stages(self, *names):
+        return [stage for stage, _ in quality.light_plan(set(names), self.PACKAGES)]
+
+    def test_each_static_gate_runs_for_every_change(self):
+        for names in ((), ("docs/ci.md",), ("desktop/app/main_window.cpp",)):
+            with self.subTest(names=names):
+                self.assertEqual(self.stages(*names), list(quality.STATIC_STAGES))
+        self.assertEqual(
+            set(quality.FAST_STAGES),
+            {*quality.STATIC_STAGES, *quality.BUILD_STAGES},
+        )
+
+    def test_clippy_covers_the_dependents_and_the_tests_cover_the_change(self):
+        self.assertEqual(
+            quality.affected_packages(
+                {"crates/driver-mysql/src/tls.rs"}, self.PACKAGES
+            ),
+            (
+                ["choscordb-driver-mysql"],
+                ["choscordb-bridge", "choscordb-driver-mysql"],
+            ),
+        )
+        self.assertEqual(
+            quality.affected_packages({"crates/driver-api/src/lib.rs"}, self.PACKAGES),
+            (["choscordb-driver-api"], sorted(self.PACKAGES)),
+        )
+
+    def test_the_commands_name_only_the_affected_packages(self):
+        calls = []
+        plan = dict(
+            quality.light_plan({"crates/driver-mysql/src/tls.rs"}, self.PACKAGES)
+        )
+        with (
+            patch.object(quality, "cargo_tool", return_value="cargo"),
+            patch.object(quality, "run_command", side_effect=calls.append),
+        ):
+            plan["rust-clippy"]()
+            plan["rust-tests"]()
+        self.assertEqual(
+            calls[0][:6],
+            [
+                "cargo",
+                "clippy",
+                "--package",
+                "choscordb-bridge",
+                "--package",
+                "choscordb-driver-mysql",
+            ],
+        )
+        self.assertEqual(
+            calls[1],
+            [
+                "cargo",
+                "test",
+                "--package",
+                "choscordb-driver-mysql",
+                "--all-features",
+                "--locked",
+            ],
+        )
+
+    def test_a_workspace_file_affects_each_package(self):
+        for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+            with self.subTest(name=name):
+                everything = sorted(self.PACKAGES)
+                self.assertEqual(
+                    quality.affected_packages({name}, self.PACKAGES),
+                    (everything, everything),
+                )
+        self.assertIn("cargo-deny", self.stages("Cargo.lock"))
+
+    def test_the_state_machine_checks_follow_the_core_tests(self):
+        for name in ("specs/Connection.tla", "crates/core/src/actor.rs"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    self.stages(name)[-3:], ["rust-tests", "tla-check", "tla-traces"]
+                )
+        self.assertNotIn("tla-check", self.stages("crates/driver-mysql/src/lib.rs"))
+
+    def test_a_failed_diff_is_not_an_empty_change(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertNotEqual(
+                quality.main(["light", "--base", "refs/heads/no-such-branch"]), 0
+            )
 
 
 class StageTableTest(unittest.TestCase):

@@ -18,6 +18,7 @@ Each token has the Kumo name and the exact Kumo Light and Dark value.
 The `code-*` colors come from the Shiki themes `github-light` (Light) and `vesper` (Dark), as Kumo `Code` uses them.
 `colors.cpp` contains only the Kumo tokens that a component uses.
 Two Kumo tokens can have the same value. This is the Kumo design.
+`segment-selected` is not a Kumo token. In Dark, the Kumo segment (`kumo-base`) and its track (`kumo-recessed`) are almost equal, and the selected tab is hard to see.
 
 | Token | Use |
 | --- | --- |
@@ -27,6 +28,7 @@ Two Kumo tokens can have the same value. This is the Kumo design.
 | `kumo-overlay` | Command palette backdrop and highlight |
 | `kumo-base` | Panels, editors, tables, fields, dialogs, popovers |
 | `kumo-control` | Fields, selects and text areas |
+| `segment-selected` | Selected tab in a segmented track |
 | `kumo-tint` | Hover and selected rows, hover fills |
 | `kumo-fill` | Pressed fills |
 | `kumo-contrast` | Checked checkbox and radio fill |
@@ -115,6 +117,8 @@ Qt cannot draw some Kumo effects. The design system uses these replacements:
 - The `QTableView::item` rule stops the style from painting `backgroundBrush`. The delegate paints the status tint before the item.
 - QSS has no opacity. A disabled control that the stylesheet styles uses `text-kumo-inactive`. A painted control uses 50% opacity, as in Kumo.
 - A non-modal dialog is a native window, so it has no ring.
+- An open menu, select list or completion list is a child of its owner window.
+  On Linux, Qt 6.12 reads the native window of a popup before it shows it. Thus `EmbeddedPopup` makes the popup a window until its show event.
 
 ### Deviations from Kumo
 
@@ -163,10 +167,20 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Painted rows use `showsKeyboardFocus` (`field/focus_indicator.h`) to read the window attribute.
   A combo box has only the field focus frame.
 - **Focus after a dialog:** `DialogPresentation` gives the focus back to the control that had it before the dialog opened.
-  A field that starts work becomes read-only and keeps the focus. If a query toolbar control becomes disabled, the editor gets the focus.
+  A field that starts work becomes read-only and keeps the focus.
+  If a query toolbar control becomes disabled or hidden, the editor gets the focus.
+  If a control in the bar for unsaved changes becomes disabled or hidden, the grid gets the focus.
+  If another control of an object tab becomes disabled or hidden, the open pane gets the focus.
+  `moveLostFocus` (`field/focus_indicator.h`) does this.
 - **Status line notice:** `StatusLine::showNotice` is neutral. When the notice ends, the line shows its state and tone again.
 - **Previous and next:** A page control (result pager, history pager) shows only the chevron icons. The tooltip gives the label.
   A control that moves between items (find, value detail) shows a chevron icon and its text label.
+- **One bar for each area:** The query toolbar has Run, the connection and the query options.
+  The result bar has the result tabs, the row filter, Add row and Export.
+  An object tab has one bar: the view tabs, then the filter or the structure tabs, then the commands.
+  Put a new command in a menu. Add a button only for a frequent command.
+- **Stop:** Stop takes the place of Run in the query toolbar, and the place of Refresh in an object tab.
+- **Row commands:** The row commands are in the right-click menu and in the Rows menu. Only Add row has a button.
 - **Primary button icon:** A dialog footer button shows text only. It has no icon.
 - **Toast title:** The title of a success toast names the result, for example `SQL generated` or `Object renamed`.
   The title of a warning or an error toast is the severity: `Warning` or `Error`.
@@ -200,6 +214,13 @@ The icon rules in [CLAUDE.md](../CLAUDE.md) apply.
   Do not use a strikeout font for each cell.
 - **Changed cell fill:** `paintCellChangeTint` keeps the change color on a selected or hovered cell, in a deeper shade.
   Thus a deleted row is red in each cell. A changed cell has no border.
+- **Unsaved changes:** `StatusLine::setPendingWidget` puts a `PendingBar` at the start of the status line.
+  The bar shows the change count, Undo, Redo, Discard and Apply….
+  The accessible names of the last two buttons are `Discard changes…` and `Apply changes…`, the same as in the Rows menu.
+  It shows only while the tab has changes to apply, undo or redo.
+  It takes the place of the outcome and the duration. An error, a notice or busy work also shows its text.
+  Rust makes the count text (`pending_changes_text`, `change_count_text`).
+- **Status line fields:** The line does not show the source name or the memory size. The tooltip and the accessible description give them.
 - **Status line tag:** `StatusLine::setLeadingWidget` puts the connection tag in the status line. Thus the fill starts at the pane edge.
 - **Failure text:** Rust makes the sentence of a failure toast: what failed, the reason and the recovery hint (`failure_text`).
 
@@ -243,6 +264,12 @@ The shared cascade paints stock `QPushButton` controls with the same values.
   A search or filter field has a placeholder that starts with its verb and ends with `…`.
   A read-only row with no value is hidden.
   `design::PathRow` makes each row that has a path field and a `Browse…` button.
+- **Rows of choices:** A row of logo buttons uses `design::WrapLayout`. When the dialog is narrow, the buttons continue on the next line.
 - **Validation:** The dialog validates when you click the primary action.
+- **Tabs:** A dialog with many settings shows them in text tabs of a `design::SegmentedControl` (`addTextSegment`).
+  Left and Right move between the tabs.
+  The fields that identify the item stay above the tabs. A field error opens the tab that has the field.
+  `DialogSections::alignFormLabels` keeps one label column on all tabs.
+- **Status line:** The status line of a dialog is a rounded band with inner space (`StatusLine::setInset`), as a Kumo banner.
 - **Drafts:** `DialogShell` asks before it drops changed fields on Cancel, on Escape or on a click outside.
 - **Busy state:** A dialog shows busy work in its status line. It does not open a second dialog.

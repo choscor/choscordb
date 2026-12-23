@@ -149,7 +149,8 @@ class IconsTest final : public QObject {
         for (const auto& definition : iconCatalog()) {
             const auto role = definition.role;
             if (role == Icon::AppMark || role == Icon::PostgreSQL || role == Icon::SQLite ||
-                role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle) {
+                role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle ||
+                role == Icon::SqlServer || role == Icon::DuckDb) {
                 continue;
             }
             for (const auto& color : {QColor("#171717"), QColor("#fafafa")}) {
@@ -179,7 +180,7 @@ class IconsTest final : public QObject {
     void brandLogosKeepTheirColorsAndSquareViewBoxesAcrossThemes() {
         using namespace choscordb::design;
         for (const auto role : {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL,
-                                Icon::MariaDB, Icon::Oracle}) {
+                                Icon::MariaDB, Icon::Oracle, Icon::SqlServer, Icon::DuckDb}) {
             QVERIFY(choscordb::test::iconResourceDecodes(role));
             const auto light = themedIcon(role, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
@@ -279,6 +280,24 @@ class IconsTest final : public QObject {
                  QByteArray("d67e4ad18ad639abd3a89bf65a92a67c020719137bdf6f003da865fe4a8a4ea8"));
     }
 
+    void sqlServerKeepsItsArtworkAcrossThemes() {
+        using namespace choscordb::design;
+        QCOMPARE(iconResourcePath(Icon::SqlServer), QString(":/icons/sqlserver.svg"));
+        QFile artwork(iconResourcePath(Icon::SqlServer));
+        QVERIFY(artwork.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
+                 QByteArray("b49115d6dc952690790cea30383a41a7cc8923cd8b7dd070b2e3fb71e1a04d8d"));
+    }
+
+    void duckDbKeepsItsArtworkAcrossThemes() {
+        using namespace choscordb::design;
+        QCOMPARE(iconResourcePath(Icon::DuckDb), QString(":/icons/duckdb.svg"));
+        QFile artwork(iconResourcePath(Icon::DuckDb));
+        QVERIFY(artwork.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
+                 QByteArray("f7939d43968d4ae6333bdfcab4b807426352c207b02a21233f281308606266ec"));
+    }
+
     void appIdentityKeepsWhitePawAndOrangeGradientAcrossThemes() {
         using namespace choscordb::design;
         QVERIFY(choscordb::test::iconResourceDecodes(Icon::AppMark));
@@ -330,7 +349,9 @@ class IconsTest final : public QObject {
         QCOMPARE(choscordb::design::driverIcon("postgres"), choscordb::design::Icon::PostgreSQL);
         QCOMPARE(choscordb::design::driverIcon("mysql"), choscordb::design::Icon::MySQL);
         QCOMPARE(choscordb::design::driverIcon("oracle"), choscordb::design::Icon::Oracle);
-        QCOMPARE(choscordb::design::driverIcon("mssql"), choscordb::design::Icon::Database);
+        QCOMPARE(choscordb::design::driverIcon("sqlserver"), choscordb::design::Icon::SqlServer);
+        QCOMPARE(choscordb::design::driverIcon("duckdb"), choscordb::design::Icon::DuckDb);
+        QCOMPARE(choscordb::design::driverIcon("unknown"), choscordb::design::Icon::Database);
         QCOMPARE(choscordb::design::driverIcon({}), choscordb::design::Icon::Database);
     }
     void applicationIconAssetsAreAvailableOffline() {

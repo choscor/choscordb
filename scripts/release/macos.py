@@ -31,6 +31,7 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
+ENTITLEMENTS = Path(__file__).with_name("ChoscorDB.entitlements")
 LOG_DIRECTORY = None
 
 
@@ -268,7 +269,7 @@ def prepare(root, dependencies, qt_mirror=None):
     dependencies = Path(dependencies).resolve()
     dependencies.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "MACOSX_DEPLOYMENT_TARGET": "26.0"}
-    qt = dependencies / "qt/6.8.3/macos"
+    qt = dependencies / "qt/6.12.1/macos"
     if (
         run(
             [
@@ -292,7 +293,7 @@ def prepare(root, dependencies, qt_mirror=None):
         expected = {
             name: value
             for name, value in hashes.items()
-            if name.startswith("qt/6.8.3/macos/")
+            if name.startswith("qt/6.12.1/macos/")
         }
         actual = {
             p.relative_to(dependencies).as_posix(): digest(p)
@@ -311,7 +312,7 @@ def prepare(root, dependencies, qt_mirror=None):
                 "install-qt",
                 "mac",
                 "desktop",
-                "6.8.3",
+                "6.12.1",
                 "clang_64",
                 "--outputdir",
                 dependencies / "qt",
@@ -327,7 +328,7 @@ def prepare(root, dependencies, qt_mirror=None):
             cwd=dependencies,
             env=env,
         )
-    if run([qt / "bin/qmake", "-query", "QT_VERSION"]).strip() != "6.8.3":
+    if run([qt / "bin/qmake", "-query", "QT_VERSION"]).strip() != "6.12.1":
         raise ValueError("Prepared Qt version mismatch")
     qsci = dependencies / "qscintilla"
     run(
@@ -357,14 +358,14 @@ def prepare(root, dependencies, qt_mirror=None):
         ("qtbase", prepare_qt_notices.URL, prepare_qt_notices.SHA256),
         ("qtsvg", prepare_qt_notices.SVG_URL, prepare_qt_notices.SVG_SHA256),
     ]:
-        download(url, cache / f"{name}-6.8.3.tar.xz", checksum)
+        download(url, cache / f"{name}-6.12.1.tar.xz", checksum)
     if (qt / "licenses").exists():
         shutil.rmtree(qt / "licenses")
     prepare_qt_notices.prepare(
-        cache / "qtbase-6.8.3.tar.xz", qt / "licenses", cache / "qtsvg-6.8.3.tar.xz"
+        cache / "qtbase-6.12.1.tar.xz", qt / "licenses", cache / "qtsvg-6.12.1.tar.xz"
     )
     record = {
-        "Qt": "6.8.3",
+        "Qt": "6.12.1",
         "QScintilla": "2.14.1",
         "Sparkle": SPARKLE_VERSION,
         "Sparkle_sha256": SPARKLE_SHA256,
@@ -490,8 +491,8 @@ def check_bundle(app, version, key, feed):
     return info
 
 
-def sign(app, identity):
-    def code(path):
+def sign(app, identity, timestamp="--timestamp"):
+    def code(path, *options):
         run(
             [
                 "codesign",
@@ -500,7 +501,8 @@ def sign(app, identity):
                 identity,
                 "--options",
                 "runtime",
-                "--timestamp",
+                *options,
+                timestamp,
                 path,
             ]
         )
@@ -519,7 +521,7 @@ def sign(app, identity):
     ]
     for bundle in sorted(bundles, key=lambda p: len(p.parts), reverse=True):
         code(bundle)
-    code(app)
+    code(app, "--entitlements", ENTITLEMENTS)
 
 
 def notarize(artifact, profile, logs):
@@ -699,8 +701,8 @@ def verify_manifest(path, sparkle_tools=None):
         f"ChoscorDB-{version}-THIRD_PARTY_NOTICES.md": "metadata",
         f"ChoscorDB-{version}-licenses.tar.gz": "metadata",
         f"ChoscorDB-{version}-cargo-source.tar.gz": "source",
-        f"ChoscorDB-{version}-qtbase-6.8.3.tar.xz": "source",
-        f"ChoscorDB-{version}-qtsvg-6.8.3.tar.xz": "source",
+        f"ChoscorDB-{version}-qtbase-6.12.1.tar.xz": "source",
+        f"ChoscorDB-{version}-qtsvg-6.12.1.tar.xz": "source",
         f"ChoscorDB-{version}-QScintilla_src-2.14.1.tar.gz": "source",
         f"ChoscorDB-{version}-SHA256SUMS": "metadata",
     }
@@ -793,6 +795,44 @@ def verify_manifest(path, sparkle_tools=None):
     return data
 
 
+def add_sparkle(app, sparkle):
+    framework = app / "Contents/Frameworks/Sparkle.framework"
+    if not framework.exists():
+        shutil.copytree(sparkle / "Sparkle.framework", framework, symlinks=True)
+    notices = app / "Contents/Resources/licenses/Sparkle"
+    notices.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sparkle / "LICENSE", notices / "LICENSE")
+    save(
+        notices / "source.json",
+        {
+            "version": SPARKLE_VERSION,
+            "url": SPARKLE_URL,
+            "sha256": SPARKLE_SHA256,
+            "license": "MIT",
+        },
+    )
+
+
+def create_dmg(app, dmgroot, dmg):
+    dmgroot.mkdir()
+    run(["ditto", app, dmgroot / app.name])
+    (dmgroot / "Applications").symlink_to("/Applications")
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-volname",
+            "ChoscorDB",
+            "-srcfolder",
+            dmgroot,
+            "-ov",
+            "-format",
+            "UDZO",
+            dmg,
+        ]
+    )
+
+
 def package(args):
     root = args.root.resolve()
     base_url = release_base(args.base_url)
@@ -802,7 +842,7 @@ def package(args):
     dependencies = args.dependencies.resolve(strict=True)
     dep_record = json.loads((dependencies / "dependencies.json").read_text())
     if dep_record != {
-        "Qt": "6.8.3",
+        "Qt": "6.12.1",
         "QScintilla": "2.14.1",
         "Sparkle": SPARKLE_VERSION,
         "Sparkle_sha256": SPARKLE_SHA256,
@@ -816,7 +856,7 @@ def package(args):
     actual = {
         p.relative_to(dependencies).as_posix(): digest(p)
         for tree in [
-            dependencies / "qt/6.8.3/macos",
+            dependencies / "qt/6.12.1/macos",
             dependencies / "qscintilla",
             dependencies / "sparkle",
         ]
@@ -869,7 +909,7 @@ def package(args):
         "MACOSX_DEPLOYMENT_TARGET": "26.0",
         "CARGO_BUILD_TARGET": "aarch64-apple-darwin",
     }
-    qt = dependencies / "qt/6.8.3/macos"
+    qt = dependencies / "qt/6.12.1/macos"
     qsci = dependencies / "qscintilla"
     build = output / "build"
     source = output / "source"
@@ -903,21 +943,7 @@ def package(args):
     app = prefix / "ChoscorDB.app"
     if installed[0] != app:
         installed[0].rename(app)
-    framework = app / "Contents/Frameworks/Sparkle.framework"
-    if not framework.exists():
-        shutil.copytree(sparkle / "Sparkle.framework", framework, symlinks=True)
-    notices = app / "Contents/Resources/licenses/Sparkle"
-    notices.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(sparkle / "LICENSE", notices / "LICENSE")
-    save(
-        notices / "source.json",
-        {
-            "version": SPARKLE_VERSION,
-            "url": SPARKLE_URL,
-            "sha256": SPARKLE_SHA256,
-            "license": "MIT",
-        },
-    )
+    add_sparkle(app, sparkle)
     strip_development_payload(app)
     thin_and_check(app, thin=True)
     verify_payload_privacy(app, [Path.home(), root])
@@ -949,7 +975,7 @@ def package(args):
         prefix,
         metadata,
         qt / "licenses",
-        "6.8.3",
+        "6.12.1",
         source_manifest,
         output / "cargo-licenses",
         output / "notices",
@@ -966,25 +992,8 @@ def package(args):
     stage.MacOSAdapter().validate(prefix)
     with tempfile.TemporaryDirectory(prefix="choscordb-release-home-") as home:
         stage.MacOSAdapter().smoke(app / "Contents/MacOS/choscordb", Path(home))
-    dmgroot = output / "dmg-root"
-    dmgroot.mkdir()
-    run(["ditto", app, dmgroot / app.name])
-    (dmgroot / "Applications").symlink_to("/Applications")
     dmg = output / f"ChoscorDB-{version}.dmg"
-    run(
-        [
-            "hdiutil",
-            "create",
-            "-volname",
-            "ChoscorDB",
-            "-srcfolder",
-            dmgroot,
-            "-ov",
-            "-format",
-            "UDZO",
-            dmg,
-        ]
-    )
+    create_dmg(app, output / "dmg-root", dmg)
     run(["codesign", "--sign", identity, "--timestamp", dmg])
     notarize(dmg, args.notary_profile, logs)
     run(["xcrun", "stapler", "staple", dmg])
@@ -995,7 +1004,7 @@ def package(args):
         prefix,
         metadata,
         qt / "licenses",
-        "6.8.3",
+        "6.12.1",
         source_manifest,
         output / "cargo-licenses",
         output / "notices",
@@ -1061,8 +1070,8 @@ def package(args):
     write_portable_tar_gz(license_archive, [(output / "notices", "licenses")])
     artifact(license_archive, "metadata")
     for original in [
-        dependencies / "cache/qtbase-6.8.3.tar.xz",
-        dependencies / "cache/qtsvg-6.8.3.tar.xz",
+        dependencies / "cache/qtbase-6.12.1.tar.xz",
+        dependencies / "cache/qtsvg-6.12.1.tar.xz",
         dependencies / "qscintilla-source/QScintilla_src-2.14.1.tar.gz",
     ]:
         destination = output / f"ChoscorDB-{version}-{original.name}"

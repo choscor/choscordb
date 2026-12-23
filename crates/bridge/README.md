@@ -2,6 +2,8 @@
 
 Commands are nonblocking submissions. IDs include a slot and generation; zero is valid. Check `Submit.accepted`, never `id != 0`. The bridge contains type conversion and lifecycle forwarding; database policy lives in the core.
 
+`event_waiter` gives a waiter that another thread can own. `wait_for_events` blocks that thread until the engine has events, and returns `false` after `stop_waiting`. Call `drain_events` on the engine thread after each wake. The next wake comes only after that call.
+
 `drain_events` returns the converted events that are ready, up to `EVENT_DRAIN_BUDGET`. Schema and result-page events carry `has_lease`, `lease_id`, and `reserved_bytes`. These are memory reservations, distinct from query IDs. Dropping a CXX DTO does not release its reservation, because a native model may still own the copied values.
 
 A consumer must:

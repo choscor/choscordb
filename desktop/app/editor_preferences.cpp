@@ -34,7 +34,7 @@ void EditorPreferencesController::addAction(const QString& id, QAction* action, 
 }
 void EditorPreferencesController::addEditor(SqlEditor* editor) {
     for (auto id : {QsciCommand::Undo, QsciCommand::Redo, QsciCommand::SelectionCut,
-                    QsciCommand::SelectionCopy, QsciCommand::Paste}) {
+                    QsciCommand::SelectionCopy, QsciCommand::Paste, QsciCommand::SelectAll}) {
         if (auto* command = editor->standardCommands()->find(id)) {
             command->setKey(0);
             command->setAlternateKey(0);
@@ -51,7 +51,17 @@ void EditorPreferencesController::addGrid(QueryWorkspace* grid) {
     applyGridShortcuts(grid);
 }
 QList<ShortcutDescriptor> EditorPreferencesController::catalog() const {
-    return catalog_ + QueryWorkspace::gridShortcuts();
+    auto commands = catalog_ + QueryWorkspace::gridShortcuts();
+    for (auto& command : commands)
+        if (displacedDefaults_.contains(command.id))
+            command.defaultSequence.clear();
+    return commands;
+}
+void EditorPreferencesController::yieldDefaults(const QList<ShortcutOverride>& custom) {
+    QList<ShortcutDefault> defaults;
+    for (const auto& command : catalog_ + QueryWorkspace::gridShortcuts())
+        defaults.append({command.id, command.defaultSequence, quint8(command.scope)});
+    displacedDefaults_ = EngineAdapter::displacedShortcutDefaults(defaults, custom);
 }
 QKeySequence
 EditorPreferencesController::effectiveSequence(const ShortcutDescriptor& descriptor) const {
@@ -62,8 +72,8 @@ EditorPreferencesController::effectiveSequence(const ShortcutDescriptor& descrip
     return QKeySequence::fromString(sequence, QKeySequence::PortableText);
 }
 void EditorPreferencesController::applyGridShortcuts(QueryWorkspace* grid) {
-    for (const auto& descriptor : QueryWorkspace::gridShortcuts())
-        if (descriptor.configurable)
+    for (const auto& descriptor : catalog())
+        if (descriptor.configurable && descriptor.scope == ShortcutScope::ResultGrid)
             grid->setGridShortcut(descriptor.id, effectiveSequence(descriptor));
 }
 bool EditorPreferencesController::eventFilter(QObject* watched, QEvent* event) {
@@ -94,6 +104,7 @@ void EditorPreferencesController::initialize(EngineAdapter* adapter) {
                 const bool loaded = token == loadToken && std::exchange(loading_, false);
                 if (!loaded && !pendingSaves_.remove(token))
                     return;
+                yieldDefaults(value.shortcuts);
                 const auto validation = validateShortcuts(value.shortcuts, catalog());
                 if (validation.ok())
                     apply(value);
@@ -112,7 +123,7 @@ void EditorPreferencesController::initialize(EngineAdapter* adapter) {
                 if (token == loadToken) {
                     loading_ = false;
                     loadNotice_ = EngineAdapter::failureMessage(
-                        tr("Could not load the preferences"), error, RecoveryHint::OpenPreferences);
+                        tr("Could not load the settings"), error, RecoveryHint::OpenPreferences);
                     window_->reportNotice(loadNotice_, ToastVariant::Danger);
                 }
             });
@@ -121,8 +132,9 @@ void EditorPreferencesController::initialize(EngineAdapter* adapter) {
 void EditorPreferencesController::apply(const EditorPreferences& value) {
     window_->clearNotice(std::exchange(loadNotice_, {}));
     preferences_ = value;
-    for (const auto& descriptor : catalog_)
-        actions_.value(descriptor.id)->setShortcut(effectiveSequence(descriptor));
+    for (const auto& descriptor : catalog())
+        if (auto* action = actions_.value(descriptor.id))
+            action->setShortcut(effectiveSequence(descriptor));
     grids_.removeIf([](const auto& item) { return item.isNull(); });
     for (const auto& grid : grids_)
         applyGridShortcuts(grid);

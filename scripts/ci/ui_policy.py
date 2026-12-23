@@ -97,7 +97,7 @@ INSTRUCTION_VERB = re.compile(
 )
 SEARCH_VERB = re.compile(r"(?:Filter|Find|Search|Replace)\b")
 TRANSLATED_LABEL = re.compile(r'\btr\(\s*"((?:[^"\\]|\\.)*)"')
-PROPER_LABEL_PHRASES = ("JSON Lines",)
+PROPER_LABEL_PHRASES = ("JSON Lines", "SQL Server")
 MNEMONIC_LABEL = re.compile(r'\btr\(\s*"[^"]*&[A-Za-z]')
 EM_DASH_SEPARATOR = re.compile(r'"[^"]* — [^"]*"|" — "|"\\u2014"')
 GENERIC_SUCCESS_TITLE = re.compile(
@@ -111,12 +111,12 @@ TEMPORARY_VARIANT_MEMBER = re.compile(
     r"\b(?:\w*[Dd]ata|property)\([^;]*?\)\.value<\w+>\(\)\.\w"
 )
 FORBIDDEN_TERM = re.compile(
-    r'\btr\(\s*"[^"]*(?:\b(?:[Ss]essions?|[Ss]ettings)\b|(?<![Cc]onnection )\b[Pp]rofiles?\b)'
+    r'\btr\(\s*"[^"]*(?:\b(?:[Ss]essions?|[Pp]references)\b|(?<![Cc]onnection )\b[Pp]rofiles?\b)'
 )
 RUST_UI_TEXT = re.compile(r'"([A-Z][a-z](?:[^"\\]|\\.)*)"')
 RUST_ERROR_FORM = re.compile(r"\b[Ff]ailed[.:;]\s|\bUnable to\b|^Failed to\b")
 RUST_FORBIDDEN_TERM = re.compile(
-    r"\b(?:[Ss]essions?|[Ss]ettings)\b|(?<![Cc]onnection )\b[Pp]rofiles?\b"
+    r"\b(?:[Ss]essions?|[Pp]references)\b|(?<![Cc]onnection )\b[Pp]rofiles?\b"
 )
 LITERAL_TIMER = re.compile(
     r"\b(?:setInterval|start)\s*\(\s*[1-9][0-9]*\s*\)"
@@ -445,7 +445,7 @@ def rust_text_rules(root):
                 if RUST_FORBIDDEN_TERM.search(text):
                     problems.append(
                         f"{path.relative_to(root)}:{line_number}: term not in the term list "
-                        "(use connection or preferences)"
+                        "(use connection or settings)"
                     )
     return problems
 
@@ -559,7 +559,7 @@ def violations(root=ROOT):
             if FORBIDDEN_TERM.search(line):
                 problems.append(
                     f"{path.relative_to(root)}:{line_number}: term not in the term list "
-                    "(use connection or preferences)"
+                    "(use connection or settings)"
                 )
             if any(
                 ". " in tip and not tip.endswith(".")

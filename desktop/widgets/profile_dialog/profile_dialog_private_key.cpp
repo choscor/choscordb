@@ -1,7 +1,5 @@
-#include "design_system/dialog_sections/dialog_sections.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include <QComboBox>
-#include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
 namespace choscordb {
@@ -10,31 +8,21 @@ void ProfileDialog::createPrivateKeyControls() {
     sshIdentitySource_->setObjectName("profileSshIdentitySource");
     sshIdentitySource_->addItem(tr("Key file"), "file");
     sshIdentitySource_->addItem(tr("Paste private key"), "inline");
-    sections_->addFormRow(formLayout_, tr("Private key source"), sshIdentitySource_);
-    sections_->addFormRow(formLayout_, tr("Private key file"), validated(sshIdentityFile_));
+    addTabRow(Tab::Ssh, tr("Private key source"), sshIdentitySource_);
+    addTabRow(Tab::Ssh, tr("Private key file"),
+              fileRow(sshIdentityFile_, "profileSshIdentityBrowse", tr("Private key file")));
     sshPrivateKey_ = new SshPrivateKeyEditor("profileSshPrivateKey", form_);
-    sections_->addFormRow(formLayout_, tr("Private key contents"), sshPrivateKey_);
+    addTabRow(Tab::Ssh, tr("Private key contents"), sshPrivateKey_);
     sshPrivateKeyHelp_ =
-        createDescription(tr("Paste a complete private key. Its contents stay hidden."), form_);
+        addHelpRow(Tab::Ssh, tr("Paste a complete private key. Its contents stay hidden."));
     sshPrivateKeyHelp_->setObjectName("profileSshPrivateKeyHelp");
-    formLayout_->addRow(QString(), sshPrivateKeyHelp_);
-    QWidget::setTabOrder(sshAuthentication_, sshIdentitySource_);
-    QWidget::setTabOrder(sshIdentitySource_, sshIdentityFile_);
-    QWidget::setTabOrder(sshIdentityFile_, sshSecret_);
     connect(sshIdentitySource_, &QComboBox::currentIndexChanged, this, [this] {
-        if (!filling_) {
+        if (!filling_)
             sshPrivateKey_->setDraft({});
-            dirty_ = true;
-            ++revision_;
-        }
+        touch();
         updatePrivateKeyControls();
     });
-    connect(sshPrivateKey_, &SshPrivateKeyEditor::changed, this, [this] {
-        if (!filling_) {
-            dirty_ = true;
-            ++revision_;
-        }
-    });
+    connect(sshPrivateKey_, &SshPrivateKeyEditor::changed, this, &ProfileDialog::touch);
 }
 void ProfileDialog::updatePrivateKeyControls() {
     if (!sshIdentitySource_)

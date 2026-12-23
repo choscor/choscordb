@@ -14,7 +14,10 @@ FilterField::FilterField(QWidget* parent)
     clear_->setFocusPolicy(Qt::NoFocus);
     clear_->setCursor(Qt::ArrowCursor);
     showClear(false);
-    connect(clear_, &QPushButton::clicked, this, &QLineEdit::clear);
+    connect(clear_, &QPushButton::clicked, this, [this] {
+        clear();
+        emit cleared();
+    });
     connect(&delay_, &QTimer::timeout, this, [this] { emit filterChanged(text()); });
     connect(this, &QLineEdit::textChanged, this, [this](const QString& value) {
         showClear(!value.isEmpty());

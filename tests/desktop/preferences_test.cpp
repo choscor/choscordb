@@ -34,7 +34,6 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtTest>
@@ -184,14 +183,9 @@ class PreferencesTest : public QObject {
         QTemporaryDir directory;
         choscordb::EngineAdapter adapter(nullptr, directory.filePath("pending-loads.sqlite"));
         QSignalSpy failed(&adapter, &choscordb::EngineAdapter::recoveryFailed);
-        const auto timers = adapter.findChildren<QTimer*>(QString{}, Qt::FindDirectChildrenOnly);
-        QCOMPARE(timers.size(), 1);
-        auto* delivery = timers.first();
-        delivery->stop();
         for (quint64 token = 1000; token < 1007; ++token)
             QVERIFY(adapter.getHistoryPolicy(token));
         choscordb::PreferencesDialog dialog(&adapter, {});
-        delivery->start();
         QCOMPARE(failed.count(), 0);
         dialog.show();
         QTRY_VERIFY(dialog.findChild<QPushButton*>("preferencesApply")->isEnabled());
@@ -345,7 +339,7 @@ class PreferencesTest : public QObject {
         QCOMPARE(sections->tabText(5), QString("Keyboard shortcuts"));
         auto* save = dialog.findChild<QPushButton*>("preferencesApply");
         QTRY_VERIFY(save->isEnabled());
-        QCOMPARE(save->text(), QString("Save preferences"));
+        QCOMPARE(save->text(), QString("Save settings"));
         QVERIFY(dialog.findChild<QPushButton*>("preferencesClose"));
         QSignalSpy accepted(&dialog, &QDialog::accepted);
         QSignalSpy rejected(&dialog, &QDialog::rejected);

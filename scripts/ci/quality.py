@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import json
 from pathlib import Path
 import platform
 import re
@@ -12,7 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 CPP_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".mm", ".h", ".hh", ".hpp", ".hxx"}
-QT_VERSION = "6.8.3"
+QT_VERSION = "6.12.1"
 
 
 class QualityError(RuntimeError):
@@ -143,6 +144,18 @@ def drop_policy():
     run_command([PYTHON, "scripts/ci/drop_policy.py"])
 
 
+def panic_policy():
+    run_command([PYTHON, "scripts/ci/panic_policy.py"])
+
+
+def wait_policy():
+    run_command([PYTHON, "scripts/ci/wait_policy.py"])
+
+
+def function_policy():
+    run_command([PYTHON, "scripts/ci/function_policy.py"])
+
+
 def docs_policy():
     run_command([PYTHON, "scripts/ci/docs_policy.py"])
 
@@ -230,12 +243,18 @@ def rust_check():
     )
 
 
-def rust_clippy():
+def package_arguments(packages):
+    if packages is None:
+        return ["--workspace"]
+    return [part for name in packages for part in ("--package", name)]
+
+
+def rust_clippy(packages=None):
     run_command(
         [
             cargo_tool(),
             "clippy",
-            "--workspace",
+            *package_arguments(packages),
             "--all-targets",
             "--all-features",
             "--locked",
@@ -246,8 +265,16 @@ def rust_clippy():
     )
 
 
-def rust_tests():
-    run_command([cargo_tool(), "test", "--workspace", "--all-features", "--locked"])
+def rust_tests(packages=None):
+    run_command(
+        [
+            cargo_tool(),
+            "test",
+            *package_arguments(packages),
+            "--all-features",
+            "--locked",
+        ]
+    )
 
 
 def cargo_deny_tool():
@@ -334,6 +361,9 @@ STAGES = {
     "perf-policy": perf_policy,
     "layer-policy": layer_policy,
     "drop-policy": drop_policy,
+    "panic-policy": panic_policy,
+    "wait-policy": wait_policy,
+    "function-policy": function_policy,
     "source-inventory": source_inventory,
     "docs-policy": docs_policy,
     "comment-policy": comment_policy,
@@ -365,6 +395,9 @@ FAST_STAGES = (
     "perf-policy",
     "layer-policy",
     "drop-policy",
+    "panic-policy",
+    "wait-policy",
+    "function-policy",
     "source-inventory",
     "docs-policy",
     "comment-policy",
@@ -381,25 +414,138 @@ FAST_STAGES = (
     "cargo-deny",
 )
 FULL_STAGES = (*FAST_STAGES, "native-build", "native-tests")
+BUILD_STAGES = (
+    "rust-check",
+    "rust-clippy",
+    "rust-tests",
+    "tla-check",
+    "tla-traces",
+    "cargo-deny",
+)
+STATIC_STAGES = tuple(stage for stage in FAST_STAGES if stage not in BUILD_STAGES)
+STATE_MACHINE_PACKAGE = "choscordb-core"
+
+
+def changed_files(base):
+    names = set()
+    for command in (
+        ["git", "diff", "--name-only", "--no-renames", "--merge-base", base],
+        ["git", "ls-files", "--others", "--exclude-standard"],
+    ):
+        print(f"Running: {subprocess.list2cmdline(command)}", flush=True)
+        completed = subprocess.run(
+            command, check=True, cwd=ROOT, text=True, stdout=subprocess.PIPE
+        )
+        names.update(completed.stdout.splitlines())
+    return names
+
+
+def workspace_packages():
+    command = [
+        cargo_tool(),
+        "metadata",
+        "--no-deps",
+        "--format-version",
+        "1",
+        "--locked",
+    ]
+    print(f"Running: {subprocess.list2cmdline(command)}", flush=True)
+    completed = subprocess.run(
+        command, check=True, cwd=ROOT, text=True, stdout=subprocess.PIPE
+    )
+    return {
+        package["name"]: {
+            "directory": Path(package["manifest_path"])
+            .parent.relative_to(ROOT)
+            .as_posix(),
+            "dependencies": {item["name"] for item in package["dependencies"]},
+        }
+        for package in json.loads(completed.stdout)["packages"]
+    }
+
+
+def affected_packages(names, packages):
+    if any(
+        re.fullmatch(
+            r"Cargo\.(toml|lock)|rust-toolchain\.toml|clippy\.toml|\.cargo/.*", name
+        )
+        for name in names
+    ):
+        return sorted(packages), sorted(packages)
+    changed = {
+        package
+        for package, details in packages.items()
+        if any(name.startswith(details["directory"] + "/") for name in names)
+    }
+    if any(name.startswith("specs/") for name in names):
+        changed.add(STATE_MACHINE_PACKAGE)
+    dependents = set(changed)
+    while True:
+        found = {
+            package
+            for package, details in packages.items()
+            if package not in dependents and details["dependencies"] & dependents
+        }
+        if not found:
+            return sorted(changed), sorted(dependents)
+        dependents |= found
+
+
+def light_plan(names, packages):
+    changed, dependents = affected_packages(names, packages)
+    plan = [(stage, STAGES[stage]) for stage in STATIC_STAGES]
+    if changed:
+        plan.append(("rust-clippy", lambda: rust_clippy(dependents)))
+        plan.append(("rust-tests", lambda: rust_tests(changed)))
+    if STATE_MACHINE_PACKAGE in changed:
+        plan += [(stage, STAGES[stage]) for stage in ("tla-check", "tla-traces")]
+    if names & {"Cargo.toml", "Cargo.lock", "deny.toml"}:
+        plan.append(("cargo-deny", cargo_deny))
+    return plan
+
+
+def touches_native(names):
+    return any(
+        re.match(r"desktop/|tests/|cmake/|CMake|crates/bridge/", name) for name in names
+    )
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Run ChoscorDB's canonical local quality gates."
     )
-    parser.add_argument("stages", nargs="+", choices=["fast", "full", *STAGES])
+    parser.add_argument("stages", nargs="+", choices=["light", "fast", "full", *STAGES])
+    parser.add_argument(
+        "--base",
+        default="origin/next",
+        help="the ref that light compares with to find the changed files",
+    )
     args = parser.parse_args(argv)
     groups = {"fast": FAST_STAGES, "full": FULL_STAGES}
-    selected = [stage for name in args.stages for stage in groups.get(name, (name,))]
+    names = set()
     try:
-        for stage in selected:
+        selected = []
+        for name in args.stages:
+            if name == "light":
+                names = changed_files(args.base)
+                selected += light_plan(names, workspace_packages())
+            else:
+                selected += [
+                    (stage, STAGES[stage]) for stage in groups.get(name, (name,))
+                ]
+        for stage, check in selected:
             print(f"\n== {stage} ==", flush=True)
-            STAGES[stage]()
+            check()
     except QualityError as error:
         print(f"quality: {error}", file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as error:
         return error.returncode or 1
+    if touches_native(names):
+        print(
+            "\nlight: this change touches native code. "
+            "Build it and run the CTest targets that it affects."
+        )
     return 0
 
 

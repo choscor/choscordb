@@ -73,6 +73,25 @@ fn sql_insert_uses_quoted_source_table_in_dialect() {
 }
 
 #[test]
+fn sql_server_inserts_use_unicode_text_bits_and_hexadecimal_bytes() {
+    let format = ClipboardFormat::SqlInsert {
+        table: "\"dbo\".\"people\"".into(),
+        dialect: SqlDialect::SqlServer,
+    };
+    let columns = ["id", "name", "active", "photo"].map(String::from);
+    let rows = [vec![
+        Value::Integer(1),
+        Value::Text("O'Brien 界".into()),
+        Value::Bool(true),
+        Value::Binary(vec![0, 255]),
+    ]];
+    assert_eq!(
+        render_clipboard(&format, &columns, &rows).unwrap(),
+        "INSERT INTO \"dbo\".\"people\" (\"id\", \"name\", \"active\", \"photo\") VALUES (1, N'O''Brien 界', 1, 0x00ff);\n"
+    );
+}
+
+#[test]
 fn sql_insert_rejects_a_missing_or_injected_table() {
     for table in [
         "",

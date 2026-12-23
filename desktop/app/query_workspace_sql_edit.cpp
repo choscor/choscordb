@@ -2,7 +2,8 @@
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
 #include "widgets/sql_editor/sql_editor.h"
-#include <QComboBox>
+#include <QActionGroup>
+#include <QMenu>
 
 namespace choscordb {
 namespace {
@@ -42,15 +43,21 @@ void QueryWorkspace::formatSql(bool minify, quint8 indent, bool uppercaseKeyword
 void QueryWorkspace::setupRowLimit() {
     if (!widgets_.rowLimit)
         return;
-    for (const auto choice : EngineAdapter::rowLimitChoices())
-        widgets_.rowLimit->addItem(choice == 0 ? tr("No row limit") : tr("%L1 rows").arg(choice),
-                                   choice);
-    connect(widgets_.rowLimit, &QComboBox::activated, this, [this](int index) {
+    auto* limits = new QActionGroup(widgets_.rowLimit);
+    for (const auto choice : EngineAdapter::rowLimitChoices()) {
+        auto* action =
+            widgets_.rowLimit->addAction(choice == 0 ? tr("No limit") : tr("%L1 rows").arg(choice));
+        action->setData(choice);
+        action->setCheckable(true);
+        limits->addAction(action);
+    }
+    connect(limits, &QActionGroup::triggered, this, [this](const QAction* action) {
         const auto connection = selectedConnection();
         if (!connection)
             return;
-        const auto limit = widgets_.rowLimit->itemData(index).toUInt();
+        const auto limit = action->data().toUInt();
         connectionRowLimits_.insert(*connection, limit);
+        syncRowLimit();
         const auto profile = connectionProfiles_.value(*connection);
         if (profile.isEmpty())
             return;
@@ -69,11 +76,13 @@ void QueryWorkspace::syncRowLimit() {
     if (!widgets_.rowLimit)
         return;
     const auto connection = selectedConnection();
-    widgets_.rowLimit->setEnabled(connection.has_value());
-    const auto index = widgets_.rowLimit->findData(
-        connection ? connectionRowLimits_.value(*connection) : quint32(0));
-    if (index >= 0 && index != widgets_.rowLimit->currentIndex())
-        widgets_.rowLimit->setCurrentIndex(index);
+    widgets_.rowLimit->menuAction()->setEnabled(connection.has_value());
+    const auto limit = connection ? connectionRowLimits_.value(*connection) : quint32(0);
+    for (auto* action : widgets_.rowLimit->actions())
+        if (action->data().toUInt() == limit) {
+            action->setChecked(true);
+            widgets_.rowLimit->setTitle(tr("Row limit: %1").arg(action->text()));
+        }
 }
 
 void QueryWorkspace::toggleSqlComment(bool block) {

@@ -16,6 +16,7 @@
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/icons.h"
 #include "design_system/menu/menu.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
@@ -31,7 +32,6 @@
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QAction>
-#include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
@@ -83,7 +83,6 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto save = ui.save;
     const auto saveAs = ui.saveAs;
     const auto newConnection = ui.newConnection;
-    const auto viewMenu = ui.viewMenu;
     const auto addConnection = ui.addConnection;
     const auto savedConnections = ui.savedConnections;
     const auto tree = ui.tree;
@@ -92,27 +91,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto cancel = ui.cancel;
     const auto cancelButton = ui.cancelButton;
     const auto querySettings = ui.querySettings;
-    const auto results = ui.results;
-    const auto empty = ui.empty;
-    const auto grid = ui.grid;
-    const auto compactState = ui.compactState;
-    const auto durationMetric = ui.durationMetric;
-    const auto pageMetric = ui.pageMetric;
-    const auto rowsMetric = ui.rowsMetric;
-    const auto visibleSizeMetric = ui.visibleSizeMetric;
-    const auto previousPage = ui.previousPage;
-    const auto nextPage = ui.nextPage;
-    const auto exportResult = ui.exportResult;
-    const auto addResultRow = ui.addResultRow;
-    const auto deleteResultRows = ui.deleteResultRows;
-    const auto restoreResultRows = ui.restoreResultRows;
-    const auto nullResultCell = ui.nullResultCell;
-    const auto discardResultEdits = ui.discardResultEdits;
-    const auto applyResultEdits = ui.applyResultEdits;
-    const auto resultEditReason = ui.resultEditReason;
-    const auto messages = ui.messages;
+    const auto grid = ui.result.grid;
     connect(completion_, &EditorCompletionController::partialCatalog, this,
-            [resultFooter = ui.resultFooter, partialShown = false](bool partial) mutable {
+            [resultFooter = ui.result.footer, partialShown = false](bool partial) mutable {
                 if (resultFooter->state() == design::StatusLine::State::Error)
                     return;
                 if (partial && !partialShown)
@@ -141,23 +122,13 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         if (!allowDocumentChange())
             return;
         auto* closing = editors_->widget(index);
-        if (auto* object = qobject_cast<ObjectExplorer*>(closing);
-            object && !object->resolvePendingChanges())
-            return;
-        auto* editor = qobject_cast<SqlEditor*>(closing);
-        if (editor && editor->isModified() &&
-            !ConfirmationDialog::confirm(
-                this, tr("Discard changes?"), tr("The changes in this query are not saved."),
-                tr("Discard changes"), ConfirmationDialog::Consequence::Destructive))
-            return;
-        if (!allowDocumentChange())
-            return;
-        editors_->removeTab(index);
-        closing->deleteLater();
-        if (!editors_->count())
-            showScreen(Screen::Start);
-        if (recovery_)
-            recovery_->changed();
+        if (auto* object = qobject_cast<ObjectExplorer*>(closing))
+            object->resolvePendingChanges([this, tab = QPointer<QWidget>(closing)](bool resolved) {
+                if (resolved && tab)
+                    closeDocument(tab);
+            });
+        else
+            closeDocument(closing);
     });
     connect(open, &QAction::triggered, this, [this] {
         if (!allowDocumentChange())
@@ -201,6 +172,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             [savedDirectory] { return prepareSavedSqlDirectory(savedDirectory); }));
     };
     connect(save, &QAction::triggered, this, [this, savedDirectory, promptSaveSql] {
+        if (auto* object = currentObject()) {
+            object->saveChanges();
+            return;
+        }
         auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());
         if (!editor)
             return;
@@ -218,46 +193,19 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         promptSaveSql(editor, tr("Save SQL file as"), suggested, editor->filePath().isEmpty());
     });
     connect(run, &QAction::triggered, this, [this] { showScreen(Screen::Sql); });
-    workspace_ =
-        new QueryWorkspace({run,
-                            runAll,
-                            cancel,
-                            newConnection,
-                            nextPage,
-                            empty,
-                            messages,
-                            grid,
-                            [this] { return qobject_cast<SqlEditor*>(editors_->currentWidget()); },
-                            this,
-                            previousPage,
-                            exportResult,
-                            storagePath,
-                            nullptr,
-                            false,
-                            addResultRow,
-                            deleteResultRows,
-                            nullResultCell,
-                            applyResultEdits,
-                            discardResultEdits,
-                            {},
-                            restoreResultRows,
-                            compactState,
-                            durationMetric,
-                            pageMetric,
-                            rowsMetric,
-                            visibleSizeMetric,
-                            resultEditReason,
-                            ui.resultEditBar,
-                            ui.rowLimit,
-                            ui.safetyLevel,
-                            ui.connectionTag,
-                            ui.statementResults,
-                            ui.stopOnFirstError,
-                            ui.explain,
-                            ui.connectionToneLine,
-                            ui.undoResultEdit,
-                            ui.redoResultEdit},
-                           this);
+    auto widgets = ui.result.workspaceWidgets(
+        run, runAll, cancel, newConnection,
+        [this] { return qobject_cast<SqlEditor*>(editors_->currentWidget()); }, this);
+    widgets.storagePath = storagePath;
+    widgets.header = ui.resultHeader;
+    widgets.rowLimit = ui.rowLimit;
+    widgets.safetyLevel = ui.safetyLevel;
+    widgets.connectionTag = ui.connectionTag;
+    widgets.statementResults = ui.statementResults;
+    widgets.stopOnFirstError = ui.stopOnFirstError;
+    widgets.explain = ui.explain;
+    widgets.connectionToneLine = ui.connectionToneLine;
+    workspace_ = new QueryWorkspace(std::move(widgets), this);
     preferences_->addGrid(workspace_);
     connect(workspace_, &QueryWorkspace::foreignKeyRequested, this, &MainWindow::openReferencedRow);
     const auto widths = resultColumnWidths_;
@@ -300,18 +248,11 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         fit->fitting = false;
         fit->fitted = true;
     });
-    connect(workspace_, &QueryWorkspace::executionStateChanged, results,
-            [results](QueryState state) {
-                const auto pane = EngineAdapter::queryPresentation(state).pane;
-                if (pane != ResultPane::Unchanged)
-                    results->setCurrentIndex(pane == ResultPane::Messages ? 1 : 0);
-            });
-    connect(qApp, &QApplication::focusChanged, this,
-            [this, toolbar = cancelButton->parentWidget()](QWidget* old, QWidget*) {
-                if (old && old->parentWidget() == toolbar && !old->isEnabled() &&
-                    editors_->currentWidget())
-                    editors_->currentWidget()->setFocus();
-            });
+    followExecutionPane(workspace_, ui.result.views);
+    auto* toolbar = cancelButton->parentWidget();
+    design::moveLostFocus(toolbar, [toolbar, tabs = QPointer<QTabWidget>(editors_)]() -> QWidget* {
+        return tabs && toolbar->isVisible() ? tabs->currentWidget() : nullptr;
+    });
     auto* objectExplorer = makeObjectExplorer();
     objectExplorer->hide();
     initialObjectExplorer_ = objectExplorer;
@@ -689,29 +630,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 }
                 submissionError_ = error;
             });
-    auto* refreshSaved = viewMenu->addAction(tr("Refresh saved connections"));
-    refreshSaved->setObjectName("refreshSavedConnections");
-    const QList<QStringList> viewGroups{
-        {"showStart", "showSql", "showObjects", "showHistory"},
-        {"quickSwitch", "listEditorTabs", "focusConnections"},
-        {"toggleSidebar", "resetLayout"},
-        {"refreshSavedConnections"},
-        {"openDesignSystemPreview"},
-    };
-    const auto viewActions = viewMenu->actions();
-    for (auto* action : viewActions)
-        viewMenu->removeAction(action);
-    for (const auto& group : viewGroups) {
-        bool separated = viewMenu->actions().isEmpty();
-        for (const auto& name : group)
-            for (auto* action : viewActions)
-                if (action->objectName() == name) {
-                    if (!std::exchange(separated, true))
-                        viewMenu->addSeparator();
-                    viewMenu->addAction(action);
-                }
-    }
-    connect(refreshSaved, &QAction::triggered, this, refreshProfiles);
+    connect(findChild<QAction*>("refreshSidebar"), &QAction::triggered, this, refreshProfiles);
     refreshProfiles();
     connect(querySettings, &QAction::triggered, this,
             [this] { preferences_->open(PreferencesPage::Results); });

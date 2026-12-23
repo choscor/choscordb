@@ -2,12 +2,40 @@
 
 ## [Unreleased]
 
+- The menu bar has a new order: File, Edit, View, Query, Rows, Database, Window and Help. Rows and Database are new, and Window now shows on Windows and Linux. Export result is in File, the SQL text commands are in Query, and Workspace recovery is in Help. Items that cannot run now are gray.
+- View has new items for Saved queries, the views of a table and full screen. Database has Edit connection and Disconnect. Help opens the list of keyboard shortcuts.
+- Start page, SQL workspace, Object explorer, Refresh saved connections and Query preferences are no longer in the menu bar. Quick search opens the first three. Refresh sidebar (F5) also refreshes the saved connections.
+- Preferences is now Settings, Cancel query is now Stop, and Editor tabs is now All tabs.
+- These shortcuts did nothing and now work: switch connection, refresh rows, next and previous view, next and previous page, export result, show results, and go to tab 1 to 9.
+- Changed keys: on macOS, Complete SQL is Option+Esc, Choose columns is Option+Command+C, Replace is Option+Command+F and Show results is Control+`. On Windows and Linux, the next and previous result pages are Alt+Page Down and Alt+Page Up, and Replace is always Ctrl+H. Manage databases has no key.
+- New keys: Ctrl+Tab and Ctrl+Shift+Tab change the tab from each part of the window, and F11 (Control+Command+F on macOS) changes to full screen. F1 opens the help on Windows and Linux.
+- Copy, Paste, Undo, Redo, Select all and Find now act on the part of the window that has the focus. Copy works in table data, Find goes to the row filter in a table tab, and Save opens the review of the table changes.
+- The right-click menu of a row is shorter. Set value, Quick filter, Copy as and View as JSON are submenus.
+- Each shortcut that you can change in Settings > Keyboard shortcuts can now be saved. A key that you already use stays with your command when a new command has the same default key.
+- Added DuckDB connections with their own profile choice and logo. Open a `.duckdb` file or an in-memory database, browse and edit tables, import and export data, change table structures, and show DDL, ER diagrams and query plans. A backup copies the database into a new file.
+- DuckDB uses a separate engine, so ChoscorDB stays small for everyone else. The connection dialog downloads it one time (20 to 29 MB) after you click Download engine, shows the progress and checks the file before it installs it.
+- Saving the first DuckDB connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- The query plan fits each column to its text and hides the columns that a database does not supply.
+- Added SQL Server and Azure SQL connections with their own profile choice and logo. Run scripts with `GO` batches, browse and edit tables, import files, change table structures, and show DDL, ER diagrams and query plans. No client library is necessary.
+- Saving the first SQL Server connection upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- PostgreSQL connections now work with CockroachDB: a table opens, its DDL shows and the schema has its ER diagram. YugabyteDB is also tested.
+- MySQL connections now open table data on TiDB. TiDB cannot enforce read-only sessions, so a TiDB connection with the read-only safety level does not open and says why.
+- Test connection now also checks that the server can open a read-only session when the safety level is read-only.
+- PostgreSQL query results no longer say "rows affected" with a wrong count for a SELECT.
+- Fixed a crash when a PostgreSQL-compatible server returns catalog data that ChoscorDB does not expect. It now shows an error.
+- The connection dialog has tabs for General, SSL, SSH tunnel, and Labels and safety. The type and the name stay above the tabs.
+- Set up SSL in the connection dialog: turn on Use SSL, choose Require, Verify CA or Full verification, and select a CA file, a client certificate and a client key. PEM files and PKCS#12 files work.
+- A connection that has a CA file now trusts only the authorities in that file, not also the system certificates. SSL failures say what is wrong and what to change.
+- The selected tab in the connection dialog, the sidebar and the result area is easier to see in Dark.
+- Errors in dialogs now have more space and rounded corners.
+- Fixed a new connection that had the title of an edited one and empty label and safety choices, focus that moved after a connection test, a success message that showed with a connection failure, and a Tab key that did not follow the order of the fields.
 - Undo and redo staged grid changes with toolbar buttons, Ctrl+Z and Ctrl+Shift+Z, or the Edit menu, in SQL results and object data. This includes cell edits, NULL, paste, added, duplicated, deleted and restored rows, and Discard. Applied changes are saved in the database and cannot be undone.
 - Each failure now shows one time and says what failed and what to do next. A failed command, connection or file shows one notification that stays until you close it, instead of a dialog or a line in Messages. A failed query stays in Messages, and a failed filter shows below the filter bar and keeps the previous result.
 - A filter error now names the wrong column or part and tells you how to correct it, without internal SQL, and the filter field gets a red border. The filter bar shows only while Results is open.
 - A deleted row is now red in each cell, and one continuous line crosses it. A selected or hovered cell keeps the color of its change in a deeper shade.
 - A changed cell shows only its fill, without a border on its left.
 - The status line now fills the full width of the result pane.
+- Fixed query tabs that stayed disconnected after a restart when you opened their connection again.
 
 ## [0.2.1]
 

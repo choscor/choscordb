@@ -1,5 +1,6 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
+#include "app/object_pane_tabs.h"
 #include "app/pin_store.h"
 #include "app/pinned_tree_model.h"
 #include "app/query_workspace.h"
@@ -7,6 +8,7 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -71,7 +73,7 @@ class PinnedMenuProbe : public QObject {
         if (event->type() != QEvent::Show || object->objectName() != QStringLiteral("pinnedMenu"))
             return false;
         auto* menu = qobject_cast<QMenu*>(object);
-        auto* action = menu ? menu->findChild<QAction*>("unpinPinnedObject") : nullptr;
+        auto* action = menu ? menuAction(menu, "unpinPinnedObject") : nullptr;
         if (action) {
             for (auto* entry : menu->actions()) {
                 actionTexts.append(entry->text());
@@ -93,7 +95,7 @@ class DescendantPinProbe : public QObject {
         if (event->type() != QEvent::Show)
             return false;
         auto* menu = qobject_cast<QMenu*>(object);
-        auto* pin = menu ? menu->findChild<QAction*>("pinObject") : nullptr;
+        auto* pin = menu ? menuAction(menu, "pinObject") : nullptr;
         if (pin && pin->isEnabled()) {
             sawPin = true;
             QTimer::singleShot(0, menu, [menu, pin] {
@@ -379,7 +381,8 @@ class PinningFlowTest : public QObject {
                          pin.parentObjectId);
             QTRY_VERIFY(tabs->currentWidget());
             QCOMPARE(tabs->currentWidget()->property("objectId").toString(), pin.parentObjectId);
-            auto* panes = tabs->currentWidget()->findChild<QTabBar*>("objectTabs");
+            auto* panes =
+                tabs->currentWidget()->findChild<choscordb::ObjectPaneTabs*>("objectPanes");
             QVERIFY(panes);
             QTRY_VERIFY2(panes->currentIndex() == (pin.kind == "index" ? 1 : 2),
                          qPrintable(QStringLiteral("kind=%1 pane=%2 status=%3")
@@ -782,7 +785,7 @@ class PinningFlowTest : public QObject {
         pins->customContextMenuRequested(pins->visualRect(goodRoot).center());
         QTRY_VERIFY(window.findChild<QMenu*>("pinnedMenu"));
         for (auto* menu : window.findChildren<QMenu*>("pinnedMenu")) {
-            QVERIFY(menu == pinMenu || !menu->findChild<QAction*>("refreshFailedRow"));
+            QVERIFY(menu == pinMenu || !menuAction(menu, "refreshFailedRow"));
             menu->close();
         }
         QVERIFY(pins->isExpanded(goodRoot));

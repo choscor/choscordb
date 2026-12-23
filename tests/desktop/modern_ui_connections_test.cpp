@@ -6,6 +6,7 @@
 #include "design_system/spinner/spinner.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
 #include "toast_checks.h"
@@ -220,7 +221,7 @@ void ModernUiTest::savedProfileSelectionSurvivesRefreshEditAndDeletionOnlyForExi
                               profiles->visualItemRect(item).center());
         }
         QTRY_COMPARE(tree->model()->rowCount(), 2);
-        window.findChild<QAction*>("refreshSavedConnections")->trigger();
+        window.findChild<QAction*>("refreshSidebar")->trigger();
         QTRY_VERIFY(find(alpha.id) && find(beta.id));
         QVERIFY(find(alpha.id)->isSelected());
         QVERIFY(find(beta.id)->isSelected());
@@ -449,9 +450,9 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
         menu->mapToGlobal(QPoint()) + QPoint(choscordb::design::detail::menuShadowMargin(),
                                              choscordb::design::detail::menuShadowMargin());
     QCOMPARE(panel, event.globalPos());
-    auto* duplicate = menu->findChild<QAction*>("duplicateSavedConnection");
+    auto* duplicate = menuAction(menu, "duplicateSavedConnection");
     QVERIFY(duplicate);
-    auto* remove = menu->findChild<QAction*>("deleteSavedConnection");
+    auto* remove = menuAction(menu, "deleteSavedConnection");
     QVERIFY(remove);
     const auto removeAt = menu->actions().indexOf(remove);
     QCOMPARE(removeAt, menu->actions().size() - 1);

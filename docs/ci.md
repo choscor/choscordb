@@ -3,6 +3,18 @@
 This page tells you how to run the quality gates of ChoscorDB and how to fix a finding.
 The gate scripts own their rules. Each finding names its file, its line and the fix.
 
+## Test levels
+
+The checks become stricter as a change comes nearer to the users.
+
+| Level | When | What must be green |
+| --- | --- | --- |
+| Light | Before a pull request goes into `next` | `quality.py light`, and the CTest targets that the change affects. They run on your computer. |
+| Full | Before a batch goes into `main` | The full suite in [Batches](#batches) |
+| Release | Before a release is public | The [release gate](#release-gate) on the release tag |
+
+Put a new check in the lightest level where it is fast. Put a slow check in the full level or the release level.
+
 ## Run the gates
 
 `scripts/ci/quality.py` is the one entry point.
@@ -12,6 +24,7 @@ Run it from the repository root:
 
 ```sh
 python3 -m pip install -r scripts/ci/requirements.txt
+python3 scripts/ci/quality.py light
 python3 scripts/ci/quality.py fast
 python3 scripts/ci/quality.py native-dependencies
 python3 scripts/ci/quality.py full
@@ -19,6 +32,15 @@ python3 scripts/ci/quality.py full
 
 To run one stage, give its name, for example `python3 scripts/ci/quality.py ui-policy`.
 To run more stages, give more names.
+`light` finds the files that differ from `origin/next`. To use a different base, add `--base <ref>`.
+It runs each gate that needs no build. Then it runs these stages only for the crates that the change affects:
+
+- Clippy for each changed crate and for each crate that depends on it.
+- The tests of each changed crate.
+- The TLA+ stages for a change in `specs/` or `crates/core`.
+- `cargo-deny` for a change of the Cargo dependencies.
+
+`fast` runs the same gates and the Rust stages for the whole workspace.
 `full` runs `fast`, then `native-build` and `native-tests`.
 Run `native-dependencies` one time before `full`.
 It installs the pinned Qt and QScintilla in `build/ci`, and the native stages never use `build/dev`.
@@ -41,6 +63,9 @@ It installs the pinned Qt and QScintilla in `build/ci`, and the native stages ne
 | `perf-policy` | Code patterns that become slow with large data. |
 | `layer-policy` | The layer order of desktop includes and crate dependencies. |
 | `drop-policy` | Rust code that drops an error through a lint suppression or an underscore binding. |
+| `panic-policy` | Rust library code that can panic and stop the app. |
+| `wait-policy` | App code that waits for a fixed time. |
+| `function-policy` | The length of each function, and the complexity of code that can change or lose data. |
 | `source-inventory` | Dead and copied native code. |
 | `docs-policy` | Documentation links, the code map and sentence length. |
 | `comment-policy` | No comments in first-party code. |
@@ -76,6 +101,9 @@ A marker without a reason does not count.
 | `perf-policy` | `// perf-ok: <reason>` | None |
 | `layer-policy` | None | `INCLUDE_EXCEPTIONS` in `scripts/ci/layer_policy.py` |
 | `drop-policy` | None | `scripts/ci/drop_policy_baseline.json` |
+| `panic-policy` | None | `scripts/ci/panic_policy_baseline.json` |
+| `wait-policy` | None | `scripts/ci/wait_policy_baseline.json` |
+| `function-policy` | None | `scripts/ci/function_policy_baseline.json` |
 | `cpp-ownership` | `// ui-budget: <reason>` for a UI number that is equal to a Rust limit | `scripts/ci/cpp_ownership_exceptions.json` |
 | `source-inventory` | None | `EXCEPTIONS` in `scripts/ci/source_inventory.py` |
 | `docs-policy` | `<!-- docs-ok: <reason> -->` | None |
@@ -89,7 +117,7 @@ Put a Rust lint exception in `#[allow(<lint>, reason = "<reason>")]` on the smal
 ## Gates
 
 Each gate prints one line for each finding.
-To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `source_inventory.py` or `docs_policy.py`.
+To see the findings as JSON, add `--json` to `cpp_ownership.py`, `ui_consistency.py`, `perf_policy.py`, `layer_policy.py`, `drop_policy.py`, `panic_policy.py`, `wait_policy.py`, `function_policy.py`, `source_inventory.py` or `docs_policy.py`.
 `ui-policy` also makes sure that the design system builds each style sheet in `style/stylesheet.cpp`.
 
 ### cpp-size
@@ -149,6 +177,41 @@ The gate counts two sites in each Rust file under `crates/`: a suppression of `l
 Clippy does not examine a `let _name =` binding, so it can drop a `Result` silently.
 A file must not have more sites than `scripts/ci/drop_policy_baseline.json` permits. When you remove a site, lower the baseline.
 Propagate the error with `?`. If a rollback fails after a first error, return the first error and keep the rollback error in it.
+
+### Baselines that only go down
+
+`drop-policy`, `panic-policy`, `wait-policy` and `function-policy` use a baseline file.
+The baseline records the sites that existed when the gate started.
+A change must not add a site or make a recorded function larger.
+When you remove a site or make a function smaller, the gate also fails until the baseline agrees.
+Add `--lower` to the gate command to correct the baseline. For example, run `python3 scripts/ci/panic_policy.py --lower`.
+`--lower` never raises a value and never adds a value.
+If a merge makes a conflict in a baseline file, keep one side and run the gate with `--lower`.
+If you move a recorded function to a different file, move its baseline entry by hand.
+
+### panic-policy
+
+Run `python3 scripts/ci/panic_policy.py --json`.
+The gate counts `unwrap`, `expect`, panic macros and unchecked index operations in the library code of each crate.
+It does not read tests. It cannot know that an index is always in range, so it counts each index.
+Return a typed error with `?`. For a list or a string, use `get`, `first`, `strip_prefix` or an iterator.
+
+### wait-policy
+
+Run `python3 scripts/ci/wait_policy.py --json`.
+A fixed wait is too short on a slow computer and too long on a fast computer.
+Wait for the event: a signal, a channel, a `Condvar` or a process exit.
+A time limit is not a fixed wait. Use `tokio::time::timeout`, or `sleep_until` with the deadline.
+The gate also counts `processEvents`, because a nested event loop turn can delete the caller.
+
+### function-policy
+
+Run `python3 scripts/ci/function_policy.py --json`.
+A new function has a maximum of 60 lines. The rule comes from the NASA rule that a function fits on one page.
+A function in `DATA_SAFETY_FILES` also has a maximum complexity of 15.
+The list has the files for SQL safety, grid edits, import, restore and recovery. Add each new file of this type.
+The complexity is one plus the number of branches: conditions, loops, match arms, `&&` and `||`.
+The gate does not count the `?` operator of Rust.
 
 ### source-inventory
 
@@ -210,50 +273,79 @@ The permitted types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `
 A subject that starts with `Merge branch`, `Merge pull request` or `Merge remote-tracking branch` is permitted.
 This check needs a base ref, so it is not a `fast` stage.
 
-## Quick checks and batches
+## Batches
 
-A small pull request goes into the branch `next` and gets the quick checks only.
-One pull request from `next` into `main` then runs the full suite one time for the batch.
+Each pull request goes into the branch `next` immediately, whatever its size. No workflow runs for it.
+One pull request into `main` then runs the full suite one time for the batch.
 
 | Pull request into | Checks that run |
 | --- | --- |
-| `next`, or another work branch | `quick.yml`, `codeql.yml` and `security.yml`, all on Linux |
-| `main` | The full suite: `ci.yml`, `coverage.yml`, `oracle-integration.yml`, `cross-platform-release.yml`, `codeql.yml` and `security.yml` |
+| `next`, or another work branch | None. Run the light level on your computer first. |
+| `main` | The full suite: each workflow in the table below that has a pull request trigger |
 
 To merge a batch:
 
-1. Merge the small pull requests into `next`.
-2. Open a pull request from `next` into `main` only when the batch is ready. Each later push to `next` starts the full suite again.
-3. If a check fails, fix it with a small pull request into `next`.
-4. Merge with a merge commit. A squash makes the two branches diverge.
-5. Move `next` to the new `main` with `git push origin origin/main:next`.
+1. Merge the pull requests into `next`. Fix a conflict in the pull request.
+2. Make a branch from the tip of `next`, and open a pull request from it into `main`.
+   Thus `next` can take more changes, and they do not start the full suite again.
+3. If a check fails, push the fix to the batch branch.
+   Then merge the batch branch into `next`.
+4. Merge the pull request with a merge commit. A squash makes the branches diverge.
+5. Merge `main` into `next`.
 
 - An urgent fix can go directly into `main`. It then runs the full suite alone.
-- Quick checks do not find a failure that occurs only on macOS or Windows, or only with a live database. The batch finds it.
-- `Quick checks passed` is the one result to require on `next`. It fails if a job fails, is cancelled or does not run.
-- `scripts/ci/change_scope.py` skips the Rust and native jobs only when a change touches documentation only.
-- `test_workflows.py` makes sure that the quick jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
+- The batch finds a failure later than a check on each pull request. The commits on `next` show which change caused it.
+- `Linux checks passed` is one result for all Linux jobs. It fails if a job fails, is cancelled or does not run.
+- `scripts/ci/change_scope.py` skips the Rust and native Linux jobs only when a change touches documentation only.
+- `test_workflows.py` makes sure that the Linux jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
+- It also makes sure that a pull request or a push starts a workflow only on `main` or `master`.
 - The full suite has no path filter, because a required check that does not start blocks the merge.
-- Only a push to `next` writes the compiler cache, so a pull request cannot fill the cache storage.
+- Only a job that needs macOS runs on macOS, because GitHub gives few macOS runners. The other jobs run on Linux.
+- The native Linux job also has a live PostgreSQL server, so the PostgreSQL tests of the app run there.
+- Only a push to `main` writes the compiler cache, so a pull request cannot fill the cache storage.
+
+## Release gate
+
+`release-gate.yml` runs each check on the release tag: the full suite, the weekly checks and the tagged packages.
+Start it on the tag, not on a branch:
+
+```sh
+gh workflow run release-gate.yml --ref vX.Y.Z
+```
+
+- It refuses a ref that is not a stable `vX.Y.Z` tag on a commit of `main`.
+- `Release gate passed` fails if one workflow fails, is cancelled or does not run.
+- `publish.py` refuses a release when the newest gate run of the source commit is not green. A dry run does the same check.
+- `test_workflows.py` makes sure that the gate calls each workflow. A new workflow must have a `workflow_call` trigger and a job in the gate.
+- The run also keeps the Windows and Linux candidates as artifacts.
 
 ## Workflows
 
+The release gate also calls each other workflow.
 `scripts/ci/test_workflows.py` checks the permissions, timeouts, pins, runners and live-server jobs of the workflows.
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `quick.yml` | Pull requests into other branches than `main` or `master`, pushes to `next`, manual | Change scope, repository gates, Rust, native build and tests, one result |
-| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Deterministic quality, Rust and native, native static analysis, PostgreSQL 17 integration, MySQL 8.4 integration |
+| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, one result |
+| `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust, native build and tests, native static analysis |
+| `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
-| `security.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
-| `codeql.yml` | Pull requests, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
+| `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
+| `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
+| `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
+| `duckdb-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | DuckDB integration on Linux, macOS and Windows, with the engine that ChoscorDB downloads |
+| `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
+| `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
+| `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
 | `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
-- The Rust and native job sets `MACOSX_DEPLOYMENT_TARGET=13.0`. This does not prove that ChoscorDB starts on macOS 13.
+- The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - In static analysis, `choscordb-clang-tidy` does not block yet, `choscordb-header-check` blocks and `choscordb-iwyu` is advisory.
-- Coverage has no minimum percentage. Do not add the Rust and C++ percentages together.
+- `macos_package_check.py` uses an ad hoc signature and the rehearsal identity. It does not check the Developer ID signature or notarization.
+- `coverage_policy.py` rejects line coverage below `scripts/ci/coverage_baseline.json`. Increase the minimum when coverage increases. Do not decrease it to get a green check.
+- Do not add the Rust and C++ percentages together.
 - Sanitizers instrument first-party C++ only.
 - The timing stress job has four shards. Each shard takes each fourth CTest entry and repeats it 20 times.
 - Read [Tests and fixtures](testing.md) to run the database fixtures on your computer.
@@ -281,7 +373,7 @@ Dependabot proposes weekly updates for Cargo, pip and GitHub Actions. It never m
 
 `scripts/ci/bootstrap_qscintilla.py` builds QScintilla from the pinned Riverbank source archive into an isolated prefix.
 It does not change the system Qt installation.
-To build it for a local Qt 6.8 or later, run:
+To build it for a local Qt 6.12 or later, run:
 
 ```sh
 python3 scripts/ci/bootstrap_qscintilla.py \

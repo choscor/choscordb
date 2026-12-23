@@ -156,3 +156,42 @@ fn unsupported_drivers_and_actions_return_a_typed_unsupported_error() {
     );
     assert_eq!(DatabaseActionKind::Create.label(), "New database");
 }
+
+#[test]
+fn sql_server_actions_use_t_sql() {
+    let create = DatabaseActionRequest {
+        collation: "Latin1_General_100_CI_AS_SC_UTF8".into(),
+        ..request("sqlserver", DatabaseActionKind::Create)
+    };
+    assert_eq!(
+        plan_database_action(&create).unwrap(),
+        "CREATE DATABASE \"sales\" COLLATE Latin1_General_100_CI_AS_SC_UTF8;"
+    );
+    let encoded = DatabaseActionRequest {
+        encoding: "UTF8".into(),
+        ..request("sqlserver", DatabaseActionKind::Create)
+    };
+    assert_eq!(
+        plan_database_action(&encoded).unwrap_err().kind,
+        ErrorKind::Unsupported
+    );
+    let rename = DatabaseActionRequest {
+        new_name: "n".repeat(100),
+        ..request("sqlserver", DatabaseActionKind::Rename)
+    };
+    assert_eq!(
+        plan_database_action(&rename).unwrap(),
+        format!(
+            "ALTER DATABASE \"sales\" MODIFY NAME = \"{}\";",
+            "n".repeat(100)
+        )
+    );
+    let long = DatabaseActionRequest {
+        name: "n".repeat(129),
+        ..request("sqlserver", DatabaseActionKind::Create)
+    };
+    assert_eq!(
+        plan_database_action(&long).unwrap_err().message,
+        "A database name has at most 128 characters."
+    );
+}

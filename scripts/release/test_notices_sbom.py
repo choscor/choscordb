@@ -59,7 +59,7 @@ class NoticesTest(unittest.TestCase):
             "choscordb.app/Contents/Frameworks/libqscintilla.dylib": b"qsci",
             "choscordb.app/Contents/Frameworks/QtCore.framework/Versions/A/QtCore": b"qt",
             "choscordb.app/Contents/Frameworks/QtCore.framework/Versions/A/Resources/Info.plist": plistlib.dumps(
-                {"CFBundleShortVersionString": "6.8", "CFBundleVersion": "6.8.3"}
+                {"CFBundleShortVersionString": "6.12", "CFBundleVersion": "6.12.1"}
             ),
             "choscordb.app/Contents/PlugIns/platforms/libqcocoa.dylib": b"plugin",
         }
@@ -112,7 +112,7 @@ class NoticesTest(unittest.TestCase):
         (self.qt / "source.json").write_text(
             json.dumps(
                 {
-                    "version": "6.8.3",
+                    "version": "6.12.1",
                     "license": "GPL-3.0-only",
                     "url": "https://example.org/qt",
                 }
@@ -122,7 +122,7 @@ class NoticesTest(unittest.TestCase):
         qt_record = json.loads((self.qt / "source.json").read_text())
         qt_record["modules"] = {
             "qtbase": {
-                "version": "6.8.3",
+                "version": "6.12.1",
                 "sha256": generator.QT_SOURCE_HASHES["qtbase"],
                 "copied_files": [
                     {
@@ -215,7 +215,7 @@ class NoticesTest(unittest.TestCase):
             self.stage,
             self.metadata,
             self.qt,
-            "6.8.3",
+            "6.12.1",
             self.source,
             self.licenses,
             self.root / name,
@@ -339,13 +339,13 @@ class NoticesTest(unittest.TestCase):
         )
         info.write_bytes(
             plistlib.dumps(
-                {"CFBundleShortVersionString": "6.8", "CFBundleVersion": "6.8.4"}
+                {"CFBundleShortVersionString": "6.12", "CFBundleVersion": "6.12.2"}
             )
         )
         self.refresh_manifest()
         with self.assertRaisesRegex(ValueError, "Qt framework versions"):
             self.generate("wrong-qt-patch")
-        info.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "6.8"}))
+        info.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "6.12"}))
         self.refresh_manifest()
         with self.assertRaisesRegex(ValueError, "Qt framework versions"):
             self.generate("unknown-qt-patch")
@@ -369,7 +369,7 @@ class NoticesTest(unittest.TestCase):
             if r["relationshipType"] == "CONTAINS"
             and "/icons/" in files[r["relatedSpdxElement"]]
         }
-        self.assertEqual(len(icons), 41)
+        self.assertEqual(len(icons), 43)
         self.assertEqual(icons["caret-up-down.svg"], "Phosphor Icons")
         self.assertEqual(icons["grid-four.svg"], "Phosphor Icons")
         self.assertEqual(icons["arrow-up.svg"], "Phosphor Icons")
@@ -384,6 +384,8 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(icons["mysql.svg"], "devicon")
         self.assertEqual(icons["mariadb.svg"], "ChoscorDB")
         self.assertEqual(icons["oracle.svg"], "ChoscorDB")
+        self.assertEqual(icons["sqlserver.svg"], "devicon")
+        self.assertEqual(icons["duckdb.svg"], "ChoscorDB")
         unknown = self.stage / "choscordb.app/Contents/Resources/icons/mystery.svg"
         unknown.write_bytes(b"unreviewed")
         self.refresh_manifest()
@@ -530,7 +532,7 @@ class NoticesTest(unittest.TestCase):
         (self.qt / "source.json").write_text(json.dumps(record))
         with self.assertRaisesRegex(ValueError, "version"):
             self.generate()
-        record["version"] = "6.8.3"
+        record["version"] = "6.12.1"
         (self.qt / "source.json").write_text(json.dumps(record))
         original = self.source.read_bytes()
         self.source.write_bytes(original + b" ")
@@ -721,7 +723,7 @@ class NoticesTest(unittest.TestCase):
         (self.qt / "qtsvg/LICENSE").write_bytes(b"svg license")
         record = json.loads((self.qt / "source.json").read_text())
         record["modules"]["qtsvg"] = {
-            "version": "6.8.3",
+            "version": "6.12.1",
             "sha256": generator.QT_SOURCE_HASHES["qtsvg"],
             "copied_files": [
                 {

@@ -243,7 +243,7 @@ fn insert_delete_and_default_values_respect_dialect() {
                 GridEditDriver::Mysql => {
                     "DELETE FROM `db`.`items` WHERE `id` <=> ? AND `title` <=> ?"
                 }
-                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
+                _ => unreachable!(),
             }
         );
         assert_eq!(plan.statements[0].statement.expected_rows, Some(1));
@@ -255,7 +255,7 @@ fn insert_delete_and_default_values_respect_dialect() {
                     "INSERT INTO \"main\".\"items\" (\"title\") VALUES (?)"
                 }
                 GridEditDriver::Mysql => "INSERT INTO `db`.`items` (`title`) VALUES (?)",
-                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
+                _ => unreachable!(),
             }
         );
         assert_eq!(
@@ -272,7 +272,7 @@ fn insert_delete_and_default_values_respect_dialect() {
             match driver {
                 GridEditDriver::Sqlite => "INSERT INTO \"main\".\"items\" DEFAULT VALUES",
                 GridEditDriver::Mysql => "INSERT INTO `db`.`items` () VALUES ()",
-                GridEditDriver::Postgres | GridEditDriver::Oracle => unreachable!(),
+                _ => unreachable!(),
             }
         );
     }
@@ -608,5 +608,26 @@ fn oracle_results_are_not_editable_and_plans_fail_typed() {
     assert_eq!(
         plan_grid_edits(&input).unwrap_err(),
         GridEditError::DriverUnsupported
+    );
+}
+
+#[test]
+fn sql_server_edits_use_named_parameters_and_literal_nulls() {
+    let mut input = request(GridEditDriver::SqlServer);
+    input.object_read_only = false;
+    input.parameter_style = "@P".into();
+    input.rows.push(input.rows[0].clone());
+    input.rows[1].current[1] = Value::Null;
+    let statements = plan_grid_edits(&input).unwrap().statements;
+    let sql: Vec<_> = statements
+        .iter()
+        .map(|planned| planned.statement.sql.as_str())
+        .collect();
+    assert_eq!(
+        sql,
+        [
+            "UPDATE \"main\".\"items\" SET \"title\" = @P1 WHERE \"id\" = CONVERT(integer, @P2) AND CONVERT(nvarchar(max), \"title\") = @P3",
+            "UPDATE \"main\".\"items\" SET \"title\" = NULL WHERE \"id\" = CONVERT(integer, @P1) AND CONVERT(nvarchar(max), \"title\") = @P2",
+        ]
     );
 }

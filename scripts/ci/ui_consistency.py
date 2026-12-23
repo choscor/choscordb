@@ -51,6 +51,7 @@ DESIGN_COMPOSITES = {
     "QuickSearchDialog",
     "NavigationProfileDelegate",
     "PathRow",
+    "PendingBar",
     "RecentHistoryRowDelegate",
     "SegmentedControl",
     "StatusLine",
@@ -64,6 +65,7 @@ DESIGN_NON_VISUAL = {
     "PreviewWindow",
     "RowMark",
     "ThemeManager",
+    "WrapLayout",
 }
 STRUCTURAL_CONTROLS = {
     "QDialogButtonBox",

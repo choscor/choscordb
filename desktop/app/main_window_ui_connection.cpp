@@ -4,7 +4,6 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
-#include <QComboBox>
 #include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -14,24 +13,20 @@
 
 namespace choscordb {
 namespace {
-QComboBox* addSelect(QToolBar* toolbar, const char* name, const QString& label,
-                     const QString& tip) {
-    auto* select = new QComboBox(toolbar);
-    select->setObjectName(QString::fromLatin1(name));
-    select->setAccessibleName(label);
-    select->setToolTip(tip);
-    toolbar->addWidget(select);
-    return select;
-}
 QString tr(const char* text) {
     return QCoreApplication::translate("MainWindow", text);
 }
 }
 
 ConnectionToolbar buildConnectionToolbar(QToolBar* toolbar) {
-    auto* rowLimit =
-        addSelect(toolbar, "rowLimit", tr("Row limit for SELECT"), tr("Row limit for SELECT"));
-    rowLimit->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    auto* connection = new design::Button(tr("Choose connection"), toolbar);
+    connection->setObjectName("queryConnectionButton");
+    connection->setDesignIcon(design::Icon::Database);
+    connection->setTrailingIcon(design::Icon::CaretUpDown);
+    connection->setVariant(design::ButtonVariant::Outline);
+    connection->setButtonSize(design::ButtonSize::Small);
+    connection->setMaximumWidth(design::dimension(design::Dimension::DocumentTabWidth) * 2);
+    toolbar->addWidget(connection);
     auto* options = new design::Button({}, toolbar);
     options->setObjectName("queryOptionsButton");
     options->setAccessibleName(tr("Query options"));
@@ -42,13 +37,15 @@ ConnectionToolbar buildConnectionToolbar(QToolBar* toolbar) {
     toolbar->addWidget(options);
     auto* menu = new QMenu(options);
     menu->setObjectName("queryOptionsMenu");
+    auto* rowLimit = new QMenu(tr("Row limit"), menu);
+    rowLimit->setObjectName("rowLimitMenu");
     auto* safety = new QMenu(tr("Safety level"), menu);
     safety->setObjectName("safetyLevelMenu");
     safety->setToolTipsVisible(true);
     QObject::connect(options, &QPushButton::clicked, menu, [options, menu] {
         design::popupContextMenu(*menu, options->mapToGlobal(options->rect().bottomLeft()));
     });
-    return {rowLimit, menu, safety};
+    return {connection, rowLimit, menu, safety};
 }
 
 ResultFooterRow buildResultFooterRow(design::StatusLine* footer) {

@@ -256,7 +256,7 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
     toolbar->addWidget(clear_);
     toolbar->addWidget(open_);
     toolbar->addStretch();
-    footer_->configure({nullptr, status_, nullptr, nullptr, nullptr, page_, previous_, next_});
+    footer_->configure({nullptr, status_, nullptr, nullptr, page_, previous_, next_});
     footer_->pagingWidget()->setObjectName("historyPaging");
     layout->addWidget(footer_);
     auto* outer = new QVBoxLayout(this);

@@ -31,6 +31,12 @@ AppearanceLayoutDto appearanceDto(const AppearanceLayout& value) {
     dto.screen_name = toRust(value.screenName);
     return dto;
 }
+rust::Vec<ShortcutOverrideDto> shortcutDtos(const QList<ShortcutOverride>& shortcuts) {
+    rust::Vec<ShortcutOverrideDto> output;
+    for (const auto& shortcut : shortcuts)
+        output.push_back({toRust(shortcut.command), toRust(shortcut.sequence)});
+    return output;
+}
 }
 QueryPreferences::QueryPreferences() {
     const auto limits = query_preference_limits();
@@ -107,6 +113,14 @@ EditorPreferenceLimits EngineAdapter::editorPreferenceLimits() {
             limits.max_font_size,    limits.default_format_indent, limits.min_format_indent,
             limits.max_format_indent};
 }
+QStringList EngineAdapter::displacedShortcutDefaults(const QList<ShortcutDefault>& defaults,
+                                                     const QList<ShortcutOverride>& custom) {
+    rust::Vec<ShortcutDefaultDto> defaultKeys;
+    for (const auto& entry : defaults)
+        defaultKeys.push_back({toRust(entry.command), toRust(entry.sequence), entry.group});
+    return fromRustStrings(
+        displaced_shortcut_defaults(std::move(defaultKeys), shortcutDtos(custom)));
+}
 bool EngineAdapter::getQueryPreferences(quint64 token) {
     return submitRecovery(token,
                           [this, token] { return query_preferences_get(*d_->engine, token); });
@@ -161,12 +175,7 @@ bool EngineAdapter::setEditorPreferences(const EditorPreferences& preferences, q
         dto.font_size = preferences.fontSize;
         dto.format_indent = preferences.formatIndent;
         dto.format_uppercase_keywords = preferences.formatUppercaseKeywords;
-        for (const auto& shortcut : preferences.shortcuts) {
-            ShortcutOverrideDto value;
-            value.command = toRust(shortcut.command);
-            value.sequence = toRust(shortcut.sequence);
-            dto.shortcuts.push_back(std::move(value));
-        }
+        dto.shortcuts = shortcutDtos(preferences.shortcuts);
         return editor_preferences_set(*d_->engine, std::move(dto), token);
     });
 }

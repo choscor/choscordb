@@ -131,3 +131,30 @@ fn invalid_tables_and_drivers_return_a_typed_error() {
     assert_eq!(TriggerScript::Drop.label(), "Drop trigger");
     assert!(!TriggerScript::Create.needs_trigger());
 }
+
+#[test]
+fn sql_server_edits_a_trigger_in_place() {
+    let with = |definition: &str| TriggerScriptRequest {
+        definition: definition.into(),
+        ..request("sqlserver", "mssql:table:dbo:orders", "\"dbo\".\"orders\"")
+    };
+    let edit = |definition: &str| trigger_script(TriggerScript::Edit, &with(definition));
+    assert_eq!(
+        edit("-- CREATE\n/* x */ create TRIGGER t ON orders AS SELECT 1;\n").unwrap(),
+        "-- CREATE\n/* x */ ALTER TRIGGER t ON orders AS SELECT 1;"
+    );
+    assert_eq!(
+        edit("CREATE OR ALTER TRIGGER t ON orders AS SELECT 1").unwrap(),
+        "CREATE OR ALTER TRIGGER t ON orders AS SELECT 1;"
+    );
+    assert_eq!(edit("SELECT 1").unwrap_err().kind, ErrorKind::InvalidInput);
+    assert_eq!(
+        trigger_script(TriggerScript::Drop, &with("")).unwrap(),
+        "DROP TRIGGER \"dbo\".\"audit\"\"x\";"
+    );
+    assert!(
+        trigger_script(TriggerScript::Create, &with(""))
+            .unwrap()
+            .starts_with("CREATE TRIGGER \"dbo\".\"orders_trigger\" ON \"dbo\".\"orders\"")
+    );
+}

@@ -121,7 +121,7 @@ pub(crate) fn cell(value: &Value) -> Result<String> {
         Value::Integer(v) if (-MAX_EXACT_INTEGER..=MAX_EXACT_INTEGER).contains(v) => {
             format!("<c><v>{v}</v></c>")
         }
-        Value::Real(v) if v.is_finite() => format!("<c><v>{v}</v></c>"),
+        Value::Real(v) if v.is_finite() => format!("<c><v>{}</v></c>", real_text(*v)),
         Value::Decimal(v) if exact_number(v) => format!("<c><v>{v}</v></c>"),
         _ => text_cell(&plain(value)?)?,
     })

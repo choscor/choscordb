@@ -2,7 +2,6 @@ mod structure;
 pub use structure::SqliteStructure;
 mod metadata;
 mod object_data;
-mod spool;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;
@@ -80,13 +79,13 @@ struct CancellationState {
     generation: u64,
     cancelled_generation: Option<u64>,
 }
-struct Cancellation {
+struct CancelSignal {
     generation: std::sync::Mutex<CancellationState>,
     interrupt: rusqlite::InterruptHandle,
     requested: Arc<AtomicBool>,
 }
 struct QueryCancellation {
-    shared: Arc<Cancellation>,
+    shared: Arc<CancelSignal>,
     generation: u64,
 }
 #[async_trait]
@@ -109,7 +108,7 @@ impl CancelHandle for QueryCancellation {
 }
 struct SqliteConnection {
     client: Client,
-    cancel: Arc<Cancellation>,
+    cancel: Arc<CancelSignal>,
     path: std::path::PathBuf,
 }
 struct Cursor {
@@ -171,7 +170,7 @@ impl Connection for SqliteConnection {
     }
     async fn list_databases(&mut self) -> Result<choscordb_driver_api::DatabaseList> {
         let path = self.path.clone();
-        tokio::task::spawn_blocking(move || choscordb_driver_api::sqlite_sibling_databases(&path))
+        tokio::task::spawn_blocking(move || sibling_databases(&path, &SQLITE_DATABASE_EXTENSIONS))
             .await
             .map_err(|_| DriverError::new(ErrorKind::Internal, "SQLite file listing stopped"))?
     }

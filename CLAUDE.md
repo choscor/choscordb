@@ -6,9 +6,10 @@ Write this file in ASD-STE100 Simplified Technical English, as `docs/style-guide
 
 ## Done
 
-- Run `python3 scripts/ci/quality.py fast`. Fix each finding that your change adds or touches. Report the older findings.
+- Run `python3 scripts/ci/quality.py light`. Fix each finding that your change adds or touches. Report the older findings.
 - For a native change, also build and run the applicable CTest targets.
-- Before you push, run `python3 scripts/ci/commit_policy.py --base main`.
+- Before you push, run `python3 scripts/ci/commit_policy.py --base origin/next`.
+- Open the pull request into `next`. `docs/ci.md` gives the test levels for `next`, `main` and a release.
 - Update the owning page that `docs/README.md` maps. Or write `Docs: none needed, <reason>` in the commit message.
 
 ## Ownership

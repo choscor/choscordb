@@ -278,7 +278,28 @@ async fn deferred(
                     ) => "HEXTORAW('",
                     (
                         ExportFormat::SqlInsert {
-                            dialect: SqlDialect::Sqlite | SqlDialect::Oracle,
+                            dialect: SqlDialect::Duckdb,
+                            ..
+                        },
+                        DeferredKind::Binary,
+                    ) => "unhex('",
+                    (
+                        ExportFormat::SqlInsert {
+                            dialect: SqlDialect::SqlServer,
+                            ..
+                        },
+                        DeferredKind::Binary,
+                    ) => "0x",
+                    (
+                        ExportFormat::SqlInsert {
+                            dialect: SqlDialect::SqlServer,
+                            ..
+                        },
+                        DeferredKind::Text,
+                    ) => "N'",
+                    (
+                        ExportFormat::SqlInsert {
+                            dialect: SqlDialect::Sqlite | SqlDialect::Oracle | SqlDialect::Duckdb,
                             ..
                         },
                         DeferredKind::Text,
@@ -347,7 +368,10 @@ async fn deferred(
                         return Err(invalid());
                     }
                     match dialect {
-                        SqlDialect::Sqlite | SqlDialect::Oracle => valid.replace('\'', "''"),
+                        SqlDialect::Sqlite
+                        | SqlDialect::Oracle
+                        | SqlDialect::SqlServer
+                        | SqlDialect::Duckdb => valid.replace('\'', "''"),
                         SqlDialect::Mysql => hex(valid.as_bytes()),
                         SqlDialect::Postgres => valid.replace('\\', "\\\\").replace('\'', "''"),
                     }
@@ -390,7 +414,7 @@ async fn deferred(
         ) => "', 'hex')",
         (
             ExportFormat::SqlInsert {
-                dialect: SqlDialect::Oracle,
+                dialect: SqlDialect::Oracle | SqlDialect::Duckdb,
                 ..
             },
             DeferredKind::Binary,
@@ -402,6 +426,13 @@ async fn deferred(
             },
             DeferredKind::Text,
         ) => "' USING utf8mb4)",
+        (
+            ExportFormat::SqlInsert {
+                dialect: SqlDialect::SqlServer,
+                ..
+            },
+            DeferredKind::Binary,
+        ) => "",
         (ExportFormat::SqlInsert { .. }, _) => "'",
         (ExportFormat::Xlsx, _) => crate::xlsx::TEXT_END,
     };

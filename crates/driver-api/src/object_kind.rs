@@ -57,6 +57,14 @@ pub fn object_kind_traits(kind: &str) -> ObjectKindTraits {
     }
 }
 
+pub const fn saved_object_pane(pane: u32) -> u32 {
+    match pane {
+        4 => 5,
+        5 => 4,
+        same => same,
+    }
+}
+
 pub fn sidebar_child_visible(parent_kind: &str, kind: &str) -> bool {
     !object_kind_traits(parent_kind).relation
         || matches!(kind, "column" | "loading" | "error" | "load_more")

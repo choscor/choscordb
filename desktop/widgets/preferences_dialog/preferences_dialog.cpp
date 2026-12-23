@@ -36,16 +36,16 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     : DialogShell(parent), adapter_(adapter), appearance_(appearance),
       catalog_(std::move(catalog)) {
     setAppModal();
-    setWindowTitle(tr("Preferences"));
+    setWindowTitle(tr("Settings"));
     setObjectName("preferencesDialog");
     resize(design::dialogInitialSize(design::DialogSize::Preferences));
     auto* sections = createSections();
     auto* headerLayout = sections->headerLayout();
     auto* header = headerLayout->parentWidget();
-    auto* heading = new design::Text(tr("Preferences"), header);
+    auto* heading = new design::Text(tr("Settings"), header);
     heading->setTextStyle(design::TextStyle::Headline);
     headerLayout->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close preferences"));
+    auto* dismiss = sections->addDismissButton(tr("Close settings"));
     dismiss->setObjectName("preferencesDismiss");
     connect(dismiss, &QPushButton::clicked, this, &PreferencesDialog::reject);
     auto* pages = new QTabWidget(this);
@@ -225,7 +225,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     reset_->setObjectName("preferencesReset");
     auto* close = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
     close->setObjectName("preferencesClose");
-    apply_ = sections->addAction(design::DialogActionRole::Primary, tr("Save preferences"));
+    apply_ = sections->addAction(design::DialogActionRole::Primary, tr("Save settings"));
     apply_->setObjectName("preferencesApply");
     connect(close, &QPushButton::clicked, this, &PreferencesDialog::reject);
     connect(this, &QDialog::rejected, this, [this] {
@@ -382,7 +382,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         adapter_->getEditorPreferences(token_);
     } else {
         token_ = queryToken_ = historyToken_ = 0;
-        errors_.append(tr("The preferences service is not available."));
+        errors_.append(tr("The settings service is not available."));
         finishRequests();
     }
 }
@@ -457,7 +457,7 @@ void PreferencesDialog::fitPreview() {
 }
 void PreferencesDialog::setBusy(bool busy) {
     if (busy)
-        statusLine_->showProgress(saving_ ? tr("Saving preferences…") : tr("Loading preferences…"));
+        statusLine_->showProgress(saving_ ? tr("Saving settings…") : tr("Loading settings…"));
     else
         statusLine_->setBusy(false);
     busy_ = busy;
@@ -548,21 +548,21 @@ void PreferencesDialog::finishRequests() {
         if (confirmedSystemSchemaVisibility_)
             emit systemSchemaVisibilitySaved(*confirmedSystemSchemaVisibility_);
         markDraftClean();
-        closeWithSuccess(tr("Preferences saved"), tr("New preferences apply to new queries."));
+        closeWithSuccess(tr("Settings saved"), tr("New settings apply to new queries."));
         return;
     }
     markDraftClean();
 }
 void PreferencesDialog::reject() {
     if (saving_) {
-        statusLine_->showProgress(tr("Saving preferences… Wait for storage to finish."));
+        statusLine_->showProgress(tr("Saving settings… Wait for storage to finish."));
         return;
     }
     DialogShell::reject();
 }
 void PreferencesDialog::closeEvent(QCloseEvent* event) {
     if (saving_) {
-        statusLine_->showProgress(tr("Saving preferences… Wait for storage to finish."));
+        statusLine_->showProgress(tr("Saving settings… Wait for storage to finish."));
         event->ignore();
         return;
     }

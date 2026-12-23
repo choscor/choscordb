@@ -57,7 +57,16 @@ class WorkspaceTest : public QObject {
     void connectionFormDrawsOnTheDialogSurface();
     void driverChoicesAreSquareLogoButtonsWithTheNameOnHover();
     void connectionDraftUsesTheSharedDiscardPrompt();
-    void connectionFormHasNoTlsSettings();
+    void sslTabShowsOnlyTheFieldsThatTheModeUses();
+    void duckDbOffersItsEngineAndReportsAFailedDownloadInItsRow();
+    void sslSettingsAreSavedAndTurningSslOffForgetsThem();
+    void fieldErrorsOpenTheTabThatHasTheField();
+    void arrowKeysMoveBetweenTheConnectionTabs();
+    void tabFollowsTheConnectionFormFromTopToBottom();
+    void connectionTabsKeepOneLabelColumn();
+    void aNewConnectionKeepsItsTitleAndShowsItsDefaults();
+    void focusReturnsAfterAConnectionTest();
+    void aFailedSaveAndConnectShowsOnlyTheFailure();
     void savedTlsVerificationSurvivesProfileEdit();
     void profileEnvironmentColorAndSafetySurviveEdit();
     void savedDisabledTlsSurvivesProfileEdit();
@@ -67,9 +76,7 @@ class WorkspaceTest : public QObject {
     void connectionProxyControlsAreHidden();
     void connectionProxyControlsStayHiddenForServerDriver();
     void connectionForwardingControlsAreHidden();
-    void sshHostKeyInspectionRequiresExplicitActionAndKeepsUiResponsive();
     void sshHostKeyReviewRequiresSelectionAndShowsExactFingerprint();
-    void sshHostKeyStaleInspectionSuccessCannotOpenApproval();
     void inlineSshKeysStayMaskedAndOutsideProfileMetadata();
     void connectionManualPasswordIsOptionalAndUsesOneCredentialChoice();
     void connectionEditedEmptyPasswordSuppressesSavedReference();

@@ -11,8 +11,10 @@ pub struct ProfileDraft {
     pub connect_by: String,
     pub user: String,
     pub tls: String,
+    pub tls_enabled: bool,
     pub root_certificate: String,
     pub tls_client_identity: String,
+    pub tls_client_key: String,
     pub credential_ref: String,
     pub tls_credential_ref: String,
     pub proxy_options: String,
@@ -68,6 +70,7 @@ pub enum DraftField {
     User,
     Password,
     Tls,
+    TlsClientIdentity,
     SshEnabled,
     SshHost,
     SshUser,
@@ -88,6 +91,7 @@ impl DraftField {
             Self::User => "user",
             Self::Password => "password",
             Self::Tls => "tls",
+            Self::TlsClientIdentity => "tls_client_identity",
             Self::SshEnabled => "ssh_enabled",
             Self::SshHost => "ssh_host",
             Self::SshUser => "ssh_user",
@@ -113,9 +117,21 @@ pub fn private_key_text_error(text: &str) -> Option<&'static str> {
 const MAX_NAME_BYTES: usize = 1024;
 const MAX_PATH_BYTES: usize = 16 * 1024;
 
-pub const CERTIFICATE_FILES_UNSUPPORTED: &str = "Oracle TLS uses the trust configuration of the Oracle Client. Remove the root certificate file and the client certificate file.";
+const ORACLE_CERTIFICATE_FILES_UNSUPPORTED: &str = "Oracle TLS uses the trust configuration of the Oracle Client. Remove the root certificate file and the client certificate file.";
 
-const SERVER_DRIVERS: [&str; 4] = ["postgres", "mysql", "mariadb", "oracle"];
+const ORACLE_TLS_NOTE: &str = "Oracle Client checks the certificate with its own wallet or the system certificates, so there are no certificate files to choose here.";
+pub fn certificate_files_unsupported(driver: &str) -> &'static str {
+    if driver == "sqlserver" {
+        choscordb_driver_api::SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED
+    } else {
+        ORACLE_CERTIFICATE_FILES_UNSUPPORTED
+    }
+}
+
+const SQL_SERVER_TLS_NOTE: &str = "Full verification uses the system certificates, so there are no certificate files to choose here.";
+const OPPORTUNISTIC_TLS: &str = "prefer";
+
+const SERVER_DRIVERS: [&str; 5] = ["postgres", "mysql", "mariadb", "oracle", "sqlserver"];
 
 fn server(driver: &str) -> bool {
     SERVER_DRIVERS.contains(&driver)
@@ -138,26 +154,113 @@ pub const ORACLE_CONNECT_BY: [ConnectByChoice; 2] = [
     },
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TlsModeChoice {
+    pub code: &'static str,
+    pub label: &'static str,
+    pub badge: &'static str,
+    pub help: &'static str,
+    pub checks_certificate: bool,
+    pub checks_host: bool,
+}
+
+pub const TLS_MODES: [TlsModeChoice; 3] = [
+    TlsModeChoice {
+        code: "require",
+        label: "Require",
+        badge: "Server not checked",
+        help: "Always encrypts. The server certificate is not checked, so an impostor server can go unnoticed.",
+        checks_certificate: false,
+        checks_host: false,
+    },
+    TlsModeChoice {
+        code: "verify_ca",
+        label: "Verify CA",
+        badge: "Host name not checked",
+        help: "Always encrypts. A trusted authority must sign the server certificate. The host name in it is not checked.",
+        checks_certificate: true,
+        checks_host: false,
+    },
+    TlsModeChoice {
+        code: "verify_full",
+        label: "Full verification",
+        badge: "Strongest protection",
+        help: "Always encrypts. A trusted authority must sign the server certificate, and it must match the host name.",
+        checks_certificate: true,
+        checks_host: true,
+    },
+];
+
+const SQL_SERVER_TLS_MODES: [TlsModeChoice; 2] = [TLS_MODES[0], TLS_MODES[2]];
+
+fn tls_modes(driver: &str) -> &'static [TlsModeChoice] {
+    if driver == "oracle" {
+        &TLS_MODES[1..]
+    } else if driver == "sqlserver" {
+        &SQL_SERVER_TLS_MODES
+    } else if server(driver) {
+        &TLS_MODES
+    } else {
+        &[]
+    }
+}
+
+fn requires_tls(code: &str) -> bool {
+    TLS_MODES.iter().any(|mode| mode.code == code)
+}
+
+pub fn tls_off_help(driver: &str, code: &str) -> &'static str {
+    if driver == "oracle" || code == "disable" {
+        "The connection is not encrypted."
+    } else if driver == "sqlserver" {
+        "The login is encrypted. Queries and results are encrypted only if the server requires it."
+    } else {
+        "SSL is used only if the server offers it, so the connection can be unencrypted."
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DriverForm {
     pub server: bool,
+    pub file_example: &'static str,
     pub user_optional: bool,
-    pub database_selects_server: bool,
     pub database_required: bool,
+    pub database_help: &'static str,
     pub certificate_files: bool,
     pub connect_by: &'static [ConnectByChoice],
+    pub tls_modes: &'static [TlsModeChoice],
+    pub tls_note: &'static str,
 }
 
 pub fn driver_form(driver: &str) -> DriverForm {
     let mysql = matches!(driver, "mysql" | "mariadb");
     let oracle = driver == "oracle";
+    let sql_server = driver == "sqlserver";
     DriverForm {
         server: server(driver),
+        file_example: match driver {
+            "sqlite" => "/path/to/database.sqlite",
+            "duckdb" => "/path/to/database.duckdb",
+            _ => "",
+        },
         user_optional: mysql,
-        database_selects_server: mysql,
         database_required: oracle,
-        certificate_files: server(driver) && !oracle,
+        database_help: match driver {
+            "mysql" | "mariadb" => "If empty, the connection opens no database.",
+            "postgres" => "If empty, the database name is the username.",
+            "sqlserver" => "If empty, the connection opens the master database.",
+            _ => "",
+        },
+        certificate_files: server(driver) && !oracle && !sql_server,
         connect_by: if oracle { &ORACLE_CONNECT_BY } else { &[] },
+        tls_modes: tls_modes(driver),
+        tls_note: if oracle {
+            ORACLE_TLS_NOTE
+        } else if sql_server {
+            SQL_SERVER_TLS_NOTE
+        } else {
+            ""
+        },
     }
 }
 
@@ -166,6 +269,7 @@ pub fn default_port(driver: &str) -> u16 {
         "postgres" => 5432,
         "mysql" | "mariadb" => 3306,
         "oracle" => 1521,
+        "sqlserver" => 1433,
         _ => 0,
     }
 }
@@ -209,8 +313,9 @@ pub fn with_defaults(mut draft: ProfileDraft) -> ProfileDraft {
     }
     draft.connect_by = connect_by_for(&draft.driver, draft.connect_by);
     if draft.tls.is_empty() {
-        draft.tls = "prefer".into();
+        draft.tls = OPPORTUNISTIC_TLS.into();
     }
+    draft.tls_enabled = requires_tls(&draft.tls);
     if draft.ssh_port == 0 {
         draft.ssh_port = 22;
     }
@@ -227,6 +332,44 @@ pub fn with_defaults(mut draft: ProfileDraft) -> ProfileDraft {
     draft
 }
 
+fn normalize_tls(original: &ProfileDraft, edited: &mut ProfileDraft) {
+    let form = driver_form(&edited.driver);
+    if edited.tls_enabled {
+        if !form.tls_modes.iter().any(|mode| mode.code == edited.tls)
+            && let Some(first) = form.tls_modes.first()
+        {
+            edited.tls = first.code.into();
+        }
+    } else if original.tls.is_empty() || requires_tls(&original.tls) {
+        edited.tls = OPPORTUNISTIC_TLS.into();
+        clear_tls_files(edited);
+    } else {
+        edited.tls.clone_from(&original.tls);
+        edited
+            .root_certificate
+            .clone_from(&original.root_certificate);
+        edited
+            .tls_client_identity
+            .clone_from(&original.tls_client_identity);
+        edited.tls_client_key.clone_from(&original.tls_client_key);
+    }
+    if !form.certificate_files {
+        clear_tls_files(edited);
+    }
+    if edited.tls_client_identity.is_empty()
+        || edited.tls_client_identity != original.tls_client_identity
+        || edited.tls_client_key != original.tls_client_key
+    {
+        edited.tls_credential_ref.clear();
+    }
+}
+
+fn clear_tls_files(draft: &mut ProfileDraft) {
+    draft.root_certificate.clear();
+    draft.tls_client_identity.clear();
+    draft.tls_client_key.clear();
+}
+
 pub fn normalize(
     original: &ProfileDraft,
     mut edited: ProfileDraft,
@@ -237,6 +380,7 @@ pub fn normalize(
     }
     edited.ssh_enabled = server(&edited.driver) && edited.ssh_enabled;
     edited.connect_by = connect_by_for(&edited.driver, edited.connect_by);
+    normalize_tls(original, &mut edited);
     if secrets.database.modified && secrets.database.text.is_empty() {
         edited.credential_ref.clear();
     }
@@ -332,14 +476,15 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
     if draft.name.len() > MAX_NAME_BYTES || draft.name.contains('\0') {
         return error(DraftField::Name, "Connection name is invalid or too long.");
     }
-    if draft.driver == "sqlite" {
+    if !driver_form(&draft.driver).file_example.is_empty() {
         if draft.path.trim().is_empty() {
             return error(DraftField::Path, "Enter a database file path or :memory:.");
         }
         if draft.path.len() > MAX_PATH_BYTES || draft.path.contains('\0') {
             return error(DraftField::Path, "Database path is invalid or too long.");
         }
-        if draft.path.starts_with("file:")
+        if draft.driver == "sqlite"
+            && draft.path.starts_with("file:")
             && choscordb_driver_api::validate_sqlite_uri(&draft.path, draft.read_only).is_err()
         {
             return error(DraftField::Path, "Enter a valid SQLite file URI.");
@@ -360,7 +505,7 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
     if socket && draft.tls != "disable" && draft.tls != "prefer" {
         return error(
             DraftField::Host,
-            "Unix sockets do not support required or verified TLS.",
+            "Unix sockets do not support SSL. Turn off Use SSL on the SSL tab.",
         );
     }
     if socket && draft.ssh_enabled {
@@ -401,7 +546,25 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
         && !form.certificate_files
         && (!draft.root_certificate.is_empty() || !draft.tls_client_identity.is_empty())
     {
-        return error(DraftField::Tls, CERTIFICATE_FILES_UNSUPPORTED);
+        return error(
+            DraftField::Tls,
+            certificate_files_unsupported(&draft.driver),
+        );
+    }
+    if !draft.tls_client_key.is_empty() && draft.tls_client_identity.is_empty() {
+        return error(
+            DraftField::TlsClientIdentity,
+            "Choose the client certificate file for this client key.",
+        );
+    }
+    if draft.driver == "oracle"
+        && draft.tls == "verify_full"
+        && let Err(unsupported) = choscordb_driver_api::OracleService::validate_tls_route(
+            &choscordb_driver_api::TlsMode::VerifyFull,
+            draft.ssh_enabled || !draft.proxy_options.is_empty(),
+        )
+    {
+        return error(DraftField::Tls, &unsupported.message);
     }
     if !draft.ssh_enabled {
         return None;

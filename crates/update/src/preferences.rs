@@ -16,7 +16,7 @@ pub enum UpdatePreferenceError {
     Malformed,
     #[error("Update preference file is too large")]
     TooLarge,
-    #[error("Could not access update preferences: {0}")]
+    #[error("Could not access update settings: {0}")]
     Io(#[from] std::io::Error),
 }
 

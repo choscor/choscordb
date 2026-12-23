@@ -29,13 +29,15 @@ class Button;
 class RightSheet;
 class StatusLine;
 }
-class QComboBox;
 class QDateTimeEdit;
 namespace choscordb {
 class SqlEditor;
 class ValueDetailDialog;
 class ExportDialog;
 class ProfileDialog;
+namespace design {
+class PendingBar;
+}
 class QuerySettingsController;
 class ResultFilterBar;
 class EngineAdapter;
@@ -59,24 +61,20 @@ class QueryWorkspace final : public QObject {
         QWidget* dialogParent;
         QPushButton* previousPage = nullptr;
         QPushButton* exportResult = nullptr;
-        QString storagePath;
+        QString storagePath = {};
         EngineAdapter* sharedAdapter = nullptr;
         bool objectReadOnly = false;
         QPushButton* addRow = nullptr;
-        QPushButton* deleteRows = nullptr;
-        QPushButton* setNull = nullptr;
         QPushButton* applyEdits = nullptr;
         QPushButton* discardEdits = nullptr;
         std::function<bool(quint64)> transactionActive = {};
-        QPushButton* restoreRows = nullptr;
         QLabel* outcome = nullptr;
         QLabel* durationMetric = nullptr;
         QLabel* pageMetric = nullptr;
         QLabel* rowsMetric = nullptr;
-        QLabel* visibleSizeMetric = nullptr;
         QLabel* editReason = nullptr;
-        QWidget* editBar = nullptr;
-        QComboBox* rowLimit = nullptr;
+        design::PendingBar* pendingChanges = nullptr;
+        QMenu* rowLimit = nullptr;
         QMenu* safetyLevel = nullptr;
         QLabel* connectionTag = nullptr;
         QTabBar* statementResults = nullptr;
@@ -85,6 +83,9 @@ class QueryWorkspace final : public QObject {
         QFrame* connectionToneLine = nullptr;
         QPushButton* undoEdit = nullptr;
         QPushButton* redoEdit = nullptr;
+        ResultFilterBar* filter = nullptr;
+        QString rowCommands = QStringLiteral("result");
+        QWidget* header = nullptr;
     };
     struct LiveConnection {
         quint64 id = 0;
@@ -102,9 +103,10 @@ class QueryWorkspace final : public QObject {
         ChooseColumns,
         PasteCells,
         Undo,
-        Redo
+        Redo,
+        Copy
     };
-    static constexpr std::size_t GridCommandCount = 12;
+    static constexpr std::size_t GridCommandCount = 13;
     static QList<ShortcutDescriptor> gridShortcuts();
     explicit QueryWorkspace(Widgets widgets, QObject* parent = nullptr);
     ~QueryWorkspace() override;
@@ -128,10 +130,12 @@ class QueryWorkspace final : public QObject {
     void refreshProfileTag(const SavedProfile& profile);
     bool switchDatabase(quint64 connection, const SavedProfile& profile);
     std::optional<quint64> selectedConnection() const;
-    void runSqlFile();
+    void runSqlFile(std::optional<quint64> connection);
     void stepResultPage(bool next);
     void exportResult();
-    void backupDatabase(bool restore);
+    bool canStepPage(bool next) const;
+    bool canExport() const;
+    void backupDatabase(std::optional<quint64> connection, bool restore);
     void showProfiles(const QString& profileId = {});
     void manageSavedProfile(const QString& profileId, const QString& action);
     void disconnectConnection(quint64 connection);
@@ -145,15 +149,17 @@ class QueryWorkspace final : public QObject {
     QueryPreferences queryPreferences() const;
     void setExternalWork(bool busy);
     void setExternalWork(QObject* source, bool busy);
-    bool openObjectData(quint64 connection, const QString& object, const QString& label,
+    void openObjectData(quint64 connection, const QString& object, const QString& label,
                         const QueryPreferences& preferences, bool preserveView = false,
-                        const QString& initialFilter = {}, const ObjectDataTime& time = {});
+                        const QString& initialFilter = {}, const ObjectDataTime& time = {},
+                        const std::function<void(bool opened)>& done = {});
     void invalidateResult(bool connectionLost = false);
     bool hasPendingEdits() const { return model_->hasPendingEdits(); }
     bool activeTransaction(quint64 connection) const {
         return pendingTransactions_.contains(connection);
     }
     const QList<LiveConnection>& liveConnections() const { return liveConnections_; }
+    bool connectionAvailable(quint64 connection) const;
     std::optional<QString> liveConnectionLabel(quint64 connection) const;
     QString connectionToneCode(quint64 connection) const {
         return connectionTags_.value(connection).tone;
@@ -164,12 +170,19 @@ class QueryWorkspace final : public QObject {
     std::optional<LiveConnection> liveConnectionForProfile(const QString& profileId) const;
     bool changeDocumentConnection(SqlEditor* editor, quint64 connection);
     void refreshEditActions() { updateActions(); }
-    bool resolvePendingEdits();
+    using EditsResolved = std::function<void(bool resolved)>;
+    void resolvePendingEdits(EditsResolved done);
     bool navigationAllowed() const { return !workInFlight() && !stopping_; }
     QueryState executionState() const { return executionState_; }
     void setGridShortcut(const QString& id, const QKeySequence& primary);
     QList<QKeySequence> gridShortcutKeys(GridCommand command) const;
-    bool runFocusedGridCommand(GridCommand command);
+    static QString gridCommandId(GridCommand command);
+    void describeGridCommand(GridCommand command, QAction& action, bool available) const;
+    bool gridCommandEnabled(GridCommand command) const;
+    void runGridCommand(GridCommand command);
+    void reviewEdits();
+    QTableView* gridView() const { return widgets_.grid; }
+    void focusFilter();
     void formatSql(bool minify, quint8 indent, bool uppercaseKeywords);
     void toggleSqlComment(bool block);
     void setColumnContext(const QString& context);
@@ -192,6 +205,12 @@ class QueryWorkspace final : public QObject {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    void readObjectData(quint64 connection, const QString& object, const QString& label,
+                        const QueryPreferences& preferences, bool preserveView,
+                        const QString& initialFilter, const ObjectDataTime& time);
+    void dropResult(bool connectionLost);
+    void runDocument(RunScope scope, quint64 connection, SqlEditor* editor);
+    bool submitDatabaseSwitch(quint64 connection, const SavedProfile& profile);
     struct ExecutionMetrics {
         QString duration;
         QString page;
@@ -209,6 +228,7 @@ class QueryWorkspace final : public QObject {
         std::vector<ResultColumn> columns;
         bool pinned = false;
     };
+    void openStatementResult(const StatementResult& result);
     void setupStatementResults();
     void setupStopOnFirstError();
     void submitStatement();
@@ -236,16 +256,19 @@ class QueryWorkspace final : public QObject {
     QString executionModeSql_;
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
-    bool applyStagedEdits();
+    void applyStagedEdits(EditsResolved done = {});
+    void applyEditPlan(GridEditPlan plan, quint64 connection);
+    void finishGridEdit(bool applied);
+    void continueWithoutEdits(std::function<void()> action);
+    void loadResultPage(bool next);
     void setupGridCommands();
-    void runGridCommand(GridCommand command);
     void updateGridActions();
     void updateShortcutToolTips();
     void replayGridEdit(GridCommand command);
     QAction* gridAction(GridCommand command) const;
     QString gridBlockedReason(GridCommand command) const;
     std::optional<GridCommand> gridCommandForKey(QKeyCombination key) const;
-    bool commitInlineEditor(QWidget* editor);
+    bool commitInlineEditor(QWidget* part);
     void duplicateRow(const QModelIndex& index);
     void discardStagedEdits();
     QModelIndex gridTarget() const;
@@ -256,7 +279,9 @@ class QueryWorkspace final : public QObject {
     void activateForeignKey(const QModelIndex& index);
     void setupResultViewControls();
     void setupColumnChooser();
-    void appendSetValueActions(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendSetValueMenu(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendSaveValueAction(QMenu& menu, const QPersistentModelIndex& clicked, bool current);
+    void appendCopyMenu(QMenu& menu, bool current, bool selected);
     void setCellValue(const QPersistentModelIndex& index, const QString& kind);
     void pasteCells(const QModelIndex& target);
     void loadCellFile(const QPersistentModelIndex& index);
@@ -318,8 +343,10 @@ class QueryWorkspace final : public QObject {
     void dropPageBuild();
     bool connectionCanDisconnect(quint64 connection) const;
     void updateActions();
-    void updateSetNullAction();
-    bool connectionAvailable(quint64 connection) const;
+    [[nodiscard]] QString gridActionName(GridCommand command) const;
+    void updateSelectionActions();
+    void updateResultHeader(bool displayedResult, bool inFlight);
+    void updatePendingChanges(bool displayedResult);
     bool queryAvailable() const;
     bool workInFlight() const;
     const TransactionGuard& editTransactionGuard() const;
@@ -439,6 +466,7 @@ class QueryWorkspace final : public QObject {
     quint64 editTargetToken_ = 0, editApplyToken_ = 0;
     quint64 editPolicyGeneration_ = 0, editabilityJobToken_ = 0;
     bool editabilityPlanning_ = false, editApplied_ = false;
+    EditsResolved editDone_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;
@@ -500,15 +528,4 @@ class QueryWorkspace final : public QObject {
     bool proposedFiltersFromDraft_ = false;
     std::optional<quint64> viewRefreshQuery_;
 };
-QLabel* createEditReasonLabel(const char* name, QWidget* parent);
-struct GridEditBarNames {
-    const char *bar, *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
-};
-struct GridEditBar {
-    QWidget* bar;
-    design::Button *addRow, *deleteRows, *restoreRows, *setNull, *undoEdit, *redoEdit,
-        *discardEdits, *applyEdits;
-};
-GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names);
 }

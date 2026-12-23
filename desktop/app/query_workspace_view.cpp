@@ -19,6 +19,7 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTableView>
+#include <QTimer>
 #include <QVariantMap>
 #include <QtConcurrent>
 #include <algorithm>
@@ -44,6 +45,11 @@ bool QueryWorkspace::quickFilterAvailable(const QPersistentModelIndex& clicked) 
            !referenceFilterFailed_ && clicked.isValid() && clicked.model() == model_ &&
            widgets_.grid->model() == model_ &&
            clicked.column() < static_cast<int>(model_->columns().size());
+}
+
+void QueryWorkspace::focusFilter() {
+    if (filterBar_ && filterBar_->isVisible())
+        filterBar_->focusExpression();
 }
 
 void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentModelIndex& clicked) {
@@ -143,25 +149,10 @@ void QueryWorkspace::requestCellMetadata() {
 
 void QueryWorkspace::setupResultViewControls() {
     widgets_.grid->horizontalHeader()->setSectionsClickable(true);
-    QWidget* anchor = widgets_.grid;
-    for (auto* ancestor = anchor->parentWidget(); ancestor; ancestor = ancestor->parentWidget())
-        if (qobject_cast<QStackedWidget*>(ancestor)) {
-            anchor = ancestor;
-            break;
-        }
-    auto* resultParent = anchor->parentWidget();
-    filterBar_ = new ResultFilterBar(resultParent ? resultParent : widgets_.grid);
-    if (auto* layout = resultParent ? qobject_cast<QBoxLayout*>(resultParent->layout()) : nullptr) {
-        const int index = layout->indexOf(anchor);
-        if (index >= 0)
-            layout->insertWidget(index, filterBar_);
-    } else
+    filterBar_ = widgets_.filter;
+    if (!filterBar_) {
+        filterBar_ = new ResultFilterBar(widgets_.grid);
         filterBar_->hide();
-    if (auto* panes = qobject_cast<QStackedWidget*>(anchor)) {
-        connect(panes, &QStackedWidget::currentChanged, filterBar_,
-                [this, panes] { filterBar_->setVisible(panes->currentIndex() == 0); });
-        connect(filterBar_, &ResultFilterBar::validationFailed, panes,
-                [panes] { panes->setCurrentIndex(0); });
     }
     connect(filterBar_, &ResultFilterBar::applyRequested, this,
             [this](const QList<ResultFilterCondition>& filters) {
@@ -261,7 +252,10 @@ bool QueryWorkspace::stepGridEdit(GridEditEvent event, const QString& detail) {
         message(next.error);
         return false;
     }
+    const bool applying = gridEdit_.edits == EditPhase::Applying;
     gridEdit_ = next.state;
+    if (applying && !gridEditBusy())
+        QTimer::singleShot(0, this, [this] { finishGridEdit(std::exchange(editApplied_, false)); });
     if (const auto shown = EngineAdapter::gridEditPresentation(gridEdit_, detail);
         shown.tone == Tone::Error) {
         notice_ = shown.message;
@@ -350,7 +344,6 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     updateMetric(widgets_.durationMetric, metrics.duration);
     updateMetric(widgets_.pageMetric, metrics.page);
     updateMetric(widgets_.rowsMetric, metrics.rows);
-    updateMetric(widgets_.visibleSizeMetric, metrics.visibleSize);
     emit executionStateChanged(state);
 }
 
@@ -378,31 +371,25 @@ void QueryWorkspace::requestResultView(const QList<ResultFilterCondition>& filte
                                        const QList<ResultSortKey>& sorts) {
     if (!query_ || !queryAvailable() || workInFlight() || stopping_)
         return;
-    const auto originalQuery = query_;
-    const auto originalConnection = queryConnection_;
-    const auto originalObject = objectId_;
-    if (model_->hasPendingEdits()) {
-        deferredViewFilters_ = filters;
-        deferredViewSorts_ = sorts;
-        deferredViewRequest_ = true;
-        const QPointer<QueryWorkspace> self(this);
-        const bool resolved = resolvePendingEdits();
-        if (!self)
-            return;
+    if (!model_->hasPendingEdits())
+        return submitResultView(filters, sorts);
+    deferredViewFilters_ = filters;
+    deferredViewSorts_ = sorts;
+    deferredViewRequest_ = true;
+    resolvePendingEdits([this, filters, sorts, query = query_, connection = queryConnection_,
+                         object = objectId_](bool resolved) {
         if (!resolved) {
             deferredViewRequest_ = false;
             filterBar_->restoreApplied();
             return;
         }
-        if (model_->hasPendingEdits() || gridEdit_.edits == EditPhase::Applying ||
-            preserveViewOnRefresh_)
+        if (model_->hasPendingEdits() || preserveViewOnRefresh_)
             return;
         deferredViewRequest_ = false;
-    }
-    if (query_ != originalQuery || queryConnection_ != originalConnection ||
-        objectId_ != originalObject || !queryAvailable() || workInFlight() || stopping_)
-        return;
-    submitResultView(filters, sorts);
+        if (query_ == query && queryConnection_ == connection && objectId_ == object &&
+            queryAvailable() && !workInFlight() && !stopping_)
+            submitResultView(filters, sorts);
+    });
 }
 
 void QueryWorkspace::submitResultView(const QList<ResultFilterCondition>& filters,

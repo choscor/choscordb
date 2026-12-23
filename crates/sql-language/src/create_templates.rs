@@ -55,13 +55,17 @@ pub fn create_template_parent(parent_kind: &str) -> Option<bool> {
 
 pub fn create_template_unavailable(template: CreateTemplate, driver: &str) -> Option<&'static str> {
     match driver {
-        "postgres" | "mysql" | "mariadb" => None,
+        "postgres" | "mysql" | "mariadb" | "sqlserver" => None,
         "oracle" if template == CreateTemplate::Schema => {
             Some("Oracle makes a schema for each user. Create a user to get a new schema.")
         }
         "oracle" => None,
         "sqlite" if matches!(template, CreateTemplate::Table | CreateTemplate::View) => None,
         "sqlite" => Some("SQLite does not support this object type."),
+        "duckdb" if template == CreateTemplate::Procedure => {
+            Some("DuckDB does not support procedures.")
+        }
+        "duckdb" => None,
         _ => Some("This connection does not support this object type."),
     }
 }
@@ -88,12 +92,15 @@ pub fn create_template(
     };
     let mysql = matches!(driver, "mysql" | "mariadb");
     let oracle = driver == "oracle";
+    let tsql = driver == "sqlserver";
     Ok(match template {
         CreateTemplate::Table => {
             let key = match driver {
                 "postgres" => "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
                 "oracle" => "id NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
                 "sqlite" => "id INTEGER PRIMARY KEY",
+                "duckdb" => "id BIGINT PRIMARY KEY",
+                "sqlserver" => "id BIGINT IDENTITY(1, 1) PRIMARY KEY",
                 _ => "id BIGINT AUTO_INCREMENT PRIMARY KEY",
             };
             format!("CREATE TABLE {prefix}new_table (\n  {key}\n);")
@@ -105,6 +112,12 @@ pub fn create_template(
         CreateTemplate::Function if oracle => format!(
             "CREATE OR REPLACE FUNCTION {prefix}new_function\nRETURN NUMBER\nIS\nBEGIN\n  RETURN 1;\nEND;\n/"
         ),
+        CreateTemplate::Function if driver == "duckdb" => {
+            format!("CREATE FUNCTION {prefix}new_function(value) AS value + 1;")
+        }
+        CreateTemplate::Function if tsql => format!(
+            "CREATE FUNCTION {prefix}new_function()\nRETURNS INT\nAS\nBEGIN\n  RETURN 1;\nEND;"
+        ),
         CreateTemplate::Function if mysql => {
             format!("CREATE FUNCTION {prefix}new_function()\nRETURNS INT\nDETERMINISTIC\nRETURN 1;")
         }
@@ -113,6 +126,9 @@ pub fn create_template(
         ),
         CreateTemplate::Procedure if oracle => format!(
             "CREATE OR REPLACE PROCEDURE {prefix}new_procedure\nIS\nBEGIN\n  NULL;\nEND;\n/"
+        ),
+        CreateTemplate::Procedure if tsql => format!(
+            "CREATE PROCEDURE {prefix}new_procedure\nAS\nBEGIN\n  SET NOCOUNT ON;\n  SELECT 1 AS value;\nEND;"
         ),
         CreateTemplate::Procedure if mysql => {
             format!("CREATE PROCEDURE {prefix}new_procedure()\nSELECT 1;")

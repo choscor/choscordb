@@ -19,29 +19,37 @@ struct GridCommandSpec {
     const char* label;
     const char* sequence;
     const char* name;
+    bool configurable = true;
 };
+#ifdef Q_OS_MACOS
+constexpr auto chooseColumnsKey = "Ctrl+Alt+C";
+#else
+constexpr auto chooseColumnsKey = "Ctrl+Alt+F";
+#endif
 constexpr std::array<GridCommandSpec, QueryWorkspace::GridCommandCount> gridCommands = {{
     {"grid_add_row", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Add row"), "Ctrl+Shift+N",
      nullptr},
     {"grid_duplicate_row", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Duplicate row"),
      "Ctrl+D", "duplicateRow"},
     {"grid_delete_rows", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Delete rows"),
-     "Ctrl+Alt+-", nullptr},
+     "Ctrl+Alt+-", "DeleteRows"},
     {"grid_restore_rows", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Restore rows"),
-     "Ctrl+Alt+=", nullptr},
-    {"grid_set_null", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Set NULL"), "Del", nullptr},
+     "Ctrl+Alt+=", "RestoreRows"},
+    {"grid_set_null", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Set NULL"), "Del", "SetNull"},
     {"grid_edit_cell", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Edit cell…"), "Shift+Return",
      "editCell"},
-    {"grid_apply_edits", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Apply…"), "Ctrl+Shift+S",
-     nullptr},
-    {"grid_discard_edits", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Discard"),
+    {"grid_apply_edits", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Apply changes…"),
+     "Ctrl+Shift+S", nullptr},
+    {"grid_discard_edits", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Discard changes…"),
      "Ctrl+Shift+Backspace", nullptr},
     {"grid_choose_columns", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Choose columns…"),
-     "Ctrl+Alt+F", "chooseColumns"},
+     chooseColumnsKey, "chooseColumns"},
     {"grid_paste_cells", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Paste"), "Ctrl+V",
      "pasteCells"},
     {"grid_undo", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Undo"), "Ctrl+Z", nullptr},
     {"grid_redo", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Redo"), "Ctrl+Shift+Z", nullptr},
+    {"grid_copy", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Copy"), "Ctrl+C",
+     "copySelectedCells", false},
 }};
 constexpr auto setNullAlternate = "Backspace";
 constexpr auto applyEditsAlternate = "Ctrl+Shift+P";
@@ -63,15 +71,12 @@ QList<QKeyCombination> keyCandidates(QKeyCombination key) {
 QList<ShortcutDescriptor> QueryWorkspace::gridShortcuts() {
     QList<ShortcutDescriptor> rows;
     for (std::size_t i = 0; i < gridCommands.size(); ++i)
-        rows.append({gridCommands[i].id, gridLabel(i), gridCommands[i].sequence, true,
-                     ShortcutScope::ResultGrid});
+        rows.append({gridCommands[i].id, gridLabel(i), gridCommands[i].sequence,
+                     gridCommands[i].configurable, ShortcutScope::ResultGrid});
     rows.append({"grid_set_null_alternate", tr("Set NULL (alternate)"), setNullAlternate, false,
                  ShortcutScope::ResultGrid});
     rows.append({"grid_apply_edits_alternate", tr("Review changes (alternate)"),
                  applyEditsAlternate, false, ShortcutScope::ResultGrid});
-    rows.append({"grid_copy", tr("Copy"),
-                 QKeySequence(QKeySequence::Copy).toString(QKeySequence::PortableText), false,
-                 ShortcutScope::ResultGrid});
     rows.append({"grid_open_reference", tr("Open referenced row"),
                  QKeySequence(design::OpenReferenceKey).toString(QKeySequence::PortableText), false,
                  ShortcutScope::ResultGrid});
@@ -93,19 +98,33 @@ void QueryWorkspace::setGridShortcut(const QString& id, const QKeySequence& prim
     updateShortcutToolTips();
     emit gridShortcutsChanged();
 }
+QString QueryWorkspace::gridActionName(GridCommand command) const {
+    const auto name = QString::fromLatin1(gridCommands[static_cast<std::size_t>(command)].name);
+    const bool rowCommand = command == GridCommand::DeleteRows ||
+                            command == GridCommand::RestoreRows || command == GridCommand::SetNull;
+    return rowCommand ? widgets_.rowCommands + name : name;
+}
 QList<QKeySequence> QueryWorkspace::gridShortcutKeys(GridCommand command) const {
     return gridAction(command)->shortcuts();
 }
 void QueryWorkspace::setupGridCommands() {
-    const std::array<QPushButton*, GridCommandCount> buttons = {
-        widgets_.addRow,  nullptr, widgets_.deleteRows, widgets_.restoreRows,
-        widgets_.setNull, nullptr, widgets_.applyEdits, widgets_.discardEdits,
-        nullptr,          nullptr, widgets_.undoEdit,   widgets_.redoEdit};
+    const std::array<QPushButton*, GridCommandCount> buttons = {widgets_.addRow,
+                                                                nullptr,
+                                                                nullptr,
+                                                                nullptr,
+                                                                nullptr,
+                                                                nullptr,
+                                                                widgets_.applyEdits,
+                                                                widgets_.discardEdits,
+                                                                nullptr,
+                                                                nullptr,
+                                                                widgets_.undoEdit,
+                                                                widgets_.redoEdit,
+                                                                nullptr};
     for (std::size_t i = 0; i < gridActions_.size(); ++i) {
         const auto command = static_cast<GridCommand>(i);
         auto* action = new QAction(gridLabel(i), widgets_.grid);
-        action->setObjectName(buttons[i] ? buttons[i]->objectName()
-                                         : QString::fromLatin1(gridCommands[i].name));
+        action->setObjectName(buttons[i] ? buttons[i]->objectName() : gridActionName(command));
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         widgets_.grid->addAction(action);
         connect(action, &QAction::triggered, this, [this, command] { runGridCommand(command); });
@@ -133,9 +152,6 @@ void QueryWorkspace::updateGridActions() {
         gridAction(command)->setEnabled(button && button->isEnabled());
     };
     mirror(GridCommand::AddRow, widgets_.addRow);
-    mirror(GridCommand::DeleteRows, widgets_.deleteRows);
-    mirror(GridCommand::RestoreRows, widgets_.restoreRows);
-    mirror(GridCommand::SetNull, widgets_.setNull);
     mirror(GridCommand::ApplyEdits, widgets_.applyEdits);
     mirror(GridCommand::DiscardEdits, widgets_.discardEdits);
     mirror(GridCommand::Undo, widgets_.undoEdit);
@@ -163,6 +179,9 @@ void QueryWorkspace::updateShortcutToolTips() {
                                : key.isEmpty()    ? name
                                                   : name + " · " + key);
     };
+    describe(GridCommand::AddRow, widgets_.addRow,
+             gridLabel(static_cast<std::size_t>(GridCommand::AddRow)),
+             model_->canInsert() ? QString() : readOnlyReason());
     if (auto* apply = widgets_.applyEdits)
         describe(GridCommand::ApplyEdits, apply, apply->accessibleName(),
                  editTransactionGuard().applyEdits);
@@ -184,12 +203,32 @@ void QueryWorkspace::replayGridEdit(GridCommand command) {
     widgets_.grid->setCurrentIndex(target);
     widgets_.grid->scrollTo(target);
 }
-bool QueryWorkspace::runFocusedGridCommand(GridCommand command) {
-    const auto* focus = QApplication::focusWidget();
-    if (focus != widgets_.grid && focus != widgets_.grid->viewport())
-        return false;
-    runGridCommand(command);
-    return true;
+QString QueryWorkspace::gridCommandId(GridCommand command) {
+    return QLatin1String(gridCommands[static_cast<std::size_t>(command)].id);
+}
+bool QueryWorkspace::gridCommandEnabled(GridCommand command) const {
+    return gridAction(command)->isEnabled();
+}
+void QueryWorkspace::describeGridCommand(GridCommand command, QAction& action,
+                                         bool available) const {
+    const auto* source = gridAction(command);
+    const auto label = gridLabel(static_cast<std::size_t>(command));
+    const auto keys = source->shortcut();
+#ifdef Q_OS_MACOS
+    const bool shown = !keys.isEmpty() && keys[0].keyboardModifiers().testAnyFlags(
+                                              Qt::ControlModifier | Qt::MetaModifier);
+#else
+    const bool shown = !keys.isEmpty();
+#endif
+    action.setText(shown ? label + '\t' + keys.toString(QKeySequence::NativeText) : label);
+    action.setEnabled(available && source->isEnabled());
+    action.setToolTip(available ? source->toolTip() : label);
+}
+void QueryWorkspace::reviewEdits() {
+    auto* viewport = widgets_.grid->viewport();
+    auto* focus = QApplication::focusWidget();
+    if (!focus || focus == viewport || !viewport->isAncestorOf(focus) || commitInlineEditor(focus))
+        runGridCommand(GridCommand::ApplyEdits);
 }
 QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
     if (workInFlight() || editabilityPlanning_)
@@ -204,8 +243,9 @@ QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
             return readOnlyReason();
         return {};
     case GridCommand::DeleteRows:
-        return selected && !model_->canDelete() && !model_->hasInsertedRows() ? readOnlyReason()
-                                                                              : QString();
+        if (model_->columnCount() > 0 && !model_->canDelete() && !model_->hasInsertedRows())
+            return readOnlyReason();
+        return {};
     case GridCommand::SetNull:
         return selected && !model_->hasEditableCell(selection->selection()) ? editReason_
                                                                             : QString();
@@ -220,6 +260,7 @@ QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
     case GridCommand::ChooseColumns:
     case GridCommand::Undo:
     case GridCommand::Redo:
+    case GridCommand::Copy:
         return {};
     }
     return {};
@@ -268,6 +309,9 @@ void QueryWorkspace::runGridCommand(GridCommand command) {
     case GridCommand::Redo:
         replayGridEdit(command);
         break;
+    case GridCommand::Copy:
+        copyResult(0);
+        break;
     }
 }
 void QueryWorkspace::duplicateRow(const QModelIndex& index) {
@@ -301,7 +345,10 @@ QueryWorkspace::gridCommandForKey(QKeyCombination key) const {
                     return static_cast<GridCommand>(i);
     return std::nullopt;
 }
-bool QueryWorkspace::commitInlineEditor(QWidget* editor) {
+bool QueryWorkspace::commitInlineEditor(QWidget* part) {
+    auto* editor = part;
+    while (editor->parentWidget() && editor->parentWidget() != widgets_.grid->viewport())
+        editor = editor->parentWidget();
     const QPersistentModelIndex index = widgets_.grid->currentIndex();
     if (!index.isValid() || widgets_.grid->indexWidget(index) != editor)
         return false;
@@ -339,10 +386,7 @@ bool QueryWorkspace::eventFilter(QObject* watched, QEvent* event) {
     if (watched != widgets_.grid && watched != viewport) {
         if (*command != GridCommand::ApplyEdits)
             return false;
-        auto* editor = static_cast<QWidget*>(watched);
-        while (editor->parentWidget() && editor->parentWidget() != viewport)
-            editor = editor->parentWidget();
-        if (commitInlineEditor(editor))
+        if (commitInlineEditor(static_cast<QWidget*>(watched)))
             runGridCommand(GridCommand::ApplyEdits);
         return true;
     }

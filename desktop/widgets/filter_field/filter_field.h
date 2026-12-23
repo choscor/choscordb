@@ -16,6 +16,7 @@ class FilterField final : public QLineEdit {
 
   signals:
     void filterChanged(const QString& text);
+    void cleared();
 
   protected:
     void resizeEvent(QResizeEvent* event) override;

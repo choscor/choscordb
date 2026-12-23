@@ -202,8 +202,9 @@ fn grid_commands_use_their_snake_case_ids_and_round_trip() {
         (ShortcutCommand::GridChooseColumns, "grid_choose_columns"),
         (ShortcutCommand::GridUndo, "grid_undo"),
         (ShortcutCommand::GridRedo, "grid_redo"),
+        (ShortcutCommand::GridPasteCells, "grid_paste_cells"),
     ];
-    assert_eq!(ShortcutCommand::ALL.len(), 36);
+    assert_eq!(ShortcutCommand::ALL.len(), 65);
     for (command, id) in grid {
         assert!(ShortcutCommand::ALL.contains(&command));
         assert_eq!(
@@ -257,4 +258,32 @@ fn format_preferences_default_for_old_records_and_are_bounded() {
         };
         assert_eq!(preferences.validate().is_ok(), valid, "{indent}");
     }
+}
+#[test]
+fn a_new_default_yields_its_key_to_the_shortcut_a_person_chose() {
+    let entry = |command: &str, sequence: &str, group| choscordb_storage::ShortcutDefault {
+        command: command.into(),
+        sequence: sequence.into(),
+        group,
+    };
+    let defaults = [
+        entry("run_statement", "Ctrl+Return", 0),
+        entry("refresh", "F5", 0),
+        entry("next_tab", "Ctrl+Tab", 0),
+        entry("grid_edit_cell", "F5", 1),
+        entry("save_as", "", 0),
+    ];
+    let displaced = |custom: &[(&str, &str)]| {
+        let custom: Vec<_> = custom
+            .iter()
+            .map(|(command, sequence)| ((*command).to_string(), (*sequence).to_string()))
+            .collect();
+        choscordb_storage::displaced_shortcut_defaults(&defaults, &custom)
+    };
+    assert!(displaced(&[]).is_empty());
+    assert_eq!(displaced(&[("run_statement", "f5")]), ["refresh"]);
+    assert!(displaced(&[("run_statement", "")]).is_empty());
+    assert!(displaced(&[("run_statement", "F5"), ("refresh", "F6")]).is_empty());
+    assert!(displaced(&[("refresh", "F5")]).is_empty());
+    assert!(displaced(&[("unknown", "F5")]).is_empty());
 }

@@ -10,6 +10,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
+#include "design_system/pending_bar/pending_bar.h"
 #include "design_system/right_sheet/right_sheet.h"
 #include "design_system/separator/separator.h"
 #include "design_system/status_line/status_line.h"
@@ -34,56 +35,12 @@
 #include <QPersistentModelIndex>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QShortcut>
 #include <QSignalBlocker>
 #include <QTableView>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVariantMap>
 namespace choscordb {
-QLabel* createEditReasonLabel(const char* name, QWidget* parent) {
-    auto* label = new design::Text({}, parent);
-    label->setTextStyle(design::TextStyle::Callout);
-    label->setProperty("designRole", "description");
-    label->setObjectName(name);
-    label->setAccessibleName(QueryWorkspace::tr("Edit status"));
-    label->hide();
-    return label;
-}
-GridEditBar createGridEditBar(QWidget* parent, const GridEditBarNames& names) {
-    auto* bar = new QWidget(parent);
-    bar->setObjectName(names.bar);
-    auto* layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(design::spacing(design::Spacing::One));
-    layout->addWidget(design::createToolbarSeparator(bar));
-    const auto button = [bar, layout](const QString& label, const char* name, design::Icon icon) {
-        auto* button = new design::Button({}, bar);
-        button->setObjectName(name);
-        button->setAccessibleName(label);
-        button->setToolTip(label);
-        button->setDesignIcon(icon);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonSize(design::ButtonSize::IconSmall);
-        button->setEnabled(false);
-        layout->addWidget(button);
-        return button;
-    };
-    auto* addRow = button(QueryWorkspace::tr("Add row"), names.addRow, design::Icon::Add);
-    auto* deleteRows =
-        button(QueryWorkspace::tr("Delete rows"), names.deleteRows, design::Icon::Trash);
-    auto* restoreRows =
-        button(QueryWorkspace::tr("Restore rows"), names.restoreRows, design::Icon::Refresh);
-    auto* setNull = button(QueryWorkspace::tr("Set NULL"), names.setNull, design::Icon::Prohibit);
-    auto* undoEdit = button(QueryWorkspace::tr("Undo"), names.undoEdit, design::Icon::Undo);
-    auto* redoEdit = button(QueryWorkspace::tr("Redo"), names.redoEdit, design::Icon::Redo);
-    auto* discardEdits =
-        button(QueryWorkspace::tr("Discard"), names.discardEdits, design::Icon::Cancel);
-    auto* applyEdits = button(QueryWorkspace::tr("Apply…"), names.applyEdits, design::Icon::Check);
-    bar->hide();
-    return {bar,      addRow,   deleteRows,   restoreRows, setNull,
-            undoEdit, redoEdit, discardEdits, applyEdits};
-}
 using query_workspace_detail::nextEditRequestToken;
 using query_workspace_detail::text;
 QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
@@ -98,7 +55,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     widgets_.grid->verticalHeader()->setContextMenuPolicy(Qt::PreventContextMenu);
     connect(widgets_.grid->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
         ++selectionGeneration_;
-        updateSetNullAction();
+        updateSelectionActions();
         updateGridActions();
     });
     setupGridCommands();
@@ -113,8 +70,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(querySettings_, &QuerySettingsController::readyChanged, this,
             [this](bool) { updateActions(); });
     connect(querySettings_, &QuerySettingsController::failed, this, [this](const QString& error) {
-        reportFailure(tr("Could not use the query preferences"), error,
-                      RecoveryHint::OpenPreferences);
+        reportFailure(tr("Could not use the query settings"), error, RecoveryHint::OpenPreferences);
     });
     connect(adapter_, &EngineAdapter::historyWriteFailed, this,
             [this](quint64, const QString& error) {
@@ -181,6 +137,14 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     connect(widgets_.grid, &QTableView::activated, this, openDetail);
     connect(model_, &ResultTableModel::pendingEditsChanged, this,
             &QueryWorkspace::pendingEditsChanged);
+    connect(adapter_, &QObject::destroyed, this, [this] {
+        if (gridEdit_.edits == EditPhase::Applying)
+            stepGridEdit(GridEditEvent::ApplyFailed,
+                         EngineAdapter::gridEditNote(GridEditNote::WorkspaceClosed));
+    });
+    connect(model_, &ResultTableModel::cellEditRejected, this, [this](const QString& reason) {
+        reportFailure(tr("Could not change the cell"), reason, RecoveryHint::CheckValue);
+    });
     connect(model_, &ResultTableModel::pendingEditsChanged, this, [this](bool) {
         clearReport();
         ++editPolicyGeneration_;
@@ -275,88 +239,47 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
         }
     });
     connect(widgets_.newConnection, &QAction::triggered, this, [this] { showProfiles(); });
-    connect(widgets_.nextPage, &QPushButton::clicked, this, [this] {
-        if (query_ && hasMore_ && !fetching_ && queryAvailable() && !exporting_) {
-            if (!resolvePendingEdits())
-                return;
-            fetching_ = true;
-            busy_ = true;
-            setExecutionState(QueryState::Running, tr("Loading result page…"));
-            updateActions();
-            fetchPage(currentPage_.value_or(0) + 1);
-        }
-    });
+    connect(widgets_.nextPage, &QPushButton::clicked, this, [this] { loadResultPage(true); });
     if (widgets_.previousPage)
-        connect(widgets_.previousPage, &QPushButton::clicked, this, [this] {
-            if (query_ && currentPage_ && *currentPage_ > 0 && !fetching_ && queryAvailable() &&
-                !exporting_) {
-                if (!resolvePendingEdits())
-                    return;
-                fetching_ = true;
-                setExecutionState(QueryState::Running, tr("Loading result page…"));
-                updateActions();
-                fetchPage(*currentPage_ - 1);
-            }
-        });
-    auto* copy = new QShortcut(QKeySequence::Copy, widgets_.grid);
-    copy->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(copy, &QShortcut::activated, this, [this] { copyResult(0); });
+        connect(widgets_.previousPage, &QPushButton::clicked, this,
+                [this] { loadResultPage(false); });
     widgets_.grid->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(
-        widgets_.grid, &QTableView::customContextMenuRequested, this, [this](const QPoint& point) {
-            QMenu menu(widgets_.grid);
-            menu.setToolTipsVisible(true);
-            const bool current = widgets_.grid->model() == model_ &&
-                                 widgets_.grid->selectionModel() &&
-                                 widgets_.grid->selectionModel()->model() == model_;
-            const bool selected = current && widgets_.grid->selectionModel()->hasSelection();
-            const QPersistentModelIndex clicked = widgets_.grid->indexAt(point);
-            menuTarget_ = current ? clicked : QPersistentModelIndex();
-            updateGridActions();
-            menu.addAction(gridAction(GridCommand::EditCell));
-            menu.addSeparator();
-            appendQuickFilterActions(menu, clicked);
-            appendJsonViewActions(menu, clicked, current);
-            menu.addSeparator();
-            const QStringList names = {"copySelectedCells", "copySelectedRows", "copyCurrentPage"};
-            const QStringList labels = {tr("Copy selected cells"), tr("Copy selected rows"),
-                                        tr("Copy current page")};
-            for (int scope = 0; scope < 3; ++scope) {
-                auto* action = menu.addAction(labels[scope]);
-                action->setObjectName(names[scope]);
-                action->setEnabled(scope == 2 ? current && model_->rowCount() > 0 &&
-                                                    model_->columnCount() > 0
-                                              : selected);
-                connect(action, &QAction::triggered, this, [this, scope] { copyResult(scope); });
-            }
-            auto* copyAs = menu.addMenu(tr("Copy selected rows as"));
-            copyAs->setObjectName("copyRowsAs");
-            copyAs->setEnabled(selected);
-            for (const auto& format : EngineAdapter::copyFormats()) {
-                auto* action = copyAs->addAction(format.label);
-                action->setObjectName(QStringLiteral("copyRowsAs_") + format.code);
-                connect(action, &QAction::triggered, this,
-                        [this, code = format.code] { copyResult(1, code); });
-            }
-            if (widgets_.addRow) {
+    connect(widgets_.grid, &QTableView::customContextMenuRequested, this,
+            [this](const QPoint& point) {
+                QMenu menu(widgets_.grid);
+                menu.setToolTipsVisible(true);
+                const bool current = widgets_.grid->model() == model_ &&
+                                     widgets_.grid->selectionModel() &&
+                                     widgets_.grid->selectionModel()->model() == model_;
+                const bool selected = current && widgets_.grid->selectionModel()->hasSelection();
+                const QPersistentModelIndex clicked = widgets_.grid->indexAt(point);
+                menuTarget_ = current ? clicked : QPersistentModelIndex();
+                updateGridActions();
+                menu.addAction(gridAction(GridCommand::EditCell));
+                if (widgets_.addRow)
+                    appendSetValueMenu(menu, clicked, current);
+                appendQuickFilterActions(menu, clicked);
                 menu.addSeparator();
-                menu.addAction(gridAction(GridCommand::PasteCells));
-                appendSetValueActions(menu, clicked, current);
-                for (auto command :
-                     {GridCommand::DuplicateRow, GridCommand::AddRow, GridCommand::DeleteRows,
-                      GridCommand::RestoreRows, GridCommand::SetNull, GridCommand::Undo,
-                      GridCommand::Redo, GridCommand::ApplyEdits, GridCommand::DiscardEdits})
-                    menu.addAction(gridAction(command));
-            }
-            menu.addSeparator();
-            menu.addAction(widgets_.cancel);
-            const QPointer<QueryWorkspace> self(this);
-            design::execContextMenu(menu, widgets_.grid->viewport()->mapToGlobal(point));
-            if (!self)
-                return;
-            menuTarget_.reset();
-            updateGridActions();
-        });
+                menu.addAction(gridAction(GridCommand::Copy));
+                appendCopyMenu(menu, current, selected);
+                if (widgets_.addRow) {
+                    menu.addAction(gridAction(GridCommand::PasteCells));
+                    menu.addSeparator();
+                    for (auto command : {GridCommand::AddRow, GridCommand::DuplicateRow,
+                                         GridCommand::DeleteRows, GridCommand::RestoreRows})
+                        menu.addAction(gridAction(command));
+                }
+                menu.addSeparator();
+                appendJsonViewActions(menu, clicked, current);
+                if (widgets_.addRow)
+                    appendSaveValueAction(menu, clicked, current);
+                const QPointer<QueryWorkspace> self(this);
+                design::execContextMenu(menu, widgets_.grid->viewport()->mapToGlobal(point));
+                if (!self)
+                    return;
+                menuTarget_.reset();
+                updateGridActions();
+            });
     updateActions();
 }
 QueryWorkspace::~QueryWorkspace() {
@@ -370,11 +293,26 @@ QueryWorkspace::~QueryWorkspace() {
     delete export_;
     delete profiles_;
 }
-bool QueryWorkspace::resolvePendingEdits() {
+void QueryWorkspace::loadResultPage(bool next) {
+    if (!query_ || fetching_ || !queryAvailable() || exporting_ ||
+        !(next ? hasMore_ : currentPage_.value_or(0) > 0))
+        return;
+    resolvePendingEdits([this, next, query = query_](bool resolved) {
+        if (!resolved || query_ != query)
+            return;
+        fetching_ = true;
+        busy_ = true;
+        setExecutionState(QueryState::Running, tr("Loading result page…"));
+        updateActions();
+        const auto page = currentPage_.value_or(0);
+        fetchPage(next ? page + 1 : page - 1);
+    });
+}
+void QueryWorkspace::resolvePendingEdits(EditsResolved done) {
     if (gridEditBusy())
-        return false;
+        return done(false);
     if (!model_->hasPendingEdits())
-        return true;
+        return done(true);
     ConfirmationDialog box(QMessageBox::Warning, tr("Pending grid changes"),
                            tr("Apply or discard the staged grid changes before continuing."),
                            QMessageBox::Cancel, widgets_.dialogParent);
@@ -385,15 +323,20 @@ bool QueryWorkspace::resolvePendingEdits() {
     const QPointer<QueryWorkspace> self(this);
     box.exec();
     if (!self)
-        return false;
+        return;
     if (box.clickedButton() == discard) {
         discardGridEdits();
-        return true;
+        return done(true);
     }
-    if (box.clickedButton() == apply && widgets_.applyEdits) {
-        return applyStagedEdits();
-    }
-    return false;
+    if (box.clickedButton() == apply && widgets_.applyEdits)
+        return applyStagedEdits(std::move(done));
+    done(false);
+}
+void QueryWorkspace::continueWithoutEdits(std::function<void()> action) {
+    resolvePendingEdits([action = std::move(action)](bool resolved) {
+        if (resolved)
+            action();
+    });
 }
 bool QueryWorkspace::connectionAvailable(quint64 connection) const {
     return connectionCanDisconnect(connection);
@@ -504,7 +447,10 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
         box.addActionButton(transaction ? tr("Roll back and disconnect") : tr("Disconnect"),
                             ConfirmationDialog::Consequence::Destructive);
     confirmingDisconnects_.insert(connection);
+    const QPointer<QueryWorkspace> self(this);
     box.exec();
+    if (!self)
+        return;
     confirmingDisconnects_.remove(connection);
     if (box.clickedButton() != accept || !connectionCanDisconnect(connection))
         return;
@@ -577,13 +523,26 @@ void QueryWorkspace::applyQueryPreferences(const QueryPreferences& preferences) 
 QueryPreferences QueryWorkspace::queryPreferences() const {
     return querySettings_->preferences();
 }
-bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, const QString& label,
+void QueryWorkspace::openObjectData(quint64 connection, const QString& object, const QString& label,
+                                    const QueryPreferences& preferences, bool preserveView,
+                                    const QString& initialFilter, const ObjectDataTime& time,
+                                    const std::function<void(bool)>& done) {
+    const auto finish = [done](bool opened) {
+        if (done)
+            done(opened);
+    };
+    if (!widgets_.objectReadOnly || !adapter_ || workInFlight() || stopping_)
+        return finish(false);
+    resolvePendingEdits([=, this](bool resolved) {
+        if (resolved)
+            readObjectData(connection, object, label, preferences, preserveView, initialFilter,
+                           time);
+        finish(resolved);
+    });
+}
+void QueryWorkspace::readObjectData(quint64 connection, const QString& object, const QString& label,
                                     const QueryPreferences& preferences, bool preserveView,
                                     const QString& initialFilter, const ObjectDataTime& time) {
-    if (!widgets_.objectReadOnly || !adapter_ || workInFlight() || stopping_)
-        return false;
-    if (!resolvePendingEdits())
-        return false;
     preserveViewOnRefresh_ = preserveView;
     viewRefreshQuery_.reset();
     if (!preserveView)
@@ -636,11 +595,11 @@ bool QueryWorkspace::openObjectData(quint64 connection, const QString& object, c
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail,
                         busy_ ? tr("Loading object data…") : QString{});
     updateActions();
-    return true;
 }
 void QueryWorkspace::invalidateResult(bool connectionLost) {
-    if (!resolvePendingEdits())
-        return;
+    continueWithoutEdits([this, connectionLost] { dropResult(connectionLost); });
+}
+void QueryWorkspace::dropResult(bool connectionLost) {
     connectionLost = connectionLost || invalidateConnectionLost_;
     if (workInFlight()) {
         invalidatePending_ = true;
@@ -787,11 +746,10 @@ void QueryWorkspace::updateActions() {
     }
     const bool cancelling = executionState_ == QueryState::Cancelling;
     widgets_.cancel->setEnabled(!cancellationPending_ && query_.has_value() &&
-                                (busy_ || viewBusy_ || executionModeToken_ != 0) &&
+                                (busy_ || fetching_ || viewBusy_ || executionModeToken_ != 0) &&
                                 queryAvailable() && !cancelling);
-    widgets_.cancel->setText(cancelling
-                                 ? EngineAdapter::queryPresentation(QueryState::Cancelling).message
-                                 : tr("Cancel query"));
+    widgets_.cancel->setText(
+        cancelling ? EngineAdapter::queryPresentation(QueryState::Cancelling).message : tr("Stop"));
     if (widgets_.exportResult)
         widgets_.exportResult->setEnabled(displayedResult && query_ && currentPage_ && !inFlight &&
                                           queryAvailable());
@@ -800,32 +758,17 @@ void QueryWorkspace::updateActions() {
     if (widgets_.previousPage)
         widgets_.previousPage->setEnabled(displayedResult && query_ && currentPage_ &&
                                           *currentPage_ > 0 && !inFlight && queryAvailable());
-    if (widgets_.editReason) {
-        widgets_.editReason->setText(readOnlyReason());
-        widgets_.editReason->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
-                                        !model_->canInsert());
-    }
-    if (widgets_.editBar)
-        widgets_.editBar->setVisible(displayedResult && query_ && model_->columnCount() > 0 &&
-                                     (model_->canInsert() || model_->canDelete() ||
-                                      model_->hasEditableColumn() || model_->hasPendingEdits()));
+    updateResultHeader(displayedResult, inFlight);
+    const bool idle = !inFlight && !editabilityPlanning_;
     if (widgets_.addRow)
-        widgets_.addRow->setEnabled(model_->canInsert() && !inFlight && !editabilityPlanning_);
-    if (widgets_.addRow)
-        widgets_.addRow->setToolTip(model_->canInsert() ? widgets_.addRow->accessibleName()
-                                                        : readOnlyReason());
-    const bool canRemoveRows = model_->canDelete() || model_->hasInsertedRows();
-    if (widgets_.deleteRows)
-        widgets_.deleteRows->setEnabled(canRemoveRows && model_->rowCount() && !inFlight &&
-                                        !editabilityPlanning_);
-    if (widgets_.deleteRows)
-        widgets_.deleteRows->setToolTip(canRemoveRows ? widgets_.deleteRows->accessibleName()
-                                                      : readOnlyReason());
-    if (widgets_.restoreRows)
-        widgets_.restoreRows->setEnabled(!inFlight && !editabilityPlanning_ &&
-                                         model_->hasDeletedRows());
+        widgets_.addRow->setEnabled(model_->canInsert() && idle);
+    gridAction(GridCommand::DeleteRows)
+        ->setEnabled(displayedResult && (model_->canDelete() || model_->hasInsertedRows()) &&
+                     model_->rowCount() && idle);
+    gridAction(GridCommand::RestoreRows)
+        ->setEnabled(displayedResult && idle && model_->hasDeletedRows());
     setNullAvailable_ = !inFlight && !editabilityPlanning_ && displayedResult;
-    updateSetNullAction();
+    updateSelectionActions();
     if (widgets_.applyEdits)
         widgets_.applyEdits->setEnabled(model_->hasPendingEdits() && !inFlight &&
                                         !editabilityPlanning_ &&
@@ -841,21 +784,59 @@ void QueryWorkspace::updateActions() {
                                       !model_->redoLabel().isEmpty());
     emit activityChanged(inFlight);
     if (!displayedResult) {
-        for (auto* button :
-             {widgets_.addRow, widgets_.deleteRows, widgets_.restoreRows, widgets_.setNull,
-              widgets_.undoEdit, widgets_.redoEdit, widgets_.applyEdits, widgets_.discardEdits})
+        for (auto* button : {widgets_.addRow, widgets_.undoEdit, widgets_.redoEdit,
+                             widgets_.applyEdits, widgets_.discardEdits})
             if (button)
                 button->setEnabled(false);
     }
+    updatePendingChanges(displayedResult);
     updateGridActions();
     updateShortcutToolTips();
 }
-void QueryWorkspace::updateSetNullAction() {
-    if (!widgets_.setNull)
+void QueryWorkspace::updateResultHeader(bool displayedResult, bool inFlight) {
+    const bool columns = model_->columnCount() > 0;
+    const auto show = [displayedResult, inFlight](QWidget* control, bool wanted) {
+        if (control)
+            control->setVisible(displayedResult && (wanted || (inFlight && !control->isHidden())));
+    };
+    const bool editable = model_->canInsert() || model_->canDelete() ||
+                          model_->hasEditableColumn() || model_->hasPendingEdits();
+    show(widgets_.addRow, query_ && columns && editable);
+    if (widgets_.editReason) {
+        const auto reason = readOnlyReason();
+        widgets_.editReason->setToolTip(reason);
+        widgets_.editReason->setAccessibleDescription(reason);
+        widgets_.editReason->setVisible(displayedResult && query_ && columns &&
+                                        !model_->canInsert());
+    }
+    if (!widgets_.header)
         return;
+    show(filterBar_, filterBar_->inUse());
+    show(widgets_.exportResult, query_ && columns);
+    widgets_.header->setVisible(columns || !widgets_.messages->document()->isEmpty() ||
+                                filterBar_->inUse());
+}
+void QueryWorkspace::updatePendingChanges(bool displayedResult) {
+    auto* bar = widgets_.pendingChanges;
+    if (!bar)
+        return;
+    const bool pending =
+        displayedResult && (model_->hasPendingEdits() || !model_->undoLabel().isEmpty() ||
+                            !model_->redoLabel().isEmpty());
+    if (pending) {
+        const auto changes = model_->pendingChanges();
+        bar->setSummary(
+            EngineAdapter::pendingChangesText(changes.edited, changes.added, changes.deleted));
+    }
+    bar->setVisible(pending);
+}
+void QueryWorkspace::updateSelectionActions() {
     const auto* selection = widgets_.grid->selectionModel();
-    widgets_.setNull->setEnabled(setNullAvailable_ && selection &&
-                                 model_->hasEditableCell(selection->selection()));
+    gridAction(GridCommand::Copy)
+        ->setEnabled(selection && selection->hasSelection() && model_->columnCount() > 0);
+    gridAction(GridCommand::SetNull)
+        ->setEnabled(widgets_.addRow && setNullAvailable_ && selection &&
+                     model_->hasEditableCell(selection->selection()));
 }
 void QueryWorkspace::execute(RunScope scope) {
     if (widgets_.objectReadOnly)
@@ -865,8 +846,14 @@ void QueryWorkspace::execute(RunScope scope) {
     if (!connection || !editor || !connectionAvailable(*connection) || workInFlight() ||
         !querySettings_->isReady())
         return;
-    if (!resolvePendingEdits())
-        return;
+    continueWithoutEdits(
+        [this, scope, connection = *connection, editor = QPointer<SqlEditor>(editor)] {
+            if (editor)
+                runDocument(scope, connection, editor);
+        });
+}
+void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor* editor) {
+    const std::optional<quint64> connection = connectionId;
     if (EngineAdapter::driverWorkflow(driverForConnection(*connection)).sqlModeBeforeExecution &&
         !executionModeReady_ && !connectionSqlModes_.contains(*connection)) {
         if (executionModeToken_ != 0)

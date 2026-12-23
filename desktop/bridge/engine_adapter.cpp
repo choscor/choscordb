@@ -14,53 +14,12 @@ using engine_adapter_detail::fromRust;
 using engine_adapter_detail::fromRustStrings;
 using engine_adapter_detail::objectGraph;
 using engine_adapter_detail::profileDto;
+using engine_adapter_detail::savedProfile;
 using engine_adapter_detail::secretDraftsDto;
 using engine_adapter_detail::toRust;
 using engine_adapter_detail::utf8View;
 using engine_adapter_detail::withConnectionTimeout;
 namespace {
-SavedProfile savedProfile(const ProfileDto& dto) {
-    SavedProfile value;
-    value.groupId = fromRust(dto.group_id);
-    value.id = fromRust(dto.id);
-    value.name = fromRust(dto.name);
-    value.driver = fromRust(dto.driver);
-    value.path = fromRust(dto.path);
-    value.readOnly = dto.read_only;
-    value.host = fromRust(dto.host);
-    value.port = dto.port;
-    value.database = fromRust(dto.database);
-    value.connectBy = fromRust(dto.connect_by);
-    value.user = fromRust(dto.user);
-    value.tls = fromRust(dto.tls);
-    value.rootCertificate = fromRust(dto.root_certificate);
-    value.tlsClientIdentity = fromRust(dto.tls_client_identity);
-    value.tlsCredentialRef = fromRust(dto.tls_credential_ref);
-    value.proxyOptions = fromRust(dto.proxy_options);
-    value.proxyCredentialRef = fromRust(dto.proxy_credential_ref);
-    value.sshJumpCredentialRefs = fromRust(dto.ssh_jump_credential_refs);
-    value.sshPrivateKeyRef = fromRust(dto.ssh_private_key_ref);
-    value.sshJumpPrivateKeyRefs = fromRust(dto.ssh_jump_private_key_refs);
-    value.sshOptions = fromRust(dto.ssh_options);
-    value.credentialRef = fromRust(dto.credential_ref);
-    value.sshCredentialRef = fromRust(dto.ssh_credential_ref);
-    value.sshEnabled = dto.ssh_enabled;
-    value.sshHost = fromRust(dto.ssh_host);
-    value.sshPort = dto.ssh_port;
-    value.sshUser = fromRust(dto.ssh_user);
-    value.sshAuthentication = fromRust(dto.ssh_authentication);
-    value.sshIdentitySource = fromRust(dto.ssh_identity_source);
-    value.sshIdentityFile = fromRust(dto.ssh_identity_file);
-    value.environment = fromRust(dto.environment);
-    value.environmentLabel = fromRust(dto.environment_label);
-    value.color = fromRust(dto.color);
-    value.safety = fromRust(dto.safety);
-    value.tone = fromRust(dto.tone);
-    value.tagLabel = fromRust(dto.tag_label);
-    value.chipLabel = fromRust(dto.chip_label);
-    value.rowLimit = dto.row_limit;
-    return value;
-}
 void assignAppearance(AppearanceLayout& value, const AppearanceLayoutDto& dto) {
     value.version = dto.version;
     value.theme = fromRust(dto.theme);
@@ -93,6 +52,7 @@ AppearanceLayout::AppearanceLayout() {
 }
 EngineAdapter::Private::Private(const QString& path)
     : engine(path.isEmpty() ? new_engine() : new_engine_with_storage(utf8View(path.toUtf8()))),
+      waiter(event_waiter(*engine)),
       connectionTimeoutSeconds(query_preference_limits().default_connection_timeout_seconds) {}
 EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
     : QObject(parent), d_(std::make_unique<Private>(storagePath)) {
@@ -351,45 +311,14 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                     emit shutdownFailed(error, true);
                 }
             });
-    auto* timer = new QTimer(this);
-    timer->setInterval(8);
-    connect(timer, &QTimer::timeout, this, [this] {
-        std::vector<quint64> transfers;
-        {
-            auto events = drain_events(*d_->engine);
-            for (auto& event : events) {
-                if (event.has_lease) {
-                    transfers.push_back(event.lease_id);
-                    d_->transfers.insert(event.lease_id,
-                                         {event.reserved_bytes, std::nullopt, false, false});
-                }
-                const auto owned = std::make_shared<const BridgeEvent>(std::move(event));
-                const auto outer = std::exchange(d_->dispatching, owned);
-                emit eventReady(*owned);
-                d_->dispatching = outer;
-            }
-        }
-        for (const auto id : transfers) {
-            const auto transfer = d_->transfers.take(id);
-            if (transfer.retainedWhole && !transfer.released)
-                continue;
-            if (transfer.retainedPayload && !transfer.released) {
-                auto result = shrink_page_lease(*d_->engine, id, *transfer.retainedPayload);
-                if (!result.accepted)
-                    emit commandFailed(fromRust(result.error));
-            } else {
-                auto result = release_page_lease(*d_->engine, id);
-                if (!result.accepted)
-                    emit commandFailed(fromRust(result.error));
-            }
-        }
-    });
-    timer->start();
+    waitForEvents();
     const auto error = fromRust(initialization_error(*d_->engine));
     if (!error.isEmpty())
         QTimer::singleShot(0, this, [this, error] { emit commandFailed(error); });
 }
 EngineAdapter::~EngineAdapter() {
+    stop_waiting(*d_->waiter);
+    d_->waiting->wait();
     choscordb::shutdown(*d_->engine);
 }
 void EngineAdapter::attachDiagnostics(const RustDiagnostics& service) {
@@ -592,36 +521,6 @@ ProfileDatabase EngineAdapter::profileWithDatabase(const SavedProfile& profile,
                                                    const QString& target) {
     const auto result = profile_with_database(profileDto(profile), toRust(target));
     return {result.valid, savedProfile(result.profile), fromRust(result.error)};
-}
-SavedProfile EngineAdapter::profileDraftDefaults(const SavedProfile& profile) {
-    return savedProfile(profile_draft_defaults(profileDto(profile)));
-}
-SavedProfile EngineAdapter::normalizeProfileDraft(const SavedProfile& original,
-                                                  const SavedProfile& edited,
-                                                  const ProfileSecretDrafts& secrets) {
-    return savedProfile(profile_draft_normalize(profileDto(original), profileDto(edited),
-                                                secretDraftsDto(secrets)));
-}
-ProfileFieldError EngineAdapter::validateProfileDraft(const SavedProfile& profile,
-                                                      const ProfileSecretDrafts& secrets) {
-    const auto error = profile_draft_validate(profileDto(profile), secretDraftsDto(secrets));
-    return {fromRust(error.field), fromRust(error.message)};
-}
-quint16 EngineAdapter::profilePortForDriver(quint16 port, const QString& driver) {
-    const auto bytes = driver.toUtf8();
-    return profile_port_for_driver(port, utf8View(bytes));
-}
-ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
-    const auto bytes = driver.toUtf8();
-    const auto form = profile_driver_form(utf8View(bytes));
-    ProfileDriverForm value{
-        form.server, form.user_optional, form.database_selects_server, form.database_required, {}};
-    for (const auto& choice : form.connect_by)
-        value.connectBy.append({fromRust(choice.code), fromRust(choice.label)});
-    return value;
-}
-bool EngineAdapter::profileHasSavedCredentials(const SavedProfile& profile) {
-    return profile_has_saved_credentials(profileDto(profile));
 }
 void EngineAdapter::fetchPage(quint64 query) {
     auto reply = fetch_page(*d_->engine, query);

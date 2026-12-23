@@ -208,6 +208,27 @@ class ReleaseCLI(unittest.TestCase):
         self.assertIn("CHANGELOG", result.stderr)
 
 
+class SigningTest(unittest.TestCase):
+    def test_only_the_app_may_load_libraries_from_other_developers(self):
+        import macos
+        import plistlib
+
+        self.assertEqual(
+            plistlib.loads(macos.ENTITLEMENTS.read_bytes()),
+            {"com.apple.security.cs.disable-library-validation": True},
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "choscordb.app"
+            (app / "Contents/Frameworks/QtCore.framework").mkdir(parents=True)
+            with patch("macos.run") as run:
+                macos.sign(app, "IDENTITY")
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn("--entitlements", commands[0])
+        self.assertEqual(commands[1][-1], app)
+        self.assertIn(macos.ENTITLEMENTS, commands[1])
+
+
 @unittest.skipUnless(
     platform.system() == "Darwin" and platform.machine() == "arm64",
     "Production host contract requires Apple Silicon macOS",
@@ -271,7 +292,7 @@ if name=='cmake':
             path.chmod(0o755)
         (tools / "cairosvg.py").write_text("")
         deps = self.root / "build/dependencies"
-        for name in ["qt/6.8.3/macos", "qscintilla", "sparkle/bin"]:
+        for name in ["qt/6.12.1/macos", "qscintilla", "sparkle/bin"]:
             (deps / name).mkdir(parents=True)
         keytool = deps / "sparkle/bin/generate_keys"
         keytool.write_text(script)
@@ -279,7 +300,7 @@ if name=='cmake':
         (deps / "dependencies.json").write_text(
             json.dumps(
                 {
-                    "Qt": "6.8.3",
+                    "Qt": "6.12.1",
                     "QScintilla": "2.14.1",
                     "Sparkle": "2.9.6",
                     "Sparkle_sha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",
@@ -571,9 +592,9 @@ class PrepareCLI(unittest.TestCase):
                 args[args.index("--archives") + 1 :], ["qtbase", "qttools", "qtsvg"]
             )
             self.assertFalse((deps / "dependencies.json").exists())
-            qt = deps / "qt/6.8.3/macos"
+            qt = deps / "qt/6.12.1/macos"
             (qt / "bin").mkdir(parents=True)
-            (qt / "bin/qmake").write_text("#!" + sys.executable + "\nprint('6.8.3')\n")
+            (qt / "bin/qmake").write_text("#!" + sys.executable + "\nprint('6.12.1')\n")
             (qt / "bin/qmake").chmod(0o755)
             bootstrap = root / "scripts/ci/bootstrap_qscintilla.py"
             bootstrap.parent.mkdir(parents=True)

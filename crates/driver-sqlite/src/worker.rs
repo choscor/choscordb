@@ -68,7 +68,7 @@ pub(super) fn run(
     path: std::path::PathBuf,
     read_only: bool,
     mut rx: mpsc::Receiver<Command>,
-    ready: oneshot::Sender<Result<Arc<Cancellation>>>,
+    ready: oneshot::Sender<Result<Arc<CancelSignal>>>,
 ) {
     let uri = path.to_str().filter(|path| path.starts_with("file:"));
     let read_only = if let Some(uri) = uri {
@@ -112,7 +112,7 @@ pub(super) fn run(
         }
     };
     let requested = Arc::new(AtomicBool::new(false));
-    let cancel = Arc::new(Cancellation {
+    let cancel = Arc::new(CancelSignal {
         generation: std::sync::Mutex::new(CancellationState::default()),
         interrupt: db.get_interrupt_handle(),
         requested: requested.clone(),
@@ -374,7 +374,7 @@ fn execute(
                 nullable: None,
             })
             .collect::<Vec<_>>();
-        let spool = spool::Spool::new(id)?;
+        let spool = ValueSpool::new()?;
         let affected = if columns.is_empty() {
             Some(statement.execute([]).map_err(normalize)? as u64)
         } else {
@@ -580,7 +580,7 @@ fn abort_suspended_rows(db: &Db, hooks: &Hooks, rows: &mut rusqlite::Rows<'_>) {
 pub(super) fn next_row(
     rows: &mut rusqlite::Rows<'_>,
     width: usize,
-    spool: &mut spool::Spool,
+    spool: &mut ValueSpool,
     max_bytes: usize,
 ) -> Result<Option<Row>> {
     let Some(row) = rows.next().map_err(normalize)? else {

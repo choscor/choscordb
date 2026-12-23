@@ -1,5 +1,5 @@
 pub fn is_postgres_system_schema(schema: &str) -> bool {
-    schema == "information_schema" || schema.starts_with("pg_")
+    matches!(schema, "information_schema" | "crdb_internal") || schema.starts_with("pg_")
 }
 
 pub fn is_system_schema_node(kind: &str, name: &str) -> bool {
@@ -93,6 +93,8 @@ pub fn primary_key_column(properties: &[crate::MetadataProperty]) -> bool {
                 .is_ok_and(|position| position > 0)
     })
 }
+
+pub const MAX_OBJECT_LOOKUP_REQUESTS: u32 = 32;
 
 pub const MAX_RESULT_CELL_METADATA_BYTES: usize = 1024 * 1024;
 

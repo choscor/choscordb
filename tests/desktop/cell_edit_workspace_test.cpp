@@ -2,6 +2,7 @@
 #include "app/object_data_workspace.h"
 #include "app/query_workspace.h"
 #include "design_system/menu/embedded_popup.h"
+#include "menu_actions.h"
 #include "models/result_table_model.h"
 #include <QAction>
 #include <QClipboard>
@@ -29,12 +30,13 @@ class CellEditWorkspaceTest : public QObject {
             menu->close();
             QVERIFY(actions.size() > 5);
             QCOMPARE(actions[0]->text(), QString("Edit cell…"));
-            QVERIFY(actions[1]->isSeparator());
+            QVERIFY(actions[1]->menu());
+            QCOMPARE(actions[1]->menu()->objectName(), QString("setValueMenu"));
             QVERIFY(actions[2]->menu());
             QCOMPARE(actions[2]->menu()->objectName(), QString("resultQuickFilter"));
-            QCOMPARE(actions[3]->objectName(), QString("viewCellJson"));
-            QCOMPARE(actions[4]->objectName(), QString("viewRowJson"));
-            QCOMPARE(actions[5]->objectName(), QString("viewTableJson"));
+            QVERIFY(actions[3]->isSeparator());
+            for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson"})
+                QVERIFY2(menuAction(menu, name), name);
             auto* edit = actions[0];
             QVERIFY(edit->isEnabled());
             edit->trigger();
@@ -61,9 +63,10 @@ class CellEditWorkspaceTest : public QObject {
         const auto position = text->cursorRect().center();
         QMimeData mime;
         mime.setText("X\r\nY");
-        QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
         QApplication::sendEvent(text->viewport(), &enter);
-        QDropEvent drop(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDropEvent drop(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(text->viewport(), &drop);
         QVERIFY(!drop.isAccepted());
         QTest::keyClicks(text, "!");
