@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed PostgreSQL on macOS: when the server closes a new connection at once, the error now says so and tells you what to check. Before, it said only that the connection could not be configured.
+
 ## [0.3.0]
 
 - Exports are faster: a CSV, JSON, SQL or Excel export of a large result uses about 60% less processor work.

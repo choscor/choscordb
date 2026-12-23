@@ -48,20 +48,21 @@ fn tcp_keepalive(config: &tokio_postgres::Config) -> Option<TcpKeepalive> {
     }
     Some(keepalive)
 }
-fn configure_tcp(stream: &tokio::net::TcpStream, keepalive: Option<&TcpKeepalive>) -> Result<()> {
-    let invalid = || {
-        DriverError::new(
-            ErrorKind::Connection,
-            "Cannot configure PostgreSQL TCP connection",
-        )
-    };
-    stream.set_nodelay(true).map_err(|_| invalid())?;
-    if let Some(keepalive) = keepalive {
-        SockRef::from(stream)
-            .set_tcp_keepalive(keepalive)
-            .map_err(|_| invalid())?;
+fn configure_tcp(
+    stream: &tokio::net::TcpStream,
+    keepalive: Option<&TcpKeepalive>,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    match keepalive {
+        Some(keepalive) => SockRef::from(stream).set_tcp_keepalive(keepalive),
+        None => Ok(()),
     }
-    Ok(())
+}
+fn cancellation_failure(_: std::io::Error) -> DriverError {
+    DriverError::new(
+        ErrorKind::Connection,
+        "PostgreSQL cancellation TCP connection failed",
+    )
 }
 fn display_notice(code: &str, message: &str) -> String {
     const MAX_BYTES: usize = 512;
@@ -355,13 +356,9 @@ impl CancelSignal {
                     self.endpoint.port,
                 ))
                 .await
-                .map_err(|_| {
-                    DriverError::new(
-                        ErrorKind::Connection,
-                        "PostgreSQL cancellation TCP connection failed",
-                    )
-                })?;
-                configure_tcp(&stream, self.endpoint.tcp_keepalive.as_ref())?;
+                .map_err(cancellation_failure)?;
+                configure_tcp(&stream, self.endpoint.tcp_keepalive.as_ref())
+                    .map_err(cancellation_failure)?;
                 let tls = <MakeTlsConnector as MakeTlsConnect<
                     TlsResponseGuard<tokio::net::TcpStream>,
                 >>::make_tls_connect(
@@ -684,7 +681,8 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
         let stream = tokio::net::TcpStream::connect((e.host.as_str(), e.port))
             .await
             .map_err(|error| e.server.connection_failure(&error))?;
-        configure_tcp(&stream, e.tcp_keepalive.as_ref())?;
+        configure_tcp(&stream, e.tcp_keepalive.as_ref())
+            .map_err(|error| e.server.connection_failure(&error))?;
         let tls=<MakeTlsConnector as MakeTlsConnect<TlsResponseGuard<tokio::net::TcpStream>>>::make_tls_connect(&mut e.tls.clone(),&e.host).map_err(|_|DriverError::new(ErrorKind::Tls,"Cannot initialize TLS"))?;
         let (client, connection) = e
             .config
@@ -1022,5 +1020,30 @@ mod auxiliary_close_tests {
             .unwrap()
             .unwrap();
         assert_eq!(result.unwrap_err().kind, ErrorKind::Disconnected);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod reset_tests {
+    use super::*;
+    use choscordb_driver_api::{ServerAddress, ServerRoute};
+
+    #[tokio::test]
+    async fn a_server_that_resets_before_the_socket_options_closed_the_connection() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let (peer, _) = listener.accept().await.unwrap();
+        SockRef::from(&peer)
+            .set_linger(Some(std::time::Duration::ZERO))
+            .unwrap();
+        drop(peer);
+        assert!(stream.readable().await.is_err() || stream.try_read(&mut [0]).is_err());
+        let error = configure_tcp(&stream, None).unwrap_err();
+        let server = ServerAddress::new("PostgreSQL", "127.0.0.1", port, ServerRoute::Direct);
+        let message = server.connection_failure(&error).message;
+        assert!(message.contains("closed the connection"), "{message}");
     }
 }
