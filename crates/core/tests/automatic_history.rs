@@ -260,7 +260,7 @@ impl DatabaseDriver for HeldDriver {
         &self,
         options: ConnectionOptions,
     ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
-        let _permit = self.0.acquire().await.unwrap();
+        self.0.acquire().await.unwrap().forget();
         SqliteDriver.connect(options).await
     }
 }
