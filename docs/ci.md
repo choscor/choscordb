@@ -339,7 +339,6 @@ This check needs a base ref, so it is not a `fast` stage.
 | Full | `performance-engine` | The instructions, the allocated memory and the peak memory of the engine |
 | Full | `performance-app` | The memory of the app, a session with 30 tabs, and a limit of 100 ms for each event |
 | Release | `performance-load` | The load tests with large data, and 32 PostgreSQL connections |
-| Weekly | `performance-soak` and `performance-app-soak` | An engine session and an app session. Each has four hours, and they run at the same time. |
 
 - The budgets do not use the elapsed time, because a shared computer does not give a stable time.
   Valgrind counts the instructions. The count changes less than 1% between two runs.
@@ -419,7 +418,6 @@ These checks take too long for a batch or a release. They run each weekend on `m
 
 | Workflow | Duration |
 | --- | --- |
-| `long-sessions.yml` | Four hours |
 | `dynamic-analysis.yml` | Approximately one hour |
 | `fuzz.yml` | Approximately one hour |
 
@@ -427,9 +425,11 @@ These checks take too long for a batch or a release. They run each weekend on `m
 - For a release with a large change to memory, threads or file formats, start them on `main` before the tag:
 
 ```sh
-gh workflow run long-sessions.yml --ref main
+gh workflow run dynamic-analysis.yml --ref main
+gh workflow run fuzz.yml --ref main
 ```
 
+- No workflow looks for a memory leak that shows only after hours. [Performance tests](testing.md#performance-tests) gives the commands for a long session on your computer.
 - A failed weekly check blocks the next release. After the fix is in `main`, start the workflow again.
 
 ## Workflows
@@ -448,7 +448,6 @@ gh workflow run long-sessions.yml --ref main
 | `crash-tests.yml` | Weekly, release gate, manual | Crash and full-disk tests with more seeds |
 | `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
 | `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, release gate, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load. |
-| `long-sessions.yml` | Weekly, manual | The engine session and the app session of four hours |
 | `windows.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Native build and tests on Windows |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |

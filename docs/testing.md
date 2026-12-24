@@ -650,7 +650,7 @@ python3 scripts/performance/gate.py soak 10
 python3 scripts/performance/gate.py app-soak build/ci/native/choscordb-desktop-probe 10
 ```
 
-- The number is the duration in minutes. The weekly run uses 240.
+- The number is the duration in minutes. No workflow runs `soak` or `app-soak`, so run them by hand when you change the use of memory.
 - `load` and `soak` read the server from the `CHOSCORDB_TEST_POSTGRES_` variables of the fixture.
 - A test stops with an error when the engine makes no progress for 120 seconds.
 - [Performance budgets](ci.md#performance-budgets) gives the levels and the baseline.

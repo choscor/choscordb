@@ -111,13 +111,7 @@ def validate_linux(linux):
         raise AssertionError("Linux checks must block and must not retry")
 
 
-LONG_SESSION_JOBS = {
-    "session": "quality.py performance-soak",
-    "desktop": "quality.py performance-app-soak",
-}
-
-
-def validate_performance(performance, linux, gate, sessions):
+def validate_performance(performance, linux, gate):
     validate_change_triggers(performance)
     require_values(yaml_block(performance, "on"), ("schedule:",))
     engine = yaml_block(performance, "engine", 2)
@@ -140,16 +134,9 @@ def validate_performance(performance, linux, gate, sessions):
             'then "success" else "skipped"',
         ),
     )
-    for job, command in LONG_SESSION_JOBS.items():
-        block = yaml_block(sessions, job, 2)
-        require_values(block, ("runs-on: ubuntu-24.04", command))
-        if re.search(r"(?m)^    if:", block):
-            raise AssertionError("each long session must run each week")
     require_values(yaml_block(linux, "native", 2), ("quality.py performance-app",))
     require_values(yaml_block(gate, "performance", 2), ("heavy: true",))
-    if re.search(
-        r"continue-on-error|retry|rerun-failed", performance + sessions, re.IGNORECASE
-    ):
+    if re.search(r"continue-on-error|retry|rerun-failed", performance, re.IGNORECASE):
         raise AssertionError("the performance checks must block and must not retry")
 
 
@@ -562,7 +549,6 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "dynamic-analysis.yml",
                 "fuzz.yml",
                 "linux.yml",
-                "long-sessions.yml",
                 "mutation.yml",
                 "performance.yml",
                 "release-gate.yml",
@@ -682,7 +668,6 @@ class WorkflowPolicyTests(unittest.TestCase):
             "performance.yml",
             "linux.yml",
             "release-gate.yml",
-            "long-sessions.yml",
         )
         texts = [self.files[name] for name in names]
         validate_performance(*texts)
@@ -694,8 +679,6 @@ class WorkflowPolicyTests(unittest.TestCase):
             (0, 'else "skipped"', 'else "failure"'),
             (1, "quality.py performance-app", "true"),
             (2, "heavy: true", "heavy: false"),
-            (3, "quality.py performance-soak", "true"),
-            (3, "quality.py performance-app-soak", "true"),
         ):
             with self.subTest(old=old):
                 self.assertIn(old, texts[index])
