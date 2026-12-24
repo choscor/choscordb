@@ -1,0 +1,68 @@
+name: Long sessions
+on:
+  schedule:
+    - cron: '17 5 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: long-sessions-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  session:
+    name: Engine session of four hours
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      SCCACHE_CACHE_SIZE: 1G
+      SCCACHE_DIR: ${{ github.workspace }}/build/sccache
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sccache
+          key: sccache-performance-${{ github.sha }}
+          restore-keys: sccache-performance-
+      - name: Install the native tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config sccache
+      - name: Start owned PostgreSQL fixture
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17
+          sudo install -d -m 1777 /var/run/postgresql
+          python3 scripts/integration/postgres_fixture.py start --bin-dir /usr/lib/postgresql/17/bin
+          python3 scripts/integration/postgres_fixture.py env | jq --raw-output 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
+      - name: Look for memory, files and threads that stay
+        run: python3 scripts/ci/quality.py performance-soak
+  desktop:
+    name: App session of four hours
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      QT_QPA_PLATFORM: offscreen
+      SCCACHE_CACHE_SIZE: 1G
+      SCCACHE_DIR: ${{ github.workspace }}/build/sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sccache
+          key: sccache-native-${{ github.sha }}
+          restore-keys: sccache-native-
+      - uses: ./.github/actions/linux-native
+      - name: Install the compiler cache
+        run: sudo apt-get install -y sccache
+      - name: Build the app
+        run: python scripts/ci/quality.py native-build
+      - name: Look for memory and Qt objects that stay
+        run: python scripts/ci/quality.py performance-app-soak

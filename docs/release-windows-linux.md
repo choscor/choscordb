@@ -8,7 +8,8 @@ For the rules that come from earlier release failures, read [Release rules and l
 ## Packages
 
 The [cross-platform workflow](../.github/workflows/cross-platform-release.yml) has the name `Windows and Linux release assets`.
-It builds and tests native Windows x64 and Linux x86_64 binaries.
+It builds and packages native Windows x64 and Linux x86_64 binaries.
+`windows.yml` and `linux.yml` run the native tests of the same commit on `main`.
 It runs on each pull request into `main`.
 It also runs when you start it manually with a stable `vX.Y.Z` tag, and when the [release gate](ci.md#release-gate) calls it with the release tag.
 Use the candidates from the gate run for a release. Then the packages and the checks come from one run.
@@ -34,9 +35,8 @@ The workflow runs these jobs for each platform:
 3. On Windows, runs the NSIS installer rehearsal in `scripts/release/test_windows_installer_integration.py`.
 4. Installs Qt 6.12.1 and the SHA-256-pinned QScintilla 2.14.1.
    From Qt 6.11, the Windows files are in one folder for each architecture. `aqt install-qt` does not find them, so `desktop.py` uses `aqt install-tool`.
-5. Builds and runs the native tests with `scripts/ci/desktop.py`.
-6. Builds the Release configuration without developer tools.
-7. Packages the candidate and runs a package smoke test.
+5. Builds the Release configuration without developer tools.
+6. Packages the candidate and runs a package smoke test.
 
 Windows builds with MSVC and `/W4 /WX`.
 Linux builds with GCC and `-Werror`.
@@ -226,7 +226,7 @@ The Linux packager verifies pinned SHA-256 hashes of `linuxdeploy` and its Qt ad
 
 ## Review the candidates
 
-1. Read the native test logs of both jobs.
+1. Read the native test logs of `windows.yml` and `linux.yml` for the release commit.
 2. Examine the installer, the AppImage, the inventories and the checksums.
 3. Compare the bundled Qt, QScintilla, Cargo, icon and font notices with the shipped files.
 4. Do the clean-machine checks below.
