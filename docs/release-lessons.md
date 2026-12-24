@@ -127,6 +127,7 @@ The verified macOS manifest, both candidate receipts and the remote tag must nam
 - Fix a problem in a published release with a new version.
 
 `publish.py` owns the draft, asset and retry rules. Do not publish with manual `gh` commands.
+GitHub can show a new draft some seconds late. `publish.py` waits for it for 30 seconds, and then stops. A retry is safe.
 [Release scope](release-macos.md#release-scope) names the only three public assets.
 
 ## Complete the feed rollout
