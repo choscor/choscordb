@@ -352,6 +352,31 @@ class PublishTests(unittest.TestCase):
                     with publish.publication_lock():
                         self.fail("acquired overlapping lock")
 
+    def test_a_new_draft_that_github_shows_late_is_found(self):
+        store = publish.GitHubStore("choscor/choscordb")
+        draft = {"id": 1, "tag_name": "v1.0.0", "draft": True}
+        limit = len(publish.DRAFT_WAITS)
+        for answers, waits, found in (
+            ([[draft]], 0, True),
+            ([[], [], [draft]], 2, True),
+            ([[]] * (limit + 1), limit, False),
+            ([[], [draft, draft]], 1, False),
+            ([[{**draft, "draft": False}]], 0, False),
+        ):
+            with (
+                self.subTest(answers=answers),
+                patch.object(store, "command") as command,
+                patch.object(store, "releases", side_effect=answers),
+                patch.object(publish.time, "sleep") as sleep,
+            ):
+                if found:
+                    self.assertEqual(store.create("v1.0.0", "notes.md"), draft)
+                else:
+                    with self.assertRaisesRegex(ValueError, "could not be confirmed"):
+                        store.create("v1.0.0", "notes.md")
+                self.assertEqual(sleep.call_count, waits)
+                command.assert_called_once()
+
     def test_github_cli_transport_and_authenticated_asset_digest(self):
         executable = self.root / "gh"
         executable.write_text(

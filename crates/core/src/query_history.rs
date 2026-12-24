@@ -67,7 +67,7 @@ impl Ticket {
         let bytes = sql.capacity().saturating_mul(2).saturating_add(1024);
         let admitted = sql.len() <= choscordb_storage::MAX_SQL_BYTES
             && used
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                     n.checked_add(bytes).filter(|n| *n <= LIMIT)
                 })
                 .is_ok();

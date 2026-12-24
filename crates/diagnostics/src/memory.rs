@@ -42,3 +42,15 @@ pub(crate) fn footprint_bytes() -> Option<u64> {
 pub(crate) fn footprint_bytes() -> Option<u64> {
     None
 }
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[allow(unsafe_code, reason = "malloc_trim is a glibc FFI call")]
+pub fn return_unused_memory() {
+    // SAFETY: malloc_trim takes its own locks, gives back only free pages and is safe on any thread.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn return_unused_memory() {}

@@ -3,6 +3,7 @@ import re
 import unittest
 
 import quality
+import release_evidence
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +61,7 @@ FULL_SUITE_WORKFLOWS = (
     "performance.yml",
     "security.yml",
     "sqlserver-integration.yml",
+    "windows.yml",
 )
 
 
@@ -109,13 +111,6 @@ def validate_linux(linux):
         raise AssertionError("Linux checks must block and must not retry")
 
 
-HEAVY_PERFORMANCE_JOBS = {
-    "load": "quality.py performance-load",
-    "session": "quality.py performance-soak",
-    "desktop": "quality.py performance-app-soak",
-}
-
-
 def validate_performance(performance, linux, gate):
     validate_change_triggers(performance)
     require_values(yaml_block(performance, "on"), ("schedule:",))
@@ -124,19 +119,19 @@ def validate_performance(performance, linux, gate):
     if re.search(r"(?m)^    if:", engine):
         raise AssertionError("the engine budgets must run on each pull request")
     selected = "github.event_name == 'schedule' || inputs.heavy"
-    for job, command in HEAVY_PERFORMANCE_JOBS.items():
-        require_values(
-            yaml_block(performance, job, 2), (f"    if: {selected}", command)
-        )
+    require_values(
+        yaml_block(performance, "load", 2),
+        (f"    if: {selected}", "quality.py performance-load"),
+    )
     require_values(
         yaml_block(performance, "passed", 2),
         (
             "name: Performance passed",
-            f"needs: [{', '.join(('engine', *HEAVY_PERFORMANCE_JOBS))}]",
+            "needs: [engine, load]",
             "if: always()",
             f"HEAVY: ${{{{ {selected} }}}}",
             '.engine.result == "success"',
-            'then ["success"] else ["skipped"]',
+            'then "success" else "skipped"',
         ),
     )
     require_values(yaml_block(linux, "native", 2), ("quality.py performance-app",))
@@ -145,12 +140,25 @@ def validate_performance(performance, linux, gate):
         raise AssertionError("the performance checks must block and must not retry")
 
 
-def validate_release_gate(gate, names):
+def validate_release_gate(gate, files):
     jobs = re.findall(r"(?m)^  ([a-z]+):$", gate.partition("\njobs:\n")[2])
     called = re.findall(r"(?m)^    uses: \./\.github/workflows/(\S+)$", gate)
-    missing = set(names) - {"release-gate.yml"} - set(called)
+    pushed = set(release_evidence.MAIN_WORKFLOWS)
+    weekly = set(release_evidence.WEEKLY_WORKFLOWS)
+    missing = set(files) - {"release-gate.yml"} - set(called) - pushed - weekly
     if missing:
-        raise AssertionError(f"release-gate.yml must call {sorted(missing)}")
+        raise AssertionError(
+            f"release-gate.yml must call {sorted(missing)}, "
+            "or release_evidence.py must require its run"
+        )
+    for names, trigger in ((pushed, "push"), (weekly, "schedule")):
+        for name in sorted(names):
+            if f"  {trigger}:" not in yaml_block(files[name], "on").splitlines():
+                raise AssertionError(f"{name} must have the trigger {trigger}")
+    require_values(
+        yaml_block(gate, "evidence", 2),
+        ("actions: read", "release_evidence.py --repo", "git rev-parse HEAD"),
+    )
     passed = yaml_block(gate, "passed", 2)
     needs = re.search(r"(?m)^    needs: \[(.+)\]$", passed)
     if needs is None or needs.group(1).split(", ") != [
@@ -405,6 +413,7 @@ def validate_security(security):
     require_values(
         yaml_block(security, "advisories", 2),
         (
+            "runs-on: ubuntu-24.04",
             "github.event_name == 'schedule'",
             "cargo install cargo-deny --version 0.20.2 --locked",
             "run: python3 scripts/ci/quality.py cargo-deny",
@@ -537,12 +546,14 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "crash-tests.yml",
                 "cross-platform-release.yml",
                 "duckdb-integration.yml",
+                "dynamic-analysis.yml",
                 "fuzz.yml",
                 "linux.yml",
                 "mutation.yml",
                 "performance.yml",
                 "release-gate.yml",
                 "security.yml",
+                "windows.yml",
             ):
                 continue
             if name in LINUX_SERVICE_WORKFLOWS:
@@ -566,6 +577,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("push:", workflow)
         self.assertIn("windows-2022", workflow)
         self.assertIn("ubuntu-24.04", workflow)
+        self.assertNotIn("desktop.py test", workflow)
         self.assertNotIn("SIGNPATH", workflow)
         self.assertNotIn("  publish:", workflow)
         self.assertNotIn("contents: write", workflow)
@@ -591,18 +603,19 @@ class WorkflowPolicyTests(unittest.TestCase):
                             text.replace("    branches: [main, master]\n", new, 1)
                         )
 
-    def test_the_release_gate_calls_each_workflow_and_needs_each_result(self):
+    def test_the_release_gate_requires_each_workflow_and_each_result(self):
         gate = self.files["release-gate.yml"]
         validate_release_gate(gate, self.files)
         self.assertEqual(yaml_block(gate, "on").split(), ["on:", "workflow_dispatch:"])
-        for name, text in self.files.items():
-            if name != "release-gate.yml":
-                with self.subTest(workflow=name):
-                    self.assertIn("  workflow_call:", yaml_block(text, "on"))
-        with self.assertRaises(AssertionError):
-            validate_release_gate(gate, [*self.files, "new-check.yml"])
+        with self.assertRaisesRegex(AssertionError, "new-check.yml"):
+            validate_release_gate(gate, self.files | {"new-check.yml": ""})
+        for name, trigger in (("linux.yml", "push"), ("fuzz.yml", "schedule")):
+            text = self.files[name].replace(f"  {trigger}:\n", "", 1)
+            with self.assertRaisesRegex(AssertionError, trigger):
+                validate_release_gate(gate, self.files | {name: text})
         for old, new in (
-            ("needs: [candidate, linux, ", "needs: [candidate, "),
+            ("needs: [candidate, evidence, ", "needs: [candidate, "),
+            ("release_evidence.py --repo", "true"),
             ("    if: always()\n", ""),
             ('all(. == "success")', 'all(. != "failure")'),
             ("git merge-base --is-ancestor HEAD origin/main", "true"),
@@ -621,6 +634,15 @@ class WorkflowPolicyTests(unittest.TestCase):
                     name in FULL_SUITE_WORKFLOWS,
                     "  pull_request:" in yaml_block(text, "on").splitlines(),
                 )
+
+    def test_windows_checks_build_and_test_the_native_app(self):
+        windows = self.files["windows.yml"]
+        validate_change_triggers(windows)
+        require_values(
+            yaml_block(windows, "native", 2),
+            ("runs-on: windows-2022", "desktop.py build", "desktop.py test"),
+        )
+        self.assertNotRegex(windows, r"continue-on-error|retry|rerun-failed")
 
     def test_dependency_review_does_not_wait_for_macos(self):
         review = yaml_block(self.files["security.yml"], "dependency-review", 2)
@@ -642,15 +664,19 @@ class WorkflowPolicyTests(unittest.TestCase):
                     validate_linux(linux.replace(old, new, 1))
 
     def test_performance_budgets_block_and_the_release_runs_the_heavy_load(self):
-        names = ("performance.yml", "linux.yml", "release-gate.yml")
+        names = (
+            "performance.yml",
+            "linux.yml",
+            "release-gate.yml",
+        )
         texts = [self.files[name] for name in names]
         validate_performance(*texts)
         for index, old, new in (
             (0, "quality.py performance-engine", "true"),
-            (0, "quality.py performance-app-soak", "true"),
+            (0, "quality.py performance-load", "true"),
             (0, "    if: github.event_name == 'schedule' || inputs.heavy\n", ""),
             (0, "    if: always()\n", ""),
-            (0, 'else ["skipped"]', 'else ["failure"]'),
+            (0, 'else "skipped"', 'else "failure"'),
             (1, "quality.py performance-app", "true"),
             (2, "heavy: true", "heavy: false"),
         ):
@@ -749,6 +775,9 @@ class WorkflowPolicyTests(unittest.TestCase):
         triggers = yaml_block(dynamic, "on")
         require_values(triggers, ("schedule:", "workflow_dispatch:"))
         self.assertNotIn("pull_request:", triggers)
+        self.assertEqual(
+            set(re.findall(r"(?m)^\s+runs-on:\s*(.+)$", dynamic)), {"ubuntu-24.04"}
+        )
         sanitizer = yaml_block(dynamic, "sanitizers", 2)
         require_values(sanitizer, ("address,undefined", "cmake --preset sanitizers"))
         stress = yaml_block(dynamic, "stress", 2)

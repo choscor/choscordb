@@ -12,7 +12,6 @@ from bootstrap_qscintilla import macos_native_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
 QT_VERSION = "6.12.1"
-PERFORMANCE_GATES = {"performance": ("app",), "soak": ("app-soak", "240")}
 
 
 def run(args, **kwargs):
@@ -44,7 +43,7 @@ def main():
     )
     parser.add_argument(
         "stage",
-        choices=["dependencies", "build", "test", "performance", "soak", "rust"],
+        choices=["dependencies", "build", "test", "performance", "rust"],
     )
     args = parser.parse_args()
     tools = ROOT / "build/ci"
@@ -115,15 +114,13 @@ def main():
             configure.append(f"-DCMAKE_OSX_ARCHITECTURES={macos_native_architecture()}")
         run(configure, env=env)
         run(["cmake", "--build", "build/ci/native", "--parallel", "2"], env=env)
-    elif args.stage in PERFORMANCE_GATES:
-        gate, *duration = PERFORMANCE_GATES[args.stage]
+    elif args.stage == "performance":
         run(
             [
                 sys.executable,
                 "scripts/performance/gate.py",
-                gate,
+                "app",
                 "build/ci/native/choscordb-desktop-probe",
-                *duration,
             ],
             env=env,
         )

@@ -14,11 +14,13 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 FEED = "choscordb-appcast.xml"
 GATE = "release-gate.yml"
+DRAFT_WAITS = (1, 2, 4, 8, 15)
 
 
 def version_tuple(value):
@@ -307,6 +309,15 @@ class GitHubStore:
                 return records
             page += 1
 
+    def created(self, tag):
+        for wait in (*DRAFT_WAITS, None):
+            matching = [
+                release for release in self.releases() if release["tag_name"] == tag
+            ]
+            if matching or wait is None:
+                return matching
+            time.sleep(wait)
+
     def create(self, tag, notes):
         self.command(
             [
@@ -323,9 +334,7 @@ class GitHubStore:
                 str(notes),
             ]
         )
-        matching = [
-            release for release in self.releases() if release["tag_name"] == tag
-        ]
+        matching = self.created(tag)
         if len(matching) != 1 or not matching[0]["draft"]:
             raise ValueError(
                 "created draft could not be confirmed; inspect remote release before retrying"

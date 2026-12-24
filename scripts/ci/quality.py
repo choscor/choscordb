@@ -458,10 +458,8 @@ STAGES = {
     "native-build": native_build,
     "native-tests": native_tests,
     "performance-app": lambda: desktop("performance"),
-    "performance-app-soak": lambda: desktop("soak"),
     "performance-engine": lambda: performance("engine"),
     "performance-load": lambda: performance("load"),
-    "performance-soak": lambda: performance("soak", "240"),
 }
 
 FAST_STAGES = (

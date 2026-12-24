@@ -243,7 +243,7 @@ Packaging and `publish.py` never create a tag.
 
 ### Run the release gate
 
-Start each check on the pushed tag, and wait for the result:
+Wait until the full suite of the release commit is green on `main`. Then start the gate on the pushed tag:
 
 ```sh
 gh workflow run release-gate.yml --ref "$CHOSCORDB_RELEASE_TAG"

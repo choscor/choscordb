@@ -11,9 +11,10 @@ The checks become stricter as a change comes nearer to the users.
 | --- | --- | --- |
 | Light | Before a pull request goes into `next` | `quality.py light`, and the CTest targets that the change affects. They run on your computer. |
 | Full | Before a batch goes into `main` | The full suite in [Batches](#batches) |
+| Weekly | Each weekend, on `main` | The [slow checks](#weekly-checks) that no release waits for |
 | Release | Before a release is public | The [release gate](#release-gate) on the release tag |
 
-Put a new check in the lightest level where it is fast. Put a slow check in the full level or the release level.
+Put a new check in the lightest level where it is fast. Put a slow check in the full level. Put a check that takes more than 30 minutes in the weekly level.
 
 ## Run the gates
 
@@ -280,7 +281,7 @@ Do not put `#` or `--` lines in these constructs.
 
 ### crash-tests and crash-tests-long
 
-These stages are not in `fast`. The full level runs `crash-tests`, and the release level runs `crash-tests-long` with more seeds.
+These stages are not in `fast`. The full level runs `crash-tests`, and the weekly and release levels run `crash-tests-long` with more seeds.
 They need Linux, `strace` and the permission to mount a small disk.
 A failure names the seed, the system call and its number.
 To repeat one seed, set `CHOSCORDB_CRASH_SEEDS`, for example `CHOSCORDB_CRASH_SEEDS=2 python3 scripts/ci/quality.py crash-tests`.
@@ -338,7 +339,6 @@ This check needs a base ref, so it is not a `fast` stage.
 | Full | `performance-engine` | The instructions, the allocated memory and the peak memory of the engine |
 | Full | `performance-app` | The memory of the app, a session with 30 tabs, and a limit of 100 ms for each event |
 | Release | `performance-load` | The load tests with large data, and 32 PostgreSQL connections |
-| Release | `performance-soak` and `performance-app-soak` | An engine session and an app session. Each has four hours, and they run at the same time. |
 
 - The budgets do not use the elapsed time, because a shared computer does not give a stable time.
   Valgrind counts the instructions. The count changes less than 1% between two runs.
@@ -390,7 +390,13 @@ To merge a batch:
 
 ## Release gate
 
-`release-gate.yml` runs each check on the release tag: the full suite, the weekly checks and the tagged packages.
+`release-gate.yml` runs only the checks that no other run did for the release commit.
+It builds the tagged packages, and it runs the heavy load, the crash tests and the dependency advisories.
+It does not repeat the full suite or the [weekly checks](#weekly-checks). `release_evidence.py` makes sure that they are green:
+
+- Each workflow of the full suite must have a green run on `main` for the exact release commit. If a run is in progress, the gate fails.
+- The newest completed run of each weekly check on `main` must be green. It must not be older than 10 days.
+
 Start it on the tag, not on a branch:
 
 ```sh
@@ -400,12 +406,34 @@ gh workflow run release-gate.yml --ref vX.Y.Z
 - It refuses a ref that is not a stable `vX.Y.Z` tag on a commit of `main`.
 - `Release gate passed` fails if one workflow fails, is cancelled or does not run.
 - `publish.py` refuses a release when the newest gate run of the source commit is not green. A dry run does the same check.
-- `test_workflows.py` makes sure that the gate calls each workflow. A new workflow must have a `workflow_call` trigger and a job in the gate.
+- If `release_evidence.py` refuses the commit, it names the run. Fix the cause or run that workflow again. Then run the failed jobs of the gate again.
+- A new push to `main` cancels the runs of the commit before it. Run the cancelled workflows again if that commit is the release commit.
+- `test_workflows.py` makes sure that the gate calls each workflow, or that `release_evidence.py` requires its run.
+- Only the macOS package needs a macOS runner. If GitHub drops that job, run the failed jobs of the gate again.
 - The run also keeps the Windows and Linux candidates as artifacts.
+
+## Weekly checks
+
+These checks take too long for a batch or a release. They run each weekend on `main`:
+
+| Workflow | Duration |
+| --- | --- |
+| `dynamic-analysis.yml` | Approximately one hour |
+| `fuzz.yml` | Approximately one hour |
+
+- The newest weekly run can be up to 10 days older than the release. Thus it does not always test the newest changes.
+- For a release with a large change to memory, threads or file formats, start them on `main` before the tag:
+
+```sh
+gh workflow run dynamic-analysis.yml --ref main
+gh workflow run fuzz.yml --ref main
+```
+
+- No workflow looks for a memory leak that shows only after hours. [Performance tests](testing.md#performance-tests) gives the commands for a long session on your computer.
+- A failed weekly check blocks the next release. After the fix is in `main`, start the workflow again.
 
 ## Workflows
 
-The release gate also calls each other workflow.
 `scripts/ci/test_workflows.py` checks the permissions, timeouts, pins, runners and live-server jobs of the workflows.
 
 | Workflow | Triggers | Jobs |
@@ -414,12 +442,13 @@ The release gate also calls each other workflow.
 | `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust with the DuckDB integration, native build and tests. Linux: native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
-| `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Dependency review on pull requests, `cargo-deny` on the weekly and manual runs |
+| `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, release gate, manual | Dependency review on pull requests, `cargo-deny` on the weekly, manual and release runs |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
-| `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress |
-| `crash-tests.yml` | Weekly, manual | Crash and full-disk tests with more seeds |
+| `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress, on Linux |
+| `crash-tests.yml` | Weekly, release gate, manual | Crash and full-disk tests with more seeds |
 | `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
-| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load and the sessions of four hours. |
+| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, release gate, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load. |
+| `windows.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Native build and tests on Windows |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |
 | `clickhouse-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | ClickHouse 26.12 integration |
@@ -428,8 +457,8 @@ The release gate also calls each other workflow.
 | `compatible-servers-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | CockroachDB, YugabyteDB and TiDB integration |
 | `macos-package.yml` | Release gate, manual | Builds, installs and starts the macOS package on macOS 26 |
 | `mutation.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Mutation tests of the SQL safety rules |
-| `release-gate.yml` | Manual on a release tag | Each other workflow, one result |
-| `cross-platform-release.yml` | Pull requests into `main` or `master`, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
+| `release-gate.yml` | Manual on a release tag | The packages, the short release checks, the green runs on `main`, one result |
+| `cross-platform-release.yml` | Pull requests into `main` or `master`, release gate, manual with a tag | Windows x64 package, Linux x86_64 AppImage |
 
 - The macOS Rust and native jobs set `MACOSX_DEPLOYMENT_TARGET=14.4`, the minimum of Qt 6.12. This does not prove that ChoscorDB starts on macOS 14.4.
 - C++ coverage and static analysis run on Linux. They do not examine the Objective-C++ files (`*.mm`). The macOS native job compiles and tests those files.
@@ -491,7 +520,7 @@ cmake --preset iwyu && cmake --build --preset iwyu --target choscordb-iwyu
 
 Clang also uses `-Wmissing-designated-field-initializers`, and macOS builds define the `unix` and `linux` macros.
 Thus a macOS build finds some GCC errors before the Linux build does.
-The Linux job in `cross-platform-release.yml` runs Clippy, because the macOS jobs do not compile the Linux code.
+The Rust job in `linux.yml` runs Clippy, because the macOS jobs do not compile the Linux code.
 
 ## Dependency licenses
 

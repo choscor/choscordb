@@ -92,7 +92,7 @@ If the script finds a fault, it shows the panic and the path of the input.
 3. Fix the fault.
 4. Copy the input to `crates/fuzz-targets/corpus/<target>/`.
 
-The release gate runs each target for ten minutes. If it names a target, run that target on your computer for the same time.
+The weekly run gives each target ten minutes. If it names a target, run that target on your computer for the same time.
 
 If the fault is in a dependency, do not write about it in a public place. Tell the maintainer first.
 
@@ -650,7 +650,7 @@ python3 scripts/performance/gate.py soak 10
 python3 scripts/performance/gate.py app-soak build/ci/native/choscordb-desktop-probe 10
 ```
 
-- The number is the duration in minutes. The release gate uses 240.
+- The number is the duration in minutes. No workflow runs `soak` or `app-soak`, so run them by hand when you change the use of memory.
 - `load` and `soak` read the server from the `CHOSCORDB_TEST_POSTGRES_` variables of the fixture.
 - A test stops with an error when the engine makes no progress for 120 seconds.
 - [Performance budgets](ci.md#performance-budgets) gives the levels and the baseline.

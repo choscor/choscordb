@@ -10,6 +10,7 @@ For the release procedures, read [macOS releases](release-macos.md) and [Windows
 ## Prerequisites
 
 - Rust 1.97.1. `rust-toolchain.toml` pins this version, and rustup installs it.
+  CMake stops if the compiler has a different version or if rustup cannot install this version.
 - CMake 3.28 or later, Ninja and a C++23 compiler.
 - Qt 6.12 or later with the Widgets, Concurrent, Test and Svg modules, dynamically linked.
 - QScintilla, built against the same Qt 6 installation.
