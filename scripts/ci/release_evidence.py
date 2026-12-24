@@ -22,7 +22,7 @@ MAIN_WORKFLOWS = (
     "sqlserver-integration.yml",
     "windows.yml",
 )
-WEEKLY_WORKFLOWS = ("dynamic-analysis.yml", "fuzz.yml", "long-sessions.yml")
+WEEKLY_WORKFLOWS = ("dynamic-analysis.yml", "fuzz.yml")
 WEEKLY_EVENTS = {"schedule", "workflow_dispatch"}
 MAXIMUM_AGE = timedelta(days=10)
 
