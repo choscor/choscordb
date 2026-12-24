@@ -106,7 +106,7 @@ impl DeferredReader for Reader {
 impl ValueSpool {
     pub fn new() -> Result<Self> {
         let generation = GENERATION
-            .fetch_update(
+            .try_update(
                 std::sync::atomic::Ordering::Relaxed,
                 std::sync::atomic::Ordering::Relaxed,
                 |n| n.checked_add(1),

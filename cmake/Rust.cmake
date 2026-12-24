@@ -1,4 +1,6 @@
 include(FetchContent)
+include("${CMAKE_CURRENT_LIST_DIR}/RustVersion.cmake")
+choscordb_prepare_pinned_rust()
 FetchContent_Declare(Corrosion
     GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git
     GIT_TAG 1499b14e4906a2890f5cee1547c8848db261753d
@@ -6,6 +8,7 @@ FetchContent_Declare(Corrosion
 FetchContent_MakeAvailable(Corrosion)
 corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml" CRATES choscordb-bridge LOCKED)
 get_target_property(choscordb_rust_compiler Rust::Rustc IMPORTED_LOCATION)
+choscordb_require_pinned_rust("${choscordb_rust_compiler}")
 choscordb_rust_privacy_environment(choscordb_privacy_environment "${choscordb_rust_compiler}")
 if(choscordb_privacy_environment)
     corrosion_set_env_vars(choscordb_bridge ${choscordb_privacy_environment})
