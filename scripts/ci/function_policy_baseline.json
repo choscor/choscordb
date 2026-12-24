@@ -543,7 +543,7 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 354
+    "PreferencesDialog::PreferencesDialog lines": 349
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
     "ProfileDialog::ProfileDialog lines": 290
