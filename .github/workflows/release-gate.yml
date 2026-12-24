@@ -42,12 +42,10 @@ jobs:
     name: Dependency advisories
     needs: candidate
     uses: ./.github/workflows/security.yml
-  performance:
-    name: Performance and heavy load
+  load:
+    name: Heavy load
     needs: candidate
-    uses: ./.github/workflows/performance.yml
-    with:
-      heavy: true
+    uses: ./.github/workflows/heavy-load.yml
   crash:
     name: Crash and full disk
     needs: candidate
@@ -65,7 +63,7 @@ jobs:
   passed:
     name: Release gate passed
     if: always()
-    needs: [candidate, evidence, security, performance, crash, packages, macpackage]
+    needs: [candidate, evidence, security, load, crash, packages, macpackage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

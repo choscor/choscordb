@@ -11,22 +11,6 @@ concurrency:
   group: linux-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  scope:
-    name: Change scope
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.scope.outputs.code }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Find whether the change touches more than documentation
-        id: scope
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: python3 scripts/ci/change_scope.py --base "${BASE_REF:+origin/$BASE_REF}" >> "$GITHUB_OUTPUT"
   gates:
     name: Repository gates (Linux)
     runs-on: ubuntu-24.04
@@ -75,10 +59,13 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: python scripts/ci/commit_policy.py --base "origin/$BASE_REF"
+      - name: Review the changed dependencies
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
   rust:
     name: Rust (Linux)
-    needs: scope
-    if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -115,8 +102,6 @@ jobs:
           key: sccache-rust-${{ github.sha }}
   native:
     name: Native build and tests (Linux)
-    needs: scope
-    if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -175,18 +160,14 @@ jobs:
           key: sccache-native-${{ github.sha }}
   result:
     name: Linux checks passed
-    needs: [scope, gates, rust, native]
+    needs: [gates, rust, native]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require each job to pass, or to be skipped for a documentation change
+      - name: Require each job to pass
         env:
-          RESULTS: ${{ toJSON(needs) }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
           echo "$RESULTS"
-          jq --exit-status '
-            .scope.result == "success" and .gates.result == "success" and
-            ([.rust.result, .native.result] ==
-              (if .scope.outputs.code == "true" then ["success", "success"] else ["skipped", "skipped"] end))
-          ' <<< "$RESULTS"
+          jq --exit-status 'length > 0 and all(. == "success")' <<< "$RESULTS"
