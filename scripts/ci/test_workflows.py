@@ -59,7 +59,6 @@ FULL_SUITE_WORKFLOWS = (
     "network-matrix.yml",
     "oracle-integration.yml",
     "performance.yml",
-    "security.yml",
     "sqlserver-integration.yml",
     "windows.yml",
 )
@@ -95,6 +94,8 @@ def validate_linux(linux):
         (
             'docs_policy.py --changed --base "origin/$BASE_REF"',
             'commit_policy.py --base "origin/$BASE_REF"',
+            "actions/dependency-review-action@",
+            "fail-on-severity: high",
         ),
     )
     if re.search(r"run:[^\n]*\$\{\{\s*github\.(?:event|base_ref)", linux):
@@ -102,42 +103,42 @@ def validate_linux(linux):
     require_values(
         yaml_block(linux, "result", 2),
         (
-            "needs: [scope, gates, rust, native]",
+            "needs: [gates, rust, native]",
             "if: always()",
-            '.scope.result == "success" and .gates.result == "success"',
+            "toJSON(needs.*.result)",
+            'all(. == "success")',
         ),
     )
     if re.search(r"continue-on-error|retry|rerun-failed", linux, re.IGNORECASE):
         raise AssertionError("Linux checks must block and must not retry")
 
 
-def validate_performance(performance, linux, gate):
+def validate_performance(performance, linux, gate, load):
     validate_change_triggers(performance)
-    require_values(yaml_block(performance, "on"), ("schedule:",))
-    engine = yaml_block(performance, "engine", 2)
-    require_values(engine, ("quality.py performance-engine", " valgrind"))
-    if re.search(r"(?m)^    if:", engine):
-        raise AssertionError("the engine budgets must run on each pull request")
-    selected = "github.event_name == 'schedule' || inputs.heavy"
     require_values(
-        yaml_block(performance, "load", 2),
-        (f"    if: {selected}", "quality.py performance-load"),
+        yaml_block(performance, "engine", 2),
+        ("quality.py performance-engine", " valgrind"),
     )
-    require_values(
-        yaml_block(performance, "passed", 2),
-        (
-            "name: Performance passed",
-            "needs: [engine, load]",
-            "if: always()",
-            f"HEAVY: ${{{{ {selected} }}}}",
-            '.engine.result == "success"',
-            'then "success" else "skipped"',
-        ),
-    )
+    require_values(yaml_block(load, "on"), ("schedule:", "workflow_call:"))
+    require_values(yaml_block(load, "load", 2), ("quality.py performance-load",))
     require_values(yaml_block(linux, "native", 2), ("quality.py performance-app",))
-    require_values(yaml_block(gate, "performance", 2), ("heavy: true",))
-    if re.search(r"continue-on-error|retry|rerun-failed", performance, re.IGNORECASE):
+    require_values(
+        yaml_block(gate, "load", 2), ("uses: ./.github/workflows/heavy-load.yml",)
+    )
+    if re.search(
+        r"continue-on-error|retry|rerun-failed", performance + load, re.IGNORECASE
+    ):
         raise AssertionError("the performance checks must block and must not retry")
+
+
+def validate_no_skipped_job(name, text):
+    if "  pull_request:" not in yaml_block(text, "on").splitlines():
+        return
+    if set(re.findall(r"(?m)^    if:\s*(.+)$", text)) - {"always()"}:
+        raise AssertionError(
+            f"{name} must not have a job that a pull request shows as skipped; "
+            "put that job in a workflow without a pull request trigger"
+        )
 
 
 def validate_release_gate(gate, files):
@@ -405,20 +406,18 @@ def validate_duckdb(workflow, action):
 
 
 def validate_security(security):
-    validate_change_triggers(security)
-    dependency = yaml_block(security, "dependency-review", 2)
-    require_values(
-        dependency, ("github.event_name == 'pull_request'", "fail-on-severity: high")
-    )
+    triggers = yaml_block(security, "on")
+    require_values(triggers, ("schedule:", "workflow_dispatch:", "workflow_call:"))
     require_values(
         yaml_block(security, "advisories", 2),
         (
             "runs-on: ubuntu-24.04",
-            "github.event_name == 'schedule'",
             "cargo install cargo-deny --version 0.20.2 --locked",
             "run: python3 scripts/ci/quality.py cargo-deny",
         ),
     )
+    if re.search(r"(?m)^    if:", security):
+        raise AssertionError("the advisories must run in each run")
     if "codeql" in security.lower():
         raise AssertionError("CodeQL runs only in codeql.yml")
 
@@ -548,6 +547,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 "duckdb-integration.yml",
                 "dynamic-analysis.yml",
                 "fuzz.yml",
+                "heavy-load.yml",
                 "linux.yml",
                 "mutation.yml",
                 "performance.yml",
@@ -644,9 +644,15 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
         self.assertNotRegex(windows, r"continue-on-error|retry|rerun-failed")
 
-    def test_dependency_review_does_not_wait_for_macos(self):
-        review = yaml_block(self.files["security.yml"], "dependency-review", 2)
-        require_values(review, ("runs-on: ubuntu-24.04",))
+    def test_a_pull_request_shows_no_skipped_job(self):
+        for name, text in self.files.items():
+            with self.subTest(workflow=name):
+                validate_no_skipped_job(name, text)
+        conditional = self.files["performance.yml"].replace(
+            "  engine:\n", "  engine:\n    if: github.event_name == 'push'\n"
+        )
+        with self.assertRaisesRegex(AssertionError, "performance.yml"):
+            validate_no_skipped_job("performance.yml", conditional)
 
     def test_linux_checks_cover_the_fast_stages_and_report_one_result(self):
         linux = self.files["linux.yml"]
@@ -655,6 +661,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("cargo-deny\n      - name: Check that", "\n      - name: Check that"),
             (" tla-check", ""),
             (" native-tests", ""),
+            ("fail-on-severity: high", "fail-on-severity: critical"),
+            ('all(. == "success")', 'all(. != "failure")'),
             ("if: always()\n    runs-on", "if: success()\n    runs-on"),
             ("runs-on: ubuntu-24.04", "runs-on: macos-15"),
         ):
@@ -668,17 +676,15 @@ class WorkflowPolicyTests(unittest.TestCase):
             "performance.yml",
             "linux.yml",
             "release-gate.yml",
+            "heavy-load.yml",
         )
         texts = [self.files[name] for name in names]
         validate_performance(*texts)
         for index, old, new in (
             (0, "quality.py performance-engine", "true"),
-            (0, "quality.py performance-load", "true"),
-            (0, "    if: github.event_name == 'schedule' || inputs.heavy\n", ""),
-            (0, "    if: always()\n", ""),
-            (0, 'else "skipped"', 'else "failure"'),
             (1, "quality.py performance-app", "true"),
-            (2, "heavy: true", "heavy: false"),
+            (2, "heavy-load.yml", "crash-tests.yml"),
+            (3, "quality.py performance-load", "true"),
         ):
             with self.subTest(old=old):
                 self.assertIn(old, texts[index])
@@ -749,7 +755,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         for image in images:
             self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 
-    def test_security_keeps_dependency_review_without_codeql(self):
+    def test_security_checks_the_advisories_without_codeql(self):
         validate_security(self.files["security.yml"])
 
     def test_codeql_scans_four_languages_without_a_build(self):
@@ -841,14 +847,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         )
 
     def test_mutations_of_material_policy_are_rejected(self):
-        security = self.files["security.yml"].replace(
-            "fail-on-severity: high", "fail-on-severity: critical"
-        )
-        with self.assertRaises(AssertionError):
-            validate_security(security)
-        unscheduled = self.files["security.yml"].replace(
-            "github.event_name == 'schedule' || ", ""
-        )
+        unscheduled = self.files["security.yml"].replace("  schedule:\n", "", 1)
         with self.assertRaises(AssertionError):
             validate_security(unscheduled)
         coverage = self.files["coverage.yml"].replace(
@@ -868,7 +867,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         unpinned = re.sub(
             r"(actions/dependency-review-action)@[0-9a-f]{40}",
             r"\1@v4",
-            self.files["security.yml"],
+            self.files["linux.yml"],
         )
         self.assertIn("actions/dependency-review-action@v4", unpinned)
         with self.assertRaises(AssertionError):

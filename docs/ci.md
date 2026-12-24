@@ -380,7 +380,7 @@ To merge a batch:
 - An urgent fix can go directly into `main`. It then runs the full suite alone.
 - The batch finds a failure later than a check on each pull request. The commits on `next` show which change caused it.
 - `Linux checks passed` is one result for all Linux jobs. It fails if a job fails, is cancelled or does not run.
-- `scripts/ci/change_scope.py` skips the Rust and native Linux jobs only when a change touches documentation only.
+- No job shows as skipped on a pull request. If a job must not run there, put it in a workflow without a pull request trigger. `test_workflows.py` checks this rule.
 - `test_workflows.py` makes sure that the Linux jobs run each fast stage. The exception is `rust-check`, because `rust-clippy` compiles the same targets.
 - It also makes sure that a pull request or a push starts a workflow only on `main` or `master`.
 - The full suite has no path filter, because a required check that does not start blocks the merge.
@@ -438,16 +438,17 @@ gh workflow run fuzz.yml --ref main
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Change scope, repository gates, Rust, native build and tests, app performance budgets, one result |
+| `linux.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Repository gates with the dependency review, Rust, native build and tests, app performance budgets, one result |
 | `ci.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | macOS: Rust with the DuckDB integration, native build and tests. Linux: native static analysis |
 | `database-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | PostgreSQL 17, MySQL 8.4 and MariaDB 11.4 integration |
 | `coverage.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Rust LCOV, C++ LCOV |
-| `security.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, release gate, manual | Dependency review on pull requests, `cargo-deny` on the weekly, manual and release runs |
+| `security.yml` | Weekly, release gate, manual | `cargo-deny` with the current advisories |
 | `codeql.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, manual | CodeQL for Actions, C/C++, Python and Rust, without a build |
 | `dynamic-analysis.yml` | Weekly, manual | ASan and UBSan, timing stress, on Linux |
 | `crash-tests.yml` | Weekly, release gate, manual | Crash and full-disk tests with more seeds |
 | `fuzz.yml` | Weekly, manual | Damaged input for each fuzz target, ten minutes each |
-| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, weekly, release gate, manual | Engine performance budgets. The weekly run, the manual run and the release gate also run the heavy load. |
+| `performance.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Engine performance budgets |
+| `heavy-load.yml` | Weekly, release gate, manual | The load tests with large data |
 | `windows.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Native build and tests on Windows |
 | `oracle-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | Oracle 23ai Free integration |
 | `sqlserver-integration.yml` | Pull requests into `main` or `master`, pushes to `main` or `master`, manual | SQL Server 2022 integration |

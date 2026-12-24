@@ -63,23 +63,24 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     statusLine_->setObjectName("preferencesStatusLine");
     status_ = statusLine_->findChild<QLabel*>("statusMessage");
     status_->setObjectName("preferencesStatus");
-    auto addPage = [pages](QWidget* page, const QString& title) {
-        auto* scroll = design::DialogSections::createFormScroll(page, pages);
-        scroll->viewport()->setProperty("designSurface", "panel");
+    auto addPage = [pages](const QString& title) {
+        auto* page = new QWidget(pages);
         page->setProperty("designSurface", "panel");
         page->setAttribute(Qt::WA_StyledBackground);
         page->setBackgroundRole(QPalette::Base);
-        if (auto* form = qobject_cast<QFormLayout*>(page->layout()))
-            design::DialogSections::configureForm(form);
-        if (page->layout())
-            page->layout()->setContentsMargins(
-                design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four),
-                design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four));
+        auto* scroll = design::DialogSections::createFormScroll(page, pages);
+        scroll->viewport()->setProperty("designSurface", "panel");
         pages->addTab(scroll, title);
+        auto* form = new QFormLayout(page);
+        design::DialogSections::configureForm(form);
+        form->setContentsMargins(
+            design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four),
+            design::spacing(design::Spacing::Two), design::spacing(design::Spacing::Four));
+        return form;
     };
 
-    auto* appearancePage = new QWidget(pages);
-    auto* appearanceForm = new QFormLayout(appearancePage);
+    auto* appearanceForm = addPage(tr("Appearance"));
+    auto* appearancePage = appearanceForm->parentWidget();
     theme_ = new QComboBox(appearancePage);
     theme_->setObjectName("appearanceTheme");
     theme_->setAccessibleName(tr("Theme"));
@@ -105,10 +106,9 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     appearanceActionsLayout->addStretch();
     appearanceForm->addRow(appearanceStatus_);
     appearanceForm->addRow(appearanceActions);
-    addPage(appearancePage, tr("Appearance"));
 
-    auto* editor = new QWidget(pages);
-    auto* form = new QFormLayout(editor);
+    auto* form = addPage(tr("SQL editor"));
+    auto* editor = form->parentWidget();
     system_ = design::createSwitch(tr("Use system monospace font"), editor);
     system_->setObjectName("preferencesSystemFont");
     font_ = new QFontComboBox(editor);
@@ -145,9 +145,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     connect(preview_->horizontalScrollBar(), &QScrollBar::rangeChanged, this,
             &PreferencesDialog::fitPreview);
     form->addRow(preview_);
-    addPage(editor, tr("SQL editor"));
-    auto* results = new QWidget(pages);
-    auto* resultForm = new QFormLayout(results);
+    auto* resultForm = addPage(tr("Results && execution"));
+    auto* results = resultForm->parentWidget();
     const auto queryLimits = EngineAdapter::queryPreferenceLimits();
     pageSize_ = new QSpinBox(results);
     pageSize_->setObjectName("queryPageSize");
@@ -160,9 +159,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     sections->addFormRow(resultForm, tr("Statement timeout (seconds)"), timeout_);
     resultForm->addRow(createDescription(
         tr("Applies to new queries. Existing results keep their page size and timeout."), results));
-    addPage(results, tr("Results && execution"));
-    auto* connections = new QWidget(pages);
-    auto* connectionForm = new QFormLayout(connections);
+    auto* connectionForm = addPage(tr("Connections"));
+    auto* connections = connectionForm->parentWidget();
     connectionTimeout_ = new QSpinBox(connections);
     connectionTimeout_->setObjectName("connectionTimeoutSeconds");
     connectionTimeout_->setRange(1, int(queryLimits.maxConnectionTimeoutSeconds));
@@ -176,9 +174,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     connectionForm->addRow(createDescription(tr("Show PostgreSQL catalog and temporary schemas in "
                                                 "Schema & objects and SQL suggestions."),
                                              connections));
-    addPage(connections, tr("Connections"));
-    auto* history = new QWidget(pages);
-    auto* historyForm = new QFormLayout(history);
+    auto* historyForm = addPage(tr("History && recovery"));
+    auto* history = historyForm->parentWidget();
     recordHistory_ = design::createSwitch(tr("Record query history"), history);
     recordHistory_->setObjectName("preferencesRecordHistory");
     historyDays_ = new QDoubleSpinBox(history);
@@ -196,9 +193,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         tr("Unsaved SQL drafts are recovered automatically. Restored drafts stay disconnected "
            "and never execute automatically."),
         history));
-    addPage(history, tr("History && recovery"));
-    auto* keyboard = new QWidget(pages);
-    auto* keys = new QFormLayout(keyboard);
+    auto* keys = addPage(tr("Keyboard shortcuts"));
+    auto* keyboard = keys->parentWidget();
     bool gridGroup = false;
     for (const auto& descriptor : catalog_) {
         if (descriptor.scope == ShortcutScope::ResultGrid && !std::exchange(gridGroup, true)) {
@@ -218,7 +214,6 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         connect(key, &QKeySequenceEdit::keySequenceChanged, validation,
                 [validation] { validation->setError({}); });
     }
-    addPage(keyboard, tr("Keyboard shortcuts"));
     pages->setCurrentIndex(0);
     reset_ = sections->addAction(design::DialogActionRole::Utility, tr("Restore defaults"));
     reset_->setObjectName("preferencesReset");

@@ -56,6 +56,8 @@ QString FieldValidation::error() const {
 }
 
 void FieldValidation::setError(const QString& message) {
+    if (message == error() && control_->property("invalid").toBool() == !message.isEmpty())
+        return;
     showFieldError(*errorLabel_, message);
     control_->setProperty("invalid", !message.isEmpty());
     const auto original = property("originalAccessibleDescription").toString();
