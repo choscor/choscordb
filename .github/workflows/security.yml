@@ -31,7 +31,7 @@ jobs:
   advisories:
     name: Cargo advisories
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
