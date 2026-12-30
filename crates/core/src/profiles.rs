@@ -2,6 +2,7 @@ use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
     Connection, ConnectionId, ConnectionOptions, DatabaseDriver, DriverCapabilities,
+    MeasuredPlanFormat,
 };
 use choscordb_driver_api::{DriverError, ErrorKind, Secret, send_reply};
 use choscordb_storage::{Storage, StorageError};
@@ -1305,6 +1306,9 @@ impl DatabaseDriver for ProfileDriver {
     }
     fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
         self.inner.search_dialect()
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        self.inner.measured_plan_format()
     }
     async fn connect(
         &self,

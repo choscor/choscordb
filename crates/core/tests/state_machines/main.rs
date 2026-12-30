@@ -5,6 +5,7 @@ mod grid_edit;
 mod history;
 mod operations;
 mod panel;
+mod plan;
 mod query;
 mod recovery;
 mod sql_file;

@@ -1,10 +1,11 @@
 use choscordb_core::{
     ConnectionProfile, CsvOptions, CsvReadOptions, DataSearchRequest, DatabaseActionKind,
     DatabaseActionRequest, Engine, Event, ImportEncoding, ImportFile, ImportFileFormat,
-    ImportMapping, PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel, SearchMode,
-    SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat, TableExportObject,
-    TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
-    data_search_machine::SearchPhase, plan_database_action, plan_table_export, trigger_script,
+    ImportMapping, MeasureRequest, PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel,
+    SearchMode, SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat,
+    TableExportObject, TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript,
+    TriggerScriptRequest, data_search_machine::SearchPhase, plan_database_action,
+    plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, DatabaseDriver, EditBatch, ErrorKind, GridCellExpression,
@@ -173,12 +174,13 @@ fn explain_returns_the_plan_tree_with_cost_and_rows() {
     });
     let Event::ExplainReady {
         request_token: 7,
-        nodes,
+        plan,
         ..
     } = event
     else {
         panic!("{event:?}")
     };
+    let nodes = plan.nodes;
     assert_eq!(nodes[0].depth, 0);
     assert_eq!(nodes[0].operation, "Sort");
     assert!(
@@ -186,6 +188,71 @@ fn explain_returns_the_plan_tree_with_cost_and_rows() {
         "{nodes:?}"
     );
     assert!(nodes.iter().any(|node| node.depth == 1), "{nodes:?}");
+}
+
+fn measured(engine: &mut Engine, connection: ConnectionId, statement: &str) -> Event {
+    let request = MeasureRequest {
+        statement,
+        dialect: SqlDialect::Standard,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 9)
+        .unwrap();
+    until(engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+        )
+    })
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL fixture environment"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let (mut engine, connection) = connect();
+    let event = measured(
+        &mut engine,
+        connection,
+        "SELECT i % 7, count(*) FROM generate_series(1, 200000) AS i GROUP BY 1 ORDER BY 2",
+    );
+    let Event::ExplainReady { plan, .. } = event else {
+        panic!("{event:?}")
+    };
+    assert!(
+        plan.nodes.iter().all(|node| node
+            .timing
+            .as_ref()
+            .is_some_and(|step| !step.time.is_empty())),
+        "{plan:?}"
+    );
+    assert_eq!(plan.nodes[0].timing.as_ref().unwrap().rows, "7");
+    assert!(plan.summary.contains(" Slowest: "), "{plan:?}");
+
+    let request = MeasureRequest {
+        statement: "SELECT pg_sleep(60)",
+        dialect: SqlDialect::Standard,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 10)
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(engine.stop_plan(connection, 10));
+    let event = until(&mut engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. } | Event::Disconnected { .. }
+        )
+    });
+    assert!(
+        matches!(&event, Event::ExplainFailed { error, .. } if error.kind == ErrorKind::Cancelled),
+        "{event:?}"
+    );
+    assert_eq!(
+        rows(&mut engine, connection, "SELECT 1::bigint"),
+        [[Value::Integer(1)]]
+    );
 }
 
 #[test]

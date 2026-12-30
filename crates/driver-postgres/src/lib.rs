@@ -458,6 +458,9 @@ impl DatabaseDriver for PostgresDriver {
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&PostgresStructure)
     }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::PostgresJson)
+    }
     fn capabilities(&self) -> DriverCapabilities {
         DriverCapabilities {
             schemas: true,
