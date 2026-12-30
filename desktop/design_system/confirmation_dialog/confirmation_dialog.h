@@ -24,6 +24,7 @@ class ConfirmationDialog final : public QMessageBox {
     enum class Consequence { Safe, Destructive };
     static bool confirm(QWidget* parent, const QString& title, const QString& text,
                         const QString& action, Consequence consequence);
+    void showAppMark();
     QPushButton* addActionButton(const QString& text, Consequence consequence);
     template <typename... Arguments> static void question(Arguments&&...) = delete;
 
@@ -46,6 +47,7 @@ class ConfirmationDialog final : public QMessageBox {
     QScrollArea* bodyScroll_ = nullptr;
     design::Text* bodyText_ = nullptr;
     Icon sourceIcon_ = NoIcon;
+    bool appMark_ = false;
     QColor iconTint_;
     design::DialogPresentation presentation_;
 };

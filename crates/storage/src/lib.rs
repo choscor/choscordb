@@ -1,6 +1,7 @@
 mod appearance;
 mod metadata_cache;
 mod preferences;
+mod profile_folders;
 mod query_preferences;
 mod result_columns;
 mod workspace_update;
@@ -18,6 +19,9 @@ pub use preferences::{
     MAX_EDITOR_FONT_SIZE, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT, MAX_SHORTCUT_SEQUENCE_BYTES,
     MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, ShortcutCommand, ShortcutDefault, ShortcutOverride,
     displaced_shortcut_defaults,
+};
+pub use profile_folders::{
+    MAX_PROFILE_FOLDER_NAME_BYTES, MAX_PROFILE_FOLDERS, ProfileFolder, profile_folder_name_error,
 };
 pub use query_preferences::{
     DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_STOP_ON_FIRST_ERROR,
@@ -54,6 +58,10 @@ pub enum StorageError {
     Encoding(#[from] serde_json::Error),
     #[error("profile does not exist")]
     ProfileMissing,
+    #[error("folder does not exist")]
+    FolderMissing,
+    #[error("{0}")]
+    InvalidFolder(String),
     #[error("invalid connection profile")]
     InvalidProfile,
     #[error("local metadata resource limit exceeded")]
@@ -700,6 +708,7 @@ impl Storage {
             }
             profiles.push(decode_profile(row)?);
         }
+        profiles.sort_by_cached_key(|profile| (profile.name.to_lowercase(), profile.id.clone()));
         Ok(profiles)
     }
     pub fn duplicate_profile(

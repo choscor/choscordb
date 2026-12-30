@@ -9,12 +9,12 @@
 #include "design_system/icons.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QClipboard>
 #include <QComboBox>
 #include <QFile>
-#include <QListWidget>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -159,10 +159,11 @@ class RecoveryTest : public QObject {
             QVERIFY(!target(i));
         auto* run = window.findChild<QAction*>("runStatement");
         QVERIFY(run && !run->isEnabled());
-        auto* list = window.findChild<QListWidget*>("savedConnections");
+        auto* list = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         QTRY_COMPARE(list->count(), 2);
         const auto open = [list](const QString& name) {
-            emit list->itemClicked(list->findItems(name, Qt::MatchExactly).constFirst());
+            emit list->itemClicked(
+                list->findItems(name, Qt::MatchExactly | Qt::MatchRecursive).constFirst(), 0);
         };
         auto* workspace = window.findChild<QueryWorkspace*>();
         QSignalSpy ready(workspace, &QueryWorkspace::connectionReady);
@@ -261,7 +262,7 @@ class RecoveryTest : public QObject {
         profile.name = "Recovered connection";
         profile.path = ":memory:";
         workspace->adapter()->saveProfile(profile, 45);
-        auto* savedConnections = window.findChild<QListWidget*>("savedConnections");
+        auto* savedConnections = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         QTRY_COMPARE(savedConnections->count(), 1);
         auto* reconnect = explorer->findChild<QAction*>("objectReconnect");
         QVERIFY(reconnect);
@@ -380,7 +381,7 @@ class RecoveryTest : public QObject {
         profile.user = "shop";
         profile.tls = "disable";
         adapter->saveProfile(profile, 45);
-        auto* connections = window.findChild<QListWidget*>("savedConnections");
+        auto* connections = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         QTRY_COMPARE(connections->count(), 1);
         auto* explorer = window.findChild<ObjectExplorer*>();
         QVERIFY(explorer);
@@ -398,7 +399,7 @@ class RecoveryTest : public QObject {
             if (closeConnection)
                 QVERIFY(adapter->disconnectConnection(quint64(attempt) << 32));
             else
-                emit connections->itemClicked(connections->item(0));
+                emit connections->itemClicked(connections->connectionItem(0), 0);
             QTRY_VERIFY(!reconnecting());
             QVERIFY(reconnect->isEnabled());
         }

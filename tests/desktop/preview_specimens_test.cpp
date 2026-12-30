@@ -504,7 +504,12 @@ void PreviewTest::navigationProfileRowsShowRegularAndSelectedStates() {
         QVERIFY(host);
         auto* list = host->findChild<QListWidget*>("previewNavigationProfiles");
         QVERIFY(list);
-        QCOMPARE(list->count(), 9);
+        QCOMPARE(list->count(), 10);
+        const auto folderRow = list->visualItemRect(list->item(9));
+        const auto folderIcon = list->viewport()->grab(folderRow).toImage();
+        list->item(9)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, false);
+        QVERIFY(folderIcon != list->viewport()->grab(folderRow).toImage());
+        list->item(9)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, true);
         QCOMPARE(list->item(7)->text(), QString("test clickhouse"));
         QCOMPARE(list->item(7)->toolTip(), QString("ClickHouse · Bars icon"));
         QCOMPARE(list->item(8)->text(), QString("test mongodb"));

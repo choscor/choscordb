@@ -126,6 +126,33 @@ void populateListsNavigation(QWidget* host, QVBoxLayout* layout) {
     tree->setCurrentIndex(model->index(0, 0));
     layout->addWidget(tree, 1);
 }
+void populateNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
+    auto* list = new QListWidget(host);
+    list->setObjectName("previewNavigationProfiles");
+    list->setAccessibleName("Saved database connections");
+    list->setItemDelegate(new NavigationProfileDelegate(list));
+    list->setProperty("designSurface", "sidebar");
+    list->setMouseTracking(true);
+    list->setSelectionMode(QAbstractItemView::MultiSelection);
+    for (const auto& driver :
+         {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
+          QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
+          QStringLiteral("duckdb"), QStringLiteral("clickhouse"), QStringLiteral("mongodb")}) {
+        auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
+        item->setData(NavigationProfileDelegate::DriverRole, driver);
+        item->setToolTip(navigationProfileToolTip(driver));
+        if (driver == "mariadb")
+            item->setData(NavigationProfileDelegate::ToneRole, int(StatusTone::Danger));
+    }
+    auto* folder = new QListWidgetItem(QStringLiteral("Folder"), list);
+    folder->setData(NavigationProfileDelegate::FolderRole, true);
+    list->setCurrentRow(1);
+    list->item(0)->setSelected(true);
+    list->setFixedHeight(list->count() * dimension(Dimension::Row) + spacing(Spacing::One));
+    layout->addWidget(list);
+    layout->addStretch();
+}
+
 void populateMeterCells(QWidget* host, QVBoxLayout* layout) {
     constexpr int shareRole = Qt::UserRole + 1;
     constexpr int highlightRole = Qt::UserRole + 2;
@@ -281,28 +308,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
     } else if (id == "meter-cell") {
         populateMeterCells(host, layout);
     } else if (id == "navigation-profile-row") {
-        auto* list = new QListWidget(host);
-        list->setObjectName("previewNavigationProfiles");
-        list->setAccessibleName("Saved database connections");
-        list->setItemDelegate(new NavigationProfileDelegate(list));
-        list->setProperty("designSurface", "sidebar");
-        list->setMouseTracking(true);
-        list->setSelectionMode(QAbstractItemView::MultiSelection);
-        for (const auto& driver :
-             {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
-              QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
-              QStringLiteral("duckdb"), QStringLiteral("clickhouse"), QStringLiteral("mongodb")}) {
-            auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
-            item->setData(NavigationProfileDelegate::DriverRole, driver);
-            item->setToolTip(navigationProfileToolTip(driver));
-            if (driver == "mariadb")
-                item->setData(NavigationProfileDelegate::ToneRole, int(StatusTone::Danger));
-        }
-        list->setCurrentRow(1);
-        list->item(0)->setSelected(true);
-        list->setFixedHeight(list->count() * dimension(Dimension::Row) + spacing(Spacing::One));
-        layout->addWidget(list);
-        layout->addStretch();
+        populateNavigationProfiles(host, layout);
     } else if (id == "dock") {
         auto* dock = new QDockWidget("Dock title", host);
         dock->setWidget(new QLabel("Dock content", dock));

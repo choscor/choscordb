@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 901,
+    "event lines": 899,
     "profile lines": 120
   },
   "crates/bridge/src/lib.rs": {
@@ -50,7 +50,7 @@
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
     "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 227,
+    "execute lines": 225,
     "resolve_options lines": 95,
     "start lines": 122
   },
@@ -355,7 +355,7 @@
     "MainWindow::showDiagnosticsExport lines": 211
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 400
+    "MainWindow::connectLifecycle lines": 396
   },
   "desktop/app/main_window_menus.cpp": {
     "MainWindow::arrangeMenus lines": 121
@@ -369,7 +369,7 @@
     "MainWindow::requestObjectAction lines": 66
   },
   "desktop/app/main_window_pins.cpp": {
-    "MainWindow::initializePins lines": 293,
+    "MainWindow::initializePins lines": 285,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
@@ -383,10 +383,10 @@
     "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 638
+    "MainWindow::buildUi lines": 633
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 518
+    "MainWindow::connectWorkspace lines": 506
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
@@ -437,7 +437,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 262
+    "EngineAdapter::EngineAdapter lines": 260
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -496,7 +496,7 @@
     "populateDialogSections lines": 86
   },
   "desktop/tools/preview/preview_standard.cpp": {
-    "populateStandard lines": 480
+    "populateStandard lines": 459
   },
   "desktop/tools/preview/preview_states.cpp": {
     "populateInteractionStates lines": 76

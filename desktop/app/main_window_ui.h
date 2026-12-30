@@ -20,6 +20,7 @@ class QWidget;
 namespace choscordb {
 class FilterField;
 class SavedSqlTree;
+class ConnectionTree;
 class SidebarSection;
 namespace main_window_detail {
 class WorkspaceTabs;
@@ -39,7 +40,7 @@ struct MainWindow::Ui {
     design::Button* addConnection{};
     design::Button* refreshNavigator{};
     QStackedWidget* sidebarPanels{};
-    QListWidget* savedConnections{};
+    ConnectionTree* savedConnections{};
     SidebarSection* pinnedSection{};
     QTreeView* pinnedList{};
     design::Text* pinnedEmpty{};

@@ -72,6 +72,9 @@ class ProfileDialog final : public DialogShell {
     design::FieldValidation* validationFor(QWidget* field) const;
     void showFieldError(QWidget* field, const QString& message);
     void createPrivateKeyControls();
+    void createUrlControls();
+    void promptUrl();
+    void fillFromUrl(const QString& url);
     void createTagControls();
     void setTagDraft(const SavedProfile& profile);
     void readTagDraft(SavedProfile& profile) const;

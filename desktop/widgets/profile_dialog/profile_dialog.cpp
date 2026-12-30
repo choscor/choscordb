@@ -100,8 +100,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     const auto margin = design::spacing(design::Spacing::Four);
     resize(design::dialogInitialSize(design::DialogSize::Profiles)
                .boundedTo(available - QSize(margin * 2, margin * 2)));
-    sections_ = createSections();
-    auto* sections = sections_;
+    auto* sections = sections_ = createSections();
     sections->setObjectName("profileSections");
     heading_ = new design::Text(tr("New connection"), sections);
     heading_->setObjectName("profileHeading");
@@ -259,6 +258,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
             });
     updateSshAuthentication();
     createTagControls();
+    createUrlControls();
     formLayout_->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
     orderFocus();
     statusLine_ = sections->addStatusLine();
