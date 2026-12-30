@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- You can now search a value across all tables of a connection: Search data in the Database menu, or Ctrl+Shift+F. The matches show as they arrive, you can cancel at any time, and each table that was not searched is in a list with the reason.
 - On Linux, the app uses about 16% less memory while you work with query results, because it returns unused memory to the system.
 - Rows in Saved queries now look the same as rows in Schema & objects.
 - Settings opens about two times faster.
