@@ -66,10 +66,12 @@ bool TransferDialog::staysOpen() const {
 }
 void TransferDialog::updateActions() {
     const bool running = isRunning();
+    cancel_->setEnabled(state_ != ExportState::Cancelling);
+    if (running)
+        (cancel_->isEnabled() ? static_cast<QWidget*>(cancel_) : this)->setFocus();
     for (auto* field : inputs())
         field->setEnabled(!running);
     start_->setEnabled(adapter_ && !running && canStart());
-    cancel_->setEnabled(state_ != ExportState::Cancelling);
     cancel_->setText(state_ == ExportState::Succeeded ? tr("Close") : tr("Cancel"));
 }
 bool TransferDialog::confirmJob(const QString& safety, GatedJob job,

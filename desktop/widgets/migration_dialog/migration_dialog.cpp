@@ -3,6 +3,7 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
+#include "design_system/metrics/metrics.h"
 #include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
 #include "widgets/table_checklist/table_checklist.h"
@@ -47,6 +48,7 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
     notes_->setObjectName("migrationNotes");
     notes_->setAccessibleName(tr("Differences in the copy"));
     design::configureCodePreview(*notes_);
+    notes_->setMaximumHeight(design::dimension(design::Dimension::Row) * 3);
     sections->addFormRow(form, tr("Differences"), notes_);
     form_ = form;
     form_->setRowVisible(notes_, false);

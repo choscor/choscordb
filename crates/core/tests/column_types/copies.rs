@@ -304,7 +304,8 @@ fn copy_type(pair: &mut Pair, catalog: &Catalog, column: &ColumnType) -> Check<O
     }
     let same_type =
         ended.is_ok_and(|notes| notes.is_empty()) && !column.declared.eq_ignore_ascii_case("json");
-    let local_time = catalog.driver == "clickhouse" && column.declared.starts_with("DateTime(");
+    let local_time =
+        !pair.exact && catalog.driver == "clickhouse" && column.declared.starts_with("DateTime(");
     let source_value = if local_time {
         "toTimeZone(v, 'UTC')"
     } else {
