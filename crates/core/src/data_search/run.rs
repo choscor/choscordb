@@ -152,7 +152,8 @@ impl Runner {
             add_catalog_row(&mut tables, &row)?;
         }
         let request = &self.search.request;
-        let views = request.include_views || request.scope.table.is_some();
+        let only_views = tables.iter().all(|table| table.view);
+        let views = only_views || request.include_views || request.scope.table.is_some();
         let listed = tables.len();
         tables.retain(|table| views || !table.view);
         let left_out = listed - tables.len();

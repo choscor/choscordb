@@ -1,6 +1,6 @@
 use choscordb_core::{
     BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, MeasureRequest,
-    ProfileConfiguration, SafetyLevel,
+    ProfileConfiguration, SafetyLevel, data_file_profile,
 };
 use choscordb_driver_api::{ErrorKind, PageSize, QueryOptions, SearchScope, Value};
 use choscordb_sql_language::SqlDialect;
@@ -310,5 +310,26 @@ fn a_data_search_reads_each_type_and_opens_each_match() {
         Case(Exact, "99999999999999999999", ""),
     ];
     check(&mut engine, connection, scope, &cases);
+    disconnect(&mut engine, connection);
+}
+
+#[test]
+#[ignore = "requires the DuckDB engine"]
+fn a_data_search_reads_the_only_view_of_a_data_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut engine = engine();
+    let path = folder.path().join("cities.csv");
+    std::fs::write(&path, "id,city\n1,Hanoi\n2,Lisbon\n").unwrap();
+    let profile = data_file_profile(path.to_str().unwrap()).unwrap();
+    let connection = engine.connect_profile(profile, None).unwrap();
+    until(&mut engine, |event| {
+        matches!(event, Event::Connected { .. })
+    });
+    let found = search::run(&mut engine, connection, search::contains("lisbon"));
+    assert_eq!(
+        found.matches,
+        [search::hit("main.cities", "city", "Lisbon", "")]
+    );
+    assert_eq!(found.status.text, "Searched 1 table · 1 match");
     disconnect(&mut engine, connection);
 }
