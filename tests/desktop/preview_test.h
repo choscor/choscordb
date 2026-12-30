@@ -93,6 +93,7 @@ class PreviewTest final : public QObject {
     void sidebarTabFocusRingSurvivesOnlyKeyboardActivation();
     void buttonsUseProductionVariantsAndStates();
     void individualSpecimensAreSelectableAndSearchable();
+    void smallFieldsMatchSmallButtonsInBothThemes();
     void fieldValidationIsBelowInputAndSelectInBothThemes();
     void tokensExposeCopyableValuesAndSources();
     void exportsAreDeterministicAndFailuresVisible();

@@ -193,6 +193,7 @@ class QueryWorkspace final : public QObject {
   signals:
     void connectionReady(quint64 connection);
     void databaseSwitched(quint64 connection);
+    void databaseRestored(quint64 connection);
     void gridShortcutsChanged();
     void connectionNotice(const QString& notice);
     void documentTargetChanged();

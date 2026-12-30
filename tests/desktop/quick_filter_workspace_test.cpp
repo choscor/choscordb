@@ -91,6 +91,10 @@ class QuickFilterWorkspaceTest : public QObject {
         auto* toolbar = explorer.findChild<QWidget*>("objectDataToolbar");
         auto* refresh = explorer.findChild<QPushButton*>("objectRefresh");
         QVERIFY(tabs && toolbar && refresh);
+        auto* diagramSearch = explorer.findChild<QLineEdit*>("objectErdSearch");
+        QVERIFY(diagramSearch);
+        diagramSearch->ensurePolished();
+        QCOMPARE(diagramSearch->sizeHint().height(), refresh->height());
         for (const char* name : {"objectDataAddRow", "objectDataExport", "objectDataCancel"}) {
             auto* button = explorer.findChild<QPushButton*>(name);
             if (!button->isVisible())

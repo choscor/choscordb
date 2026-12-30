@@ -68,7 +68,7 @@ QList<QWidget*> SqlFileDialog::inputs() const {
 void SqlFileDialog::start() {
     if (!adapter() || isRunning())
         return;
-    if (!confirmExecution(target_.safety, {true, 0, 0, true, false}, validation_))
+    if (!confirmJob(target_.safety, GatedJob::SqlFile, validation_))
         return;
     if (!apply(ExportEvent::Submit))
         return;

@@ -31,6 +31,7 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
         {*connection, driverForConnection(*connection), connectionTags_.value(*connection).safety,
          source ? source->name : driverForConnection(*connection), restore},
         widgets_.dialogParent);
+    connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::databaseRestored);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }

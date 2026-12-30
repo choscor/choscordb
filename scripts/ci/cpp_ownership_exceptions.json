@@ -32,7 +32,7 @@
   {
     "path": "desktop/tools/preview/preview_window.cpp",
     "rule": "sql-text",
-    "sha256": "3b68096ebba5badb98e2d182de3201c5d06a9351f98a8225448e4291e4d09076",
+    "sha256": "04f1126f7a082ab8492111d4ff71649daf4eb5af0488fd15b10ccd3c2c40d4dc",
     "reason": "The SELECT literal is synthetic content for the SQL-editor gallery specimen in Light and Dark themes. The gallery does not execute it or generate database requests."
   },
   {
