@@ -508,6 +508,9 @@ pub trait Connection: Send {
             "DDL is not supported",
         ))
     }
+    async fn backup_script(&mut self) -> Result<BackupScript> {
+        BackupScript::unsupported()
+    }
     async fn commit(&mut self) -> Result<()>;
     async fn rollback(&mut self) -> Result<()>;
     async fn close(&mut self) -> Result<()>;

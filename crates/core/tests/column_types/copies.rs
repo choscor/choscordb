@@ -27,7 +27,7 @@ struct Pair {
     target: ConnectionId,
 }
 
-fn wait(engine: &mut Engine, wanted: impl Fn(&Event) -> bool) -> Check<Event> {
+pub fn wait(engine: &mut Engine, wanted: impl Fn(&Event) -> bool) -> Check<Event> {
     let started = Instant::now();
     while started.elapsed() < WAIT {
         match engine.try_event() {
@@ -42,7 +42,7 @@ fn wait(engine: &mut Engine, wanted: impl Fn(&Event) -> bool) -> Check<Event> {
     Err("no event arrived in time".into())
 }
 
-fn rows(engine: &mut Engine, connection: ConnectionId, sql: &str) -> Check<Vec<Row>> {
+pub fn rows(engine: &mut Engine, connection: ConnectionId, sql: &str) -> Check<Vec<Row>> {
     let options = QueryOptions {
         auto_commit: true,
         ..Default::default()
@@ -74,7 +74,7 @@ fn rows(engine: &mut Engine, connection: ConnectionId, sql: &str) -> Check<Vec<R
     Ok(rows)
 }
 
-fn run(engine: &mut Engine, connection: ConnectionId, sql: &str) -> Check {
+pub fn run(engine: &mut Engine, connection: ConnectionId, sql: &str) -> Check {
     engine
         .apply_ddl(connection, vec![sql.into()], 7)
         .map_err(|error| error.to_string())?;
@@ -428,6 +428,10 @@ fn copy_database(product: &'static str) -> Fixture {
         _ => panic!("{product} has no second database"),
     }
     fixture
+}
+
+pub fn backup_database(product: &'static str) -> Fixture {
+    copy_database(product)
 }
 
 fn side(product: &'static str, folder: &std::path::Path, target: bool) -> Side {

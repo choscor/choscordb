@@ -1,19 +1,19 @@
-use super::migration_session::{SavedSession, cell_text, check_no_transaction, first_row};
+use super::insert_batch::Batch;
+use super::migration_session::{
+    SavedSession, cell_text, check_character_set, check_no_transaction, first_row,
+};
 use super::migration_source::CANCELLED;
+use super::new_objects::{CopySteps, NewObjects, perform};
 use super::*;
 use crate::ExportId;
 use crate::migration::SourceMessage;
-use crate::migration::literal::{RowLiterals, add_literal, oracle_blob};
+use crate::migration::literal::{RowLiterals, add_literal};
 use crate::migration::plan::{MigrationPlan, PlannedTable, Product, plan_migration};
-use crate::migration_machine::{MigrationEvent, MigrationPhase, MigrationSafety, step};
+use crate::migration_machine::MigrationPhase;
 use crate::operation::{Stops, connection_closing, session_lost};
 use std::collections::BTreeMap;
 use tokio::sync::mpsc::Receiver;
 
-const INSERT_ROWS: usize = 500;
-const ORACLE_BLOCK_ROWS: usize = 100;
-const INSERT_BYTES: usize = 1024 * 1024;
-const UNDO_TIME: Duration = Duration::from_secs(120);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 pub(super) type SourceReceiver = Receiver<Result<SourceMessage>>;
@@ -42,72 +42,6 @@ fn from_source(error: DriverError) -> DriverError {
     }
 }
 
-fn begin_transaction(driver: GridEditDriver) -> &'static [&'static str] {
-    match driver {
-        GridEditDriver::Postgres => &["BEGIN"],
-        GridEditDriver::Sqlite => &["BEGIN IMMEDIATE", "PRAGMA defer_foreign_keys = ON"],
-        GridEditDriver::Duckdb | GridEditDriver::SqlServer => &["BEGIN TRANSACTION"],
-        GridEditDriver::Mysql | GridEditDriver::Oracle | GridEditDriver::ClickHouse => &[],
-    }
-}
-
-fn safety(driver: GridEditDriver) -> MigrationSafety {
-    if begin_transaction(driver).is_empty() {
-        MigrationSafety::DropCreated
-    } else {
-        MigrationSafety::OneTransaction
-    }
-}
-
-#[derive(Default)]
-struct Batch {
-    text: String,
-    blobs: usize,
-    declared: String,
-    filled: String,
-    rows: usize,
-}
-
-impl Batch {
-    fn full(&self, driver: GridEditDriver) -> bool {
-        let limit = if driver == GridEditDriver::Oracle {
-            ORACLE_BLOCK_ROWS
-        } else {
-            INSERT_ROWS
-        };
-        self.rows >= limit || self.text.len() + self.filled.len() >= INSERT_BYTES
-    }
-
-    fn add(&mut self, row: RowLiterals, insert: &str, driver: GridEditDriver) {
-        let values = row.values.join(", ");
-        for blob in &row.blobs {
-            self.blobs += 1;
-            let (declared, filled) = oracle_blob(self.blobs, blob);
-            self.declared.push_str(&declared);
-            self.filled.push_str(&filled);
-        }
-        if driver == GridEditDriver::Oracle {
-            self.text.push_str(&format!("{insert}({values}); "));
-        } else {
-            let separator = if self.rows == 0 { insert } else { ", " };
-            self.text.push_str(&format!("{separator}({values})"));
-        }
-        self.rows += 1;
-    }
-
-    fn statement(&self, driver: GridEditDriver) -> String {
-        if driver != GridEditDriver::Oracle {
-            return self.text.clone();
-        }
-        let declare = if self.declared.is_empty() {
-            String::new()
-        } else {
-            format!("DECLARE {} ", self.declared)
-        };
-        format!("{declare}BEGIN {} {}END;", self.filled, self.text)
-    }
-}
-
 struct Target<'a> {
     connection: &'a mut dyn Connection,
     run: ExportId,
@@ -117,9 +51,7 @@ struct Target<'a> {
     events: &'a EventSink,
     messages: Option<SourceReceiver>,
     plan: MigrationPlan,
-    began: bool,
-    created: usize,
-    uncertain: Option<String>,
+    objects: NewObjects,
     sent: Vec<u64>,
     emptied: BTreeMap<String, u64>,
     saved: Option<SavedSession>,
@@ -152,30 +84,19 @@ impl Target<'_> {
         };
         self.plan = plan_migration(self.source, self.product, &tables)?;
         self.sent = vec![0; self.plan.tables.len()];
-        check_no_transaction(self.connection, "target", self.stops).await?;
-        self.check_character_set().await?;
+        check_no_transaction(
+            self.connection,
+            ("target connection", "copy tables"),
+            self.stops,
+        )
+        .await?;
+        check_character_set(self.connection, self.product.driver, self.stops).await?;
         for index in 0..self.plan.tables.len() {
             self.check_free(index).await?;
         }
         let saved = SavedSession::prepare(self.connection, self.product, self.stops).await?;
         self.saved = Some(saved);
         Ok(())
-    }
-
-    async fn check_character_set(&mut self) -> Result<()> {
-        if self.product.driver != GridEditDriver::Oracle {
-            return Ok(());
-        }
-        let sql = "SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'";
-        let row = first_row(self.connection, sql, self.stops).await?;
-        let name = cell_text(row.first())?;
-        if name.contains("UTF8") {
-            Ok(())
-        } else {
-            Err(refused(format!(
-                "The target Oracle database uses the character set {name}, which cannot store each character. Use a database with AL32UTF8."
-            )))
-        }
     }
 
     async fn check_free(&mut self, index: usize) -> Result<()> {
@@ -201,27 +122,15 @@ impl Target<'_> {
     }
 
     async fn create(&mut self) -> Result<()> {
-        for sql in begin_transaction(self.product.driver) {
-            self.execute(sql).await?;
-            self.began = true;
-        }
+        self.objects.begin(self.connection, self.stops).await?;
         for index in 0..self.plan.tables.len() {
             self.stops.check(CANCELLED)?;
-            let table = self.table(index)?;
-            let (create, label) = (table.create.clone(), table.label.clone());
-            let work = execute_ddl(self.connection, &create);
-            match self.stops.until_closed(work).await {
-                Ok(()) => self.created = index + 1,
-                Err(error) => {
-                    if session_lost(&error) {
-                        self.uncertain = Some(label.clone());
-                    }
-                    return Err(DriverError {
-                        message: format!("Could not create {label}. {}", error.message),
-                        ..error
-                    });
-                }
-            }
+            let table = self.table(index)?.clone();
+            let create = [table.create];
+            let object = (table.label.as_str(), &create[..], Some(table.drop.as_str()));
+            self.objects
+                .create(self.connection, self.stops, object)
+                .await?;
         }
         Ok(())
     }
@@ -355,112 +264,7 @@ impl Target<'_> {
 
     async fn commit(&mut self) -> Result<()> {
         self.stops.check(CANCELLED)?;
-        if self.product.driver == GridEditDriver::ClickHouse {
-            return Ok(());
-        }
-        self.stops.until_closed(self.connection.commit()).await
-    }
-
-    async fn undo(&mut self) -> Result<()> {
-        let limit = if *self.stops.shutdown.borrow() {
-            self.stops.grace
-        } else {
-            UNDO_TIME
-        };
-        let work = async {
-            if safety(self.product.driver) == MigrationSafety::OneTransaction {
-                return if self.began {
-                    self.connection.rollback().await
-                } else {
-                    Ok(())
-                };
-            }
-            if self.product.driver == GridEditDriver::Mysql {
-                execute_ddl(self.connection, "SET SESSION foreign_key_checks = 0").await?;
-            }
-            let created: Vec<String> = self
-                .plan
-                .tables
-                .iter()
-                .take(self.created)
-                .map(|table| table.drop.clone())
-                .collect();
-            for drop in created.iter().rev() {
-                execute_ddl(self.connection, drop).await?;
-                self.created -= 1;
-            }
-            Ok(())
-        };
-        tokio::time::timeout(limit, work).await.map_err(|_| {
-            DriverError::new(
-                ErrorKind::Disconnected,
-                "The database did not remove the new tables in time.",
-            )
-        })?
-    }
-
-    async fn work(&mut self, phase: MigrationPhase) -> Result<()> {
-        match phase {
-            MigrationPhase::Reading => self.read().await,
-            MigrationPhase::Creating => self.create().await,
-            MigrationPhase::Copying => self.copy().await,
-            MigrationPhase::Checking => self.check().await,
-            MigrationPhase::Linking => self.link().await,
-            MigrationPhase::Committing => self.commit().await,
-            MigrationPhase::Undoing => {
-                self.messages = None;
-                self.undo().await
-            }
-            _ => Ok(()),
-        }
-    }
-
-    fn event_of(&self, phase: MigrationPhase, outcome: &Result<()>) -> MigrationEvent {
-        let closing = *self.stops.shutdown.borrow();
-        let interrupted = matches!(
-            phase,
-            MigrationPhase::Copying | MigrationPhase::Checking | MigrationPhase::Linking
-        );
-        match outcome {
-            Ok(()) => MigrationEvent::Done,
-            Err(_) if closing && interrupted => MigrationEvent::Stopped,
-            Err(error) if session_lost(error) => MigrationEvent::Lost,
-            Err(error) if error.kind == ErrorKind::Cancelled => MigrationEvent::Stopped,
-            Err(_) => MigrationEvent::Refused,
-        }
-    }
-
-    async fn perform(&mut self) -> (MigrationPhase, Option<DriverError>, Option<DriverError>) {
-        let safety = safety(self.product.driver);
-        let mut phase = MigrationPhase::Ready;
-        let mut event = MigrationEvent::Start;
-        let mut failure = None;
-        let mut undo_failure = None;
-        while let Some(next) = step(safety, phase, event) {
-            phase = next;
-            if phase.ended() {
-                return (phase, failure, undo_failure);
-            }
-            let outcome = self.work(phase).await;
-            event = self.event_of(phase, &outcome);
-            match (phase, outcome) {
-                (MigrationPhase::Undoing, Err(error)) => undo_failure = Some(error),
-                (_, Err(error)) => failure = Some(error),
-                _ => {}
-            }
-        }
-        let stuck = DriverError::new(
-            ErrorKind::Internal,
-            format!("Could not continue the copy after {phase:?} and {event:?}."),
-        );
-        (MigrationPhase::Partial, Some(stuck), undo_failure)
-    }
-
-    fn left_tables(&self) -> String {
-        let created = self.plan.tables.iter().take(self.created);
-        let names = created.map(|table| table.label.as_str());
-        let names: Vec<&str> = names.chain(self.uncertain.as_deref()).collect();
-        names.join(", ")
+        self.objects.commit(self.connection, self.stops).await
     }
 
     fn explained(
@@ -470,15 +274,9 @@ impl Target<'_> {
         undo: Option<&DriverError>,
     ) -> DriverError {
         let note = match phase {
-            MigrationPhase::Partial => {
-                let reason = undo.map_or(String::new(), |undo| {
-                    format!(" Could not remove the new tables. {}", undo.message)
-                });
-                format!(
-                    "{reason} Look for these tables in the target database and drop them: {}.",
-                    self.left_tables()
-                )
-            }
+            MigrationPhase::Partial => self
+                .objects
+                .explained_leftover(undo, ("tables", "the target database")),
             MigrationPhase::Unknown => {
                 " The target database has all of the new tables or none of them.".to_owned()
             }
@@ -505,6 +303,29 @@ impl Target<'_> {
     }
 }
 
+#[async_trait::async_trait]
+impl CopySteps for Target<'_> {
+    fn stops(&self) -> &Stops {
+        self.stops
+    }
+
+    async fn work(&mut self, phase: MigrationPhase) -> Result<()> {
+        match phase {
+            MigrationPhase::Reading => self.read().await,
+            MigrationPhase::Creating => self.create().await,
+            MigrationPhase::Copying => self.copy().await,
+            MigrationPhase::Checking => self.check().await,
+            MigrationPhase::Linking => self.link().await,
+            MigrationPhase::Committing => self.commit().await,
+            MigrationPhase::Undoing => {
+                self.messages = None;
+                self.objects.undo(self.connection, self.stops).await
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 pub(super) async fn run(
     connection: &mut dyn Connection,
     run: ExportId,
@@ -522,23 +343,21 @@ pub(super) async fn run(
         events,
         messages: Some(messages),
         plan: MigrationPlan::default(),
-        began: false,
-        created: 0,
-        uncertain: None,
+        objects: NewObjects::new(product.driver),
         sent: Vec::new(),
         emptied: BTreeMap::new(),
         saved: None,
         reported: None,
     };
-    let (phase, failure, undo_failure) = target.perform().await;
+    let safety = target.objects.safety();
+    let ended = perform(safety, &mut target).await;
     target.messages = None;
     let restored = match target.saved.take() {
         Some(saved) => stops.until_closed(saved.restore(target.connection)).await,
         None => Ok(()),
     };
-    let lost =
-        failure.as_ref().is_some_and(session_lost) || undo_failure.is_some() || restored.is_err();
-    let event = match failure {
+    let lost = ended.lost() || restored.is_err();
+    let event = match ended.failure {
         None => Event::MigrationFinished {
             run,
             tables: target.plan.tables.len() as u64,
@@ -547,7 +366,7 @@ pub(super) async fn run(
         },
         Some(error) => Event::MigrationFailed {
             run,
-            error: target.explained(phase, error, undo_failure.as_ref()),
+            error: target.explained(ended.phase, error, ended.undo_failure.as_ref()),
         },
     };
     send(events, event).await;

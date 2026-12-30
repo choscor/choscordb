@@ -1,3 +1,4 @@
+mod backup;
 mod search;
 pub use search::OracleSearch;
 mod conversion;
@@ -16,10 +17,10 @@ mod value;
 
 use async_trait::async_trait;
 use choscordb_driver_api::{
-    CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
-    DriverError, ErrorKind, MeasuredPlanFormat, MeasuredSteps, MetadataPage, ObjectDataTime,
-    ObjectGraph, ObjectId, QueryOptions, QuerySummary, Result, ResultCursor, Row, SchemaObject,
-    Secret, ServerAddress, SessionOpener, TcpRoute, TcpRouteOptions,
+    BackupScript, CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver,
+    DriverCapabilities, DriverError, ErrorKind, MeasuredPlanFormat, MeasuredSteps, MetadataPage,
+    ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, QuerySummary, Result, ResultCursor, Row,
+    SchemaObject, Secret, ServerAddress, SessionOpener, TcpRoute, TcpRouteOptions,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
@@ -419,6 +420,9 @@ impl Connection for OracleConnection {
     }
     async fn object_ddl(&mut self, object: &ObjectId) -> Result<String> {
         ddl::object_ddl(self.conn()?, object).await
+    }
+    async fn backup_script(&mut self) -> Result<BackupScript> {
+        backup::load(self.conn()?).await
     }
     async fn load_object_graph(&mut self, object: &ObjectId) -> Result<ObjectGraph> {
         graph::load_object_graph(self.conn()?, object).await

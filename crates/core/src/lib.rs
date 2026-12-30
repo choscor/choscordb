@@ -5,6 +5,7 @@ mod data_directory;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };
+mod backup_archive;
 pub mod backup_machine;
 pub mod connection_machine;
 pub mod connection_url;

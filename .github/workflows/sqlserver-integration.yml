@@ -48,4 +48,4 @@ jobs:
       - name: Run SQL Server core integration tests
         run: cargo test -p choscordb-core --test sqlserver --locked -- --include-ignored --test-threads=1
       - name: Show every SQL Server column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 sqlserver_shows sqlserver_copies
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 sqlserver_shows sqlserver_copies sqlserver_backs_up

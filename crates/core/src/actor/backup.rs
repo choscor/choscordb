@@ -1,5 +1,6 @@
 use super::*;
 use crate::backup_machine::{BackupEvent, BackupJob, BackupPhase, step};
+use crate::migration::plan::Product;
 use crate::operation::{Stops, session_lost};
 use crate::profiles::ProfileBackup;
 use crate::{
@@ -11,14 +12,14 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-struct Output<'a> {
+pub(super) struct Output<'a> {
     events: &'a EventSink,
     run: ExportId,
     lines: usize,
 }
 
 impl Output<'_> {
-    async fn line(&mut self, line: String) {
+    pub(super) async fn line(&mut self, line: String) {
         let line = match self.lines {
             count if count < MAX_BACKUP_OUTPUT_LINES => line,
             MAX_BACKUP_OUTPUT_LINES => BACKUP_OUTPUT_TRUNCATED.to_owned(),
@@ -205,6 +206,7 @@ struct Work<'a, 'b> {
     family: BackupFamily,
     output: &'a mut Output<'b>,
     stops: &'a Stops,
+    restored: Option<BackupEvent>,
 }
 
 fn io_error(error: std::io::Error) -> DriverError {
@@ -219,7 +221,7 @@ fn publish(family: BackupFamily, staged: &Path, file: &Path) -> Result<()> {
         .open(staged)
         .and_then(|written| written.sync_all())
         .map_err(io_error)?;
-    if family.uses_tool() {
+    if !family.is_file() {
         std::fs::rename(staged, file).map_err(io_error)
     } else {
         tempfile::TempPath::try_from_path(staged)
@@ -258,7 +260,52 @@ impl Work<'_, '_> {
             BackupPlan::Tool(command) => {
                 run_tool(command, direction, self.output, self.stops).await
             }
+            BackupPlan::Script(backup) => self
+                .write_script(&backup)
+                .await
+                .map_err(|error| stopped_error(error, direction)),
+            BackupPlan::ScriptRestore(restore) => self.restore_script(&restore).await,
         }
+    }
+
+    fn product(&self) -> Result<Product> {
+        self.family.script_product().ok_or_else(|| {
+            DriverError::new(
+                ErrorKind::Internal,
+                "This database has no backup of this kind.",
+            )
+        })
+    }
+
+    async fn write_script(&mut self, backup: &ScriptBackup) -> Result<()> {
+        let product = self.product()?;
+        self.output
+            .line("Reading the structure of the database".to_owned())
+            .await;
+        let saved = script_backup::write(self.connection, product, backup, self.stops).await?;
+        for (table, rows) in saved.tables {
+            self.output.line(format!("{table}: {rows} rows")).await;
+        }
+        for part in saved.left_out {
+            self.output.line(format!("Left out: {part}")).await;
+        }
+        Ok(())
+    }
+
+    async fn restore_script(&mut self, request: &ScriptRestore) -> Result<()> {
+        let line = format!("Checking {}", request.file.display());
+        self.output.line(line).await;
+        let product = self.product()?;
+        let restored = script_restore::run(script_restore::Restore {
+            connection: &mut *self.connection,
+            product,
+            request,
+            stops: self.stops,
+            output: self.output,
+        })
+        .await;
+        self.restored = Some(restored.event);
+        restored.outcome
     }
 
     async fn write(&mut self, saved: &mut BackupRequest) -> Result<tempfile::TempDir> {
@@ -315,7 +362,7 @@ impl Work<'_, '_> {
             };
             let event = match &outcome {
                 Ok(()) => BackupEvent::Done,
-                Err(error) => event_of(error),
+                Err(error) => self.restored.unwrap_or_else(|| event_of(error)),
             };
             let next = next_phase(job, phase, event)?;
             if let Err(error) = outcome {
@@ -425,6 +472,7 @@ async fn run_request(
         family,
         output,
         stops,
+        restored: None,
     };
     work.perform(&request).await
 }
