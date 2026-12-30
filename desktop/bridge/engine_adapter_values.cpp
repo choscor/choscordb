@@ -847,6 +847,7 @@ const ProfileTagOptions& EngineAdapter::profileTagOptions() {
                                  choices(dto.colors),
                                  choices(dto.safety_levels),
                                  choices(dto.safety_names),
+                                 choices(dto.assistant_access),
                                  fromRust(dto.labelled_environment),
                                  sessionSafety,
                                  sessionLocking,

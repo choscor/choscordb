@@ -1,4 +1,6 @@
+mod assistant;
 mod clickhouse;
+pub use assistant::{AssistantStatement, AssistantStatementError, assistant_statement};
 mod completion;
 mod create_templates;
 mod statement_plan;
@@ -342,6 +344,23 @@ pub enum SqlDialect {
     ClickHouse,
 }
 impl SqlDialect {
+    pub fn for_driver(driver: &str, sql_mode: &str) -> Self {
+        match driver.to_ascii_lowercase().as_str() {
+            "mysql" => Self::Mysql(MysqlSqlMode {
+                mariadb: false,
+                ..MysqlSqlMode::from_sql_mode(sql_mode)
+            }),
+            "mariadb" => Self::Mysql(MysqlSqlMode {
+                mariadb: true,
+                ..MysqlSqlMode::from_sql_mode(sql_mode)
+            }),
+            "oracle" => Self::Oracle,
+            "sqlserver" => Self::SqlServer,
+            "duckdb" => Self::Duckdb,
+            "clickhouse" => Self::ClickHouse,
+            _ => Self::Standard,
+        }
+    }
     pub fn mysql() -> Self {
         Self::Mysql(MysqlSqlMode::default())
     }

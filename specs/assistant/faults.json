@@ -1,0 +1,42 @@
+[
+  {
+    "fault": "A click on an old question approves the question that is open now",
+    "find": "    /\\ IF Open = q\n       THEN Fire(q[1], IF Permitted(q[1]) THEN \"Approve\" ELSE \"Withdraw\")",
+    "replace": "    /\\ IF Open # NoQuestion\n       THEN Fire(turn, IF Permitted(turn) THEN \"Approve\" ELSE \"Withdraw\")"
+  },
+  {
+    "fault": "An approval counts after the person turned access off",
+    "find": "IF Permitted(q[1]) THEN \"Approve\" ELSE \"Withdraw\"",
+    "replace": "\"Approve\""
+  },
+  {
+    "fault": "Rows are returned after the person turned access off",
+    "find": "    /\\ state[r] \\in Running /\\ Permitted(r)\n",
+    "replace": "    /\\ state[r] \\in Running\n"
+  },
+  {
+    "fault": "A change runs without a question",
+    "find": "      [] access = \"AskBeforeChanges\" -> \"AskChange\"",
+    "replace": "      [] access = \"AskBeforeChanges\" -> \"RunRead\""
+  },
+  {
+    "fault": "A read-only connection accepts a change",
+    "find": "      [] safety = \"ReadOnly\" -> \"Refuse\"\n",
+    "replace": ""
+  },
+  {
+    "fault": "A read uses a session that can write",
+    "find": "    CASE s = \"Reading\" -> \"Locked\"",
+    "replace": "    CASE s = \"Reading\" -> \"Writable\""
+  },
+  {
+    "fault": "An approved read also approves the question about an unlocked session",
+    "find": "IF e = \"AskChange\" THEN FALSE\n                                           ELSE approved[r]",
+    "replace": "IF e = \"Refuse\" THEN FALSE\n                                           ELSE approved[r]"
+  },
+  {
+    "fault": "A question never expires",
+    "find": "    /\\ \\A r \\in Requests : WF_vars(Decide(r)) /\\ WF_vars(End(r))",
+    "replace": "    /\\ \\A r \\in Requests : WF_vars(Decide(r))"
+  }
+]

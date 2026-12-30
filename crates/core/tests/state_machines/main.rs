@@ -1,3 +1,4 @@
+mod assistant;
 mod backup;
 mod connection;
 mod grid_edit;

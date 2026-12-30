@@ -85,6 +85,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/completion_service.cpp
   desktop/bridge/result_column_adapter.cpp
   desktop/bridge/engine_adapter.cpp
+  desktop/bridge/engine_adapter_assistant.cpp
   desktop/bridge/engine_adapter_events.cpp
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_databases.cpp
@@ -112,6 +113,7 @@ add_dependencies(choscordb-desktop-services cargo-build_choscordb_bridge)
 choscordb_add_library(choscordb-widgets
   desktop/widgets/object_erd_widget.cpp
   desktop/widgets/editor_completion/editor_completion.cpp
+  desktop/widgets/preferences_dialog/preferences_assistants.cpp
   desktop/widgets/preferences_dialog/preferences_dialog.cpp
   desktop/widgets/search_panel/search_panel.cpp
   desktop/widgets/filter_field/filter_field.cpp
@@ -156,6 +158,7 @@ endif()
 
 choscordb_add_library(choscordb-desktop
   desktop/app/query_settings.cpp
+  desktop/app/assistant_questions.cpp
   desktop/app/editor_preferences.cpp
   desktop/app/main_window.cpp
   desktop/app/error_feedback.cpp

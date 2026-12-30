@@ -1,7 +1,9 @@
 mod appearance;
+mod assistant;
 mod metadata_cache;
 mod preferences;
 mod query_preferences;
+pub use assistant::{AssistantAccess, AssistantPreferences};
 mod result_columns;
 mod workspace_update;
 pub use appearance::{
@@ -165,6 +167,8 @@ pub struct ConnectionProfile {
     pub safety: SafetyLevel,
     #[serde(default, skip_serializing_if = "is_default")]
     pub row_limit: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub assistant: AssistantAccess,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -511,6 +515,8 @@ pub struct HistoryEntry {
     pub duration_ms: u64,
     pub status: HistoryStatus,
     pub row_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub assistant: bool,
 }
 pub struct HistorySearchResult {
     pub entries: Vec<HistoryEntry>,
@@ -698,6 +704,7 @@ impl Storage {
         let mut profile = self.profile(source)?.ok_or(StorageError::ProfileMissing)?;
         profile.id = id.into();
         profile.name = name.into();
+        profile.assistant = AssistantAccess::Off;
         profile.credential_ref = None;
         profile.ssh_credential_ref = None;
         profile.ssh_private_key_ref = None;
@@ -780,6 +787,7 @@ impl Storage {
         if key == "history_policy"
             || key == "editor_preferences"
             || key == "query_preferences"
+            || key == "assistant_preferences"
             || key == "appearance_layout"
             || key == "result_column_layouts"
         {

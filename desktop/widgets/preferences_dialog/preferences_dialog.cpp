@@ -9,6 +9,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "widgets/preferences_dialog/preferences_assistants.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -174,6 +175,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     connectionForm->addRow(createDescription(tr("Show PostgreSQL catalog and temporary schemas in "
                                                 "Schema & objects and SQL suggestions."),
                                              connections));
+    assistants_ = addAssistantSettings(*this, *sections, *connectionForm, *statusLine_);
     auto* historyForm = addPage(tr("History && recovery"));
     auto* history = historyForm->parentWidget();
     recordHistory_ = design::createSwitch(tr("Record query history"), history);
@@ -193,27 +195,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         tr("Unsaved SQL drafts are recovered automatically. Restored drafts stay disconnected "
            "and never execute automatically."),
         history));
-    auto* keys = addPage(tr("Keyboard shortcuts"));
-    auto* keyboard = keys->parentWidget();
-    bool gridGroup = false;
-    for (const auto& descriptor : catalog_) {
-        if (descriptor.scope == ShortcutScope::ResultGrid && !std::exchange(gridGroup, true)) {
-            auto* group = new design::Text(tr("Result grid"), keyboard);
-            group->setObjectName("shortcutGroupResultGrid");
-            group->setTextStyle(design::TextStyle::Headline);
-            keys->addRow(group);
-        }
-        auto* key = new QKeySequenceEdit(keyboard);
-        key->setObjectName("shortcut_" + descriptor.id);
-        key->setAccessibleName(descriptor.label);
-        key->setEnabled(descriptor.configurable);
-        sequences_.append(key);
-        auto* validation = new design::FieldValidation(key, keyboard);
-        sequenceValidations_.append(validation);
-        keys->addRow(descriptor.label, validation);
-        connect(key, &QKeySequenceEdit::keySequenceChanged, validation,
-                [validation] { validation->setError({}); });
-    }
+    addShortcuts(*addPage(tr("Keyboard shortcuts")));
     pages->setCurrentIndex(0);
     reset_ = sections->addAction(design::DialogActionRole::Utility, tr("Restore defaults"));
     reset_->setObjectName("preferencesReset");
@@ -231,6 +213,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
         fill(EditorPreferences{});
         fillQuery(QueryPreferences{});
         fillHistory(HistoryPolicy{});
+        assistants_->setChecked(false);
         errors_.clear();
         setStatus({});
         statusLine_->setAvailable(true);
@@ -342,6 +325,16 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
                 if (!saving_)
                     fillHistory(value);
                 emit historyPolicyConfirmed(value);
+                if (advanceLoad())
+                    finishRequests();
+            });
+    connect(adapter, &EngineAdapter::assistantEnabledReady, this,
+            [this](quint64 token, bool enabled) {
+                if (!assistantToken_ || token != assistantToken_)
+                    return;
+                assistantToken_ = 0;
+                if (!saving_)
+                    assistants_->setChecked(enabled);
                 finishRequests();
             });
     connect(adapter, &EngineAdapter::recoveryFailed, this,
@@ -358,6 +351,9 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
                 } else if (token == historyToken_) {
                     historyToken_ = 0;
                     section = tr("History & recovery");
+                } else if (token == assistantToken_) {
+                    assistantToken_ = 0;
+                    section = tr("AI assistants");
                 } else
                     return;
                 errors_.append(tr("%1: %2").arg(section, error));
@@ -372,15 +368,38 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     token_ = nextRequestToken();
     queryToken_ = nextRequestToken();
     historyToken_ = nextRequestToken();
+    assistantToken_ = nextRequestToken();
     if (adapter_) {
         adapter_->getEditorPreferences(token_);
     } else {
-        token_ = queryToken_ = historyToken_ = 0;
+        token_ = queryToken_ = historyToken_ = assistantToken_ = 0;
         errors_.append(tr("The settings service is not available."));
         finishRequests();
     }
 }
 
+void PreferencesDialog::addShortcuts(QFormLayout& keys) {
+    auto* keyboard = keys.parentWidget();
+    bool gridGroup = false;
+    for (const auto& descriptor : catalog_) {
+        if (descriptor.scope == ShortcutScope::ResultGrid && !std::exchange(gridGroup, true)) {
+            auto* group = new design::Text(tr("Result grid"), keyboard);
+            group->setObjectName("shortcutGroupResultGrid");
+            group->setTextStyle(design::TextStyle::Headline);
+            keys.addRow(group);
+        }
+        auto* key = new QKeySequenceEdit(keyboard);
+        key->setObjectName("shortcut_" + descriptor.id);
+        key->setAccessibleName(descriptor.label);
+        key->setEnabled(descriptor.configurable);
+        sequences_.append(key);
+        auto* validation = new design::FieldValidation(key, keyboard);
+        sequenceValidations_.append(validation);
+        keys.addRow(descriptor.label, validation);
+        connect(key, &QKeySequenceEdit::keySequenceChanged, validation,
+                [validation] { validation->setError({}); });
+    }
+}
 void PreferencesDialog::updateAppearanceStatus() {
     QStringList messages;
     if (!appearanceWarning_.isEmpty()) {
@@ -495,12 +514,14 @@ void PreferencesDialog::apply() {
     const auto editorToken = token_ = nextRequestToken();
     const auto queryToken = queryToken_ = nextRequestToken();
     const auto historyToken = historyToken_ = nextRequestToken();
+    const auto assistantToken = assistantToken_ = nextRequestToken();
     appearancePending_ = !appearance_.isNull();
     emit preferencesSaveSubmitted(editorToken);
     emit queryPreferencesSaveSubmitted(queryToken);
     adapter_->setEditorPreferences(value, editorToken);
     adapter_->setQueryPreferences(query, queryToken);
     adapter_->setHistoryPolicy(history, historyToken);
+    adapter_->setAssistantEnabled(assistants_->isChecked(), assistantToken);
     if (appearance_)
         appearance_->applyPreview();
 }
@@ -522,11 +543,13 @@ bool PreferencesDialog::advanceLoad() {
             adapter_->getQueryPreferences(queryToken_);
         else if (historyToken_)
             adapter_->getHistoryPolicy(historyToken_);
+        else if (assistantToken_)
+            adapter_->getAssistantEnabled(assistantToken_);
     }
     return !guard.isNull();
 }
 void PreferencesDialog::finishRequests() {
-    if (token_ || queryToken_ || historyToken_ || appearancePending_)
+    if (token_ || queryToken_ || historyToken_ || assistantToken_ || appearancePending_)
         return;
     const bool saved = saving_;
     saving_ = false;

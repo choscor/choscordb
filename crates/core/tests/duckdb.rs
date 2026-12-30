@@ -43,6 +43,7 @@ fn profile(path: &Path, safety: SafetyLevel) -> ConnectionProfile {
             read_only: false,
         },
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 

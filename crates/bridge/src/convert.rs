@@ -168,7 +168,7 @@ fn edit_target(target: EditTarget) -> ffi::EditTargetDto {
         reason: target.reason,
     }
 }
-fn error(e: &mut ffi::BridgeEvent, error: DriverError) {
+pub(crate) fn error(e: &mut ffi::BridgeEvent, error: DriverError) {
     e.error = error.message;
     e.vendor_code = error.vendor_code.unwrap_or_default();
     e.error_kind = format!("{:?}", error.kind);
@@ -199,6 +199,32 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn host_key_candidate(
+    candidate: choscordb_driver_api::SshHostKeyCandidate,
+) -> ffi::SshHostKeyCandidateDto {
+    let (target_kind, target_id, target_index) = match &candidate.target {
+        choscordb_driver_api::SshHostKeyTarget::Target => ("target", String::new(), 0),
+        choscordb_driver_api::SshHostKeyTarget::Jump(id) => ("jump", id.clone(), 0),
+        choscordb_driver_api::SshHostKeyTarget::JumpIndex(index) => {
+            ("jump_index", String::new(), *index as u32)
+        }
+    };
+    ffi::SshHostKeyCandidateDto {
+        target_kind: target_kind.into(),
+        target_id,
+        target_index,
+        original_host: candidate.original_host.clone(),
+        hostname: candidate.hostname.clone(),
+        port: candidate.port,
+        host_key_alias: candidate.host_key_alias.clone().unwrap_or_default(),
+        key_type: candidate.key_type.clone(),
+        public_key: candidate.public_key.clone(),
+        sha256: candidate.sha256.clone(),
+        opaque_json: serde_json::to_string(&candidate)
+            .expect("validated SSH host key candidate serializes"),
+    }
+}
+
 fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
@@ -221,34 +247,7 @@ pub fn event(
             candidates,
         } => {
             e.request_token = request_token;
-            e.host_key_candidates = candidates
-                .into_iter()
-                .map(|candidate| {
-                    let (target_kind, target_id, target_index) = match &candidate.target {
-                        choscordb_driver_api::SshHostKeyTarget::Target => {
-                            ("target", String::new(), 0)
-                        }
-                        choscordb_driver_api::SshHostKeyTarget::Jump(id) => ("jump", id.clone(), 0),
-                        choscordb_driver_api::SshHostKeyTarget::JumpIndex(index) => {
-                            ("jump_index", String::new(), *index as u32)
-                        }
-                    };
-                    ffi::SshHostKeyCandidateDto {
-                        target_kind: target_kind.into(),
-                        target_id,
-                        target_index,
-                        original_host: candidate.original_host.clone(),
-                        hostname: candidate.hostname.clone(),
-                        port: candidate.port,
-                        host_key_alias: candidate.host_key_alias.clone().unwrap_or_default(),
-                        key_type: candidate.key_type.clone(),
-                        public_key: candidate.public_key.clone(),
-                        sha256: candidate.sha256.clone(),
-                        opaque_json: serde_json::to_string(&candidate)
-                            .expect("validated SSH host key candidate serializes"),
-                    }
-                })
-                .collect();
+            e.host_key_candidates = candidates.into_iter().map(host_key_candidate).collect();
             "ssh_host_keys_inspected"
         }
         Event::SshHostKeyApproved {
@@ -404,6 +403,7 @@ pub fn event(
                 super::appearance::dto(appearance.unwrap_or_else(Default::default));
             "appearance_layout"
         }
+        Event::Assistant(notice) => super::assistant::notice(&mut e, notice),
         Event::QueryPreferences {
             request_token,
             preferences,
@@ -1151,13 +1151,6 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
     let mut tags = ffi::ProfileDto::default();
     crate::profile_tags::fill(&mut tags, &value);
     let mut dto = ffi::ProfileDto {
-        environment: tags.environment,
-        environment_label: tags.environment_label,
-        color: tags.color,
-        safety: tags.safety,
-        tone: tags.tone,
-        tag_label: tags.tag_label,
-        chip_label: tags.chip_label,
         row_limit: value.row_limit,
         id: value.id,
         name: value.name,
@@ -1171,7 +1164,7 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             .unwrap_or_default(),
         ssh_jump_private_key_refs: serde_json::to_string(&value.ssh_jump_private_key_refs)
             .unwrap_or_default(),
-        ..Default::default()
+        ..tags
     };
     dto.driver = value.configuration.driver_id().into();
     let ssh = match value.configuration {

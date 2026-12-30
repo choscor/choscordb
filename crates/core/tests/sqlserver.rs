@@ -50,6 +50,7 @@ fn profile(configuration: ProfileConfiguration) -> ConnectionProfile {
         ssh_private_key_ref: None,
         configuration,
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 

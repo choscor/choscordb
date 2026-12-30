@@ -14,6 +14,8 @@
 - MySQL and MariaDB backups now include events by default.
 - The sidebar now shows the new tables after a restore.
 - The confirmation before a restore, a backup or a SQL file now says what it does.
+- AI assistants such as Claude Code can now read data from connections that you choose. Access is off until you turn it on in Settings > Connections, and each connection starts with no access. An assistant runs a change only after you approve that statement. It never gets your saved passwords.
+- A read-only connection to MySQL or MariaDB now also rejects a statement that hides a write in an executable comment.
 
 ## [0.3.1]
 

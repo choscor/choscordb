@@ -139,6 +139,11 @@ mod result_columns;
 pub use result_columns::{
     result_column_toggle, result_columns_context, result_columns_get, result_columns_set,
 };
+mod assistant;
+pub use assistant::{
+    assistant_answer, assistant_exit_code, assistant_preferences_get, assistant_preferences_set,
+    assistant_setup,
+};
 mod query_preferences;
 pub use query_preferences::{
     query_preference_limits, query_preferences_get, query_preferences_set, run_all_step_policy,
@@ -702,6 +707,7 @@ pub mod ffi {
         environment_label: String,
         color: String,
         safety: String,
+        assistant: String,
         tone: String,
         tag_label: String,
         chip_label: String,
@@ -717,6 +723,7 @@ pub mod ffi {
         colors: Vec<ProfileChoiceDto>,
         safety_levels: Vec<ProfileChoiceDto>,
         safety_names: Vec<ProfileChoiceDto>,
+        assistant_access: Vec<ProfileChoiceDto>,
         labelled_environment: String,
         session_safety: Vec<SessionSafetyDto>,
         max_environment_label_bytes: u32,
@@ -1571,6 +1578,19 @@ pub mod ffi {
         status: String,
         has_row_count: bool,
         row_count: u64,
+        assistant: bool,
+    }
+    #[derive(Default)]
+    struct AssistantQuestionDto {
+        question: u64,
+        title: String,
+        reason: String,
+        sql: String,
+    }
+    #[derive(Default)]
+    struct AssistantSetupDto {
+        claude_code: String,
+        configuration: String,
     }
     #[derive(Default)]
     struct HistoryPolicyDto {
@@ -1660,6 +1680,8 @@ pub mod ffi {
         history_policy: HistoryPolicyDto,
         editor_preferences: EditorPreferencesDto,
         query_preferences: QueryPreferencesDto,
+        assistant_enabled: bool,
+        assistant_question: AssistantQuestionDto,
         result_columns_context: String,
         hidden_columns: Vec<String>,
         databases: Vec<CodeLabelDto>,
@@ -2730,6 +2752,15 @@ pub mod ffi {
             hidden: Vec<String>,
             token: u64,
         ) -> Submit;
+        fn assistant_exit_code(platform_default: &str) -> i32;
+        fn assistant_setup(program: &str) -> AssistantSetupDto;
+        fn assistant_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn assistant_preferences_set(
+            engine: &mut BridgeEngine,
+            enabled: bool,
+            token: u64,
+        ) -> Submit;
+        fn assistant_answer(engine: &mut BridgeEngine, question: u64, approve: bool) -> bool;
         fn query_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn query_preferences_set(
             engine: &mut BridgeEngine,
@@ -3999,9 +4030,7 @@ fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
 ) -> std::result::Result<choscordb_core::ConnectionProfile, String> {
-    let (environment, color, safety) = profile_tags::parse(&dto)?;
-    let environment_label =
-        (!dto.environment_label.is_empty()).then(|| dto.environment_label.clone());
+    let tags = profile_tags::parse(&dto)?;
     use choscordb_core::{ConnectionProfile, PostgresTls, ProfileConfiguration};
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
@@ -4105,10 +4134,11 @@ fn profile_with_session_timeout(
         return Err("The row limit is not one of the listed choices.".into());
     }
     let mut profile = ConnectionProfile {
-        environment,
-        environment_label,
-        color,
-        safety,
+        environment: tags.environment,
+        environment_label: tags.environment_label,
+        color: tags.color,
+        safety: tags.safety,
+        assistant: tags.assistant,
         row_limit: dto.row_limit,
         id: dto.id,
         name: dto.name,

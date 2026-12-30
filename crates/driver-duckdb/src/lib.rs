@@ -1,4 +1,5 @@
 mod catalog;
+mod confined;
 mod copy;
 mod ddl;
 mod editing;
@@ -28,6 +29,7 @@ use choscordb_driver_api::{
     MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata,
     ResultCursor, SchemaObject, SessionOpener, StructureDialect,
 };
+use confined::{Confined, open_beside_confined};
 use error::{cancelled, closed, from_engine, invalid, stopped};
 use ffi::Database;
 use session::{Db, Session};
@@ -67,7 +69,12 @@ fn database_path(path: &Path, read_only: bool) -> Result<String> {
     Ok(text.to_owned())
 }
 
-fn open_database(library: &Path, path: &Path, read_only: bool) -> Result<Arc<Session>> {
+fn open_database(
+    library: &Path,
+    path: &Path,
+    read_only: bool,
+    settings: &[(&str, &str)],
+) -> Result<Arc<Session>> {
     let path = database_path(path, read_only)?;
     let api = library::engine(library)?;
     let threads = std::thread::available_parallelism()
@@ -82,15 +89,19 @@ fn open_database(library: &Path, path: &Path, read_only: bool) -> Result<Arc<Ses
         api,
         &path,
         &[
-            (
-                "access_mode",
-                if read_only { "READ_ONLY" } else { "READ_WRITE" },
-            ),
-            ("memory_limit", MEMORY_LIMIT),
-            ("threads", &threads),
-            ("temp_directory", spill),
-            ("autoinstall_known_extensions", "false"),
-        ],
+            &[
+                (
+                    "access_mode",
+                    if read_only { "READ_ONLY" } else { "READ_WRITE" },
+                ),
+                ("memory_limit", MEMORY_LIMIT),
+                ("threads", &threads),
+                ("temp_directory", spill),
+                ("autoinstall_known_extensions", "false"),
+            ],
+            settings,
+        ]
+        .concat(),
     )
     .map_err(from_engine)?;
     Session::open(&Arc::new(database))
@@ -120,13 +131,33 @@ impl DatabaseDriver for DuckDbDriver {
         }
     }
     async fn connect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
+        self.open(options, None).await
+    }
+    async fn connect_confined(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
+        self.open(options, Some(Confined::new())).await
+    }
+}
+
+impl DuckDbDriver {
+    async fn open(
+        &self,
+        options: ConnectionOptions,
+        confined: Option<Confined>,
+    ) -> Result<Box<dyn Connection>> {
         let ConnectionOptions::Duckdb { path, read_only } = options else {
             return Err(invalid("DuckDB connection options required"));
         };
         let library = self.library.clone().ok_or_else(library::missing)?;
         let file = path.clone();
-        let opening =
-            tokio::task::spawn_blocking(move || open_database(&library, &file, read_only));
+        let limits = confined.is_some();
+        let opening = tokio::task::spawn_blocking(move || {
+            if limits {
+                open_database(&library, &file, read_only, &confined::SETTINGS)
+                    .map_err(confined::in_use)
+            } else {
+                open_beside_confined(|| open_database(&library, &file, read_only, &[]))
+            }
+        });
         let session = tokio::time::timeout(CONNECT_TIMEOUT, opening)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Timeout, "DuckDB connection timed out"))?
@@ -136,6 +167,7 @@ impl DatabaseDriver for DuckDbDriver {
             next: CancelSignal::new(),
             path,
             read_only,
+            confined,
         }))
     }
 }
@@ -145,6 +177,7 @@ struct DuckDbConnection {
     next: Arc<CancelSignal>,
     path: PathBuf,
     read_only: bool,
+    confined: Option<Confined>,
 }
 
 struct SiblingSessions {
@@ -165,6 +198,7 @@ impl SessionOpener for SiblingSessions {
             next: CancelSignal::new(),
             path: self.path.clone(),
             read_only: self.read_only,
+            confined: None,
         }))
     }
 }
@@ -338,7 +372,12 @@ impl Drop for DuckDbConnection {
     fn drop(&mut self) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let session = self.session.clone();
-            runtime.spawn_blocking(move || session.release());
+            let confined = self.confined.take();
+            runtime.spawn_blocking(move || {
+                let released = session.release();
+                drop(confined);
+                released
+            });
         }
     }
 }
