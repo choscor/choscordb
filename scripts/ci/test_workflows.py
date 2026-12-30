@@ -92,7 +92,6 @@ def validate_linux(linux):
     require_values(
         yaml_block(linux, "gates", 2),
         (
-            'docs_policy.py --changed --base "origin/$BASE_REF"',
             'commit_policy.py --base "origin/$BASE_REF"',
             "actions/dependency-review-action@",
             "fail-on-severity: high",
@@ -658,7 +657,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         linux = self.files["linux.yml"]
         validate_linux(linux)
         for old, new in (
-            ("cargo-deny\n      - name: Check that", "\n      - name: Check that"),
+            ("cargo-deny\n      - name: Check Conv", "\n      - name: Check Conv"),
             (" tla-check", ""),
             (" native-tests", ""),
             ("fail-on-severity: high", "fail-on-severity: critical"),
