@@ -273,7 +273,7 @@ fn clickhouse_backs_up_every_object() {
             "SELECT id, total FROM all_people ORDER BY id",
             "SELECT id FROM target ORDER BY id",
             "SELECT id FROM notes ORDER BY id",
-            "SELECT dictGet('names', 'name', toUInt64(1))",
+            "SELECT name, engine FROM system.tables WHERE database = currentDatabase() ORDER BY name",
         ],
     );
 }
