@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <vector>
 
 class BackupDialogTest : public QObject {
     Q_OBJECT
@@ -54,14 +55,19 @@ class BackupDialogTest : public QObject {
             ->text();
     }
 
-    static bool shows(QAbstractItemModel* model, const QString& name,
-                      const QModelIndex& parent = {}) {
-        if (model->canFetchMore(parent))
-            model->fetchMore(parent);
-        for (int row = 0; row < model->rowCount(parent); ++row) {
-            const auto child = model->index(row, 0, parent);
-            if (child.data().toString() == name || shows(model, name, child))
-                return true;
+    static bool shows(QAbstractItemModel* model, const QString& name) {
+        std::vector<QModelIndex> pending{QModelIndex()};
+        while (!pending.empty()) {
+            const auto parent = pending.back();
+            pending.pop_back();
+            if (model->canFetchMore(parent))
+                model->fetchMore(parent);
+            for (int row = 0; row < model->rowCount(parent); ++row) {
+                const auto child = model->index(row, 0, parent);
+                if (child.data().toString() == name)
+                    return true;
+                pending.push_back(child);
+            }
         }
         return false;
     }
