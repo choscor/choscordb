@@ -149,6 +149,8 @@ void MainWindow::connectNavigator(const Ui& ui) {
                 dialog->setAttribute(Qt::WA_DeleteOnClose);
                 dialog->open();
             });
+    connect(navigatorController, &NavigatorController::tableCopyRequested, workspace_,
+            &QueryWorkspace::copyTables);
     connect(navigatorController, &NavigatorController::tableImportRequested, this,
             [this](quint64 connection, TableImportRequest request, const QString& targetName,
                    const QString& refreshObjectId) {
@@ -386,6 +388,9 @@ void MainWindow::connectNavigator(const Ui& ui) {
 void MainWindow::connectDatabaseJobs() {
     connect(workspace_, &QueryWorkspace::databaseRestored, this, [this](quint64 connection) {
         refreshNavigatorAfterChange(connection, {}, tr("Restore ended"));
+    });
+    connect(workspace_, &QueryWorkspace::tablesCopied, this, [this](quint64 connection) {
+        refreshNavigatorAfterChange(connection, {}, tr("Copy ended"));
     });
 }
 void MainWindow::attachTabsToConnection(quint64 connection) {

@@ -155,7 +155,10 @@ fn copy(pair: &mut Pair, catalog: &Catalog) -> Check<Result<Vec<String>, DriverE
     let found = rows(&mut pair.engine, pair.source, &sql)?;
     let object = TableExportObject {
         object_id: shown(&found[0][0]).1,
-        qualified_name: SOURCE.into(),
+        qualified_name: match catalog.driver.as_str() {
+            "oracle" => SOURCE.to_uppercase(),
+            _ => SOURCE.into(),
+        },
         kind: "table".into(),
         relation_subtype: String::new(),
     };
@@ -281,7 +284,13 @@ fn copy_every_type(source: Side, target: Side) {
         match copy_type(&mut pair, &catalog, column) {
             Ok(None) => copied += 1,
             Ok(Some(refusal)) => println!("{names}: {}: refused: {refusal}", column.declared),
-            Err(problem) => problems.push(format!("{}: {problem}", column.declared)),
+            Err(problem) => {
+                problems.push(format!("{}: {problem}", column.declared));
+                let leftover = format!("DROP TABLE {}", pair.copy);
+                if let Err(absent) = run(&mut pair.engine, pair.target, &leftover) {
+                    println!("{names}: nothing to clean: {absent}");
+                }
+            }
         }
     }
     println!("{names}: {copied} of {} types copied", catalog.types.len());

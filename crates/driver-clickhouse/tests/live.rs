@@ -113,6 +113,24 @@ async fn scripts_share_one_session_and_report_changed_rows() {
 
 #[tokio::test]
 #[ignore = "requires a disposable ClickHouse server"]
+async fn each_statement_runs_in_the_database_of_the_connection() {
+    let mut first = connect().await;
+    let database = database(&mut *first, "chosen").await;
+    let mut chosen = options();
+    if let ConnectionOptions::ClickHouse { database: name, .. } = &mut chosen {
+        *name = database.0.clone();
+    }
+    let mut connection = ClickHouseDriver.connect(chosen).await.unwrap();
+    for _ in 0..3 {
+        let current = rows(&mut *connection, "SELECT currentDatabase()").await;
+        assert!(current == vec![vec![text(&database.0)]]);
+    }
+    connection.close().await.unwrap();
+    database.drop(&mut *first).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable ClickHouse server"]
 async fn a_failure_in_the_stream_reaches_the_reader() {
     let mut connection = connect().await;
     let error = failure(

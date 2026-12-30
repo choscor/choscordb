@@ -15,17 +15,29 @@ QList<CodeLabel> codeLabels(const rust::Vec<CodeLabelDto>& values) {
         result.push_back({fromRust(value.code), fromRust(value.label)});
     return result;
 }
+TableExportObjectDto objectDto(const TableExportObject& object) {
+    TableExportObjectDto dto;
+    dto.object_id = toRust(object.objectId);
+    dto.qualified_name = toRust(object.qualifiedName);
+    dto.kind = toRust(object.kind);
+    dto.relation_subtype = toRust(object.relationSubtype);
+    return dto;
+}
+std::vector<TableExportObjectDto> objectDtos(const QList<TableExportObject>& objects) {
+    std::vector<TableExportObjectDto> dtos;
+    dtos.reserve(static_cast<std::size_t>(objects.size()));
+    for (const auto& object : objects)
+        dtos.push_back(objectDto(object));
+    return dtos;
+}
+rust::Slice<const TableExportObjectDto> slice(const std::vector<TableExportObjectDto>& dtos) {
+    return {dtos.data(), dtos.size()};
+}
 TableExportRequestDto requestDto(const TableExportRequest& request) {
     TableExportRequestDto dto;
     dto.driver = toRust(request.driver);
-    for (const auto& object : request.objects) {
-        TableExportObjectDto entry;
-        entry.object_id = toRust(object.objectId);
-        entry.qualified_name = toRust(object.qualifiedName);
-        entry.kind = toRust(object.kind);
-        entry.relation_subtype = toRust(object.relationSubtype);
-        dto.objects.push_back(std::move(entry));
-    }
+    for (const auto& object : request.objects)
+        dto.objects.push_back(objectDto(object));
     dto.format = toRust(request.format);
     dto.delimiter = toRust(request.delimiter);
     dto.quote = toRust(request.quote);
@@ -307,6 +319,26 @@ std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QStri
                                                  const QString& mode, QString* error) {
     const auto reply = run_sql_file(*d_->engine, connection, toRust(path), toRust(driver),
                                     toRust(sqlMode), toRust(mode));
+    if (!reply.accepted) {
+        if (error)
+            *error = fromRust(reply.error);
+        return std::nullopt;
+    }
+    return reply.id;
+}
+QStringList EngineAdapter::migrationLimits() {
+    return fromRustStrings(migration_limits());
+}
+bool EngineAdapter::migrationCopies(const TableExportObject& object) {
+    return migration_copies(objectDto(object));
+}
+QString EngineAdapter::migrationError(const QList<TableExportObject>& tables) {
+    return fromRust(migration_error(slice(objectDtos(tables))));
+}
+std::optional<quint64> EngineAdapter::startMigration(quint64 source, quint64 target,
+                                                     const QList<TableExportObject>& tables,
+                                                     QString* error) {
+    const auto reply = start_migration(*d_->engine, source, target, slice(objectDtos(tables)));
     if (!reply.accepted) {
         if (error)
             *error = fromRust(reply.error);

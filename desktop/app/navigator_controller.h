@@ -128,6 +128,7 @@ class NavigatorController final : public QObject {
                                const QString& kind, const QString& qualifiedName,
                                const QString& relationSubtype);
     void pinRequested(const QModelIndex& sourceIndex, bool unpin);
+    void tableCopyRequested(quint64 connection, const QList<TableExportObject>& tables);
     void tableExportRequested(quint64 connection, const QList<TableExportObject>& objects);
     void tableImportRequested(quint64 connection, const TableImportRequest& request,
                               const QString& targetName, const QString& refreshObjectId);

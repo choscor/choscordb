@@ -1,5 +1,6 @@
 #include "app/query_workspace.h"
 #include "widgets/backup_dialog/backup_dialog.h"
+#include "widgets/migration_dialog/migration_dialog.h"
 #include "widgets/sql_file_dialog/sql_file_dialog.h"
 #include <QPushButton>
 
@@ -32,6 +33,22 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
          source ? source->name : driverForConnection(*connection), restore},
         widgets_.dialogParent);
     connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::databaseRestored);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+void QueryWorkspace::copyTables(quint64 connection, const QList<TableExportObject>& tables) {
+    QList<MigrationTarget> targets;
+    for (const auto& live : liveConnections_)
+        if (live.id != connection && connectionAvailable(live.id))
+            targets.append({live.id, live.label, connectionTags_.value(live.id).safety});
+    if (targets.isEmpty()) {
+        reportBlocked(tr("Connect to a second database to copy tables into it."));
+        return;
+    }
+    auto* dialog = new MigrationDialog(
+        adapter_, {connection, liveConnectionLabel(connection).value_or(QString{}), tables},
+        targets, widgets_.dialogParent);
+    connect(dialog, &MigrationDialog::tablesCopied, this, &QueryWorkspace::tablesCopied);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }

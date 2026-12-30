@@ -628,6 +628,18 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                 emit tableExportRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
                                           loadedRelations(index));
         });
+        auto* copyTables = menu->addAction(tr("Copy tables to another database…"));
+        copyTables->setObjectName("copyTables");
+        connect(copyTables, &QAction::triggered, this, [this, index] {
+            if (!index.isValid() || index.model() != model_)
+                return;
+            auto tables = loadedRelations(index);
+            tables.removeIf([](const TableExportObject& object) {
+                return !EngineAdapter::migrationCopies(object);
+            });
+            emit tableCopyRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
+                                    tables);
+        });
     }
     if (SqlTemplateService::createParent(objectKind)) {
         auto* importNew = menu->addAction(tr("Import into new table…"));
@@ -731,6 +743,16 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                     emit tableExportRequested(connection,
                                               {{objectId, qualifiedName, objectKind, subtype}});
             });
+    }
+    const TableExportObject copied{objectId, qualifiedName, objectKind, subtype};
+    if (traits.relation && EngineAdapter::migrationCopies(copied)) {
+        auto* copyAction = menu->addAction(tr("Copy to another database…"));
+        copyAction->setObjectName("copyTable");
+        connect(copyAction, &QAction::triggered, this,
+                [this, requestStillMatches, connection, copied] {
+                    if (requestStillMatches())
+                        emit tableCopyRequested(connection, {copied});
+                });
     }
     if (traits.relation) {
         auto* importAction = menu->addAction(tr("Import…"));
