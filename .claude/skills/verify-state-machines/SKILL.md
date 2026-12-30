@@ -30,6 +30,7 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | An assistant's change runs only after the person approves that same statement, and never after access ends (`ChangeNeedsApproval`, `ApprovalIsForThisStatement`) | An AI assistant changes data that the person did not agree to. |
 | A data search is complete only if it searched each table (`CompleteMeansEachTableWasSearched`, `EachTableIsSearchedOrReportedAtTheEnd`) | The user trusts that a value is absent, but a table was not searched. |
 | A data search that the user stops always ends (`AStopEndsASearchEvenWhenTheDatabaseHangs`) | The search keeps its load on the database. |
+| A data search says "cancelled" only if the user cancelled it (`CancelledMeansThatTheUserCancelled`) | A database switch or a closed connection looks like the user's own action. |
 
 The other families (`panel`, `grid_edit`, `backup`, `migration`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `plan`, `recovery`, `history`, `component`) have the same check.
 Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `AFinishedCopyIsWhole` and `LeftTablesAreReported` (migration), `OnlyAReadRuns` and `AStoppedRunIsNeverShown` (plan), `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
