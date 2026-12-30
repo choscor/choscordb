@@ -33,6 +33,10 @@ tempfile = "3"
 cap-std = { version = "4.0.3", default-features = false }
 cap-fs-ext = { version = "4.0.3", default-features = false, features = ["std"] }
 hayro = "0.10"
+plist = "1"
+aes = "0.9"
+cbc = "0.2"
+quick-xml = "0.43.0"
 
 [dev-dependencies]
 cap = { version = "0.1.2", features = ["stats"] }

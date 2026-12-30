@@ -184,6 +184,17 @@ void populateMeterCells(QWidget* host, QVBoxLayout* layout) {
 }
 }
 
+static void addUndoToastButton(QHBoxLayout* actions, choscordb::ToastRegion* toast) {
+    auto* button = new Button("Show undo toast");
+    button->setObjectName("previewToast_action");
+    QObject::connect(button, &QPushButton::clicked, toast, [toast] {
+        toast->showToast("Import complete", "Imported 2 connections.",
+                         choscordb::ToastVariant::Success, {"Undo", [] {}});
+    });
+    actions->addWidget(button);
+    actions->addStretch();
+}
+
 void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
     if (id == "numeric-fields") {
         auto* form = new QFormLayout;
@@ -594,7 +605,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         QObject::connect(finish, &QPushButton::clicked, viewport,
                          [viewport] { clearProgressToast(viewport); });
         actions->addWidget(finish);
-        actions->addStretch();
+        addUndoToastButton(actions, toast);
         layout->addLayout(actions);
         layout->addWidget(new QLabel(
             "A pinned recovery failure stays visible while ordinary notifications wait.", host));

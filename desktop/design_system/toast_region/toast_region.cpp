@@ -24,6 +24,7 @@
 #include <QVariantAnimation>
 #include <algorithm>
 #include <limits>
+#include <utility>
 namespace choscordb {
 namespace {
 QString cardContent(const QString& title, const QString& body, const QColor& titleColor,
@@ -60,6 +61,13 @@ ToastRegion::ToastRegion(QWidget* parent)
     dismiss_->installEventFilter(this);
     dismiss_->setFixedSize(dismiss_->sizeHint());
     connect(dismiss_, &QPushButton::clicked, this, &ToastRegion::dismissNotice);
+    action_ = new design::Button(QString(), this);
+    action_->setObjectName("toastAction");
+    action_->setVariant(design::ButtonVariant::Outline);
+    action_->setButtonSize(design::ButtonSize::Small);
+    action_->installEventFilter(this);
+    action_->hide();
+    connect(action_, &QPushButton::clicked, this, &ToastRegion::runAction);
     applyCardMargins(0);
     details_ = new QToolButton(this);
     details_->setObjectName("toastDetails");
@@ -96,7 +104,8 @@ int ToastRegion::leadingInset() {
 void ToastRegion::applyCardMargins(int bottomExtra) {
     const int inset = design::spacing(design::Spacing::Four);
     const int edge = design::spacing(design::Spacing::Two);
-    setContentsMargins(leadingInset(), inset, edge + dismiss_->width() + edge, inset + bottomExtra);
+    setContentsMargins(leadingInset(), inset, edge + dismiss_->width() + edge,
+                       inset + bottomExtra + actionSpace());
 }
 void ToastRegion::showStatusIcon(design::Icon icon, const QColor& color) {
     const int size = design::dimension(design::Dimension::Icon);
@@ -112,6 +121,7 @@ void ToastRegion::resizeEvent(QResizeEvent* event) {
     icon_->move(inset, inset + design::spacing(design::Spacing::Half));
     spinner_->move(icon_->pos());
     details_->move(inset, qMax(0, height() - details_->height() - inset));
+    action_->move(leadingInset(), qMax(0, height() - action_->height() - inset));
 }
 void ToastRegion::attachTo(QWidget* host) {
     if (!host)
@@ -145,7 +155,8 @@ void ToastRegion::startReadingTimer(int durationMs) {
 }
 void ToastRegion::updateReadingPause() {
     const bool paused = hovered_ || dismiss_->hasFocus() || details_->hasFocus() ||
-                        (detailsDialog_ && detailsDialog_->isVisible()) || !isVisible();
+                        action_->hasFocus() || (detailsDialog_ && detailsDialog_->isVisible()) ||
+                        !isVisible();
     if (paused && timer_->isActive()) {
         readingTimeLeft_ = qMax(1, timer_->remainingTime());
         timer_->stop();
@@ -154,7 +165,7 @@ void ToastRegion::updateReadingPause() {
     }
 }
 bool ToastRegion::eventFilter(QObject* watched, QEvent* event) {
-    if ((watched == dismiss_ || watched == details_) &&
+    if ((watched == dismiss_ || watched == details_ || watched == action_) &&
         (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut))
         QTimer::singleShot(0, this, &ToastRegion::updateReadingPause);
     if ((watched == overlayHost_ && event->type() == QEvent::Resize) ||
@@ -295,6 +306,10 @@ void ToastRegion::openDetails() {
 }
 void ToastRegion::showToast(const QString& title, const QString& body, ToastVariant variant,
                             int durationMs) {
+    showToast(title, body, variant, ToastAction{}, durationMs);
+}
+void ToastRegion::showToast(const QString& title, const QString& body, ToastVariant variant,
+                            const ToastAction& action, int durationMs) {
     if (durationMs > 0) {
         const auto readingMs = qMin<qsizetype>(std::numeric_limits<int>::max(),
                                                2000 + (title.size() + body.size()) * 60);
@@ -302,10 +317,10 @@ void ToastRegion::showToast(const QString& title, const QString& body, ToastVari
                          ? qMax(qMax(10000, durationMs), static_cast<int>(readingMs))
                          : 0;
     }
-    const Notice notice{title, body, variant, durationMs, false};
+    const Notice notice{title, body, variant, durationMs, false, 0, action};
     const auto same = [&notice](const Notice& other) {
-        return !other.progress && other.title == notice.title && other.detail == notice.detail &&
-               other.variant == notice.variant;
+        return !notice.action.run && !other.progress && other.title == notice.title &&
+               other.detail == notice.detail && other.variant == notice.variant;
     };
     if ((currentNotice_ && same(*currentNotice_)) ||
         std::any_of(queuedNotices_.begin(), queuedNotices_.end(), same))
@@ -316,10 +331,23 @@ void ToastRegion::showToast(const QString& title, const QString& body, ToastVari
         return;
     }
     currentNotice_ = notice;
-    renderToast(title, body, variant, durationMs);
+    renderNotice(notice);
+}
+int ToastRegion::actionSpace() const {
+    return action_->isHidden() ? 0 : action_->height() + design::spacing(design::Spacing::Three);
+}
+void ToastRegion::runAction() {
+    if (!currentNotice_ || !currentNotice_->action.run)
+        return;
+    const auto run = std::exchange(currentNotice_->action.run, {});
+    clearNotice();
+    run();
 }
 void ToastRegion::renderToast(const QString& title, const QString& body, ToastVariant variant,
-                              int durationMs) {
+                              int durationMs, const ToastAction& action) {
+    action_->setText(action.text);
+    action_->adjustSize();
+    action_->setVisible(!action.text.isEmpty());
     fullTitle_ = title;
     fullBody_ = body;
     progress_->hide();
@@ -384,7 +412,7 @@ void ToastRegion::renderNotice(const Notice& notice) {
     const auto title = notice.count > 1
                            ? tr("%1 · %n notices", nullptr, notice.count).arg(notice.title)
                            : notice.title;
-    renderToast(title, notice.detail, notice.variant, notice.durationMs);
+    renderToast(title, notice.detail, notice.variant, notice.durationMs, notice.action);
 }
 void ToastRegion::showPinnedToast(const QString& title, const QString& body, ToastVariant variant) {
     if (!pinned_ && currentNotice_ && !dismissing_ && currentNotice_->count == 0)
@@ -452,6 +480,7 @@ void ToastRegion::renderProgress(const QString& title, const QString& detail) {
     const auto& colors = design::resolvedThemeForWidget(*this).colors;
     titleColor_ = colors.textDefault;
     icon_->hide();
+    action_->hide();
     spinner_->show();
     progress_->show();
     setTextFormat(Qt::RichText);

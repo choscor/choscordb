@@ -1,6 +1,7 @@
 use choscordb_core::{
     ConnectionProfile, CredentialUpdate, CredentialUpdates, Engine, EngineConfig, Event,
-    PostgresTls, ProfileConfiguration, ProfileSecrets, SubmitError,
+    FolderChange, PostgresTls, ProfileConfiguration, ProfileFolder, ProfileImport, ProfileSecrets,
+    SubmitError,
 };
 use choscordb_credentials::{CredentialError, CredentialStore, Secret};
 use choscordb_driver_api::{
@@ -913,4 +914,97 @@ fn tls_password_resolution_and_transient_override_match_for_test_and_connect() {
             ]
         );
     }
+}
+
+fn import(id: &str, folder: &str, password: Option<&str>) -> ProfileImport {
+    ProfileImport {
+        profile: ConnectionProfile {
+            id: id.into(),
+            name: format!("Server {id}"),
+            ..profile()
+        },
+        folder: folder.into(),
+        password: password.map(Secret::new),
+        ssh_secret: None,
+    }
+}
+fn listed(engine: &mut Engine) -> (Vec<ConnectionProfile>, Vec<ProfileFolder>) {
+    engine.profile_list(9).unwrap();
+    match event(engine) {
+        Event::Profiles {
+            profiles, folders, ..
+        } => (profiles, folders),
+        other => panic!("{other:?}"),
+    }
+}
+#[test]
+fn an_import_fills_folders_and_its_undo_leaves_no_trace() {
+    let vault = Arc::new(Vault::default());
+    let mut engine =
+        Engine::new_with_credentials(EngineConfig::default(), vec![], vault.clone()).unwrap();
+    engine
+        .profile_change_folder(
+            FolderChange::Save {
+                id: None,
+                name: "Work".into(),
+                profile: None,
+            },
+            1,
+        )
+        .unwrap();
+    event(&mut engine);
+    let imports = vec![
+        import("a", "work", Some("hidden")),
+        import("b", "Shop", None),
+        import("c", "Shop", None),
+        import("d", "", None),
+    ];
+    engine.profile_import(imports, 2).unwrap();
+    let Event::ProfilesImported { imported, .. } = event(&mut engine) else {
+        panic!("the import failed")
+    };
+    assert_eq!(imported.profiles, ["a", "b", "c", "d"]);
+    assert_eq!(imported.folders.len(), 1);
+    let (profiles, folders) = listed(&mut engine);
+    assert_eq!((profiles.len(), folders.len()), (4, 2));
+    let saved = profiles.iter().find(|profile| profile.id == "a").unwrap();
+    assert_eq!(
+        vault
+            .get(saved.credential_ref.as_ref().unwrap())
+            .unwrap()
+            .expose(),
+        "hidden"
+    );
+    engine.profile_import_undo(imported, 3).unwrap();
+    assert!(matches!(
+        event(&mut engine),
+        Event::ProfileFoldersChanged { request_token: 3 }
+    ));
+    let (profiles, folders) = listed(&mut engine);
+    assert!(profiles.is_empty());
+    assert_eq!(folders.len(), 1);
+    assert!(vault.items.lock().unwrap().is_empty());
+}
+#[test]
+fn a_failed_import_keeps_nothing() {
+    let vault = Arc::new(Vault::default());
+    let mut engine =
+        Engine::new_with_credentials(EngineConfig::default(), vec![], vault.clone()).unwrap();
+    vault.fail_put.store(true, Ordering::SeqCst);
+    let imports = vec![
+        import("a", "Shop", None),
+        import("b", "Shop", Some("hidden")),
+    ];
+    engine.profile_import(imports, 1).unwrap();
+    let Event::ProfileFailed { error, .. } = event(&mut engine) else {
+        panic!("the import must fail")
+    };
+    assert!(
+        error.message.starts_with("Could not import Server b."),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains("hidden"));
+    let (profiles, folders) = listed(&mut engine);
+    assert!(profiles.is_empty() && folders.is_empty());
 }
