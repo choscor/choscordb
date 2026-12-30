@@ -109,8 +109,9 @@ returns_the_fault!(error:
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
     PinTransitionDto, PlanTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
+    ProfileUrlDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
-    SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
+    SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlParameterResultDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
     TextReplacementDto, UpdateCheckDto, UpdateConsentDto, UpdateDownloadDto, UpdateHelperDto,
@@ -233,6 +234,23 @@ impl AfterFault for ffi::RecoveryStepDto {
         Self {
             allowed: false,
             effect: ffi::RecoveryEffectDto::None,
+            error: fault.message,
+        }
+    }
+}
+
+impl AfterFault for Box<crate::row_panel::RustRowPanel> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::row_panel::row_panel_new()
+    }
+}
+
+impl AfterFault for ffi::RowPanelStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            allowed: false,
+            effect: ffi::RowPanelEffectDto::None,
             error: fault.message,
         }
     }

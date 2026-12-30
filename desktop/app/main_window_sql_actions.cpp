@@ -42,6 +42,21 @@ void MainWindow::addQueryCommands() {
     sqlCommand("toggle_block_comment", tr("Toggle block comment"),
                QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Slash),
                [this] { workspace_->toggleSqlComment(true); });
+    const auto cursorCommand = [this, sqlCommand](const QString& id, const QString& text,
+                                                  const QKeySequence& shortcut,
+                                                  SqlEditor::CursorCommand command) {
+        sqlCommand(id, text, shortcut, [this, command] { currentEditor()->addCursors(command); });
+    };
+    cursorCommand("select_next_occurrence", tr("Select next occurrence"),
+                  QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D),
+                  SqlEditor::CursorCommand::NextOccurrence);
+    cursorCommand("select_all_occurrences", tr("Select all occurrences"),
+                  QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A),
+                  SqlEditor::CursorCommand::AllOccurrences);
+    cursorCommand("add_cursor_above", tr("Add cursor above"),
+                  QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Up), SqlEditor::CursorCommand::Above);
+    cursorCommand("add_cursor_below", tr("Add cursor below"),
+                  QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Down), SqlEditor::CursorCommand::Below);
     sqlCommand("switch_database", tr("Switch database…"), QKeySequence(Qt::CTRL | Qt::Key_K),
                [this] { requestDatabases(false); });
 }
@@ -60,6 +75,14 @@ void MainWindow::addDatabaseCommands() {
             if (const auto connection = currentConnection(); connection && allowDocumentChange())
                 workspace_->disconnectConnection(*connection);
         });
+    connect(addCommand("search_data", tr("Search data…"),
+                       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), "searchData"),
+            &QAction::triggered, this, [this] {
+                if (const auto connection = currentConnection(); connection)
+                    searchData(*connection, {});
+                else
+                    reportNotice(tr("Connect to a database to search its data."));
+            });
     connect(addCommand("manage_databases", tr("Manage databases…")), &QAction::triggered, this,
             [this] { requestDatabases(true); });
     addCommand("refresh", tr("Refresh sidebar"), QKeySequence(Qt::Key_F5), "refreshSidebar");

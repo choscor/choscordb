@@ -81,6 +81,7 @@ class WorkspaceTest : public QObject {
     void newServerProfilePrefersTlsWithoutSetup_data();
     void newServerProfilePrefersTlsWithoutSetup();
     void connectionOperationsShowProgressInTheStatusLine();
+    void aConnectionUrlFillsTheForm();
     void connectionProxyControlsAreHidden();
     void connectionProxyControlsStayHiddenForServerDriver();
     void connectionForwardingControlsAreHidden();

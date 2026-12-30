@@ -10,6 +10,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "menu_actions.h"
 #include "models/navigator_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -17,7 +18,6 @@
 #include <QDialog>
 #include <QEvent>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -131,7 +131,7 @@ class PinningFlowTest : public QObject {
         MainWindow window(nullptr, storePath);
         window.show();
         auto* workspace = window.findChild<QueryWorkspace*>();
-        auto* profiles = window.findChild<QListWidget*>("savedConnections");
+        auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* pins = window.findChild<QTreeView*>("pinnedList");
         QVERIFY(workspace && profiles && pins);
         SavedProfile profile;
@@ -143,8 +143,8 @@ class PinningFlowTest : public QObject {
         QTRY_COMPARE(pinCount(pins), 1);
         profiles->setCurrentItem(nullptr);
         bool guardRaised = false;
-        connect(profiles, &QListWidget::currentItemChanged, &window,
-                [&](QListWidgetItem* current, QListWidgetItem*) {
+        connect(profiles, &QTreeWidget::currentItemChanged, &window,
+                [&](QTreeWidgetItem* current, QTreeWidgetItem*) {
                     if (current && !guardRaised) {
                         guardRaised = true;
                         workspace->setExternalWork(true);
@@ -171,7 +171,7 @@ class PinningFlowTest : public QObject {
         MainWindow window(nullptr, directory.filePath("profiles.sqlite"));
         window.show();
         auto* workspace = window.findChild<QueryWorkspace*>();
-        auto* profiles = window.findChild<QListWidget*>("savedConnections");
+        auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* pins = window.findChild<QTreeView*>("pinnedList");
         auto* navigator = window.findChild<NavigatorController*>();
         QVERIFY(workspace && profiles && pins && navigator);
@@ -183,7 +183,7 @@ class PinningFlowTest : public QObject {
         QTRY_COMPARE(profiles->count(), 1);
         QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
         QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                          profiles->visualItemRect(profiles->item(0)).center());
+                          profiles->visualItemRect(profiles->connectionItem(0)).center());
         QTRY_COMPARE(connected.count(), 1);
         const auto connection = connected.first().at(0).toULongLong();
         auto* adapter = workspace->adapter();
@@ -276,7 +276,7 @@ class PinningFlowTest : public QObject {
             MainWindow setup(nullptr, storePath);
             setup.show();
             auto* workspace = setup.findChild<QueryWorkspace*>();
-            auto* profiles = setup.findChild<QListWidget*>("savedConnections");
+            auto* profiles = setup.findChild<choscordb::ConnectionTree*>("savedConnections");
             auto* navigator = setup.findChild<NavigatorController*>();
             QVERIFY(workspace && profiles && navigator);
             SavedProfile profile;
@@ -287,7 +287,7 @@ class PinningFlowTest : public QObject {
             QTRY_COMPARE(profiles->count(), 1);
             QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(0)).center());
+                              profiles->visualItemRect(profiles->connectionItem(0)).center());
             QTRY_COMPARE(connected.count(), 1);
             const auto connection = connected.first().at(0).toULongLong();
             auto* adapter = workspace->adapter();
@@ -366,7 +366,7 @@ class PinningFlowTest : public QObject {
         auto* pins = restored.findChild<QTreeView*>("pinnedList");
         auto* tree = restored.findChild<QTreeView*>("databaseNavigator");
         auto* tabs = restored.findChild<QTabWidget*>("editorTabs");
-        auto* profiles = restored.findChild<QListWidget*>("savedConnections");
+        auto* profiles = restored.findChild<choscordb::ConnectionTree*>("savedConnections");
         QVERIFY(pins && tree && tabs && profiles);
         QTRY_COMPARE(pinCount(pins), 3);
         QTRY_COMPARE(profiles->count(), 1);
@@ -426,7 +426,7 @@ class PinningFlowTest : public QObject {
             MainWindow window(nullptr, store);
             window.show();
             auto* workspace = window.findChild<QueryWorkspace*>();
-            auto* profiles = window.findChild<QListWidget*>("savedConnections");
+            auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
             auto* pins = window.findChild<QTreeView*>("pinnedList");
             auto* pinnedSection = window.findChild<QWidget*>("pinnedSection");
             auto* navigator = window.findChild<NavigatorController*>();
@@ -439,7 +439,7 @@ class PinningFlowTest : public QObject {
             QTRY_COMPARE(profiles->count(), 1);
             QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(0)).center());
+                              profiles->visualItemRect(profiles->connectionItem(0)).center());
             QTRY_COMPARE(connected.count(), 1);
             const auto connection = connected.first().at(0).toULongLong();
             auto* adapter = workspace->adapter();
@@ -514,7 +514,7 @@ class PinningFlowTest : public QObject {
         auto* pins = restored.findChild<QTreeView*>("pinnedList");
         auto* tree = restored.findChild<QTreeView*>("databaseNavigator");
         auto* filter = restored.findChild<QLineEdit*>("navigatorFilter");
-        auto* profiles = restored.findChild<QListWidget*>("savedConnections");
+        auto* profiles = restored.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* workspace = restored.findChild<QueryWorkspace*>();
         QVERIFY(pins && tree && filter && profiles && workspace);
         const auto editorTargets = [&restored] {
@@ -539,7 +539,7 @@ class PinningFlowTest : public QObject {
                  QString("\"main\".\"orders\""));
         QVERIFY(filter->text().isEmpty());
         QCOMPARE(editorTargets(), editorTarget);
-        const QVariant renamedData = profiles->item(0)->data(Qt::UserRole);
+        const QVariant renamedData = profiles->connectionItem(0)->data(0, Qt::UserRole);
         auto renamedProfile = renamedData.value<SavedProfile>();
         renamedProfile.name = "Alpha Renamed";
         workspace->adapter()->saveProfile(renamedProfile, 6002);
@@ -557,7 +557,7 @@ class PinningFlowTest : public QObject {
             MainWindow setup(nullptr, storePath);
             setup.show();
             auto* workspace = setup.findChild<QueryWorkspace*>();
-            auto* profiles = setup.findChild<QListWidget*>("savedConnections");
+            auto* profiles = setup.findChild<choscordb::ConnectionTree*>("savedConnections");
             auto* navigator = setup.findChild<NavigatorController*>();
             QVERIFY(workspace && profiles && navigator);
             SavedProfile profile;
@@ -568,7 +568,7 @@ class PinningFlowTest : public QObject {
             QTRY_COMPARE(profiles->count(), 1);
             QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(0)).center());
+                              profiles->visualItemRect(profiles->connectionItem(0)).center());
             QTRY_COMPARE(connected.count(), 1);
             const auto connection = connected.first().at(0).toULongLong();
             auto* adapter = workspace->adapter();
@@ -698,13 +698,13 @@ class PinningFlowTest : public QObject {
             MainWindow setup(nullptr, storePath);
             setup.show();
             auto* workspace = setup.findChild<QueryWorkspace*>();
-            auto* profiles = setup.findChild<QListWidget*>("savedConnections");
+            auto* profiles = setup.findChild<choscordb::ConnectionTree*>("savedConnections");
             QVERIFY(workspace && profiles);
             workspace->adapter()->saveProfile(good, 7101);
             QTRY_COMPARE(profiles->count(), 1);
             QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(0)).center());
+                              profiles->visualItemRect(profiles->connectionItem(0)).center());
             QTRY_COMPARE(connected.count(), 1);
             const auto connection = connected.first().at(0).toULongLong();
             auto* adapter = workspace->adapter();
@@ -739,7 +739,7 @@ class PinningFlowTest : public QObject {
         MainWindow window(nullptr, storePath);
         window.show();
         auto* workspace = window.findChild<QueryWorkspace*>();
-        auto* profiles = window.findChild<QListWidget*>("savedConnections");
+        auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* pins = window.findChild<QTreeView*>("pinnedList");
         auto* navigator = window.findChild<NavigatorController*>();
         QVERIFY(workspace && profiles && pins && navigator);
@@ -823,7 +823,7 @@ class PinningFlowTest : public QObject {
             MainWindow setup(nullptr, storePath);
             setup.show();
             auto* workspace = setup.findChild<QueryWorkspace*>();
-            auto* profiles = setup.findChild<QListWidget*>("savedConnections");
+            auto* profiles = setup.findChild<choscordb::ConnectionTree*>("savedConnections");
             auto* navigator = setup.findChild<NavigatorController*>();
             auto* pins = setup.findChild<QTreeView*>("pinnedList");
             QVERIFY(workspace && profiles && navigator && pins);
@@ -835,7 +835,7 @@ class PinningFlowTest : public QObject {
             QTRY_COMPARE(profiles->count(), 1);
             QSignalSpy opened(workspace, &QueryWorkspace::connectionReady);
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(0)).center());
+                              profiles->visualItemRect(profiles->connectionItem(0)).center());
             QTRY_COMPARE(opened.count(), 1);
             const auto connection = opened.first().at(0).toULongLong();
             auto* adapter = workspace->adapter();

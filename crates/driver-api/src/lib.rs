@@ -10,9 +10,11 @@ mod clickhouse;
 pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
 pub use clickhouse::{
     interval as clickhouse_interval, literal as clickhouse_literal,
-    value_type as clickhouse_value_type,
+    nullable_type as clickhouse_nullable_type, value_type as clickhouse_value_type,
 };
+mod data_search;
 mod databases;
+pub use data_search::*;
 pub use databases::{
     DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,
     MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
@@ -34,7 +36,9 @@ mod hex;
 mod ids;
 pub use hex::lowercase_hex;
 mod measured_plan;
-pub use measured_plan::{MeasuredPlan, MeasuredPlanFormat};
+pub use measured_plan::{
+    MeasuredPlan, MeasuredPlanFormat, MeasuredStep, MeasuredSteps, StepMeasurement,
+};
 mod metadata_policy;
 mod options;
 mod oracle_service;

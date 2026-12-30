@@ -134,10 +134,14 @@ void QueryWorkspace::explainStatement() {
         static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND)),
         RunScope::Current, driver, sqlMode);
     const auto bytes = sql.toUtf8();
-    const auto statement =
+    auto statement =
         range.valid ? QString::fromUtf8(bytes.mid(static_cast<qsizetype>(range.start),
                                                   static_cast<qsizetype>(range.end - range.start)))
                     : QString();
+    if (const auto filled = withParameterValues(statement, *connection, tr("Explain")))
+        statement = *filled;
+    else
+        return;
     if (!planSheet_)
         createPlanSheet();
     planTree_->clear();
@@ -219,7 +223,7 @@ void QueryWorkspace::showPlan(const BridgeEvent& event) {
             slowest = item;
         parents.push_back(item);
     }
-    filled[Detail] = filled[Detail] || filled[Cost];
+    filled[Detail] = filled[Detail] || filled[Cost] || filled[EstimatedRows] || filled[Time];
     for (int column = 0; column < PlanColumnCount; ++column) {
         planTree_->setColumnHidden(column, !filled[column]);
         if (filled[column])

@@ -147,14 +147,17 @@ class WorkspaceShortcutsTest : public QObject {
         }
         QCOMPARE(titles, QStringList({"File", "Edit", "View", "Query", "Rows", "Database", "Window",
                                       "Help"}));
-        QCOMPARE(menus["File"],
-                 QStringList({"newQuery", "newConnection", "command_open_sql_file", "-", "saveSql",
-                              "saveSqlAs", "-", "command_export_result", "-", "closeWorkspaceTab",
-                              "closeOtherTabs", "-", "preferences", "-", "quit"}));
+        QCOMPARE(menus["File"], QStringList({"newQuery", "newConnection", "newFolder",
+                                             "command_open_sql_file", "-", "saveSql", "saveSqlAs",
+                                             "-", "command_export_result", "-", "closeWorkspaceTab",
+                                             "closeOtherTabs", "-", "preferences", "-", "quit"}));
         QCOMPARE(menus["Edit"],
                  QStringList({"command_undo", "command_redo", "-", "command_cut", "command_copy",
-                              "command_paste", "command_select_all", "-", "command_find",
-                              "command_replace", "command_find_next", "command_find_previous"}));
+                              "command_paste", "command_select_all", "-",
+                              "command_select_next_occurrence", "command_select_all_occurrences",
+                              "command_add_cursor_above", "command_add_cursor_below", "-",
+                              "command_find", "command_replace", "command_find_next",
+                              "command_find_previous"}));
         auto view = menus["View"];
         view.removeAll("openDesignSystemPreview");
         if (view.last() == "-")
@@ -169,16 +172,18 @@ class WorkspaceShortcutsTest : public QObject {
                               "command_minify_sql", "command_toggle_line_comment",
                               "command_toggle_block_comment", "-", ">queryRowLimitMenu",
                               ">querySafetyLevelMenu", "stopOnFirstError"}));
-        QCOMPARE(menus["Rows"],
-                 QStringList({"rows_grid_add_row", "rows_grid_duplicate_row", "rows_grid_edit_cell",
-                              "rows_grid_set_null", "rows_grid_delete_rows",
-                              "rows_grid_restore_rows", "-", "rows_grid_apply_edits",
-                              "rows_grid_discard_edits", "-", "rows_grid_choose_columns",
-                              "command_reload_tab", "command_next_page", "command_previous_page"}));
-        QCOMPARE(menus["Database"],
-                 QStringList({"command_switch_connection", "editConnection", "disconnectConnection",
-                              "-", "command_switch_database", "command_manage_databases",
-                              "refreshSidebar", "-", "backupDatabase", "restoreDatabase"}));
+        QCOMPARE(
+            menus["Rows"],
+            QStringList({"rows_grid_add_row", "rows_grid_duplicate_row", "rows_grid_edit_cell",
+                         "rows_grid_set_null", "rows_grid_delete_rows", "rows_grid_restore_rows",
+                         "-", "rows_grid_apply_edits", "rows_grid_discard_edits", "-",
+                         "rows_grid_row_panel", "rows_grid_choose_columns", "command_reload_tab",
+                         "command_next_page", "command_previous_page"}));
+        QCOMPARE(
+            menus["Database"],
+            QStringList({"command_switch_connection", "editConnection", "disconnectConnection", "-",
+                         "command_switch_database", "command_manage_databases", "refreshSidebar",
+                         "-", "searchData", "-", "backupDatabase", "restoreDatabase"}));
         QCOMPARE(menus["Window"],
                  QStringList({"minimizeWindow", "zoomWindow", "-", "command_next_tab",
                               "command_previous_tab", "listEditorTabs", ">goToTabMenu", "-",

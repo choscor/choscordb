@@ -1,6 +1,7 @@
 mod appearance;
 mod metadata_cache;
 mod preferences;
+mod profile_folders;
 mod query_preferences;
 mod result_columns;
 mod workspace_update;
@@ -12,12 +13,16 @@ pub use appearance::{
 };
 use choscordb_driver_api::{ConnectionOptions, DISK_FULL, DISK_NOT_SAVED, Secret, disk_failure};
 pub use choscordb_driver_api::{OracleService, SshTunnel, TlsMode};
+use choscordb_sqlite_counters::quiet;
 pub use metadata_cache::{CachedChild, METADATA_CACHE_SECONDS};
 pub use preferences::{
     DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT, EDITOR_PREFERENCES_VERSION, EditorPreferences,
     MAX_EDITOR_FONT_SIZE, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT, MAX_SHORTCUT_SEQUENCE_BYTES,
     MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, ShortcutCommand, ShortcutDefault, ShortcutOverride,
     displaced_shortcut_defaults,
+};
+pub use profile_folders::{
+    MAX_PROFILE_FOLDER_NAME_BYTES, MAX_PROFILE_FOLDERS, ProfileFolder, profile_folder_name_error,
 };
 pub use query_preferences::{
     DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_STOP_ON_FIRST_ERROR,
@@ -54,6 +59,10 @@ pub enum StorageError {
     Encoding(#[from] serde_json::Error),
     #[error("profile does not exist")]
     ProfileMissing,
+    #[error("folder does not exist")]
+    FolderMissing,
+    #[error("{0}")]
+    InvalidFolder(String),
     #[error("invalid connection profile")]
     InvalidProfile,
     #[error("local metadata resource limit exceeded")]
@@ -560,10 +569,10 @@ impl Storage {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         #[cfg(unix)]
         make_private(path.as_ref()).map_err(StorageError::PrivateFile)?;
-        Self::initialize(Connection::open(path)?)
+        Self::initialize(quiet(Connection::open(path)?)?)
     }
     pub fn in_memory() -> Result<Self> {
-        Self::initialize(Connection::open_in_memory()?)
+        Self::initialize(quiet(Connection::open_in_memory()?)?)
     }
     fn initialize(mut db: Connection) -> Result<Self> {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -687,6 +696,7 @@ impl Storage {
             }
             profiles.push(decode_profile(row)?);
         }
+        profiles.sort_by_cached_key(|profile| (profile.name.to_lowercase(), profile.id.clone()));
         Ok(profiles)
     }
     pub fn duplicate_profile(

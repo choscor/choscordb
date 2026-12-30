@@ -93,6 +93,47 @@ impl Stops {
         let result = self.stop(&*cancel, work).await;
         result.map_err(|error| if closing { connection_closing() } else { error })
     }
+    pub(crate) async fn abandonable<T>(
+        &self,
+        cancelled: &str,
+        work: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        tokio::select! {
+            biased;
+            () = self.closed() => Err(connection_closing()),
+            () = self.cancellation.cancelled() => {
+                Err(DriverError::new(ErrorKind::Cancelled, cancelled))
+            }
+            result = work => result,
+        }
+    }
+    pub(crate) async fn within<T>(
+        &self,
+        cancel: Arc<dyn CancelHandle>,
+        cancelled: &str,
+        deadline: Option<Instant>,
+        work: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        self.check(cancelled)?;
+        let expired = async {
+            match deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending::<()>().await,
+            }
+        };
+        tokio::pin!(work);
+        let reason = tokio::select! {
+            biased;
+            () = self.closed() => connection_closing(),
+            () = self.cancellation.cancelled() => DriverError::new(ErrorKind::Cancelled, cancelled),
+            () = expired => DriverError::new(ErrorKind::Timeout, "The time limit ended."),
+            result = &mut work => return result,
+        };
+        match self.stop(&*cancel, work).await {
+            Err(error) if session_lost(&error) => Err(error),
+            _ => Err(reason),
+        }
+    }
     pub(crate) async fn stop<T>(
         &self,
         cancel: &dyn CancelHandle,

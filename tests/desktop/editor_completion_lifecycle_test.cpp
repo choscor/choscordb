@@ -133,7 +133,10 @@ class EditorCompletionLifecycleTest : public QObject {
             QTRY_VERIFY(idle(controller.get()));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCoreApplication::processEvents();
-        QVERIFY(!popup || !popup->isVisible());
+        if (change == 4)
+            QTRY_VERIFY(popup->isVisible());
+        else
+            QVERIFY(!popup || !popup->isVisible());
         if (editor && change != 1)
             QCOMPARE(editor->text(), QString("sel"));
     }

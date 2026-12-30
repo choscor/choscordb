@@ -210,7 +210,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         _ => quoted(&plain(value)?),
     })
 }
-pub(crate) fn identifier(value: &str, dialect: SqlDialect) -> Result<String> {
+pub fn sql_identifier(value: &str, dialect: SqlDialect) -> Result<String> {
     if value.is_empty() || value.contains('\0') {
         return Err(invalid("Invalid SQL identifier"));
     }
@@ -268,7 +268,7 @@ fn text_literal(value: &str, dialect: SqlDialect) -> Result<String> {
         _ => format!("'{quoted}'"),
     })
 }
-pub(crate) fn sql(value: &Value, dialect: SqlDialect) -> Result<String> {
+pub fn sql_literal(value: &Value, dialect: SqlDialect) -> Result<String> {
     Ok(match value {
         Value::Null => "NULL".into(),
         Value::Bool(v) if dialect == SqlDialect::SqlServer => u8::from(*v).to_string(),
@@ -341,10 +341,10 @@ pub(crate) fn header(format: &ExportFormat, columns: &[Column]) -> Result<String
                 return Err(invalid(reason));
             }
             for part in table {
-                identifier(part, *dialect)?;
+                sql_identifier(part, *dialect)?;
             }
             for column in columns {
-                identifier(&column.name, *dialect)?;
+                sql_identifier(&column.name, *dialect)?;
             }
             Ok(String::new())
         }
@@ -394,16 +394,16 @@ pub fn encode_row(
             "INSERT INTO {} ({}) VALUES ({});\n",
             table
                 .iter()
-                .map(|s| identifier(s, *dialect))
+                .map(|s| sql_identifier(s, *dialect))
                 .collect::<Result<Vec<_>>>()?
                 .join("."),
             columns
                 .iter()
-                .map(|c| identifier(&c.name, *dialect))
+                .map(|c| sql_identifier(&c.name, *dialect))
                 .collect::<Result<Vec<_>>>()?
                 .join(", "),
             row.iter()
-                .map(|v| sql(v, *dialect))
+                .map(|v| sql_literal(v, *dialect))
                 .collect::<Result<Vec<_>>>()?
                 .join(", ")
         )),

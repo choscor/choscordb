@@ -6,12 +6,12 @@
 #include "design_system/field/path_row.h"
 #include "design_system/switch/switch.h"
 #include "widgets/screen_state/screen_state.h"
+#include "widgets/table_checklist/table_checklist.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -30,7 +30,7 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
       drop_(design::createSwitch(tr("DROP statement"), this)),
       data_(design::createSwitch(tr("Data"), this)), target_(new QComboBox(this)),
       path_(new QLineEdit(this)), patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)),
-      tables_(new QListWidget(this)) {
+      tables_(new TableChecklist(base_.objects, tr("Tables to export"), this)) {
     format_->setObjectName("tableExportFormat");
     delimiter_->setObjectName("tableExportDelimiter");
     quote_->setObjectName("tableExportQuote");
@@ -66,12 +66,6 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
                                  tr("Close export"), design::DialogSize::Form);
     auto* bodyLayout = sections->bodyLayout();
     tables_->setObjectName("tableExportTables");
-    tables_->setAccessibleName(tr("Tables to export"));
-    for (const auto& object : base_.objects) {
-        auto* item = new QListWidgetItem(object.qualifiedName, tables_);
-        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
-        item->setCheckState(Qt::Checked);
-    }
     tablesValidation_ = new design::FieldValidation(tables_, this);
     connect(tables_, &QListWidget::itemChanged, this, [this] { tablesValidation_->setError({}); });
 
@@ -133,10 +127,7 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
 }
 TableExportRequest TableExportDialog::request() const {
     auto request = base_;
-    request.objects.clear();
-    for (int row = 0; row < tables_->count(); ++row)
-        if (tables_->item(row)->checkState() == Qt::Checked)
-            request.objects.push_back(base_.objects[row]);
+    request.objects = tables_->checked();
     request.format = format_->currentData().toString();
     request.delimiter = delimiter_->text();
     request.quote = quote_->text();

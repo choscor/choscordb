@@ -388,9 +388,10 @@ class GridEditWorkspaceTest : public QObject {
                     keyed << action->objectName();
         });
         grid->customContextMenuRequested(grid->visualRect(model->index(0, 1)).center());
-        QCOMPARE(keyed, QStringList({"editCell", "objectDataSetNull", "copySelectedCells",
-                                     "pasteCells", "objectDataAddRow", "duplicateRow",
-                                     "objectDataDeleteRows", "objectDataRestoreRows"}));
+        QCOMPARE(keyed,
+                 QStringList({"editCell", "objectDataSetNull", "copySelectedCells", "pasteCells",
+                              "objectDataAddRow", "duplicateRow", "objectDataDeleteRows",
+                              "objectDataRestoreRows", "objectDataRowPanelToggle"}));
         const auto key = QKeySequence("Ctrl+Shift+S").toString(QKeySequence::NativeText);
         QVERIFY(model->setData(model->index(0, 1), QString("changed")));
         QCOMPARE(data.findChild<QPushButton*>("objectDataApply")->toolTip(),
@@ -458,7 +459,7 @@ class GridEditWorkspaceTest : public QObject {
                 labels << action->text().section('\t', 0, 0);
         QCOMPARE(labels,
                  QStringList({"Add row", "Duplicate row", "Edit cell…", "Set NULL", "Delete rows",
-                              "Restore rows", "Apply changes…", "Discard changes…",
+                              "Restore rows", "Apply changes…", "Discard changes…", "Row panel",
                               "Choose columns…", "Refresh rows", "Next page", "Previous page"}));
         const int before = model->rowCount();
         rows->findChild<QAction*>("rows_grid_add_row")->trigger();
