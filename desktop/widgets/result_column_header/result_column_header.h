@@ -17,7 +17,9 @@
 namespace choscordb {
 class ResultColumnHeader final : public QHeaderView {
   public:
-    explicit ResultColumnHeader(QWidget* parent = nullptr) : QHeaderView(Qt::Horizontal, parent) {
+    explicit ResultColumnHeader(QWidget* parent = nullptr,
+                                Qt::Orientation orientation = Qt::Horizontal)
+        : QHeaderView(orientation, parent) {
         setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     }
 
@@ -35,14 +37,14 @@ class ResultColumnHeader final : public QHeaderView {
             return size;
         const QString name =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderNameRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderNameRole)
                 .toString();
         const QString type =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderTypeRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderTypeRole)
                 .toString();
         const int icon =
-            model()->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderKeyRole)
+            model()->headerData(logicalIndex, orientation(), ResultTableModel::HeaderKeyRole)
                     .toBool()
                 ? iconAdvance()
                 : 0;
@@ -60,15 +62,15 @@ class ResultColumnHeader final : public QHeaderView {
             return;
         const QString name =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderNameRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderNameRole)
                 .toString();
         const QString type =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderTypeRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderTypeRole)
                 .toString();
         const bool key =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderKeyRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderKeyRole)
                 .toBool();
         QStyleOptionHeader option;
         initStyleOption(&option);
@@ -78,7 +80,7 @@ class ResultColumnHeader final : public QHeaderView {
         option.icon = {};
         const int sortRank =
             model()
-                ->headerData(logicalIndex, Qt::Horizontal, ResultTableModel::HeaderSortRole)
+                ->headerData(logicalIndex, orientation(), ResultTableModel::HeaderSortRole)
                 .toInt();
         const bool sorted = sortRank != 0;
         const auto sortOrder = sortRank > 0 ? Qt::AscendingOrder : Qt::DescendingOrder;
