@@ -109,7 +109,7 @@ returns_the_fault!(error:
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
     PinTransitionDto, PlanTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
-    ProfileUrlDto,
+    ProfileUrlDto, ConnectionImportDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlParameterResultDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
@@ -199,6 +199,12 @@ boxes_a_default_after_reporting!(
     TextFilterQuery,
     TextFinderQuery,
 );
+
+impl AfterFault for Box<crate::OpenedConnectionImport> {
+    fn after_fault(fault: Fault) -> Self {
+        Self::new(crate::OpenedConnectionImport::failed(fault.message))
+    }
+}
 
 impl AfterFault for Box<crate::BridgeEngine> {
     fn after_fault(fault: Fault) -> Self {

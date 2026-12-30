@@ -129,7 +129,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         menu->setObjectName("navigatorAddMenu");
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->addAction(newConnection);
-        menu->addAction(findChild<QAction*>("newFolder"));
+        addConnectionChoices(menu);
         menu->addSeparator();
         if (!navigatorController_->addCurrentCreateMenu(menu)) {
             delete menu;

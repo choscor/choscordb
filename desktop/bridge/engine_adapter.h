@@ -1,10 +1,12 @@
 #pragma once
+#include "bridge/connection_import.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
 #include "bridge/profile_states.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
+#include "bridge/saved_profile.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
 #include "bridge/trigger_script.h"
@@ -41,31 +43,6 @@ struct ProfileFieldError {
 struct SshHostKeyCandidate {
     QString originalHost, hostname, hostKeyAlias, keyType, publicKey, sha256, opaqueJson;
     quint16 port = 22;
-};
-struct SavedProfile {
-    QString id, name, groupId, driver, path, host, database, connectBy, user;
-    QString tls, rootCertificate, credentialRef, sshCredentialRef;
-    QString tlsClientIdentity, tlsClientKey, tlsCredentialRef, sshOptions;
-    QString proxyOptions, proxyCredentialRef;
-    QString sshJumpCredentialRefs;
-    QString sshPrivateKeyRef, sshJumpPrivateKeyRefs;
-    bool readOnly = false, tlsEnabled = false;
-    quint16 port = 0;
-    bool sshEnabled = false;
-    QString sshHost, sshUser, sshAuthentication, sshIdentityFile;
-    QString sshIdentitySource;
-    quint16 sshPort = 0;
-    QString environment, environmentLabel, color, safety;
-    QString tone, tagLabel, chipLabel;
-    quint32 rowLimit = 0;
-};
-struct ConnectionUrlFill {
-    SavedProfile profile;
-    QString password, sshSecret, notes, error;
-};
-struct ProfileFolder {
-    QString id, name;
-    bool collapsed = false;
 };
 struct SavedHistoryEntry {
     QString id, profileId, sql;
@@ -655,6 +632,12 @@ class EngineAdapter final : public QObject {
     void deleteProfile(const QString& id, quint64 token);
     static bool connectionUrlDetected(const QString& text);
     static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
+    static QList<ConnectionImportSource> connectionImportSources();
+    ConnectionImport readConnectionImport(const QString& path, const QList<SavedProfile>& saved);
+    void importConnections(const QList<quint32>& rows, bool passwords, quint64 token);
+    void undoConnectionImport(const QStringList& profiles, const QStringList& folders,
+                              quint64 token);
+    void forgetConnectionImport();
     static QString profileFolderNameError(const QList<ProfileFolder>& folders, const QString& id,
                                           const QString& name);
     void saveProfileFolder(const QString& id, const QString& name, const QString& profile,
@@ -934,6 +917,7 @@ class EngineAdapter final : public QObject {
     void profilesReady(quint64 token, const QList<choscordb::SavedProfile>& profiles,
                        const QList<choscordb::ProfileFolder>& folders);
     void profileFoldersChanged(quint64 token);
+    void profilesImported(quint64 token, const QStringList& profiles, const QStringList& folders);
     void profileSaved(quint64 token, const choscordb::SavedProfile& profile,
                       const QString& warning);
     void profileDeleted(quint64 token, const QString& id, const QString& warning);
@@ -972,7 +956,7 @@ class EngineAdapter final : public QObject {
     void trackHistoryClears();
     bool submitRecovery(quint64 token, const std::function<Submit()>& command,
                         bool duringShutdown = false);
-    void publishProfiles(const BridgeEvent& event);
+    void publishProfiles(const QString& kind, const BridgeEvent& event);
     void finishProfileSubmit(const Submit& submitted, quint64 token);
     void finishShutdown();
     struct Private;

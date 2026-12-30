@@ -279,6 +279,15 @@ QStringList cursorCommands() {
     return {"command_select_next_occurrence", "command_select_all_occurrences",
             "command_add_cursor_above", "command_add_cursor_below"};
 }
+QList<QStringList> fileMenuCommands() {
+    return {
+        {"newQuery", "newConnection", "newFolder", "importConnections", "command_open_sql_file"},
+        {"saveSql", "saveSqlAs"},
+        {"command_export_result"},
+        {"closeWorkspaceTab", "closeOtherTabs"},
+        {"preferences"},
+        {"quit"}};
+}
 QList<QStringList> editMenuCommands() {
     return {{"command_undo", "command_redo"},
             {"command_cut", "command_copy", "command_paste", "command_select_all"},
@@ -308,13 +317,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
         }
         return menu;
     };
-    auto* file = fill(menuBar()->addMenu(tr("&File")), "fileMenu",
-                      {{"newQuery", "newConnection", "newFolder", "command_open_sql_file"},
-                       {"saveSql", "saveSqlAs"},
-                       {"command_export_result"},
-                       {"closeWorkspaceTab", "closeOtherTabs"},
-                       {"preferences"},
-                       {"quit"}});
+    auto* file = fill(menuBar()->addMenu(tr("&File")), "fileMenu", fileMenuCommands());
     auto* edit = fill(menuBar()->addMenu(tr("&Edit")), "editMenu", editMenuCommands());
     auto* view = fill(menuBar()->addMenu(tr("&View")), "viewMenu",
                       {{"quickSwitch", "command_next_area", "command_previous_area"},

@@ -71,7 +71,7 @@ MainWindow::Ui MainWindow::buildUi() {
                    design::layoutMetrics().minimumWorkspaceHeight);
     auto* newQuery = addCommand("new_query", tr("New query"), QKeySequence::New, "newQuery");
     auto* newConnection = addMenuItem("newConnection", tr("New connection…"));
-    addMenuItem("newFolder", tr("New connection folder…"));
+    addConnectionCommands();
     auto* open = addCommand("open_sql_file", tr("Open SQL file…"), QKeySequence::Open);
     auto* save = addCommand("save_sql_file", tr("Save"), QKeySequence::Save, "saveSql");
     auto* saveAs = addMenuItem("saveSqlAs", tr("Save as…"));

@@ -112,6 +112,7 @@ struct EngineAdapter::Private {
     };
     QHash<quint64, Transfer> transfers;
     std::shared_ptr<const BridgeEvent> dispatching;
+    std::optional<rust::Box<OpenedConnectionImport>> connectionImport;
 };
 }
 

@@ -94,6 +94,8 @@ class MainWindow final : public QMainWindow {
     void addSearchCommands();
     void addQueryCommands();
     void addDatabaseCommands();
+    void addConnectionCommands();
+    void addConnectionChoices(QMenu* menu) const;
     void addWindowCommands();
     void addHelpCommands();
     void addScreenCommands();
@@ -129,6 +131,7 @@ class MainWindow final : public QMainWindow {
     void showConnectionFolderMenu(const ConnectionTree& connections, const QTreeWidgetItem& item,
                                   const QPoint& position);
     void addFolderChoices(QMenu* menu, const SavedProfile& profile);
+    void importConnections();
     quint64 trackFolderChange(const QString& failure, bool relists = true);
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);

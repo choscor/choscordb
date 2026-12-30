@@ -199,6 +199,21 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn settled(event: &mut ffi::BridgeEvent, request_token: u64, kind: &'static str) -> &'static str {
+    event.request_token = request_token;
+    kind
+}
+
+fn profiles_imported(
+    event: &mut ffi::BridgeEvent,
+    request_token: u64,
+    imported: choscordb_core::ImportedIds,
+) -> &'static str {
+    event.imported_profiles = imported.profiles;
+    event.imported_folders = imported.folders;
+    settled(event, request_token, "profiles_imported")
+}
+
 fn request_failed(
     e: &mut ffi::BridgeEvent,
     request_token: u64,
@@ -513,8 +528,7 @@ pub fn event(
             "history_searched"
         }
         Event::HistoryCleared { request_token } => {
-            e.request_token = request_token;
-            "history_cleared"
+            settled(&mut e, request_token, "history_cleared")
         }
         Event::HistoryPolicy {
             request_token,
@@ -551,9 +565,12 @@ pub fn event(
             "profiles"
         }
         Event::ProfileFoldersChanged { request_token } => {
-            e.request_token = request_token;
-            "profile_folders_changed"
+            settled(&mut e, request_token, "profile_folders_changed")
         }
+        Event::ProfilesImported {
+            request_token,
+            imported,
+        } => profiles_imported(&mut e, request_token, imported),
         Event::ProfileSaved {
             request_token,
             profile: value,
@@ -574,10 +591,7 @@ pub fn event(
             e.warnings = warning.into_iter().collect();
             "profile_deleted"
         }
-        Event::ProfileTested { request_token } => {
-            e.request_token = request_token;
-            "profile_tested"
-        }
+        Event::ProfileTested { request_token } => settled(&mut e, request_token, "profile_tested"),
         Event::ProfileFailed {
             request_token,
             error: err,
