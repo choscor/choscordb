@@ -2,7 +2,9 @@
 #include "design_system/theme.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QStyleOption>
 
@@ -12,6 +14,50 @@ QColor ringColor(const QStyleOption* option, const QWidget* widget) {
     return widget ? resolvedThemeForWidget(*widget).colors.brand
                   : option->palette.color(QPalette::Dark);
 }
+bool lostByControlIn(const QWidget& area, const QWidget* old) {
+    return old && area.isAncestorOf(old) && !(old->isEnabled() && old->isVisible());
+}
+class FocusReturn final : public QObject {
+  public:
+    FocusReturn(QWidget* area, QWidget* holder) : QObject(area), holder_(holder) {
+        connect(qApp, &QApplication::focusChanged, this, [this, area](QWidget* old, QWidget*) {
+            if (old == holder_)
+                forget();
+            else if (lostByControlIn(*area, old))
+                hold(old);
+        });
+    }
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == control_ &&
+            (event->type() == QEvent::EnabledChange || event->type() == QEvent::Show) &&
+            control_->isEnabled() && control_->isVisible()) {
+            const auto control = control_;
+            forget();
+            if (holder_ && holder_->window()->focusWidget() == holder_)
+                control->setFocus();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+  private:
+    void hold(QWidget* control) {
+        if (!holder_ || !holder_->isVisible())
+            return;
+        forget();
+        holder_->setFocus();
+        control_ = control;
+        control_->installEventFilter(this);
+    }
+    void forget() {
+        if (control_)
+            control_->removeEventFilter(this);
+        control_.clear();
+    }
+    QPointer<QWidget> holder_;
+    QPointer<QWidget> control_;
+};
 }
 bool showsKeyboardFocus(const QStyleOption& option, const QWidget* widget) {
     return widget ? widget->window()->testAttribute(Qt::WA_KeyboardFocusChange)
@@ -32,12 +78,14 @@ void paintRowFocusRing(QPainter& painter, const QStyleOption& option, const QWid
 void moveLostFocus(QWidget* area, std::function<QWidget*()> target) {
     QObject::connect(qApp, &QApplication::focusChanged, area,
                      [area, target = std::move(target)](QWidget* old, QWidget*) {
-                         if (!old || !area->isAncestorOf(old) ||
-                             (old->isEnabled() && old->isVisible()))
+                         if (!lostByControlIn(*area, old))
                              return;
                          if (auto* next = target(); next && next->isVisible())
                              next->setFocus();
                      });
+}
+void returnLostFocus(QWidget* area, QWidget* holder) {
+    new FocusReturn(area, holder);
 }
 }
 

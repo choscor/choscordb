@@ -112,6 +112,7 @@ class ModernUiTest final : public QObject {
     void sidebarConnectionDoesNotColorUnavailableSqlTargetFooter();
     void completedResultFooterSeparatesAndClearsMetrics();
     void narrowResultFooterPreservesOutcomeNavigationAndDetails();
+    void pageButtonsKeepTheKeyboardFocusWhilePagesLoad();
 
   private:
     QUrl diagnosticsFolderUrl_;

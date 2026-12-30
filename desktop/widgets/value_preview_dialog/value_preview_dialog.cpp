@@ -2,6 +2,7 @@
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/text/text.h"
 #include "design_system/text_area/text_area_style.h"
 #include "design_system/theme.h"
@@ -19,6 +20,30 @@
 #include <QtConcurrent>
 
 namespace choscordb {
+namespace {
+QTreeWidget* createJsonTree(const ValuePreview& preview, QWidget* parent) {
+    auto* tree = new QTreeWidget(parent);
+    tree->setObjectName("valuePreviewTree");
+    tree->setHeaderLabels({ValuePreviewDialog::tr("Key"), ValuePreviewDialog::tr("Value"),
+                           ValuePreviewDialog::tr("Type")});
+    tree->setUniformRowHeights(true);
+    QList<QTreeWidgetItem*> items;
+    items.reserve(preview.nodes.size());
+    for (const auto& node : preview.nodes) {
+        auto* parentItem =
+            node.parent >= 0 && node.parent < items.size() ? items.at(node.parent) : nullptr;
+        auto* item = parentItem ? new QTreeWidgetItem(parentItem) : new QTreeWidgetItem(tree);
+        item->setText(0, node.key);
+        item->setText(1, node.value);
+        item->setText(2, node.kind);
+        items.append(item);
+    }
+    if (!items.isEmpty())
+        items.first()->setExpanded(true);
+    tree->header()->setSectionResizeMode(QHeaderView::Interactive);
+    return tree;
+}
+}
 ValuePreviewDialog::ValuePreviewDialog(const ValuePreview& preview, const QByteArray& bytes,
                                        QWidget* parent)
     : DialogShell(parent) {
@@ -54,27 +79,10 @@ ValuePreviewDialog::ValuePreviewDialog(const ValuePreview& preview, const QByteA
         scroll->setAlignment(Qt::AlignCenter);
         scroll->setWidget(picture_);
         body->addWidget(scroll, 1);
+        design::returnLostFocus(this, scroll);
     };
     if (preview.kind == QStringLiteral("json")) {
-        auto* tree = new QTreeWidget(sections);
-        tree->setObjectName("valuePreviewTree");
-        tree->setHeaderLabels({tr("Key"), tr("Value"), tr("Type")});
-        tree->setUniformRowHeights(true);
-        QList<QTreeWidgetItem*> items;
-        items.reserve(preview.nodes.size());
-        for (const auto& node : preview.nodes) {
-            auto* parentItem =
-                node.parent >= 0 && node.parent < items.size() ? items.at(node.parent) : nullptr;
-            auto* item = parentItem ? new QTreeWidgetItem(parentItem) : new QTreeWidgetItem(tree);
-            item->setText(0, node.key);
-            item->setText(1, node.value);
-            item->setText(2, node.kind);
-            items.append(item);
-        }
-        if (!items.isEmpty())
-            items.first()->setExpanded(true);
-        tree->header()->setSectionResizeMode(QHeaderView::Interactive);
-        body->addWidget(tree, 1);
+        body->addWidget(createJsonTree(preview, sections), 1);
         addText(preview.pretty);
         auto* pretty = sections->addAction(design::DialogActionRole::Utility, tr("Pretty"));
         pretty->setObjectName("valuePreviewPretty");
@@ -143,7 +151,8 @@ void ValuePreviewDialog::showPdfPage(int number) {
 void ValuePreviewDialog::updatePdfPageStatus(const QString& error) {
     pageStatus_->setText(error.isEmpty() ? tr("Page %1 of %2").arg(pdfPage_).arg(pdfPages_)
                                          : error);
-    const auto role = error.isEmpty() ? QString() : QStringLiteral("fieldError");
+    const auto role =
+        error.isEmpty() ? QStringLiteral("description") : QStringLiteral("fieldError");
     if (pageStatus_->property("designRole").toString() != role) {
         pageStatus_->setProperty("designRole", role);
         pageStatus_->style()->unpolish(pageStatus_);
