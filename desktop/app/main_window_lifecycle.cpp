@@ -372,8 +372,8 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         }
         editor->setProfileId(entry.profileId);
         std::optional<quint64> historyConnection;
-        QString historyLabel =
-            entry.profileId.isEmpty() ? tr("Unavailable connection") : entry.profileId;
+        QString historyLabel = entry.profileId.isEmpty() ? tr("Unavailable connection")
+                                                         : HistoryModel::connectionLabel(entry, {});
         if (const auto live = workspace_->liveConnectionForProfile(entry.profileId)) {
             historyConnection = live->id;
             historyLabel = live->label;

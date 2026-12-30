@@ -149,9 +149,9 @@ class WorkspaceShortcutsTest : public QObject {
                                       "Help"}));
         QCOMPARE(menus["File"],
                  QStringList({"newQuery", "newConnection", "newFolder", "importConnections",
-                              "command_open_sql_file", "-", "saveSql", "saveSqlAs", "-",
-                              "command_export_result", "-", "closeWorkspaceTab", "closeOtherTabs",
-                              "-", "preferences", "-", "quit"}));
+                              "command_open_sql_file", "command_open_data_file", "-", "saveSql",
+                              "saveSqlAs", "-", "command_export_result", "-", "closeWorkspaceTab",
+                              "closeOtherTabs", "-", "preferences", "-", "quit"}));
         QCOMPARE(menus["Edit"],
                  QStringList({"command_undo", "command_redo", "-", "command_cut", "command_copy",
                               "command_paste", "command_select_all", "-",
@@ -444,6 +444,7 @@ class WorkspaceShortcutsTest : public QObject {
             {"replace", "Ctrl+H"},
             {"open_help", "F1"},
 #endif
+            {"open_data_file", "Ctrl+Shift+O"},
             {"export_result", "Ctrl+Shift+E"},
             {"manage_databases", ""},
             {"preferences", "Ctrl+,"},

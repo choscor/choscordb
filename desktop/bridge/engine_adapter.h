@@ -463,6 +463,11 @@ class EngineAdapter final : public QObject {
                            quint64 token);
     static SavedProfile profileDraftDefaults(const SavedProfile& profile);
     static ProfileDatabase profileWithDatabase(const SavedProfile& profile, const QString& target);
+    static DataFile dataFile(const QString& path);
+    static QString dataFilePath(const QString& profileId);
+    static bool isDataFile(const QString& path);
+    static QString dataFilePatterns();
+    static QString unsavedProfileName(const QString& profileId);
     bool listDatabases(quint64 connection, quint64 token);
     bool switchDatabase(quint64 connection, const SavedProfile& profile, quint64 token);
     static SavedProfile normalizeProfileDraft(const SavedProfile& original,

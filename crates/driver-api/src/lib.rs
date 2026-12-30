@@ -14,6 +14,8 @@ pub use clickhouse::{
     interval as clickhouse_interval, literal as clickhouse_literal,
     nullable_type as clickhouse_nullable_type, value_type as clickhouse_value_type,
 };
+mod data_files;
+pub use data_files::{DataFileFormat, data_file_format, data_file_patterns, data_file_table};
 mod data_search;
 mod databases;
 pub use data_search::*;

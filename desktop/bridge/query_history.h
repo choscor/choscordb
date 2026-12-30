@@ -8,6 +8,7 @@ struct SavedHistoryEntry {
     quint64 durationMs = 0, rowCount = 0;
     QString status;
     bool hasRowCount = false, assistant = false;
+    QString profileName = {};
 };
 struct HistoryPolicy {
     HistoryPolicy();

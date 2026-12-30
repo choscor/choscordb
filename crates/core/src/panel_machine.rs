@@ -200,9 +200,9 @@ fn texts(kind: PanelKind) -> Texts {
         PanelKind::Welcome => Texts {
             subject: "the start screen",
             loading: "Loading…",
-            empty: "Welcome to ChoscorDB\nSelect a connection in the sidebar or create a new one.",
+            empty: "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
             no_match: FILTER,
-            disconnected: "Welcome to ChoscorDB\nSelect a connection in the sidebar or create a new one.",
+            disconnected: "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
             hint: RecoveryHint::Refresh,
         },
         PanelKind::ObjectSelection => Texts {
