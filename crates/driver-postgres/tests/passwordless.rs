@@ -47,7 +47,7 @@ async fn a_server_that_wants_a_password_is_not_reported_as_another_product() {
         assert_eq!(
             error.message,
             format!(
-                "PostgreSQL at 127.0.0.1:{port} requires a password. Edit the connection and enter the password."
+                "PostgreSQL at 127.0.0.1:{port} requires a password, and the connection has none."
             )
         );
     }

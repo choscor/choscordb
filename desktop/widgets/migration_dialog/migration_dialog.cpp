@@ -29,9 +29,8 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
                                  design::DialogSize::Detail);
     auto* bodyLayout = sections->bodyLayout();
     auto* body = bodyLayout->parentWidget();
-    auto* scope =
-        createDescription(tr("Copy tables from %1 into another open connection.").arg(source_.name),
-                          body);
+    auto* scope = createDescription(
+        tr("Copy tables from %1 into another open connection.").arg(source_.name), body);
     scope->setObjectName("migrationScope");
     scope->setWordWrap(true);
     bodyLayout->addWidget(scope);
@@ -39,7 +38,8 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
     auto* form = sections->addForm();
     sections->addFormRow(form, tr("Tables"), tablesValidation_);
     sections->addFormRow(form, tr("Copy to"), targetValidation_);
-    auto* limits = createDescription(EngineAdapter::migrationLimits().join(QLatin1Char('\n')), body);
+    auto* limits =
+        createDescription(EngineAdapter::migrationLimits().join(QLatin1Char('\n')), body);
     limits->setObjectName("migrationLimits");
     limits->setWordWrap(true);
     form->addRow(QString(), limits);
@@ -91,8 +91,8 @@ void MigrationDialog::start() {
         return;
     showNotes({});
     QString submitError;
-    const auto started = adapter()->startMigration(source_.connection, target.connection, tables,
-                                                   &submitError);
+    const auto started =
+        adapter()->startMigration(source_.connection, target.connection, tables, &submitError);
     launched(started, submitError);
 }
 void MigrationDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
@@ -107,8 +107,8 @@ void MigrationDialog::handleRunEvent(const QString& kind, const BridgeEvent& val
     } else if (kind == "migration_finished") {
         const auto notes = bridge_detail::fromRustStrings(value.warnings);
         showNotes(notes);
-        const auto summary = tr("Copied %n table(s)", nullptr, int(value.exported_tables)) +
-                             tr(" · ") + rows;
+        const auto summary =
+            tr("Copied %n table(s)", nullptr, int(value.exported_tables)) + tr(" · ") + rows;
         settle(ExportEvent::Finish,
                notes.isEmpty() ? summary
                                : tr("%1 · The list shows what is different.").arg(summary));

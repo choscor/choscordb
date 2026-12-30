@@ -514,3 +514,190 @@ pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result
         table.qualified_name
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use GridEditDriver as D;
+
+    fn product(driver: GridEditDriver) -> Product {
+        Product { id: "test", driver }
+    }
+
+    fn column(name: &str, database_type: &str, key: bool) -> SourceColumn {
+        SourceColumn {
+            name: name.into(),
+            database_type: database_type.into(),
+            nullable: !key,
+            key,
+        }
+    }
+
+    fn table(name: &str, columns: Vec<SourceColumn>, parents: &[&str]) -> SourceTable {
+        SourceTable {
+            object: name.into(),
+            label: name.into(),
+            name: name.into(),
+            qualified_name: name.into(),
+            columns,
+            foreign_keys: parents
+                .iter()
+                .map(|parent| SourceForeignKey {
+                    columns: vec!["parent".into()],
+                    target: (*parent).into(),
+                    target_columns: vec!["id".into()],
+                })
+                .collect(),
+        }
+    }
+
+    fn linked(name: &str, parents: &[&str]) -> SourceTable {
+        let columns = vec![
+            column("id", "INTEGER", true),
+            column("parent", "INTEGER", false),
+        ];
+        table(name, columns, parents)
+    }
+
+    fn plan(source: D, target: D, tables: &[SourceTable]) -> MigrationPlan {
+        plan_migration(product(source), product(target), tables).unwrap()
+    }
+
+    fn one_type(source: D, target: D, database_type: &str) -> (String, Vec<String>) {
+        let columns = vec![column("v", database_type, false)];
+        let plan = plan(source, target, &[table("t", columns, &[])]);
+        (plan.tables[0].columns[0].sql_type.clone(), plan.notes)
+    }
+
+    #[test]
+    fn a_parent_is_created_before_its_children_and_a_cycle_keeps_each_table() {
+        let order = |tables| -> Vec<String> {
+            let ordered = parents_first(tables);
+            ordered.into_iter().map(|table| table.name).collect()
+        };
+        let chain = vec![
+            linked("c", &["b"]),
+            linked("b", &["a", "b"]),
+            linked("a", &[]),
+        ];
+        assert_eq!(order(chain), ["a", "b", "c"]);
+        assert_eq!(
+            order(vec![linked("a", &["b"]), linked("b", &["a"])]),
+            ["a", "b"]
+        );
+    }
+
+    #[test]
+    fn a_foreign_key_is_created_or_its_absence_is_noted() {
+        let tables = [linked("parent", &[]), linked("child", &["parent"])];
+        let inline = plan(D::Postgres, D::Sqlite, &tables);
+        assert!(
+            inline.tables[1]
+                .create
+                .contains("FOREIGN KEY (\"parent\") REFERENCES")
+        );
+        assert!(inline.tables[1].links.is_empty() && inline.notes.is_empty());
+        let after = plan(D::Sqlite, D::Postgres, &tables);
+        assert!(!after.tables[1].create.contains("FOREIGN KEY"));
+        assert_eq!(
+            after.tables[1].links,
+            ["ALTER TABLE \"child\" ADD FOREIGN KEY (\"parent\") REFERENCES \"parent\" (\"id\")"]
+        );
+        for (target, tables, reason) in [
+            (
+                D::Postgres,
+                &tables[1..],
+                "its target table is not in the copy",
+            ),
+            (D::ClickHouse, &tables[..], "ClickHouse has no foreign keys"),
+            (
+                D::Duckdb,
+                &[linked("child", &["child"])][..],
+                "DuckDB cannot add rows that refer to each other",
+            ),
+        ] {
+            let plan = plan(D::Sqlite, target, tables);
+            assert!(plan.tables.iter().all(|table| table.links.is_empty()));
+            assert_eq!(
+                plan.notes,
+                [format!(
+                    "child: the foreign key on parent was not copied, because {reason}."
+                )]
+            );
+        }
+        let mut other = tables.clone();
+        other[1].foreign_keys[0].target_columns = vec!["parent".into()];
+        let notes = plan(D::Sqlite, D::Postgres, &other).notes;
+        assert!(notes[0].contains("its target is not the primary key"));
+    }
+
+    #[test]
+    fn a_type_that_the_target_cannot_create_is_rewritten() {
+        for (driver, declared, created) in [
+            (
+                D::ClickHouse,
+                "Nested(a Int32, b Array(String))",
+                "Array(Tuple(a Int32, b Array(String)))",
+            ),
+            (D::ClickHouse, "Array(UInt8)", "Array(UInt8)"),
+            (D::Mysql, "geomcollection", "geometrycollection"),
+            (D::Postgres, "integer[]", "integer[]"),
+        ] {
+            let (sql, notes) = one_type(driver, driver, declared);
+            assert_eq!(sql, created);
+            assert!(notes.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_lost_offset_and_a_changed_type_are_noted() {
+        let utc =
+            "t.v: each time became UTC, because the copy does not keep the offset of a value.";
+        for (source, target, declared, expected) in [
+            (D::SqlServer, D::Postgres, "datetimeoffset(7)", Some(utc)),
+            (
+                D::Oracle,
+                D::Sqlite,
+                "TIMESTAMP(6) WITH TIME ZONE",
+                Some(utc),
+            ),
+            (D::Oracle, D::Oracle, "TIMESTAMP(6) WITH TIME ZONE", None),
+            (
+                D::Oracle,
+                D::Sqlite,
+                "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+                None,
+            ),
+            (D::Postgres, D::Sqlite, "timestamp with time zone", None),
+            (
+                D::Sqlite,
+                D::Postgres,
+                "ANY",
+                Some("t.v: the type ANY became text."),
+            ),
+            (
+                D::Sqlite,
+                D::Postgres,
+                "",
+                Some("t.v: the column without a type became text."),
+            ),
+        ] {
+            let (_, notes) = one_type(source, target, declared);
+            assert_eq!(notes.first().map(String::as_str), expected, "{declared}");
+        }
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_copied_whole_is_refused() {
+        let refused = |source: D, tables: &[SourceTable]| {
+            let plan = plan_migration(product(source), product(D::Sqlite), tables);
+            plan.unwrap_err().message
+        };
+        let twice = [linked("a", &[]), linked("a", &[])];
+        assert!(refused(D::Sqlite, &twice).starts_with("Two selected tables have the name a."));
+        let empty = [table("a", Vec::new(), &[])];
+        assert_eq!(refused(D::Sqlite, &empty), "The table a has no columns.");
+        let unreadable = [table("a", vec![column("v", "BFILE", false)], &[])];
+        assert!(refused(D::Oracle, &unreadable).contains("ChoscorDB cannot read the type BFILE."));
+    }
+}

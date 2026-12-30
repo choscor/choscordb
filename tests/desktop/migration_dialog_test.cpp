@@ -1,0 +1,157 @@
+#include "bridge/engine_adapter.h"
+#include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/status_line/status_line.h"
+#include "widgets/migration_dialog/migration_dialog.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <algorithm>
+#include <memory>
+
+using choscordb::BridgeEvent;
+using choscordb::EngineAdapter;
+using choscordb::MigrationDialog;
+using choscordb::TableExportObject;
+
+class MigrationDialogTest : public QObject {
+    Q_OBJECT
+    std::unique_ptr<QTemporaryDir> folder_;
+    std::unique_ptr<EngineAdapter> adapter_;
+    quint64 source_ = 0;
+    quint64 target_ = 0;
+
+    quint64 connectFile(const QString& name) {
+        bool connected = false;
+        const auto watch = connect(
+            adapter_.get(), &EngineAdapter::eventReady, this,
+            [&connected](const BridgeEvent& event) { connected |= event.kind == "connected"; });
+        const auto path = folder_->filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return 0;
+        file.close();
+        const auto connection = adapter_->connectSqlite(path);
+        const bool ready = connection && QTest::qWaitFor([&connected] { return connected; });
+        disconnect(watch);
+        return ready ? *connection : 0;
+    }
+    bool execute(quint64 connection, const QString& sql) {
+        bool finished = false;
+        const auto watch = connect(
+            adapter_.get(), &EngineAdapter::eventReady, this,
+            [&finished](const BridgeEvent& event) { finished |= event.kind == "query_finished"; });
+        const auto query = adapter_->execute(connection, sql);
+        if (query)
+            adapter_->fetchPage(*query);
+        const bool done = query && QTest::qWaitFor([&finished] { return finished; });
+        disconnect(watch);
+        if (query)
+            adapter_->releaseQuery(*query);
+        return done;
+    }
+    static TableExportObject table(const QString& name) {
+        return {QStringLiteral("[\"main\",\"%1\"]").arg(name),
+                QStringLiteral("\"main\".\"%1\"").arg(name),
+                "table",
+                {}};
+    }
+    std::unique_ptr<MigrationDialog> dialog(const QStringList& names, bool withTarget = true) {
+        QList<TableExportObject> tables;
+        for (const auto& name : names)
+            tables.append(table(name));
+        QList<choscordb::MigrationTarget> targets;
+        if (withTarget)
+            targets.append({target_, "Copy", {}});
+        auto shown = std::make_unique<MigrationDialog>(
+            adapter_.get(), choscordb::MigrationSource{source_, "Shop", tables}, targets);
+        shown->show();
+        return shown;
+    }
+    static QString status(QWidget& dialog) {
+        return dialog.findChild<choscordb::design::StatusLine*>("migrationStatusLine")
+            ->findChild<QLabel*>()
+            ->text();
+    }
+    static QPushButton* button(QWidget& dialog, const char* name) {
+        return dialog.findChild<QPushButton*>(name);
+    }
+
+  private slots:
+    void init() {
+        QTest::failOnWarning(QRegularExpression("QObject::connect"));
+        folder_ = std::make_unique<QTemporaryDir>();
+        adapter_ = std::make_unique<EngineAdapter>();
+        source_ = connectFile("source.sqlite");
+        target_ = connectFile("target.sqlite");
+        QVERIFY(source_ && target_);
+        QVERIFY(
+            execute(source_, "CREATE TABLE orders (id INTEGER PRIMARY KEY, total DECIMAL(9,2))"));
+        QVERIFY(execute(source_, "INSERT INTO orders VALUES (1, 2.5), (2, 3.5)"));
+        QVERIFY(execute(source_, "CREATE TABLE child (id INTEGER PRIMARY KEY, "
+                                 "parent INTEGER REFERENCES orders (id))"));
+    }
+    void cleanup() {
+        adapter_.reset();
+        folder_.reset();
+    }
+    void aCopyWithoutDifferencesClosesAndNamesTheTarget() {
+        auto copy = dialog({"orders", "child"});
+        QVERIFY(!copy->findChild<QPlainTextEdit*>("migrationNotes")->isVisible());
+        QSignalSpy copied(copy.get(), &MigrationDialog::tablesCopied);
+        button(*copy, "migrationStart")->click();
+        QTRY_COMPARE(copied.count(), 1);
+        QCOMPARE(copied.first().first().toULongLong(), target_);
+        QTRY_VERIFY(!copy->isVisible());
+        QVERIFY(execute(target_, "INSERT INTO child VALUES (1, 2)"));
+    }
+    void aCopyWithDifferencesStaysOpenAndListsThem() {
+        auto copy = dialog({"child"});
+        button(*copy, "migrationStart")->click();
+        auto* notes = copy->findChild<QPlainTextEdit*>("migrationNotes");
+        QTRY_VERIFY(notes->isVisible());
+        QVERIFY2(notes->toPlainText().contains("the foreign key on parent was not copied"),
+                 qPrintable(notes->toPlainText()));
+        QTRY_COMPARE(button(*copy, "migrationCancel")->text(), QString("Close"));
+        QVERIFY(copy->isVisible());
+        QVERIFY(!button(*copy, "migrationStart")->isEnabled());
+        button(*copy, "migrationCancel")->click();
+        QTRY_VERIFY(!copy->isVisible());
+    }
+    void aTableThatExistsIsKeptAndTheErrorIsShownOnce() {
+        QVERIFY(execute(target_, "CREATE TABLE orders (kept TEXT)"));
+        auto copy = dialog({"orders"});
+        button(*copy, "migrationStart")->click();
+        QTRY_VERIFY2(status(*copy).contains("The target database did not change."),
+                     qPrintable(status(*copy)));
+        QCOMPARE(button(*copy, "migrationStart")->text(), QString("Retry"));
+        QVERIFY(execute(target_, "INSERT INTO orders (kept) VALUES ('yes')"));
+        button(*copy, "migrationCancel")->click();
+    }
+    void aCopyNeedsATableAndAnotherConnection() {
+        auto alone = dialog({"orders"}, false);
+        QVERIFY(!button(*alone, "migrationStart")->isEnabled());
+        auto copy = dialog({"orders"});
+        auto* tables = copy->findChild<QListWidget*>("migrationTables");
+        tables->item(0)->setCheckState(Qt::Unchecked);
+        QSignalSpy copied(copy.get(), &MigrationDialog::tablesCopied);
+        button(*copy, "migrationStart")->click();
+        const auto labels = copy->findChildren<QLabel*>();
+        QCOMPARE(std::ranges::count_if(labels,
+                                       [](const QLabel* label) {
+                                           return label->isVisible() &&
+                                                  label->text().contains(
+                                                      "Choose one or more tables to copy.");
+                                       }),
+                 1);
+        QCOMPARE(copied.count(), 0);
+        QVERIFY(copy->isVisible());
+    }
+};
+
+QTEST_MAIN(MigrationDialogTest)
+#include "migration_dialog_test.moc"

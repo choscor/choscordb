@@ -127,7 +127,7 @@ impl ServerAddress {
         DriverError::new(
             ErrorKind::Authentication,
             format!(
-                "{} at {} requires a password. Edit the connection and enter the password.",
+                "{} at {} requires a password, and the connection has none.",
                 self.product,
                 self.endpoint()
             ),

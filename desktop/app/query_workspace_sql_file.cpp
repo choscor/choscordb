@@ -37,6 +37,10 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
     dialog->open();
 }
 void QueryWorkspace::copyTables(quint64 connection, const QList<TableExportObject>& tables) {
+    if (tables.isEmpty()) {
+        reportBlocked(tr("The sidebar shows no table to copy here. Expand Tables first."));
+        return;
+    }
     QList<MigrationTarget> targets;
     for (const auto& live : liveConnections_)
         if (live.id != connection && connectionAvailable(live.id))
