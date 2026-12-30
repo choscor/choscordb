@@ -1,5 +1,6 @@
 mod catalog;
 mod copy;
+mod data_file;
 mod ddl;
 mod editing;
 mod error;
@@ -17,6 +18,7 @@ mod session;
 mod structure;
 mod value;
 
+pub use data_file::{DataFileView, data_file_view};
 pub use library::{EngineRelease, engine_installed, unsupported_platform};
 
 use async_trait::async_trait;
@@ -25,8 +27,9 @@ use choscordb_driver_api::{
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
     EditQueryTarget, EditStream, EditTarget, ErrorKind, IdleTransactionState, MetadataPage,
     ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    SchemaObject, SessionOpener, StructureDialect,
+    SchemaObject, SessionOpener, StructureDialect, data_file_format,
 };
+use data_file::Access;
 use error::{cancelled, closed, from_engine, invalid, stopped};
 use ffi::Database;
 use session::{Db, Session};
@@ -34,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+const MEMORY: &str = ":memory:";
 const MEMORY_LIMIT: &str = "1GB";
 const MAX_THREADS: usize = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -55,19 +59,32 @@ fn database_path(path: &Path, read_only: bool) -> Result<String> {
     if text.is_empty() {
         return Err(invalid("Enter the path of a DuckDB database file."));
     }
-    if text == ":memory:" && read_only {
+    if text == MEMORY && read_only {
         return Err(invalid(
             "A DuckDB database in memory cannot be read-only. Turn off read-only access or choose a file.",
         ));
     }
-    if text != ":memory:" && text.contains("://") {
+    if text != MEMORY && text.contains("://") {
         return Err(invalid("Enter a local file path, not an address."));
     }
     Ok(text.to_owned())
 }
 
-fn open_database(library: &Path, path: &Path, read_only: bool) -> Result<Arc<Session>> {
-    let path = database_path(path, read_only)?;
+struct Opened {
+    session: Arc<Session>,
+    access: Access,
+    notices: Vec<String>,
+}
+
+fn open_database(library: &Path, file: &Path, read_only: bool) -> Result<Opened> {
+    let data_file = data_file_format(file);
+    let path = match data_file {
+        Some(_) => {
+            data_file::require(file)?;
+            MEMORY.to_owned()
+        }
+        None => database_path(file, read_only)?,
+    };
     let api = library::engine(library)?;
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -83,7 +100,11 @@ fn open_database(library: &Path, path: &Path, read_only: bool) -> Result<Arc<Ses
         &[
             (
                 "access_mode",
-                if read_only { "READ_ONLY" } else { "READ_WRITE" },
+                if read_only && data_file.is_none() {
+                    "READ_ONLY"
+                } else {
+                    "READ_WRITE"
+                },
             ),
             ("memory_limit", MEMORY_LIMIT),
             ("threads", &threads),
@@ -92,7 +113,20 @@ fn open_database(library: &Path, path: &Path, read_only: bool) -> Result<Arc<Ses
         ],
     )
     .map_err(from_engine)?;
-    Session::open(&Arc::new(database))
+    let session = Session::open(&Arc::new(database))?;
+    let Some(format) = data_file else {
+        return Ok(Opened {
+            session,
+            access: Access::Database,
+            notices: Vec::new(),
+        });
+    };
+    let notices = session.now(|db| data_file::show(db, file, format))?;
+    Ok(Opened {
+        session,
+        access: Access::DataFile,
+        notices,
+    })
 }
 
 #[async_trait]
@@ -123,15 +157,16 @@ impl DatabaseDriver for DuckDbDriver {
         let file = path.clone();
         let opening =
             tokio::task::spawn_blocking(move || open_database(&library, &file, read_only));
-        let session = tokio::time::timeout(CONNECT_TIMEOUT, opening)
+        let opened = tokio::time::timeout(CONNECT_TIMEOUT, opening)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Timeout, "DuckDB connection timed out"))?
             .map_err(|_| stopped())??;
         Ok(Box::new(DuckDbConnection {
-            session,
+            session: opened.session,
             next: CancelSignal::new(),
             path,
-            read_only,
+            access: opened.access,
+            notices: opened.notices,
         }))
     }
 }
@@ -140,13 +175,14 @@ struct DuckDbConnection {
     session: Arc<Session>,
     next: Arc<CancelSignal>,
     path: PathBuf,
-    read_only: bool,
+    access: Access,
+    notices: Vec<String>,
 }
 
 struct SiblingSessions {
     session: std::sync::Weak<Session>,
     path: PathBuf,
-    read_only: bool,
+    access: Access,
 }
 
 #[async_trait]
@@ -160,7 +196,8 @@ impl SessionOpener for SiblingSessions {
             session: sibling,
             next: CancelSignal::new(),
             path: self.path.clone(),
-            read_only: self.read_only,
+            access: self.access,
+            notices: Vec::new(),
         }))
     }
 }
@@ -180,8 +217,11 @@ impl Connection for DuckDbConnection {
         Some(Arc::new(SiblingSessions {
             session: Arc::downgrade(&self.session),
             path: self.path.clone(),
-            read_only: self.read_only,
+            access: self.access,
         }))
+    }
+    fn notices(&self) -> Vec<String> {
+        self.notices.clone()
     }
     async fn copy_database(&mut self, file: &Path) -> Result<()> {
         let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
@@ -221,6 +261,7 @@ impl Connection for DuckDbConnection {
         }
         let request = execute::Request {
             sql: sql.to_owned(),
+            access: self.access,
             auto_commit: options.auto_commit,
             max_schema_bytes,
             cancel,
@@ -270,6 +311,7 @@ impl Connection for DuckDbConnection {
             .await
     }
     async fn list_databases(&mut self) -> Result<DatabaseList> {
+        self.access.require_database()?;
         let path = self.path.clone();
         tokio::task::spawn_blocking(move || {
             choscordb_driver_api::sibling_databases(
