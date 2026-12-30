@@ -312,12 +312,16 @@ impl AfterFault for ffi::ProfileFieldErrorDto {
     }
 }
 
+impl AfterFault for Box<crate::run_all::RustRunAll> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::run_all::run_all_new()
+    }
+}
+
 impl AfterFault for ffi::RunAllStepDto {
     fn after_fault(fault: Fault) -> Self {
-        Self {
-            stop: true,
-            message: fault.message,
-        }
+        crate::run_all::refused(fault.message)
     }
 }
 
@@ -379,7 +383,7 @@ mod tests {
         assert_eq!(gate.decision, "reject");
         assert!(gate.message.ends_with(FAULT));
         let step: ffi::RunAllStepDto = guard("work", failing);
-        assert!(step.stop && step.message.ends_with(FAULT));
+        assert!(step.effect == ffi::RunAllEffectDto::Refused && step.message.ends_with(FAULT));
         let open: ffi::TransactionGuardDto = guard("work", failing);
         assert!(open.apply_edits.ends_with(FAULT));
     }

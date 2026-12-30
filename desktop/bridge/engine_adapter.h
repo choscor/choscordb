@@ -71,10 +71,6 @@ struct QueryPreferences {
     bool stopOnFirstError;
     bool operator==(const QueryPreferences&) const = default;
 };
-struct RunAllStep {
-    bool stop = false;
-    QString message;
-};
 struct DatabaseList {
     QList<CodeLabel> choices;
     QString current;
@@ -507,6 +503,7 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> connectProfile(const SavedProfile& profile);
     bool refreshSqlMode(quint64 connection, quint64 requestToken);
     std::optional<quint64> nextResultSet(quint64 query);
+    bool readRemainingRows(quint64 query);
     void fetchPage(quint64 query);
     void fetchPageAt(quint64 query, quint64 index);
     bool applyResultView(quint64 query, const QList<ResultFilterCondition>& filters,
@@ -733,7 +730,6 @@ class EngineAdapter final : public QObject {
                                        const QString& qualifiedName);
     static bool systemSchemaNode(const QString& kind, const QString& name);
     static bool systemSchemasHidden(const QString& driver, bool showSystemSchemas);
-    static RunAllStep runAllStep(bool stopOnFirstError, bool failed);
     static bool appearanceThemeValid(const QString& theme);
     static QString newDocumentId();
     static QString objectTabContext(const QString& profileId, quint64 connection);

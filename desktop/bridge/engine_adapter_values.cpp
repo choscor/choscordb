@@ -919,10 +919,6 @@ bool EngineAdapter::systemSchemasHidden(const QString& driver, bool showSystemSc
     const auto bytes = driver.toUtf8();
     return system_schemas_hidden_policy(utf8View(bytes), showSystemSchemas);
 }
-RunAllStep EngineAdapter::runAllStep(bool stopOnFirstError, bool failed) {
-    const auto step = run_all_step_policy(stopOnFirstError, failed);
-    return {step.stop, fromRust(step.message)};
-}
 bool EngineAdapter::appearanceThemeValid(const QString& theme) {
     const auto bytes = theme.toUtf8();
     return appearance_theme_valid(utf8View(bytes));

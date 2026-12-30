@@ -145,6 +145,125 @@ void NavigatorSqlWorkspaceTest::runAllShowsOneResultTabPerStatement() {
     QTRY_VERIFY(workspace->queryPreferences().stopOnFirstError);
 }
 
+namespace {
+struct RunAllDocument {
+    choscordb::MainWindow window;
+    choscordb::QueryWorkspace* workspace = nullptr;
+    choscordb::SqlEditor* editor = nullptr;
+    QTableView* grid = nullptr;
+    QTabBar* tabs = nullptr;
+    QAction* run = nullptr;
+    QAction* runAll = nullptr;
+    bool open() {
+        window.show();
+        if (!QTest::qWaitFor([this] { return mainWindowReady(window); }))
+            return false;
+        window.findChild<QAction*>("newQuery")->trigger();
+        workspace = window.findChild<choscordb::QueryWorkspace*>();
+        editor = qobject_cast<choscordb::SqlEditor*>(
+            window.findChild<QTabWidget*>("editorTabs")->currentWidget());
+        grid = window.findChild<QTableView*>("queryResults");
+        tabs = window.findChild<QTabBar*>("sqlStatementResultTabs");
+        run = window.findChild<QAction*>("runStatement");
+        runAll = window.findChild<QAction*>("runAll");
+        if (!workspace || !editor || !grid || !tabs || !run || !runAll)
+            return false;
+        workspace->connectSqlite(":memory:");
+        return QTest::qWaitFor([this] { return run->isEnabled(); });
+    }
+    QString cell() const { return grid->model()->index(0, 0).data().toString(); }
+};
+QString insertScript(int statements) {
+    QStringList script{"CREATE TABLE entries(id INTEGER);"};
+    for (int id = 1; id <= statements; ++id)
+        script << QString("INSERT INTO entries VALUES(%1);").arg(id);
+    return script.join('\n');
+}
+}
+
+void NavigatorSqlWorkspaceTest::runAllContinuesAfterAResultWithMorePages() {
+    RunAllDocument document;
+    QVERIFY(document.open());
+    document.editor->setText("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n "
+                             "WHERE x < 2300) SELECT x FROM n;\n"
+                             "CREATE TABLE entries(id INTEGER);\n"
+                             "INSERT INTO entries VALUES(41);\n"
+                             "SELECT id FROM entries;");
+    document.runAll->trigger();
+    QTRY_COMPARE(document.tabs->count(), 4);
+    QTRY_COMPARE(document.cell(), QString("41"));
+}
+
+void NavigatorSqlWorkspaceTest::runAllKeepsRunBlockedUntilTheLastStatementEnds() {
+    RunAllDocument document;
+    QVERIFY(document.open());
+    document.editor->setText(insertScript(5));
+    int early = 0;
+    connect(document.run, &QAction::enabledChanged, this, [&](bool enabled) {
+        if (enabled && document.tabs->count() < 6)
+            ++early;
+    });
+    document.runAll->trigger();
+    QTRY_COMPARE(document.tabs->count(), 6);
+    QTRY_VERIFY(document.run->isEnabled());
+    QCOMPARE(early, 0);
+}
+
+void NavigatorSqlWorkspaceTest::runAllRunsEachStatementWhileTheUserPressesRun() {
+    RunAllDocument document;
+    QVERIFY(document.open());
+    document.editor->setText(insertScript(5));
+    const auto press = connect(document.run, &QAction::enabledChanged, this, [&](bool enabled) {
+        if (enabled && document.tabs->count() < 6)
+            document.run->trigger();
+    });
+    document.runAll->trigger();
+    QTRY_VERIFY(document.run->isEnabled());
+    disconnect(press);
+    document.editor->setText("SELECT count(*) FROM entries;");
+    document.run->trigger();
+    QTRY_COMPARE(document.cell(), QString("5"));
+}
+
+void NavigatorSqlWorkspaceTest::stopEndsRunAllAndSaysHowManyStatementsDidNotRun() {
+    RunAllDocument document;
+    QVERIFY(document.open());
+    auto* stop = document.window.findChild<QAction*>("command_cancel_query");
+    auto* messages = document.window.findChild<QPlainTextEdit*>("queryMessages");
+    QVERIFY(stop && messages);
+    document.editor->setText("CREATE TABLE entries(id INTEGER);\n"
+                             "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) "
+                             "SELECT x FROM n;\n"
+                             "INSERT INTO entries VALUES(1);\n"
+                             "INSERT INTO entries VALUES(2);");
+    document.runAll->trigger();
+    QTRY_COMPARE(document.cell(), QString("1"));
+    QVERIFY(!document.run->isEnabled());
+    QTRY_VERIFY(stop->isEnabled());
+    stop->trigger();
+    QTRY_VERIFY(document.run->isEnabled());
+    QVERIFY(messages->toPlainText().contains("Run all stopped. 2 statements did not run."));
+    document.editor->setText("SELECT count(*) FROM entries;");
+    document.run->trigger();
+    QTRY_COMPARE(document.cell(), QString("0"));
+}
+
+void NavigatorSqlWorkspaceTest::runAllSurvivesTheEndOfAnotherConnection() {
+    RunAllDocument document;
+    QVERIFY(document.open());
+    QSignalSpy connected(document.workspace, &choscordb::QueryWorkspace::connectionReady);
+    document.workspace->connectSqlite(":memory:");
+    QTRY_COMPARE(connected.count(), 1);
+    const auto other = connected.first().first().toULongLong();
+    document.editor->setText(insertScript(5));
+    document.runAll->trigger();
+    choscordb::BridgeEvent ended;
+    ended.kind = "disconnected";
+    ended.id = other;
+    emit document.window.findChild<choscordb::EngineAdapter*>()->eventReady(ended);
+    QTRY_COMPARE(document.tabs->count(), 6);
+}
+
 void NavigatorSqlWorkspaceTest::statusLineShowsTheTargetOfEachDocument() {
     QTemporaryDir directory;
     choscordb::MainWindow window;
