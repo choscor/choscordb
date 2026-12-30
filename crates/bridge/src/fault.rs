@@ -240,6 +240,23 @@ impl AfterFault for ffi::RecoveryStepDto {
     }
 }
 
+impl AfterFault for Box<crate::row_panel::RustRowPanel> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::row_panel::row_panel_new()
+    }
+}
+
+impl AfterFault for ffi::RowPanelStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            allowed: false,
+            effect: ffi::RowPanelEffectDto::None,
+            error: fault.message,
+        }
+    }
+}
+
 impl AfterFault for ffi::RecoveryStatusDto {
     fn after_fault(fault: Fault) -> Self {
         fault.report();

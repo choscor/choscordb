@@ -65,7 +65,7 @@
     "execute lines": 119
   },
   "crates/core/src/result_predicate.rs": {
-    "Predicates::new lines": 159,
+    "Predicates::new lines": 146,
     "parse_literal_list lines": 82
   },
   "crates/core/src/result_view.rs": {
@@ -264,7 +264,7 @@
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
     "execute lines": 222,
-    "run lines": 159
+    "run lines": 149
   },
   "crates/export/src/chunked.rs": {
     "deferred lines": 254,
@@ -390,7 +390,7 @@
     "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 633
+    "MainWindow::buildUi lines": 626
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 506
@@ -405,7 +405,7 @@
     "NavigatorController::advanceSearch lines": 77
   },
   "desktop/app/object_data_workspace.cpp": {
-    "ObjectDataWorkspace::ObjectDataWorkspace lines": 161
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
   },
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 246,
@@ -416,7 +416,7 @@
     "PinnedTreeModel::PinnedTreeModel lines": 75
   },
   "desktop/app/query_workspace.cpp": {
-    "QueryWorkspace::QueryWorkspace lines": 239,
+    "QueryWorkspace::QueryWorkspace lines": 162,
     "QueryWorkspace::runDocument lines": 91,
     "QueryWorkspace::updateActions lines": 79
   },
@@ -436,9 +436,6 @@
     "QueryWorkspace::appendJsonViewActions lines": 96,
     "QueryWorkspace::handleRowJsonEvent lines": 62,
     "QueryWorkspace::requestRowJsonChunk lines": 75
-  },
-  "desktop/app/result_column_header.h": {
-    "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/app/updater_windows_linux.cpp": {
     "NativeUpdater::NativeUpdater lines": 83
@@ -543,6 +540,9 @@
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
     "SshHostKeyDialog::SshHostKeyDialog lines": 100
+  },
+  "desktop/widgets/result_column_header/result_column_header.h": {
+    "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
     "SearchPanel::SearchPanel lines": 102,

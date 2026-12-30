@@ -1,3 +1,5 @@
+mod measured_plan;
+
 use choscordb_core::{
     ConnectionProfile, CsvReadOptions, Engine, Event, ImportEncoding, ImportFile, ImportFileFormat,
     ImportMapping, PostgresTls, ProfileConfiguration, SqlFileMode, SqlFileRun, TableImportRequest,
@@ -361,4 +363,24 @@ fn a_sql_file_and_a_csv_import_fill_clickhouse_tables() {
         true,
     );
     assert!(error.message.contains("every row arrived"), "{error}");
+}
+
+#[test]
+#[ignore = "requires a disposable ClickHouse server named by CHOSCORDB_TEST_CLICKHOUSE"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    for safety in [
+        choscordb_core::SafetyLevel::Silent,
+        choscordb_core::SafetyLevel::ReadOnly,
+    ] {
+        let (mut engine, connection) = connected(safety);
+        measured_plan::times_each_step_and_a_stop_keeps_the_connection(
+            &mut engine,
+            connection,
+            choscordb_sql_language::SqlDialect::ClickHouse,
+            (
+                "SELECT number % 3 AS k, count() AS c FROM numbers(3000000) GROUP BY k ORDER BY c",
+                "SELECT sum(cityHash64(number)) FROM numbers(1000000000000)",
+            ),
+        );
+    }
 }
