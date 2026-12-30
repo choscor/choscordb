@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "A write runs.",
+    "find": "k = \"Write\" -> \"Reject\"",
+    "replace": "k = \"Write\" -> \"Confirm\""
+  },
+  {
+    "fault": "The engine trusts the screen.",
+    "find": "        IF Permitted(consent)\n",
+    "replace": "        IF TRUE\n"
+  },
+  {
+    "fault": "Consent is not needed.",
+    "find": "(Gate(level, kind) = \"Confirm\" /\\ consent)",
+    "replace": "Gate(level, kind) = \"Confirm\""
+  },
+  {
+    "fault": "A stopped run shows as measured.",
+    "find": "s = \"Stopping\" /\\ e \\in {\"Finish\", \"Fail\"} -> \"Stopped\"",
+    "replace": "s = \"Stopping\" /\\ e \\in {\"Finish\", \"Fail\"} -> (IF e = \"Finish\" THEN \"Measured\" ELSE \"Stopped\")"
+  },
+  {
+    "fault": "Closing the sheet leaves the statement running.",
+    "find": "IF phase \\in {\"Measuring\", \"Stopping\"} THEN stopped \\cup {token} ELSE stopped",
+    "replace": "stopped"
+  },
+  {
+    "fault": "A lost connection is not noticed.",
+    "find": "    /\\ WF_vars(Receive) /\\ WF_vars(NoticeLoss)",
+    "replace": "    /\\ WF_vars(Receive)"
+  },
+  {
+    "fault": "A stop does not reach the database.",
+    "find": "/\\ WF_vars(EndStopped)",
+    "replace": ""
+  }
+]

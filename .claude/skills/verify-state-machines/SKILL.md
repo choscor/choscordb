@@ -28,8 +28,8 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
 | A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
 
-The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `recovery`, `history`, `component`) have the same check.
-Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
+The other families (`panel`, `grid_edit`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `plan`, `recovery`, `history`, `component`) have the same check.
+Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `OnlyAReadRuns` and `AStoppedRunIsNeverShown` (plan), `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
 
 ## How the check works
 
@@ -52,7 +52,7 @@ Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_form_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/signal_machine.rs crates/core/src/sql_file_machine.rs crates/core/src/actor/sql_file.rs crates/core/src/operation.rs crates/core/src/event_channel.rs crates/bridge/src/event_forwarder.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_form_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/plan_machine.rs crates/core/src/plan_measure.rs crates/core/src/actor/plan.rs crates/core/src/signal_machine.rs crates/core/src/sql_file_machine.rs crates/core/src/actor/sql_file.rs crates/core/src/operation.rs crates/core/src/event_channel.rs crates/bridge/src/event_forwarder.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs scripts/ci/tla.py
 ```
 
 ### Coverage record
@@ -73,6 +73,7 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | sql_file | `specs/sql_file/SqlFile.tla`, `transitions.json` | `sql_file_machine.rs`: `step`. `actor/sql_file.rs`: `run_file`, `run_statement`. `operation.rs`: `Stops`. The spec does not model a `COMMIT` that the file contains | `state_machines/sql_file.rs`, `crates/core/tests/background_job_faults.rs` |
 | signal | `specs/signal/Signal.tla`, `transitions.json` | `signal_machine.rs`: `step`. `event_channel.rs`: `EventSignal`, `EventSender`. `crates/bridge/src/event_forwarder.rs`: `send`, `take`. `crates/bridge/src/lib.rs`: `drain_events`. `desktop/bridge/engine_adapter_events.cpp`: `waitForEvents` | Unit tests in `signal_machine.rs` and `event_channel.rs`, `crates/bridge/tests` |
 | pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
+| plan | `specs/plan/Plan.tla`, `transitions.json` (`transitions`, `gates`) | `plan_machine.rs`: `step`, `present`, `gate`. `plan_measure.rs`: `measure_plan`, `stop_plan`. `actor/plan.rs`: `answer`, `measured_rows`. The caller is `desktop/app/query_workspace_explain.cpp`. The spec does not model how `reads_only` classifies a statement, or a function with side effects that a `SELECT` calls | `state_machines/plan.rs`, `crates/core/tests/plan_timings.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
 

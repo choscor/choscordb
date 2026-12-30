@@ -1,8 +1,9 @@
 use choscordb_core::{
-    BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, ProfileConfiguration,
-    SafetyLevel,
+    BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, MeasureRequest,
+    ProfileConfiguration, SafetyLevel,
 };
 use choscordb_driver_api::{ErrorKind, PageSize, QueryOptions, Value};
+use choscordb_sql_language::SqlDialect;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -103,6 +104,41 @@ fn run(
 fn disconnect(engine: &mut Engine, connection: choscordb_driver_api::Handle) {
     engine.disconnect(connection).unwrap();
     until(engine, |event| matches!(event, Event::Disconnected { .. }));
+}
+
+#[test]
+#[ignore = "requires the DuckDB engine"]
+fn a_measured_plan_times_each_step() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut engine = engine();
+    let connection = connect(
+        &mut engine,
+        &folder.path().join("sales.duckdb"),
+        SafetyLevel::default(),
+    );
+    let request = MeasureRequest {
+        statement: "SELECT i % 7, count(*) FROM range(200000) AS t(i) GROUP BY 1",
+        dialect: SqlDialect::Duckdb,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 9)
+        .unwrap();
+    let event = until(&mut engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+        )
+    });
+    let Event::ExplainReady { plan, .. } = event else {
+        panic!("{event:?}")
+    };
+    assert!(
+        plan.nodes.iter().all(|node| node.timing.is_some()),
+        "{plan:?}"
+    );
+    assert!(plan.summary.contains(" Slowest: "), "{plan:?}");
+    disconnect(&mut engine, connection);
 }
 
 #[test]

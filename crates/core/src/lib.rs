@@ -76,8 +76,14 @@ pub use value_preview::{
 };
 mod explain;
 pub use explain::{
-    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, explain_sql, parse_explain,
+    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, explain_sql,
+    parse_explain, parse_measured,
 };
+mod mysql_tree;
+mod plan_measure;
+mod plan_timing;
+pub use plan_measure::{MeasureOffer, MeasureRequest};
+pub use plan_timing::StepTiming;
 mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
@@ -118,6 +124,7 @@ pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
 pub mod pin_machine;
+pub mod plan_machine;
 pub mod profile_form_machine;
 pub mod profile_test_machine;
 mod protocol;
@@ -164,6 +171,7 @@ use tokio::{
 
 struct ConnectionSlot {
     driver: &'static str,
+    measured_plan: Option<MeasuredPlanFormat>,
     commands: mpsc::Sender<actor::Request>,
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
@@ -193,6 +201,7 @@ pub struct Engine {
     jobs: jobs::Jobs,
     connection_profiles: HashMap<ConnectionId, String>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
+    plan_stops: HashMap<ConnectionId, (u64, choscordb_export::Cancellation)>,
     events_tx: crate::event_channel::EventSender,
     events: mpsc::Receiver<Event>,
     shutdown: watch::Sender<bool>,
@@ -293,6 +302,7 @@ impl Engine {
             jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
+            plan_stops: HashMap::new(),
             events_tx,
             events,
             shutdown,
@@ -352,6 +362,7 @@ impl Engine {
         let fallback = tx.downgrade();
         let id = self.connections.insert(ConnectionSlot {
             driver: driver.id(),
+            measured_plan: driver.measured_plan_format(),
             commands: tx,
             disconnect,
             catalog: route.clone(),
@@ -1002,6 +1013,7 @@ impl Engine {
                 driver,
                 request,
                 request_token,
+                stop: None,
             },
         )
         .map_err(|error| error.to_string())
@@ -1268,6 +1280,7 @@ impl Engine {
             }
             self.connection_profiles.remove(connection);
             self.profile_backups.remove(connection);
+            self.plan_stops.remove(connection);
             let ids: Vec<_> = self
                 .query_owners
                 .iter()

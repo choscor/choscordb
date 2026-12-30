@@ -26,13 +26,13 @@
   {
     "path": "desktop/tools/preview/preview_standard.cpp",
     "rule": "sql-text",
-    "sha256": "f28cddbefc9845c8bf60a5485876624fc62a3d1399d8968415400f08c94390a9",
+    "sha256": "5bddee26bddb616a9d6368997c36f4241a300fc541612010aecb8a33d143bba0",
     "reason": "The CREATE TABLE literal populates a synthetic read-only SQL-editor specimen. This developer gallery does not execute it or derive application SQL from it."
   },
   {
     "path": "desktop/tools/preview/preview_window.cpp",
     "rule": "sql-text",
-    "sha256": "3b68096ebba5badb98e2d182de3201c5d06a9351f98a8225448e4291e4d09076",
+    "sha256": "ca2e2a6615f543e03d45f94e23ed975d54308f126cb0ea5a9083fc681a842045",
     "reason": "The SELECT literal is synthetic content for the SQL-editor gallery specimen in Light and Dark themes. The gallery does not execute it or generate database requests."
   },
   {

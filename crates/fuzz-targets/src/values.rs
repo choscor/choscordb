@@ -1,10 +1,12 @@
 use crate::text::{column, database_type, pick, rest, structured, value};
 use arbitrary::{Result, Unstructured};
 use choscordb_core::{
-    FilterOperator, GridRect, parse_explain, pdf_page_image, plan_grid_paste, quick_filter,
-    value_matches, value_preview as preview,
+    FilterOperator, GridRect, parse_explain, parse_measured, pdf_page_image, plan_grid_paste,
+    quick_filter, value_matches, value_preview as preview,
 };
-use choscordb_driver_api::{Column, GridEditDriver, Row, Value, foreign_key_predicate};
+use choscordb_driver_api::{
+    Column, GridEditDriver, MeasuredPlanFormat, Row, Value, foreign_key_predicate,
+};
 use choscordb_export::{
     ClipboardFormat, CsvOptions, ExportFormat, SqlDialect, encode_row, render_clipboard,
 };
@@ -80,6 +82,14 @@ fn plan(input: &mut Unstructured<'_>) -> Result<()> {
         }
     };
     drop(parse_explain(driver, &rows));
+    for format in [
+        MeasuredPlanFormat::PostgresJson,
+        MeasuredPlanFormat::MysqlTree,
+        MeasuredPlanFormat::MariadbJson,
+        MeasuredPlanFormat::DuckdbJson,
+    ] {
+        drop(parse_measured(format, &rows));
+    }
     Ok(())
 }
 

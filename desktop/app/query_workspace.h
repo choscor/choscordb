@@ -328,6 +328,10 @@ class QueryWorkspace final : public QObject {
     void handleRowJsonEvent(const BridgeEvent& event);
     void explainStatement();
     void handleExplainEvent(const BridgeEvent& event);
+    void createPlanSheet();
+    bool movePlan(PlanEvent event, const QString& detail = {});
+    void measurePlan();
+    void showPlan(const BridgeEvent& event);
     void handleDatabaseSwitchEvent(const BridgeEvent& event);
     void setTransactionActive(quint64 connection, bool active);
     void applySqlEdit(SqlEditor* editor, const SqlTextEdit& edit);
@@ -400,6 +404,10 @@ class QueryWorkspace final : public QObject {
     QPointer<design::RightSheet> planSheet_;
     QTreeWidget* planTree_ = nullptr;
     design::StatusLine* planStatus_ = nullptr;
+    QPushButton* planMeasure_ = nullptr;
+    QPushButton* planStop_ = nullptr;
+    PlanPhase planPhase_ = PlanPhase::Closed;
+    PlanMeasure planRequest_;
     quint64 explainToken_ = 0;
     quint64 explainConnection_ = 0;
     QPointer<QPlainTextEdit> rowJsonText_;

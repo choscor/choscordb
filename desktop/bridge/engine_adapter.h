@@ -450,6 +450,32 @@ enum class PinEvent : uint8_t {
     ConnectionLost,
     Close
 };
+enum class PlanPhase : uint8_t {
+    Closed,
+    Estimating,
+    Estimated,
+    Unplanned,
+    Measuring,
+    Stopping,
+    Measured,
+    Stopped,
+    Failed,
+    Lost
+};
+enum class PlanEvent : uint8_t {
+    Open,
+    Planned,
+    PlanFailed,
+    Measure,
+    Finish,
+    Fail,
+    Stop,
+    Disconnect,
+    Close
+};
+struct PlanMeasure {
+    QString statement, driver, sqlMode, safety;
+};
 struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
 };
@@ -760,6 +786,10 @@ class EngineAdapter final : public QObject {
                                      std::optional<bool> nullable);
     bool explain(quint64 connection, const QString& driver, const QString& statement,
                  quint64 requestToken, QString* error);
+    SqlGate planMeasureOffer(quint64 connection, const PlanMeasure& request) const;
+    QString measurePlan(quint64 connection, const PlanMeasure& request, bool confirmed,
+                        const QueryPreferences& preferences, quint64 requestToken);
+    void stopPlan(quint64 connection, quint64 requestToken);
     static GridPastePlan gridPastePlan(const QString& text, int top, int left, int rows,
                                        int columns, int gridRows, int gridColumns);
     static const ProfileTagOptions& profileTagOptions();
@@ -787,6 +817,8 @@ class EngineAdapter final : public QObject {
     static Transition<GridEditState> gridEditTransition(GridEditState state, GridEditEvent event);
     static Presentation pinPresentation(PinState state, const QString& detail = {});
     static Transition<PinState> pinTransition(PinState state, PinEvent event);
+    static Presentation planPresentation(PlanPhase phase, const QString& detail = {});
+    static Transition<PlanPhase> planTransition(PlanPhase phase, PlanEvent event);
     static Presentation profileTestPresentation(ProfileTestState state, const QString& detail = {});
     static Transition<ProfileFormState> profileFormTransition(ProfileFormState state,
                                                               ProfileFormEvent event);
