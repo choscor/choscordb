@@ -10,5 +10,6 @@ choscordb-driver-api = { path = "../driver-api" }
 async-trait = "0.1"
 oracle = "0.6.3"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }

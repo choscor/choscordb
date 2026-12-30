@@ -185,7 +185,7 @@ impl SortedRows {
     ) -> Result<Self, DriverError> {
         tokio::task::spawn_blocking(move || {
             let file = directory.map_or_else(tempfile::NamedTempFile::new, tempfile::NamedTempFile::new_in).map_err(|_| sort_error())?;
-            let connection = rusqlite::Connection::open(file.path()).map_err(|_| sort_error())?;
+            let connection = rusqlite::Connection::open(file.path()).and_then(choscordb_sqlite_counters::quiet).map_err(|_| sort_error())?;
             connection.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;").map_err(|_| sort_error())?;
             connection.pragma_update(None, "cache_size", -i64::try_from(cache_bytes.div_ceil(1024).max(1)).map_err(|_| sort_limit())?).map_err(|_| sort_error())?;
             let sqlite_page_bytes: i64 = connection

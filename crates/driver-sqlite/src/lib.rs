@@ -1,6 +1,7 @@
 mod structure;
 pub use structure::SqliteStructure;
 mod columns;
+mod measure;
 mod metadata;
 mod object_data;
 mod restore;
@@ -42,6 +43,7 @@ enum Command {
     ),
     Transaction(bool, Reply<()>),
     Restore(std::path::PathBuf, Reply<()>),
+    Measure(String, Reply<MeasuredSteps>),
     Close(Reply<()>),
 }
 fn disconnected() -> DriverError {
@@ -130,6 +132,9 @@ impl DatabaseDriver for SqliteDriver {
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&SqliteStructure)
     }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::DriverSteps)
+    }
     fn capabilities(&self) -> DriverCapabilities {
         DriverCapabilities {
             transactions: true,
@@ -191,6 +196,12 @@ impl Connection for SqliteConnection {
         self.client
             .request(|r| Command::ResultCells(object.cloned(), sql.into(), result_columns, r))
             .await
+    }
+    async fn measure_plan(&mut self, statement: &str) -> Result<Option<MeasuredSteps>> {
+        self.client
+            .request(|r| Command::Measure(statement.into(), r))
+            .await
+            .map(Some)
     }
     async fn idle_transaction_state(&mut self) -> Result<Option<IdleTransactionState>> {
         self.client.request(Command::IdleState).await

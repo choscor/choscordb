@@ -1,3 +1,4 @@
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -31,6 +32,21 @@ class RustPolicyTests(unittest.TestCase):
             with self.subTest(manifest=manifest.relative_to(ROOT)):
                 crate = tomllib.loads(manifest.read_text())
                 self.assertEqual(crate.get("lints"), {"workspace": True})
+
+    def test_every_sqlite_connection_turns_the_step_counters_off(self):
+        opened = re.compile(r"\b(?:Connection|Db)::open(?:_in_memory|_with_flags)?\(")
+        quiet = re.compile(r"\bquiet\b")
+        found = 0
+        for source in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
+            text = source.read_text()
+            if "rusqlite" not in text or "fuzz-targets" in source.parts:
+                continue
+            text = re.sub(r"^use .*?;$", "", text, flags=re.M | re.S)
+            opens = len(opened.findall(text.split("#[cfg(test)]")[0]))
+            found += opens
+            with self.subTest(source=source.relative_to(ROOT)):
+                self.assertLessEqual(opens, len(quiet.findall(text)))
+        self.assertGreater(found, 0)
 
     def test_cargo_resolves_without_the_compiler_cache_script(self):
         config = tomllib.loads((ROOT / ".cargo" / "config.toml").read_text())

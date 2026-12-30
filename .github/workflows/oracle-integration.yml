@@ -48,6 +48,12 @@ jobs:
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/instantclient_23_9" >> "$GITHUB_ENV"
       - name: Run Oracle driver integration tests
         run: cargo test -p choscordb-driver-oracle --locked -- --include-ignored --test-threads=1
+      - name: Let the test user read the performance views
+        env:
+          ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: |
+          printf 'WHENEVER SQLERROR EXIT FAILURE\nALTER SESSION SET CONTAINER = FREEPDB1;\nGRANT SELECT_CATALOG_ROLE TO choscordb_test;\n' |
+            docker exec -i "$ORACLE_CONTAINER" sqlplus -s / as sysdba
       - name: Run Oracle core integration tests
         run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
       - name: Show every Oracle column type
