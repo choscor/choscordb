@@ -22,6 +22,7 @@ class QLabel;
 class QPlainTextEdit;
 class QMenu;
 class QTableView;
+class QTimer;
 class QTabBar;
 class QTreeWidget;
 class QWidget;
@@ -41,6 +42,7 @@ class PendingBar;
 }
 class QuerySettingsController;
 class ResultFilterBar;
+class RelatedRowsController;
 class RowPanel;
 class EngineAdapter;
 class DeferredAssemblerJob;
@@ -296,9 +298,13 @@ class QueryWorkspace final : public QObject {
     QTableView* rowPanelFields() const;
     void toggleRowPanel();
     void syncRowPanelAction();
+    void syncRelatedRows();
+    void showRelatedRows();
     void selectOnlyCurrentCell();
     void restorePanelRow();
     std::optional<ResultTableModel::RowIdentity> panelRow_;
+    RelatedRowsController* related_ = nullptr;
+    QTimer* relatedSync_ = nullptr;
     void duplicateRow(const QModelIndex& index);
     void discardStagedEdits();
     QModelIndex gridTarget() const;
@@ -373,6 +379,7 @@ class QueryWorkspace final : public QObject {
     void handleCopyEvent(const BridgeEvent& event);
     void failCopy(const QString& error);
     void handleEvent(const BridgeEvent& event);
+    void takeCellMetadata(const BridgeEvent& event, bool loaded);
     void showPage(const BridgeEvent& page, ResultTableModel::PreparedPage prepared);
     void dropPageBuild();
     bool connectionCanDisconnect(quint64 connection) const;

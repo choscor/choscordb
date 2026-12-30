@@ -13,6 +13,7 @@ class ResultTableDelegate;
 class Text;
 }
 class FilterField;
+class RelatedRowsView;
 class RowFieldModel;
 
 class RowPanel final : public QWidget {
@@ -27,6 +28,7 @@ class RowPanel final : public QWidget {
     void setAvailable(bool available);
     [[nodiscard]] bool isOpen() const { return open_; }
     [[nodiscard]] QTableView* fields() const;
+    [[nodiscard]] RelatedRowsView* related() const { return related_; }
     [[nodiscard]] QModelIndex sourceIndex(const QModelIndex& field) const;
     [[nodiscard]] QSize sizeHint() const override;
 
@@ -45,12 +47,14 @@ class RowPanel final : public QWidget {
     void selectField(int sourceColumn);
     void saveDraft();
     void updateContent();
+    void fitLists();
     void showOpen(bool open);
     RowPanelState state_;
     RowFieldModel* model_;
     design::Text* title_;
     FilterField* filter_;
     FieldView* fields_;
+    RelatedRowsView* related_;
     design::Text* placeholder_ = nullptr;
     int column_ = 0;
     bool open_ = false;
