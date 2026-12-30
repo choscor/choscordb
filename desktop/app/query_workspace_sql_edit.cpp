@@ -88,6 +88,7 @@ void QueryWorkspace::toggleSqlComment(bool block) {
     applySqlEdit(editor,
                  EngineAdapter::toggleSqlComment(
                      editor->text(), editor->byteOffset(QsciScintilla::SCI_GETSELECTIONSTART),
-                     editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND), block));
+                     editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND), block,
+                     driverForConnection(editor->connectionTarget().value_or(0))));
 }
 }

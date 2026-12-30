@@ -25,14 +25,16 @@ std::optional<bool> ResultTableModel::columnNullable(int column) const {
         return columns_[column].nullable;
     return std::nullopt;
 }
-bool ResultTableModel::stageCell(const QModelIndex& index, Cell value, const QString& expression) {
+bool ResultTableModel::stageCell(const QModelIndex& index, Cell value, const QString& expression,
+                                 const QString& shown) {
     if (index.model() != this || !cellWritable(index.row(), index.column()))
         return false;
     const auto action = expression.isEmpty() && std::holds_alternative<std::monostate>(value)
                             ? GridHistoryAction::SetNull
                             : GridHistoryAction::EditCell;
     startStep();
-    const bool staged = stageCellAt(index.row(), index.column(), std::move(value), expression);
+    const bool staged =
+        stageCellAt(index.row(), index.column(), std::move(value), expression, shown);
     finishStep(action);
     if (!staged)
         return false;

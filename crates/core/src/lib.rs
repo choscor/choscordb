@@ -90,8 +90,8 @@ pub use value_preview::{
 };
 mod explain;
 pub use explain::{
-    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, explain_sql,
-    parse_explain, parse_measured,
+    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, PlanSource,
+    explain_sql, parse_explain, parse_measured,
 };
 mod assistant;
 pub use assistant::{ASSISTANT_ENDPOINT_FILE, AssistantNotice, AssistantQuestion};
@@ -1170,10 +1170,11 @@ impl Engine {
     pub fn explain(
         &self,
         connection: ConnectionId,
-        driver: GridEditDriver,
+        driver: impl Into<PlanSource>,
         statement: &str,
         request_token: u64,
     ) -> std::result::Result<(), String> {
+        let driver = driver.into();
         let request = explain_sql(driver, statement)?;
         if request.sql().len() > MAX_SQL_BYTES {
             return Err(SubmitError::InvalidInput.to_string());

@@ -1,3 +1,4 @@
+use crate::SqlDialect;
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +55,22 @@ fn word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-pub fn highlight(sql: &str) -> Vec<HighlightSpan> {
+fn quoted_end(bytes: &[u8], start: usize, quote: u8) -> usize {
+    let mut i = start + 1;
+    while let Some(offset) = bytes[i..].iter().position(|&byte| byte == quote) {
+        i += offset + 1;
+        if bytes.get(i) != Some(&quote) {
+            return i;
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+pub fn highlight(sql: &str, dialect: SqlDialect) -> Vec<HighlightSpan> {
+    if let Some(language) = dialect.language() {
+        return language.highlight(sql);
+    }
     let bytes = sql.as_bytes();
     let mut spans = Vec::new();
     let mut push = |range: Range<usize>, kind| spans.push(HighlightSpan { range, kind });
@@ -71,22 +87,7 @@ pub fn highlight(sql: &str) -> Vec<HighlightSpan> {
                 .map_or(bytes.len(), |end| i + 2 + end + 2);
             push(start..i, HighlightKind::Comment);
         } else if let quote @ (b'\'' | b'"' | b'`') = bytes[i] {
-            i += 1;
-            loop {
-                match bytes[i..].iter().position(|&byte| byte == quote) {
-                    None => {
-                        i = bytes.len();
-                        break;
-                    }
-                    Some(offset) => {
-                        i += offset + 1;
-                        if bytes.get(i) != Some(&quote) {
-                            break;
-                        }
-                        i += 1;
-                    }
-                }
-            }
+            i = quoted_end(bytes, i, quote);
             let kind = if quote == b'\'' {
                 HighlightKind::String
             } else {

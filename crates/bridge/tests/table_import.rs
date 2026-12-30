@@ -166,10 +166,14 @@ fn import_presentation_names_the_import_and_not_the_export() {
 
 #[test]
 fn only_plain_tables_can_receive_imported_rows() {
-    assert_eq!(table_import_unavailable_reason("table", ""), "");
+    assert_eq!(table_import_unavailable_reason("postgres", "table", ""), "");
+    assert_eq!(
+        table_import_unavailable_reason("mongodb", "table", ""),
+        "Importing rows is not available for this database."
+    );
     for (kind, subtype) in [("view", ""), ("table", "foreign_table")] {
         assert_eq!(
-            table_import_unavailable_reason(kind, subtype),
+            table_import_unavailable_reason("postgres", kind, subtype),
             "Only tables can receive imported rows."
         );
     }

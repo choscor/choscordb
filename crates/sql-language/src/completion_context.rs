@@ -1,13 +1,34 @@
+use crate::SqlDialect;
 use std::ops::Range;
 
 pub fn completion_source_supported(bytes: usize) -> bool {
     bytes <= crate::MAX_SEARCH_SOURCE_BYTES
 }
-pub fn completion_context(sql: &str, cursor: usize) -> Option<Range<usize>> {
+fn block_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start + 2;
+    let mut depth = 1usize;
+    while i < bytes.len() && depth > 0 {
+        if bytes[i..].starts_with(b"/*") {
+            depth += 1;
+            i += 2;
+        } else if bytes[i..].starts_with(b"*/") {
+            depth -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    (depth == 0).then_some(i)
+}
+
+pub fn completion_context(sql: &str, cursor: usize, dialect: SqlDialect) -> Option<Range<usize>> {
     if !completion_source_supported(sql.len()) || !sql.is_char_boundary(cursor) {
         return None;
     }
     let sql = sql.get(..cursor)?;
+    if let Some(language) = dialect.language() {
+        return language.completion_context(sql);
+    }
     let bytes = sql.as_bytes();
     let mut i = 0;
     let mut start = None;
@@ -24,22 +45,7 @@ pub fn completion_context(sql: &str, cursor: usize) -> Option<Range<usize>> {
             start = None;
             after_dot = false;
         } else if bytes[i..].starts_with(b"/*") {
-            i += 2;
-            let mut depth = 1usize;
-            while i < bytes.len() && depth > 0 {
-                if bytes[i..].starts_with(b"/*") {
-                    depth += 1;
-                    i += 2;
-                } else if bytes[i..].starts_with(b"*/") {
-                    depth -= 1;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            if depth != 0 {
-                return None;
-            }
+            i = block_comment_end(bytes, i)?;
             start = None;
             after_dot = false;
         } else if bytes[i] == b'\'' {
@@ -153,7 +159,7 @@ mod tests {
             ("SELECT `odd name`.co", "`odd name`.co"),
             ("SELECT ", ""),
         ] {
-            let range = completion_context(sql, sql.len()).unwrap();
+            let range = completion_context(sql, sql.len(), SqlDialect::Standard).unwrap();
             assert_eq!(&sql[range], expected);
         }
     }
@@ -164,10 +170,13 @@ mod tests {
             "SELECT $标签_2$ta",
             "SELECT $é$'x' -- still literal",
         ] {
-            assert!(completion_context(sql, sql.len()).is_none(), "{sql}");
+            assert!(
+                completion_context(sql, sql.len(), SqlDialect::Standard).is_none(),
+                "{sql}"
+            );
         }
         let sql = "SELECT $标签$body$标签$ col";
-        let range = completion_context(sql, sql.len()).unwrap();
+        let range = completion_context(sql, sql.len(), SqlDialect::Standard).unwrap();
         assert_eq!(&sql[range], "col");
     }
     #[test]
@@ -180,7 +189,10 @@ mod tests {
             "SELECT $$ta",
             "SELECT $tag$ta",
         ] {
-            assert!(completion_context(sql, sql.len()).is_none(), "{sql}");
+            assert!(
+                completion_context(sql, sql.len(), SqlDialect::Standard).is_none(),
+                "{sql}"
+            );
         }
         for sql in [
             "/* ta */ col",
@@ -188,12 +200,12 @@ mod tests {
             "-- ta\ncol",
             "SELECT $tag$ta$tag$ col",
         ] {
-            let range = completion_context(sql, sql.len()).unwrap();
+            let range = completion_context(sql, sql.len(), SqlDialect::Standard).unwrap();
             assert_eq!(&sql[range], "col");
         }
-        assert!(completion_context("é", 1).is_none());
-        assert!(completion_context("abc", 4).is_none());
+        assert!(completion_context("é", 1, SqlDialect::Standard).is_none());
+        assert!(completion_context("abc", 4, SqlDialect::Standard).is_none());
         let long = "x".repeat(257);
-        assert!(completion_context(&long, long.len()).is_none());
+        assert!(completion_context(&long, long.len(), SqlDialect::Standard).is_none());
     }
 }

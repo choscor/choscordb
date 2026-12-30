@@ -159,6 +159,7 @@ fn outside_routines(dialect: SqlDialect) -> &'static [&'static str] {
         SqlDialect::Mysql(_) | SqlDialect::SqlServer => &[],
         SqlDialect::Duckdb => DUCKDB_ROUTINES,
         SqlDialect::ClickHouse => CLICKHOUSE_ROUTINES,
+        SqlDialect::MongoShell => &[],
     }
 }
 
@@ -261,6 +262,14 @@ pub fn assistant_statement(
 ) -> Result<AssistantStatement, AssistantStatementError> {
     if sql.chars().any(hidden) {
         return Err(AssistantStatementError::HiddenCharacter);
+    }
+    if let Some(language) = dialect.language() {
+        return match language.statement_ranges(sql).len() {
+            0 => Err(AssistantStatementError::Empty),
+            1 if language.reads_only(sql) => Ok(AssistantStatement::Read),
+            1 => Ok(AssistantStatement::Change),
+            _ => Err(AssistantStatementError::Several),
+        };
     }
     let tokens = lex(sql, dialect).map_err(|_| AssistantStatementError::Unreadable)?;
     let runs_comments = dialect.mysql_mode().is_some() && tokens.iter().any(runs_as_code);

@@ -286,6 +286,19 @@ class SqlTextCommandsTest : public QObject {
         window.findChild<QAction*>("command_toggle_block_comment")->trigger();
         QCOMPARE(editor->text(), QString("select 1\nfrom /* t */"));
     }
+    void commentTogglesFollowTheLanguageOfTheConnection() {
+        const QString text = "db.orders.find()";
+        for (const auto& [driver, commented] : {std::pair{"mongodb", "// db.orders.find()"},
+                                                std::pair{"sqlite", "-- db.orders.find()"}}) {
+            const auto edit =
+                choscordb::EngineAdapter::toggleSqlComment(text, 0, text.size(), false, driver);
+            QVERIFY(edit.valid);
+            QCOMPARE(edit.text, QString(commented));
+            const auto undone = choscordb::EngineAdapter::toggleSqlComment(
+                edit.text, 0, edit.text.size(), false, driver);
+            QCOMPARE(undone.text, text);
+        }
+    }
     void rowLimitCapsSelectAndShowsInTheFooter() {
         choscordb::MainWindow window;
         auto* editor = openEditor(window);

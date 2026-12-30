@@ -4,7 +4,7 @@ use std::ops::Range;
 
 pub const MAX_RESULT_TABS: usize = 64;
 pub const MAX_RESULT_TAB_LABEL_CHARS: usize = 64;
-const NAME_PREFIX: &str = "-- name:";
+const NAME_PREFIX: &str = "name:";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedStatement {
@@ -30,16 +30,17 @@ impl std::fmt::Display for StatementPlanError {
     }
 }
 
-fn statement_name(statement: &str) -> Option<String> {
+fn statement_name(statement: &str, marker: &str) -> Option<String> {
     for line in statement.lines() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
-        if !line.starts_with("--") {
-            return None;
-        }
-        if let Some(name) = line.strip_prefix(NAME_PREFIX).map(str::trim)
+        let comment = line.strip_prefix(marker)?;
+        if let Some(name) = comment
+            .strip_prefix(' ')
+            .and_then(|comment| comment.strip_prefix(NAME_PREFIX))
+            .map(str::trim)
             && !name.is_empty()
         {
             return Some(name.chars().take(MAX_RESULT_TAB_LABEL_CHARS).collect());
@@ -70,7 +71,7 @@ pub fn statement_plan(
         .into_iter()
         .enumerate()
         .map(|(index, range)| PlannedStatement {
-            label: statement_name(&sql[range.clone()])
+            label: statement_name(&sql[range.clone()], dialect.line_comment())
                 .unwrap_or_else(|| format!("Query {}", index + 1)),
             range,
         })

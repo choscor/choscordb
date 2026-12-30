@@ -256,6 +256,35 @@ def clickhouse_command(variant):
     ]
 
 
+def prepare_mongodb(files, variant):
+    if variant != "plain":
+        (files / "server.pem").write_text(
+            (files / "server.crt").read_text() + (files / "server.key").read_text()
+        )
+
+
+def mongodb_command(variant):
+    if variant == "plain":
+        return []
+    return [
+        "mongod",
+        "--tlsMode=requireTLS",
+        f"--tlsCertificateKeyFile={MOUNT}/server.pem",
+        f"--tlsCAFile={MOUNT}/ca.crt",
+        "--tlsAllowConnectionsWithoutCertificates",
+    ]
+
+
+def mongodb_ready(variant):
+    tls = "" if variant == "plain" else "--tls --tlsAllowInvalidCertificates "
+    return [
+        "bash",
+        "-c",
+        '[ "$(cat /proc/1/comm)" = mongod ] && mongosh --quiet '
+        f"{tls}-u matrix_user -p {PASSWORD} --eval 'db.runCommand({{ ping: 1 }})'",
+    ]
+
+
 def sqlserver_sql(sql):
     return (
         *("/opt/mssql-tools18/bin/sqlcmd", "-b", "-C", "-Slocalhost", "-Usa"),
@@ -424,6 +453,24 @@ PRODUCTS = (
             *("clickhouse-client", "--user", "matrix_user"),
             *("--password", PASSWORD, "--query", "SELECT 1"),
         ),
+        encrypted_sql="",
+    ),
+    Product(
+        name="mongodb",
+        requires_ssl=True,
+        driver="mongodb",
+        image="mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236",
+        port=27017,
+        user="matrix_user",
+        database="test",
+        command=mongodb_command,
+        prepare=prepare_mongodb,
+        variants=("ssl", "plain"),
+        environment={
+            "MONGO_INITDB_ROOT_USERNAME": "matrix_user",
+            "MONGO_INITDB_ROOT_PASSWORD": PASSWORD,
+        },
+        ready=mongodb_ready,
         encrypted_sql="",
     ),
     Product(

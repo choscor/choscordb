@@ -23,8 +23,8 @@ fn structure_dialect(name: &str) -> Result<&'static dyn StructureDialect, String
         .ok_or_else(|| NO_STRUCTURE.into())
 }
 
-pub fn structure_unavailable_reason(kind: &str, relation_subtype: &str) -> String {
-    structure_edit_unavailable(kind, relation_subtype)
+pub fn structure_unavailable_reason(driver: &str, kind: &str, relation_subtype: &str) -> String {
+    structure_edit_unavailable(driver, kind, relation_subtype)
         .unwrap_or_default()
         .into()
 }

@@ -133,7 +133,7 @@ impl Matrix {
         match self.name.as_str() {
             _ if !self.flag("requires_ssl") => Plain,
             "cockroachdb" => Fails(ErrorKind::Connection, "SSL connection required"),
-            "clickhouse" => Fails(ErrorKind::Connection, "turn on Use SSL"),
+            "clickhouse" | "mongodb" => Fails(ErrorKind::Connection, "turn on Use SSL"),
             _ => Fails(ErrorKind::Authentication, "no encryption"),
         }
     }

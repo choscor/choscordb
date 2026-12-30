@@ -500,6 +500,26 @@ pub enum BackupTarget {
     Unavailable(&'static str),
 }
 
+const NO_TUNNEL: &str =
+    "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly.";
+const NO_CLIENT_CERTIFICATE: &str = "Backup and restore cannot use a client certificate.";
+const NO_PROXY: &str =
+    "Backup and restore cannot use a SOCKS proxy. The client tools connect to the server directly.";
+
+fn client_tools_blocked(
+    tunnel: bool,
+    proxy: bool,
+    client_certificate: bool,
+) -> Option<&'static str> {
+    [
+        (tunnel, NO_TUNNEL),
+        (proxy, NO_PROXY),
+        (client_certificate, NO_CLIENT_CERTIFICATE),
+    ]
+    .into_iter()
+    .find_map(|(used, reason)| used.then_some(reason))
+}
+
 impl BackupTarget {
     pub fn family(&self) -> Option<BackupFamily> {
         match self {
@@ -508,6 +528,7 @@ impl BackupTarget {
             Self::Unavailable(_) => None,
         }
     }
+
     pub fn from_options(options: &ConnectionOptions) -> Self {
         let (
             family,
@@ -527,6 +548,9 @@ impl BackupTarget {
             ConnectionOptions::Oracle { .. } => return Self::File(BackupFamily::Oracle),
             ConnectionOptions::SqlServer { .. } => return Self::File(BackupFamily::SqlServer),
             ConnectionOptions::ClickHouse { .. } => return Self::File(BackupFamily::ClickHouse),
+            ConnectionOptions::Nosql { engine, .. } => {
+                return Self::Unavailable(engine.traits().backup_help);
+            }
             ConnectionOptions::Postgres {
                 proxy,
                 host,
@@ -603,18 +627,9 @@ impl BackupTarget {
                 ssh,
             ),
         };
-        if ssh.is_some() {
-            return Self::Unavailable(
-                "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly.",
-            );
-        }
-        if proxy.is_some() {
-            return Self::Unavailable(
-                "Backup and restore cannot use a SOCKS proxy. The client tools connect to the server directly.",
-            );
-        }
-        if tls_identity.is_some() {
-            return Self::Unavailable("Backup and restore cannot use a client certificate.");
+        let blocked = client_tools_blocked(ssh.is_some(), proxy.is_some(), tls_identity.is_some());
+        if let Some(reason) = blocked {
+            return Self::Unavailable(reason);
         }
         Self::Server(Box::new(ServerTarget {
             family,
