@@ -36,14 +36,12 @@ pub(crate) fn scan_script(
     let oracle = dialect == SqlDialect::Oracle;
     let standard = dialect == SqlDialect::Standard;
     let tsql = dialect == SqlDialect::SqlServer;
-    let cql = dialect == SqlDialect::Cql;
     let custom = delimiter != b";";
     let b = sql.as_bytes();
     let (mut i, mut depth) = (0, 0usize);
     let (mut tokens, mut ends): (Vec<Token>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut valid = true;
-    let mut trigger = TriggerBlock::default();
-    let mut cql_batch = CqlBatch::default();
+    let mut block = StatementBlock::of(dialect);
     let mut plsql = PlsqlUnit::default();
     let mut batch = BatchUnit::default();
     while i < b.len() {
@@ -179,10 +177,8 @@ pub(crate) fn scan_script(
                 plsql.word(&word, first);
             } else if tsql {
                 batch.word(&word, first);
-            } else if cql {
-                cql_batch = cql_batch.word(&word, first);
             } else {
-                trigger.word(&word, first, depth);
+                block.word(&word, first, depth);
             }
             tokens.push(Token { word, start, depth });
         } else {
@@ -207,12 +203,7 @@ pub(crate) fn scan_script(
                         ends.push(i + 1);
                     }
                 }
-                b';' if cql => {
-                    if depth == 0 && !cql_batch.holds() {
-                        ends.push(i + 1);
-                    }
-                }
-                b';' if depth == 0 && !custom && trigger.statement_end() => ends.push(i + 1),
+                b';' if depth == 0 && !custom && block.statement_end() => ends.push(i + 1),
                 b'/' if oracle && slash_line(b, i) => {
                     ends.push(i + 1);
                     valid &= depth == 0;
@@ -258,6 +249,35 @@ impl CqlBatch {
 
     fn holds(self) -> bool {
         matches!(self, Self::Open | Self::Applying)
+    }
+}
+
+enum StatementBlock {
+    CqlBatch(CqlBatch),
+    Trigger(TriggerBlock),
+}
+
+impl StatementBlock {
+    fn of(dialect: SqlDialect) -> Self {
+        if dialect == SqlDialect::Cql {
+            Self::CqlBatch(CqlBatch::default())
+        } else {
+            Self::Trigger(TriggerBlock::default())
+        }
+    }
+
+    fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
+        match self {
+            Self::CqlBatch(batch) => *batch = batch.word(word, first),
+            Self::Trigger(trigger) => trigger.word(word, first, paren_depth),
+        }
+    }
+
+    fn statement_end(&mut self) -> bool {
+        match self {
+            Self::CqlBatch(batch) => !batch.holds(),
+            Self::Trigger(trigger) => trigger.statement_end(),
+        }
     }
 }
 
