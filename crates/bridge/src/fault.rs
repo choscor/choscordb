@@ -252,6 +252,23 @@ impl AfterFault for Box<crate::row_panel::RustRowPanel> {
     }
 }
 
+impl AfterFault for Box<crate::related_rows::RustRelatedRows> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::related_rows::related_rows_new()
+    }
+}
+
+impl AfterFault for ffi::RelatedRowsStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            effect: ffi::RelatedRowsEffectDto::None,
+            token: 0,
+            error: fault.message,
+        }
+    }
+}
+
 impl AfterFault for ffi::RowPanelStepDto {
     fn after_fault(fault: Fault) -> Self {
         Self {

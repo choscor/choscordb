@@ -281,6 +281,9 @@ class MainWindow final : public QMainWindow {
     void openReferencedRow(quint64 connection, const QString& objectId, const QString& label,
                            const QString& filter);
     bool allowDocumentChange();
+    int objectTabIndex(const QString& context, const QString& objectId, const QString& kind) const;
+    bool objectStillOpening(quint64 connection, const QString& objectId, const QString& kind,
+                            int pane) const;
     QPointer<QWidget> activeDocument_;
     QPointer<SqlEditor> lastSqlDocument_;
     QList<QAction*> editorContextActions_;

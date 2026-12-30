@@ -1,0 +1,27 @@
+[
+  {
+    "fault": "A late reply for another table fills the list.",
+    "find": "reply.token # token \\/ state # \"Loading\" -> \"StaleReply\"",
+    "replace": "state # \"Loading\" -> \"StaleReply\""
+  },
+  {
+    "fault": "The list of the old table stays when the row comes from another table.",
+    "find": "/\\ shown' = IF move[2] \\in {\"Request\", \"Hide\"} THEN NoTable ELSE shown",
+    "replace": "/\\ shown' = IF move[2] = \"Hide\" THEN NoTable ELSE shown"
+  },
+  {
+    "fault": "A failed load is never tried again.",
+    "find": "/\\ (state # \"Failed\" \\/ page = source.result) -> \"SameTable\"",
+    "replace": "-> \"SameTable\""
+  },
+  {
+    "fault": "A new table sends no request.",
+    "find": "/\\ pending' = IF move[2] = \"Request\" THEN",
+    "replace": "/\\ pending' = IF move[2] = \"Request\" /\\ source.table = NoTable THEN"
+  },
+  {
+    "fault": "A new request keeps the old token.",
+    "find": "/\\ token' = IF renewed THEN token + 1 ELSE token",
+    "replace": "/\\ UNCHANGED token"
+  }
+]

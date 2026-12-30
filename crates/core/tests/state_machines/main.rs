@@ -9,6 +9,7 @@ mod panel;
 mod plan;
 mod query;
 mod recovery;
+mod related_rows;
 mod row_panel;
 mod sql_file;
 mod table;

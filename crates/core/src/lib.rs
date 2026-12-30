@@ -146,6 +146,8 @@ mod protocol;
 pub mod query_machine;
 pub mod quick_filter;
 pub mod recovery_machine;
+pub mod related_rows;
+pub mod related_rows_machine;
 mod result_predicate;
 mod result_view;
 pub mod row_panel_machine;
