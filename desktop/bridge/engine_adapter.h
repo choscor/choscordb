@@ -1,10 +1,12 @@
 #pragma once
+#include "bridge/assistant.h"
 #include "bridge/data_search.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
 #include "bridge/panel_types.h"
 #include "bridge/profile_states.h"
+#include "bridge/query_history.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
@@ -29,14 +31,6 @@ namespace choscordb {
 struct BridgeEvent;
 struct RustDiagnostics;
 struct Submit;
-struct SavedHistoryEntry {
-    QString id, profileId, sql;
-    qint64 timestamp = 0;
-    quint64 durationMs = 0, rowCount = 0;
-    QString status;
-    bool hasRowCount = false;
-    QString profileName = {};
-};
 struct SavedSqlMove {
     QString path;
     QStringList openPaths;
@@ -46,11 +40,6 @@ struct ApplicationDataDirectory {
     QString path;
     bool overridden = false;
     QString error;
-};
-struct HistoryPolicy {
-    HistoryPolicy();
-    bool enabled;
-    quint32 maxAgeDays, maxRecords;
 };
 struct ShortcutOverride {
     QString command, sequence;
@@ -112,7 +101,7 @@ struct ProfileDatabase {
     QString error;
 };
 struct ProfileTagOptions {
-    QList<CodeLabel> environments, colors, safetyLevels, safetyNames;
+    QList<CodeLabel> environments, colors, safetyLevels, safetyNames, assistantAccess;
     QString labelledEnvironment;
     QHash<QString, QString> sessionSafetyUnavailable;
     QSet<QString> sessionLockingSafety;
@@ -458,6 +447,11 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> execute(quint64 connection, const QString& sql,
                                    const QString& profileId = {},
                                    const QueryPreferences& preferences = {});
+    static int assistantExitCode(const QString& platformDefault);
+    static AssistantSetup assistantSetup(const QString& program);
+    bool getAssistantEnabled(quint64 token);
+    bool setAssistantEnabled(bool enabled, quint64 token);
+    bool answerAssistant(quint64 question, bool approve);
     static QueryPreferenceLimits queryPreferenceLimits();
     bool getQueryPreferences(quint64 token);
     bool setQueryPreferences(const QueryPreferences& preferences, quint64 token);
@@ -803,6 +797,10 @@ class EngineAdapter final : public QObject {
     static SqlGate executionGate(const QString& safety, const SqlSelection& range);
     static SqlGate jobGate(const QString& safety, GatedJob job);
   signals:
+    void assistantEnabledReady(quint64 token, bool enabled);
+    void assistantAsked(const choscordb::AssistantQuestion& question);
+    void assistantQuestionClosed(quint64 question);
+    void assistantStopped(const QString& error);
     void queryPreferencesReady(quint64 token, const choscordb::QueryPreferences& preferences);
     void hiddenColumnsReady(quint64 token, const QString& context, const QStringList& hidden);
     void databasesReady(quint64 connection, quint64 token, const choscordb::DatabaseList& list);
@@ -869,6 +867,7 @@ class EngineAdapter final : public QObject {
     void finishShutdown();
     struct Private;
     const QObject* commandOwner_ = nullptr;
+    void deliverAssistant(const BridgeEvent& event);
     std::unique_ptr<Private> d_;
 };
 }

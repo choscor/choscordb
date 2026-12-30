@@ -26,6 +26,7 @@ pub(crate) struct Ticket {
     actor_events: Option<crate::actor::EventSink>,
     reservation: Option<Arc<Reservation>>,
     finished: bool,
+    assistant: bool,
 }
 pub(crate) struct Write {
     pub query: QueryId,
@@ -63,7 +64,7 @@ impl Ticket {
         used: Arc<AtomicUsize>,
         sender: mpsc::Sender<crate::profiles::Command>,
         events: crate::event_channel::EventSender,
-    ) -> Option<Self> {
+    ) -> Self {
         let bytes = sql.capacity().saturating_mul(2).saturating_add(1024);
         let admitted = sql.len() <= choscordb_storage::MAX_SQL_BYTES
             && used
@@ -77,7 +78,7 @@ impl Ticket {
         } else {
             Arc::new(String::new())
         };
-        Some(Self {
+        Self {
             query,
             sql,
             profile,
@@ -88,7 +89,12 @@ impl Ticket {
             actor_events: None,
             reservation,
             finished: false,
-        })
+            assistant: false,
+        }
+    }
+    pub(crate) fn by_assistant(mut self) -> Self {
+        self.assistant = true;
+        self
     }
     pub(crate) fn bind_events(&mut self, events: crate::actor::EventSink) {
         self.actor_events = Some(events);
@@ -132,6 +138,7 @@ impl Ticket {
                 duration_ms: self.started.elapsed().as_millis().min(u64::MAX as u128) as u64,
                 status,
                 row_count: rows,
+                assistant: self.assistant,
             },
             _reservation: reservation.clone(),
         };
@@ -194,8 +201,7 @@ mod tests {
                 Arc::new(AtomicUsize::new(LIMIT)),
                 sender,
                 events.clone(),
-            )
-            .unwrap();
+            );
             let settled = ticket.fail(ErrorKind::Disconnected);
             tokio::pin!(settled);
             assert!(
@@ -240,8 +246,7 @@ mod tests {
                 Arc::new(AtomicUsize::new(LIMIT)),
                 sender,
                 events.clone(),
-            )
-            .unwrap();
+            );
             ticket.bind_events(crate::actor::EventSink::new(events, stopped));
             let failure = ticket.fail(ErrorKind::Disconnected);
             tokio::pin!(failure);
@@ -272,8 +277,7 @@ mod tests {
                 used.clone(),
                 sender.clone(),
                 events.clone(),
-            )
-            .unwrap();
+            );
             rejected.fail(ErrorKind::Disconnected).await;
             assert!(matches!(
                 received.recv().await,
@@ -287,13 +291,12 @@ mod tests {
                 used.clone(),
                 sender.clone(),
                 events.clone(),
-            )
-            .unwrap();
+            );
             first.finish(HistoryStatus::Completed, Some(1)).await;
             drop(first);
             let reserved = used.load(Ordering::Acquire);
             assert!(reserved > 0);
-            let mut second = Ticket::new(query, sql, None, used.clone(), sender, events).unwrap();
+            let mut second = Ticket::new(query, sql, None, used.clone(), sender, events);
             second.finish(HistoryStatus::Completed, Some(1)).await;
             drop(second);
             assert!(matches!(

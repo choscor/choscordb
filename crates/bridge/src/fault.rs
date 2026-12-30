@@ -129,6 +129,7 @@ reports_the_fault!(
     u64,
     String,
     ffi::AppearanceLayoutDto,
+    ffi::AssistantSetupDto,
     ffi::CacheUsageDto,
     ffi::CompletionLimitsDto,
     ffi::CompletionReplyDto,

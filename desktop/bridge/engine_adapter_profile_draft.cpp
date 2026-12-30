@@ -39,6 +39,7 @@ SavedProfile savedProfile(const ProfileDto& dto) {
     value.environmentLabel = fromRust(dto.environment_label);
     value.color = fromRust(dto.color);
     value.safety = fromRust(dto.safety);
+    value.assistant = fromRust(dto.assistant);
     value.tone = fromRust(dto.tone);
     value.tagLabel = fromRust(dto.tag_label);
     value.chipLabel = fromRust(dto.chip_label);

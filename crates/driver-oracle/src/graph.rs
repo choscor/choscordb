@@ -1,5 +1,5 @@
 use crate::metadata::{column_type, table_filter};
-use crate::object::{Key, Name, OracleObject, Relation};
+use crate::object::{Key, Name, OracleObject, Relation, table_id};
 use crate::session::{Guard, call};
 use choscordb_driver_api::{
     DriverError, ErrorKind, ForeignKeyPair, MAX_SCHEMA_GRAPH_COLUMNS, MAX_SCHEMA_GRAPH_TABLES,
@@ -19,14 +19,24 @@ type ColumnRow = (
     i64,
 );
 
-type EdgeRow = (String, String, String, String, String, String, String);
+pub(crate) type EdgeRow = (String, String, String, String, String, String, String);
 
 const COLUMN_SELECT: &str = "c.column_name, c.data_type, c.data_length, c.char_length, c.char_used, c.data_precision, c.data_scale, (SELECT COUNT(*) FROM all_constraints k JOIN all_cons_columns kc ON kc.owner=k.owner AND kc.constraint_name=k.constraint_name AND kc.table_name=k.table_name WHERE k.owner=c.owner AND k.table_name=c.table_name AND k.constraint_type='P' AND kc.column_name=c.column_name)";
 
 const EDGE_SELECT: &str = "SELECT k.owner, k.constraint_name, k.table_name, kc.column_name, rc.owner, rc.table_name, rc.column_name FROM all_constraints k JOIN all_cons_columns kc ON kc.owner=k.owner AND kc.constraint_name=k.constraint_name AND kc.table_name=k.table_name JOIN all_cons_columns rc ON rc.owner=k.r_owner AND rc.constraint_name=k.r_constraint_name AND rc.position=kc.position WHERE k.constraint_type='R' AND ";
 
-fn table_id(owner: &str, table: &str) -> ObjectId {
-    OracleObject::Relation(Name::new(owner, table), Relation::Table).id()
+pub(crate) fn source_edges(
+    conn: &oracle::Connection,
+    owner: &str,
+    table: &str,
+) -> oracle::Result<Vec<EdgeRow>> {
+    conn.query_as::<EdgeRow>(
+        &format!(
+            "{EDGE_SELECT}k.owner=:1 AND k.table_name=:2 ORDER BY k.constraint_name, kc.position"
+        ),
+        &[&owner, &table],
+    )?
+    .collect()
 }
 
 fn add_column(graph: &mut SchemaGraphBuilder, table: &ObjectId, row: ColumnRow) {
@@ -42,7 +52,7 @@ fn add_column(graph: &mut SchemaGraphBuilder, table: &ObjectId, row: ColumnRow) 
     graph.column(&table.0, &name, &database_type, primary > 0);
 }
 
-fn pair(row: EdgeRow) -> ForeignKeyPair {
+pub(crate) fn pair(row: EdgeRow) -> ForeignKeyPair {
     let (owner, constraint, source, source_column, target_owner, target, target_column) = row;
     ForeignKeyPair {
         constraint,

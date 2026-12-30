@@ -266,3 +266,19 @@ async fn an_unusable_file_is_a_typed_error() {
     let error = refused(&bytes).await;
     assert!(!error.message.contains("strict_mode"), "{}", error.message);
 }
+
+#[tokio::test]
+#[ignore = "requires the DuckDB engine"]
+async fn a_limited_connection_to_a_data_file_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = write(folder.path(), "a.csv", "id\n1\n");
+    let Err(error) = driver().connect_confined(options(&file, true)).await else {
+        panic!("a limited connection opened a data file");
+    };
+    assert_eq!(error.kind, ErrorKind::Unsupported);
+    assert!(
+        error.message.contains("CSV or Parquet"),
+        "{}",
+        error.message
+    );
+}

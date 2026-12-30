@@ -16,6 +16,10 @@ fn answer(engine: &mut Engine) -> Result<PlanReport, DriverError> {
     }
 }
 
+fn plan_of(engine: &mut Engine) -> PlanReport {
+    answer(engine).unwrap_or_else(|error| panic!("{:?}: {}", error.kind, error.message))
+}
+
 fn start(
     engine: &mut Engine,
     connection: ConnectionId,
@@ -40,7 +44,7 @@ pub fn times_each_step_and_a_stop_keeps_the_connection(
     (quick, slow): (&str, &str),
 ) -> PlanReport {
     start(engine, connection, dialect, quick, 1);
-    let plan = answer(engine).unwrap();
+    let plan = plan_of(engine);
     assert!(plan.summary.contains(" Ran in "), "{plan:?}");
     let timed = plan.nodes.iter().filter_map(|node| node.timing.as_ref());
     assert!(
@@ -58,6 +62,6 @@ pub fn times_each_step_and_a_stop_keeps_the_connection(
     assert!(started.elapsed() < Duration::from_secs(8));
 
     start(engine, connection, dialect, quick, 3);
-    answer(engine).unwrap();
+    plan_of(engine);
     plan
 }

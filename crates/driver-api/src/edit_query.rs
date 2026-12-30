@@ -191,7 +191,7 @@ pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelec
         tail += 1;
     } else if let Some(name) = tokens.get(tail).filter(|t| {
         identifier(t)
-            && !["WHERE", "ORDER", "LIMIT", "OFFSET"]
+            && !["WHERE", "ORDER", "LIMIT", "OFFSET", "FETCH"]
                 .iter()
                 .any(|k| keyword(t, k))
     }) {
@@ -226,7 +226,7 @@ pub fn simple_select(sql: &str, result_columns: &[String]) -> Option<SimpleSelec
         return None;
     }
     if tokens.get(tail).is_some_and(|t| {
-        !["WHERE", "ORDER", "LIMIT", "OFFSET"]
+        !["WHERE", "ORDER", "LIMIT", "OFFSET", "FETCH"]
             .iter()
             .any(|k| keyword(t, k))
             && t.text != ";"

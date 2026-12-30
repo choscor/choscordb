@@ -149,7 +149,7 @@ class ProfileDialog final : public DialogShell {
     QList<QWidget*> rootCertificateRows_, tlsClientRows_;
     bool tlsChecksCertificate_ = false;
     QComboBox* sshIdentitySource_ = nullptr;
-    QComboBox *environment_ = nullptr, *color_ = nullptr, *safety_ = nullptr;
+    QComboBox *environment_ = nullptr, *color_ = nullptr, *safety_ = nullptr, *assistant_ = nullptr;
     QLineEdit* environmentLabel_ = nullptr;
     SshPrivateKeyEditor* sshPrivateKey_ = nullptr;
     QLabel* sshPrivateKeyHelp_ = nullptr;

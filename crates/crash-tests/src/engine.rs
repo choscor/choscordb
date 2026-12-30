@@ -166,6 +166,7 @@ fn profile(id: &str, random: &mut Random) -> ConnectionProfile {
         color: Default::default(),
         safety: Default::default(),
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 
@@ -347,6 +348,7 @@ impl Session {
                     duration_ms: 1,
                     status: HistoryStatus::Completed,
                     row_count: Some(1),
+                    assistant: false,
                 },
                 token,
             ),

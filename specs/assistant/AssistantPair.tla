@@ -1,0 +1,3 @@
+---- MODULE AssistantPair ----
+EXTENDS Assistant
+====

@@ -105,6 +105,12 @@ impl Name {
     }
 }
 
+impl From<&TableRef> for Name {
+    fn from(table: &TableRef) -> Self {
+        Self::new(table.schema.clone(), table.name.clone())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OracleObject {
     Schema(String),
@@ -229,6 +235,10 @@ impl OracleObject {
             _ => return Err(invalid()),
         })
     }
+}
+
+pub(crate) fn table_id(owner: &str, table: &str) -> ObjectId {
+    OracleObject::Relation(Name::new(owner, table), Relation::Table).id()
 }
 
 pub(crate) fn browse_sql(object: &ObjectId) -> Result<String> {

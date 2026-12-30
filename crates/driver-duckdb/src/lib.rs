@@ -1,6 +1,7 @@
 mod search;
 pub use search::DuckDbSearch;
 mod catalog;
+mod confined;
 mod copy;
 mod data_file;
 mod ddl;
@@ -32,6 +33,7 @@ use choscordb_driver_api::{
     MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata,
     ResultCursor, SchemaObject, SessionOpener, StructureDialect, data_file_format,
 };
+use confined::{Confined, open_beside_confined};
 use data_file::Access;
 use error::{cancelled, closed, from_engine, invalid, stopped};
 use ffi::Database;
@@ -79,15 +81,12 @@ struct Opened {
     notices: Vec<String>,
 }
 
-fn open_database(library: &Path, file: &Path, read_only: bool) -> Result<Opened> {
-    let data_file = data_file_format(file);
-    let path = match data_file {
-        Some(_) => {
-            data_file::require(file)?;
-            MEMORY.to_owned()
-        }
-        None => database_path(file, read_only)?,
-    };
+fn open_engine(
+    library: &Path,
+    path: &str,
+    access_mode: &str,
+    settings: &[(&str, &str)],
+) -> Result<Arc<Session>> {
     let api = library::engine(library)?;
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -99,31 +98,43 @@ fn open_database(library: &Path, file: &Path, read_only: bool) -> Result<Opened>
         .ok_or_else(|| invalid("The path of the temporary folder is not valid Unicode."))?;
     let database = Database::open(
         api,
-        &path,
+        path,
         &[
-            (
-                "access_mode",
-                if read_only && data_file.is_none() {
-                    "READ_ONLY"
-                } else {
-                    "READ_WRITE"
-                },
-            ),
-            ("memory_limit", MEMORY_LIMIT),
-            ("threads", &threads),
-            ("temp_directory", spill),
-            ("autoinstall_known_extensions", "false"),
-        ],
+            &[
+                ("access_mode", access_mode),
+                ("memory_limit", MEMORY_LIMIT),
+                ("threads", &threads),
+                ("temp_directory", spill),
+                ("autoinstall_known_extensions", "false"),
+            ],
+            settings,
+        ]
+        .concat(),
     )
     .map_err(from_engine)?;
-    let session = Session::open(&Arc::new(database))?;
-    let Some(format) = data_file else {
+    Session::open(&Arc::new(database))
+}
+
+fn open_database(
+    library: &Path,
+    file: &Path,
+    read_only: bool,
+    settings: &[(&str, &str)],
+) -> Result<Opened> {
+    let Some(format) = data_file_format(file) else {
+        let path = database_path(file, read_only)?;
+        let access_mode = if read_only { "READ_ONLY" } else { "READ_WRITE" };
         return Ok(Opened {
-            session,
+            session: open_engine(library, &path, access_mode, settings)?,
             access: Access::Database,
             notices: Vec::new(),
         });
     };
+    if !settings.is_empty() {
+        return Err(confined::data_file_refused());
+    }
+    data_file::require(file)?;
+    let session = open_engine(library, MEMORY, "READ_WRITE", settings)?;
     let notices = session.now(|db| data_file::show(db, file, format))?;
     Ok(Opened {
         session,
@@ -159,13 +170,33 @@ impl DatabaseDriver for DuckDbDriver {
         }
     }
     async fn connect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
+        self.open(options, None).await
+    }
+    async fn connect_confined(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
+        self.open(options, Some(Confined::new())).await
+    }
+}
+
+impl DuckDbDriver {
+    async fn open(
+        &self,
+        options: ConnectionOptions,
+        confined: Option<Confined>,
+    ) -> Result<Box<dyn Connection>> {
         let ConnectionOptions::Duckdb { path, read_only } = options else {
             return Err(invalid("DuckDB connection options required"));
         };
         let library = self.library.clone().ok_or_else(library::missing)?;
         let file = path.clone();
-        let opening =
-            tokio::task::spawn_blocking(move || open_database(&library, &file, read_only));
+        let limits = confined.is_some();
+        let opening = tokio::task::spawn_blocking(move || {
+            if limits {
+                open_database(&library, &file, read_only, &confined::SETTINGS)
+                    .map_err(confined::in_use)
+            } else {
+                open_beside_confined(|| open_database(&library, &file, read_only, &[]))
+            }
+        });
         let opened = tokio::time::timeout(CONNECT_TIMEOUT, opening)
             .await
             .map_err(|_| DriverError::new(ErrorKind::Timeout, "DuckDB connection timed out"))?
@@ -177,6 +208,7 @@ impl DatabaseDriver for DuckDbDriver {
             read_only,
             access: opened.access,
             notices: opened.notices,
+            confined,
         }))
     }
 }
@@ -188,6 +220,7 @@ struct DuckDbConnection {
     read_only: bool,
     access: Access,
     notices: Vec<String>,
+    confined: Option<Confined>,
 }
 
 struct SiblingSessions {
@@ -211,6 +244,7 @@ impl SessionOpener for SiblingSessions {
             read_only: self.read_only,
             access: self.access,
             notices: Vec::new(),
+            confined: None,
         }))
     }
 }
@@ -392,7 +426,12 @@ impl Drop for DuckDbConnection {
     fn drop(&mut self) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let session = self.session.clone();
-            runtime.spawn_blocking(move || session.release());
+            let confined = self.confined.take();
+            runtime.spawn_blocking(move || {
+                let released = session.release();
+                drop(confined);
+                released
+            });
         }
     }
 }

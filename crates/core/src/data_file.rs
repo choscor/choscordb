@@ -48,6 +48,7 @@ pub fn data_file_profile(path: &str) -> Result<ConnectionProfile> {
         environment_label: None,
         color: Default::default(),
         safety: SafetyLevel::ReadOnly,
+        assistant: Default::default(),
         tls_credential_ref: None,
         ssh_credential_ref: None,
         ssh_private_key_ref: None,

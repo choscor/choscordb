@@ -249,13 +249,14 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                     const auto when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
                                           .toLocalTime()
                                           .toString(QStringLiteral("yyyy-MM-dd HH:mm"));
-                    QString profileName = HistoryModel::connectionLabel(entry, {});
+                    QHash<QString, QString> profileNames;
                     QString driver;
                     if (const auto* saved = savedConnections->connectionItem(entry.profileId)) {
                         const auto profile = ConnectionTree::profile(*saved);
-                        profileName = profile.name;
+                        profileNames.insert(profile.id, profile.name);
                         driver = profile.driver;
                     }
+                    const auto profileName = HistoryModel::connectionLabel(entry, profileNames);
                     auto* item =
                         new QListWidgetItem(QStringLiteral("%1\n%2 · %3 · %4")
                                                 .arg(preview, profileName, when, entry.status),
