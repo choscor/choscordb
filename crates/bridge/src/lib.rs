@@ -140,10 +140,7 @@ pub use metadata_policy::{
 pub use object_action::object_lookup_request_limit;
 pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
-pub use result_json::{
-    json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
-    render_json_cell_policy, render_json_page_policy, render_json_row_policy,
-};
+pub use result_json::{render_json_cell_policy, render_json_page_policy, render_json_row_policy};
 pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
@@ -237,9 +234,6 @@ pub use update::{
         diagnostics_warning,
         grid_row_insert_error_policy,
         initialization_error,
-        json_cell_readiness_policy,
-        json_page_readiness_policy,
-        json_row_readiness_policy,
         migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
@@ -585,11 +579,17 @@ pub mod ffi {
         column: u32,
         value: CellDto,
     }
+    enum JsonViewStateDto {
+        Ready,
+        NeedsDeferred,
+        Invalid,
+        Unavailable,
+    }
     #[derive(Default)]
     struct JsonViewResultDto {
+        state: JsonViewStateDto,
         json: String,
         error: String,
-        message: String,
     }
     #[derive(Default)]
     struct CopyCellDto {
@@ -650,8 +650,6 @@ pub mod ffi {
     struct CopyResultDto {
         text: String,
         error: String,
-        database_type: String,
-        reason: String,
     }
     #[derive(Default)]
     struct EditColumnDto {
@@ -2657,23 +2655,6 @@ pub mod ffi {
         fn system_schemas_hidden_policy(driver: &str, show_system_schemas: bool) -> bool;
         fn appearance_theme_valid(value: &str) -> bool;
         fn appearance_layout_default() -> AppearanceLayoutDto;
-        fn json_cell_readiness_policy(
-            column: ColumnDto,
-            cell: CellDto,
-            valid_unicode: bool,
-        ) -> String;
-        fn json_row_readiness_policy(
-            columns: Vec<ColumnDto>,
-            row: JsonViewRowDto,
-            budget: u64,
-            valid_unicode: bool,
-        ) -> String;
-        fn json_page_readiness_policy(
-            columns: Vec<ColumnDto>,
-            rows: Vec<JsonViewRowDto>,
-            budget: u64,
-            valid_unicode: bool,
-        ) -> String;
         fn render_json_cell_policy(
             column: ColumnDto,
             cell: CellDto,

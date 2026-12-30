@@ -62,23 +62,18 @@ rust::Vec<JsonViewRowDto> transportRows(const std::vector<ResultTableModel::Row>
     return result;
 }
 
-QString unavailableDescription(const ResultTableModel::Row& row) {
-    for (const auto& cell : row)
-        if (const auto* value = std::get_if<UnavailableValue>(&cell))
-            return QObject::tr("This row contains an unavailable %1 value: %2")
-                .arg(value->databaseType, value->reason);
-    return {};
-}
-
-QString unavailableDescription(const std::vector<ResultTableModel::Row>& rows) {
-    for (const auto& row : rows) {
-        const auto description = unavailableDescription(row);
-        if (!description.isEmpty())
-            return description;
+rust::Vec<JsonResolvedCellDto> transportResolved(const ResultTableModel::ResolvedCells& resolved,
+                                                 bool& validUnicode) {
+    rust::Vec<JsonResolvedCellDto> result;
+    for (const auto& [position, value] : resolved) {
+        JsonResolvedCellDto entry;
+        entry.row = static_cast<uint32_t>(position.first);
+        entry.column = static_cast<uint32_t>(position.second);
+        entry.value = transportCell(value, validUnicode);
+        result.push_back(std::move(entry));
     }
-    return {};
+    return result;
 }
-
 }
 
 std::optional<ResultTableModel::JsonViewSnapshot>
@@ -119,83 +114,35 @@ ResultTableModel::JsonViewEvaluation ResultTableModel::evaluateJsonView(JsonView
         return evaluation;
     }
     bool validUnicode = true;
-    auto columns = transportColumns(snapshot.columns, validUnicode);
-    auto rows = transportRows(snapshot.rows, snapshot.touched, snapshot.inserted, validUnicode);
-    rust::Vec<JsonResolvedCellDto> resolved;
-    for (const auto& [position, value] : snapshot.resolved) {
-        if (position.first < 0 || position.second < 0) {
-            evaluation.error = QObject::tr("A loaded row value is invalid.");
-            return evaluation;
-        }
-        JsonResolvedCellDto entry;
-        entry.row = static_cast<uint32_t>(position.first);
-        entry.column = static_cast<uint32_t>(position.second);
-        entry.value = transportCell(value, validUnicode);
-        resolved.push_back(std::move(entry));
-    }
     JsonViewResultDto result;
-    rust::String readiness;
     const auto budget = snapshot.byteBudget;
-    switch (snapshot.scope) {
-    case JsonViewScope::Cell: {
+    if (snapshot.scope == JsonViewScope::Cell) {
         const auto column = static_cast<size_t>(snapshot.column);
-        if (column >= snapshot.columns.size() || snapshot.rows.empty() ||
-            column >= snapshot.rows[0].size()) {
+        if (column >= snapshot.columns.size() || column >= snapshot.rows[0].size()) {
             evaluation.state = JsonViewState::Unavailable;
             return evaluation;
         }
+        auto columnDto = transportColumn(snapshot.columns[column], validUnicode);
         auto original = transportCell(snapshot.rows[0][column], validUnicode);
         rust::Vec<CellDto> loaded;
         if (const auto found = snapshot.resolved.find({0, snapshot.column});
             found != snapshot.resolved.end())
             loaded.push_back(transportCell(found->second, validUnicode));
-        auto readinessColumn = transportColumn(snapshot.columns[column], validUnicode);
-        auto readinessCell = transportCell(snapshot.rows[0][column], validUnicode);
-        auto renderColumn = transportColumn(snapshot.columns[column], validUnicode);
-        readiness = json_cell_readiness_policy(std::move(readinessColumn), std::move(readinessCell),
-                                               validUnicode);
-        result = render_json_cell_policy(std::move(renderColumn), std::move(original),
+        result = render_json_cell_policy(std::move(columnDto), std::move(original),
                                          std::move(loaded), budget, validUnicode);
-        break;
+    } else {
+        auto columns = transportColumns(snapshot.columns, validUnicode);
+        auto rows = transportRows(snapshot.rows, snapshot.touched, snapshot.inserted, validUnicode);
+        auto resolved = transportResolved(snapshot.resolved, validUnicode);
+        result = snapshot.scope == JsonViewScope::Row
+                     ? render_json_row_policy(std::move(columns), std::move(rows[0]),
+                                              std::move(resolved), budget, validUnicode)
+                     : render_json_page_policy(std::move(columns), std::move(rows),
+                                               std::move(resolved), budget, validUnicode);
     }
-    case JsonViewScope::Row: {
-        auto readinessColumns = transportColumns(snapshot.columns, validUnicode);
-        auto readinessRow =
-            transportRow(snapshot.rows[0], snapshot.touched[0], snapshot.inserted[0], validUnicode);
-        auto renderRow =
-            transportRow(snapshot.rows[0], snapshot.touched[0], snapshot.inserted[0], validUnicode);
-        readiness = json_row_readiness_policy(std::move(readinessColumns), std::move(readinessRow),
-                                              budget, validUnicode);
-        result = render_json_row_policy(std::move(columns), std::move(renderRow),
-                                        std::move(resolved), budget, validUnicode);
-        break;
-    }
-    case JsonViewScope::Page: {
-        auto readinessColumns = transportColumns(snapshot.columns, validUnicode);
-        auto readinessRows =
-            transportRows(snapshot.rows, snapshot.touched, snapshot.inserted, validUnicode);
-        readiness = json_page_readiness_policy(std::move(readinessColumns),
-                                               std::move(readinessRows), budget, validUnicode);
-        result = render_json_page_policy(std::move(columns), std::move(rows), std::move(resolved),
-                                         budget, validUnicode);
-        break;
-    }
-    }
-    if (result.error.empty()) {
-        evaluation.state = JsonViewState::Ready;
-        evaluation.json = fromRust(result.json);
-        return evaluation;
-    }
-    const auto status = fromRust(readiness);
-    if (status == "unavailable")
-        evaluation.state = JsonViewState::Unavailable;
-    else if (status == "needs_deferred" && fromRust(result.error) == "deferred")
-        evaluation.state = JsonViewState::NeedsDeferred;
-    else
-        evaluation.state = JsonViewState::Invalid;
-    const auto unavailable =
-        fromRust(result.error) == "unavailable" ? unavailableDescription(snapshot.rows) : QString{};
-    evaluation.error = unavailable.isEmpty() ? fromRust(result.message) : unavailable;
+    evaluation.state = static_cast<JsonViewState>(result.state);
+    evaluation.json = fromRust(result.json);
+    evaluation.error = fromRust(result.error);
     return evaluation;
 }
 }

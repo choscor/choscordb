@@ -480,9 +480,6 @@
   "desktop/models/result_table_model.cpp": {
     "ResultTableModel::cellData lines": 72
   },
-  "desktop/models/result_table_model_json_bridge.cpp": {
-    "ResultTableModel::evaluateJsonView lines": 87
-  },
   "desktop/tools/preview/preview_capture.cpp": {
     "PreviewWindow::exportCapture lines": 219
   },

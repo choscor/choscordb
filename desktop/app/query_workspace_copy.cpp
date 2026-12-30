@@ -16,15 +16,6 @@
 
 namespace choscordb {
 using query_workspace_detail::text;
-namespace {
-QString copyAssemblyError(const QString& code) {
-    if (code == QLatin1String("too_large"))
-        return QObject::tr("Complete values exceed the 8 MiB copy loading limit.");
-    if (code == QLatin1String("invalid_utf8"))
-        return QObject::tr("The complete text value is not valid UTF-8.");
-    return QObject::tr("Invalid or stale complete value chunk.");
-}
-}
 
 std::optional<ResultTableModel::CopySnapshot>
 QueryWorkspace::formattedCopySnapshot(const QItemSelection& selection, int scope,
@@ -171,7 +162,7 @@ void QueryWorkspace::requestCopyChunk() {
                 auto& current = *pendingCopy_;
                 current.assembling = false;
                 if (!error.isEmpty())
-                    return failCopy(copyAssemblyError(error));
+                    return failCopy(error);
                 current.assembler = job;
                 QTimer::singleShot(0, this, &QueryWorkspace::requestCopyChunk);
             });
@@ -225,7 +216,7 @@ void QueryWorkspace::handleCopyEvent(const BridgeEvent& event) {
                 auto& current = *pendingCopy_;
                 current.assembling = false;
                 if (!result.error.isEmpty())
-                    return failCopy(copyAssemblyError(result.error));
+                    return failCopy(result.error);
                 current.offset = result.receivedBytes;
                 if (result.complete) {
                     if (result.kind == QLatin1String("fallback_text"))

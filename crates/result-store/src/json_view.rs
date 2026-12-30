@@ -19,7 +19,7 @@ pub enum JsonViewReadiness {
     Unavailable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum JsonViewError {
     #[error("invalid JSON view input")]
     InvalidInput,
@@ -31,6 +31,11 @@ pub enum JsonViewError {
     InvalidJson,
     #[error("unavailable value")]
     Unavailable,
+    #[error("unavailable {database_type} value: {reason}")]
+    UnavailableValue {
+        database_type: String,
+        reason: String,
+    },
     #[error("deferred value must be loaded")]
     Deferred,
     #[error("non-finite number cannot be represented as JSON")]
@@ -298,7 +303,13 @@ fn append_cell(
         Value::Real(value) if value.is_finite() => output.push(&real_text(*value)),
         Value::Real(_) => Err(JsonViewError::NonFinite),
         Value::Decimal(value) => output.quoted(value),
-        Value::Unavailable { .. } => Err(JsonViewError::Unavailable),
+        Value::Unavailable {
+            database_type,
+            reason,
+        } => Err(JsonViewError::UnavailableValue {
+            database_type: database_type.clone(),
+            reason: reason.clone(),
+        }),
         Value::FallbackText {
             text,
             database_type,
@@ -475,6 +486,19 @@ pub fn json_page_readiness(
     }
 }
 
+pub fn json_failure_readiness(
+    error: &JsonViewError,
+    readiness: JsonViewReadiness,
+) -> JsonViewReadiness {
+    match readiness {
+        JsonViewReadiness::Unavailable => JsonViewReadiness::Unavailable,
+        JsonViewReadiness::NeedsDeferred if *error == JsonViewError::Deferred => {
+            JsonViewReadiness::NeedsDeferred
+        }
+        _ => JsonViewReadiness::Invalid,
+    }
+}
+
 pub fn render_json_cell(
     column: &Column,
     original: &Value,
@@ -582,6 +606,10 @@ pub fn json_view_error_message(
             "This JSON/JSONB value is invalid or exceeds the 16 MiB JSON limit.".into()
         }
         JsonViewError::Unavailable => "This row contains an unavailable value.".into(),
+        JsonViewError::UnavailableValue {
+            database_type,
+            reason,
+        } => format!("This row contains an unavailable {database_type} value: {reason}"),
         JsonViewError::InvalidInput => format!("This {scope} contains invalid JSON view input."),
     }
 }

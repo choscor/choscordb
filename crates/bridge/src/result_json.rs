@@ -1,9 +1,9 @@
 use crate::{convert, ffi};
 use choscordb_driver_api::{Column, Value};
 use choscordb_result_store::{
-    JsonViewError, JsonViewReadiness, JsonViewRow, json_cell_readiness, json_page_readiness,
-    json_row_readiness, json_view_error_message, render_json_cell, render_json_page,
-    render_json_row,
+    JsonViewError, JsonViewReadiness, JsonViewRow, json_cell_readiness, json_failure_readiness,
+    json_page_readiness, json_row_readiness, json_view_error_message, render_json_cell,
+    render_json_page, render_json_row,
 };
 use std::collections::BTreeMap;
 
@@ -38,104 +38,54 @@ fn row(source: ffi::JsonViewRowDto) -> Result<JsonViewRow, JsonViewError> {
     })
 }
 
-fn readiness(value: JsonViewReadiness) -> String {
-    match value {
-        JsonViewReadiness::Ready => "ready",
-        JsonViewReadiness::NeedsDeferred => "needs_deferred",
-        JsonViewReadiness::Invalid => "invalid",
-        JsonViewReadiness::Unavailable => "unavailable",
+impl Default for ffi::JsonViewStateDto {
+    fn default() -> Self {
+        Self::Invalid
     }
-    .into()
 }
 
-fn error_code(error: JsonViewError) -> String {
-    match error {
-        JsonViewError::InvalidInput => "invalid_input",
-        JsonViewError::InvalidResolution => "invalid_resolution",
-        JsonViewError::IncompleteResolution => "incomplete_resolution",
-        JsonViewError::InvalidJson => "invalid_json",
-        JsonViewError::Unavailable => "unavailable",
-        JsonViewError::Deferred => "deferred",
-        JsonViewError::NonFinite => "non_finite",
-        JsonViewError::DisplayLimit => "display_limit",
-        JsonViewError::EncodedLimit => "encoded_limit",
+impl From<JsonViewReadiness> for ffi::JsonViewStateDto {
+    fn from(readiness: JsonViewReadiness) -> Self {
+        match readiness {
+            JsonViewReadiness::Ready => Self::Ready,
+            JsonViewReadiness::NeedsDeferred => Self::NeedsDeferred,
+            JsonViewReadiness::Invalid => Self::Invalid,
+            JsonViewReadiness::Unavailable => Self::Unavailable,
+        }
     }
-    .into()
 }
 
 fn output(
     result: Result<String, JsonViewError>,
-    budget_bytes: u64,
+    readiness: impl FnOnce() -> JsonViewReadiness,
+    budget: usize,
     cell: bool,
 ) -> ffi::JsonViewResultDto {
     match result {
         Ok(json) => ffi::JsonViewResultDto {
+            state: ffi::JsonViewStateDto::Ready,
             json,
             ..Default::default()
         },
         Err(error) => ffi::JsonViewResultDto {
-            error: error_code(error),
-            message: json_view_error_message(error, budget(budget_bytes), cell),
+            state: json_failure_readiness(&error, readiness()).into(),
+            error: json_view_error_message(error, budget, cell),
             ..Default::default()
         },
     }
 }
 
+fn invalid_input(budget: usize, cell: bool) -> ffi::JsonViewResultDto {
+    output(
+        Err(JsonViewError::InvalidInput),
+        || JsonViewReadiness::Invalid,
+        budget,
+        cell,
+    )
+}
+
 fn budget(bytes: u64) -> usize {
     usize::try_from(bytes).unwrap_or(usize::MAX)
-}
-
-pub fn json_cell_readiness_policy(
-    column_dto: ffi::ColumnDto,
-    cell_dto: ffi::CellDto,
-    valid_unicode: bool,
-) -> String {
-    if !valid_unicode {
-        return readiness(JsonViewReadiness::Invalid);
-    }
-    match value(cell_dto) {
-        Ok(cell) => readiness(json_cell_readiness(&column(column_dto), &cell)),
-        Err(_) => readiness(JsonViewReadiness::Invalid),
-    }
-}
-
-pub fn json_row_readiness_policy(
-    columns: Vec<ffi::ColumnDto>,
-    source: ffi::JsonViewRowDto,
-    budget_bytes: u64,
-    valid_unicode: bool,
-) -> String {
-    if !valid_unicode {
-        return readiness(JsonViewReadiness::Invalid);
-    }
-    match row(source) {
-        Ok(row) => readiness(json_row_readiness(
-            &columns.into_iter().map(column).collect::<Vec<_>>(),
-            &row,
-            budget(budget_bytes),
-        )),
-        Err(_) => readiness(JsonViewReadiness::Invalid),
-    }
-}
-
-pub fn json_page_readiness_policy(
-    columns: Vec<ffi::ColumnDto>,
-    source: Vec<ffi::JsonViewRowDto>,
-    budget_bytes: u64,
-    valid_unicode: bool,
-) -> String {
-    if !valid_unicode {
-        return readiness(JsonViewReadiness::Invalid);
-    }
-    let rows = source.into_iter().map(row).collect::<Result<Vec<_>, _>>();
-    match rows {
-        Ok(rows) => readiness(json_page_readiness(
-            &columns.into_iter().map(column).collect::<Vec<_>>(),
-            &rows,
-            budget(budget_bytes),
-        )),
-        Err(_) => readiness(JsonViewReadiness::Invalid),
-    }
 }
 
 pub fn render_json_cell_policy(
@@ -145,20 +95,24 @@ pub fn render_json_cell_policy(
     budget_bytes: u64,
     valid_unicode: bool,
 ) -> ffi::JsonViewResultDto {
-    if !valid_unicode || resolved.len() > 1 {
-        return output(Err(JsonViewError::InvalidInput), budget_bytes, true);
-    }
+    let budget = budget(budget_bytes);
+    let (true, Ok(original)) = (valid_unicode, value(cell_dto)) else {
+        return invalid_input(budget, true);
+    };
+    let column = column(column_dto);
     let result = (|| {
-        let original = value(cell_dto)?;
+        if resolved.len() > 1 {
+            return Err(JsonViewError::InvalidInput);
+        }
         let resolved = resolved.into_iter().next().map(value).transpose()?;
-        render_json_cell(
-            &column(column_dto),
-            &original,
-            resolved.as_ref(),
-            budget(budget_bytes),
-        )
+        render_json_cell(&column, &original, resolved.as_ref(), budget)
     })();
-    output(result, budget_bytes, true)
+    output(
+        result,
+        || json_cell_readiness(&column, &original),
+        budget,
+        true,
+    )
 }
 
 pub fn render_json_row_policy(
@@ -168,12 +122,12 @@ pub fn render_json_row_policy(
     budget_bytes: u64,
     valid_unicode: bool,
 ) -> ffi::JsonViewResultDto {
-    if !valid_unicode {
-        return output(Err(JsonViewError::InvalidInput), budget_bytes, false);
-    }
+    let budget = budget(budget_bytes);
+    let (true, Ok(row)) = (valid_unicode, row(row_dto)) else {
+        return invalid_input(budget, false);
+    };
+    let columns = columns.into_iter().map(column).collect::<Vec<_>>();
     let result = (|| {
-        let columns = columns.into_iter().map(column).collect::<Vec<_>>();
-        let row = row(row_dto)?;
         let mut values = BTreeMap::new();
         for entry in resolved {
             if entry.row != 0
@@ -184,9 +138,14 @@ pub fn render_json_row_policy(
                 return Err(JsonViewError::InvalidResolution);
             }
         }
-        render_json_row(&columns, &row, &values, budget(budget_bytes))
+        render_json_row(&columns, &row, &values, budget)
     })();
-    output(result, budget_bytes, false)
+    output(
+        result,
+        || json_row_readiness(&columns, &row, budget),
+        budget,
+        false,
+    )
 }
 
 pub fn render_json_page_policy(
@@ -196,12 +155,13 @@ pub fn render_json_page_policy(
     budget_bytes: u64,
     valid_unicode: bool,
 ) -> ffi::JsonViewResultDto {
-    if !valid_unicode {
-        return output(Err(JsonViewError::InvalidInput), budget_bytes, false);
-    }
+    let budget = budget(budget_bytes);
+    let rows = rows.into_iter().map(row).collect::<Result<Vec<_>, _>>();
+    let (true, Ok(rows)) = (valid_unicode, rows) else {
+        return invalid_input(budget, false);
+    };
+    let columns = columns.into_iter().map(column).collect::<Vec<_>>();
     let result = (|| {
-        let columns = columns.into_iter().map(column).collect::<Vec<_>>();
-        let rows = rows.into_iter().map(row).collect::<Result<Vec<_>, _>>()?;
         let mut values = BTreeMap::new();
         for entry in resolved {
             if values
@@ -214,7 +174,12 @@ pub fn render_json_page_policy(
                 return Err(JsonViewError::InvalidResolution);
             }
         }
-        render_json_page(&columns, &rows, &values, budget(budget_bytes))
+        render_json_page(&columns, &rows, &values, budget)
     })();
-    output(result, budget_bytes, false)
+    output(
+        result,
+        || json_page_readiness(&columns, &rows, budget),
+        budget,
+        false,
+    )
 }
