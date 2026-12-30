@@ -105,16 +105,18 @@ void DataSearchWorkspaceTest::anotherScopeStartsWithoutOldResults() {
     QCOMPARE(status(), QString("Searched 1 table · 1 match"));
 }
 void DataSearchWorkspaceTest::closingTheDialogCancelsTheSearch() {
-    QCOMPARE(stage_->runSql("CREATE TABLE big AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT "
-                            "i + 1 FROM n WHERE i < 400000) SELECT i, hex(randomblob(200)) AS t "
-                            "FROM n"),
+    QCOMPARE(stage_->runSql("CREATE VIEW endless AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL "
+                            "SELECT i + 1 FROM n) SELECT i FROM n"),
              QString());
     open();
     auto* field = stage_->find<QLineEdit>("dataSearchText");
-    field->setText("not in the table");
+    field->setText("not in the view");
+    stage_->find<QCheckBox>("dataSearchIncludeViews")->setChecked(true);
+    auto* limit = stage_->find<QComboBox>("dataSearchTimeLimit");
+    limit->setCurrentIndex(limit->findText("No limit"));
     QCOMPARE(stage_->press("dataSearchStart"), QString());
     QCOMPARE(stage_->find<QPushButton>("dataSearchCancel")->text(), QString("Cancel"));
-    QTRY_VERIFY(status().startsWith("Searching"));
+    QTRY_VERIFY(status().startsWith("Searching main.endless"));
     QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
     QVERIFY(!stage_->dialog()->isVisible());
     QTRY_VERIFY(field->isEnabled());
