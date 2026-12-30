@@ -1,4 +1,5 @@
 #include "app/main_window.h"
+#include "app/assistant_questions.h"
 
 #include "app/appearance_controller.h"
 #include "app/editor_preferences.h"
@@ -88,6 +89,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     connectWorkspace(ui, storagePath);
     connectDiagnostics();
     showInternalFaults();
+    new AssistantQuestions(this, workspace_->adapter());
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
     connectDatabaseJobs();

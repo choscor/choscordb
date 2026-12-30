@@ -165,6 +165,7 @@ pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntr
         .into(),
         has_row_count: h.row_count.is_some(),
         row_count: h.row_count.unwrap_or_default(),
+        assistant: h.assistant,
     }
 }
 

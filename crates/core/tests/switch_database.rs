@@ -44,6 +44,7 @@ fn profile(id: &str, path: &Path) -> ConnectionProfile {
         ssh_credential_ref: None,
         ssh_private_key_ref: None,
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 

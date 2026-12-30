@@ -47,6 +47,16 @@ AppearanceLayout appearanceLayout(const AppearanceLayoutDto& dto) {
     assignAppearance(value, dto);
     return value;
 }
+QueryPreferences queryPreferences(const QueryPreferencesDto& dto) {
+    QueryPreferences value;
+    value.version = dto.version;
+    value.pageSize = dto.page_size;
+    value.timeoutSeconds = dto.timeout_seconds;
+    value.connectionTimeoutSeconds = dto.connection_timeout_seconds;
+    value.showSystemSchemas = dto.show_system_schemas;
+    value.stopOnFirstError = dto.stop_on_first_error;
+    return value;
+}
 }
 AppearanceLayout::AppearanceLayout() {
     assignAppearance(*this, appearance_layout_default());
@@ -188,15 +198,9 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                 emit shutdownReady();
             }
         }
+        deliverAssistant(event);
         if (kind == "query_preferences") {
-            QueryPreferences preferences;
-            preferences.version = event.query_preferences.version;
-            preferences.pageSize = event.query_preferences.page_size;
-            preferences.timeoutSeconds = event.query_preferences.timeout_seconds;
-            preferences.connectionTimeoutSeconds =
-                event.query_preferences.connection_timeout_seconds;
-            preferences.showSystemSchemas = event.query_preferences.show_system_schemas;
-            preferences.stopOnFirstError = event.query_preferences.stop_on_first_error;
+            const auto preferences = queryPreferences(event.query_preferences);
             d_->connectionTimeoutSeconds = preferences.connectionTimeoutSeconds;
             emit queryPreferencesReady(event.request_token, preferences);
         } else if (kind == "databases") {
@@ -232,7 +236,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                 entries.push_back({fromRust(h.id),
                                    h.has_profile ? fromRust(h.profile_id) : QString{},
                                    fromRust(h.sql), h.timestamp, h.duration_ms, h.row_count,
-                                   fromRust(h.status), h.has_row_count});
+                                   fromRust(h.status), h.has_row_count, h.assistant});
             if (kind == "history_listed")
                 emit historyListed(event.request_token, entries);
             else

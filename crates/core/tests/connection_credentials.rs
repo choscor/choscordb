@@ -116,6 +116,7 @@ fn profile(driver: &str, authentication: Option<SshAuthentication>) -> Connectio
         tls_credential_ref: None,
         ssh_credential_ref: Some("stale-ssh".into()),
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 #[test]

@@ -19,6 +19,15 @@
 class HistoryTest : public QObject {
     Q_OBJECT
   private slots:
+    void entriesFromAnAssistantAreNamed() {
+        choscordb::SavedHistoryEntry entry;
+        entry.profileId = "shop";
+        const QHash<QString, QString> names{{"shop", "Shop"}};
+        QCOMPARE(choscordb::HistoryModel::connectionLabel(entry, names), QString("Shop"));
+        entry.assistant = true;
+        QCOMPARE(choscordb::HistoryModel::connectionLabel(entry, names),
+                 QString("Shop · AI assistant"));
+    }
     void historyClearSignalsStartBeforeSynchronousRejection() {
         choscordb::EngineAdapter adapter;
         adapter.shutdown();
