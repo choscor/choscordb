@@ -74,3 +74,39 @@ fn duckdb_shorthand_queries_read_without_a_confirmation() {
         );
     }
 }
+
+#[test]
+fn queries_that_change_something_on_the_server_are_not_read_only() {
+    let mysql = SqlDialect::mysql();
+    for (dialect, sql) in [
+        (SqlDialect::Oracle, "SELECT ids.NEXTVAL FROM dual"),
+        (SqlDialect::Oracle, "SELECT ids . \"NEXTVAL\" FROM dual"),
+        (
+            SqlDialect::Oracle,
+            "WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
+        ),
+        (SqlDialect::Standard, "SELECT nextval('ids')"),
+        (SqlDialect::SqlServer, "SELECT NEXT VALUE FOR ids"),
+        (mysql, "SELECT next value for ids"),
+        (mysql, "SELECT setval(ids, 9)"),
+        (mysql, "SELECT asynchronous_connection_failover_reset()"),
+        (mysql, "SELECT INNODB_REDO_LOG_ARCHIVE_START ('a', 'b')"),
+        (mysql, "SELECT keyring_key_remove('key')"),
+        (SqlDialect::ClickHouse, "SELECT generateSerialID('ids')"),
+        (
+            SqlDialect::ClickHouse,
+            "SELECT * FROM queue SETTINGS stream_like_engine_allow_direct_select = 1",
+        ),
+    ] {
+        assert!(!reads_only(sql, dialect), "{sql}");
+    }
+    for (dialect, sql) in [
+        (SqlDialect::Oracle, "SELECT ids.CURRVAL FROM dual"),
+        (SqlDialect::Oracle, "SELECT total(price) FROM orders"),
+        (SqlDialect::Standard, "SELECT nextval FROM stats"),
+        (mysql, "SELECT innodb_pages FROM stats"),
+        (mysql, "SELECT total(price) FROM orders"),
+    ] {
+        assert!(reads_only(sql, dialect), "{sql}");
+    }
+}

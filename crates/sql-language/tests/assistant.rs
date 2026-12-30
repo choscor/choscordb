@@ -151,3 +151,49 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn code_that_the_server_cannot_hold_to_reads_needs_approval() {
+    let mysql = SqlDialect::mysql();
+    for (dialect, sql) in [
+        (mysql, "SELECT total(price) FROM orders"),
+        (mysql, "SELECT shop.count(price) FROM orders"),
+        (mysql, "SELECT `count`(price) FROM orders"),
+        (
+            SqlDialect::Oracle,
+            "SELECT run_any('DELETE FROM t') FROM dual",
+        ),
+        (SqlDialect::Oracle, "SELECT tools.substr('x', 1) FROM dual"),
+        (SqlDialect::Oracle, "SELECT * FROM orders@elsewhere"),
+        (
+            SqlDialect::Oracle,
+            "SELECT * FROM EXTERNAL ((a NUMBER) TYPE oracle_loader)",
+        ),
+        (SqlDialect::ClickHouse, "SELECT * FROM eval('SELECT 1')"),
+        (SqlDialect::ClickHouse, "SELECT * FROM madeLater('host')"),
+        (SqlDialect::ClickHouse, "SELECT aiGenerate('x')"),
+    ] {
+        assert_eq!(assistant_statement(sql, dialect), Ok(Change), "{sql}");
+    }
+    for (dialect, sql) in [
+        (
+            mysql,
+            "WITH a (x, `y`) AS (SELECT 1, 2) SELECT coalesce(x, y) FROM a",
+        ),
+        (mysql, "SELECT t.x FROM (SELECT 1) AS t (x)"),
+        (
+            mysql,
+            "SELECT json_extract(doc, '$.a') FROM t WHERE (a, b) IN ((1, 2))",
+        ),
+        (
+            SqlDialect::Oracle,
+            "SELECT nvl(a, 0) FROM t, u WHERE t.id = u.id (+)",
+        ),
+        (
+            SqlDialect::ClickHouse,
+            "SELECT toYear(day) FROM numbers(10) WHERE number IN (1, 2)",
+        ),
+    ] {
+        assert_eq!(assistant_statement(sql, dialect), Ok(Read), "{sql}");
+    }
+}

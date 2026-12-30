@@ -3,10 +3,19 @@ use choscordb_driver_api::*;
 use choscordb_driver_sqlite::SqliteDriver;
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
-use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
-use std::path::Path;
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+#[path = "support/assistant_client.rs"]
+mod assistant_client;
+use assistant_client::Assistant;
+
+fn cancel(assistant: &mut Assistant, id: u64) {
+    let note = json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
+        "params": {"requestId": id}});
+    writeln!(assistant.input, "{note}").unwrap();
+}
 
 const LIMIT: Duration = Duration::from_secs(10);
 const ENDLESS: &str =
@@ -119,7 +128,7 @@ impl App {
             }
             while position < self.events.len() {
                 if let Some(found) = seen(&self.events[position]) {
-                    self.events.drain(..=position);
+                    self.events.remove(position);
                     return found;
                 }
                 position += 1;
@@ -203,72 +212,6 @@ impl App {
             std::thread::sleep(Duration::from_millis(1));
         }
         Assistant::new(&file)
-    }
-}
-
-struct Assistant {
-    input: PipeWriter,
-    output: BufReader<PipeReader>,
-    id: u64,
-}
-
-impl Assistant {
-    fn new(file: &Path) -> Self {
-        let (near, input) = std::io::pipe().unwrap();
-        let (output, far) = std::io::pipe().unwrap();
-        let file = file.to_owned();
-        std::thread::spawn(move || choscordb_assistant::relay(&file, near, far));
-        Self {
-            input,
-            output: BufReader::new(output),
-            id: 0,
-        }
-    }
-
-    fn send(&mut self, tool: &str, arguments: Json) -> u64 {
-        self.id += 1;
-        let request = json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/call", "params": {
-            "name": tool,
-            "arguments": arguments,
-            "_meta": {
-                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                "io.modelcontextprotocol/clientCapabilities": {},
-            },
-        }});
-        writeln!(self.input, "{request}").unwrap();
-        self.id
-    }
-
-    fn sql(&mut self, tool: &str, sql: &str) -> u64 {
-        self.send(tool, json!({"connection": "shop", "sql": sql}))
-    }
-
-    fn cancel(&mut self, id: u64) {
-        let note = json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
-            "params": {"requestId": id}});
-        writeln!(self.input, "{note}").unwrap();
-    }
-
-    fn answer(&mut self) -> std::result::Result<Json, String> {
-        let mut line = String::new();
-        self.output.read_line(&mut line).unwrap();
-        let answer: Json = serde_json::from_str(&line).unwrap();
-        let text = answer["result"]["content"][0]["text"].as_str().unwrap();
-        if answer["result"]["isError"] == json!(false) {
-            Ok(serde_json::from_str(text).unwrap())
-        } else {
-            Err(text.to_owned())
-        }
-    }
-
-    fn call(&mut self, tool: &str, arguments: Json) -> std::result::Result<Json, String> {
-        self.send(tool, arguments);
-        self.answer()
-    }
-
-    fn run(&mut self, tool: &str, sql: &str) -> std::result::Result<Json, String> {
-        self.sql(tool, sql);
-        self.answer()
     }
 }
 
@@ -502,7 +445,7 @@ fn taking_access_away_closes_the_question_and_stops_the_statement() {
     app.share(AssistantAccess::ReadOnly, SafetyLevel::Silent);
     let id = assistant.sql("run_query", ENDLESS);
     running(&app);
-    assistant.cancel(id);
+    cancel(&mut assistant, id);
     assert_eq!(
         assistant.run("run_query", "SELECT 7").unwrap()["rows"],
         json!([[7]])
