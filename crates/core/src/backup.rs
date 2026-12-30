@@ -10,6 +10,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 pub const MAX_BACKUP_OUTPUT_LINES: usize = 2_000;
+const MAX_NAMED_PARTS: usize = 5;
 pub const MAX_BACKUP_LINE_BYTES: usize = 4_096;
 pub const BACKUP_OUTPUT_TRUNCATED: &str =
     "The output is too long. The tool continues, but ChoscorDB does not show more lines.";
@@ -182,6 +183,8 @@ const LEAVE_OUT: &str = "leave_out";
 const SAME_MOMENT: &str = "same_moment";
 const TABLES_ONLY: &str = "tables_only";
 
+const ONLY_NEW_OBJECTS: &str = "The restore only creates new objects. If the database already has one of them, the restore stops and nothing changes.";
+
 const LEAVE_PARTS_OUT: BackupOption = option(
     LEAVE_OUT,
     "Leave out the parts that ChoscorDB cannot back up",
@@ -251,6 +254,32 @@ impl BackupFamily {
                 SCRIPT_RESTORE
             }
         }
+    }
+    pub fn notes(self, direction: BackupDirection) -> Vec<&'static str> {
+        let (holds, moment) = match self {
+            Self::Oracle => (
+                "The file holds the objects and rows of your own schema. It does not hold users, permissions or storage settings.",
+                None,
+            ),
+            Self::SqlServer => (
+                "The file holds the objects and rows of this database. It does not hold users, permissions, storage settings or database options.",
+                None,
+            ),
+            Self::ClickHouse => (
+                "The file holds the objects and rows of this database. It does not hold users, permissions or functions.",
+                Some(
+                    "ClickHouse reads the tables one after another. A change during the backup can be in one table and not in another.",
+                ),
+            ),
+            _ => return Vec::new(),
+        };
+        match direction {
+            BackupDirection::Backup => std::iter::once(holds).chain(moment).collect(),
+            BackupDirection::Restore => vec![ONLY_NEW_OBJECTS],
+        }
+    }
+    pub fn only_adds(self) -> bool {
+        self.script_product().is_some()
     }
     pub fn uses_tool(self) -> bool {
         !self.is_file() && self.script_product().is_none()
@@ -1022,6 +1051,19 @@ pub fn backup_output_line(line: &[u8]) -> String {
 
 pub fn kept_copy(file: &Path) -> String {
     format!("The database before the restore is in {}.", file.display())
+}
+
+pub fn saved_without(left_out: &[String]) -> String {
+    let named = left_out.iter().take(MAX_NAMED_PARTS);
+    let named: Vec<&str> = named.map(String::as_str).collect();
+    let more = match left_out.len().saturating_sub(MAX_NAMED_PARTS) {
+        0 => String::new(),
+        count => format!("; and {count} more"),
+    };
+    format!(
+        "The backup is complete, but it does not have these parts: {}{more}.",
+        named.join("; ")
+    )
 }
 
 pub fn restored_with_copy(file: &Path) -> String {

@@ -101,7 +101,7 @@ mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, kept_copy, plan_backup, restored_with_copy,
+    backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_without,
 };
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};

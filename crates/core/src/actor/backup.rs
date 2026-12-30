@@ -207,6 +207,7 @@ struct Work<'a, 'b> {
     output: &'a mut Output<'b>,
     stops: &'a Stops,
     restored: Option<BackupEvent>,
+    left_out: Vec<String>,
 }
 
 fn io_error(error: std::io::Error) -> DriverError {
@@ -286,9 +287,10 @@ impl Work<'_, '_> {
         for (table, rows) in saved.tables {
             self.output.line(format!("{table}: {rows} rows")).await;
         }
-        for part in saved.left_out {
+        for part in &saved.left_out {
             self.output.line(format!("Left out: {part}")).await;
         }
+        self.left_out = saved.left_out;
         Ok(())
     }
 
@@ -440,7 +442,7 @@ async fn run_request(
     request: BackupRequest,
     output: &mut Output<'_>,
     stops: &Stops,
-) -> Result<Option<PathBuf>> {
+) -> Result<(Option<PathBuf>, Vec<String>)> {
     let resolved;
     let target = match profile {
         Some(profile) => {
@@ -456,7 +458,7 @@ async fn run_request(
         None => session,
     };
     let Some(family) = target.family() else {
-        return plan_backup(target, &request, None).map(|_| None);
+        return plan_backup(target, &request, None).map(|_| (None, Vec::new()));
     };
     let path = std::env::var_os("PATH");
     plan_backup(target, &request, path.as_deref()).map_err(|error| match request.direction {
@@ -473,8 +475,10 @@ async fn run_request(
         output,
         stops,
         restored: None,
+        left_out: Vec::new(),
     };
-    work.perform(&request).await
+    let kept = work.perform(&request).await?;
+    Ok((kept, work.left_out))
 }
 
 pub(super) async fn run(
@@ -495,7 +499,11 @@ pub(super) async fn run(
     send(
         events,
         match outcome {
-            Ok(kept) => Event::BackupFinished { run, kept },
+            Ok((kept, left_out)) => Event::BackupFinished {
+                run,
+                kept,
+                left_out,
+            },
             Err(error) => Event::BackupFailed { run, error },
         },
     )

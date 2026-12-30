@@ -28,8 +28,16 @@ struct Pair {
 }
 
 pub fn wait(engine: &mut Engine, wanted: impl Fn(&Event) -> bool) -> Check<Event> {
+    wait_within(engine, WAIT, wanted)
+}
+
+pub fn wait_within(
+    engine: &mut Engine,
+    limit: Duration,
+    wanted: impl Fn(&Event) -> bool,
+) -> Check<Event> {
     let started = Instant::now();
-    while started.elapsed() < WAIT {
+    while started.elapsed() < limit {
         match engine.try_event() {
             Some(event) if wanted(&event) => return Ok(event),
             Some(Event::ConnectionFailed { error, .. } | Event::QueryFailed { error, .. }) => {

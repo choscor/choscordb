@@ -1,5 +1,5 @@
 use super::{ffi, pack};
-use choscordb_core::{Event, restored_with_copy};
+use choscordb_core::{Event, restored_with_copy, saved_without};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -233,9 +233,14 @@ fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
     kept: Option<&std::path::Path>,
+    left_out: &[String],
 ) -> &'static str {
     e.id = pack(run);
-    e.object = kept.map(restored_with_copy).unwrap_or_default();
+    e.object = match kept {
+        Some(file) => restored_with_copy(file),
+        None if left_out.is_empty() => String::new(),
+        None => saved_without(left_out),
+    };
     "backup_finished"
 }
 
@@ -246,7 +251,11 @@ fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
             e.object = line;
             "backup_output"
         }
-        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFinished {
+            run,
+            kept,
+            left_out,
+        } => backup_finished(e, run, kept.as_deref(), &left_out),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(e, err);

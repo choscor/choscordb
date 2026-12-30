@@ -65,6 +65,13 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
         options_.append({option.code, box});
     }
 
+    if (!form_.notes.isEmpty()) {
+        auto* notes = createDescription(form_.notes.join(QLatin1Char('\n')), body);
+        notes->setObjectName("backupNotes");
+        notes->setWordWrap(true);
+        form->addRow(QString(), notes);
+    }
+
     output_->setObjectName("backupOutput");
     output_->setAccessibleName(tr("Tool output"));
     design::configureCodePreview(*output_);
@@ -107,8 +114,8 @@ bool BackupDialog::canStart() const {
 void BackupDialog::start() {
     if (!adapter() || isRunning())
         return;
-    if (!confirmJob(target_.safety, target_.restore ? GatedJob::Restore : GatedJob::Backup,
-                    validation_))
+    const auto restore = form_.onlyAdds ? GatedJob::RestoreNew : GatedJob::Restore;
+    if (!confirmJob(target_.safety, target_.restore ? restore : GatedJob::Backup, validation_))
         return;
     if (!apply(ExportEvent::Submit))
         return;

@@ -552,7 +552,7 @@ fn the_engine_backs_up_a_sqlite_database_into_a_new_file() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     let event = wait(&mut engine, settled);
     assert!(
-        matches!(event, Event::BackupFinished { run: done, kept: None } if done == run),
+        matches!(event, Event::BackupFinished { run: done, kept: None, .. } if done == run),
         "{event:?}"
     );
     let rows: i64 = rusqlite::Connection::open(&backup)

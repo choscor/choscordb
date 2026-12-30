@@ -343,8 +343,9 @@ impl Connection for ClickHouseConnection {
         .await
     }
     async fn backup_script(&mut self) -> Result<BackupScript> {
-        self.inspect(Box::new(|client| Box::pin(backup::load(client))))
-            .await
+        let cancel = self.take_cancellation()?;
+        let job: Job<BackupScript> = Box::new(|client| Box::pin(backup::load(client)));
+        self.session.call(Guard::cancelled_by(cancel), job).await
     }
     async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
         let cancel = self.take_cancellation()?;

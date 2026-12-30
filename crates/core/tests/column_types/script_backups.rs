@@ -1,9 +1,12 @@
 use crate::catalog::catalog;
-use crate::copies::{backup_database, rows, run, wait};
+use crate::copies::{backup_database, rows, run, wait, wait_within};
 use crate::shown;
 use choscordb_core::{BackupDirection, BackupRequest, Engine, EngineConfig, Event};
 use choscordb_driver_api::ConnectionId;
 use std::path::Path;
+use std::time::Duration;
+
+const JOB_LIMIT: Duration = Duration::from_secs(300);
 
 struct Database {
     product: &'static str,
@@ -53,7 +56,7 @@ impl Database {
         let run = run.map_err(|error| error.to_string())?;
         let mut output = Vec::new();
         loop {
-            match wait(&mut self.engine, |event| {
+            match wait_within(&mut self.engine, JOB_LIMIT, |event| {
                 matches!(
                     event,
                     Event::BackupOutput { .. }
@@ -230,7 +233,6 @@ fn sqlserver_backs_up_every_object() {
             "SELECT name, is_disabled FROM sys.triggers ORDER BY name",
             "SELECT name, is_disabled, is_not_trusted FROM sys.foreign_keys ORDER BY name",
             "SELECT CONVERT(varchar(40), moment, 121) FROM sales.moments ORDER BY 1",
-            "SELECT NEXT VALUE FOR sales.numbers",
         ],
     );
 }

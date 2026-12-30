@@ -422,7 +422,8 @@ impl Connection for OracleConnection {
         ddl::object_ddl(self.conn()?, object).await
     }
     async fn backup_script(&mut self) -> Result<BackupScript> {
-        backup::load(self.conn()?).await
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
+        backup::load(self.conn()?, &cancel).await
     }
     async fn load_object_graph(&mut self, object: &ObjectId) -> Result<ObjectGraph> {
         graph::load_object_graph(self.conn()?, object).await

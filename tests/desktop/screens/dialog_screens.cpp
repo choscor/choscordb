@@ -214,6 +214,18 @@ const QList<Screen>& dialogScreens() {
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
          }},
+        {"back-up-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "sqlserver", {}, "shop", false},
+                 &stage.window()));
+         }},
+        {"restore-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "clickhouse", {}, "shop", true},
+                 &stage.window()));
+         }},
         {"copy-tables",
          [](ScreenStage& stage) {
              const MigrationSource source{stage.connection(),

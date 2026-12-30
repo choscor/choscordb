@@ -2,8 +2,8 @@ use crate::metadata::{bounded, column_type, text_rows};
 use crate::object::quote;
 use crate::session::{Guard, call};
 use choscordb_driver_api::{
-    BackupColumn, BackupInsert, BackupObject, BackupRows, BackupScript, DriverError, ErrorKind,
-    Result, dependencies_first,
+    BackupColumn, BackupInsert, BackupObject, BackupRows, BackupScript, CancelSignal, DriverError,
+    ErrorKind, Result, dependencies_first,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -453,13 +453,22 @@ fn write(conn: &oracle::Connection, catalog: &Catalog) -> oracle::Result<BackupS
     Ok(writer.script)
 }
 
-pub(crate) async fn load(conn: &Arc<oracle::Connection>) -> Result<BackupScript> {
-    let catalog = call(conn, Guard::NONE, catalog).await?.checked()?;
-    call(conn, Guard::NONE, move |conn| {
-        conn.execute(TRANSFORM, &[])?;
-        let script = write(conn, &catalog);
-        conn.execute(DEFAULT_TRANSFORM, &[])?;
-        script
+pub(crate) async fn load(
+    conn: &Arc<oracle::Connection>,
+    cancel: &CancelSignal,
+) -> Result<BackupScript> {
+    let guard = || Guard {
+        cancel: Some(cancel),
+        deadline: None,
+    };
+    let catalog = call(conn, guard(), catalog).await?.checked()?;
+    call(conn, Guard::NONE, |conn| conn.execute(TRANSFORM, &[])).await?;
+    let script = call(conn, guard(), move |conn| write(conn, &catalog)).await;
+    let reset = call(conn, Guard::NONE, |conn| {
+        conn.execute(DEFAULT_TRANSFORM, &[])
     })
-    .await
+    .await;
+    let script = script?;
+    reset?;
+    Ok(script)
 }
