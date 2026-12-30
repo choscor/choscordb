@@ -115,6 +115,7 @@ constexpr IconName iconNames[] = {
     {Icon::ArrowDown, QLatin1String("arrow-down")},
     {Icon::Undo, QLatin1String("arrow-u-up-left")},
     {Icon::Redo, QLatin1String("arrow-u-up-right")},
+    {Icon::SidePanel, QLatin1String("square-split-horizontal")},
     {Icon::AppMark, QLatin1String("app-mark")},
     {Icon::Run, QLatin1String("play")},
     {Icon::Cancel, QLatin1String("stop")},

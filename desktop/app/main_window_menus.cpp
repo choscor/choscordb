@@ -22,10 +22,11 @@
 namespace choscordb {
 namespace {
 using GridCommand = QueryWorkspace::GridCommand;
-constexpr std::array rowCommands{
-    GridCommand::AddRow,     GridCommand::DuplicateRow, GridCommand::EditCell,
-    GridCommand::SetNull,    GridCommand::DeleteRows,   GridCommand::RestoreRows,
-    GridCommand::ApplyEdits, GridCommand::DiscardEdits, GridCommand::ChooseColumns};
+constexpr std::array rowCommands{GridCommand::AddRow,     GridCommand::DuplicateRow,
+                                 GridCommand::EditCell,   GridCommand::SetNull,
+                                 GridCommand::DeleteRows, GridCommand::RestoreRows,
+                                 GridCommand::ApplyEdits, GridCommand::DiscardEdits,
+                                 GridCommand::RowPanel,   GridCommand::ChooseColumns};
 constexpr int numberedTabs = 9;
 QKeySequence platformKey(const char* macos, const char* other) {
 #ifdef Q_OS_MACOS
@@ -263,7 +264,7 @@ void MainWindow::fillRowsMenu(QMenu& menu) {
         return findChild<QAction*>(name, Qt::FindDirectChildrenOnly);
     };
     for (const auto id : rowCommands) {
-        if (id == GridCommand::ApplyEdits || id == GridCommand::ChooseColumns)
+        if (id == GridCommand::ApplyEdits || id == GridCommand::RowPanel)
             menu.addSeparator();
         auto* action = menu.addAction(QString());
         action->setObjectName(QStringLiteral("rows_") + QueryWorkspace::gridCommandId(id));

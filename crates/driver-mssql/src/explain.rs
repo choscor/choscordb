@@ -17,14 +17,14 @@ const NEEDED: [&str; 9] = [
     "StmtId",
 ];
 
-fn number(text: Option<&String>) -> Value {
+pub(crate) fn number(text: Option<&str>) -> Value {
     match text.map(|text| (text, text.parse::<f64>())) {
         None => Value::Null,
         Some((_, Ok(value))) if value.fract() == 0.0 && value.abs() < 1e15 => {
             Value::Integer(value as i64)
         }
         Some((_, Ok(value))) => Value::Decimal(format!("{value:.4}")),
-        Some((text, Err(_))) => Value::Text(text.clone()),
+        Some((text, Err(_))) => Value::Text(text.to_owned()),
     }
 }
 
@@ -72,8 +72,8 @@ pub(crate) fn plan_rows(columns: &[usize; 9], rows: &[Texts]) -> Result<Vec<Row>
             Value::Integer(depth),
             Value::Text(operation),
             Value::Text(name),
-            number(field(6)),
-            number(field(5)),
+            number(field(6).map(String::as_str)),
+            number(field(5).map(String::as_str)),
             if detail.is_empty() {
                 Value::Null
             } else {
@@ -116,14 +116,15 @@ async fn showplan(db: &mut Db, statement: &str) -> Result<Vec<Row>> {
     }
 }
 
-pub(crate) async fn explain(db: &mut Db, statement: &str) -> Result<Vec<Row>> {
+pub(crate) fn one_batch(statement: &str) -> Result<&str> {
     let batches = choscordb_sql_language::tsql_batches(statement).map_err(|e| invalid(&e))?;
     let [batch] = batches.as_slice() else {
         return Err(invalid("Explain one batch at a time"));
     };
-    let statement = &statement[batch.range.clone()];
-    db.run("SET SHOWPLAN_ALL ON").await?;
-    let plan = showplan(db, statement).await;
+    Ok(&statement[batch.range.clone()])
+}
+
+pub(crate) async fn restore(db: &mut Db, setting: &str) -> Result<()> {
     if db.client.command_is_busy() {
         db.client
             .close_query()
@@ -131,7 +132,14 @@ pub(crate) async fn explain(db: &mut Db, statement: &str) -> Result<Vec<Row>> {
             .map_err(crate::error::from_tds)?;
     }
     db.rearm();
-    db.run("SET SHOWPLAN_ALL OFF").await?;
+    db.run(setting).await
+}
+
+pub(crate) async fn explain(db: &mut Db, statement: &str) -> Result<Vec<Row>> {
+    let statement = one_batch(statement)?;
+    db.run("SET SHOWPLAN_ALL ON").await?;
+    let plan = showplan(db, statement).await;
+    restore(db, "SET SHOWPLAN_ALL OFF").await?;
     plan
 }
 

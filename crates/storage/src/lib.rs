@@ -13,6 +13,7 @@ pub use appearance::{
 };
 use choscordb_driver_api::{ConnectionOptions, DISK_FULL, DISK_NOT_SAVED, Secret, disk_failure};
 pub use choscordb_driver_api::{OracleService, SshTunnel, TlsMode};
+use choscordb_sqlite_counters::quiet;
 pub use metadata_cache::{CachedChild, METADATA_CACHE_SECONDS};
 pub use preferences::{
     DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT, EDITOR_PREFERENCES_VERSION, EditorPreferences,
@@ -568,10 +569,10 @@ impl Storage {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         #[cfg(unix)]
         make_private(path.as_ref()).map_err(StorageError::PrivateFile)?;
-        Self::initialize(Connection::open(path)?)
+        Self::initialize(quiet(Connection::open(path)?)?)
     }
     pub fn in_memory() -> Result<Self> {
-        Self::initialize(Connection::open_in_memory()?)
+        Self::initialize(quiet(Connection::open_in_memory()?)?)
     }
     fn initialize(mut db: Connection) -> Result<Self> {
         db.busy_timeout(std::time::Duration::from_secs(5))?;

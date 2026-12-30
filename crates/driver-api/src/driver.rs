@@ -457,6 +457,9 @@ pub trait Connection: Send {
     async fn explain_plan_rows(&mut self, _statement: &str) -> Result<Option<Vec<Row>>> {
         Ok(None)
     }
+    async fn measure_plan(&mut self, _statement: &str) -> Result<Option<crate::MeasuredSteps>> {
+        Ok(None)
+    }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
         Ok(None)
     }

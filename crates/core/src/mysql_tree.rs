@@ -1,5 +1,5 @@
 use crate::explain::{PlanNode, Step, UNREADABLE, push_measured};
-use crate::plan_timing::RawTiming;
+use choscordb_driver_api::StepMeasurement;
 
 const INDENT: usize = 4;
 const NEVER: &str = "(never executed)";
@@ -8,7 +8,7 @@ struct Line<'a> {
     label: &'a str,
     cost: String,
     rows: String,
-    raw: Option<RawTiming>,
+    raw: Option<StepMeasurement>,
 }
 
 fn group<'a>(text: &'a str, open: &str) -> Option<(&'a str, &'a str)> {
@@ -28,21 +28,21 @@ fn number(group: &str, name: &str) -> Option<f64> {
     field(group, name)?.parse().ok()
 }
 
-fn timing(actual: &str) -> Option<RawTiming> {
+fn timing(actual: &str) -> Option<StepMeasurement> {
     let loops = number(actual, "loops")?;
     let last = field(actual, "time").and_then(|time| time.split_once("..")?.1.parse::<f64>().ok());
-    Some(RawTiming {
+    Some(StepMeasurement {
         with_children_ms: last.map(|last| last * loops),
         rows: number(actual, "rows").map(|rows| rows * loops),
         loops,
-        ..RawTiming::default()
+        ..StepMeasurement::default()
     })
 }
 
 fn line(text: &str) -> Line<'_> {
     let text = text.trim_end();
     let (text, raw) = match text.strip_suffix(NEVER) {
-        Some(rest) => (rest, Some(RawTiming::default())),
+        Some(rest) => (rest, Some(StepMeasurement::default())),
         None => match group(text, "(actual ") {
             Some((rest, actual)) => (rest, timing(actual)),
             None => (text, None),

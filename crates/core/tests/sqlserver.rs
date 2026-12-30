@@ -1,5 +1,8 @@
+mod measured_plan;
+
 use choscordb_core::{ConnectionProfile, Engine, Event, ProfileConfiguration};
 use choscordb_driver_api::{PageSize, QueryOptions, Secret, TlsMode};
+use choscordb_sql_language::SqlDialect;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -189,4 +192,52 @@ fn sqlserver_profile_with_an_unknown_database_fails_with_a_typed_error() {
         );
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+#[test]
+#[ignore = "requires a disposable SQL Server named by CHOSCORDB_TEST_SQLSERVER"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let fixture = fixture();
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![Arc::new(choscordb_driver_mssql::SqlServerDriver)],
+    )
+    .unwrap();
+    let connection = engine
+        .connect_profile(profile(fixture.configuration), Some(fixture.password))
+        .unwrap();
+    until(
+        &mut engine,
+        |event| matches!(event, Event::Connected { connection: id, .. } if *id == connection),
+    );
+    let numbers = "SELECT TOP (20000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS n FROM sys.all_columns a CROSS JOIN sys.all_columns b";
+    let quick =
+        format!("SELECT n % 3 AS k, COUNT(*) AS c FROM ({numbers}) t GROUP BY n % 3 ORDER BY c");
+    let slow = "SELECT COUNT_BIG(*) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c WHERE a.name + b.name + c.name LIKE '%choscordb%'";
+    let plan = measured_plan::times_each_step_and_a_stop_keeps_the_connection(
+        &mut engine,
+        connection,
+        SqlDialect::SqlServer,
+        (&quick, slow),
+    );
+    assert!(
+        plan.summary
+            .ends_with("SQL Server measures in whole milliseconds."),
+        "{plan:?}"
+    );
+    let query = engine
+        .execute(
+            connection,
+            "SELECT 1 AS one".into(),
+            QueryOptions::default(),
+        )
+        .unwrap();
+    let Event::Schema { columns, .. } = until(
+        &mut engine,
+        |event| matches!(event, Event::Schema { query: id, .. } if *id == query),
+    ) else {
+        unreachable!()
+    };
+    assert_eq!(columns.len(), 1);
+    assert_eq!(columns[0].name, "one");
 }

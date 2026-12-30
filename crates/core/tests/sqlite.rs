@@ -1,3 +1,5 @@
+mod measured_plan;
+
 use choscordb_core::*;
 use choscordb_driver_api::*;
 use choscordb_driver_sqlite::SqliteDriver;
@@ -886,4 +888,38 @@ fn sqlite_connection_lists_sibling_database_files() {
         assert!(Instant::now() < deadline, "database list timed out");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+#[test]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let mut engine = Engine::new(EngineConfig::default(), vec![Arc::new(SqliteDriver)]).unwrap();
+    let connection = engine
+        .connect(
+            "sqlite",
+            ConnectionOptions::Sqlite {
+                path: ":memory:".into(),
+                read_only: false,
+            },
+        )
+        .unwrap();
+    let numbers = |last: u64| {
+        format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {last}) SELECT count(*) FROM n"
+        )
+    };
+    let plan = measured_plan::times_each_step_and_a_stop_keeps_the_connection(
+        &mut engine,
+        connection,
+        choscordb_sql_language::SqlDialect::Standard,
+        (&numbers(3), &numbers(10_000_000_000)),
+    );
+    assert_eq!(
+        plan.nodes.last().unwrap().operation,
+        "Expressions and other work"
+    );
+    assert!(
+        plan.summary
+            .ends_with("SQLite runs slower while it measures."),
+        "{plan:?}"
+    );
 }

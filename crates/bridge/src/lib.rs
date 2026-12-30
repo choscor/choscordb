@@ -31,6 +31,8 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod row_panel;
+pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
 mod workspace_recovery;
 pub use workspace_recovery::{
     RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
@@ -1865,6 +1867,30 @@ pub mod ffi {
         closing: bool,
         can_close: bool,
     }
+    enum RowPanelEventDto {
+        OpenWithRow,
+        OpenWithoutRow,
+        Close,
+        RowChosen,
+        RowLost,
+        EditStarted,
+        EditEnded,
+    }
+    #[derive(Debug)]
+    enum RowPanelEffectDto {
+        None,
+        ShowRow,
+        ShowEmpty,
+        Hide,
+        SaveDraftThenShowRow,
+        SaveDraftThenHide,
+        DropDraftThenShowEmpty,
+    }
+    struct RowPanelStepDto {
+        allowed: bool,
+        effect: RowPanelEffectDto,
+        error: String,
+    }
     enum GridHistoryActionDto {
         EditCell,
         SetNull,
@@ -2564,6 +2590,9 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustRowPanel;
+        fn row_panel_new() -> Box<RustRowPanel>;
+        fn row_panel_step(panel: &mut RustRowPanel, event: RowPanelEventDto) -> RowPanelStepDto;
         type RustWorkspaceRecovery;
         fn workspace_recovery_new() -> Box<RustWorkspaceRecovery>;
         fn workspace_recovery_step(
