@@ -288,6 +288,9 @@ pub trait DatabaseDriver: Send + Sync {
     fn structure_dialect(&self) -> Option<&'static dyn crate::StructureDialect> {
         None
     }
+    fn search_dialect(&self) -> Option<&'static dyn crate::SearchDialect> {
+        None
+    }
 }
 #[async_trait]
 pub trait CancelHandle: Send + Sync {
@@ -308,6 +311,9 @@ pub trait SessionOpener: Send + Sync {
 pub trait Connection: Send {
     fn sibling_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
         None
+    }
+    fn search_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
+        self.sibling_sessions()
     }
     fn read_only_session_sql(&self) -> Option<&'static str> {
         None

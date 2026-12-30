@@ -1,3 +1,5 @@
+mod search;
+pub use search::SqlServerSearch;
 mod catalog;
 mod ddl;
 mod editing;
@@ -57,6 +59,9 @@ impl DatabaseDriver for SqlServerDriver {
             database_specific_objects: false,
             ddl: true,
         }
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&SqlServerSearch)
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::SqlServerStructure)

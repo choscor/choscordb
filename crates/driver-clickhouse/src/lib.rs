@@ -1,3 +1,5 @@
+mod search;
+pub use search::ClickHouseSearch;
 mod catalog;
 mod ddl;
 mod editing;
@@ -55,6 +57,9 @@ impl DatabaseDriver for ClickHouseDriver {
             database_specific_objects: true,
             ddl: true,
         }
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&ClickHouseSearch)
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::ClickHouseStructure)

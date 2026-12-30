@@ -1,23 +1,27 @@
 use choscordb_core::{
-    ConnectionProfile, CsvOptions, CsvReadOptions, DatabaseActionKind, DatabaseActionRequest,
-    Engine, Event, ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, PostgresTls,
-    ProfileConfiguration, ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun,
-    TableExportDestination, TableExportFormat, TableExportObject, TableExportRequest,
-    TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
+    ConnectionProfile, CsvOptions, CsvReadOptions, DataSearchRequest, DatabaseActionKind,
+    DatabaseActionRequest, Engine, Event, ImportEncoding, ImportFile, ImportFileFormat,
+    ImportMapping, PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel, SearchMode,
+    SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat, TableExportObject,
+    TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
     plan_database_action, plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, EditBatch, ErrorKind, GridCellExpression, GridEditColumn,
     GridEditDriver, GridEditRequest, GridEditRow, ImportConflict, MetadataAvailability, ObjectId,
-    ObjectKind, PageSize, QueryOptions, SchemaObject, Secret, SetValueKind, SetValueOutcome,
-    StructureChange, StructureChangeKind, StructureColumn, StructureTable, TlsMode, Value,
-    grid_set_value, plan_grid_edits, plan_structure,
+    ObjectKind, PageSize, QueryOptions, SchemaObject, SearchScope, Secret, SetValueKind,
+    SetValueOutcome, StructureChange, StructureChangeKind, StructureColumn, StructureTable,
+    TlsMode, Value, grid_set_value, plan_grid_edits, plan_structure,
 };
 use choscordb_sql_language::{MysqlSqlMode, SqlDialect, statement_ranges};
 #[path = "../../driver-mysql/tests/support/server.rs"]
 mod server;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
+
+#[path = "support/search.rs"]
+mod search;
+use search::{Found, contains, hit};
 
 fn until(engine: &mut Engine, predicate: impl Fn(&Event) -> bool) -> Event {
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -1516,4 +1520,71 @@ fn an_import_counts_each_written_file_row_once_for_each_conflict_policy() {
             (ImportConflict::Replace, Ok(1)),
         ]
     );
+}
+
+#[test]
+#[ignore = "requires disposable MySQL server on localhost:33306"]
+fn a_data_search_reads_each_type_and_opens_each_match() {
+    let (mut engine, connection) = connect();
+    for sql in [
+        "DROP DATABASE IF EXISTS search_fixture",
+        "CREATE DATABASE search_fixture",
+        "CREATE TABLE search_fixture.typed (id INT PRIMARY KEY, small SMALLINT, amount DECIMAL(9,2), ratio FLOAT, day DATE, at DATETIME, doc JSON, feeling ENUM('happy','sad 42'), raw_data BLOB, title VARCHAR(40), old VARCHAR(40) CHARACTER SET latin1)",
+        "INSERT INTO search_fixture.typed VALUES (1, 42, 42.50, 0.1, '2042-01-01', '2042-01-01 00:00:00', '{\"a\": \"42\"}', 'sad 42', '42', 'Room \\\\42''s', 'Caf\u{e9} 42')",
+        "CREATE TABLE search_fixture.other (code VARCHAR(9), line INT, note TEXT, PRIMARY KEY (code, line))",
+        "INSERT INTO search_fixture.other VALUES ('A', 1, 'a NEEDLE_1'), ('A', 2, 'needleX1')",
+        "CREATE VIEW search_fixture.seen AS SELECT note FROM search_fixture.other",
+    ] {
+        rows(&mut engine, connection, sql);
+    }
+    let within = |request: DataSearchRequest| DataSearchRequest {
+        scope: SearchScope {
+            schema: Some("search_fixture".into()),
+            table: None,
+        },
+        ..request
+    };
+    let found = search::run(&mut engine, connection, within(contains("needle_1")));
+    assert_eq!(
+        found.matches,
+        [hit(
+            "search_fixture.other",
+            "note",
+            "a NEEDLE_1",
+            "code = A, line = 1"
+        )]
+    );
+    assert_eq!(
+        found.status.text,
+        "Searched all 2 tables · 1 match · 1 view not included"
+    );
+    let found = search::run(&mut engine, connection, within(contains("42")));
+    let columns =
+        |found: &Found| -> Vec<String> { found.matches.iter().map(|hit| hit.1.clone()).collect() };
+    assert_eq!(
+        columns(&found),
+        [
+            "amount", "at", "day", "doc", "feeling", "old", "small", "title"
+        ]
+    );
+    assert_eq!(found.gaps[0].1, "Binary data is not searched: raw_data.");
+    for sql in found.sql {
+        assert_eq!(rows(&mut engine, connection, &sql).len(), 1, "{sql}");
+    }
+    for (text, column) in [
+        ("42", "small"),
+        ("42.5", "amount"),
+        ("0.1", "ratio"),
+        ("sad 42", "feeling"),
+        ("Room \\42's", "title"),
+        ("Caf\u{e9} 42", "old"),
+    ] {
+        let exact = DataSearchRequest {
+            mode: SearchMode::Exact,
+            ..within(contains(text))
+        };
+        let found = search::run(&mut engine, connection, exact);
+        assert_eq!(columns(&found).join(","), column, "{text}: {found:?}");
+    }
+    rows(&mut engine, connection, "DROP DATABASE search_fixture");
 }

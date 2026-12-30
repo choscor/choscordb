@@ -205,6 +205,10 @@ pub enum Event {
         request_token: u64,
         error: DriverError,
     },
+    DataSearch {
+        search: ExportId,
+        update: Box<crate::DataSearchUpdate>,
+    },
     TableExportProgress {
         export: ExportId,
         completed: u64,

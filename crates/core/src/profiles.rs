@@ -1303,6 +1303,9 @@ impl DatabaseDriver for ProfileDriver {
     fn capabilities(&self) -> DriverCapabilities {
         self.inner.capabilities()
     }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        self.inner.search_dialect()
+    }
     async fn connect(
         &self,
         options: ConnectionOptions,

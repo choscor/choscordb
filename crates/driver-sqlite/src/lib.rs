@@ -1,3 +1,5 @@
+mod search;
+pub use search::SqliteSearch;
 mod structure;
 pub use structure::SqliteStructure;
 mod columns;
@@ -125,6 +127,9 @@ impl DatabaseDriver for SqliteDriver {
     fn id(&self) -> &'static str {
         "sqlite"
     }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&SqliteSearch)
+    }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&SqliteStructure)
     }
@@ -164,8 +169,28 @@ impl DatabaseDriver for SqliteDriver {
         .map_err(|_| DriverError::new(ErrorKind::Timeout, "SQLite connection timed out"))?
     }
 }
+struct ReadSessions(std::path::PathBuf);
+#[async_trait]
+impl SessionOpener for ReadSessions {
+    async fn open(&self) -> Result<Box<dyn Connection>> {
+        SqliteDriver
+            .connect(ConnectionOptions::Sqlite {
+                path: self.0.clone(),
+                read_only: true,
+            })
+            .await
+    }
+}
 #[async_trait]
 impl Connection for SqliteConnection {
+    fn search_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
+        let name = self.path.to_string_lossy();
+        let uri = name.starts_with("file:");
+        let private = name.is_empty()
+            || name == ":memory:"
+            || uri && (name.contains(":memory:") || name.contains("mode=memory"));
+        (!private).then(|| Arc::new(ReadSessions(self.path.clone())) as Arc<dyn SessionOpener>)
+    }
     fn read_only_session_sql(&self) -> Option<&'static str> {
         Some("PRAGMA query_only = ON")
     }
