@@ -1,12 +1,12 @@
 #pragma once
 
+#include "design_system/tree/navigation_tree_view.h"
 #include <QPersistentModelIndex>
-#include <QTreeWidget>
 #include <optional>
 
 namespace choscordb {
 
-class SavedSqlTree final : public QTreeWidget {
+class SavedSqlTree final : public design::NavigationTree<QTreeWidget> {
     Q_OBJECT
 
   public:
@@ -36,6 +36,7 @@ class SavedSqlTree final : public QTreeWidget {
     };
     std::optional<DropTarget> dropTargetAt(const QPoint& position, const QMimeData& mime) const;
     QRect dropTargetRect() const;
+    QRect rowRect(const QModelIndex& index) const;
     void setDropTarget(std::optional<DropTarget> target);
     std::optional<DropTarget> dropTarget_;
 };
