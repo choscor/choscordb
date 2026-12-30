@@ -86,6 +86,7 @@ shortcut_commands! {
     OpenHelp => "open_help",
     PreviousArea => "previous_area",
     NextArea => "next_area",
+    OpenDataFile => "open_data_file",
     SelectTab1 => "select_tab_1",
     SelectTab2 => "select_tab_2",
     SelectTab3 => "select_tab_3",

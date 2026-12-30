@@ -2,7 +2,9 @@
 #include "bridge/engine_adapter.h"
 #include "design_system/menu/menu.h"
 #include "design_system/theme.h"
+#include "widgets/document_io/local_files.h"
 #include <QContextMenuEvent>
+#include <QDragMoveEvent>
 #include <QEvent>
 #include <QFontDatabase>
 #include <QFutureWatcher>
@@ -56,6 +58,13 @@ SqlEditor::SqlEditor(QWidget* parent) : QsciScintilla(parent) {
     applyPalette();
 }
 bool SqlEditor::viewportEvent(QEvent* event) {
+    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) {
+        const auto* drag = static_cast<QDragMoveEvent*>(event);
+        if (!dataFiles(*drag->mimeData()).isEmpty()) {
+            event->ignore();
+            return false;
+        }
+    }
     if (event->type() == QEvent::ContextMenu) {
         auto* context = static_cast<QContextMenuEvent*>(event);
         if (!contextActions_.isEmpty()) {

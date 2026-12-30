@@ -231,7 +231,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                 entries.push_back({fromRust(h.id),
                                    h.has_profile ? fromRust(h.profile_id) : QString{},
                                    fromRust(h.sql), h.timestamp, h.duration_ms, h.row_count,
-                                   fromRust(h.status), h.has_row_count});
+                                   fromRust(h.status), h.has_row_count, fromRust(h.profile_name)});
             if (kind == "history_listed")
                 emit historyListed(event.request_token, entries);
             else

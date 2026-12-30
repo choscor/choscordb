@@ -13,8 +13,10 @@ const SavedHistoryEntry* HistoryModel::entry(int row) const {
 }
 QString HistoryModel::connectionLabel(const SavedHistoryEntry& entry,
                                       const QHash<QString, QString>& profileNames) {
-    return entry.profileId.isEmpty() ? tr("Unsaved connection")
-                                     : profileNames.value(entry.profileId, entry.profileId);
+    if (entry.profileId.isEmpty())
+        return tr("Unsaved connection");
+    return profileNames.value(entry.profileId,
+                              entry.profileName.isEmpty() ? entry.profileId : entry.profileName);
 }
 void HistoryModel::setEntries(QList<SavedHistoryEntry> entries) {
     beginResetModel();

@@ -1,25 +1,17 @@
 #include "widgets/saved_sql_tree/saved_sql_tree.h"
 
 #include "bridge/engine_adapter.h"
+#include "widgets/document_io/local_files.h"
 #include <QCursor>
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QPainter>
 #include <QStyleOption>
-#include <QUrl>
 
 namespace choscordb {
 namespace {
 constexpr auto SavedSqlMimeType = "application/x-choscordb-saved-sql";
-
-QStringList localFiles(const QMimeData& mime) {
-    QStringList files;
-    for (const auto& url : mime.urls())
-        if (url.isLocalFile())
-            files.append(url.toLocalFile());
-    return files;
-}
 }
 
 SavedSqlTree::SavedSqlTree(QWidget* parent) : QTreeWidget(parent) {

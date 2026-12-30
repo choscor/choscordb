@@ -243,15 +243,8 @@ void MainWindow::initializePins(const Ui& ui) {
                     reportNotice(tr("Save this connection before pinning its objects."));
                     return;
                 }
-                QString profileName;
-                for (int row = 0; row < savedConnectionsList_->count(); ++row) {
-                    const auto* item = savedConnectionsList_->item(row);
-                    const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
-                    if (profile.id == profileId) {
-                        profileName = profile.name;
-                        break;
-                    }
-                }
+                const auto profileName = savedProfileNames().value(
+                    profileId, EngineAdapter::unsavedProfileName(profileId));
                 auto updated =
                     PinStore::toggled(pins_, recordFor(index, profileId, profileName), unpin);
                 if (updated)

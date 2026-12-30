@@ -18,6 +18,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "models/history_model.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/screen_state/screen_state.h"
@@ -247,8 +248,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                     const auto when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
                                           .toLocalTime()
                                           .toString(QStringLiteral("yyyy-MM-dd HH:mm"));
-                    QString profileName =
-                        entry.profileId.isEmpty() ? tr("Unsaved connection") : entry.profileId;
+                    QString profileName = HistoryModel::connectionLabel(entry, {});
                     QString driver;
                     for (int i = 0; i < savedConnections->count(); ++i) {
                         const auto profileData = savedConnections->item(i)->data(Qt::UserRole);
@@ -374,8 +374,8 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         }
         editor->setProfileId(entry.profileId);
         std::optional<quint64> historyConnection;
-        QString historyLabel =
-            entry.profileId.isEmpty() ? tr("Unavailable connection") : entry.profileId;
+        QString historyLabel = entry.profileId.isEmpty() ? tr("Unavailable connection")
+                                                         : HistoryModel::connectionLabel(entry, {});
         if (const auto live = workspace_->liveConnectionForProfile(entry.profileId)) {
             historyConnection = live->id;
             historyLabel = live->label;

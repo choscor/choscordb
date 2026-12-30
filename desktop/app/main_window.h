@@ -8,6 +8,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include <QHash>
 #include <QMainWindow>
+#include <QMap>
 #include <QPointer>
 #include <QSet>
 #include <QThreadPool>
@@ -69,6 +70,8 @@ class MainWindow final : public QMainWindow {
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 #ifdef Q_OS_MACOS
     void showEvent(QShowEvent* event) override;
 #endif
@@ -87,6 +90,7 @@ class MainWindow final : public QMainWindow {
     QAction* addMenuItem(const QString& name, const QString& text);
     QAction* addCommand(const QString& id, const QString& text, const QKeySequence& shortcut = {},
                         const QString& name = {}, bool configurable = true);
+    QAction* addOpenCommands();
     void addTabCommands();
     void addEditCommands();
     void addSearchCommands();
@@ -126,6 +130,15 @@ class MainWindow final : public QMainWindow {
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
     void attachTabsToConnection(quint64 connection);
+    void syncVisibleProfiles();
+    void browseProfile(const SavedProfile& profile);
+    std::optional<QString> editableProfile() const;
+    void connectDataFiles();
+    void chooseDataFiles();
+    void openDataFiles(const QStringList& paths);
+    bool browseDataFiles(const QList<DataFile>& files, bool show);
+    bool reopenDataFile(const QString& path);
+    void showOpenedDataFiles();
     void connectDiagnostics();
     void showInternalFaults();
     void showDiagnosticsExport();
@@ -331,6 +344,8 @@ class MainWindow final : public QMainWindow {
     ObjectExplorer* initialObjectExplorer_ = nullptr;
     std::function<void(quint64, const QString&)> openGeneratedSql_;
     std::function<bool(const QString&)> reconnectProfile_;
+    QMap<QString, DataFile> dataFiles_;
+    QStringList openingDataFiles_;
     QPointer<QListWidget> savedConnectionsList_;
     std::function<void()> activateFocusedSavedProfile_;
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;

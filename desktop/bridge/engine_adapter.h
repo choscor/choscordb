@@ -59,12 +59,17 @@ struct SavedProfile {
     QString tone, tagLabel, chipLabel;
     quint32 rowLimit = 0;
 };
+struct DataFile {
+    SavedProfile profile;
+    QString object, label, error;
+};
 struct SavedHistoryEntry {
     QString id, profileId, sql;
     qint64 timestamp = 0;
     quint64 durationMs = 0, rowCount = 0;
     QString status;
     bool hasRowCount = false;
+    QString profileName = {};
 };
 struct SavedSqlMove {
     QString path;
@@ -598,6 +603,11 @@ class EngineAdapter final : public QObject {
                            quint64 token);
     static SavedProfile profileDraftDefaults(const SavedProfile& profile);
     static ProfileDatabase profileWithDatabase(const SavedProfile& profile, const QString& target);
+    static DataFile dataFile(const QString& path);
+    static QString dataFilePath(const QString& profileId);
+    static bool isDataFile(const QString& path);
+    static QString dataFilePatterns();
+    static QString unsavedProfileName(const QString& profileId);
     bool listDatabases(quint64 connection, quint64 token);
     bool switchDatabase(quint64 connection, const SavedProfile& profile, quint64 token);
     static SavedProfile normalizeProfileDraft(const SavedProfile& original,

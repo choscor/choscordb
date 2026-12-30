@@ -365,10 +365,10 @@
     "MainWindow::showDiagnosticsExport lines": 211
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 400
+    "MainWindow::connectLifecycle lines": 399
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 123
+    "MainWindow::arrangeMenus lines": 120
   },
   "desktop/app/main_window_navigator.cpp": {
     "MainWindow::connectNavigator lines": 342
@@ -379,7 +379,7 @@
     "MainWindow::requestObjectAction lines": 66
   },
   "desktop/app/main_window_pins.cpp": {
-    "MainWindow::initializePins lines": 293,
+    "MainWindow::initializePins lines": 286,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
@@ -396,7 +396,7 @@
     "MainWindow::buildUi lines": 639
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 519
+    "MainWindow::connectWorkspace lines": 438
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,

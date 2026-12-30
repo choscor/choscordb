@@ -295,111 +295,62 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         profileListToken_ = nextRequestToken();
         workspace_->adapter()->listProfiles(profileListToken_);
     };
-    const auto syncVisible = [this, savedConnections] {
-        QList<quint64> ordered;
-        std::optional<quint64> firstUsable;
-        const QSignalBlocker selectionBlocked(savedConnections->selectionModel());
-        for (int row = 0; row < savedConnections->count(); ++row) {
-            auto* item = savedConnections->item(row);
-            const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
-            const bool selected = selectedProfileIds_.contains(profile.id);
-            item->setSelected(selected);
-            item->setData(Qt::AccessibleDescriptionRole,
-                          selected ? tr("Shown in the object navigator")
-                                   : tr("Hidden from the object navigator"));
-            if (!selected)
-                continue;
-            if (pendingBrowseProfiles_.contains(profile.id)) {
-                ordered.append(pendingBrowseProfiles_.value(profile.id).placeholder);
-                continue;
-            }
-            std::optional<quint64> session;
-            const auto preferred = selectedSessionIds_.value(profile.id, 0);
-            for (const auto& live : workspace_->liveConnections()) {
-                const auto id = live.id;
-                if (id == preferred && workspace_->profileIdForConnection(id) == profile.id) {
-                    session = id;
-                    sessionProfileIds_.insert(id, profile.id);
-                    break;
-                }
-            }
-            if (!session)
-                for (const auto& live : workspace_->liveConnections()) {
-                    const auto id = live.id;
-                    if (workspace_->profileIdForConnection(id) == profile.id &&
-                        !retiredBrowseConnections_.contains(id)) {
-                        session = id;
-                        sessionProfileIds_.insert(id, profile.id);
-                        break;
+    savedConnectionsList_ = savedConnections;
+    connect(workspace_->adapter(), &EngineAdapter::profilesReady, this,
+            [this, savedConnections](quint64 token, const QList<SavedProfile>& profiles) {
+                if (token != profileListToken_)
+                    return;
+                const auto current = savedConnections->currentItem()
+                                         ? savedConnections->currentItem()->data(Qt::UserRole)
+                                         : QVariant{};
+                const auto focused = current.value<SavedProfile>().id;
+                QSet<QString> surviving(dataFiles_.keyBegin(), dataFiles_.keyEnd());
+                for (const auto& profile : profiles)
+                    surviving.insert(profile.id);
+                for (const auto& id : selectedProfileIds_)
+                    if (!surviving.contains(id))
+                        retirePendingBrowse(id);
+                for (auto it = selectedSessionIds_.begin(); it != selectedSessionIds_.end();)
+                    if (!surviving.contains(it.key()))
+                        it = selectedSessionIds_.erase(it);
+                    else
+                        ++it;
+                selectedProfileIds_.intersect(surviving);
+                const QSignalBlocker blocked(savedConnections);
+                const QSignalBlocker selectionBlocked(savedConnections->selectionModel());
+                savedConnections->clear();
+                for (const auto& profile : profiles) {
+                    auto* item = new QListWidgetItem(profile.name, savedConnections);
+                    item->setData(Qt::UserRole, QVariant::fromValue(profile));
+                    item->setData(design::NavigationProfileDelegate::DriverRole, profile.driver);
+                    if (const auto tone = connectionTone(profile.tone))
+                        item->setData(design::NavigationProfileDelegate::ToneRole, int(*tone));
+                    item->setIcon(design::themedIcon(design::driverIcon(profile.driver),
+                                                     theme_->resolvedTheme().colors.textSubtle,
+                                                     design::dimension(design::Dimension::Icon)));
+                    item->setToolTip(profile.tagLabel.isEmpty()
+                                         ? profile.name
+                                         : tr("%1 · %2").arg(profile.name, profile.tagLabel));
+                    if (profile.id == focused)
+                        savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+                    for (const auto& live : workspace_->liveConnections()) {
+                        const auto id = live.id;
+                        if (workspace_->profileIdForConnection(id) == profile.id &&
+                            navigatorController_)
+                            navigatorController_->renameConnection(id, profile.name);
+                    }
+                    if (pendingBrowseProfiles_.contains(profile.id)) {
+                        auto& pending = pendingBrowseProfiles_[profile.id];
+                        if (pending.name != profile.name && navigatorController_) {
+                            navigatorController_->removePendingConnection(pending.placeholder);
+                            navigatorController_->setPendingConnection(pending.placeholder,
+                                                                       profile.name);
+                        }
+                        pending.name = profile.name;
                     }
                 }
-            if (session) {
-                ordered.append(*session);
-                if (!firstUsable)
-                    firstUsable = session;
-            }
-        }
-        if (!browsingConnection_ || !ordered.contains(*browsingConnection_))
-            browsingConnection_ = firstUsable;
-        if (navigatorController_)
-            navigatorController_->setVisibleConnections(ordered);
-    };
-    connect(
-        workspace_->adapter(), &EngineAdapter::profilesReady, this,
-        [this, savedConnections, syncVisible](quint64 token, const QList<SavedProfile>& profiles) {
-            if (token != profileListToken_)
-                return;
-            const auto current = savedConnections->currentItem()
-                                     ? savedConnections->currentItem()->data(Qt::UserRole)
-                                     : QVariant{};
-            const auto focused = current.value<SavedProfile>().id;
-            QSet<QString> surviving;
-            for (const auto& profile : profiles)
-                surviving.insert(profile.id);
-            for (const auto& id : selectedProfileIds_)
-                if (!surviving.contains(id))
-                    retirePendingBrowse(id);
-            for (auto it = selectedSessionIds_.begin(); it != selectedSessionIds_.end();)
-                if (!surviving.contains(it.key()))
-                    it = selectedSessionIds_.erase(it);
-                else
-                    ++it;
-            selectedProfileIds_.intersect(surviving);
-            const QSignalBlocker blocked(savedConnections);
-            const QSignalBlocker selectionBlocked(savedConnections->selectionModel());
-            savedConnections->clear();
-            for (const auto& profile : profiles) {
-                auto* item = new QListWidgetItem(profile.name, savedConnections);
-                item->setData(Qt::UserRole, QVariant::fromValue(profile));
-                item->setData(design::NavigationProfileDelegate::DriverRole, profile.driver);
-                if (const auto tone = connectionTone(profile.tone))
-                    item->setData(design::NavigationProfileDelegate::ToneRole, int(*tone));
-                item->setIcon(design::themedIcon(design::driverIcon(profile.driver),
-                                                 theme_->resolvedTheme().colors.textSubtle,
-                                                 design::dimension(design::Dimension::Icon)));
-                item->setToolTip(profile.tagLabel.isEmpty()
-                                     ? profile.name
-                                     : tr("%1 · %2").arg(profile.name, profile.tagLabel));
-                if (profile.id == focused)
-                    savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
-                for (const auto& live : workspace_->liveConnections()) {
-                    const auto id = live.id;
-                    if (workspace_->profileIdForConnection(id) == profile.id &&
-                        navigatorController_)
-                        navigatorController_->renameConnection(id, profile.name);
-                }
-                if (pendingBrowseProfiles_.contains(profile.id)) {
-                    auto& pending = pendingBrowseProfiles_[profile.id];
-                    if (pending.name != profile.name && navigatorController_) {
-                        navigatorController_->removePendingConnection(pending.placeholder);
-                        navigatorController_->setPendingConnection(pending.placeholder,
-                                                                   profile.name);
-                    }
-                    pending.name = profile.name;
-                }
-            }
-            syncVisible();
-        });
+                syncVisibleProfiles();
+            });
     connect(workspace_->adapter(), &EngineAdapter::profileSaved, this,
             [this, refreshProfiles](quint64, const SavedProfile& profile, const QString&) {
                 workspace_->refreshProfileTag(profile);
@@ -408,63 +359,28 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 refreshProfiles();
             });
     connect(workspace_->adapter(), &EngineAdapter::profileDeleted, this,
-            [this, refreshProfiles, syncVisible](quint64, const QString& id, const QString&) {
+            [this, refreshProfiles](quint64, const QString& id, const QString&) {
                 selectedProfileIds_.remove(id);
                 selectedSessionIds_.remove(id);
                 retirePendingBrowse(id);
-                syncVisible();
+                syncVisibleProfiles();
                 refreshProfiles();
             });
-    const auto selectProfile = [this, syncVisible](QListWidgetItem* item) {
+    const auto selectProfile = [this](QListWidgetItem* item) {
         if (!item)
             return;
         const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
-        if (selectedProfileIds_.remove(profile.id)) {
-            selectedSessionIds_.remove(profile.id);
-            retirePendingBrowse(profile.id);
-            syncVisible();
+        if (!selectedProfileIds_.remove(profile.id)) {
+            browseProfile(profile);
             return;
         }
-        selectedProfileIds_.insert(profile.id);
-        for (const auto& live : workspace_->liveConnections()) {
-            const auto id = live.id;
-            if (workspace_->profileIdForConnection(id) == profile.id) {
-                retiredBrowseConnections_.remove(id);
-                selectedSessionIds_.insert(profile.id, id);
-                browsingConnection_ = id;
-                syncVisible();
-                emit browsingConnectionChanged(id);
-                return;
-            }
-        }
-        const quint64 placeholder = --nextPendingPlaceholder_;
-        pendingBrowseProfiles_.insert(profile.id,
-                                      PendingBrowse{placeholder, std::nullopt, profile.name});
-        if (navigatorController_)
-            navigatorController_->setPendingConnection(placeholder, profile.name);
-        syncVisible();
-        submittingBrowseProfileId_ = profile.id;
-        submissionError_.clear();
-        submittingBrowseProfile_ = true;
-        const auto submitted = workspace_->connectSavedProfile(profile);
-        submittingBrowseProfile_ = false;
-        submittingBrowseProfileId_.clear();
-        if (submitted) {
-            if (pendingBrowseProfiles_.contains(profile.id))
-                pendingBrowseProfiles_[profile.id].connection = submitted;
-            return;
-        }
-        takePendingBrowse(profile.id);
-        selectedProfileIds_.remove(profile.id);
-        syncVisible();
-        if (submissionError_.isEmpty())
-            reportNotice(tr("Finish or cancel active database work before connecting to %1.")
-                             .arg(profile.name));
-        else
-            reportFailure(tr("Could not connect to %1").arg(profile.name), submissionError_,
-                          RecoveryHint::CheckConnection);
+        selectedSessionIds_.remove(profile.id);
+        retirePendingBrowse(profile.id);
+        syncVisibleProfiles();
     };
     reconnectProfile_ = [this, savedConnections, selectProfile](const QString& id) {
+        if (const auto file = EngineAdapter::dataFilePath(id); !file.isEmpty())
+            return reopenDataFile(file);
         for (int i = 0; i < savedConnections->count(); ++i) {
             auto* item = savedConnections->item(i);
             const auto profileValue = item->data(Qt::UserRole);
@@ -479,23 +395,22 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                       RecoveryHint::RestoreConnection);
         return false;
     };
-    savedConnectionsList_ = savedConnections;
     activateFocusedSavedProfile_ = [savedConnections, selectProfile] {
         selectProfile(savedConnections->currentItem());
     };
     savedConnections->installEventFilter(this);
     connect(savedConnections->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            [syncVisible] { syncVisible(); });
+            [this] { syncVisibleProfiles(); });
     connect(savedConnections, &QListWidget::itemClicked, this, selectProfile);
     connect(savedConnections, &QListWidget::itemActivated, this, selectProfile);
     savedConnections->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(savedConnections, &QWidget::customContextMenuRequested, this,
-            [this, savedConnections, selectProfile, syncVisible](const QPoint& position) {
+            [this, savedConnections, selectProfile](const QPoint& position) {
                 auto* item = savedConnections->itemAt(position);
                 if (!item || !allowDocumentChange())
                     return;
                 savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
-                syncVisible();
+                syncVisibleProfiles();
                 const auto profileData = item->data(Qt::UserRole);
                 const auto profile = profileData.value<SavedProfile>();
                 std::optional<quint64> session;
@@ -538,7 +453,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             });
     connect(workspace_, &QueryWorkspace::connectionNotice, this,
             [this](const QString& notice) { reportNotice(notice); });
-    connect(workspace_, &QueryWorkspace::connectionReady, this, [this, syncVisible](quint64 id) {
+    connect(workspace_, &QueryWorkspace::connectionReady, this, [this](quint64 id) {
         const auto profileId = workspace_->profileIdForConnection(id);
         if (profileId.isEmpty())
             return;
@@ -562,12 +477,12 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             return;
         selectedSessionIds_.insert(profileId, id);
         browsingConnection_ = id;
-        syncVisible();
+        syncVisibleProfiles();
         emit browsingConnectionChanged(id);
     });
     connect(
         workspace_->adapter(), &EngineAdapter::eventReady, this,
-        [this, syncVisible](const BridgeEvent& event) {
+        [this](const BridgeEvent& event) {
             const auto kind = fromRust(event.kind);
             const bool failed = kind == "connection_failed";
             if (failed || kind == "disconnected")
@@ -575,8 +490,12 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     const auto name = pendingBrowseProfiles_.value(profileId).name;
                     takePendingBrowse(profileId);
                     selectedProfileIds_.remove(profileId);
-                    syncVisible();
-                    if (failed)
+                    syncVisibleProfiles();
+                    if (failed && dataFiles_.contains(profileId))
+                        reportFailure(tr("Could not open %1").arg(name),
+                                      query_workspace_detail::failureText(event),
+                                      EngineAdapter::failureHint(event, RecoveryHint::CheckFile));
+                    else if (failed)
                         reportFailure(tr("Could not connect to %1").arg(name),
                                       query_workspace_detail::failureText(event),
                                       connectionHint(event));
@@ -592,7 +511,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 if (!profileId.isEmpty() && selectedSessionIds_.value(profileId) == event.id) {
                     selectedSessionIds_.remove(profileId);
                     selectedProfileIds_.remove(profileId);
-                    syncVisible();
+                    syncVisibleProfiles();
                 }
             }
         },

@@ -48,12 +48,9 @@ void MainWindow::addQueryCommands() {
 void MainWindow::addDatabaseCommands() {
     connect(addMenuItem("editConnection", tr("Edit connection…")), &QAction::triggered, this,
             [this] {
-                const auto connection = currentConnection();
-                if (!connection || !allowDocumentChange())
-                    return;
-                if (const auto profile = workspace_->profileIdForConnection(*connection);
-                    !profile.isEmpty())
-                    workspace_->manageSavedProfile(profile, "edit");
+                const auto profile = editableProfile();
+                if (profile && allowDocumentChange())
+                    workspace_->manageSavedProfile(*profile, "edit");
             });
     connect(
         addMenuItem("disconnectConnection", tr("Disconnect")), &QAction::triggered, this, [this] {
