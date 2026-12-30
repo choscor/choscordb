@@ -1,3 +1,4 @@
+#include "design_system/button/button.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/text/text.h"
 #include "preview_test.h"
@@ -88,5 +89,26 @@ void PreviewTest::panelStateSpecimenShowsEachPlaceholderInBothThemes() {
         QCOMPARE(failed->property("designRole").toString(), QString("fieldError"));
         QCOMPARE(failed->property("state").toString(), QString("error"));
         QVERIFY(failed->text().startsWith("Could not load saved queries"));
+    }
+}
+
+void PreviewTest::smallFieldsMatchSmallButtonsInBothThemes() {
+    using namespace choscordb::design;
+    PreviewWindow window;
+    QVERIFY(window.selectSpecimen("fields"));
+    window.show();
+    QCoreApplication::processEvents();
+    for (const auto* theme : {"previewLight", "previewDark"}) {
+        auto* host = window.findChild<QWidget*>(theme);
+        QVERIFY(host);
+        Button button("Small", host);
+        button.setButtonSize(ButtonSize::Small);
+        for (const auto* name : {"field-small", "select-small"}) {
+            auto* field = host->findChild<QWidget*>(name);
+            QVERIFY(field);
+            QCOMPARE(field->height(), button.height());
+            QCOMPARE(field->font().pixelSize(), button.font().pixelSize());
+            QCOMPARE(field->font().weight(), QFont::Normal);
+        }
     }
 }

@@ -4,6 +4,7 @@
 #include "app/result_pane.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
+#include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -29,6 +30,22 @@ struct HeaderSizingState {
     QVector<bool> keys;
     bool newLabels = false;
 };
+template <typename Field> Field* createSmallField(QWidget* parent) {
+    auto* field = new Field(parent);
+    design::setFieldSize(*field, design::FieldSize::Small);
+    return field;
+}
+QLineEdit* createHistoryTimeField(QWidget* parent) {
+    auto* field = createSmallField<QLineEdit>(parent);
+    field->setObjectName("objectDataAsOf");
+    field->setAccessibleName(ObjectDataWorkspace::tr("History time"));
+    field->setPlaceholderText(ObjectDataWorkspace::tr("YYYY-MM-DD HH:MM:SS"));
+    const QFontMetrics metrics(design::resolveTypography(design::TextStyle::Caption));
+    field->setMinimumWidth(metrics.horizontalAdvance(field->placeholderText()) +
+                           2 * design::spacing(design::Spacing::Three));
+    field->hide();
+    return field;
+}
 }
 ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* parent)
     : QWidget(parent), sql_(sqlWorkspace) {
@@ -86,18 +103,14 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     auto* historyLayout = new QHBoxLayout(history_);
     historyLayout->setContentsMargins(0, 0, 0, 0);
     historyLayout->setSpacing(design::spacing(design::Spacing::One));
-    timeMode_ = new QComboBox(history_);
+    timeMode_ = createSmallField<QComboBox>(history_);
     timeMode_->setObjectName("objectDataTimeMode");
     timeMode_->setAccessibleName(tr("Rows to show"));
     timeMode_->setToolTip(tr("Rows to show"));
     timeMode_->addItem(tr("Current"), int(ObjectDataTime::Mode::Current));
     timeMode_->addItem(tr("As of…"), int(ObjectDataTime::Mode::AsOf));
     timeMode_->addItem(tr("All history"), int(ObjectDataTime::Mode::All));
-    asOf_ = new QLineEdit(history_);
-    asOf_->setObjectName("objectDataAsOf");
-    asOf_->setAccessibleName(tr("History time"));
-    asOf_->setPlaceholderText(tr("YYYY-MM-DD HH:MM:SS"));
-    asOf_->hide();
+    asOf_ = createHistoryTimeField(history_);
     historyLayout->addWidget(timeMode_);
     historyLayout->addWidget(asOf_);
     toolbar->addWidget(history_);
