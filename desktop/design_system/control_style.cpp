@@ -33,7 +33,10 @@ void ControlStyle::polish(QWidget* widget) {
         label->setTextFormat(Qt::PlainText);
     if (qobject_cast<QLineEdit*>(widget) || qobject_cast<QComboBox*>(widget) ||
         qobject_cast<QAbstractSpinBox*>(widget) || qobject_cast<QKeySequenceEdit*>(widget)) {
-        widget->setFont(resolveTypography(TextStyle::Body));
+        auto font = resolveTypography(fieldSize(*widget) == FieldSize::Small ? TextStyle::Caption
+                                                                             : TextStyle::Body);
+        font.setWeight(QFont::Normal);
+        widget->setFont(font);
     }
 
     detail::polishMenu(widget);
@@ -78,7 +81,7 @@ bool ControlStyle::eventFilter(QObject* watched, QEvent* event) {
     if (field && event->type() == QEvent::DynamicPropertyChange) {
         const auto name = static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName();
         if (name == "invalid" || name == "state" || name == "variant" || name == "designRole" ||
-            name == "primary" || name == "iconOnly") {
+            name == "primary" || name == "iconOnly" || name == "fieldSize") {
             const bool restoreFocus = focusFrame_ && focusFrame_->widget() == field;
             field->style()->unpolish(field);
             field->style()->polish(field);

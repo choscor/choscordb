@@ -6,8 +6,14 @@ class QFocusFrame;
 class QWidget;
 class QEvent;
 class QLabel;
+class QComboBox;
+class QLineEdit;
 
 namespace choscordb::design {
+enum class FieldSize { Small, Default };
+void setFieldSize(QLineEdit& field, FieldSize size);
+void setFieldSize(QComboBox& field, FieldSize size);
+[[nodiscard]] FieldSize fieldSize(const QWidget& field);
 class FieldValidation final : public QWidget {
   public:
     explicit FieldValidation(QWidget* control, QWidget* parent = nullptr);

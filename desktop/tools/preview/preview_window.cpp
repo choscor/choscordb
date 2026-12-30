@@ -437,7 +437,8 @@ class PasswordLineEdit final : public QLineEdit {
 
 void populateFields(QWidget* host, QVBoxLayout* layout) {
     auto* form = new QFormLayout;
-    const QStringList states{"editable", "password", "selected", "disabled", "readonly", "invalid"};
+    const QStringList states{"editable", "password", "selected", "disabled",
+                             "readonly", "invalid",  "small"};
     for (const auto& state : states) {
         QLineEdit* field = state == "password" ? new PasswordLineEdit(host) : new QLineEdit(host);
         field->setObjectName("field-" + state);
@@ -465,6 +466,8 @@ void populateFields(QWidget* host, QVBoxLayout* layout) {
             field->setText("Selected text · Việt Nam");
             field->selectAll();
         }
+        if (state == "small")
+            setFieldSize(*field, FieldSize::Small);
         if (state == "disabled")
             field->setEnabled(false);
         if (state == "readonly") {
@@ -480,6 +483,12 @@ void populateFields(QWidget* host, QVBoxLayout* layout) {
             form->addRow(state, field);
         }
     }
+    auto* smallSelect = new QComboBox(host);
+    smallSelect->setObjectName("select-small");
+    smallSelect->setAccessibleName("Small select");
+    smallSelect->addItems({"Current", "As of…"});
+    setFieldSize(*smallSelect, FieldSize::Small);
+    form->addRow("small select", smallSelect);
     layout->addLayout(form);
     layout->addStretch();
 }

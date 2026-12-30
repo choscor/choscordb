@@ -21,6 +21,15 @@
 #include <algorithm>
 #include <cstdint>
 namespace choscordb {
+namespace {
+QLineEdit* createField(const char* name, int maxLength, QWidget* parent) {
+    auto* field = new QLineEdit(parent);
+    design::setFieldSize(*field, design::FieldSize::Small);
+    field->setObjectName(name);
+    field->setMaxLength(maxLength);
+    return field;
+}
+}
 SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* parent)
     : QWidget(parent), currentEditor_(std::move(currentEditor)) {
     setObjectName("searchPanel");
@@ -32,11 +41,9 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     layout->setSpacing(design::spacing(design::Spacing::Two));
     auto* first = new QHBoxLayout;
     first->setSpacing(design::spacing(design::Spacing::Two));
-    needle_ = new QLineEdit(this);
-    needle_->setObjectName("searchNeedle");
-    needle_->setAccessibleName(tr("Find text"));
     const auto& limits = EngineAdapter::textLimits();
-    needle_->setMaxLength(int(limits.maxSearchPatternBytes) + 1);
+    needle_ = createField("searchNeedle", int(limits.maxSearchPatternBytes) + 1, this);
+    needle_->setAccessibleName(tr("Find text"));
     needle_->setPlaceholderText(tr("Find text…"));
     auto* previous = new design::Button(tr("Previous"), this);
     auto* next = new design::Button(tr("Next"), this);
@@ -76,10 +83,8 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     auto* second = new QHBoxLayout(replacementRow_);
     second->setSpacing(design::spacing(design::Spacing::Two));
     second->setContentsMargins(0, 0, 0, 0);
-    replacement_ = new QLineEdit(this);
-    replacement_->setObjectName("searchReplacement");
+    replacement_ = createField("searchReplacement", int(limits.maxDocumentBytes) + 1, this);
     replacement_->setAccessibleName(tr("Replacement text"));
-    replacement_->setMaxLength(int(limits.maxDocumentBytes) + 1);
     replacement_->setPlaceholderText(tr("Replace with…"));
     auto* replace = new design::Button(tr("Replace"), this);
     replace->setObjectName("searchReplace");
