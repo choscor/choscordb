@@ -35,8 +35,8 @@ void MeterCellDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
 
     const QRect area = style->subElementRect(QStyle::SE_ItemViewItemText, &item, option.widget);
     const int height = spacing(Spacing::One);
-    const QRectF track(area.left(), area.center().y() - height / 2 + 1,
-                       qMin(meterWidth(), area.width()), height);
+    const int top = area.center().y() - height / 2 + 1;
+    const QRectF track(area.left(), top, qMin(meterWidth(), area.width()), height);
     const auto fill = qBound(0.0, share.toDouble(), 1.0) * track.width();
     painter->save();
     painter->setClipRect(area);

@@ -151,10 +151,10 @@ fn every_type(product: &'static str) {
         .collect();
     println!("{product}: {left_out:#?}");
     database.empty();
-    for sql in &catalog.setup {
+    database.job(BackupDirection::Restore, "first").unwrap();
+    for sql in catalog.setup.iter().filter(|sql| sql.starts_with("SET ")) {
         database.run(sql);
     }
-    database.job(BackupDirection::Restore, "first").unwrap();
     let mut restored = 0;
     let mut problems = Vec::new();
     for ((declared, sql, table), wanted) in reads.iter().zip(before) {
@@ -188,6 +188,8 @@ fn every_object(product: &'static str, setup: &str, reads: &[&str]) {
     let before: Vec<_> = reads.iter().map(|sql| database.read(sql)).collect();
     let output = database.job(BackupDirection::Backup, "first").unwrap();
     println!("{output:#?}");
+    let dbg = std::fs::File::open(database.folder.path().join("first")).unwrap();
+    for l in std::io::BufRead::lines(std::io::BufReader::new(flate2::read::GzDecoder::new(dbg))) { println!("DBG {}", l.unwrap()); }
     database.empty();
     database.job(BackupDirection::Restore, "first").unwrap();
     for (sql, wanted) in reads.iter().zip(before) {

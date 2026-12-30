@@ -164,6 +164,32 @@ void QueryWorkspace::dropPageBuild() {
     if (const auto lease = std::exchange(buildingLease_, std::nullopt); lease && adapter_)
         adapter_->releasePageLease(*lease);
 }
+void QueryWorkspace::takeCellMetadata(const BridgeEvent& e, bool loaded) {
+    cellMetadataToken_ = 0;
+    cellMetadata_.clear();
+    if (loaded && e.result_cell_metadata.size() == columns_.size()) {
+        cellMetadata_.reserve(e.result_cell_metadata.size());
+        for (const auto& source : e.result_cell_metadata) {
+            ResultCellMetadata metadata;
+            metadata.sourceColumn = text(source.source_column);
+            metadata.sourceObject = text(source.source_object);
+            metadata.sourceQualifiedName = text(source.source_qualified_name);
+            if (source.nullability == 0 || source.nullability == 1)
+                metadata.nullable = source.nullability == 1;
+            metadata.boolean = source.boolean;
+            for (const auto& choice : source.enum_choices)
+                metadata.enumChoices << text(choice);
+            metadata.targetObject = text(source.fk_target_object);
+            metadata.targetQualifiedName = text(source.fk_target_qualified_name);
+            metadata.targetColumn = text(source.fk_target_column);
+            cellMetadata_.push_back(std::move(metadata));
+        }
+        if (model_->columnCount() == static_cast<int>(cellMetadata_.size()))
+            model_->setCellMetadata(cellMetadata_);
+        configureEditability();
+    }
+    updateActions();
+}
 void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     const auto eventKind = text(e.kind);
     if (eventKind == "session_sql_mode") {
@@ -218,29 +244,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     if ((eventKind == "result_cells" || eventKind == "result_cells_failed") &&
         e.request_token == cellMetadataToken_ && queryConnection_ == e.id &&
         cellMetadataQuery_ == query_) {
-        cellMetadataToken_ = 0;
-        cellMetadata_.clear();
-        if (eventKind == "result_cells" && e.result_cell_metadata.size() == columns_.size()) {
-            cellMetadata_.reserve(e.result_cell_metadata.size());
-            for (const auto& source : e.result_cell_metadata) {
-                ResultCellMetadata metadata;
-                metadata.sourceColumn = text(source.source_column);
-                metadata.sourceObject = text(source.source_object);
-                metadata.sourceQualifiedName = text(source.source_qualified_name);
-                if (source.nullability == 0 || source.nullability == 1)
-                    metadata.nullable = source.nullability == 1;
-                metadata.boolean = source.boolean;
-                for (const auto& choice : source.enum_choices)
-                    metadata.enumChoices << text(choice);
-                metadata.targetObject = text(source.fk_target_object);
-                metadata.targetQualifiedName = text(source.fk_target_qualified_name);
-                metadata.targetColumn = text(source.fk_target_column);
-                cellMetadata_.push_back(std::move(metadata));
-            }
-            if (model_->columnCount() == static_cast<int>(cellMetadata_.size()))
-                model_->setCellMetadata(cellMetadata_);
-            configureEditability();
-        }
+        takeCellMetadata(e, eventKind == "result_cells");
         return;
     }
     if ((eventKind == "edit_applied" || eventKind == "edit_failed") &&

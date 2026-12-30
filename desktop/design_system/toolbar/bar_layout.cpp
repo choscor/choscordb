@@ -2,22 +2,40 @@
 
 #include <QVBoxLayout>
 #include <QWidget>
+#include <vector>
 
 namespace choscordb::design {
 namespace {
 bool growsBelowLine(const QLayoutItem& item, int own) {
     return item.sizeHint().height() > own || item.hasHeightForWidth();
 }
+const QLayoutItem* firstShownItem(const QLayout& layout) {
+    for (int index = 0; index < layout.count(); ++index)
+        if (const auto* item = layout.itemAt(index); !item->isEmpty())
+            return item;
+    return nullptr;
+}
 int firstLineHeight(const QLayoutItem& item) {
-    const auto* widget = item.widget();
-    const auto* layout = widget ? widget->layout() : nullptr;
-    if (const auto* bar = dynamic_cast<const BarLayout*>(layout))
-        return bar->lineHeight();
-    if (const auto* column = qobject_cast<const QVBoxLayout*>(layout))
-        for (int index = 0; index < column->count(); ++index)
-            if (const auto* first = column->itemAt(index); !first->isEmpty())
-                return firstLineHeight(*first);
-    return item.sizeHint().height();
+    int height = 0;
+    std::vector<const QLayoutItem*> pending{&item};
+    while (!pending.empty()) {
+        const auto* current = pending.back();
+        pending.pop_back();
+        const auto* widget = current->widget();
+        const auto* layout = widget ? widget->layout() : nullptr;
+        if (const auto* bar = dynamic_cast<const BarLayout*>(layout)) {
+            for (int index = 0; index < bar->count(); ++index)
+                if (const auto* child = bar->itemAt(index); !child->isEmpty())
+                    pending.push_back(child);
+            continue;
+        }
+        const auto* column = qobject_cast<const QVBoxLayout*>(layout);
+        if (const auto* first = column ? firstShownItem(*column) : nullptr)
+            pending.push_back(first);
+        else
+            height = qMax(height, current->sizeHint().height());
+    }
+    return height;
 }
 }
 

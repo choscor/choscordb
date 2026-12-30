@@ -12,6 +12,8 @@ const TABLES: &str = "SELECT name, engine, create_table_query FROM system.tables
 const COLUMNS: &str = "SELECT table, name, type, default_kind FROM system.columns WHERE database = currentDatabase() AND default_kind NOT IN ('ALIAS', 'EPHEMERAL') ORDER BY table, position";
 const POLICIES: &str = "SELECT 'the row policy ' || name || ' (rows that it hides are not in the backup)' FROM system.row_policies WHERE database = currentDatabase()";
 const SETTINGS: &str = "SETTINGS input_format_null_as_default = 0, insert_allow_materialized_columns = 1, optimize_on_insert = 0, insert_deduplicate = 0, async_insert = 0, max_partitions_per_insert_block = 0";
+const KEEP_NESTED: &str = "SET flatten_nested = 0";
+const DEFAULT_NESTED: &str = "SET flatten_nested = DEFAULT";
 const LOG_ENGINES: [&str; 4] = ["Log", "TinyLog", "StripeLog", "Memory"];
 const RULE_ENGINES: [&str; 3] = ["Distributed", "Merge", "Null"];
 const HIDDEN: &str = "[HIDDEN]";
@@ -193,6 +195,27 @@ fn object(
     })
 }
 
+fn keep_nested_columns(tables: &mut Vec<BackupObject>) {
+    let mut statements = tables.iter().flat_map(|table| &table.create);
+    if !statements.any(|sql| sql.contains("Nested(")) {
+        return;
+    }
+    let setting = |statement: &str| BackupObject {
+        label: "the setting flatten_nested".to_owned(),
+        create: vec![statement.to_owned()],
+        belongs_to_table: true,
+        ..BackupObject::default()
+    };
+    tables.insert(
+        0,
+        BackupObject {
+            drop: Some(DEFAULT_NESTED.to_owned()),
+            ..setting(KEEP_NESTED)
+        },
+    );
+    tables.push(setting(DEFAULT_NESTED));
+}
+
 pub(crate) async fn load(client: &mut Client) -> Result<BackupScript> {
     let row = client.first(SCOPE).await?.unwrap_or_default();
     let scope = required(row.into_iter().next())?;
@@ -228,6 +251,7 @@ pub(crate) async fn load(client: &mut Client) -> Result<BackupScript> {
             }
         }
     }
+    keep_nested_columns(&mut script.objects);
     script.objects.append(&mut late);
     script.scope = scope;
     Ok(script)

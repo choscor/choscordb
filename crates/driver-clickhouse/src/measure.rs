@@ -184,6 +184,7 @@ pub(crate) async fn measure(client: &mut Client, statement: &str) -> Result<Meas
         .map(only)
         .collect();
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    if read_plan(&lines).is_none() { eprintln!("DBG {lines:#?}"); }
     read_plan(&lines).ok_or_else(|| unreadable("a query plan"))
 }
 
