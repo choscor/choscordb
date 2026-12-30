@@ -29,7 +29,14 @@ bool drawTreeIndicator(QStyle::PrimitiveElement element, const QStyleOption* opt
         painter->save();
         painter->setPen(QPen(resolvedThemeForWidget(*widget).colors.brand));
         painter->setBrush(Qt::NoBrush);
-        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        if (widget->property("designNavigationTree").toBool()) {
+            const int rounding = radius(Radius::Large);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), rounding,
+                                     rounding);
+        } else {
+            painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        }
         painter->restore();
         return true;
     }
