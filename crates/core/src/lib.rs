@@ -61,7 +61,7 @@ pub use result_export::{
 pub use table_export::{
     DEFAULT_TABLE_EXPORT_PATTERN, MAX_TABLE_EXPORT_OBJECTS, TableExportData,
     TableExportDestination, TableExportError, TableExportField, TableExportFormat,
-    TableExportObject, TableExportRequest, TableExportTarget, plan_table_export,
+    TableExportObject, TableExportRequest, TableExportSource, TableExportTarget, plan_table_export,
 };
 pub use table_import::{
     CsvReadOptions, IMPORT_PREVIEW_ROWS, ImportData, ImportEncoding, ImportFile, ImportFileFormat,

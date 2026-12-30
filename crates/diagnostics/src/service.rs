@@ -810,6 +810,13 @@ fn driver_name(driver: Driver) -> &'static str {
         Driver::DuckDB => "duckdb",
         Driver::ClickHouse => "clickhouse",
         Driver::MongoDB => "mongodb",
+        Driver::Redis => "redis",
+        Driver::Valkey => "valkey",
+        Driver::Cassandra => "cassandra",
+        Driver::ScyllaDB => "scylladb",
+        Driver::InfluxDB => "influxdb",
+        Driver::Elasticsearch => "elasticsearch",
+        Driver::DynamoDB => "dynamodb",
     }
 }
 fn error_name(error: ErrorClass) -> &'static str {
@@ -1316,6 +1323,13 @@ const DRIVER_NAMES: &[&str] = &[
     "duckdb",
     "clickhouse",
     "mongodb",
+    "redis",
+    "valkey",
+    "cassandra",
+    "scylladb",
+    "influxdb",
+    "elasticsearch",
+    "dynamodb",
 ];
 const ERROR_NAMES: &[&str] = &[
     "unknown",

@@ -156,10 +156,16 @@ fn outside_routines(dialect: SqlDialect) -> &'static [&'static str] {
     match dialect {
         SqlDialect::Standard => STANDARD_ROUTINES,
         SqlDialect::Oracle => ORACLE_ROUTINES,
-        SqlDialect::Mysql(_) | SqlDialect::SqlServer => &[],
+        SqlDialect::Mysql(_)
+        | SqlDialect::SqlServer
+        | SqlDialect::MongoShell
+        | SqlDialect::RedisCli
+        | SqlDialect::Cql
+        | SqlDialect::InfluxQl
+        | SqlDialect::ElasticConsole
+        | SqlDialect::PartiQl => &[],
         SqlDialect::Duckdb => DUCKDB_ROUTINES,
         SqlDialect::ClickHouse => CLICKHOUSE_ROUTINES,
-        SqlDialect::MongoShell => &[],
     }
 }
 

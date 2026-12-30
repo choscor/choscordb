@@ -87,7 +87,7 @@
     "SortedRows::finish lines": 66
   },
   "crates/core/src/table_export.rs": {
-    "plan_table_export lines": 119
+    "plan_table_export lines": 109
   },
   "crates/core/src/table_import.rs": {
     "plan_table_import lines": 62,
@@ -298,16 +298,13 @@
     "create_template lines": 65
   },
   "crates/sql-language/src/format.rs": {
-    "apply_row_limit lines": 86,
+    "apply_row_limit lines": 69,
     "lex lines": 124,
     "render lines": 126,
     "tsql_row_limit lines": 62
   },
   "crates/sql-language/src/history_preview.rs": {
     "format lines": 82
-  },
-  "crates/sql-language/src/safety.rs": {
-    "classify complexity": 17
   },
   "crates/sql-language/src/scanner.rs": {
     "TriggerBlock::word complexity": 17,

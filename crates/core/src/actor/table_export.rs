@@ -1,6 +1,6 @@
 use super::*;
 use crate::operation::{Stops, connection_closing, session_lost};
-use crate::{ExportId, TableExportTarget};
+use crate::{ExportId, TableExportSource, TableExportTarget};
 use choscordb_export::{ExportSink, ExportSource, FileSink, Limits};
 
 struct CursorSource {
@@ -57,6 +57,23 @@ impl ExportSink for Segment<'_> {
 
 const CANCELLED: &str = "Export cancelled";
 
+async fn open_rows(
+    connection: &mut dyn Connection,
+    target: &TableExportTarget,
+    source: &TableExportSource,
+    page_bytes: usize,
+) -> Result<Box<dyn ResultCursor>> {
+    match source {
+        TableExportSource::Statement(sql) => connection.execute(sql, QueryOptions::default()).await,
+        TableExportSource::Object => {
+            let time = ObjectDataTime::default();
+            connection
+                .open_object(&target.object, &time, page_bytes)
+                .await
+        }
+    }
+}
+
 async fn export_table(
     connection: &mut dyn Connection,
     sink: &mut FileSink,
@@ -78,9 +95,10 @@ async fn export_table(
         return Ok(0);
     };
     stops.check(CANCELLED)?;
-    let cursor = connection.execute(&data.select, QueryOptions::default());
-    let cursor = stops.interruptible(cancel.clone(), cursor).await?;
     let limits = Limits::default();
+    let cursor = open_rows(connection, target, &data.source, limits.page_bytes);
+    let cursor = stops.interruptible(cancel.clone(), cursor).await?;
+    let cancel = cursor.independent_cancellation_handle().unwrap_or(cancel);
     let mut source = CursorSource {
         reader: cursor.deferred_reader(),
         cursor,

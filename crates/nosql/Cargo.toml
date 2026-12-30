@@ -10,6 +10,10 @@ choscordb-driver-api = { path = "../driver-api" }
 choscordb-sql-language = { path = "../sql-language" }
 choscordb-tls-material = { path = "../tls-material" }
 async-trait = "0.1"
+base64 = "0.22"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "io-util"] }
 tokio-native-tls = "0.3"

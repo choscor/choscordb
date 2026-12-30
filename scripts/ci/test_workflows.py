@@ -49,6 +49,11 @@ FULL_SUITE_WORKFLOWS = (
     "ci.yml",
     "clickhouse-integration.yml",
     "mongodb-integration.yml",
+    "redis-integration.yml",
+    "cassandra-integration.yml",
+    "influxdb-integration.yml",
+    "elasticsearch-integration.yml",
+    "dynamodb-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",
@@ -279,6 +284,11 @@ LIVE_SERVER_JOBS = {
 LINUX_SERVICE_WORKFLOWS = {
     "clickhouse-integration.yml",
     "mongodb-integration.yml",
+    "redis-integration.yml",
+    "cassandra-integration.yml",
+    "influxdb-integration.yml",
+    "elasticsearch-integration.yml",
+    "dynamodb-integration.yml",
     "compatible-servers-integration.yml",
     "database-integration.yml",
     "network-matrix.yml",
@@ -377,6 +387,34 @@ def validate_mongodb(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the MongoDB job must not retry automatically")
+
+
+def validate_redis(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "redis-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: redis:8@sha256:",
+            "image: valkey/valkey:9@sha256:",
+            "until docker exec",
+            "CHOSCORDB_TEST_REDIS: ",
+            "CHOSCORDB_TEST_VALKEY: ",
+            "cargo test -p choscordb-driver-redis --locked -- --include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the Redis job must not retry automatically")
+
+
+def validate_started_servers(workflow, job, values):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, job, 2),
+        ("runs-on: ubuntu-24.04", "docker run --detach", "timeout ", *values),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError(f"the {job} job must not retry automatically")
 
 
 def validate_compatible_servers(workflow):
@@ -727,6 +765,47 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_mongodb_runs_in_a_linux_service_container(self):
         validate_mongodb(self.files["mongodb-integration.yml"])
 
+    def test_redis_and_valkey_run_in_linux_service_containers(self):
+        validate_redis(self.files["redis-integration.yml"])
+
+    def test_the_other_databases_without_sql_run_in_linux_containers(self):
+        for name, package, images, variables in (
+            (
+                "cassandra",
+                "cassandra",
+                ("cassandra:5", "scylladb/scylla:2026.4.2"),
+                ("CASSANDRA", "SCYLLADB"),
+            ),
+            (
+                "influxdb",
+                "influx",
+                ("influxdb:1.12", "influxdb:2", "influxdb:3-core"),
+                ("INFLUXDB1", "INFLUXDB2", "INFLUXDB3"),
+            ),
+            (
+                "elasticsearch",
+                "elastic",
+                ("elasticsearch:9.2.3",),
+                ("ELASTICSEARCH",),
+            ),
+            (
+                "dynamodb",
+                "dynamodb",
+                ("amazon/dynamodb-local:latest",),
+                ("DYNAMODB",),
+            ),
+        ):
+            with self.subTest(name):
+                validate_started_servers(
+                    self.files[f"{name}-integration.yml"],
+                    f"{name}-integration",
+                    (
+                        *(f" {image}@sha256:" for image in images),
+                        *(f"CHOSCORDB_TEST_{variable}" for variable in variables),
+                        f"cargo test -p choscordb-driver-{package} --locked -- --include-ignored",
+                    ),
+                )
+
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
 
@@ -773,7 +852,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         for suite in suites:
             self.assertIn(f'"--test", "{suite}"', text)
         images = re.findall(r"(?mi)^\s*image\s*=\s*\(?\s*\"([^\"]+)\"", text)
-        self.assertEqual(len(images), 10)
+        self.assertEqual(len(images), 16)
         for image in images:
             self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 

@@ -4,15 +4,40 @@ use serde::{Deserialize, Serialize};
 pub enum DataModel {
     Relational,
     Document,
+    KeyValue,
+    WideColumn,
+    TimeSeries,
+    Search,
 }
 
 impl DataModel {
-    pub const ALL: [Self; 2] = [Self::Relational, Self::Document];
+    pub const ALL: [Self; 6] = [
+        Self::Relational,
+        Self::Document,
+        Self::KeyValue,
+        Self::WideColumn,
+        Self::TimeSeries,
+        Self::Search,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Relational => "SQL",
             Self::Document => "Document",
+            Self::KeyValue => "Key-value",
+            Self::WideColumn => "Wide-column",
+            Self::TimeSeries => "Time-series",
+            Self::Search => "Search",
+        }
+    }
+
+    pub fn dataset(self) -> &'static str {
+        match self {
+            Self::Relational | Self::WideColumn => "table",
+            Self::Document => "collection",
+            Self::KeyValue => "key group",
+            Self::TimeSeries => "measurement",
+            Self::Search => "index",
         }
     }
 }
@@ -21,6 +46,13 @@ impl DataModel {
 #[serde(rename_all = "lowercase")]
 pub enum NosqlEngine {
     MongoDb,
+    Redis,
+    Valkey,
+    Cassandra,
+    ScyllaDb,
+    InfluxDb,
+    Elasticsearch,
+    DynamoDb,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +67,49 @@ pub struct NosqlTraits {
     pub backup_help: &'static str,
 }
 
+fn wide_column(id: &'static str, label: &'static str) -> NosqlTraits {
+    NosqlTraits {
+        id,
+        label,
+        models: &[DataModel::WideColumn],
+        port: 9042,
+        user_optional: true,
+        database_help: "Enter the name of a keyspace. If empty, write the keyspace in each statement, for example shop.orders.",
+        tls_note: "",
+        backup_help: "ChoscorDB cannot back up or restore this database. Use nodetool snapshot.",
+    }
+}
+
+fn key_value(id: &'static str, label: &'static str) -> NosqlTraits {
+    NosqlTraits {
+        id,
+        label,
+        models: &[DataModel::KeyValue],
+        port: 6379,
+        user_optional: true,
+        database_help: "Enter the number of the database. If empty, the connection opens database 0.",
+        tls_note: "",
+        backup_help: "ChoscorDB cannot back up or restore this database. Use redis-cli --rdb or a copy of the RDB file.",
+    }
+}
+
+impl NosqlTraits {
+    pub fn dataset(&self) -> &'static str {
+        self.models.first().map_or("table", |model| model.dataset())
+    }
+}
+
 impl NosqlEngine {
-    pub const ALL: [Self; 1] = [Self::MongoDb];
+    pub const ALL: [Self; 8] = [
+        Self::MongoDb,
+        Self::Redis,
+        Self::Valkey,
+        Self::Cassandra,
+        Self::ScyllaDb,
+        Self::InfluxDb,
+        Self::Elasticsearch,
+        Self::DynamoDb,
+    ];
 
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL
@@ -55,6 +128,40 @@ impl NosqlEngine {
                 database_help: "If empty, the connection opens the test database. The username must exist in the admin database or in this database.",
                 tls_note: "",
                 backup_help: "ChoscorDB cannot back up or restore MongoDB databases. Use mongodump and mongorestore.",
+            },
+            Self::Redis => key_value("redis", "Redis"),
+            Self::Valkey => key_value("valkey", "Valkey"),
+            Self::Cassandra => wide_column("cassandra", "Cassandra"),
+            Self::ScyllaDb => wide_column("scylladb", "ScyllaDB"),
+            Self::DynamoDb => NosqlTraits {
+                id: "dynamodb",
+                label: "Amazon DynamoDB",
+                models: &[DataModel::KeyValue, DataModel::Document],
+                port: 443,
+                user_optional: false,
+                database_help: "Enter the AWS region, for example us-east-1. If it is empty, ChoscorDB uses the region in the host name. The username is the access key ID and the password is the secret access key. For a temporary key, add a colon and its token to the password.",
+                tls_note: "",
+                backup_help: "ChoscorDB cannot back up or restore this database. Use the backups of DynamoDB.",
+            },
+            Self::Elasticsearch => NosqlTraits {
+                id: "elasticsearch",
+                label: "Elasticsearch",
+                models: &[DataModel::Search, DataModel::Document],
+                port: 9200,
+                user_optional: true,
+                database_help: "Enter an index name or a pattern, for example logs-*, to show only these indices. To sign in with an API key, leave the username empty and enter the key as the password.",
+                tls_note: "",
+                backup_help: "ChoscorDB cannot back up or restore this database. Use a snapshot of the server.",
+            },
+            Self::InfluxDb => NosqlTraits {
+                id: "influxdb",
+                label: "InfluxDB",
+                models: &[DataModel::TimeSeries],
+                port: 8086,
+                user_optional: true,
+                database_help: "Enter the name of a database or a bucket. To sign in with a token, leave the username empty and enter the token as the password.",
+                tls_note: "",
+                backup_help: "ChoscorDB cannot back up or restore this database. Use influxd backup or influx backup.",
             },
         }
     }

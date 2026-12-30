@@ -224,8 +224,37 @@ pub(crate) fn scan_script(
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum CqlBatch {
+    #[default]
+    Outside,
+    Begun,
+    Open,
+    Applying,
+}
+
+impl CqlBatch {
+    fn word(self, word: &str, first: bool) -> Self {
+        match (self, word) {
+            (_, "BEGIN") if first => Self::Begun,
+            (Self::Begun, "UNLOGGED" | "COUNTER") => Self::Begun,
+            (Self::Begun, "BATCH") => Self::Open,
+            (Self::Open | Self::Applying, "APPLY") => Self::Applying,
+            (Self::Open, _) => Self::Open,
+            (Self::Applying, "BATCH") => Self::Outside,
+            (Self::Applying, _) => Self::Open,
+            _ => Self::Outside,
+        }
+    }
+
+    fn holds(self) -> bool {
+        matches!(self, Self::Open | Self::Applying)
+    }
+}
+
 #[derive(Default)]
 struct TriggerBlock {
+    cql_batch: CqlBatch,
     prefix: bool,
     definer: bool,
     active: bool,
@@ -235,8 +264,11 @@ struct TriggerBlock {
 
 impl TriggerBlock {
     fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
+        let cql_batch = self.cql_batch.word(word, first);
+        self.cql_batch = cql_batch;
         if first {
             *self = Self {
+                cql_batch,
                 prefix: word == "CREATE",
                 ..Self::default()
             };
@@ -273,7 +305,7 @@ impl TriggerBlock {
 
     fn statement_end(&mut self) -> bool {
         self.after_end = false;
-        self.depth == 0
+        self.depth == 0 && !self.cql_batch.holds()
     }
 }
 

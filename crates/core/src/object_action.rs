@@ -351,7 +351,7 @@ fn nosql_availability(
     if !matches!(kind, "table" | "view") {
         return Err("This connection does not support this action.");
     }
-    let target = [String::from("a"), String::from("b")];
+    let target = [String::from("db0"), String::from("*")];
     nosql_action(engine, action.nosql("c")?, kind == "view", &target).map(drop)
 }
 

@@ -1,0 +1,43 @@
+name: Redis and Valkey integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: redis-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  redis-integration:
+    name: Redis 8 and Valkey 9 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:8@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+        ports:
+          - 6379:6379
+      valkey:
+        image: valkey/valkey:9@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+        ports:
+          - 6380:6379
+    env:
+      CHOSCORDB_TEST_REDIS: default/Choscordb_test1@127.0.0.1:6379/0
+      CHOSCORDB_TEST_VALKEY: default/Choscordb_test1@127.0.0.1:6380/0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Set the password of each server
+        run: |
+          timeout 90 bash -c 'until docker exec "${{ job.services.redis.id }}" redis-cli CONFIG SET requirepass Choscordb_test1; do sleep 1; done'
+          timeout 90 bash -c 'until docker exec "${{ job.services.valkey.id }}" valkey-cli CONFIG SET requirepass Choscordb_test1; do sleep 1; done'
+      - name: Run Redis and Valkey driver integration tests
+        run: cargo test -p choscordb-driver-redis --locked -- --include-ignored --test-threads=1

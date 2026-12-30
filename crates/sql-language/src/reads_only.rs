@@ -61,6 +61,12 @@ const TSQL_WRITE_WORDS: &[&str] = &[
 
 const ORACLE_READ_STARTS: &[&str] = &["SELECT", "WITH", "COMMIT", "ROLLBACK"];
 
+const PARTIQL_READ_STARTS: &[&str] = &["SELECT", "EXISTS"];
+
+const INFLUX_READ_STARTS: &[&str] = &["SELECT", "SHOW", "EXPLAIN", "WITH"];
+
+const CQL_READ_STARTS: &[&str] = &["SELECT", "DESCRIBE", "DESC", "LIST", "CONSISTENCY"];
+
 fn statement_reads_only(tokens: &[&Token<'_>], starts: &[&str], writes: &[&str]) -> bool {
     let Some(first) = tokens.first() else {
         return true;
@@ -108,10 +114,15 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
             |tokens| statement_reads_only(tokens, TSQL_READ_STARTS, TSQL_WRITE_WORDS)
         }
         SqlDialect::Duckdb => |tokens| statement_reads_only(tokens, DUCKDB_READ_STARTS, &[]),
+        SqlDialect::Cql => |tokens| statement_reads_only(tokens, CQL_READ_STARTS, &[]),
+        SqlDialect::PartiQl => |tokens| statement_reads_only(tokens, PARTIQL_READ_STARTS, &[]),
+        SqlDialect::InfluxQl => |tokens| statement_reads_only(tokens, INFLUX_READ_STARTS, &[]),
         SqlDialect::ClickHouse => crate::clickhouse::statement_reads_only,
-        SqlDialect::Standard | SqlDialect::Mysql(_) | SqlDialect::MongoShell => {
-            |tokens| statement_reads_only(tokens, READ_STARTS, &[])
-        }
+        SqlDialect::Standard
+        | SqlDialect::Mysql(_)
+        | SqlDialect::MongoShell
+        | SqlDialect::RedisCli
+        | SqlDialect::ElasticConsole => |tokens| statement_reads_only(tokens, READ_STARTS, &[]),
     };
     let Ok(tokens) = lex(sql, dialect) else {
         return false;

@@ -157,7 +157,9 @@ const DATAGRIP: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <data-source source="LOCAL" name="File" uuid="a2"><driver-ref>sqlite.xerial</driver-ref>
     <jdbc-url>jdbc:sqlite:$PROJECT_DIR$/lab.db</jdbc-url></data-source>
   <data-source source="LOCAL" name="Cache" uuid="a3"><driver-ref>redis</driver-ref>
-    <jdbc-url>jdbc:redis://localhost:6379/0</jdbc-url></data-source>
+    <jdbc-url>jdbc:redis://cache.example.com:6380/2</jdbc-url></data-source>
+  <data-source source="LOCAL" name="Warehouse" uuid="a4"><driver-ref>snowflake</driver-ref>
+    <jdbc-url>jdbc:snowflake://localhost</jdbc-url></data-source>
 </component></project>"#;
 
 const DATAGRIP_LOCAL: &str = r#"<project version="4"><component name="dataSourceStorageLocal">
@@ -201,9 +203,15 @@ fn datagrip_projects_join_their_local_files() {
         folder.path().join("lab.db")
     );
     assert_eq!(
-        reason(&plan, "Cache"),
-        "ChoscorDB cannot open redis connections."
+        reason(&plan, "Warehouse"),
+        "ChoscorDB cannot open snowflake connections."
     );
+    let cache = &named(&plan, "Cache").details.draft;
+    assert_eq!(
+        (cache.driver.as_str(), cache.host.as_str(), cache.port),
+        ("redis", "cache.example.com", 6380)
+    );
+    assert_eq!(cache.database, "2");
     assert!(plan.notes[0].contains("keychain"));
 }
 
@@ -230,7 +238,7 @@ const TABLEPLUS: &str = r#"<array>
     <key>ServerPrivateKeyName</key><string>/keys/id</string><key>tLSMode</key><integer>0</integer></dict>
   <dict><key>ConnectionName</key><string>File</string><key>Driver</key><string>SQLite</string>
     <key>DatabasePath</key><string>/data/file.db</string></dict>
-  <dict><key>ConnectionName</key><string>Cache</string><key>Driver</key><string>Redis</string></dict>
+  <dict><key>ConnectionName</key><string>Warehouse</string><key>Driver</key><string>Snowflake</string></dict>
 </array></plist>"#;
 
 #[test]
@@ -259,8 +267,8 @@ fn tableplus_connections_keep_nested_groups() {
     assert!(shop.details.notes.is_empty());
     assert_eq!(named(&plan, "File").details.draft.driver, "sqlite");
     assert_eq!(
-        reason(&plan, "Cache"),
-        "ChoscorDB cannot open Redis connections."
+        reason(&plan, "Warehouse"),
+        "ChoscorDB cannot open Snowflake connections."
     );
 }
 

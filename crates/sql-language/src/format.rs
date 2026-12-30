@@ -811,6 +811,9 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if let Some(language) = dialect.language() {
         return language.apply_row_limit(sql, limit);
     }
+    if dialect == SqlDialect::PartiQl && limit > 0 {
+        return crate::partiql::limited(sql, limit);
+    }
     let unchanged = || RowLimit {
         sql: sql.to_string(),
         applied: None,
@@ -871,18 +874,33 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if clickhouse {
         return crate::clickhouse::row_limit(sql, limit, &tokens, statement);
     }
-    if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
-        return clamp_limit(sql, limit, &tokens, statement, position);
+    insert_limit(sql, limit, dialect, &tokens, statement)
+}
+
+fn insert_limit(
+    sql: &str,
+    limit: u32,
+    dialect: SqlDialect,
+    tokens: &[Token<'_>],
+    statement: &[(usize, String)],
+) -> RowLimit {
+    if let Some(position) = crate::cql::limit_position(statement) {
+        return clamp_limit(sql, limit, tokens, statement, position);
     }
     let before = statement
         .iter()
-        .find(|(_, word)| matches!(word.as_str(), "OFFSET" | "FOR" | "LOCK"))
+        .find(|(_, word)| {
+            matches!(word.as_str(), "OFFSET" | "FOR" | "LOCK") || follows_limit(dialect, word)
+        })
         .map(|(index, _)| tokens[*index].start);
     let sql = match before {
         Some(at) => format!("{}LIMIT {limit} {}", &sql[..at], &sql[at..]),
         None => {
             let Some((last, _)) = statement.last() else {
-                return unchanged();
+                return RowLimit {
+                    sql: sql.to_string(),
+                    applied: None,
+                };
             };
             let end = tokens[*last].start + tokens[*last].text.len();
             format!("{} LIMIT {limit}{}", &sql[..end], &sql[end..])
@@ -891,6 +909,14 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     RowLimit {
         sql,
         applied: Some(limit),
+    }
+}
+
+fn follows_limit(dialect: SqlDialect, word: &str) -> bool {
+    match dialect {
+        SqlDialect::Cql => crate::cql::after_limit(word),
+        SqlDialect::InfluxQl => crate::influx::after_limit(word),
+        _ => false,
     }
 }
 

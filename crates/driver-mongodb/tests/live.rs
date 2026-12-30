@@ -1,9 +1,20 @@
 use choscordb_driver_api::*;
 use choscordb_driver_mongodb::MongoDbDriver;
 use std::time::{Duration, Instant};
-#[path = "support/server.rs"]
+#[path = "../../nosql/tests/support/live.rs"]
 mod server;
-use server::{BUDGET, connect, drain, failure, fixture, ok, text};
+use server::{BUDGET, Fixture, drain, failure, ok, text};
+
+fn fixture() -> Fixture {
+    server::fixture(NosqlEngine::MongoDb, "CHOSCORDB_TEST_MONGODB")
+}
+
+async fn connect() -> Box<dyn Connection> {
+    MongoDbDriver::default()
+        .connect(fixture().options())
+        .await
+        .unwrap()
+}
 
 const SLOW: &str = "[{ $match: { $expr: { $function: { body: \"function() { sleep(20000); return true }\", args: [], lang: \"js\" } } } }]";
 
@@ -488,7 +499,7 @@ async fn a_large_result_streams_within_the_budget() {
 #[tokio::test]
 #[ignore = "requires a disposable MongoDB server"]
 async fn sign_in_failures_are_clear() {
-    let mut wrong = fixture("CHOSCORDB_TEST_MONGODB");
+    let mut wrong = fixture();
     wrong.password = "wrong".into();
     let error = MongoDbDriver::default()
         .connect(wrong.options())
@@ -496,7 +507,7 @@ async fn sign_in_failures_are_clear() {
         .err()
         .unwrap();
     assert_eq!(error.kind, ErrorKind::Authentication, "{}", error.message);
-    let mut anonymous = fixture("CHOSCORDB_TEST_MONGODB");
+    let mut anonymous = fixture();
     (anonymous.user, anonymous.password) = (String::new(), String::new());
     let error = MongoDbDriver::default()
         .connect(anonymous.options())
@@ -504,7 +515,7 @@ async fn sign_in_failures_are_clear() {
         .err()
         .unwrap();
     assert_eq!(error.kind, ErrorKind::Authentication, "{}", error.message);
-    let mut encrypted = fixture("CHOSCORDB_TEST_MONGODB");
+    let mut encrypted = fixture();
     encrypted.tls = TlsMode::Require;
     let error = MongoDbDriver::default().connect(encrypted.options()).await;
     assert!(error.is_err());
@@ -523,7 +534,7 @@ async fn a_user_of_one_database_can_sign_in() {
             ),
         )
         .await;
-        let mut local = fixture("CHOSCORDB_TEST_MONGODB");
+        let mut local = fixture();
         local.user = format!("local-{mechanism}");
         local.password = "pass,=word".into();
         local.database = database.0.clone();

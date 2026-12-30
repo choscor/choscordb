@@ -886,3 +886,44 @@ fn mongodb_refuses_actions_that_the_server_does_not_have() {
         ))
     );
 }
+
+#[test]
+fn each_database_without_sql_writes_its_actions_in_its_own_language() {
+    use choscordb_driver_api::NosqlEngine;
+    use choscordb_sql_language::{AssistantStatement, SqlDialect, assistant_statement};
+    for engine in NosqlEngine::ALL {
+        let driver = engine.traits().id;
+        let id = format!("{driver}:table:shop:orders");
+        let judged = |sql: &str| assistant_statement(sql, engine.into());
+        assert_eq!(SqlDialect::for_driver(driver, ""), engine.into());
+        for action in [
+            ObjectAction::Drop,
+            ObjectAction::Rename,
+            truncate(false, false),
+            truncate(true, true),
+            ObjectAction::Clone { with_data: true },
+        ] {
+            let plan = prepare_object_action(action, driver, "table", &id, "", "copy", "");
+            let available = object_action_availability(action, driver, "table", "").is_ok();
+            assert_eq!(plan.is_ok(), available, "{driver} {action:?} {plan:?}");
+            if let Ok(plan) = plan {
+                assert!(plan.sql.contains("orders"), "{driver} {}", plan.sql);
+                assert_eq!(
+                    judged(&plan.sql),
+                    Ok(AssistantStatement::Change),
+                    "{}",
+                    plan.sql
+                );
+            }
+        }
+        let rows = object_script(ObjectScript::SelectRows, driver, "table", &id, "", "");
+        let Ok(ObjectScriptText::Sql(rows)) = rows else {
+            panic!("{driver} {rows:?}");
+        };
+        assert_eq!(
+            judged(&rows),
+            Ok(AssistantStatement::Read),
+            "{driver} {rows}"
+        );
+    }
+}

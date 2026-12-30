@@ -2,6 +2,7 @@ use crate::connection_url::{ConnectionDetails, finished};
 use crate::profile_draft::{
     DraftSecrets, ProfileDraft, certificate_files_unsupported, driver_form, field_error,
 };
+use choscordb_driver_api::NosqlEngine;
 use choscordb_storage::{ConnectionEnvironment, MAX_PROFILE_FOLDER_NAME_BYTES};
 use std::path::{Path, PathBuf};
 
@@ -177,7 +178,7 @@ fn connection_file_in(folder: &Path) -> Option<PathBuf> {
 }
 
 fn driver_named(text: &str) -> Option<&'static str> {
-    const NAMES: [(&str, &str); 13] = [
+    const NAMES: [(&str, &str); 14] = [
         ("mariadb", "mariadb"),
         ("mysql", "mysql"),
         ("postgres", "postgres"),
@@ -191,6 +192,7 @@ fn driver_named(text: &str) -> Option<&'static str> {
         ("clickhouse", "clickhouse"),
         ("sqlite", "sqlite"),
         ("duckdb", "duckdb"),
+        ("mongo", "mongodb"),
     ];
     let text = text.to_lowercase();
     if text.contains("sybase") {
@@ -200,6 +202,12 @@ fn driver_named(text: &str) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| text.contains(name))
         .map(|(_, driver)| *driver)
+        .or_else(|| {
+            NosqlEngine::ALL
+                .into_iter()
+                .map(|engine| engine.traits().id)
+                .find(|id| text.contains(id))
+        })
 }
 
 fn unsupported(driver: &str) -> String {

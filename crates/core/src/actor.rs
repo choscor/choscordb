@@ -233,6 +233,13 @@ impl EventSink {
             "duckdb" => choscordb_diagnostics::Driver::DuckDB,
             "clickhouse" => choscordb_diagnostics::Driver::ClickHouse,
             "mongodb" => choscordb_diagnostics::Driver::MongoDB,
+            "redis" => choscordb_diagnostics::Driver::Redis,
+            "valkey" => choscordb_diagnostics::Driver::Valkey,
+            "cassandra" => choscordb_diagnostics::Driver::Cassandra,
+            "scylladb" => choscordb_diagnostics::Driver::ScyllaDB,
+            "influxdb" => choscordb_diagnostics::Driver::InfluxDB,
+            "elasticsearch" => choscordb_diagnostics::Driver::Elasticsearch,
+            "dynamodb" => choscordb_diagnostics::Driver::DynamoDB,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {

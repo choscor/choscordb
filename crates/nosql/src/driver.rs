@@ -21,7 +21,7 @@ async fn connect<S: Server>(
     let address = target.server_address(S::ENGINE);
     let limit = target.connect_timeout();
     ServerAddress::answer_within(address, limit, async move {
-        let (endpoint, login) = target.open(S::ENGINE, fresh).await?;
+        let (endpoint, login) = target.open::<S>(fresh).await?;
         let server = Arc::new(S::new(endpoint, login));
         let connection = StoreConnection::open(server).await?;
         Ok(Box::new(connection) as Box<dyn Connection>)

@@ -26,6 +26,7 @@ const DIALECTS: &[SqlDialect] = &[
     SqlDialect::Duckdb,
     SqlDialect::ClickHouse,
     SqlDialect::MongoShell,
+    SqlDialect::RedisCli,
 ];
 
 const OPTIONS: FormatOptions = FormatOptions {

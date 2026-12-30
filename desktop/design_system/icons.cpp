@@ -23,11 +23,22 @@ struct DriverIcon {
     Icon icon;
 };
 constexpr DriverIcon driverIcons[] = {
-    {QLatin1String("sqlite"), Icon::SQLite},   {QLatin1String("postgres"), Icon::PostgreSQL},
-    {QLatin1String("mysql"), Icon::MySQL},     {QLatin1String("mariadb"), Icon::MariaDB},
-    {QLatin1String("oracle"), Icon::Oracle},   {QLatin1String("sqlserver"), Icon::SqlServer},
-    {QLatin1String("duckdb"), Icon::DuckDb},   {QLatin1String("clickhouse"), Icon::ClickHouse},
+    {QLatin1String("sqlite"), Icon::SQLite},
+    {QLatin1String("postgres"), Icon::PostgreSQL},
+    {QLatin1String("mysql"), Icon::MySQL},
+    {QLatin1String("mariadb"), Icon::MariaDB},
+    {QLatin1String("oracle"), Icon::Oracle},
+    {QLatin1String("sqlserver"), Icon::SqlServer},
+    {QLatin1String("duckdb"), Icon::DuckDb},
+    {QLatin1String("clickhouse"), Icon::ClickHouse},
     {QLatin1String("mongodb"), Icon::MongoDb},
+    {QLatin1String("redis"), Icon::Redis},
+    {QLatin1String("valkey"), Icon::Valkey},
+    {QLatin1String("cassandra"), Icon::Cassandra},
+    {QLatin1String("scylladb"), Icon::ScyllaDb},
+    {QLatin1String("influxdb"), Icon::InfluxDb},
+    {QLatin1String("elasticsearch"), Icon::Elasticsearch},
+    {QLatin1String("dynamodb"), Icon::DynamoDb},
 };
 
 QByteArray themedSvg(Icon icon, const QColor& color) {
@@ -146,6 +157,13 @@ constexpr IconName iconNames[] = {
     {Icon::DuckDb, QLatin1String("duckdb")},
     {Icon::ClickHouse, QLatin1String("clickhouse")},
     {Icon::MongoDb, QLatin1String("mongodb")},
+    {Icon::Redis, QLatin1String("redis")},
+    {Icon::Valkey, QLatin1String("valkey")},
+    {Icon::Cassandra, QLatin1String("cassandra")},
+    {Icon::ScyllaDb, QLatin1String("scylladb")},
+    {Icon::InfluxDb, QLatin1String("influxdb")},
+    {Icon::Elasticsearch, QLatin1String("elasticsearch")},
+    {Icon::DynamoDb, QLatin1String("dynamodb")},
     {Icon::SQLite, QLatin1String("sqlite")},
     {Icon::Database, QLatin1String("database")},
     {Icon::Check, QLatin1String("check")},

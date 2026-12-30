@@ -70,10 +70,20 @@ class PreviewDocumentTabs final : public QTabWidget {
 namespace {
 QString navigationProfileToolTip(const QString& driver) {
     static const QHash<QString, QString> tips{
-        {"mysql", "MySQL · Dolphin icon"},  {"mariadb", "MariaDB · Seal icon"},
-        {"oracle", "Oracle · O mark icon"}, {"sqlserver", "SQL Server · Lattice icon"},
-        {"duckdb", "DuckDB · Duck icon"},   {"clickhouse", "ClickHouse · Bars icon"},
+        {"mysql", "MySQL · Dolphin icon"},
+        {"mariadb", "MariaDB · Seal icon"},
+        {"oracle", "Oracle · O mark icon"},
+        {"sqlserver", "SQL Server · Lattice icon"},
+        {"duckdb", "DuckDB · Duck icon"},
+        {"clickhouse", "ClickHouse · Bars icon"},
         {"mongodb", "MongoDB · Leaf icon"},
+        {"redis", "Redis · Stack icon"},
+        {"valkey", "Valkey · Key hexagon icon"},
+        {"cassandra", "Cassandra · Eye icon"},
+        {"scylladb", "ScyllaDB · Monster icon"},
+        {"influxdb", "InfluxDB · Cube icon"},
+        {"elasticsearch", "Elasticsearch · Three bands icon"},
+        {"dynamodb", "Amazon DynamoDB · Drum icon"},
     };
     return tips.value(driver);
 }
@@ -137,7 +147,10 @@ void populateNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
     for (const auto& driver :
          {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
           QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
-          QStringLiteral("duckdb"), QStringLiteral("clickhouse"), QStringLiteral("mongodb")}) {
+          QStringLiteral("duckdb"), QStringLiteral("clickhouse"), QStringLiteral("mongodb"),
+          QStringLiteral("redis"), QStringLiteral("valkey"), QStringLiteral("cassandra"),
+          QStringLiteral("scylladb"), QStringLiteral("influxdb"), QStringLiteral("elasticsearch"),
+          QStringLiteral("dynamodb")}) {
         auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
         item->setData(NavigationProfileDelegate::DriverRole, driver);
         item->setToolTip(navigationProfileToolTip(driver));

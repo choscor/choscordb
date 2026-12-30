@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use choscordb_core::{
     BackupDirection, BackupRequest, Engine, EngineConfig, Event, ExportFormat, ExportId,
     ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, SqlFileMode, SqlFileRun,
-    TableExportData, TableExportTarget, TableImportRequest, TableImportTarget,
+    TableExportData, TableExportSource, TableExportTarget, TableImportRequest, TableImportTarget,
 };
 use choscordb_driver_api::*;
 use choscordb_sql_language::SqlDialect;
@@ -507,7 +507,7 @@ fn start_job(fixture: &mut Fixture, job: Job, folder: &std::path::Path) -> Expor
                     drop: None,
                     structure: false,
                     data: Some(TableExportData {
-                        select: "SLOW export".into(),
+                        source: TableExportSource::Statement("SLOW export".into()),
                         format: ExportFormat::Json,
                     }),
                 }],

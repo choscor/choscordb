@@ -1,9 +1,10 @@
 use crate::profile_draft::{ProfileDraft, driver_form, with_defaults};
+use choscordb_driver_api::NosqlEngine;
 use percent_encoding::percent_decode_str;
 
 pub const MAX_CONNECTION_URL_BYTES: usize = 16 * 1024;
 
-const SCHEMES: [(&str, &str); 16] = [
+const SCHEMES: [(&str, &str); 15] = [
     ("postgres", "postgres"),
     ("postgresql", "postgres"),
     ("cockroachdb", "postgres"),
@@ -19,9 +20,11 @@ const SCHEMES: [(&str, &str); 16] = [
     ("sqlite", "sqlite"),
     ("sqlite3", "sqlite"),
     ("duckdb", "duckdb"),
-    ("mongodb", "mongodb"),
 ];
-const VERIFIES_REQUIRED_TLS: [&str; 2] = ["sqlserver", "mongodb"];
+const ENCRYPTED_SCHEMES: [(&str, NosqlEngine); 2] = [
+    ("rediss", NosqlEngine::Redis),
+    ("valkeys", NosqlEngine::Valkey),
+];
 const TRUST_OPTIONS: [&str; 3] = [
     "trustservercertificate",
     "tlsinsecure",
@@ -66,6 +69,19 @@ pub fn driver_for_scheme(scheme: &str) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
         .map(|(_, driver)| *driver)
+        .or_else(|| {
+            let scheme = scheme.to_ascii_lowercase();
+            NosqlEngine::from_id(&scheme)
+                .or_else(|| encrypted_engine(&scheme))
+                .map(|engine| engine.traits().id)
+        })
+}
+
+fn encrypted_engine(scheme: &str) -> Option<NosqlEngine> {
+    ENCRYPTED_SCHEMES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
+        .map(|(_, engine)| *engine)
 }
 
 pub fn looks_like_connection_url(text: &str) -> bool {
@@ -125,6 +141,9 @@ pub fn parse_connection_url(text: &str) -> Result<ConnectionDetails, String> {
     };
     let mut details = ConnectionDetails::default();
     details.draft.driver = driver.into();
+    if encrypted_engine(scheme).is_some() {
+        set_tls(&mut details.draft, "verify_full");
+    }
     if driver_form(driver).server {
         if jdbc.is_some() && driver == "sqlserver" {
             sql_server_jdbc(&mut details, rest)?;
@@ -308,7 +327,8 @@ fn options(details: &mut ConnectionDetails, pairs: Vec<(String, String)>) {
     for (key, value) in pairs {
         option(details, &key, value);
     }
-    let verifies = VERIFIES_REQUIRED_TLS.contains(&details.draft.driver.as_str());
+    let driver = details.draft.driver.as_str();
+    let verifies = driver == "sqlserver" || NosqlEngine::from_id(driver).is_some();
     if verifies && details.draft.tls == "require" && !trusts_server {
         set_tls(&mut details.draft, "verify_full");
     }

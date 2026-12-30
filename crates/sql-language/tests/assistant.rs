@@ -164,6 +164,59 @@ fn a_mongodb_command_is_judged_by_its_own_language() {
     }
 }
 
+#[test]
+fn each_database_without_sql_judges_its_own_commands() {
+    for (driver, read, change, several) in [
+        ("redis", "GET a", "SET a 1", "GET a\nSET a 1"),
+        ("valkey", "SCAN 0", "FLUSHALL", "GET a\nFLUSHALL"),
+        (
+            "cassandra",
+            "SELECT * FROM a.b",
+            "TRUNCATE a.b",
+            "SELECT * FROM a.b; TRUNCATE a.b",
+        ),
+        (
+            "scylladb",
+            "SELECT * FROM a.b",
+            "DELETE FROM a.b WHERE c = 1",
+            "SELECT 1; SELECT 2",
+        ),
+        (
+            "influxdb",
+            "SELECT * FROM cpu",
+            "SELECT * INTO copy FROM cpu",
+            "SELECT * FROM cpu; DROP MEASUREMENT cpu",
+        ),
+        (
+            "influxdb",
+            "SHOW DATABASES",
+            "INSERT cpu value=1",
+            "SHOW DATABASES; DROP DATABASE a",
+        ),
+        (
+            "elasticsearch",
+            "GET /a/_search",
+            "POST /a/_delete_by_query\n{}",
+            "GET /a/_search\n\nDELETE /a",
+        ),
+        (
+            "dynamodb",
+            "SELECT * FROM a",
+            "DROP TABLE a",
+            "SELECT * FROM a; DROP TABLE a",
+        ),
+    ] {
+        let judged = |command| assistant_statement(command, SqlDialect::for_driver(driver, ""));
+        assert_eq!(judged(read), Ok(Read), "{driver} {read}");
+        assert_eq!(judged(change), Ok(Change), "{driver} {change}");
+        assert_eq!(
+            judged(several),
+            Err(AssistantStatementError::Several),
+            "{driver} {several}"
+        );
+    }
+}
+
 proptest! {
     #[test]
     fn a_second_statement_never_passes(tail in "(DROP|DELETE|SELECT|COMMIT) [a-z ]{1,20}", gap in "[ \n\t]{0,4}") {

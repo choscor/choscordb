@@ -13,13 +13,20 @@ use tokio::{
     net::TcpListener,
 };
 
-const DRIVERS: [&str; 6] = [
+const DRIVERS: [&str; 13] = [
     "postgres",
     "mysql",
     "mariadb",
     "sqlserver",
     "clickhouse",
     "mongodb",
+    "redis",
+    "valkey",
+    "cassandra",
+    "scylladb",
+    "influxdb",
+    "elasticsearch",
+    "dynamodb",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -114,6 +121,13 @@ fn wide_rows(driver: &str) -> String {
                 "x".repeat(400)
             );
         }
+        "redis" | "valkey" => {
+            return r#"EVAL "local rows = {} for i = 1, 90 do rows[i] = string.rep('x', 400) end return rows" 0"#
+                .into();
+        }
+        "cassandra" | "scylladb" => return "SELECT * FROM fixture.wide".into(),
+        "influxdb" => return "SELECT text FROM wide".into(),
+        "elasticsearch" => return "POST /_sql\n{\"query\": \"SELECT i, text FROM wide\"}".into(),
         "sqlserver" => ("", "REPLICATE"),
         _ => ("RECURSIVE", "REPEAT"),
     };
@@ -122,8 +136,18 @@ fn wide_rows(driver: &str) -> String {
     )
 }
 
+fn has_sleep(driver: &str) -> bool {
+    !matches!(
+        driver,
+        "cassandra" | "scylladb" | "influxdb" | "elasticsearch"
+    )
+}
+
 fn sleep_sql(driver: &str) -> &'static str {
     match driver {
+        "cassandra" | "scylladb" => "SELECT * FROM fixture.long",
+        "influxdb" => "SELECT text FROM long",
+        "elasticsearch" => "POST /_sql\n{\"query\": \"SELECT i, text FROM long\"}",
         "postgres" => "SELECT pg_sleep(30)",
         "sqlserver" => "WAITFOR DELAY '00:00:30'",
         "clickhouse" => {
@@ -132,6 +156,7 @@ fn sleep_sql(driver: &str) -> &'static str {
         "mongodb" => {
             r#"db.aggregate([{ $documents: [{ n: 1 }] }, { $match: { $expr: { $function: { body: "function() { sleep(30000); return true; }", args: [], lang: "js" } } } }])"#
         }
+        "redis" | "valkey" => "BLPOP missing 30",
         "oracle" => "BEGIN DBMS_SESSION.SLEEP(30); END;",
         _ => "SELECT SLEEP(30)",
     }
@@ -209,6 +234,9 @@ fn observe(
     stop: Stop,
 ) -> Observed {
     let connection = connect(engine, target);
+    if !has_sleep(&target.driver) {
+        proxy.set(Link::Slow);
+    }
     let query = engine
         .execute(
             connection,
@@ -337,7 +365,7 @@ async fn a_slow_link_delivers_each_row_and_a_silent_server_times_out() {
                 .unwrap_or_else(|error| panic!("{name}: {}", error.message));
             assert_eq!(received.len(), 90, "{name}");
             for row in &received {
-                assert_eq!(row[1], Value::Text("x".repeat(400)), "{name}");
+                assert_eq!(row.last(), Some(&Value::Text("x".repeat(400))), "{name}");
             }
             connection.close().await.unwrap();
             proxy.set(Link::Silent);

@@ -252,7 +252,7 @@
   },
   "crates/sql-language/src/safety.rs": {
     "expect": 2,
-    "index": 2
+    "index": 1
   },
   "crates/sql-language/src/scanner.rs": {
     "index": 45
