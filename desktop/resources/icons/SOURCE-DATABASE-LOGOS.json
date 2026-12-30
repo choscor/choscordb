@@ -54,6 +54,13 @@
       "license": "MIT",
       "adaptation": "Unmodified devicon 2.18.0 clickhouse-original mark (black bars on a #f9ff69 square, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-22. ClickHouse is a trademark of ClickHouse, Inc. Trademark policy: https://clickhouse.com/legal/trademark-policy. This provenance record does not grant trademark or logo-use permission.",
       "upstreamSha256": "12cde67e9662314d8934293bc609875d111f761cb4ebb71a946f1a46cd66f841"
+    },
+    "mongodb.svg": {
+      "sha256": "d9f2bf7041264f4747e9969fb82ede0199c0ac97dfa8632aa0687d702ec05f7b",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 mongodb-original mark (green leaf, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-30. MongoDB is a trademark of MongoDB, Inc. Trademark guidelines: https://www.mongodb.com/legal/trademark-usage-guidelines. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "d9f2bf7041264f4747e9969fb82ede0199c0ac97dfa8632aa0687d702ec05f7b"
     }
   }
 }

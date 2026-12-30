@@ -25,6 +25,7 @@ void ProfileDialog::createTagControls() {
     addTabRow(Tab::Labels, tr("Environment label"), validated(environmentLabel_));
     color_ = combo("profileColor", tr("Color"), options.colors);
     safety_ = combo("profileSafety", tr("Safety"), options.safetyLevels);
+    assistant_ = combo("profileAssistant", tr("AI assistants"), options.assistantAccess);
     updateTagControls();
 }
 void ProfileDialog::setTagDraft(const SavedProfile& value) {
@@ -32,6 +33,7 @@ void ProfileDialog::setTagDraft(const SavedProfile& value) {
     environmentLabel_->setText(value.environmentLabel);
     color_->setCurrentIndex(color_->findData(value.color));
     safety_->setCurrentIndex(safety_->findData(value.safety));
+    assistant_->setCurrentIndex(assistant_->findData(value.assistant));
     updateTagControls();
 }
 void ProfileDialog::readTagDraft(SavedProfile& value) const {
@@ -42,6 +44,7 @@ void ProfileDialog::readTagDraft(SavedProfile& value) const {
             : QString();
     value.color = color_->currentData().toString();
     value.safety = safety_->currentData().toString();
+    value.assistant = assistant_->currentData().toString();
 }
 void ProfileDialog::updateTagControls() {
     updateRowVisibility();

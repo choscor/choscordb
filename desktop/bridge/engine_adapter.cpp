@@ -47,6 +47,16 @@ AppearanceLayout appearanceLayout(const AppearanceLayoutDto& dto) {
     assignAppearance(value, dto);
     return value;
 }
+QueryPreferences queryPreferences(const QueryPreferencesDto& dto) {
+    QueryPreferences value;
+    value.version = dto.version;
+    value.pageSize = dto.page_size;
+    value.timeoutSeconds = dto.timeout_seconds;
+    value.connectionTimeoutSeconds = dto.connection_timeout_seconds;
+    value.showSystemSchemas = dto.show_system_schemas;
+    value.stopOnFirstError = dto.stop_on_first_error;
+    return value;
+}
 }
 AppearanceLayout::AppearanceLayout() {
     assignAppearance(*this, appearance_layout_default());
@@ -188,15 +198,9 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                 emit shutdownReady();
             }
         }
+        deliverAssistant(event);
         if (kind == "query_preferences") {
-            QueryPreferences preferences;
-            preferences.version = event.query_preferences.version;
-            preferences.pageSize = event.query_preferences.page_size;
-            preferences.timeoutSeconds = event.query_preferences.timeout_seconds;
-            preferences.connectionTimeoutSeconds =
-                event.query_preferences.connection_timeout_seconds;
-            preferences.showSystemSchemas = event.query_preferences.show_system_schemas;
-            preferences.stopOnFirstError = event.query_preferences.stop_on_first_error;
+            const auto preferences = queryPreferences(event.query_preferences);
             d_->connectionTimeoutSeconds = preferences.connectionTimeoutSeconds;
             emit queryPreferencesReady(event.request_token, preferences);
         } else if (kind == "databases") {
@@ -229,10 +233,10 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             QList<SavedHistoryEntry> entries;
             entries.reserve(static_cast<qsizetype>(event.history.size()));
             for (const auto& h : event.history)
-                entries.push_back({fromRust(h.id),
-                                   h.has_profile ? fromRust(h.profile_id) : QString{},
-                                   fromRust(h.sql), h.timestamp, h.duration_ms, h.row_count,
-                                   fromRust(h.status), h.has_row_count});
+                entries.push_back(
+                    {fromRust(h.id), h.has_profile ? fromRust(h.profile_id) : QString{},
+                     fromRust(h.sql), h.timestamp, h.duration_ms, h.row_count, fromRust(h.status),
+                     h.has_row_count, h.assistant, fromRust(h.profile_name)});
             if (kind == "history_listed")
                 emit historyListed(event.request_token, entries);
             else
@@ -276,10 +280,9 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             emit workspaceSaved(event.request_token);
         else if (kind == "recovery_failed")
             emit recoveryFailed(event.request_token, fromRust(event.error));
-        else if (kind == "profiles")
-            publishProfiles(event);
-        else if (kind == "profile_folders_changed")
-            emit profileFoldersChanged(event.request_token);
+        else if (kind == "profiles" || kind == "profile_folders_changed" ||
+                 kind == "profiles_imported")
+            publishProfiles(kind, event);
         else if (kind == "profile_saved" && event.profiles.size() == 1) {
             emit profileSaved(event.request_token, savedProfile(event.profiles[0]),
                               event.warnings.empty() ? QString{} : fromRust(event.warnings[0]));
@@ -414,12 +417,29 @@ QString EngineAdapter::replacementError(quint64 documentBytes, quint64 removedBy
                                         quint64 addedBytes) {
     return fromRust(text_replacement_error(documentBytes, removedBytes, addedBytes));
 }
-QStringList EngineAdapter::keywordCompletions(const QString& prefix) {
-    const auto bytes = prefix.toUtf8();
+QStringList EngineAdapter::keywordCompletions(const QString& prefix, const QString& driver) {
+    const auto bytes = prefix.toUtf8(), driverBytes = driver.toUtf8();
     QStringList result;
-    for (const auto& item : sql_keyword_completions(utf8View(bytes)))
+    for (const auto& item : sql_keyword_completions(utf8View(bytes), utf8View(driverBytes)))
         result.append(fromRust(item));
     return result;
+}
+QStringList EngineAdapter::scriptKeywords(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    QStringList result;
+    for (const auto& word : script_keywords(utf8View(bytes)))
+        result.append(fromRust(word));
+    return result;
+}
+const QList<DriverEntry>& EngineAdapter::driverCatalog() {
+    static const QList<DriverEntry> catalog = [] {
+        QList<DriverEntry> output;
+        for (const auto& entry : driver_entries())
+            output.append(
+                {fromRust(entry.id), fromRust(entry.label), fromRust(entry.group), entry.initial});
+        return output;
+    }();
+    return catalog;
 }
 bool EngineAdapter::submitRecovery(quint64 token, const std::function<Submit()>& command,
                                    bool duringShutdown) {
@@ -841,9 +861,9 @@ const QList<quint32>& EngineAdapter::rowLimitChoices() {
     return choices;
 }
 SqlTextEdit EngineAdapter::toggleSqlComment(const QString& sql, quint64 start, quint64 end,
-                                            bool block) {
-    const auto bytes = sql.toUtf8();
-    return textEdit(sql_toggle_comment(utf8View(bytes), start, end, block));
+                                            bool block, const QString& driver) {
+    const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8();
+    return textEdit(sql_toggle_comment(utf8View(bytes), start, end, block, utf8View(driverBytes)));
 }
 SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, quint64 start,
                                            quint64 end, RunScope scope, const QString& driver,

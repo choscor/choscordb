@@ -55,6 +55,45 @@ void PreviewTest::toastCardUsesTokenInsetsWidthAndSharedDismissButton() {
     QTRY_VERIFY(toast.isHidden());
 }
 
+void PreviewTest::toastActionRunsOnceAndClosesTheNotice() {
+    using choscordb::ToastVariant;
+    using namespace choscordb::design;
+    QWidget host;
+    host.resize(800, 480);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    int runs = 0;
+    toast.showToast("Import complete", "Imported 2 connections.", ToastVariant::Success,
+                    {"Undo", [&runs] { ++runs; }});
+    toast.showToast("Saved", "The file was saved.", ToastVariant::Success, 0);
+    auto* action = toast.findChild<Button*>("toastAction");
+    QTRY_VERIFY(action->isVisible());
+    QCOMPARE(action->text(), QString("Undo"));
+    QVERIFY(action->geometry().top() > toast.contentsRect().bottom());
+    QCOMPARE(toast.height() - 1 - action->geometry().bottom(), spacing(Spacing::Four));
+    action->click();
+    QCOMPARE(runs, 1);
+    QTRY_VERIFY(toast.accessibleDescription().contains("The file was saved."));
+    QVERIFY(action->isHidden());
+}
+
+void PreviewTest::toastActionSpecimenShowsInBothThemes() {
+    choscordb::design::PreviewWindow window;
+    QVERIFY(window.selectSpecimen("feedback"));
+    window.show();
+    for (const auto* name : {"previewLight", "previewDark"}) {
+        auto* host = window.findChild<QWidget*>(name);
+        host->findChild<QPushButton*>("previewToast_action")->click();
+        auto* toast = host->findChild<choscordb::ToastRegion*>("toastRegion");
+        QTRY_VERIFY(toast->isVisible());
+        auto* action = toast->findChild<QPushButton*>("toastAction");
+        QVERIFY(action->isVisible());
+        action->click();
+        QTRY_VERIFY(toast->isHidden());
+    }
+}
+
 void PreviewTest::replacingToastShowsLatestNoticeAndCountWithoutQueueing() {
     using choscordb::ToastVariant;
     QWidget host;

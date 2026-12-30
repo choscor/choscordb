@@ -219,6 +219,10 @@ impl Session {
         }))
     }
 
+    pub(crate) fn now<T>(&self, job: impl FnOnce(&mut Db) -> Result<T>) -> Result<T> {
+        job(lock(&self.db).as_mut().ok_or_else(closed)?)
+    }
+
     pub(crate) async fn call<T: Send + 'static>(
         self: &Arc<Self>,
         guard: CallGuard<'_>,

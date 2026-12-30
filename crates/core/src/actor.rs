@@ -1,20 +1,27 @@
 mod backup;
 mod edit;
 mod export;
+mod insert_batch;
 mod migration_session;
 mod migration_source;
 mod migration_target;
+mod new_objects;
 mod plan;
+mod script_backup;
+mod script_restore;
 mod sql_file;
 mod table_export;
 mod table_import;
 pub(crate) mod transfer;
+use crate::PlanSource;
 use crate::operation::Stops;
 use crate::{
     Event, QueryState,
     operation::{Control, perform, wait_capacity},
 };
 use choscordb_driver_api::*;
+pub use script_backup::ScriptBackup;
+pub use script_restore::ScriptRestore;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -39,7 +46,7 @@ pub(crate) enum Command {
         request_token: u64,
     },
     Explain {
-        driver: GridEditDriver,
+        driver: PlanSource,
         request: crate::ExplainRequest,
         request_token: u64,
         stop: Option<crate::plan_measure::PlanStop>,
@@ -225,6 +232,7 @@ impl EventSink {
             "sqlserver" => choscordb_diagnostics::Driver::SQLServer,
             "duckdb" => choscordb_diagnostics::Driver::DuckDB,
             "clickhouse" => choscordb_diagnostics::Driver::ClickHouse,
+            "mongodb" => choscordb_diagnostics::Driver::MongoDB,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -665,24 +673,6 @@ async fn complete_result(current: &mut Active, events: &EventSink) {
     )
     .await;
 }
-fn session_probe_timeout(options: &ConnectionOptions) -> Duration {
-    match options {
-        ConnectionOptions::Postgres { ssh, .. }
-        | ConnectionOptions::Mysql { ssh, .. }
-        | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. }
-        | ConnectionOptions::SqlServer { ssh, .. }
-        | ConnectionOptions::ClickHouse { ssh, .. } => {
-            ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
-                Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-            })
-        }
-        ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => {
-            Duration::from_secs(15)
-        }
-    }
-}
-
 const MANUAL_COMMIT_UNSUPPORTED: &str = "This database has no transactions, so manual commit is not available. Each statement takes effect at once.";
 
 async fn execute(
@@ -797,7 +787,7 @@ pub(crate) async fn run(
 ) {
     let (route, fallback) = catalog;
     let events = EventSink::with_diagnostics(events, shutdown.clone(), diagnostics, driver.id());
-    let probe_timeout = session_probe_timeout(&options);
+    let probe_timeout = options.connect_timeout();
     let mut backup_target = crate::BackupTarget::from_options(&options);
     let attempt_timeout = attempt_timeout.unwrap_or(probe_timeout);
     let raw_limit = memory.raw_limit();

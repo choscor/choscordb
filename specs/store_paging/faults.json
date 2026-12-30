@@ -1,0 +1,22 @@
+[
+  {
+    "fault": "A page that the memory limit cuts continues after the last sent row.",
+    "find": "position' = Following[kept]",
+    "replace": "position' = Following[sent]"
+  },
+  {
+    "fault": "A page that the memory limit cuts ends the list.",
+    "find": "IF kept < sent THEN \"Cut\"",
+    "replace": "IF kept < sent THEN \"Last\""
+  },
+  {
+    "fault": "The next page starts with the last row again.",
+    "find": "id \\in stored : id > position",
+    "replace": "id \\in stored : id >= position"
+  },
+  {
+    "fault": "A row after the memory limit is never sent and the page is empty.",
+    "find": "\\E kept \\in 1..sent :",
+    "replace": "\\E kept \\in {1} : /\\ FALSE"
+  }
+]

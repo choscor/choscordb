@@ -73,6 +73,7 @@ QString navigationProfileToolTip(const QString& driver) {
         {"mysql", "MySQL · Dolphin icon"},  {"mariadb", "MariaDB · Seal icon"},
         {"oracle", "Oracle · O mark icon"}, {"sqlserver", "SQL Server · Lattice icon"},
         {"duckdb", "DuckDB · Duck icon"},   {"clickhouse", "ClickHouse · Bars icon"},
+        {"mongodb", "MongoDB · Leaf icon"},
     };
     return tips.value(driver);
 }
@@ -136,7 +137,7 @@ void populateNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
     for (const auto& driver :
          {QStringLiteral("sqlite"), QStringLiteral("postgres"), QStringLiteral("mysql"),
           QStringLiteral("mariadb"), QStringLiteral("oracle"), QStringLiteral("sqlserver"),
-          QStringLiteral("duckdb"), QStringLiteral("clickhouse")}) {
+          QStringLiteral("duckdb"), QStringLiteral("clickhouse"), QStringLiteral("mongodb")}) {
         auto* item = new QListWidgetItem(QStringLiteral("test %1").arg(driver), list);
         item->setData(NavigationProfileDelegate::DriverRole, driver);
         item->setToolTip(navigationProfileToolTip(driver));
@@ -147,7 +148,7 @@ void populateNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
     folder->setData(NavigationProfileDelegate::FolderRole, true);
     list->setCurrentRow(1);
     list->item(0)->setSelected(true);
-    list->setFixedHeight(9 * dimension(Dimension::Row) + spacing(Spacing::One));
+    list->setFixedHeight(list->count() * dimension(Dimension::Row) + spacing(Spacing::One));
     layout->addWidget(list);
     layout->addStretch();
 }
@@ -182,6 +183,17 @@ void populateMeterCells(QWidget* host, QVBoxLayout* layout) {
     table->setFixedHeight(8 * dimension(Dimension::Row));
     layout->addWidget(table);
 }
+}
+
+static void addUndoToastButton(QHBoxLayout* actions, choscordb::ToastRegion* toast) {
+    auto* button = new Button("Show undo toast");
+    button->setObjectName("previewToast_action");
+    QObject::connect(button, &QPushButton::clicked, toast, [toast] {
+        toast->showToast("Import complete", "Imported 2 connections.",
+                         choscordb::ToastVariant::Success, {"Undo", [] {}});
+    });
+    actions->addWidget(button);
+    actions->addStretch();
 }
 
 void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
@@ -594,7 +606,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         QObject::connect(finish, &QPushButton::clicked, viewport,
                          [viewport] { clearProgressToast(viewport); });
         actions->addWidget(finish);
-        actions->addStretch();
+        addUndoToastButton(actions, toast);
         layout->addLayout(actions);
         layout->addWidget(new QLabel(
             "A pinned recovery failure stays visible while ordinary notifications wait.", host));

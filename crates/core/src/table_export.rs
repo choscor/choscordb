@@ -1,5 +1,7 @@
-use crate::object_action::{ObjectAction, object_display_identity, prepare_object_action};
-use choscordb_driver_api::{GridEditDriver, ObjectId};
+use crate::object_action::{
+    ObjectAction, nosql_read, object_display_identity, prepare_object_action,
+};
+use choscordb_driver_api::{GridEditDriver, NosqlEngine, ObjectId};
 use choscordb_export::{CsvOptions, ExportFormat, SqlDialect};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -111,6 +113,23 @@ impl TableExportError {
     }
 }
 
+fn read_all(
+    driver: &str,
+    object: &TableExportObject,
+    qualified_name: &str,
+) -> Result<String, &'static str> {
+    match NosqlEngine::from_id(driver) {
+        Some(engine) => nosql_read(
+            engine,
+            &object.kind,
+            &object.object_id,
+            &object.qualified_name,
+            None,
+        ),
+        None => Ok(format!("SELECT * FROM {qualified_name};")),
+    }
+}
+
 pub fn plan_table_export(
     request: &TableExportRequest,
 ) -> Result<Vec<TableExportTarget>, TableExportError> {
@@ -186,6 +205,8 @@ pub fn plan_table_export(
             &object.relation_subtype,
         )
         .map_err(|message| fail(Tables, message.into()))?;
+        let select = read_all(&request.driver, object, &statement.new_qualified_name)
+            .map_err(|message| fail(Tables, message.into()))?;
         let (schema, name) = object_display_identity(&object.object_id, &object.qualified_name);
         let label = match &schema {
             Some(schema) => format!("{schema}.{name}"),
@@ -223,10 +244,7 @@ pub fn plan_table_export(
             destination,
             drop: drop.then(|| statement.sql.clone()),
             structure,
-            data: data.then(|| TableExportData {
-                select: format!("SELECT * FROM {};", statement.new_qualified_name),
-                format,
-            }),
+            data: data.then_some(TableExportData { select, format }),
         });
     }
     Ok(targets)

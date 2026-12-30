@@ -2,10 +2,14 @@ mod actor;
 mod catalog;
 mod csv_fields;
 mod data_directory;
+mod data_file;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };
+pub use data_file::{data_file_name, data_file_of_profile, data_file_profile};
+mod backup_archive;
 pub mod backup_machine;
+pub mod connection_import;
 pub mod connection_machine;
 pub mod connection_url;
 mod data_search;
@@ -88,9 +92,12 @@ pub use value_preview::{
 };
 mod explain;
 pub use explain::{
-    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, explain_sql,
-    parse_explain, parse_measured,
+    ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, PlanSource,
+    explain_sql, parse_explain, parse_measured,
 };
+mod assistant;
+pub use assistant::{ASSISTANT_ENDPOINT_FILE, AssistantNotice, AssistantQuestion};
+pub mod assistant_machine;
 mod mysql_tree;
 mod plan_measure;
 mod plan_timing;
@@ -100,7 +107,7 @@ mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, kept_copy, plan_backup, restored_with_copy,
+    backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_without,
 };
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};
@@ -128,6 +135,7 @@ mod query_history;
 pub mod quick_search;
 mod recovery;
 pub mod text_filter;
+pub use profile_import::{ImportedIds, ProfileImport};
 pub use profiles::{CredentialUpdate, CredentialUpdates, FolderChange, ProfileSecrets};
 pub use recovery::{
     ObjectTabContext, new_document_id, object_tab_context, parse_object_tab_context,
@@ -138,6 +146,7 @@ pub mod panel_machine;
 pub mod pin_machine;
 pub mod plan_machine;
 pub mod profile_form_machine;
+mod profile_import;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;
@@ -152,13 +161,13 @@ mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;
 pub use choscordb_storage::{
-    APPEARANCE_LAYOUT_VERSION, AppearanceLayout, ColumnLayoutError, ConnectionColor,
-    ConnectionEnvironment, ConnectionProfile, ConnectionTags, ConnectionTone,
-    DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT,
-    DEFAULT_STOP_ON_FIRST_ERROR, EDITOR_PREFERENCES_VERSION, EditorDocument, EditorPreferences,
-    ExecutionGate, HistoryEntry, HistoryPolicy, HistoryStatus, MAX_APPEARANCE_LAYOUT_BYTES,
-    MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS, MAX_EDITOR_FONT_SIZE,
-    MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
+    APPEARANCE_LAYOUT_VERSION, AppearanceLayout, AssistantAccess, AssistantPreferences,
+    ColumnLayoutError, ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags,
+    ConnectionTone, DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_EDITOR_FONT_SIZE,
+    DEFAULT_FORMAT_INDENT, DEFAULT_STOP_ON_FIRST_ERROR, EDITOR_PREFERENCES_VERSION, EditorDocument,
+    EditorPreferences, ExecutionGate, HistoryEntry, HistoryPolicy, HistoryStatus,
+    MAX_APPEARANCE_LAYOUT_BYTES, MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS,
+    MAX_EDITOR_FONT_SIZE, MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
     MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
@@ -203,10 +212,28 @@ struct QuerySlot {
     released: watch::Sender<bool>,
     view_cancellation: watch::Sender<bool>,
 }
+type Registry = HashMap<&'static str, Arc<dyn DatabaseDriver>>;
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+}
+fn registry(drivers: Vec<Arc<dyn DatabaseDriver>>) -> std::io::Result<Registry> {
+    let mut registry = HashMap::new();
+    for driver in drivers {
+        if registry.insert(driver.id(), driver).is_some() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "duplicate driver identifier",
+            ));
+        }
+    }
+    Ok(registry)
+}
 pub(crate) type DiagnosticsSlot = Arc<RwLock<Option<Arc<DiagnosticsService>>>>;
 
 pub struct Engine {
-    history_memory: Arc<std::sync::atomic::AtomicUsize>,
     recovery: std::sync::Mutex<recovery::Queue>,
     profiles: mpsc::Sender<profiles::Command>,
     profile_tests: Arc<tokio::sync::Semaphore>,
@@ -229,6 +256,7 @@ pub struct Engine {
     memory: Arc<memory::Memory>,
     cache: Arc<hot_cache::HotCache>,
     diagnostics: DiagnosticsSlot,
+    assistant: Arc<assistant::Service>,
 }
 pub use choscordb_result_cache::DEFAULT_RESULT_BYTES as RESULT_VIEW_BYTES;
 const EDIT_HISTORY_QUERY: QueryId = QueryId {
@@ -278,26 +306,14 @@ impl Engine {
         credentials: Arc<dyn choscordb_credentials::CredentialStore>,
     ) -> std::io::Result<Self> {
         require_capacities(&config)?;
+        let registry = registry(drivers)?;
         let memory = memory::Memory::new(config.page_memory.clone())?;
         let cache = hot_cache::HotCache::new(&config.page_memory);
         memory.set_cache(&cache);
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()?;
-        let released_memory = unused_memory::start(runtime.handle());
+        let runtime = runtime()?;
         let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
-        let mut registry = HashMap::new();
-        for driver in drivers {
-            if registry.insert(driver.id(), driver).is_some() {
-                runtime.shutdown_background();
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "duplicate driver identifier",
-                ));
-            }
-        }
+        let (policy, policy_seen) = watch::channel(Arc::default());
         let profiles = profiles::start(
             config.storage_path.clone(),
             config.command_capacity,
@@ -305,12 +321,25 @@ impl Engine {
             shutdown.subscribe(),
             runtime.handle().clone(),
             credentials,
+            policy,
         )?;
+        let assistant = assistant::Service::start(
+            assistant::Parts {
+                policy: policy_seen,
+                commands: profiles.clone(),
+                drivers: registry.clone(),
+                events: events_tx.clone(),
+            },
+            config.storage_path.as_deref(),
+            runtime.handle(),
+            shutdown.subscribe(),
+        );
         Ok(Self {
-            history_memory: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            assistant,
             recovery: Default::default(),
             profiles,
             profile_tests: Arc::new(tokio::sync::Semaphore::new(config.max_connections)),
+            released_memory: unused_memory::start(runtime.handle()),
             runtime: Some(runtime),
             drivers: registry,
             connections: Arena::default(),
@@ -318,7 +347,6 @@ impl Engine {
             connection_count: 0,
             query_count: 0,
             query_owners: HashMap::new(),
-            released_memory,
             jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
@@ -505,14 +533,14 @@ impl Engine {
                 .as_ref()
                 .ok_or(SubmitError::ShuttingDown)?
                 .enter();
-            crate::query_history::Ticket::new(
+            Some(crate::query_history::Ticket::new(
                 id,
                 sql.clone(),
                 profile_id,
-                self.history_memory.clone(),
+                self.assistant.history_memory(),
                 self.profiles.clone(),
                 self.events_tx.clone(),
-            )
+            ))
         };
         command_permit.send(actor::Request {
             command: actor::Command::Execute {
@@ -1101,14 +1129,14 @@ impl Engine {
                     .as_ref()
                     .ok_or(SubmitError::ShuttingDown)?
                     .enter();
-                crate::query_history::Ticket::new(
+                Some(crate::query_history::Ticket::new(
                     EDIT_HISTORY_QUERY,
                     Arc::new(history.sql),
                     history.profile_id,
-                    self.history_memory.clone(),
+                    self.assistant.history_memory(),
                     self.profiles.clone(),
                     self.events_tx.clone(),
-                )
+                ))
             }
             None => None,
         };
@@ -1144,10 +1172,11 @@ impl Engine {
     pub fn explain(
         &self,
         connection: ConnectionId,
-        driver: GridEditDriver,
+        driver: impl Into<PlanSource>,
         statement: &str,
         request_token: u64,
     ) -> std::result::Result<(), String> {
+        let driver = driver.into();
         let request = explain_sql(driver, statement)?;
         if request.sql().len() > MAX_SQL_BYTES {
             return Err(SubmitError::InvalidInput.to_string());
@@ -1400,6 +1429,7 @@ impl Engine {
         if matches!(
             &event,
             Event::QueryPreferences { .. }
+                | Event::Assistant(AssistantNotice::Preferences { .. })
                 | Event::ResultColumns { .. }
                 | Event::EditorPreferences { .. }
                 | Event::AppearanceLayout { .. }

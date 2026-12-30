@@ -809,6 +809,7 @@ fn driver_name(driver: Driver) -> &'static str {
         Driver::SQLServer => "sqlserver",
         Driver::DuckDB => "duckdb",
         Driver::ClickHouse => "clickhouse",
+        Driver::MongoDB => "mongodb",
     }
 }
 fn error_name(error: ErrorClass) -> &'static str {
@@ -1314,6 +1315,7 @@ const DRIVER_NAMES: &[&str] = &[
     "sqlserver",
     "duckdb",
     "clickhouse",
+    "mongodb",
 ];
 const ERROR_NAMES: &[&str] = &[
     "unknown",

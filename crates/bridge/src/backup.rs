@@ -16,6 +16,8 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
             options: Vec::new(),
             unavailable: "This driver does not support backup and restore.".into(),
             uses_tool: false,
+            only_adds: false,
+            notes: Vec::new(),
         };
     };
     ffi::BackupFormDto {
@@ -30,6 +32,12 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
             .collect(),
         unavailable: String::new(),
         uses_tool: family.uses_tool(),
+        only_adds: family.only_adds(),
+        notes: family
+            .notes(direction)
+            .into_iter()
+            .map(Into::into)
+            .collect(),
     }
 }
 

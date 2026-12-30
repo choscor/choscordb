@@ -46,12 +46,12 @@ fn format_edit_errors_are_typed_text_not_silent_defaults() {
 
 #[test]
 fn comment_toggles_cover_lines_and_blocks() {
-    let edit = sql_toggle_comment("a\nb", 0, 3, false);
+    let edit = sql_toggle_comment("a\nb", 0, 3, false, "sqlite");
     assert_eq!(
         (edit.start, edit.end, edit.text.as_str()),
         (0, 3, "-- a\n-- b")
     );
-    let edit = sql_toggle_comment("x y", 2, 3, true);
+    let edit = sql_toggle_comment("x y", 2, 3, true, "sqlite");
     assert_eq!(
         (edit.start, edit.end, edit.text.as_str()),
         (2, 3, "/* y */")

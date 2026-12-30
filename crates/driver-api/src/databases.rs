@@ -30,7 +30,7 @@ pub fn database_target_field(driver: &str) -> Option<DatabaseTargetField> {
         "postgres" | "mysql" | "mariadb" | "sqlserver" | "clickhouse" => {
             Some(DatabaseTargetField::Database)
         }
-        _ => None,
+        _ => crate::NosqlEngine::from_id(driver).map(|_| DatabaseTargetField::Database),
     }
 }
 

@@ -196,8 +196,7 @@ NavigatorController::NavigatorController(EngineAdapter* engine, QTreeView* tree,
 }
 void NavigatorController::addCreateTemplates(QMenu* create, const QModelIndex& index) {
     const auto parentConnection = index.data(NavigatorModel::ConnectionRole).toULongLong();
-    const auto parentDriver =
-        driverResolver_ ? driverResolver_(parentConnection).toLower() : QString{};
+    const auto parentDriver = driverOf(parentConnection);
     create->setObjectName("createObject");
     for (const auto& kind : SqlTemplateService::createTemplates()) {
         auto* action = create->addAction(kind.label);
@@ -248,7 +247,9 @@ void NavigatorController::addDataSearch(QMenu* menu, const QPersistentModelIndex
 bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
     auto parent = proxy_->mapToSource(tree_->currentIndex());
     while (parent.isValid() &&
-           !SqlTemplateService::createParent(parent.data(NavigatorModel::KindRole).toString()))
+           !SqlTemplateService::createParent(
+               driverOf(parent.data(NavigatorModel::ConnectionRole).toULongLong()),
+               parent.data(NavigatorModel::KindRole).toString()))
         parent = parent.parent();
     if (!parent.isValid())
         return false;
@@ -646,7 +647,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                               index.data(NavigatorModel::KindRole).toString(),
                               index.data(NavigatorModel::PropertiesRole).toList());
     });
-    if (traits.schemaDiagram) {
+    const auto driver = driverOf(index.data(NavigatorModel::ConnectionRole).toULongLong());
+    if (traits.schemaDiagram && EngineAdapter::driverWorkflow(driver).hasDiagram) {
         auto* diagram = menu->addAction(tr("Show ER diagram"));
         diagram->setObjectName("showSchemaDiagram");
         connect(diagram, &QAction::triggered, this, [this, index] {
@@ -661,7 +663,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
     if (traits.searchDescends && !traits.relation && !traits.connection &&
         index.data(NavigatorModel::ChildrenLoadedRole).toBool())
         addTableListActions(menu, index);
-    if (SqlTemplateService::createParent(objectKind)) {
+    if (SqlTemplateService::createParent(driver, objectKind)) {
         auto* importNew = menu->addAction(tr("Import into new table…"));
         importNew->setObjectName("importNewTable");
         connect(importNew, &QAction::triggered, this, [this, index] {
@@ -675,8 +677,6 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                                       request, index.data(Qt::DisplayRole).toString(),
                                       index.data(NavigatorModel::ObjectIdRole).toString());
         });
-    }
-    if (SqlTemplateService::createParent(objectKind)) {
         auto* createTable = menu->addAction(tr("Design new table…"));
         createTable->setObjectName("designNewTable");
         connect(createTable, &QAction::triggered, this, [this, index] {
@@ -690,9 +690,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
             emit tableDesignRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
                                       table, index.data(Qt::DisplayRole).toString(), parent);
         });
-    }
-    if (SqlTemplateService::createParent(objectKind))
         addCreateTemplates(menu->addMenu(tr("New")), index);
+    }
     if (!traits.objectActions)
         return;
     const auto connection = index.data(NavigatorModel::ConnectionRole).toULongLong();
@@ -701,7 +700,6 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
     const auto qualifiedName = index.data(NavigatorModel::QualifiedNameRole).toString();
     const auto parentObjectId = index.parent().data(NavigatorModel::ObjectIdRole).toString();
     const auto subtype = relationSubtype(index.data(NavigatorModel::PropertiesRole).toList());
-    const auto driver = driverResolver_ ? driverResolver_(connection).toLower() : QString{};
     menu->addSeparator();
     const auto disableWithReason = [menu](QAction* action, const QString& reason) {
         action->setEnabled(reason.isEmpty());
@@ -773,7 +771,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         auto* importAction = menu->addAction(tr("Import…"));
         importAction->setObjectName("importObject");
         disableWithReason(importAction,
-                          EngineAdapter::tableImportUnavailableReason(objectKind, subtype));
+                          EngineAdapter::tableImportUnavailableReason(driver, objectKind, subtype));
         connect(importAction, &QAction::triggered, this,
                 [this, requestStillMatches, connection, objectId, qualifiedName] {
                     if (!requestStillMatches())
@@ -787,7 +785,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         auto* structure = menu->addAction(tr("Edit structure…"));
         structure->setObjectName("editStructure");
         disableWithReason(structure,
-                          EngineAdapter::structureUnavailableReason(objectKind, subtype));
+                          EngineAdapter::structureUnavailableReason(driver, objectKind, subtype));
         connect(structure, &QAction::triggered, this,
                 [this, requestStillMatches, connection, objectId, shortName, objectKind,
                  properties = index.data(NavigatorModel::PropertiesRole).toList()] {
@@ -841,7 +839,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
             }
             const auto result = SqlTemplateService::generate(
                 kind, index.data(NavigatorModel::QualifiedNameRole).toString(),
-                columnNames(index, false), index.data(NavigatorModel::ChildrenLoadedRole).toBool());
+                columnNames(index, false), index.data(NavigatorModel::ChildrenLoadedRole).toBool(),
+                driverOf(index.data(NavigatorModel::ConnectionRole).toULongLong()));
             if (!result.valid) {
                 emit generationFailed(result.error);
                 return;

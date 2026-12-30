@@ -13,8 +13,10 @@ const SavedHistoryEntry* HistoryModel::entry(int row) const {
 }
 QString HistoryModel::connectionLabel(const SavedHistoryEntry& entry,
                                       const QHash<QString, QString>& profileNames) {
-    return entry.profileId.isEmpty() ? tr("Unsaved connection")
-                                     : profileNames.value(entry.profileId, entry.profileId);
+    const auto unlisted = entry.profileName.isEmpty() ? entry.profileId : entry.profileName;
+    const auto name = entry.profileId.isEmpty() ? tr("Unsaved connection")
+                                                : profileNames.value(entry.profileId, unlisted);
+    return entry.assistant ? tr("%1 · AI assistant").arg(name) : name;
 }
 void HistoryModel::setEntries(QList<SavedHistoryEntry> entries) {
     beginResetModel();

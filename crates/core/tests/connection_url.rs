@@ -109,6 +109,36 @@ fn jdbc_urls_of_each_server_work() {
 }
 
 #[test]
+fn a_mongodb_url_checks_the_server_that_it_encrypts_to() {
+    let details = parsed(
+        "mongodb://ada:pw@db/shop?authSource=admin&tls=true&tlsCAFile=/ca.pem&replicaSet=rs0",
+    );
+    let draft = &details.draft;
+    assert_eq!(
+        (draft.driver.as_str(), draft.host.as_str(), draft.port),
+        ("mongodb", "db", 27017)
+    );
+    assert_eq!(
+        (draft.user.as_str(), draft.database.as_str()),
+        ("ada", "shop")
+    );
+    assert_eq!(draft.tls, "verify_full");
+    assert_eq!(draft.root_certificate, "/ca.pem");
+    assert_eq!(
+        details.notes,
+        ["ChoscorDB does not use the option replicaSet."]
+    );
+    let trusting = parsed("mongodb://db/?tls=true&tlsInsecure=true&authSource=other");
+    assert_eq!(trusting.draft.tls, "require");
+    assert_eq!(
+        trusting.notes,
+        ["ChoscorDB does not use the option authSource."]
+    );
+    assert!(error("mongodb+srv://db/shop").contains("cannot open mongodb+srv"));
+    assert!(error("mongodb://one,two/shop").contains("more than one host"));
+}
+
+#[test]
 fn a_file_url_opens_a_file() {
     let draft = parsed("sqlite:///Users/ada/my%20app.db?mode=ro").draft;
     assert_eq!(draft.path, "/Users/ada/my app.db");

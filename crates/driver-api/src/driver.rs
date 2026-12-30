@@ -282,6 +282,9 @@ pub trait DatabaseDriver: Send + Sync {
     fn id(&self) -> &'static str;
     fn capabilities(&self) -> DriverCapabilities;
     async fn connect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>>;
+    async fn connect_confined(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
+        self.connect(options).await
+    }
     async fn reconnect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
         self.connect(options).await
     }
@@ -507,6 +510,9 @@ pub trait Connection: Send {
             ErrorKind::Unsupported,
             "DDL is not supported",
         ))
+    }
+    async fn backup_script(&mut self) -> Result<BackupScript> {
+        BackupScript::unsupported()
     }
     async fn commit(&mut self) -> Result<()>;
     async fn rollback(&mut self) -> Result<()>;

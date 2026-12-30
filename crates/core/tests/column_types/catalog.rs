@@ -7,7 +7,9 @@ pub struct Catalog {
     pub driver: String,
     #[serde(default)]
     pub setup: Vec<String>,
+    #[serde(default)]
     pub table_id: String,
+    #[serde(default)]
     pub same: String,
     pub offered: Option<String>,
     pub inserts_only: Option<String>,
@@ -42,7 +44,7 @@ impl ColumnType {
 #[derive(Deserialize)]
 pub struct Sample(pub String, pub String, pub String);
 
-const CATALOGS: [(&str, &str); 11] = [
+const CATALOGS: [(&str, &str); 12] = [
     ("sqlite", include_str!("catalogs/sqlite.json")),
     ("postgres", include_str!("catalogs/postgres.json")),
     ("cockroachdb", include_str!("catalogs/cockroachdb.json")),
@@ -54,6 +56,7 @@ const CATALOGS: [(&str, &str); 11] = [
     ("oracle", include_str!("catalogs/oracle.json")),
     ("duckdb", include_str!("catalogs/duckdb.json")),
     ("clickhouse", include_str!("catalogs/clickhouse.json")),
+    ("mongodb", include_str!("catalogs/mongodb.json")),
 ];
 
 pub fn catalog(product: &str) -> Catalog {

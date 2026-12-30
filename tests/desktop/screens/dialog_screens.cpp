@@ -3,6 +3,7 @@
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "screens/screen_catalog.h"
 #include "widgets/backup_dialog/backup_dialog.h"
+#include "widgets/connection_import_dialog/connection_import_dialog.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
 #include "widgets/migration_dialog/migration_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
@@ -15,6 +16,7 @@
 #include "widgets/text_prompt_dialog/text_prompt_dialog.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
 #include <QCheckBox>
+#include <QDir>
 #include <QFile>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -37,6 +39,9 @@ Screen settings(const QString& name, int page) {
                 auto* apply = stage.find<QPushButton>("preferencesApply");
                 if (!waitUntil([apply] { return apply->isEnabled(); }))
                     return "The settings did not load";
+                auto* command = stage.find<QLineEdit>("assistantCommand");
+                command->setText("claude mcp add --scope user choscordb -- choscordb --assistant");
+                command->setCursorPosition(0);
                 stage.find<QTabWidget>("preferencesSections")->setCurrentIndex(page);
                 return {};
             }};
@@ -74,6 +79,30 @@ QString openTableImport(ScreenStage& stage) {
     return waitUntil([preview] { return preview->model()->rowCount() == 2; })
                ? QString()
                : QString("The file preview did not load");
+}
+
+QString openConnectionImport(ScreenStage& stage) {
+    QFile file("data-sources.json");
+    if (!file.open(QIODevice::WriteOnly) || file.write(R"({"connections": {
+        "a": {"provider": "postgresql", "driver": "postgres-jdbc", "name": "Orders",
+          "folder": "Shop", "configuration": {"host": "db.acme.test", "port": "5432",
+          "database": "orders", "user": "ada", "password": "example"}},
+        "b": {"provider": "mysql", "driver": "mysql8", "name": "Billing",
+          "configuration": {"host": "billing.acme.test", "port": "3306", "user": "ada"}},
+        "c": {"provider": "redis", "driver": "redis_jedis", "name": "Cache"}}})") < 0)
+        return "The sample file was not written";
+    file.close();
+    const auto home = qgetenv("HOME");
+    qputenv("HOME", QDir::currentPath().toUtf8());
+    auto* dialog = new ConnectionImportDialog(stage.workspace().adapter(), &stage.window());
+    qputenv("HOME", home);
+    if (auto error = stage.showDialog(dialog); !error.isEmpty())
+        return error;
+    stage.find<QLineEdit>("connectionImportPath")->setText("data-sources.json");
+    auto* rows = stage.find<QTableView>("connectionImportRows");
+    return waitUntil([rows] { return rows->model()->rowCount() == 3; })
+               ? QString()
+               : QString("The connections did not load");
 }
 
 QString openStructureEditor(ScreenStage& stage) {
@@ -189,6 +218,7 @@ const QList<Screen>& dialogScreens() {
              return stage.showDialog(new TableExportDialog(
                  stage.workspace().adapter(), stage.connection(), request, &stage.window()));
          }},
+        {"import-connections", openConnectionImport},
         {"import-table", openTableImport},
         {"new-table", openStructureEditor},
         {"manage-databases",
@@ -213,6 +243,27 @@ const QList<Screen>& dialogScreens() {
              return stage.showDialog(new BackupDialog(
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
+         }},
+        {"back-up-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "sqlserver", {}, "shop", false},
+                 &stage.window()));
+         }},
+        {"restore-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "clickhouse", {}, "shop", true},
+                 &stage.window()));
+         }},
+        {"assistant-question",
+         [](ScreenStage& stage) {
+             emit stage.workspace().adapter()->assistantAsked(
+                 {1, "Let the assistant change Shop?",
+                  "Environment: Production. The statement can change data. The changes are saved "
+                  "when it completes, and you cannot undo them here.",
+                  "UPDATE orders\nSET status = 'shipped'\nWHERE status = 'paid'"});
+             return stage.adoptDialog();
          }},
         {"copy-tables",
          [](ScreenStage& stage) {

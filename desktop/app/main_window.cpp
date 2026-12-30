@@ -1,4 +1,5 @@
 #include "app/main_window.h"
+#include "app/assistant_questions.h"
 
 #include "app/appearance_controller.h"
 #include "app/editor_preferences.h"
@@ -88,8 +89,10 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     connectWorkspace(ui, storagePath);
     connectDiagnostics();
     showInternalFaults();
+    new AssistantQuestions(this, workspace_->adapter());
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
+    connectDataFiles();
     connectDatabaseJobs();
     initializePins(ui);
     keepMenuItemsInTheirMenus(*menuBar());
@@ -417,6 +420,28 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     });
     return explorer;
 }
+int MainWindow::objectTabIndex(const QString& context, const QString& objectId,
+                               const QString& kind) const {
+    for (int i = 0; i < editors_->count(); ++i) {
+        const auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+        if (explorer && explorer->property("objectId").toString() == objectId &&
+            explorer->property("objectType").toString() == kind &&
+            explorer->property("objectProfileId").toString() == context)
+            return i;
+    }
+    return -1;
+}
+bool MainWindow::objectStillOpening(quint64 connection, const QString& objectId,
+                                    const QString& kind, int pane) const {
+    if (workspace_->navigationAllowed() ||
+        screens_->currentIndex() != static_cast<int>(Screen::Sql))
+        return false;
+    const auto* current = qobject_cast<ObjectExplorer*>(editors_->currentWidget());
+    const auto context =
+        EngineAdapter::objectTabContext(workspace_->profileIdForConnection(connection), connection);
+    return current && editors_->currentIndex() == objectTabIndex(context, objectId, kind) &&
+           (pane < 0 || pane == current->paneIndex());
+}
 ObjectExplorer* MainWindow::openObjectTab(quint64 connection, const QString& objectId,
                                           const QString& label, const QString& kind,
                                           const QVariantList& properties, int pane) {
@@ -424,16 +449,9 @@ ObjectExplorer* MainWindow::openObjectTab(quint64 connection, const QString& obj
         return nullptr;
     const auto profileId = workspace_->profileIdForConnection(connection);
     const auto context = EngineAdapter::objectTabContext(profileId, connection);
-    for (int i = 0; i < editors_->count(); ++i) {
-        auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-        if (!explorer || explorer->property("objectId").toString() != objectId ||
-            explorer->property("objectType").toString() != kind)
-            continue;
-        const auto existingContext = explorer->property("objectProfileId").toString();
-        if (existingContext != context)
-            continue;
-        explorer->setProperty("objectProfileId", context);
-        editors_->setCurrentIndex(i);
+    if (const int open = objectTabIndex(context, objectId, kind); open >= 0) {
+        auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(open));
+        editors_->setCurrentIndex(open);
         screens_->setCurrentIndex(static_cast<int>(Screen::Sql));
         explorer->setProperty("objectConnection", QVariant::fromValue<qulonglong>(connection));
         explorer->setProperty("objectLabel", label);
@@ -504,18 +522,22 @@ void MainWindow::openConnectionQuery(quint64 connection) {
     editor->setProfileId(workspace_->profileIdForConnection(connection));
     workspace_->documentChanged();
 }
+void MainWindow::editorTargetChanged(SqlEditor& editor) {
+    if (workspace_)
+        editor.setDriver(workspace_->driverForConnection(editor.connectionTarget().value_or(0)));
+    if (workspace_ && editors_->currentWidget() == &editor)
+        workspace_->documentChanged();
+    if (scheduleTabTags_)
+        scheduleTabTags_();
+}
 SqlEditor* MainWindow::addEditor() {
     if (!allowDocumentChange())
         return nullptr;
     auto* editor = new SqlEditor;
     editor->setContextActions(editorContextActions_);
     preferences_->addEditor(editor);
-    connect(editor, &SqlEditor::connectionTargetChanged, this, [this, editor] {
-        if (workspace_ && editors_->currentWidget() == editor)
-            workspace_->documentChanged();
-        if (scheduleTabTags_)
-            scheduleTabTags_();
-    });
+    connect(editor, &SqlEditor::connectionTargetChanged, this,
+            [this, editor] { editorTargetChanged(*editor); });
     connect(editor, &SqlEditor::textChanged, this, &MainWindow::refreshQuickSearchIfOpen);
     const auto title = tr("Untitled query %1").arg(++nextDocumentNumber_);
     editor->setProperty("documentTitle", title);

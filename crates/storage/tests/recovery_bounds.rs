@@ -324,6 +324,7 @@ fn history_payload_identity_and_zero_retention_are_rejected_on_read() {
         duration_ms: 2,
         status: HistoryStatus::Completed,
         row_count: Some(1),
+        assistant: false,
     };
     store.record_history(&entry, 100).unwrap();
     let db = rusqlite::Connection::open(path).unwrap();
@@ -369,6 +370,7 @@ fn history_entry(sql: String) -> HistoryEntry {
         duration_ms: 1,
         status: HistoryStatus::Completed,
         row_count: None,
+        assistant: false,
     }
 }
 #[test]

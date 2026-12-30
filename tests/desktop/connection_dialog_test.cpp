@@ -159,7 +159,7 @@ void WorkspaceTest::connectionSshFormShowsOnlyBasicSettings() {
     choscordb::ProfileDialog dialog(&adapter);
     QVERIFY(dialog.width() > 560);
     QVERIFY(dialog.height() > 440);
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     auto* sections = dialog.findChild<choscordb::design::DialogSections*>("profileSections");
     QVERIFY(sections);
     QCOMPARE(footerOverrides(dialog), QString());
@@ -256,6 +256,7 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     profile.environment = "custom";
     profile.environmentLabel = "QA";
     profile.safety = "read_only";
+    profile.assistant = "ask_before_changes";
     QSignalSpy saved(&adapter, &choscordb::EngineAdapter::profileSaved);
     QTRY_VERIFY(dialog.findChild<QPushButton*>("profileSave")->isEnabled());
     dialog.saveDraft(profile);
@@ -290,6 +291,7 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     QCOMPARE(updated.tagLabel, QString("Production"));
     QCOMPARE(updated.tone, QString("brand"));
     QCOMPARE(updated.safety, QString("read_only"));
+    QCOMPARE(updated.assistant, QString("ask_before_changes"));
 }
 
 void WorkspaceTest::savedDisabledTlsSurvivesProfileEdit() {
@@ -392,7 +394,7 @@ void WorkspaceTest::connectionSshFormKeepsBasicFields() {
     choscordb::EngineAdapter adapter;
     choscordb::ProfileDialog dialog(&adapter);
     QTRY_VERIFY(dialog.findChild<QPushButton*>("profileTabSsh")->isEnabled());
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     dialog.findChild<QPushButton*>("profileTabSsh")->click();
     dialog.findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     auto* host = dialog.findChild<QLineEdit*>("profileSshHost");
@@ -460,7 +462,7 @@ void WorkspaceTest::connectionTransportValidationRejectsIncompatibleSettings() {
     QTRY_VERIFY(save->isEnabled());
     dialog->findChild<QLineEdit*>("profileName")->setText("Socket draft");
     auto* driver = dialog->findChild<QComboBox*>("profileDriver");
-    driver->setCurrentIndex(1);
+    driver->setCurrentText("PostgreSQL");
     auto* host = dialog->findChild<QLineEdit*>("profileHost");
     host->setText("/tmp/postgres socket");
     dialog->findChild<QLineEdit*>("profileUser")->setText("operator");
@@ -476,8 +478,8 @@ void WorkspaceTest::connectionTransportValidationRejectsIncompatibleSettings() {
     QVERIFY(errorFor(sshEnabled).contains("SSH"));
     sshEnabled->setChecked(false);
     host->setText("localhost");
-    driver->setCurrentIndex(2);
-    driver->setCurrentIndex(1);
+    driver->setCurrentText("MySQL");
+    driver->setCurrentText("PostgreSQL");
     dialog->findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     dialog->findChild<QLineEdit*>("profileSshHost")->setText("bastion.example");
     dialog->findChild<QLineEdit*>("profileSshUser")->setText("operator");
@@ -496,7 +498,7 @@ void WorkspaceTest::connectionFormRejectsMalformedHostsBeforeSubmission() {
         return dynamic_cast<choscordb::design::FieldValidation*>(field->parentWidget())->error();
     };
     QTRY_VERIFY(save->isEnabled());
-    dialog->findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog->findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     dialog->findChild<QLineEdit*>("profileName")->setText("Invalid host draft");
     dialog->findChild<QLineEdit*>("profileDatabase")->setText("postgres");
     dialog->findChild<QLineEdit*>("profileUser")->setText("operator");
@@ -560,16 +562,16 @@ void WorkspaceTest::mysqlConnectionFormExplainsOptionalDatabaseAndPreservesLiter
     auto* database = dialog->findChild<QLineEdit*>("profileDatabase");
     auto* databaseHelp = dialog->findChild<QLabel*>("profileDatabaseHelp");
     QVERIFY(databaseHelp);
-    driver->setCurrentIndex(1);
+    driver->setCurrentText("PostgreSQL");
     QVERIFY(databaseHelp->isVisibleTo(dialog));
     QCOMPARE(databaseHelp->text(), QString("If empty, the database name is the username."));
     QVERIFY(database->placeholderText().isEmpty());
-    driver->setCurrentIndex(2);
+    driver->setCurrentText("MySQL");
     QCOMPARE(databaseHelp->text(), QString("If empty, the connection opens no database."));
     QVERIFY(database->placeholderText().isEmpty());
-    driver->setCurrentIndex(0);
+    driver->setCurrentText("SQLite");
     QVERIFY(!databaseHelp->isVisibleTo(dialog));
-    driver->setCurrentIndex(2);
+    driver->setCurrentText("MySQL");
     dialog->findChild<QLineEdit*>("profileName")->setText("MySQL server");
     dialog->findChild<QLineEdit*>("profileHost")->setText("[::1]");
     dialog->findChild<QLineEdit*>("profileUser")->setText(" operator ");
@@ -624,7 +626,7 @@ void WorkspaceTest::connectionManualPasswordIsOptionalAndUsesOneCredentialChoice
         QVERIFY2(!dialog.findChild<QLineEdit*>(name), name);
     QVERIFY(!dialog.findChild<QPlainTextEdit*>("profilePasswordCommand"));
     QVERIFY(!dialog.findChild<QSpinBox*>("profilePasswordCommandTimeout"));
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     dialog.findChild<QLineEdit*>("profileName")->setText("Passwordless PostgreSQL");
     dialog.findChild<QLineEdit*>("profileUser")->setText("operator");
     auto* password = dialog.findChild<QLineEdit*>("profilePassword");
@@ -715,14 +717,14 @@ void WorkspaceTest::connectionProxyControlsAreHidden() {
 void WorkspaceTest::connectionProxyControlsStayHiddenForServerDriver() {
     choscordb::EngineAdapter adapter;
     choscordb::ProfileDialog dialog(&adapter);
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     QVERIFY(!dialog.findChild<QCheckBox*>("profileProxyEnabled"));
 }
 
 void WorkspaceTest::connectionForwardingControlsAreHidden() {
     choscordb::EngineAdapter adapter;
     choscordb::ProfileDialog dialog(&adapter);
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     dialog.findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     for (const char* name : {"profileSshRemoteHost", "profileSshLocalHost"})
         QVERIFY2(!dialog.findChild<QLineEdit*>(name), name);
@@ -807,14 +809,19 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
     choscordb::ProfileDialog dialog(&adapter);
     dialog.show();
     QCoreApplication::processEvents();
-    int previousRight = -1;
+    auto* row = dialog.findChild<QWidget*>("profileDriverChoices");
+    const auto place = [row](const QWidget* button) {
+        return QRect(button->mapTo(row, QPoint()), button->size());
+    };
+    QRect previous;
     for (const auto& [object, name] :
          {std::pair{"profileDriverPostgres", "PostgreSQL"},
           std::pair{"profileDriverMysql", "MySQL"}, std::pair{"profileDriverMariadb", "MariaDB"},
           std::pair{"profileDriverOracle", "Oracle"},
           std::pair{"profileDriverSqlServer", "SQL Server"},
           std::pair{"profileDriverClickHouse", "ClickHouse"},
-          std::pair{"profileDriverSqlite", "SQLite"}, std::pair{"profileDriverDuckdb", "DuckDB"}}) {
+          std::pair{"profileDriverSqlite", "SQLite"}, std::pair{"profileDriverDuckdb", "DuckDB"},
+          std::pair{"profileDriverMongoDB", "MongoDB"}}) {
         auto* button = dialog.findChild<choscordb::design::Button*>(object);
         QVERIFY2(button && button->isVisible(), object);
         QVERIFY(button->text().isEmpty());
@@ -823,16 +830,18 @@ void WorkspaceTest::driverChoicesAreSquareLogoButtonsWithTheNameOnHover() {
         QCOMPARE(button->width(), button->height());
         QVERIFY(button->height() >
                 choscordb::design::dimension(choscordb::design::Dimension::Logo));
-        QVERIFY(button->geometry().left() > previousRight);
-        previousRight = button->geometry().right();
+        const auto now = place(button);
+        QVERIFY(previous.isNull() || now.left() > previous.right() ||
+                now.top() > previous.bottom());
+        previous = now;
     }
-    auto* row = dialog.findChild<QWidget*>("profileDriverChoices");
+    QCOMPARE(dialog.findChild<QComboBox*>("profileDriver")->currentText(), QString("SQLite"));
     auto* first = dialog.findChild<QPushButton*>("profileDriverPostgres");
     auto* last = dialog.findChild<QPushButton*>("profileDriverDuckdb");
-    QCOMPARE(last->y(), first->y());
+    QCOMPARE(place(last).y(), place(first).y());
     dialog.resize(560, 440);
-    QTRY_VERIFY(last->y() > first->geometry().bottom());
-    QTRY_VERIFY(row->rect().contains(last->geometry()));
+    QTRY_VERIFY(place(last).y() > place(first).bottom());
+    QTRY_VERIFY(row->rect().contains(place(last)));
     QTRY_VERIFY(dialog.findChild<QLineEdit*>("profileName")->mapTo(&dialog, QPoint()).y() >
                 row->mapTo(&dialog, row->rect().bottomLeft()).y());
 }

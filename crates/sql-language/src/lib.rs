@@ -1,4 +1,6 @@
+mod assistant;
 mod clickhouse;
+pub use assistant::{AssistantStatement, AssistantStatementError, assistant_statement};
 mod completion;
 mod completion_catalog;
 mod completion_scope;
@@ -23,13 +25,25 @@ pub use format::{
     format_edit, format_sql, toggle_block_comment, toggle_line_comment,
 };
 mod highlight;
+mod language;
+mod mongo;
+pub use mongo::{
+    MongoArgument, MongoCall, MongoCommand, MongoStatement, MongoSyntaxError, MongoValue,
+    mongo_collection, mongo_text, mongo_value, parse_mongo,
+};
+mod nosql_edit;
+pub use nosql_edit::{
+    NosqlAction, nosql_action, nosql_editability, nosql_set_value, nosql_temporal_kind,
+    parse_nosql_value, plan_nosql_edits,
+};
 mod parameters;
 pub use parameters::{
     Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
 };
 mod reads_only;
-pub use reads_only::reads_only;
+pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
+mod known_functions;
 pub use highlight::{HighlightKind, HighlightSpan, highlight};
 pub use history_preview::{HistoryPreview, history_sql_preview};
 mod safety;
@@ -37,6 +51,7 @@ mod scanner;
 mod script;
 pub use script::{ScriptChunk, ScriptError, split_script};
 mod search;
+mod side_effects;
 pub use search::{
     MAX_SEARCH_PATTERN_BYTES, MAX_SEARCH_SOURCE_BYTES, Replacement, SearchError, SearchMatch,
     SearchOptions, TextFinder, find, find_all, pattern_usable, replace_all, replacement_fits,
@@ -243,7 +258,10 @@ mod editor_tests {
             ),
             Safety::ConfirmationRequired
         );
-        assert_eq!(completions("sel", &[], 5)[0].label, "SELECT");
+        assert_eq!(
+            completions("sel", &[], 5, SqlDialect::Standard)[0].label,
+            "SELECT"
+        );
         assert!(quote_identifier("a\0b").is_err());
     }
 }
@@ -349,20 +367,44 @@ pub enum SqlDialect {
     SqlServer,
     Duckdb,
     ClickHouse,
+    MongoShell,
 }
 impl SqlDialect {
+    pub fn for_driver(driver: &str, sql_mode: &str) -> Self {
+        if let Some(engine) = choscordb_driver_api::NosqlEngine::from_id(driver) {
+            return engine.into();
+        }
+        match driver.to_ascii_lowercase().as_str() {
+            "mysql" => Self::Mysql(MysqlSqlMode {
+                mariadb: false,
+                ..MysqlSqlMode::from_sql_mode(sql_mode)
+            }),
+            "mariadb" => Self::Mysql(MysqlSqlMode {
+                mariadb: true,
+                ..MysqlSqlMode::from_sql_mode(sql_mode)
+            }),
+            "oracle" => Self::Oracle,
+            "sqlserver" => Self::SqlServer,
+            "duckdb" => Self::Duckdb,
+            "clickhouse" => Self::ClickHouse,
+            _ => Self::Standard,
+        }
+    }
     pub fn mysql() -> Self {
         Self::Mysql(MysqlSqlMode::default())
     }
     pub fn has_transactions(self) -> bool {
-        !matches!(self, Self::ClickHouse)
+        !matches!(self, Self::ClickHouse | Self::MongoShell)
     }
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
             Self::Mysql(mode) => Some(mode),
-            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb | Self::ClickHouse => {
-                None
-            }
+            Self::Standard
+            | Self::Oracle
+            | Self::SqlServer
+            | Self::Duckdb
+            | Self::ClickHouse
+            | Self::MongoShell => None,
         }
     }
     pub(crate) fn nested_comments(self) -> bool {
@@ -396,7 +438,7 @@ impl SqlDialect {
                         _ => false,
                     }
             }
-            Self::Oracle | Self::SqlServer | Self::Duckdb => false,
+            Self::Oracle | Self::SqlServer | Self::Duckdb | Self::MongoShell => false,
         }
     }
 }

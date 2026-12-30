@@ -65,6 +65,9 @@ struct Placeholder<'a> {
 }
 
 fn placeholders(sql: &str, dialect: SqlDialect) -> Vec<Placeholder<'_>> {
+    if dialect.language().is_some() {
+        return Vec::new();
+    }
     let Ok(mut tokens) = lex(sql, dialect) else {
         return Vec::new();
     };

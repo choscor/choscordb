@@ -206,7 +206,8 @@ impl choscordb_driver_api::DatabaseDriver for Driver {
             | ConnectionOptions::Mariadb { proxy_secret, .. }
             | ConnectionOptions::Oracle { proxy_secret, .. }
             | ConnectionOptions::SqlServer { proxy_secret, .. }
-            | ConnectionOptions::ClickHouse { proxy_secret, .. } => proxy_secret,
+            | ConnectionOptions::ClickHouse { proxy_secret, .. }
+            | ConnectionOptions::Nosql { proxy_secret, .. } => proxy_secret,
             ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => None,
         };
         self.seen

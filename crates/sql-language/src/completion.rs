@@ -1,3 +1,40 @@
+use crate::SqlDialect;
+const KEYWORDS: &[&str] = &[
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "INSERT",
+    "INTO",
+    "VALUES",
+    "UPDATE",
+    "SET",
+    "DELETE",
+    "JOIN",
+    "LEFT JOIN",
+    "INNER JOIN",
+    "ON",
+    "GROUP BY",
+    "ORDER BY",
+    "HAVING",
+    "LIMIT",
+    "OFFSET",
+    "WITH",
+    "AS",
+    "DISTINCT",
+    "NULL",
+    "IS",
+    "NOT",
+    "AND",
+    "OR",
+    "CREATE",
+    "TABLE",
+    "DROP",
+    "ALTER",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "RETURNING",
+];
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CompletionKind {
     Keyword,
@@ -36,8 +73,13 @@ pub struct CompletionPage {
     pub items: Vec<Completion>,
     pub partial: bool,
 }
-pub fn completions(prefix: &str, metadata: &[Completion], limit: usize) -> Vec<Completion> {
-    bounded_completions(prefix, metadata, limit)
+pub fn completions(
+    prefix: &str,
+    metadata: &[Completion],
+    limit: usize,
+    dialect: SqlDialect,
+) -> Vec<Completion> {
+    bounded_completions(prefix, metadata, limit, dialect)
         .map(|page| page.items)
         .unwrap_or_default()
 }
@@ -45,6 +87,7 @@ pub fn bounded_completions(
     prefix: &str,
     metadata: &[Completion],
     limit: usize,
+    dialect: SqlDialect,
 ) -> Result<CompletionPage, CompletionError> {
     if prefix.len() > MAX_COMPLETION_PREFIX_BYTES {
         return Err(CompletionError::PrefixTooLong);
@@ -86,44 +129,11 @@ pub fn bounded_completions(
             retain(&mut candidates, Candidate::Metadata(entry), limit);
         }
     }
-    const KEYWORDS: &[&str] = &[
-        "SELECT",
-        "FROM",
-        "WHERE",
-        "INSERT",
-        "INTO",
-        "VALUES",
-        "UPDATE",
-        "SET",
-        "DELETE",
-        "JOIN",
-        "LEFT JOIN",
-        "INNER JOIN",
-        "ON",
-        "GROUP BY",
-        "ORDER BY",
-        "HAVING",
-        "LIMIT",
-        "OFFSET",
-        "WITH",
-        "AS",
-        "DISTINCT",
-        "NULL",
-        "IS",
-        "NOT",
-        "AND",
-        "OR",
-        "CREATE",
-        "TABLE",
-        "DROP",
-        "ALTER",
-        "BEGIN",
-        "COMMIT",
-        "ROLLBACK",
-        "RETURNING",
-    ];
     if prefix_parts.len() == 1 && !prefix_parts[0].quoted {
-        for keyword in KEYWORDS {
+        let keywords = dialect
+            .language()
+            .map_or(KEYWORDS, |language| language.keywords());
+        for keyword in keywords {
             if starts_with_folded(keyword.chars(), prefix_parts[0].chars()) {
                 retain(&mut candidates, Candidate::Keyword(keyword), limit);
             }
@@ -133,7 +143,13 @@ pub fn bounded_completions(
         items: candidates
             .into_iter()
             .map(|candidate| match candidate {
-                Candidate::Metadata(item) => item.clone(),
+                Candidate::Metadata(item) => Completion {
+                    insert_text: dialect.language().map_or_else(
+                        || item.insert_text.clone(),
+                        |language| language.object_text(item),
+                    ),
+                    ..item.clone()
+                },
                 Candidate::Keyword(word) => Completion {
                     label: word.into(),
                     insert_text: word.into(),
@@ -290,10 +306,17 @@ mod bounded_tests {
             ),
             item("Table", "\"other\".\"Table\"", CompletionKind::Table),
         ];
-        let page = bounded_completions("\"My.Schema\".ta", &metadata, 100).unwrap();
+        let page =
+            bounded_completions("\"My.Schema\".ta", &metadata, 100, SqlDialect::Standard).unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].insert_text, "\"My.Schema\".\"Table\"");
-        let page = bounded_completions("\"My.Schema\".\"Table\".c", &metadata, 100).unwrap();
+        let page = bounded_completions(
+            "\"My.Schema\".\"Table\".c",
+            &metadata,
+            100,
+            SqlDialect::Standard,
+        )
+        .unwrap();
         assert_eq!(page.items[0].kind, CompletionKind::Column);
     }
     #[test]
@@ -303,22 +326,26 @@ mod bounded_tests {
             "\"模式\".\"Ta\"\"ble\".\"列\"",
             CompletionKind::Column,
         )];
-        let page = bounded_completions("\"Ta\"\"ble\".列", &metadata, 100).unwrap();
+        let page =
+            bounded_completions("\"Ta\"\"ble\".列", &metadata, 100, SqlDialect::Standard).unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].insert_text, metadata[0].insert_text);
         assert!(
-            bounded_completions("\"sel", &[], 100)
+            bounded_completions("\"sel", &[], 100, SqlDialect::Standard)
                 .unwrap()
                 .items
                 .is_empty()
         );
-        assert!(bounded_completions("a..b", &metadata, 100).is_err());
-        assert_eq!(completions("sel", &[], usize::MAX)[0].label, "SELECT");
+        assert!(bounded_completions("a..b", &metadata, 100, SqlDialect::Standard).is_err());
+        assert_eq!(
+            completions("sel", &[], usize::MAX, SqlDialect::Standard)[0].label,
+            "SELECT"
+        );
         let metadata = vec![
             item("duplicate", "\"duplicate\"", CompletionKind::Table);
             MAX_COMPLETION_METADATA_ENTRIES + 1
         ];
-        let page = bounded_completions("dup", &metadata, 100).unwrap();
+        let page = bounded_completions("dup", &metadata, 100, SqlDialect::Standard).unwrap();
         assert!(page.partial);
         assert_eq!(page.items.len(), 1);
     }
@@ -329,12 +356,12 @@ mod bounded_tests {
             item("column", "\"a`b\".\"column\"", CompletionKind::Column),
         ];
         for prefix in ["[odd name].列", "`odd name`.列"] {
-            let page = bounded_completions(prefix, &metadata, 100).unwrap();
+            let page = bounded_completions(prefix, &metadata, 100, SqlDialect::Standard).unwrap();
             assert_eq!(page.items.len(), 1);
             assert_eq!(page.items[0].insert_text, metadata[0].insert_text);
         }
         assert_eq!(
-            bounded_completions("`a``b`.co", &metadata, 100)
+            bounded_completions("`a``b`.co", &metadata, 100, SqlDialect::Standard)
                 .unwrap()
                 .items
                 .len(),
@@ -344,7 +371,8 @@ mod bounded_tests {
             bounded_completions(
                 "[odd name",
                 &[item("odd name", "\"odd name\"", CompletionKind::Table)],
-                100
+                100,
+                SqlDialect::Standard
             )
             .unwrap()
             .items
@@ -363,10 +391,11 @@ mod bounded_tests {
                 )
             })
             .collect::<Vec<_>>();
-        let page = bounded_completions("name", &metadata, usize::MAX).unwrap();
+        let page =
+            bounded_completions("name", &metadata, usize::MAX, SqlDialect::Standard).unwrap();
         assert_eq!(page.items.len(), 100);
         assert_eq!(page.items[0].label, "name000");
-        assert!(bounded_completions(&"x".repeat(257), &[], 100).is_err());
+        assert!(bounded_completions(&"x".repeat(257), &[], 100, SqlDialect::Standard).is_err());
         let metadata = vec![
             item(
                 "huge",
@@ -375,7 +404,7 @@ mod bounded_tests {
             ),
             item("ok", "\"ok\"", CompletionKind::Table),
         ];
-        let page = bounded_completions("ok", &metadata, 100).unwrap();
+        let page = bounded_completions("ok", &metadata, 100, SqlDialect::Standard).unwrap();
         assert!(page.partial);
         assert_eq!(page.items.len(), 1);
     }
