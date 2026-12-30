@@ -65,6 +65,10 @@ void RightSheet::setBody(QWidget* body) {
         previous->deleteLater();
 }
 
+void RightSheet::setSheetWidth(int width) {
+    presentation_.setSheetWidth(width);
+}
+
 DialogSections* RightSheet::sections() const {
     return sections_;
 }

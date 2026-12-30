@@ -1,10 +1,11 @@
 use choscordb_core::{
     BackupDirection, BackupRequest, ConnectionProfile, CsvOptions, CsvReadOptions,
     DatabaseActionKind, DatabaseActionRequest, Engine, Event, ImportEncoding, ImportFile,
-    ImportFileFormat, ImportMapping, PostgresTls, ProfileConfiguration, ProfileSecrets,
-    SafetyLevel, SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat,
-    TableExportObject, TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript,
-    TriggerScriptRequest, plan_database_action, plan_table_export, trigger_script,
+    ImportFileFormat, ImportMapping, MeasureRequest, PostgresTls, ProfileConfiguration,
+    ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun, TableExportDestination,
+    TableExportFormat, TableExportObject, TableExportRequest, TableImportRequest,
+    TableImportTarget, TriggerScript, TriggerScriptRequest, plan_database_action,
+    plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, EditBatch, ErrorKind, GridCellExpression, GridEditColumn,
@@ -123,15 +124,84 @@ fn explain_returns_the_plan_tree_of_a_statement() {
     });
     let Event::ExplainReady {
         request_token: 7,
-        nodes,
+        plan,
         ..
     } = event
     else {
         panic!("{event:?}")
     };
+    let nodes = plan.nodes;
     assert!(!nodes.is_empty());
     assert_eq!(nodes[0].depth, 0);
     assert!(!nodes[0].operation.is_empty(), "{nodes:?}");
+}
+
+fn measured(engine: &mut Engine, connection: ConnectionId, statement: &str) -> Event {
+    let request = MeasureRequest {
+        statement,
+        dialect: SqlDialect::Mysql(MysqlSqlMode {
+            mariadb: server::mariadb(),
+            ..Default::default()
+        }),
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 9)
+        .unwrap();
+    until(engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+        )
+    })
+}
+
+#[test]
+#[ignore = "requires disposable MySQL server on localhost:33306"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let (mut engine, connection) = connect();
+    let numbers = "(SELECT 1 AS i UNION ALL SELECT 2 UNION ALL SELECT 3) AS a";
+    let statement = format!("SELECT i, count(*) FROM {numbers} GROUP BY i ORDER BY 2");
+    let event = measured(&mut engine, connection, &statement);
+    let Event::ExplainReady { plan, .. } = event else {
+        panic!("{event:?}")
+    };
+    assert!(
+        plan.nodes
+            .iter()
+            .any(|node| node.timing.as_ref().is_some_and(|step| step.slowest)),
+        "{plan:?}"
+    );
+    assert!(plan.summary.contains(" Ran in "), "{plan:?}");
+
+    let statement = format!("SELECT sleep(20) FROM {numbers}");
+    let request = MeasureRequest {
+        statement: &statement,
+        dialect: SqlDialect::Mysql(MysqlSqlMode {
+            mariadb: server::mariadb(),
+            ..Default::default()
+        }),
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 10)
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(engine.stop_plan(connection, 10));
+    let event = until(&mut engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. } | Event::Disconnected { .. }
+        )
+    });
+    assert!(
+        matches!(&event, Event::ExplainFailed { error, .. } if error.kind == ErrorKind::Cancelled),
+        "{event:?}"
+    );
+    assert_eq!(
+        scalar(&mut engine, connection, "SELECT 1"),
+        Value::Integer(1)
+    );
 }
 
 #[test]

@@ -22,6 +22,29 @@
 #include <QVBoxLayout>
 
 namespace choscordb::design {
+namespace {
+constexpr auto fieldSizeProperty = "fieldSize";
+constexpr auto smallField = "small";
+void storeFieldSize(QWidget& field, FieldSize size) {
+    field.setProperty(fieldSizeProperty,
+                      size == FieldSize::Small ? QVariant(QLatin1String(smallField)) : QVariant());
+}
+int fieldRadius(const QWidget& field) {
+    return radius(fieldSize(field) == FieldSize::Small ? Radius::Medium : Radius::Large);
+}
+}
+void setFieldSize(QLineEdit& field, FieldSize size) {
+    storeFieldSize(field, size);
+}
+void setFieldSize(QComboBox& field, FieldSize size) {
+    storeFieldSize(field, size);
+}
+FieldSize fieldSize(const QWidget& field) {
+    return field.property(fieldSizeProperty).toString() == QLatin1String(smallField)
+               ? FieldSize::Small
+               : FieldSize::Default;
+}
+
 QLabel* createFieldError(QWidget* parent) {
     auto* label = new QLabel(parent);
     label->setProperty("state", "error");
@@ -102,7 +125,7 @@ class FieldFocusFrame final : public QFocusFrame {
         }
         painter.setPen(QPen(color, focusSpec().ringWidth));
         painter.setBrush(Qt::NoBrush);
-        const auto rounding = radius(Radius::Large);
+        const auto rounding = fieldRadius(*widget());
         painter.drawRoundedRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5), rounding, rounding);
     }
 };
@@ -141,7 +164,7 @@ void paintFieldOutline(QWidget& widget) {
     const auto frame = pixelFrame(painter, widget.rect());
     painter.setPen(QPen(fieldOutlineColor(widget), frame.line));
     painter.setBrush(Qt::NoBrush);
-    const qreal rounding = radius(Radius::Large) - frame.line / 2;
+    const qreal rounding = fieldRadius(widget) - frame.line / 2;
     painter.drawRoundedRect(frame.center(), rounding, rounding);
 }
 bool paintsOwnFocus(const QWidget* widget) {

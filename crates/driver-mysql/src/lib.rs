@@ -204,6 +204,9 @@ impl DatabaseDriver for MysqlDriver {
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&MysqlStructure)
     }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::MysqlTree)
+    }
     fn capabilities(&self) -> DriverCapabilities {
         capabilities()
     }
@@ -221,6 +224,9 @@ impl DatabaseDriver for MariadbDriver {
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&MysqlStructure)
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::MariadbJson)
     }
     fn capabilities(&self) -> DriverCapabilities {
         capabilities()

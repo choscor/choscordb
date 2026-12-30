@@ -16,6 +16,7 @@ class RightSheet final : public QDialog {
     ~RightSheet() override;
     void setTitle(const QString& title);
     void setBody(QWidget* body);
+    void setSheetWidth(int width);
     [[nodiscard]] DialogSections* sections() const;
 
   public slots:

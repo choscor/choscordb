@@ -47,6 +47,7 @@ DESIGN_COMPOSITES = {
     "ColumnRowDelegate",
     "DialogSections",
     "FieldValidation",
+    "MeterCellDelegate",
     "ModalDialog",
     "QuickSearchDialog",
     "NavigationProfileDelegate",
@@ -66,6 +67,7 @@ DESIGN_NON_VISUAL = {
     "RowMark",
     "ThemeManager",
     "WrapLayout",
+    "BarLayout",
 }
 STRUCTURAL_CONTROLS = {
     "QDialogButtonBox",

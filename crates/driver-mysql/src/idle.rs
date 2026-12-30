@@ -56,6 +56,7 @@ impl Tracker {
                     | "DESCRIBE"
                     | "DESC"
                     | "EXPLAIN"
+                    | "ANALYZE"
                     | "SET"
                     | "SAVEPOINT"
                     | "RELEASE"
