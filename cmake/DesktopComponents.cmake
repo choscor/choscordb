@@ -88,6 +88,8 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
   desktop/bridge/engine_adapter_profile_draft.cpp
+  desktop/bridge/engine_adapter_profile_folders.cpp
+  desktop/bridge/engine_adapter_connection_url.cpp
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp
   desktop/bridge/engine_adapter_table_transfer.cpp
@@ -112,6 +114,8 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/preferences_dialog/preferences_dialog.cpp
   desktop/widgets/search_panel/search_panel.cpp
   desktop/widgets/filter_field/filter_field.cpp
+  desktop/widgets/folder_tree/folder_tree.cpp
+  desktop/widgets/connection_tree/connection_tree.cpp
   desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
   desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
@@ -140,6 +144,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/profile_dialog/profile_dialog_private_key.cpp
   desktop/widgets/profile_dialog/profile_dialog_tabs.cpp
   desktop/widgets/profile_dialog/profile_dialog_tags.cpp
+  desktop/widgets/profile_dialog/profile_dialog_url.cpp
   desktop/widgets/profile_dialog/profile_dialog_engine.cpp
   desktop/widgets/profile_dialog/profile_dialog_tls.cpp
 )
@@ -171,6 +176,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/main_window_ui_connection.cpp
   desktop/app/main_window_workspace.cpp
   desktop/app/main_window_saved_sql.cpp
+  desktop/app/main_window_connection_folders.cpp
   desktop/app/main_window_lifecycle.cpp
   desktop/app/main_window_navigator.cpp
   desktop/app/main_window_object_actions.cpp

@@ -109,6 +109,7 @@ returns_the_fault!(error:
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
     PinTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
+    ProfileUrlDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,

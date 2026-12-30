@@ -147,10 +147,10 @@ class WorkspaceShortcutsTest : public QObject {
         }
         QCOMPARE(titles, QStringList({"File", "Edit", "View", "Query", "Rows", "Database", "Window",
                                       "Help"}));
-        QCOMPARE(menus["File"],
-                 QStringList({"newQuery", "newConnection", "command_open_sql_file", "-", "saveSql",
-                              "saveSqlAs", "-", "command_export_result", "-", "closeWorkspaceTab",
-                              "closeOtherTabs", "-", "preferences", "-", "quit"}));
+        QCOMPARE(menus["File"], QStringList({"newQuery", "newConnection", "newFolder",
+                                             "command_open_sql_file", "-", "saveSql", "saveSqlAs",
+                                             "-", "command_export_result", "-", "closeWorkspaceTab",
+                                             "closeOtherTabs", "-", "preferences", "-", "quit"}));
         QCOMPARE(menus["Edit"],
                  QStringList({"command_undo", "command_redo", "-", "command_cut", "command_copy",
                               "command_paste", "command_select_all", "-", "command_find",

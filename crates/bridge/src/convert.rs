@@ -199,6 +199,25 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn request_failed(
+    e: &mut ffi::BridgeEvent,
+    request_token: u64,
+    err: DriverError,
+    kind: &'static str,
+) -> &'static str {
+    e.request_token = request_token;
+    error(e, err);
+    kind
+}
+
+fn profile_folder(folder: choscordb_core::ProfileFolder) -> ffi::ProfileFolderDto {
+    ffi::ProfileFolderDto {
+        id: folder.id,
+        name: folder.name,
+        collapsed: folder.collapsed,
+    }
+}
+
 pub fn event(
     event: Event,
     leases: &std::sync::Mutex<Arena<choscordb_core::PageLease>>,
@@ -515,18 +534,20 @@ pub fn event(
         Event::RecoveryFailed {
             request_token,
             error: err,
-        } => {
-            e.request_token = request_token;
-            error(&mut e, err);
-            "recovery_failed"
-        }
+        } => request_failed(&mut e, request_token, err, "recovery_failed"),
         Event::Profiles {
             request_token,
             profiles,
+            folders,
         } => {
             e.request_token = request_token;
+            e.profile_folders = folders.into_iter().map(profile_folder).collect();
             e.profiles = profiles.into_iter().map(profile).collect();
             "profiles"
+        }
+        Event::ProfileFoldersChanged { request_token } => {
+            e.request_token = request_token;
+            "profile_folders_changed"
         }
         Event::ProfileSaved {
             request_token,
@@ -555,11 +576,7 @@ pub fn event(
         Event::ProfileFailed {
             request_token,
             error: err,
-        } => {
-            e.request_token = request_token;
-            error(&mut e, err);
-            "profile_failed"
-        }
+        } => request_failed(&mut e, request_token, err, "profile_failed"),
         Event::TableExportProgress {
             export,
             completed,

@@ -58,6 +58,23 @@ pub(crate) enum Command {
     Duplicate(String, String, String, u64),
     Delete(String, u64),
     SetRowLimit(String, u32, u64),
+    Folder(FolderChange, u64),
+}
+pub enum FolderChange {
+    Save {
+        id: Option<String>,
+        name: String,
+        profile: Option<String>,
+    },
+    Delete(String),
+    Collapse {
+        id: String,
+        collapsed: bool,
+    },
+    Move {
+        profile: String,
+        folder: Option<String>,
+    },
 }
 impl Command {
     fn token(&self) -> u64 {
@@ -66,7 +83,8 @@ impl Command {
             | Self::Save(_, _, t)
             | Self::Duplicate(_, _, _, t)
             | Self::Delete(_, t)
-            | Self::SetRowLimit(_, _, t) => *t,
+            | Self::SetRowLimit(_, _, t)
+            | Self::Folder(_, t) => *t,
             Self::Resolve(..) | Self::HistoryWrite(_) | Self::MetadataCache(_) => 0,
             Self::Recovery(command) => command.token(),
         }
@@ -204,6 +222,8 @@ fn storage_error(error: StorageError) -> DriverError {
             (ErrorKind::ResourceLimit, "Connection storage limit reached")
         }
         StorageError::ProfileMissing => (ErrorKind::StaleHandle, "Connection no longer exists"),
+        StorageError::FolderMissing => (ErrorKind::StaleHandle, "The folder no longer exists."),
+        StorageError::InvalidFolder(message) => (ErrorKind::InvalidInput, message.as_str()),
         _ => {
             return DriverError::new(
                 ErrorKind::Io,
@@ -269,10 +289,7 @@ fn execute(
                 reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning"
             )]
             let _ = cleanup(storage, credentials);
-            Ok(Event::Profiles {
-                request_token,
-                profiles: storage.profiles().map_err(storage_error)?,
-            })
+            list_profiles(storage, request_token)
         }
         Command::Save(mut profile, mut updates, request_token) => {
             let previous = storage.profile(&profile.id).map_err(storage_error)?;
@@ -478,10 +495,47 @@ fn execute(
                 warning,
             })
         }
+        Command::Folder(change, token) => change_folder(storage, change, token),
         Command::Resolve(..)
         | Command::Recovery(_)
         | Command::HistoryWrite(_)
         | Command::MetadataCache(_) => unreachable!(),
+    }
+}
+
+fn list_profiles(storage: &Storage, request_token: u64) -> Result<Event, DriverError> {
+    Ok(Event::Profiles {
+        request_token,
+        profiles: storage.profiles().map_err(storage_error)?,
+        folders: storage.profile_folders().map_err(storage_error)?,
+    })
+}
+
+fn change_folder(
+    storage: &mut Storage,
+    change: FolderChange,
+    request_token: u64,
+) -> Result<Event, DriverError> {
+    apply_folder_change(storage, change).map_err(storage_error)?;
+    Ok(Event::ProfileFoldersChanged { request_token })
+}
+
+fn apply_folder_change(storage: &mut Storage, change: FolderChange) -> Result<(), StorageError> {
+    match change {
+        FolderChange::Save { id, name, profile } => {
+            let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            storage.save_profile_folder(&id, &name)?;
+            profile.map_or(Ok(()), |profile| {
+                storage.move_profile_to_folder(&profile, Some(&id))
+            })
+        }
+        FolderChange::Delete(id) => storage.delete_profile_folder(&id),
+        FolderChange::Collapse { id, collapsed } => {
+            storage.set_profile_folder_collapsed(&id, collapsed)
+        }
+        FolderChange::Move { profile, folder } => {
+            storage.move_profile_to_folder(&profile, folder.as_deref())
+        }
     }
 }
 
@@ -676,6 +730,13 @@ impl Engine {
     pub fn profile_delete(&self, id: String, token: u64) -> Result<(), SubmitError> {
         self.submit_profile(Command::Delete(id, token))
     }
+    pub fn profile_change_folder(
+        &self,
+        change: FolderChange,
+        token: u64,
+    ) -> Result<(), SubmitError> {
+        self.submit_profile(Command::Folder(change, token))
+    }
     fn submit_profile(&self, command: Command) -> Result<(), SubmitError> {
         self.ensure_running()?;
         match &command {
@@ -686,6 +747,19 @@ impl Engine {
                 bounded(name)?;
             }
             Command::Delete(id, _) | Command::SetRowLimit(id, _, _) => bounded(id)?,
+            Command::Folder(FolderChange::Save { id, name, profile }, _) => {
+                bounded(name)?;
+                for id in [id, profile].into_iter().flatten() {
+                    bounded(id)?;
+                }
+            }
+            Command::Folder(FolderChange::Delete(id) | FolderChange::Collapse { id, .. }, _) => {
+                bounded(id)?;
+            }
+            Command::Folder(FolderChange::Move { profile, folder }, _) => {
+                bounded(profile)?;
+                folder.as_deref().map_or(Ok(()), bounded)?;
+            }
             Command::List(_)
             | Command::Resolve(..)
             | Command::Recovery(_)
