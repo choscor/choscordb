@@ -86,11 +86,9 @@ void ModernUiTest::applicationMenusExposeHelpAndAbout() {
     QVERIFY(dialog);
     QVERIFY(dialog->isVisible());
     QVERIFY(dialog->text().contains("ChoscorDB"));
+    QVERIFY(!dialog->iconPixmap().isNull());
     dialog->close();
     QVERIFY(menuAction(help, "openDocumentation"));
-#ifdef Q_OS_MACOS
-    QVERIFY(about->icon().isNull());
-#endif
     auto* view = window.findChild<QMenu*>("viewMenu");
     QVERIFY(view);
     const auto viewActions = view->actions();
