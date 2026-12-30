@@ -618,7 +618,7 @@ void NavigatorSqlWorkspaceTest::resultsAutomaticallyShowGridOrFailureMessage() {
     editor->setText("SELECT 1 AS value;");
     window.findChild<QAction*>("runStatement")->trigger();
     QTRY_COMPARE(grid->model()->rowCount(), 1);
-    QCOMPARE(views->currentWidget(), grid->parentWidget());
+    QVERIFY(views->currentWidget()->isAncestorOf(grid));
     QVERIFY(!grid->horizontalHeader()->stretchLastSection());
     editor->setText("SELECT * FROM missing_table;");
     window.findChild<QAction*>("runStatement")->trigger();

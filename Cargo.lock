@@ -700,6 +700,7 @@ dependencies = [
  "choscordb-result-cache",
  "choscordb-result-store",
  "choscordb-sql-language",
+ "choscordb-sqlite-counters",
  "choscordb-storage",
  "choscordb-test-inputs",
  "csv",
@@ -840,6 +841,7 @@ dependencies = [
  "choscordb-tls-material",
  "futures-util",
  "mssql-tds",
+ "roxmltree",
  "tokio",
 ]
 
@@ -864,6 +866,7 @@ dependencies = [
  "async-trait",
  "choscordb-driver-api",
  "oracle",
+ "roxmltree",
  "tokio",
 ]
 
@@ -891,6 +894,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
+ "choscordb-sqlite-counters",
  "rusqlite",
  "serde_json",
  "tempfile",
@@ -1003,10 +1007,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-sqlite-counters"
+version = "0.3.1"
+dependencies = [
+ "rusqlite",
+]
+
+[[package]]
 name = "choscordb-storage"
 version = "0.1.0"
 dependencies = [
  "choscordb-driver-api",
+ "choscordb-sqlite-counters",
  "flate2",
  "rusqlite",
  "serde",
@@ -3747,6 +3759,15 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

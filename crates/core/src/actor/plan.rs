@@ -2,7 +2,7 @@ use crate::operation::{Stops, session_lost};
 use crate::plan_measure::PlanStop;
 use crate::{Event, ExplainRequest, PlanReport, PlanSource};
 use choscordb_driver_api::*;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::{sync::watch, time::Instant};
 
 const STOPPED: &str = "The statement was stopped.";
@@ -33,22 +33,21 @@ async fn read_rows(connection: &mut dyn Connection, sql: &str) -> Result<Vec<Row
     Ok(rows)
 }
 
-async fn measured_rows(
-    connection: &mut dyn Connection,
-    sql: &str,
+async fn measured<T>(
+    cancel: Arc<dyn CancelHandle>,
+    measure: impl Future<Output = Result<T>>,
     stop: PlanStop,
     (shutdown, grace): (watch::Receiver<bool>, Duration),
-) -> Result<Vec<Row>> {
+) -> Result<T> {
     let stops = Stops {
         cancellation: stop.cancellation,
         shutdown,
         grace,
     };
     stops.check(STOPPED)?;
-    let cancel = connection.cancellation_handle();
     let mut timed_out = false;
     let result = {
-        let work = stops.interruptible(cancel, read_rows(connection, sql));
+        let work = stops.interruptible(cancel, measure);
         tokio::pin!(work);
         let limit = stop.timeout.map(|limit| Instant::now() + limit);
         let deadline = async {
@@ -121,8 +120,16 @@ async fn run(
 ) -> Result<PlanReport> {
     let rows = match (request, stop) {
         (ExplainRequest::Measure(plan), Some(stop)) => {
-            let rows = measured_rows(connection, &plan.sql, stop, limits).await?;
-            return crate::parse_measured(plan.format, &rows).map_err(unreadable);
+            let cancel = connection.cancellation_handle();
+            return if plan.format == MeasuredPlanFormat::DriverSteps {
+                let steps = measured(cancel, connection.measure_plan(&plan.sql), stop, limits)
+                    .await?
+                    .ok_or_else(unsupported)?;
+                crate::explain::measured_steps(steps).map_err(unreadable)
+            } else {
+                let rows = measured(cancel, read_rows(connection, &plan.sql), stop, limits).await?;
+                crate::parse_measured(plan.format, &rows).map_err(unreadable)
+            };
         }
         (ExplainRequest::Measure(_), None) => {
             return Err(DriverError::new(

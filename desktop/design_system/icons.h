@@ -48,7 +48,8 @@ enum class Icon {
     ArrowUp,
     ArrowDown,
     Undo,
-    Redo
+    Redo,
+    SidePanel
 };
 struct IconDefinition final {
     Icon role;

@@ -126,6 +126,13 @@ pub(crate) fn invalid(message: &str) -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, message)
 }
 
+pub(crate) fn unreadable(what: &str) -> DriverError {
+    DriverError::new(
+        ErrorKind::Internal,
+        format!("SQL Server returned {what} that ChoscorDB cannot read"),
+    )
+}
+
 pub(crate) fn stale(what: &str) -> DriverError {
     DriverError::new(
         ErrorKind::StaleHandle,

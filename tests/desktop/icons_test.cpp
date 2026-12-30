@@ -122,6 +122,7 @@ class IconsTest final : public QObject {
                                                        {Icon::Eye, "eye"},
                                                        {Icon::EyeSlash, "eye-slash"},
                                                        {Icon::Trash, "trash"},
+                                                       {Icon::SidePanel, "square-split-horizontal"},
                                                        {Icon::ArrowUp, "arrow-up"},
                                                        {Icon::ArrowDown, "arrow-down"},
                                                        {Icon::Undo, "arrow-u-up-left"},

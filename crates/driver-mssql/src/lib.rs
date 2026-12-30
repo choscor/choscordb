@@ -5,6 +5,7 @@ mod error;
 mod execute;
 mod explain;
 mod graph;
+mod measure;
 mod object;
 mod object_data;
 mod session;
@@ -16,10 +17,11 @@ use choscordb_driver_api::SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED;
 use choscordb_driver_api::{
     CancelHandle, CancelSignal, CatalogWindow, Column, Connection, ConnectionOptions,
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
-    EditQueryTarget, EditStream, EditTarget, ErrorKind, MAX_DATABASE_CHOICES, MetadataPage,
-    ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    ResultSpool, Row, SchemaObject, Secret, ServerAddress, SessionOpener, StructureDialect,
-    TcpRoute, TcpRouteOptions, TlsMode, ValueSpool, named_database_list,
+    EditQueryTarget, EditStream, EditTarget, ErrorKind, MAX_DATABASE_CHOICES, MeasuredPlanFormat,
+    MeasuredSteps, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result,
+    ResultCellMetadata, ResultCursor, ResultSpool, Row, SchemaObject, Secret, ServerAddress,
+    SessionOpener, StructureDialect, TcpRoute, TcpRouteOptions, TlsMode, ValueSpool,
+    named_database_list,
 };
 use choscordb_tls_material::{TlsPolicy, TrustedRoots};
 use editing::ROLLBACK;
@@ -60,6 +62,9 @@ impl DatabaseDriver for SqlServerDriver {
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::SqlServerStructure)
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::DriverSteps)
     }
     async fn connect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
         connect(options, false).await
@@ -385,6 +390,20 @@ impl Connection for SqlServerConnection {
                     ..Guard::none()
                 },
                 Box::new(move |db| Box::pin(async move { explain::explain(db, &statement).await })),
+            )
+            .await
+            .map(Some)
+    }
+    async fn measure_plan(&mut self, statement: &str) -> Result<Option<MeasuredSteps>> {
+        let cancel = self.take_cancellation()?;
+        let statement = statement.to_owned();
+        self.session
+            .call(
+                Guard {
+                    cancel,
+                    ..Guard::none()
+                },
+                Box::new(move |db| Box::pin(async move { measure::measure(db, &statement).await })),
             )
             .await
             .map(Some)

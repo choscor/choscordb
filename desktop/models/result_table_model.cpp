@@ -194,6 +194,43 @@ std::optional<ResultCellMetadata> ResultTableModel::linkedColumn(const QModelInd
     return cellMetadata_[index.column()];
 }
 
+std::optional<QString> ResultTableModel::identityValue(int row, int column) const {
+    const auto& cell = rows_[std::size_t(row)][std::size_t(column)];
+    if (std::holds_alternative<std::monostate>(cell))
+        return std::nullopt;
+    return valueText(cell);
+}
+ResultTableModel::RowIdentity ResultTableModel::rowIdentity(int row, int current) const {
+    RowIdentity identity;
+    identity.row = row;
+    identity.column = current;
+    for (const auto& column : columns_)
+        identity.columns.append(column.name);
+    const bool keyed = std::ranges::contains(keyColumns_, true);
+    for (int column = 0; column < columnCount(); ++column)
+        if (!keyed || keyColumns_[std::size_t(column)]) {
+            identity.fields.push_back(column);
+            identity.values.push_back(identityValue(row, column));
+        }
+    return identity;
+}
+std::optional<int> ResultTableModel::findRow(const RowIdentity& identity) const {
+    if (!std::ranges::equal(identity.columns, columns_, {}, {}, &ResultColumn::name))
+        return std::nullopt;
+    const auto matches = [&](int row) {
+        for (std::size_t field = 0; field < identity.fields.size(); ++field)
+            if (identityValue(row, identity.fields[field]) != identity.values[field])
+                return false;
+        return true;
+    };
+    if (identity.row < rowCount() && matches(identity.row))
+        return identity.row;
+    for (int row = 0; row < rowCount(); ++row)
+        if (matches(row))
+            return row;
+    return std::nullopt;
+}
+
 int ResultTableModel::rowCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : static_cast<int>(rows_.size());
 }
