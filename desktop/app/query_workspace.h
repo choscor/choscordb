@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/query_parameters.h"
 #include "models/result_table_model.h"
 #include "models/shortcut_catalog.h"
 #include <QHash>
@@ -114,6 +115,9 @@ class QueryWorkspace final : public QObject {
     QString profileIdForConnection(quint64 connection) const {
         return connectionProfiles_.value(connection);
     }
+    QString sqlModeForConnection(quint64 connection) const {
+        return connectionSqlModes_.value(connection);
+    }
     QString driverForConnection(quint64 connection) const {
         return connectionDrivers_.value(connection);
     }
@@ -209,6 +213,9 @@ class QueryWorkspace final : public QObject {
                         const QueryPreferences& preferences, bool preserveView,
                         const QString& initialFilter, const ObjectDataTime& time);
     void dropResult(bool connectionLost);
+    std::optional<QString> withParameterValues(const QString& sql, quint64 connection,
+                                               const QString& accept);
+    bool askForParameters(QString& sql, SqlSelection& range, quint64 connection);
     void runDocument(RunScope scope, quint64 connection, SqlEditor* editor);
     bool submitDatabaseSwitch(quint64 connection, const SavedProfile& profile);
     struct ExecutionMetrics {
@@ -489,6 +496,7 @@ class QueryWorkspace final : public QObject {
     QHash<quint64, DatabaseSwitch> databaseSwitches_;
     QHash<quint64, QString> connectionDrivers_;
     QHash<quint64, QString> connectionSqlModes_;
+    QHash<QString, QueryParameter> parameterValues_;
     QHash<quint64, quint32> connectionRowLimits_;
     std::optional<quint32> appliedRowLimit_;
     struct ConnectionTag {

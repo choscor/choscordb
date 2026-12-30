@@ -418,7 +418,7 @@ void ModernUiTest::partialCompletionCatalogNoticeUsesTheResultFooter() {
     auto* toast = window.findChild<choscordb::ToastRegion*>("toastRegion");
     QVERIFY(completion && footer && toast);
     emit completion->partialCatalog(true);
-    QVERIFY(footer->accessibleDescription().contains("Suggestions use loaded navigator objects"));
+    QVERIFY(footer->accessibleDescription().contains("Suggestions do not include every name"));
     QVERIFY(!toast->text().contains("Suggestions"));
     emit completion->partialCatalog(false);
     footer->setContent({{}, "Failed. Retry the query.", {}, {}, {}, {}},

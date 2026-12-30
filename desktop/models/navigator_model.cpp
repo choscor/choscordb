@@ -75,13 +75,23 @@ bool NavigatorModel::hiddenBySystemSchema(const Node* value) const {
     }
     return value->systemSchema > 0;
 }
-QString NavigatorModel::relationSubtype(const QVariantList& properties) {
+namespace {
+QString owned(const QString& text) {
+    QString copy(text.constData(), text.size());
+    copy.squeeze();
+    return copy;
+}
+QString propertyValue(const QVariantList& properties, const QString& name) {
     for (const auto& entry : properties) {
         const auto property = entry.toMap();
-        if (property.value(QStringLiteral("name")).toString() == QStringLiteral("Relation subtype"))
+        if (property.value(QStringLiteral("name")).toString() == name)
             return property.value(QStringLiteral("value")).toString();
     }
     return {};
+}
+}
+QString NavigatorModel::relationSubtype(const QVariantList& properties) {
+    return propertyValue(properties, QStringLiteral("Relation subtype"));
 }
 void NavigatorModel::registerNode(Node* value) {
     if (!value->placeholder)
@@ -99,6 +109,28 @@ void NavigatorModel::unregisterSubtree(const Node* value) {
             ids->remove(current->object.id, const_cast<Node*>(current));
         for (const auto& child : current->children)
             stack.push_back(child.get());
+    }
+}
+void NavigatorModel::describeForCompletion(const Node* value, CompletionSnapshot& snapshot) {
+    const auto& object = value->object;
+    const auto traits = EngineAdapter::objectKindTraits(object.kind);
+    const bool listed =
+        value->state == Node::Loaded || value->state == Node::Failed || !object.hasChildren;
+    if (traits.relation) {
+        CompletionRelation relation;
+        relation.item = quint64(snapshot.objects.size()) - 1;
+        relation.id = object.id;
+        relation.loaded = listed && !value->hasMore;
+        for (const auto& child : value->children)
+            if (EngineAdapter::objectKindTraits(child->object.kind).foreignKey)
+                relation.keys.append(
+                    propertyValue(child->object.properties, QStringLiteral("Definition")));
+        snapshot.structure.relations.append(std::move(relation));
+    } else if (traits.searchDescends) {
+        const auto& schema =
+            traits.group && value->parent ? value->parent->object.name : object.name;
+        snapshot.structure.containers.append(
+            {object.id, schema, traits.group ? object.name : QString(), listed});
     }
 }
 CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
@@ -135,11 +167,6 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
         }
         return true;
     };
-    auto owned = [](const QString& text) {
-        QString copy(text.constData(), text.size());
-        copy.squeeze();
-        return copy;
-    };
     struct Frame {
         const Node* node;
         size_t child = 0;
@@ -149,11 +176,13 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
     auto visit = [&](const Node* value) {
         if (value->placeholder)
             return true;
-        if (value->object.hasChildren && (value->state != Node::Loaded || value->hasMore))
+        if (value->object.hasChildren && value->hasMore)
             snapshot.partial = true;
         const auto& object = value->object;
-        if (!EngineAdapter::objectKindTraits(object.kind).completionCandidate)
+        if (!EngineAdapter::objectKindTraits(object.kind).completionCandidate) {
+            describeForCompletion(value, snapshot);
             return true;
+        }
         if (snapshot.objects.size() >= maxEntries) {
             snapshot.partial = true;
             return false;
@@ -168,6 +197,7 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
         snapshot.objects.emplace_back(owned(object.id), owned(object.name),
                                       owned(object.qualifiedName), owned(object.kind),
                                       object.hasChildren);
+        describeForCompletion(value, snapshot);
         return true;
     };
     if (!visit(root))
@@ -298,6 +328,15 @@ void NavigatorModel::setStatus(Node* value, RowStatusCause cause, const QString&
 }
 void NavigatorModel::fetchMore(const QModelIndex& parent) {
     request(node(parent), false);
+}
+void NavigatorModel::loadObjects(quint64 connection, const QStringList& objectIds) {
+    for (const auto& id : objectIds) {
+        auto* value = find(connection, id);
+        if (value && value->state == Node::Loaded && value->hasMore)
+            requestNextPage(indexFor(value));
+        else
+            fetchMore(indexFor(value));
+    }
 }
 void NavigatorModel::request(Node* value, bool fresh) {
     const auto parent = indexFor(value);

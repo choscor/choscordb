@@ -990,6 +990,10 @@ async fn object_inspection_reports_real_defaults_indexes_and_foreign_key_targets
         property(ObjectKind::ForeignKey, "parent_id", "On delete"),
         Some("CASCADE".into())
     );
+    assert_eq!(
+        property(ObjectKind::ForeignKey, "parent_id", "Definition"),
+        Some("FOREIGN KEY (\"parent_id\") REFERENCES \"main\".\"parent\" (\"id\")".into())
+    );
 }
 
 #[tokio::test]

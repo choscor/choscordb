@@ -29,10 +29,14 @@ void QueryWorkspace::explainStatement() {
         static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND)),
         RunScope::Current, driver, connectionSqlModes_.value(*connection));
     const auto bytes = sql.toUtf8();
-    const auto statement =
+    auto statement =
         range.valid ? QString::fromUtf8(bytes.mid(static_cast<qsizetype>(range.start),
                                                   static_cast<qsizetype>(range.end - range.start)))
                     : QString();
+    if (const auto filled = withParameterValues(statement, *connection, tr("Explain")))
+        statement = *filled;
+    else
+        return;
     if (!planSheet_) {
         planSheet_ = new design::RightSheet(widgets_.dialogParent);
         planSheet_->setObjectName("queryPlanSheet");

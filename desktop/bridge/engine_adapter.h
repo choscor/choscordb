@@ -228,7 +228,7 @@ struct ObjectKindTraits {
     bool connection = false, column = false, diagram = false;
     int initialPane = -1;
     bool repeatsAcrossParents = false;
-    bool objectActions = false, schemaDiagram = false;
+    bool objectActions = false, schemaDiagram = false, group = false, foreignKey = false;
 };
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
