@@ -148,6 +148,9 @@ class NavigatorController final : public QObject {
     QTreeView* tree_;
     QSortFilterProxyModel* proxy_;
     FilterField* filter_;
+    QString driverOf(quint64 connection) const {
+        return driverResolver_ ? driverResolver_(connection).toLower() : QString{};
+    }
     std::function<QString(quint64)> driverResolver_;
     std::function<std::optional<bool>(const QModelIndex&)> pinStateResolver_;
     quint64 searchGeneration_ = 0;

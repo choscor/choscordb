@@ -1,0 +1,166 @@
+{
+  "driver": "mongodb",
+  "types": [
+    {
+      "type": "double",
+      "header": "double",
+      "values": [
+        ["Double(1.5)", "real", "1.5"],
+        ["Double(-0.1)", "real", "-0.1"],
+        ["Double(2)", "real", "2"],
+        ["Double(\"NaN\")", "real", "nan"]
+      ]
+    },
+    {
+      "type": "string",
+      "header": "string",
+      "values": [
+        ["\"\"", "text", ""],
+        ["\"it's \\\"quoted\\\" \\\\ \\n $x\"", "text", "it's \"quoted\" \\ \n $x"],
+        ["\"日本\"", "text", "日本"]
+      ]
+    },
+    {
+      "type": "object",
+      "header": "object",
+      "values": [
+        ["{}", "json", "{}"],
+        ["{ a: NumberLong(\"5\"), b: [NumberDecimal(\"1.10\")], c: ISODate(\"2024-01-02T03:04:05Z\") }", "json", "{\"a\":{\"$numberLong\":\"5\"},\"b\":[{\"$numberDecimal\":\"1.10\"}],\"c\":{\"$date\":\"2024-01-02T03:04:05Z\"}}"]
+      ]
+    },
+    {
+      "type": "array",
+      "header": "array",
+      "values": [
+        ["[]", "json", "[]"],
+        ["[1, \"a\", null, true]", "json", "[1,\"a\",null,true]"]
+      ]
+    },
+    {
+      "type": "binData",
+      "header": "binData",
+      "values": [
+        ["BinData(0, \"AP8=\")", "binary", "00ff"]
+      ]
+    },
+    {
+      "type": "binData (UUID)",
+      "header": "uuid",
+      "values": [
+        ["UUID(\"00112233-4455-6677-8899-aabbccddeeff\")", "uuid", "00112233-4455-6677-8899-aabbccddeeff"]
+      ]
+    },
+    {
+      "type": "binData (other subtype)",
+      "header": "binData",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["BinData(5, \"AP8=\")", "fallback", "00ff"]
+      ]
+    },
+    {
+      "type": "objectId",
+      "header": "objectId",
+      "values": [
+        ["ObjectId(\"65f0c0a0b1c2d3e4f5061728\")", "text", "65f0c0a0b1c2d3e4f5061728"]
+      ]
+    },
+    {
+      "type": "bool",
+      "header": "bool",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "date",
+      "values": [
+        ["ISODate(\"2024-02-29T23:59:59.123Z\")", "timestamp", "2024-02-29T23:59:59.123Z"],
+        ["ISODate(\"1969-12-31T00:00:00Z\")", "timestamp", "1969-12-31T00:00:00Z"]
+      ]
+    },
+    {
+      "type": "null",
+      "header": "null",
+      "values": [
+        ["null", "null", "NULL"]
+      ]
+    },
+    {
+      "type": "regex",
+      "header": "regex",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["/^a.*z$/i", "fallback", "{\"$regularExpression\":{\"pattern\":\"^a.*z$\",\"options\":\"i\"}}"]
+      ]
+    },
+    {
+      "type": "javascript",
+      "header": "javascript",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["Code(\"function() { return 1; }\")", "fallback", "function() { return 1; }"]
+      ]
+    },
+    {
+      "type": "symbol",
+      "header": "symbol",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["Symbol(\"s\")", "fallback", "s"]
+      ]
+    },
+    {
+      "type": "int",
+      "header": "int",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["NumberInt(0)", "integer", "0"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "timestamp",
+      "header": "timestamp",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["Timestamp(1700000000, 1)", "fallback", "{\"$timestamp\":{\"t\":1700000000,\"i\":1}}"]
+      ]
+    },
+    {
+      "type": "long",
+      "header": "long",
+      "values": [
+        ["NumberLong(\"-9223372036854775808\")", "integer", "-9223372036854775808"],
+        ["NumberLong(1)", "integer", "1"],
+        ["NumberLong(\"9223372036854775807\")", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "decimal",
+      "header": "decimal",
+      "values": [
+        ["NumberDecimal(\"1.10\")", "decimal", "1.10"],
+        ["NumberDecimal(\"-9.999999999999999999999999999999999E+6144\")", "decimal", "-9.999999999999999999999999999999999E+6144"]
+      ]
+    },
+    {
+      "type": "minKey",
+      "header": "minKey",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["MinKey()", "fallback", "MinKey"]
+      ]
+    },
+    {
+      "type": "maxKey",
+      "header": "maxKey",
+      "not_editable": "The app shows this BSON type as text and cannot write it back exactly.",
+      "values": [
+        ["MaxKey()", "fallback", "MaxKey"]
+      ]
+    }
+  ]
+}

@@ -48,6 +48,7 @@ def validate_change_triggers(text):
 FULL_SUITE_WORKFLOWS = (
     "ci.yml",
     "clickhouse-integration.yml",
+    "mongodb-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",
@@ -277,6 +278,7 @@ LIVE_SERVER_JOBS = {
 
 LINUX_SERVICE_WORKFLOWS = {
     "clickhouse-integration.yml",
+    "mongodb-integration.yml",
     "compatible-servers-integration.yml",
     "database-integration.yml",
     "network-matrix.yml",
@@ -357,6 +359,24 @@ def validate_clickhouse(workflow):
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
         raise AssertionError("the ClickHouse job must not retry automatically")
+
+
+def validate_mongodb(workflow):
+    validate_change_triggers(workflow)
+    require_values(
+        yaml_block(workflow, "mongodb-integration", 2),
+        (
+            "runs-on: ubuntu-24.04",
+            "image: mongo:8@sha256:",
+            "MONGO_INITDB_ROOT_USERNAME: ",
+            "until docker exec",
+            "CHOSCORDB_TEST_MONGODB: ",
+            "@127.0.0.1:27017/test",
+            "cargo test -p choscordb-driver-mongodb --locked -- --include-ignored",
+        ),
+    )
+    if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
+        raise AssertionError("the MongoDB job must not retry automatically")
 
 
 def validate_compatible_servers(workflow):
@@ -704,6 +724,9 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_clickhouse_runs_in_a_linux_service_container(self):
         validate_clickhouse(self.files["clickhouse-integration.yml"])
 
+    def test_mongodb_runs_in_a_linux_service_container(self):
+        validate_mongodb(self.files["mongodb-integration.yml"])
+
     def test_compatible_servers_run_in_pinned_containers(self):
         validate_compatible_servers(self.files["compatible-servers-integration.yml"])
 
@@ -750,7 +773,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         for suite in suites:
             self.assertIn(f'"--test", "{suite}"', text)
         images = re.findall(r"(?mi)^\s*image\s*=\s*\(?\s*\"([^\"]+)\"", text)
-        self.assertEqual(len(images), 9)
+        self.assertEqual(len(images), 10)
         for image in images:
             self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 

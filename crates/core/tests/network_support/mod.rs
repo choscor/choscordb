@@ -5,8 +5,8 @@
 pub mod proxy;
 
 use choscordb_driver_api::{
-    Connection, ConnectionOptions, DatabaseDriver, OracleService, PageSize, QueryOptions, Result,
-    Row, Secret, SshTunnel, TlsIdentity, TlsMode,
+    Connection, ConnectionOptions, DatabaseDriver, NosqlEngine, OracleService, PageSize,
+    QueryOptions, Result, Row, Secret, SshTunnel, TlsIdentity, TlsMode,
 };
 use std::path::PathBuf;
 
@@ -20,7 +20,15 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
         "sqlserver" => Box::new(choscordb_driver_mssql::SqlServerDriver),
         "oracle" => Box::new(choscordb_driver_oracle::OracleDriver),
         "clickhouse" => Box::new(choscordb_driver_clickhouse::ClickHouseDriver),
+        "mongodb" => Box::new(choscordb_driver_mongodb::MongoDbDriver::default()),
         other => panic!("add the driver {other} to the network tests"),
+    }
+}
+
+pub fn ping(driver: &str) -> &'static str {
+    match driver {
+        "mongodb" => "db.runCommand({ ping: 1 })",
+        _ => "SELECT 1",
     }
 }
 
@@ -118,6 +126,10 @@ impl Target {
             "mariadb" => server!(Mariadb { database: database }),
             "sqlserver" => server!(SqlServer { database: database }),
             "clickhouse" => server!(ClickHouse { database: database }),
+            "mongodb" => server!(Nosql {
+                engine: NosqlEngine::MongoDb,
+                database: database
+            }),
             "oracle" => server!(Oracle {
                 service: OracleService::ServiceName(database)
             }),

@@ -50,16 +50,6 @@
 #include <algorithm>
 namespace choscordb {
 namespace {
-bool basicObject(const QString& kind) {
-    const auto traits = EngineAdapter::objectKindTraits(kind);
-    return (traits.opensObjectTab || traits.schemaDiagram) && !traits.relation;
-}
-bool paneVisible(const QString& kind, int pane) {
-    const auto traits = EngineAdapter::objectKindTraits(kind);
-    if (pane == 4)
-        return traits.diagram || traits.schemaDiagram;
-    return !basicObject(kind) || pane == 3;
-}
 constexpr int objectIconRole = Qt::UserRole + 1;
 class DdlEditor final : public QPlainTextEdit {
   public:
@@ -134,14 +124,14 @@ class DdlEditor final : public QPlainTextEdit {
 };
 class DdlHighlighter final : public QSyntaxHighlighter {
   public:
-    explicit DdlHighlighter(QPlainTextEdit* editor)
-        : QSyntaxHighlighter(editor->document()), editor_(editor) {
+    DdlHighlighter(QPlainTextEdit* editor, std::function<QString()> driver)
+        : QSyntaxHighlighter(editor->document()), editor_(editor), driver_(std::move(driver)) {
         editor_->installEventFilter(this);
         connect(editor_->document(), &QTextDocument::contentsChange, this,
                 [this](int, int removed, int added) {
                     if (updating_ || (!removed && !added))
                         return;
-                    spans_ = sqlHighlightSpans(editor_->toPlainText());
+                    spans_ = sqlHighlightSpans(editor_->toPlainText(), driver_());
                     updating_ = true;
                     rehighlight();
                     updating_ = false;
@@ -193,6 +183,7 @@ class DdlHighlighter final : public QSyntaxHighlighter {
 
   private:
     QPlainTextEdit* editor_;
+    std::function<QString()> driver_;
     std::vector<SqlHighlightSpan> spans_;
     bool updating_ = false;
 };
@@ -250,7 +241,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     ddl_->setObjectName("objectDdl");
     ddl_->setAccessibleName(tr("Object DDL"));
     design::configureCodePreview(*ddl_);
-    new DdlHighlighter(ddl_);
+    new DdlHighlighter(ddl_, [this] { return driver().value_or(QString()); });
     pages_->addWidget(ddl_);
     erd_ = new ObjectErdWidget(pages_);
     pages_->addWidget(erd_);
@@ -540,12 +531,10 @@ void ObjectExplorer::activateRestoredObject() {
     requestPane();
 }
 void ObjectExplorer::showPanes() {
-    QList<bool> visible;
-    for (int pane = 0; pane < tabs_->count(); ++pane)
-        visible.append(pane == 0 || paneVisible(kind_, pane));
-    if (connection_ && !EngineAdapter::hasTriggers(structure_->driver(*connection_)))
-        visible[int(ObjectInspectionPane::Triggers)] = false;
-    tabs_->setPanes(visible, basicObject(kind_));
+    tabs_->setObject(kind_, driver());
+}
+std::optional<QString> ObjectExplorer::driver() const {
+    return connection_ ? std::optional(structure_->driver(*connection_)) : std::nullopt;
 }
 void ObjectExplorer::selectPane(int index) {
     tabs_->setCurrentIndex(index);
@@ -597,7 +586,7 @@ void ObjectExplorer::requestPane() {
     model_->clear();
     ddl_->clear();
     setRefreshEnabled(false);
-    if (tabs_->currentIndex() == 0 && basicObject(kind_)) {
+    if (tabs_->currentIndex() == 0 && ObjectPaneTabs::basicObject(kind_)) {
         pages_->setCurrentIndex(0);
         const auto idBytes = object_.toUtf8();
         const auto labelBytes = label_.toUtf8();
@@ -914,7 +903,8 @@ void ObjectExplorer::setOperationBusy(bool busy) {
 }
 void ObjectExplorer::updateActions() {
     structure_->setObject(connection_, object_, kind_, properties_, operationBusy_);
-    const bool ready = connection_.has_value() && !operationBusy_ && !basicObject(kind_);
+    const bool ready =
+        connection_.has_value() && !operationBusy_ && !ObjectPaneTabs::basicObject(kind_);
     const auto unavailable =
         !connection_     ? tr("Reconnect this object's connection to use SQL actions.")
         : operationBusy_ ? tr("Finish or cancel the active Data operation.")
@@ -933,7 +923,7 @@ void ObjectExplorer::updateActions() {
     }
 }
 void ObjectExplorer::generateSql(const QString& kind) {
-    if (!connection_ || operationBusy_ || basicObject(kind_))
+    if (!connection_ || operationBusy_ || ObjectPaneTabs::basicObject(kind_))
         return;
     if (const auto reason =
             SqlTemplateService::unavailableReason(kind, columnsLoaded_, !columns_.isEmpty());
@@ -941,7 +931,8 @@ void ObjectExplorer::generateSql(const QString& kind) {
         showStatus(reason, Tone::Neutral, false);
         return;
     }
-    const auto result = SqlTemplateService::generate(kind, label_, columns_, columnsLoaded_);
+    const auto result = SqlTemplateService::generate(kind, label_, columns_, columnsLoaded_,
+                                                     driver().value_or(QString()));
     if (!result.valid) {
         showStatus(result.error, Tone::Error, false);
         return;

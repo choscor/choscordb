@@ -91,7 +91,8 @@ void ObjectStructureMode::setObject(std::optional<quint64> connection, const QSt
     blocked_ = blocked;
     relation_ = EngineAdapter::objectKindTraits(kind).relation;
     unavailable_ = EngineAdapter::structureUnavailableReason(
-        kind, NavigatorModel::relationSubtype(properties));
+        connection ? driver(*connection) : QString(), kind,
+        NavigatorModel::relationSubtype(properties));
     refresh();
 }
 QString ObjectStructureMode::unavailableReason() const {

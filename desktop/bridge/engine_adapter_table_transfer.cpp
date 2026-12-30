@@ -204,8 +204,9 @@ EngineAdapter::exportTables(quint64 connection, const TableExportRequest& reques
     }
     return reply.id;
 }
-QString EngineAdapter::tableImportUnavailableReason(const QString& kind, const QString& subtype) {
-    return fromRust(table_import_unavailable_reason(toRust(kind), toRust(subtype)));
+QString EngineAdapter::tableImportUnavailableReason(const QString& driver, const QString& kind,
+                                                    const QString& subtype) {
+    return fromRust(table_import_unavailable_reason(toRust(driver), toRust(kind), toRust(subtype)));
 }
 QList<TableExportFormatChoice> EngineAdapter::tableImportFormats() {
     return formatChoices(table_import_formats());
@@ -373,8 +374,9 @@ std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const Back
     }
     return reply.id;
 }
-QString EngineAdapter::structureUnavailableReason(const QString& kind, const QString& subtype) {
-    return fromRust(structure_unavailable_reason(toRust(kind), toRust(subtype)));
+QString EngineAdapter::structureUnavailableReason(const QString& driver, const QString& kind,
+                                                  const QString& subtype) {
+    return fromRust(structure_unavailable_reason(toRust(driver), toRust(kind), toRust(subtype)));
 }
 QList<StructureChangeKindInfo> EngineAdapter::structureChangeKinds(const QString& driver,
                                                                    bool newTable) {

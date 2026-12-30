@@ -1,0 +1,42 @@
+[
+  {
+    "fault": "A run that ends at the same time as its cancel shows as a success.",
+    "find": "    /\\ ~Interrupted\n    /\\ Fire(\"Done\")",
+    "replace": "    /\\ Fire(\"Done\")"
+  },
+  {
+    "fault": "An unconfirmed stop keeps the connection for the next run.",
+    "find": "[] e = \"StopFail\" /\\ s = \"Stopping\" -> WithoutStore(m)",
+    "replace": "[] e = \"StopFail\" /\\ s = \"Stopping\" -> \"Ready\""
+  },
+  {
+    "fault": "An unconfirmed stop does not tell that the statement can still run.",
+    "find": "End(\"Unconfirmed\")",
+    "replace": "End(\"Interrupted\")"
+  },
+  {
+    "fault": "A lost own session silently connects again.",
+    "find": "/\\ s = \"Empty\" /\\ m = \"OnDemand\" -> \"Connecting\"",
+    "replace": "/\\ s \\in {\"Empty\", \"Lost\"} -> \"Connecting\""
+  },
+  {
+    "fault": "Close stops only the runs that already have the session.",
+    "find": "Interrupted == closing \\/ owner \\in cancelled",
+    "replace": "Interrupted == owner \\in cancelled"
+  },
+  {
+    "fault": "A run starts beside the open run.",
+    "find": "    /\\ owner = 0 /\\ run < MaxRuns\n    /\\ Fire(\"Start\")",
+    "replace": "    /\\ run < MaxRuns\n    /\\ state' = \"Working\""
+  },
+  {
+    "fault": "A closed session opens again.",
+    "find": "[] e = \"Start\" /\\ s = \"Ready\" -> \"Working\"",
+    "replace": "[] e = \"Start\" /\\ s \\in {\"Ready\", \"Closed\"} -> \"Working\""
+  },
+  {
+    "fault": "The stop has no time limit.",
+    "find": "WF_vars(Stopped \\/ StopFail)",
+    "replace": "WF_vars(Stopped /\\ FALSE)"
+  }
+]

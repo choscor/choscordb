@@ -1,5 +1,6 @@
 mod catalog;
 mod copies;
+mod documents;
 mod script_backups;
 mod servers;
 
@@ -102,6 +103,10 @@ fn expected(column: &ColumnType) -> Vec<(String, String)> {
 }
 
 fn compare(path: &str, column: &ColumnType, rows: &[Row]) -> Check {
+    compare_with(path, &expected(column), rows)
+}
+
+fn compare_with(path: &str, expected: &[(String, String)], rows: &[Row]) -> Check {
     let mut cells: Vec<(i64, (String, String))> = rows
         .iter()
         .map(|row| {
@@ -112,7 +117,6 @@ fn compare(path: &str, column: &ColumnType, rows: &[Row]) -> Check {
         .collect();
     cells.sort_by_key(|(id, _)| *id);
     let cells: Vec<_> = cells.into_iter().map(|(_, cell)| cell).collect();
-    let expected = expected(column);
     if cells == expected {
         return Ok(());
     }
@@ -280,13 +284,7 @@ fn encoded(format: &ExportFormat, columns: &[Column], row: &Row) -> Check<String
     encode_row(format, columns, row, true).map_err(|error| error.message)
 }
 
-async fn exports(
-    server: &mut Server,
-    catalog: &Catalog,
-    column: &ColumnType,
-    columns: &[Column],
-    rows: &[Row],
-) -> Check {
+fn text_exports(columns: &[Column], rows: &[Row]) -> Check {
     for row in rows {
         if matches!(row[1], Value::Unavailable { .. }) {
             if encode_row(&ExportFormat::JsonLines, columns, row, true).is_ok() {
@@ -323,6 +321,17 @@ async fn exports(
             return Err(format!("copy wrote {copied:?} instead of {text:?}"));
         }
     }
+    Ok(())
+}
+
+async fn exports(
+    server: &mut Server,
+    catalog: &Catalog,
+    column: &ColumnType,
+    columns: &[Column],
+    rows: &[Row],
+) -> Check {
+    text_exports(columns, rows)?;
     if column.not_exportable.is_some() {
         return Ok(());
     }
@@ -519,4 +528,10 @@ async fn duckdb_shows_every_column_type() {
 #[ignore = "requires disposable ClickHouse server"]
 async fn clickhouse_shows_every_column_type() {
     show_every_type("clickhouse", servers::open(servers::clickhouse()).await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable MongoDB server"]
+async fn mongodb_shows_every_column_type() {
+    documents::show_every_type(servers::mongodb().await).await;
 }

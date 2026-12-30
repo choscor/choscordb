@@ -60,6 +60,34 @@ fn each_table_gets_a_select_and_a_file_from_the_pattern() {
 }
 
 #[test]
+fn a_mongodb_collection_exports_its_documents_but_not_sql() {
+    let collection = || table("mongodb:table:shop:orders", "\"shop\".\"orders\"");
+    let plan = |format| {
+        plan_table_export(&request(
+            "mongodb",
+            vec![collection()],
+            format,
+            folder("{table}"),
+        ))
+    };
+    let targets = plan(TableExportFormat::JsonLines).unwrap();
+    assert_eq!(targets[0].label, "shop.orders");
+    assert_eq!(
+        targets[0].data.as_ref().unwrap().select,
+        "db.getSiblingDB(\"shop\").getCollection(\"orders\").find();"
+    );
+    let refused = plan(TableExportFormat::Sql {
+        structure: false,
+        drop: false,
+        data: true,
+    });
+    assert_eq!(
+        refused.unwrap_err().message,
+        "This connection cannot export tables as SQL."
+    );
+}
+
+#[test]
 fn sql_exports_add_drop_and_structure_and_can_share_one_file() {
     let plan = plan_table_export(&request(
         "mysql",

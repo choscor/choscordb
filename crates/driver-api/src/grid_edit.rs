@@ -48,8 +48,8 @@ pub struct GridEditRow {
 }
 
 #[derive(Clone, Debug)]
-pub struct GridEditRequest {
-    pub driver: GridEditDriver,
+pub struct GridEditRequest<D = GridEditDriver> {
+    pub driver: D,
     pub qualified_name: String,
     pub parameter_style: String,
     pub reason: String,
@@ -94,6 +94,7 @@ pub enum GridEditError {
     NoStatements,
     DriverUnsupported,
     IntegerRange,
+    InvalidValue,
 }
 
 pub(crate) const INTEGER_RANGE: &str =
@@ -132,6 +133,7 @@ impl GridEditError {
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
             Self::IntegerRange => INTEGER_RANGE,
+            Self::InvalidValue => "A value does not match the type of its field.",
         }
     }
 }
@@ -190,7 +192,7 @@ fn comparable_postgres_type(database_type: &str) -> bool {
         .any(|prefix| database_type.starts_with(prefix))
 }
 
-fn shaped(request: &GridEditRequest) -> bool {
+pub fn grid_edit_shaped<D>(request: &GridEditRequest<D>) -> bool {
     let width = request.columns.len();
     width > 0
         && request.rows.iter().all(|row| {
@@ -210,45 +212,57 @@ fn parameter_style(driver: GridEditDriver) -> Option<&'static str> {
     }
 }
 
-pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
+pub fn grid_not_editable<D>(request: &GridEditRequest<D>) -> GridEditability {
     let width = request.columns.len();
-    let mut result = GridEditability {
+    GridEditability {
         editable: vec![false; width],
         insert_editable: vec![false; width],
         key_columns: request.columns.iter().map(|column| column.key).collect(),
         ..Default::default()
-    };
+    }
+}
+
+pub fn grid_editability(request: &GridEditRequest) -> GridEditability {
+    let mut result = grid_not_editable(request);
     if let Err(error) = null_safe_equal(request.driver) {
         result.reason = Some(error.to_string());
         return result;
     }
     let valid_style = parameter_style(request.driver) == Some(request.parameter_style.as_str());
-    if !valid_qualified(&request.qualified_name, request.driver)
-        || request
-            .columns
-            .iter()
-            .any(|column| column.name.len() > 1024 * 1024 || column.name.contains('\0'))
-        || !valid_style
-        || !shaped(request)
-    {
+    if !valid_qualified(&request.qualified_name, request.driver) || !valid_style {
         return result;
     }
-    if !request.reason.is_empty() && !(request.object_read_only && inserts_allowed(&request.reason))
-    {
-        result.reason = Some(request.reason.clone());
+    let keyed = request.driver != GridEditDriver::ClickHouse;
+    grid_row_editability(request, keyed, unresolved)
+}
+
+fn refusal<D>(request: &GridEditRequest<D>) -> Option<String> {
+    let inserts_only = request.object_read_only && inserts_allowed(&request.reason);
+    if !request.reason.is_empty() && !inserts_only {
+        return Some(request.reason.clone());
+    }
+    let renamed = |column: &GridEditColumn| column.result_name != column.name;
+    (request.object_read_only && request.columns.iter().any(renamed))
+        .then(|| "Result columns do not match table metadata.".into())
+}
+
+pub fn grid_row_editability<D>(
+    request: &GridEditRequest<D>,
+    keyed: bool,
+    unresolved: impl Fn(&Value) -> bool,
+) -> GridEditability {
+    let width = request.columns.len();
+    let mut result = grid_not_editable(request);
+    let invalid_name =
+        |column: &GridEditColumn| column.name.len() > 1024 * 1024 || column.name.contains('\0');
+    if request.columns.iter().any(invalid_name) || !grid_edit_shaped(request) {
         return result;
     }
-    if request.object_read_only
-        && request
-            .columns
-            .iter()
-            .any(|column| column.result_name != column.name)
-    {
-        result.reason = Some("Result columns do not match table metadata.".into());
+    if let Some(reason) = refusal(request) {
+        result.reason = Some(reason);
         return result;
     }
-    let mut keyed = request.driver != GridEditDriver::ClickHouse
-        && request.columns.iter().any(|column| column.key);
+    let mut keyed = keyed && request.columns.iter().any(|column| column.key);
     let editability = result.editable.iter_mut().zip(&mut result.insert_editable);
     let opaque_column = |index| {
         let mut values = request.rows.iter().filter_map(|row| row.current.get(index));
@@ -505,7 +519,7 @@ fn cell<T>(values: &[T], column: usize) -> Result<&T, GridEditError> {
 
 pub fn plan_grid_edits(request: &GridEditRequest) -> Result<GridEditPlan, GridEditError> {
     null_safe_equal(request.driver)?;
-    if !shaped(request) {
+    if !grid_edit_shaped(request) {
         return Err(GridEditError::InvalidShape);
     }
     if !valid_qualified(&request.qualified_name, request.driver)
@@ -725,7 +739,11 @@ pub fn review_text(plan: &GridEditPlan) -> String {
         .join("\n")
 }
 
-pub fn grid_edit_history(request: &GridEditRequest, plan: &GridEditPlan) -> String {
+pub fn grid_edit_history<D>(
+    request: &GridEditRequest<D>,
+    plan: &GridEditPlan,
+    line_comment: &str,
+) -> String {
     let mut history = String::new();
     let originals = request
         .rows
@@ -733,7 +751,9 @@ pub fn grid_edit_history(request: &GridEditRequest, plan: &GridEditPlan) -> Stri
         .filter(|row| !row.inserted && (row.deleted || row.touched.contains(&true)));
     for (index, row) in originals.enumerate() {
         if index == 0 {
-            history.push_str("-- Original rows before the change:\n");
+            history.push_str(&format!(
+                "{line_comment} Original rows before the change:\n"
+            ));
         }
         let cells: Vec<String> = request
             .columns
@@ -741,7 +761,7 @@ pub fn grid_edit_history(request: &GridEditRequest, plan: &GridEditPlan) -> Stri
             .zip(&row.original)
             .map(|(column, value)| format!("{} = {}", column.name, review_value(value)))
             .collect();
-        history.push_str(&format!("-- {}\n", cells.join(", ")));
+        history.push_str(&format!("{line_comment} {}\n", cells.join(", ")));
     }
     if !history.is_empty() {
         history.push('\n');
@@ -749,7 +769,10 @@ pub fn grid_edit_history(request: &GridEditRequest, plan: &GridEditPlan) -> Stri
     for planned in &plan.statements {
         history.push_str(&planned.statement.sql);
         history.push('\n');
-        history.push_str(&parameter_lines(&planned.statement.params, "-- "));
+        history.push_str(&parameter_lines(
+            &planned.statement.params,
+            &format!("{line_comment} "),
+        ));
     }
     history
 }

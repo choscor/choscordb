@@ -1,0 +1,43 @@
+name: MongoDB integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mongodb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mongodb-integration:
+    name: MongoDB 8 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mongodb:
+        image: mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236
+        env:
+          MONGO_INITDB_ROOT_USERNAME: choscor
+          MONGO_INITDB_ROOT_PASSWORD: Choscordb_test1
+        ports:
+          - 27017:27017
+    env:
+      CHOSCORDB_TEST_MONGODB: choscor/Choscordb_test1@127.0.0.1:27017/test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Wait for MongoDB
+        run: >-
+          timeout 90 bash -c 'until docker exec "${{ job.services.mongodb.id }}"
+          mongosh --quiet -u choscor -p Choscordb_test1 --eval "db.runCommand({ ping: 1 })"; do sleep 1; done'
+      - name: Run MongoDB driver integration tests
+        run: cargo test -p choscordb-driver-mongodb --locked -- --include-ignored --test-threads=1
+      - name: Show each MongoDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mongodb_shows

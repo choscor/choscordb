@@ -179,7 +179,7 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
         (P::Unknown, _) => Presentation {
             body: Body::None,
             ..Presentation::failed(
-                "Could not confirm that the grid changes are saved",
+                "Could not confirm that all grid changes are saved",
                 detail,
                 RecoveryHint::CheckDataFirst,
             )

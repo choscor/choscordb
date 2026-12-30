@@ -1,8 +1,9 @@
 use crate::{
     ConnectionId, Engine, ExecutionGate, MAX_SQL_BYTES, SafetyLevel, SubmitError, actor,
-    explain::planned_statement, plan_machine,
+    explain::{PlanSource, planned_statement},
+    plan_machine,
 };
-use choscordb_driver_api::{GridEditDriver, MeasuredPlanFormat};
+use choscordb_driver_api::MeasuredPlanFormat;
 use choscordb_export::Cancellation;
 use choscordb_sql_language::{SqlDialect, reads_only, statement_ranges};
 use std::time::Duration;
@@ -75,7 +76,7 @@ impl Engine {
             .connections
             .get(connection)
             .ok_or_else(|| SubmitError::StaleHandle.to_string())?;
-        let driver = GridEditDriver::from_id(slot.driver).ok_or(NO_TIMINGS)?;
+        let driver = PlanSource::from_id(slot.driver).ok_or(NO_TIMINGS)?;
         let format = slot.measured_plan.ok_or(NO_TIMINGS)?;
         let statement = planned_statement(driver, request.statement)?;
         if statement.len() > MAX_SQL_BYTES {

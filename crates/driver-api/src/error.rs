@@ -47,6 +47,8 @@ pub struct DriverError {
     pub vendor_code: Option<String>,
     #[serde(default)]
     pub failed_statement: Option<u64>,
+    #[serde(default)]
+    pub saved_statements: usize,
 }
 impl DriverError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
@@ -55,10 +57,24 @@ impl DriverError {
             message: message.into(),
             vendor_code: None,
             failed_statement: None,
+            saved_statements: 0,
         }
     }
     pub fn with_code(mut self, code: impl Into<String>) -> Self {
         self.vendor_code = Some(code.into());
+        self
+    }
+    pub fn after_saved(mut self, product: &str, saved: usize) -> Self {
+        let rest = match saved {
+            0 => return self,
+            1 => "the first change is saved".to_owned(),
+            _ => format!("the first {saved} changes are saved"),
+        };
+        let end = if self.message.ends_with('.') { "" } else { "." };
+        self.message.push_str(&format!(
+            "{end} {product} has no transactions here, so {rest}."
+        ));
+        self.saved_statements = saved;
         self
     }
     pub fn at_statement(mut self, index: usize) -> Self {

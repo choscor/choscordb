@@ -122,6 +122,38 @@ pub struct TlsIdentity {
     pub password: Option<Secret>,
 }
 
+macro_rules! server_settings {
+    ($options:ident, $($driver:ident)|+) => {
+        match $options {
+            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
+            $(Self::$driver {
+                ssh,
+                proxy,
+                tls,
+                tls_identity,
+                password,
+                proxy_secret,
+                ssh_secret,
+                ssh_private_key,
+                ssh_jump_secrets,
+                ssh_jump_private_keys,
+                ..
+            })|+ => Some(ServerSettings {
+                ssh,
+                proxy,
+                tls,
+                tls_identity,
+                password,
+                proxy_secret,
+                ssh_secret,
+                ssh_private_key,
+                ssh_jump_secrets,
+                ssh_jump_private_keys,
+            }),
+        }
+    };
+}
+
 impl ConnectionOptions {
     pub fn require_read_only(&mut self) -> bool {
         match self {
@@ -131,6 +163,43 @@ impl ConnectionOptions {
             }
             _ => false,
         }
+    }
+}
+
+pub struct ServerSettings<'a> {
+    pub ssh: &'a mut Option<SshTunnel>,
+    pub proxy: &'a mut Option<crate::SocksProxy>,
+    pub tls: &'a mut TlsMode,
+    pub tls_identity: &'a mut Option<TlsIdentity>,
+    pub password: &'a mut Option<Secret>,
+    pub proxy_secret: &'a mut Option<Secret>,
+    pub ssh_secret: &'a mut Option<Secret>,
+    pub ssh_private_key: &'a mut Option<Secret>,
+    pub ssh_jump_secrets: &'a mut std::collections::BTreeMap<String, Secret>,
+    pub ssh_jump_private_keys: &'a mut std::collections::BTreeMap<String, Secret>,
+}
+
+impl ConnectionOptions {
+    pub fn server_settings(&mut self) -> Option<ServerSettings<'_>> {
+        server_settings!(
+            self,
+            Postgres | Mysql | Mariadb | Oracle | SqlServer | ClickHouse | Nosql
+        )
+    }
+    pub fn ssh(&self) -> Option<&SshTunnel> {
+        match self {
+            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
+            Self::Postgres { ssh, .. }
+            | Self::Mysql { ssh, .. }
+            | Self::Mariadb { ssh, .. }
+            | Self::Oracle { ssh, .. }
+            | Self::SqlServer { ssh, .. }
+            | Self::ClickHouse { ssh, .. }
+            | Self::Nosql { ssh, .. } => ssh.as_ref(),
+        }
+    }
+    pub fn connect_timeout(&self) -> Duration {
+        SshTunnel::connect_timeout(self.ssh())
     }
 }
 
@@ -213,6 +282,24 @@ pub enum ConnectionOptions {
         ssh: Option<SshTunnel>,
     },
     ClickHouse {
+        proxy: Option<crate::SocksProxy>,
+        proxy_secret: Option<Secret>,
+        host: String,
+        port: u16,
+        database: String,
+        user: String,
+        password: Option<Secret>,
+        ssh_secret: Option<Secret>,
+        ssh_jump_secrets: std::collections::BTreeMap<String, Secret>,
+        ssh_private_key: Option<Secret>,
+        ssh_jump_private_keys: std::collections::BTreeMap<String, Secret>,
+        tls: TlsMode,
+        root_certificate: Option<std::path::PathBuf>,
+        tls_identity: Option<TlsIdentity>,
+        ssh: Option<SshTunnel>,
+    },
+    Nosql {
+        engine: crate::NosqlEngine,
         proxy: Option<crate::SocksProxy>,
         proxy_secret: Option<Secret>,
         host: String,

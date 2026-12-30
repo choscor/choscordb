@@ -416,7 +416,7 @@ fn sql_text_work_grows_in_line_with_the_document() {
     };
     let work = |sql: &str| {
         let dialect = sql_language::SqlDialect::Standard;
-        assert!(!sql_language::highlight(sql).is_empty());
+        assert!(!sql_language::highlight(sql, sql_language::SqlDialect::Standard).is_empty());
         sql_language::statement_ranges(sql, dialect).len()
     };
     let half = document(statements / 2);

@@ -5,6 +5,14 @@ pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect 
     language::SqlDialect::for_driver(driver, sql_mode)
 }
 
+pub fn script_keywords(driver: &str) -> Vec<String> {
+    sql_dialect(driver, "")
+        .script_keywords()
+        .iter()
+        .map(|word| (*word).into())
+        .collect()
+}
+
 fn offset(value: u64) -> Result<usize, language::EditError> {
     usize::try_from(value).map_err(|_| language::EditError::InvalidRange)
 }
@@ -55,13 +63,14 @@ pub fn sql_toggle_comment(
     selection_start: u64,
     selection_end: u64,
     block: bool,
+    driver: &str,
 ) -> ffi::SqlTextEditDto {
     dto((|| {
         let selection = offset(selection_start)?..offset(selection_end)?;
         if block {
             language::toggle_block_comment(sql, selection)
         } else {
-            language::toggle_line_comment(sql, selection)
+            language::toggle_line_comment(sql, selection, sql_dialect(driver, ""))
         }
     })())
 }

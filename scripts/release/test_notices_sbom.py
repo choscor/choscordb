@@ -387,6 +387,7 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(icons["sqlserver.svg"], "devicon")
         self.assertEqual(icons["duckdb.svg"], "ChoscorDB")
         self.assertEqual(icons["clickhouse.svg"], "devicon")
+        self.assertEqual(icons["mongodb.svg"], "devicon")
         unknown = self.stage / "choscordb.app/Contents/Resources/icons/mystery.svg"
         unknown.write_bytes(b"unreviewed")
         self.refresh_manifest()

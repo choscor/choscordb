@@ -23,7 +23,7 @@ void WorkspaceTest::inlineSshKeysStayMaskedAndOutsideProfileMetadata() {
     QCOMPARE(keyHelp->property("designRole").toString(), QString("description"));
     QVERIFY(keyHelp->text().contains("stay hidden"));
     QVERIFY(!keyHelp->isVisibleTo(&dialog));
-    dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+    dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
     dialog.findChild<QLineEdit*>("profileName")->setText("Inline private key");
     dialog.findChild<QLineEdit*>("profileUser")->setText("operator");
     dialog.findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);

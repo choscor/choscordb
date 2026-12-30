@@ -4,6 +4,7 @@
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QFormLayout>
 #include <QFrame>
@@ -181,6 +182,12 @@ QScrollArea* DialogSections::createFormScroll(QWidget* content, QWidget* parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     scroll->setWidget(content);
+    connect(qApp, &QApplication::focusChanged, scroll, [scroll, content](QWidget*, QWidget* now) {
+        if (now && content->isAncestorOf(now) &&
+            now->window()->testAttribute(Qt::WA_KeyboardFocusChange) &&
+            now->height() <= scroll->viewport()->height())
+            scroll->ensureWidgetVisible(now);
+    });
     return scroll;
 }
 

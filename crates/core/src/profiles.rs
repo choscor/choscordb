@@ -4,7 +4,7 @@ use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
     Connection, ConnectionId, ConnectionOptions, DatabaseDriver, DriverCapabilities,
-    MeasuredPlanFormat,
+    MeasuredPlanFormat, ServerSettings,
 };
 use choscordb_driver_api::{DriverError, ErrorKind, Secret, send_reply};
 use choscordb_storage::{Storage, StorageError};
@@ -1100,12 +1100,9 @@ pub(super) async fn resolve(
         .map(Some)
 }
 fn open_own_tunnel(options: &mut ConnectionOptions) {
-    if let ConnectionOptions::Postgres { ssh: Some(ssh), .. }
-    | ConnectionOptions::Mysql { ssh: Some(ssh), .. }
-    | ConnectionOptions::Mariadb { ssh: Some(ssh), .. }
-    | ConnectionOptions::Oracle { ssh: Some(ssh), .. }
-    | ConnectionOptions::SqlServer { ssh: Some(ssh), .. }
-    | ConnectionOptions::ClickHouse { ssh: Some(ssh), .. } = options
+    if let Some(ssh) = options
+        .server_settings()
+        .and_then(|server| server.ssh.as_mut())
     {
         ssh.options.share_tunnels = false;
     }
@@ -1115,62 +1112,14 @@ fn profile_options(profile: &ConnectionProfile, secrets: ProfileSecrets) -> Conn
     let mut options = profile
         .configuration
         .connection_options(secrets.database, secrets.ssh);
-    if let ConnectionOptions::Postgres {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Mysql {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Mariadb {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::Oracle {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::SqlServer {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    }
-    | ConnectionOptions::ClickHouse {
-        tls_identity,
-        proxy_secret,
-        ssh_jump_secrets,
-        ssh_private_key,
-        ssh_jump_private_keys,
-        ..
-    } = &mut options
-    {
-        if let Some(identity) = tls_identity {
+    if let Some(server) = options.server_settings() {
+        if let Some(identity) = server.tls_identity {
             identity.password = secrets.tls;
         }
-        *proxy_secret = secrets.proxy;
-        *ssh_jump_secrets = secrets.ssh_jumps;
-        *ssh_private_key = secrets.ssh_private_key;
-        *ssh_jump_private_keys = secrets.ssh_jump_private_keys;
+        *server.proxy_secret = secrets.proxy;
+        *server.ssh_jump_secrets = secrets.ssh_jumps;
+        *server.ssh_private_key = secrets.ssh_private_key;
+        *server.ssh_jump_private_keys = secrets.ssh_jump_private_keys;
     }
     options
 }
@@ -1219,7 +1168,7 @@ async fn resolve_options(
     references: CredentialReferences,
     options: &mut ConnectionOptions,
 ) -> Result<(), DriverError> {
-    if let ConnectionOptions::Postgres {
+    if let Some(ServerSettings {
         password,
         ssh_secret,
         ssh_private_key,
@@ -1230,73 +1179,7 @@ async fn resolve_options(
         tls_identity,
         proxy,
         proxy_secret,
-        ..
-    }
-    | ConnectionOptions::Mysql {
-        password,
-        ssh_secret,
-        ssh_private_key,
-        ssh_jump_secrets,
-        ssh_jump_private_keys,
-        ssh,
-        tls,
-        tls_identity,
-        proxy,
-        proxy_secret,
-        ..
-    }
-    | ConnectionOptions::Mariadb {
-        password,
-        ssh_secret,
-        ssh_private_key,
-        ssh_jump_secrets,
-        ssh_jump_private_keys,
-        ssh,
-        tls,
-        tls_identity,
-        proxy,
-        proxy_secret,
-        ..
-    }
-    | ConnectionOptions::Oracle {
-        password,
-        ssh_secret,
-        ssh_private_key,
-        ssh_jump_secrets,
-        ssh_jump_private_keys,
-        ssh,
-        tls,
-        tls_identity,
-        proxy,
-        proxy_secret,
-        ..
-    }
-    | ConnectionOptions::SqlServer {
-        password,
-        ssh_secret,
-        ssh_private_key,
-        ssh_jump_secrets,
-        ssh_jump_private_keys,
-        ssh,
-        tls,
-        tls_identity,
-        proxy,
-        proxy_secret,
-        ..
-    }
-    | ConnectionOptions::ClickHouse {
-        password,
-        ssh_secret,
-        ssh_private_key,
-        ssh_jump_secrets,
-        ssh_jump_private_keys,
-        ssh,
-        tls,
-        tls_identity,
-        proxy,
-        proxy_secret,
-        ..
-    } = options
+    }) = options.server_settings()
     {
         let transient_password = password.take();
         *password = if transient_password
@@ -1377,20 +1260,7 @@ async fn resolve_options(
 }
 
 fn connection_budget(options: &ConnectionOptions) -> Duration {
-    let connection = match options {
-        ConnectionOptions::Postgres { ssh, .. }
-        | ConnectionOptions::Mysql { ssh, .. }
-        | ConnectionOptions::Mariadb { ssh, .. }
-        | ConnectionOptions::Oracle { ssh, .. }
-        | ConnectionOptions::SqlServer { ssh, .. }
-        | ConnectionOptions::ClickHouse { ssh, .. } => {
-            ssh.as_ref().map_or(Duration::from_secs(15), |settings| {
-                Duration::from_secs(u64::from(settings.options.connect_timeout_seconds))
-            })
-        }
-        _ => Duration::from_secs(15),
-    };
-    connection + Duration::from_secs(5)
+    options.connect_timeout() + Duration::from_secs(5)
 }
 
 pub(crate) struct ProfileBackup {

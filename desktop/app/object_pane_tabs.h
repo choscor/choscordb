@@ -2,6 +2,7 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <optional>
 
 class QTabBar;
 class QWidget;
@@ -17,12 +18,14 @@ class ObjectPaneTabs final : public QObject {
     void setCurrentIndex(int pane);
     bool isTabVisible(int pane) const { return visible_.value(pane); }
     QString tabText(int pane) const;
-    void setPanes(const QList<bool>& visible, bool detailsOnly);
+    static bool basicObject(const QString& kind);
+    void setObject(const QString& kind, const std::optional<QString>& driver);
     void step(int delta);
   signals:
     void currentChanged(int pane);
 
   private:
+    void setPanes(const QList<bool>& visible, bool detailsOnly);
     void follow();
     void show(int pane);
     QTabBar* views_;

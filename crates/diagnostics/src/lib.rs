@@ -67,6 +67,7 @@ pub enum Driver {
     SQLServer,
     DuckDB,
     ClickHouse,
+    MongoDB,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ErrorClass {
