@@ -47,8 +47,9 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
     notes_->setObjectName("migrationNotes");
     notes_->setAccessibleName(tr("Differences in the copy"));
     design::configureCodePreview(*notes_);
-    notes_->hide();
-    bodyLayout->addWidget(notes_, 1);
+    sections->addFormRow(form, tr("Differences"), notes_);
+    form_ = form;
+    form_->setRowVisible(notes_, false);
     bodyLayout->addStretch();
 
     createFooter(tr("Copy"), tr("Tables copied"));
@@ -67,11 +68,11 @@ bool MigrationDialog::canStart() const {
     return !targets_.isEmpty() && state() != ExportState::Succeeded;
 }
 bool MigrationDialog::staysOpen() const {
-    return !notes_->isHidden();
+    return form_->isRowVisible(notes_);
 }
 void MigrationDialog::showNotes(const QStringList& notes) {
     notes_->setPlainText(notes.join(QLatin1Char('\n')));
-    notes_->setHidden(notes.isEmpty());
+    form_->setRowVisible(notes_, !notes.isEmpty());
 }
 void MigrationDialog::start() {
     const auto index = target_->currentIndex();

@@ -196,6 +196,40 @@ fn plain(text: &str) -> String {
     }
 }
 
+fn minutes_since_1970(text: &str) -> Option<(i64, &str)> {
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let clock = number(11..13)? * 60 + number(14..16)?;
+    let rest = 16 + text.get(16..)?.rfind(['+', '-'])?;
+    let sign = if text[rest..].starts_with('-') { -1 } else { 1 };
+    let offset = sign * (number(rest + 1..rest + 3)? * 60 + number(rest + 4..rest + 6)?);
+    let shifted_year = if month <= 2 { year - 1 } else { year };
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let leap_days = shifted_year / 4 - shifted_year / 100 + shifted_year / 400;
+    let days = shifted_year * 365 + leap_days + day_of_year - 719_468;
+    Some((
+        days * 1_440 + clock - offset,
+        text[16..rest]
+            .trim_end()
+            .trim_end_matches('0')
+            .trim_end_matches('.'),
+    ))
+}
+
+fn same_moment(wanted: &str, copied: &str) -> bool {
+    let moment = minutes_since_1970(wanted);
+    moment.is_some() && moment == minutes_since_1970(copied)
+}
+
+#[test]
+fn a_moment_is_the_same_in_each_offset() {
+    let moment = "2024-02-29 02:34:56.1000000 +05:30";
+    assert!(same_moment(moment, "2024-02-28 21:04:56.1+00:00"));
+    assert!(!same_moment(moment, "2024-02-28 21:04:56.2+00:00"));
+    assert!(!same_moment(moment, "2024-02-29 02:34:56.1+00:00"));
+    assert!(!same_moment(moment, "2024-02-28 21:04:56.1"));
+}
+
 fn same_value(exact: bool, source: &Row, target: &Row) -> bool {
     let (kind, wanted) = shown(&source[1]);
     let (copied_kind, copied) = shown(&target[1]);
@@ -214,7 +248,7 @@ fn same_value(exact: bool, source: &Row, target: &Row) -> bool {
     let truth = |text: &str| matches!(text, "1" | "true");
     let boolean = kind == "boolean" || copied_kind == "boolean";
     let same_bool = boolean && truth(&wanted) == truth(&copied);
-    same_number || same_bool || plain(&wanted) == plain(&copied)
+    same_number || same_bool || same_moment(&wanted, &copied) || plain(&wanted) == plain(&copied)
 }
 
 fn copied(pair: &mut Pair, exact: bool) -> Check {

@@ -628,18 +628,19 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                 emit tableExportRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
                                           loadedRelations(index));
         });
-        auto* copyTables = menu->addAction(tr("Copy tables to another database…"));
-        copyTables->setObjectName("copyTables");
-        connect(copyTables, &QAction::triggered, this, [this, index] {
-            if (!index.isValid() || index.model() != model_)
-                return;
-            auto tables = loadedRelations(index);
-            tables.removeIf([](const TableExportObject& object) {
-                return !EngineAdapter::migrationCopies(object);
-            });
-            emit tableCopyRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
-                                    tables);
+        auto tables = loadedRelations(index);
+        tables.removeIf([](const TableExportObject& object) {
+            return !EngineAdapter::migrationCopies(object);
         });
+        if (!tables.isEmpty()) {
+            auto* copyTables = menu->addAction(tr("Copy tables to another database…"));
+            copyTables->setObjectName("copyTables");
+            connect(copyTables, &QAction::triggered, this, [this, index, tables] {
+                if (index.isValid() && index.model() == model_)
+                    emit tableCopyRequested(
+                        index.data(NavigatorModel::ConnectionRole).toULongLong(), tables);
+            });
+        }
     }
     if (SqlTemplateService::createParent(objectKind)) {
         auto* importNew = menu->addAction(tr("Import into new table…"));

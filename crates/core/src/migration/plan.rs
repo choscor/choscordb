@@ -164,6 +164,30 @@ fn changed_meaning(source: ColumnKind, stored: ColumnKind) -> bool {
     }
 }
 
+fn keeps_offsets(driver: GridEditDriver, database_type: &str) -> bool {
+    let words = database_type.to_lowercase();
+    match driver {
+        GridEditDriver::SqlServer => words.starts_with("datetimeoffset"),
+        GridEditDriver::Oracle => {
+            words.starts_with("timestamp") && words.ends_with("with time zone")
+        }
+        _ => false,
+    }
+}
+
+fn creatable_type(driver: GridEditDriver, database_type: &str) -> String {
+    let nested = database_type
+        .strip_prefix("Nested(")
+        .filter(|_| driver == GridEditDriver::ClickHouse);
+    match (driver, nested) {
+        (_, Some(fields)) => format!("Array(Tuple({fields})"),
+        (GridEditDriver::Mysql, _) if database_type == "geomcollection" => {
+            "geometrycollection".to_owned()
+        }
+        _ => database_type.to_owned(),
+    }
+}
+
 struct Planner<'a> {
     source: Product,
     target: Product,
@@ -269,10 +293,7 @@ impl<'a> Planner<'a> {
             )));
         }
         if same_type(self.source, self.target, &column.database_type, kind) {
-            let sql = match column.database_type.as_str() {
-                "geomcollection" => "geometrycollection".to_owned(),
-                declared => declared.to_owned(),
-            };
+            let sql = creatable_type(self.source.driver, &column.database_type);
             return Ok((
                 TargetType { sql, stored: kind },
                 same_kind(self.target.driver, kind),
@@ -287,6 +308,12 @@ impl<'a> Planner<'a> {
             self.notes.push(format!(
                 "{}.{}: the {declared} became {}.",
                 table.label, column.name, target.sql
+            ));
+        }
+        if keeps_offsets(self.source.driver, &column.database_type) {
+            self.notes.push(format!(
+                "{}.{}: each time became UTC, because the copy does not keep the offset of a value.",
+                table.label, column.name
             ));
         }
         let stored = target.stored;

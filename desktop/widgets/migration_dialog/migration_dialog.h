@@ -3,6 +3,7 @@
 #include "widgets/transfer_dialog/transfer_dialog.h"
 
 class QComboBox;
+class QFormLayout;
 class QPlainTextEdit;
 namespace choscordb {
 namespace design {
@@ -42,6 +43,7 @@ class MigrationDialog final : public TransferDialog {
     TableChecklist* tables_;
     QComboBox* target_;
     QPlainTextEdit* notes_;
+    QFormLayout* form_ = nullptr;
     design::FieldValidation* tablesValidation_ = nullptr;
     design::FieldValidation* targetValidation_ = nullptr;
 };
