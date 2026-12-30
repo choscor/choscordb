@@ -63,5 +63,15 @@
     "fault": "A needed copy is removed.",
     "find": "IF state' = \"Unchanged\" THEN \"None\" ELSE chosen",
     "replace": "\"None\""
+  },
+  {
+    "fault": "A lost restore of new objects reports no change.",
+    "find": "IF e = \"Lost\" THEN \"Partial\" ELSE \"Unchanged\"",
+    "replace": "\"Unchanged\""
+  },
+  {
+    "fault": "A failed restore does not remove the new objects.",
+    "find": "IF Removes(e) THEN {\"Before\"}\n            ELSE IF",
+    "replace": "IF"
   }
 ]

@@ -244,6 +244,18 @@ const QList<Screen>& dialogScreens() {
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
          }},
+        {"back-up-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "sqlserver", {}, "shop", false},
+                 &stage.window()));
+         }},
+        {"restore-server-script",
+         [](ScreenStage& stage) {
+             return stage.showDialog(new BackupDialog(
+                 stage.workspace().adapter(), {stage.connection(), "clickhouse", {}, "shop", true},
+                 &stage.window()));
+         }},
         {"assistant-question",
          [](ScreenStage& stage) {
              emit stage.workspace().adapter()->assistantAsked(

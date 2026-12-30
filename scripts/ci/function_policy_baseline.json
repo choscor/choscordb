@@ -512,7 +512,7 @@
     "populateDialog lines": 78
   },
   "desktop/widgets/backup_dialog/backup_dialog.cpp": {
-    "BackupDialog::BackupDialog lines": 74
+    "BackupDialog::BackupDialog lines": 68
   },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 72

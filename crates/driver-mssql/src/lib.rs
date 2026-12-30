@@ -1,5 +1,6 @@
 mod search;
 pub use search::SqlServerSearch;
+mod backup;
 mod catalog;
 mod ddl;
 mod editing;
@@ -17,7 +18,7 @@ mod value;
 use async_trait::async_trait;
 use choscordb_driver_api::SQL_SERVER_CERTIFICATE_FILES_UNSUPPORTED;
 use choscordb_driver_api::{
-    CancelHandle, CancelSignal, CatalogWindow, Column, Connection, ConnectionOptions,
+    BackupScript, CancelHandle, CancelSignal, CatalogWindow, Column, Connection, ConnectionOptions,
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
     EditQueryTarget, EditStream, EditTarget, ErrorKind, MAX_DATABASE_CHOICES, MeasuredPlanFormat,
     MeasuredSteps, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result,
@@ -384,6 +385,10 @@ impl Connection for SqlServerConnection {
             Box::pin(async move { ddl::object_ddl(db, &object).await })
         }))
         .await
+    }
+    async fn backup_script(&mut self) -> Result<BackupScript> {
+        self.inspect(Box::new(|db| Box::pin(backup::load(db))))
+            .await
     }
     async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
         let cancel = self.take_cancellation()?;

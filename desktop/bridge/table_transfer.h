@@ -58,6 +58,8 @@ struct BackupForm {
     QList<BackupOption> options;
     QString unavailable;
     bool usesTool = false;
+    bool onlyAdds = false;
+    QStringList notes;
 };
 struct BackupRequest {
     bool restore = false;

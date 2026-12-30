@@ -504,6 +504,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        RestoreNew,
         Migration,
         SqlFile,
     }
@@ -622,6 +623,8 @@ pub mod ffi {
         options: Vec<BackupOptionDto>,
         unavailable: String,
         uses_tool: bool,
+        only_adds: bool,
+        notes: Vec<String>,
     }
     struct BackupRequestDto {
         restore: bool,
