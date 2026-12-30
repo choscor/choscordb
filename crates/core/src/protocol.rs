@@ -195,6 +195,10 @@ pub enum Event {
     ProfileFoldersChanged {
         request_token: u64,
     },
+    ProfilesImported {
+        request_token: u64,
+        imported: crate::ImportedIds,
+    },
     ProfileSaved {
         warning: Option<String>,
         request_token: u64,

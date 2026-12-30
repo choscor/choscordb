@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 826,
+    "event lines": 825,
     "profile lines": 115
   },
   "crates/bridge/src/lib.rs": {
@@ -51,7 +51,7 @@
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
     "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 219,
+    "execute lines": 217,
     "profile_options lines": 63,
     "resolve_options lines": 161,
     "start lines": 116
@@ -365,7 +365,7 @@
     "MainWindow::connectLifecycle lines": 396
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 118
+    "MainWindow::arrangeMenus lines": 112
   },
   "desktop/app/main_window_navigator.cpp": {
     "MainWindow::connectNavigator lines": 315
@@ -441,7 +441,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 254
+    "EngineAdapter::EngineAdapter lines": 253
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
