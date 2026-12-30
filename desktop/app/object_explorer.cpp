@@ -21,6 +21,7 @@
 #include "design_system/text_area/text_area_style.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
+#include "design_system/toolbar/bar_layout.h"
 #include "models/navigator_model.h"
 #include "widgets/object_erd_widget.h"
 #include "widgets/screen_state/screen_state.h"
@@ -268,7 +269,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     layout->addWidget(structure_, 1);
     auto* headerBody = new QWidget(this);
     headerBody->setObjectName("objectHeader");
-    auto* header = new QHBoxLayout(headerBody);
+    auto* header = new design::BarLayout(headerBody);
     header_ = header;
     header->setContentsMargins(
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
