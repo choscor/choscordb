@@ -1,5 +1,4 @@
 #pragma once
-#include "bridge/connection_types.h"
 #include "bridge/data_search.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
