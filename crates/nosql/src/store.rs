@@ -11,6 +11,7 @@ pub trait Server: Send + Sync + Sized + 'static {
     const ENGINE: NosqlEngine;
     type Store: Store;
     type Family: Family<Self::Store>;
+    const EXPLAINS: bool = false;
 
     fn new(endpoint: Endpoint, login: Login) -> Self;
     async fn connect(self: &Arc<Self>) -> Result<Self::Store>;
@@ -24,6 +25,9 @@ pub trait Store: Send + 'static {
     async fn databases(&mut self) -> Result<DatabaseList>;
     async fn run(&mut self, statement: &str, output: &mut Output) -> Result<()>;
     async fn write(&mut self, statement: &str) -> Result<u64>;
+    async fn plan(&mut self, _statement: &str) -> Result<Option<Vec<Row>>> {
+        Ok(None)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

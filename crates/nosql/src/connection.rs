@@ -12,7 +12,7 @@ use choscordb_driver_api::{
     CancelHandle, CancelSignal, CatalogWindow, Column, Connection, DatabaseList, DriverError,
     EditBatchSummary, EditQueryTarget, EditStatement, EditStream, EditTarget, ErrorKind,
     MAX_CATALOG_OBJECTS, MetadataPage, ObjectDataTime, ObjectId, QueryOptions, Result,
-    ResultCursor, ResultSpool, SchemaObject, SessionOpener, ValueSpool, catalog_limit,
+    ResultCursor, ResultSpool, Row, SchemaObject, SessionOpener, ValueSpool, catalog_limit,
 };
 use choscordb_sql_language::{SqlDialect, statement_ranges};
 use std::{sync::Arc, time::Duration};
@@ -245,6 +245,13 @@ impl<S: Server> Connection for StoreConnection<S> {
         let (dataset, _) = Self::dataset(object)?;
         self.inspect(Box::new(move |store| {
             Box::pin(async move { S::Family::definition(store, &dataset).await })
+        }))
+        .await
+    }
+    async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
+        let statement = statement.to_owned();
+        self.inspect_in_session(Box::new(move |store| {
+            Box::pin(async move { store.plan(&statement).await })
         }))
         .await
     }

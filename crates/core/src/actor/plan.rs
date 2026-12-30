@@ -1,6 +1,6 @@
 use crate::operation::{Stops, session_lost};
 use crate::plan_measure::PlanStop;
-use crate::{Event, ExplainRequest, PlanReport};
+use crate::{Event, ExplainRequest, PlanReport, PlanSource};
 use choscordb_driver_api::*;
 use std::time::Duration;
 use tokio::{sync::watch, time::Instant};
@@ -79,7 +79,7 @@ async fn measured_rows(
 
 pub(super) struct Target {
     pub offered: bool,
-    pub driver: GridEditDriver,
+    pub driver: PlanSource,
     pub connection: ConnectionId,
     pub request_token: u64,
 }
@@ -114,7 +114,7 @@ pub(super) async fn answer(
 
 async fn run(
     connection: &mut dyn Connection,
-    driver: GridEditDriver,
+    driver: PlanSource,
     request: &ExplainRequest,
     stop: Option<PlanStop>,
     limits: (watch::Receiver<bool>, Duration),

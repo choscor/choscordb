@@ -138,6 +138,37 @@ async fn scripts_share_one_session_and_report_changes() {
 
 #[tokio::test]
 #[ignore = "requires a disposable MongoDB server"]
+async fn a_plan_names_the_index_and_changes_nothing() {
+    let mut connection = connect().await;
+    let database = database(&mut *connection, "plans").await;
+    ok(&mut *connection, "db.t.insertOne({ _id: 1, a: 1 })").await;
+    ok(&mut *connection, "db.t.createIndex({ a: 1 })").await;
+    for (statement, stage) in [
+        ("db.t.find({ a: 1 }).sort({ b: 1 })", "IXSCAN"),
+        ("db.t.deleteMany({ a: 1 })", "IXSCAN"),
+        (
+            "db.t.aggregate([{ $match: { a: { $gt: 0 } } }, { $facet: { n: [{ $group: { _id: '$b' } }] } }])",
+            "IXSCAN",
+        ),
+        ("db.t.countDocuments({ b: 1 })", "COLLSCAN"),
+    ] {
+        let rows = connection.explain_plan_rows(statement).await.unwrap();
+        let found = rows.unwrap().iter().any(|row| {
+            row[1] == text(stage) && matches!(&row[2], Value::Text(name) if name.starts_with('t'))
+        });
+        assert!(found, "{statement}");
+    }
+    for refused in ["show databases", "db.t.find({}).explain()"] {
+        let error = connection.explain_plan_rows(refused).await.unwrap_err();
+        assert_eq!(error.kind, ErrorKind::InvalidInput, "{refused}");
+    }
+    let left = ok(&mut *connection, "db.t.countDocuments({})").await;
+    assert_eq!(left.rows, [[Value::Integer(1)]]);
+    database.drop(&mut *connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable MongoDB server"]
 async fn every_shell_method_reaches_the_server() {
     let mut connection = connect().await;
     let database = database(&mut *connection, "methods").await;

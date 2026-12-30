@@ -44,7 +44,7 @@ impl<S: Server> DatabaseDriver for NosqlDriver<S> {
             ddl: true,
             transactions: false,
             server_cursors: false,
-            explain_plans: false,
+            explain_plans: S::EXPLAINS,
             stored_procedures: false,
         }
     }

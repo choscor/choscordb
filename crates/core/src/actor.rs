@@ -6,6 +6,7 @@ mod sql_file;
 mod table_export;
 mod table_import;
 mod transfer;
+use crate::PlanSource;
 use crate::operation::Stops;
 use crate::{
     Event, QueryState,
@@ -36,7 +37,7 @@ pub(crate) enum Command {
         request_token: u64,
     },
     Explain {
-        driver: GridEditDriver,
+        driver: PlanSource,
         request: crate::ExplainRequest,
         request_token: u64,
         stop: Option<crate::plan_measure::PlanStop>,

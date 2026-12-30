@@ -5186,8 +5186,8 @@ pub fn explain(
     statement: &str,
     request_token: u64,
 ) -> ffi::Submit {
-    let driver = grid_edit::grid_driver(driver)
-        .map_err(|_| "This connection cannot explain statements.".to_owned());
+    let driver = choscordb_core::PlanSource::from_id(driver)
+        .ok_or_else(|| "This connection cannot explain statements.".to_owned());
     submit(engine, |e| {
         e.explain(unpack(connection), driver?, statement, request_token)
             .map(|()| connection)

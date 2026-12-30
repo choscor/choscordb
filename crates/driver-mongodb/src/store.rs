@@ -1,6 +1,7 @@
 use crate::{
     command::count,
     error::{COMMAND_NOT_FOUND, NAME, flag, has_code, whole},
+    plan,
     scram::{Mechanism, Scram},
     statement::{Answer, Step, compile, show},
     wire::{self, Channel},
@@ -9,7 +10,8 @@ use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bson::{Binary, Bson, Document, doc, spec::BinarySubtype};
 use choscordb_driver_api::{
-    CancelRepeat, DatabaseList, DriverError, ErrorKind, NosqlEngine, Result, named_database_list,
+    CancelRepeat, DatabaseList, DriverError, ErrorKind, NosqlEngine, Result, Row,
+    named_database_list,
 };
 use choscordb_nosql::{
     Documents, Endpoint, Login, Output, Server, Store,
@@ -243,6 +245,7 @@ impl Server for MongoServer {
     const ENGINE: NosqlEngine = NosqlEngine::MongoDb;
     type Store = MongoStore;
     type Family = Documents;
+    const EXPLAINS: bool = true;
 
     fn new(endpoint: Endpoint, login: Login) -> Self {
         Self { endpoint, login }
@@ -330,6 +333,18 @@ impl Store for MongoStore {
             MongoStatement::Command(command) => compile(&command, &self.database)?,
         };
         self.perform(step, output).await
+    }
+
+    async fn plan(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
+        let MongoStatement::Command(command) = parse(statement)? else {
+            return Err(invalid(plan::NOT_A_QUERY));
+        };
+        let step = compile(&command, &self.database)?;
+        let database = step.database.unwrap_or_else(|| self.database.clone());
+        let reply = self
+            .command(&database, plan::request(step.command)?)
+            .await?;
+        plan::rows(&reply).map(Some)
     }
 
     async fn write(&mut self, statement: &str) -> Result<u64> {

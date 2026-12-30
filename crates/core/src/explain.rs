@@ -1,5 +1,7 @@
 use crate::plan_timing::{RawTiming, StepTiming, finish};
-use choscordb_driver_api::{GridEditDriver, MeasuredPlan, MeasuredPlanFormat, Row, Value};
+use choscordb_driver_api::{
+    GridEditDriver, MeasuredPlan, MeasuredPlanFormat, NosqlEngine, Row, Value,
+};
 use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
 
@@ -48,10 +50,29 @@ impl ExplainRequest {
     }
 }
 
-pub fn planned_statement(driver: GridEditDriver, statement: &str) -> Result<&str, String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlanSource {
+    Sql(GridEditDriver),
+    Nosql(NosqlEngine),
+}
+
+impl PlanSource {
+    pub fn from_id(driver: &str) -> Option<Self> {
+        let sql = GridEditDriver::from_id(driver).map(Self::Sql);
+        sql.or_else(|| NosqlEngine::from_id(driver).map(Self::Nosql))
+    }
+}
+
+impl From<GridEditDriver> for PlanSource {
+    fn from(driver: GridEditDriver) -> Self {
+        Self::Sql(driver)
+    }
+}
+
+pub fn planned_statement(source: PlanSource, statement: &str) -> Result<&str, String> {
     let statement = statement.trim();
     let statement = match statement.strip_suffix('/') {
-        Some(rest) if driver == GridEditDriver::Oracle => rest,
+        Some(rest) if source == PlanSource::Sql(GridEditDriver::Oracle) => rest,
         _ => statement,
     };
     let statement = statement.trim().trim_end_matches(';').trim();
@@ -68,8 +89,15 @@ pub fn planned_statement(driver: GridEditDriver, statement: &str) -> Result<&str
     Ok(statement)
 }
 
-pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainRequest, String> {
-    let statement = planned_statement(driver, statement)?;
+pub fn explain_sql(
+    source: impl Into<PlanSource>,
+    statement: &str,
+) -> Result<ExplainRequest, String> {
+    let source = source.into();
+    let statement = planned_statement(source, statement)?;
+    let PlanSource::Sql(driver) = source else {
+        return Ok(ExplainRequest::DriverPlan(statement.to_owned()));
+    };
     let prefix = match driver {
         GridEditDriver::Postgres | GridEditDriver::Duckdb => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
@@ -81,35 +109,11 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
     Ok(ExplainRequest::Query(format!("{prefix} {statement}")))
 }
 
-pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<PlanReport, String> {
+pub fn parse_explain(source: impl Into<PlanSource>, rows: &[Row]) -> Result<PlanReport, String> {
     let mut nodes = Vec::new();
-    match driver {
-        GridEditDriver::Sqlite => sqlite_plan(rows, &mut nodes)?,
-        GridEditDriver::Postgres => {
-            let plans = json_cell(rows, 0)?;
-            for plan in plans.as_array().ok_or(UNREADABLE)? {
-                let root = plan
-                    .get("Plan")
-                    .and_then(Json::as_object)
-                    .ok_or(UNREADABLE)?;
-                postgres_node(root, 0, 1.0, &mut nodes)?;
-            }
-        }
-        GridEditDriver::Mysql => {
-            let plan = json_cell(rows, 0)?;
-            for (key, value) in plan.as_object().ok_or(UNREADABLE)? {
-                mysql_node(key, value, 0, &mut nodes)?;
-            }
-        }
-        GridEditDriver::Duckdb => {
-            let plans = json_cell(rows, 1)?;
-            for root in plans.as_array().ok_or(UNREADABLE)? {
-                duckdb_node(root, 0, &mut nodes)?;
-            }
-        }
-        GridEditDriver::Oracle | GridEditDriver::SqlServer | GridEditDriver::ClickHouse => {
-            driver_plan(rows, &mut nodes)?
-        }
+    match source.into() {
+        PlanSource::Sql(driver) => sql_plan(driver, rows, &mut nodes)?,
+        PlanSource::Nosql(_) => driver_plan(rows, &mut nodes)?,
     }
     if nodes.is_empty() {
         return Err(UNREADABLE.into());
@@ -118,6 +122,38 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<PlanReport,
         summary: format!("{} The statement did not run.", step_count(nodes.len())),
         nodes: nodes.into_iter().map(|step| step.node).collect(),
     })
+}
+
+fn sql_plan(driver: GridEditDriver, rows: &[Row], nodes: &mut Vec<Step>) -> Result<(), String> {
+    match driver {
+        GridEditDriver::Sqlite => sqlite_plan(rows, nodes)?,
+        GridEditDriver::Postgres => {
+            let plans = json_cell(rows, 0)?;
+            for plan in plans.as_array().ok_or(UNREADABLE)? {
+                let root = plan
+                    .get("Plan")
+                    .and_then(Json::as_object)
+                    .ok_or(UNREADABLE)?;
+                postgres_node(root, 0, 1.0, nodes)?;
+            }
+        }
+        GridEditDriver::Mysql => {
+            let plan = json_cell(rows, 0)?;
+            for (key, value) in plan.as_object().ok_or(UNREADABLE)? {
+                mysql_node(key, value, 0, nodes)?;
+            }
+        }
+        GridEditDriver::Duckdb => {
+            let plans = json_cell(rows, 1)?;
+            for root in plans.as_array().ok_or(UNREADABLE)? {
+                duckdb_node(root, 0, nodes)?;
+            }
+        }
+        GridEditDriver::Oracle | GridEditDriver::SqlServer | GridEditDriver::ClickHouse => {
+            driver_plan(rows, nodes)?
+        }
+    }
+    Ok(())
 }
 
 pub fn parse_measured(format: MeasuredPlanFormat, rows: &[Row]) -> Result<PlanReport, String> {
