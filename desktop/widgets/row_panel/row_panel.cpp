@@ -6,7 +6,8 @@
 #include "design_system/text/text.h"
 #include "models/row_field_model.h"
 #include "widgets/filter_field/filter_field.h"
-#include "widgets/result_column_header/result_column_header.h"
+#include "widgets/row_panel/field_table.h"
+#include "widgets/row_panel/related_rows_view.h"
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QTableView>
@@ -43,7 +44,8 @@ class RowPanel::FieldView final : public QTableView {
 
 RowPanel::RowPanel(const QString& name, QWidget* parent)
     : QWidget(parent), model_(new RowFieldModel(this)), title_(new design::Text({}, this)),
-      filter_(new FilterField(this)), fields_(new FieldView(*this)) {
+      filter_(new FilterField(this)), fields_(new FieldView(*this)),
+      related_(new RelatedRowsView(name + "Related", this)) {
     setObjectName(name);
     setAccessibleName(tr("Row panel"));
     setProperty("designSurface", "panel");
@@ -60,17 +62,7 @@ RowPanel::RowPanel(const QString& name, QWidget* parent)
     placeholder_->setObjectName(name + "Placeholder");
     fields_->setObjectName(name + "Fields");
     fields_->setAccessibleName(tr("Row fields"));
-    fields_->setFrameShape(QFrame::NoFrame);
-    fields_->setWordWrap(false);
-    fields_->setTabKeyNavigation(false);
-    fields_->setSelectionMode(QAbstractItemView::SingleSelection);
-    fields_->setVerticalHeader(new ResultColumnHeader(fields_, Qt::Vertical));
-    auto* delegate = design::configureResultTable(*fields_);
-    fields_->setAlternatingRowColors(false);
-    fields_->verticalHeader()->setDefaultSectionSize(
-        design::dimension(design::Dimension::TableRow));
-    fields_->horizontalHeader()->hide();
-    fields_->horizontalHeader()->setStretchLastSection(true);
+    auto* delegate = configureFieldTable(*fields_);
     fields_->setModel(model_);
     auto* header = new QHBoxLayout;
     header->setSpacing(design::spacing(design::Spacing::Two));
@@ -87,6 +79,7 @@ RowPanel::RowPanel(const QString& name, QWidget* parent)
     layout->setSpacing(0);
     layout->addLayout(controls);
     layout->addWidget(fields_, 1);
+    layout->addWidget(related_);
     auto* overlay = new QVBoxLayout(fields_->viewport());
     overlay->setContentsMargins(inset, inset, inset, inset);
     overlay->addWidget(placeholder_);
@@ -97,6 +90,7 @@ RowPanel::RowPanel(const QString& name, QWidget* parent)
         selectField(column_);
         updateContent();
     });
+    connect(related_, &RelatedRowsView::tablesChanged, this, &RowPanel::fitLists);
     connect(model_, &RowFieldModel::rowLost, this, [this] { step(RowPanelState::Event::RowLost); });
     hide();
 }
@@ -177,6 +171,7 @@ void RowPanel::selectField(int sourceColumn) {
 void RowPanel::updateContent() {
     const int row = model_->sourceRow();
     const bool shown = model_->rowCount() > 0;
+    fitLists();
     title_->setText(model_->rowTitle());
     design::showPanelState(placeholder_,
                            shown     ? design::PanelStateKind::Hidden
@@ -190,8 +185,15 @@ void RowPanel::showOpen(bool open) {
     open_ = open;
     setVisible(open_ && available_);
 }
+void RowPanel::fitLists() {
+    auto* header = fields_->verticalHeader();
+    const int width =
+        qMin(this->width() * 2 / 5, qMax(header->sizeHint().width(), related_->headerHint()));
+    header->setFixedWidth(width);
+    related_->fit(width, height() / 3);
+}
 void RowPanel::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    fields_->verticalHeader()->setMaximumWidth(width() * 2 / 5);
+    fitLists();
 }
 }

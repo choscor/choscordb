@@ -101,10 +101,12 @@ choscordb_add_library(choscordb-desktop-services
   desktop/models/shortcut_catalog.cpp
   desktop/models/history_model.cpp
   desktop/models/data_search_model.cpp
+  desktop/models/related_rows_model.cpp
   desktop/models/row_field_model.cpp
   desktop/models/result_table_model.cpp
   desktop/models/result_table_model_copy_bridge.cpp
   desktop/models/result_table_model_set_value.cpp
+  desktop/models/result_table_model_source.cpp
   desktop/models/result_table_model_history.cpp
   desktop/models/result_table_model_json_bridge.cpp
   desktop/models/navigator_model.cpp
@@ -121,6 +123,8 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/preferences_dialog/preferences_dialog.cpp
   desktop/widgets/search_panel/search_panel.cpp
   desktop/widgets/filter_field/filter_field.cpp
+  desktop/widgets/row_panel/field_table.cpp
+  desktop/widgets/row_panel/related_rows_view.cpp
   desktop/widgets/row_panel/row_panel.cpp
   desktop/widgets/folder_tree/folder_tree.cpp
   desktop/widgets/connection_tree/connection_tree.cpp
@@ -213,6 +217,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/query_workspace_lifecycle.cpp
   desktop/app/query_workspace_view.cpp
   desktop/app/query_workspace_row_panel.cpp
+  desktop/app/related_rows_controller.cpp
   desktop/app/query_workspace_columns.cpp
   desktop/app/query_workspace_set_value.cpp
   desktop/app/query_workspace_statements.cpp

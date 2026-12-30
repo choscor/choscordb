@@ -1,3 +1,4 @@
+#include "bridge/cell_transport.h"
 #include "bridge/engine_adapter_p.h"
 
 namespace choscordb::engine_adapter_detail {
@@ -33,19 +34,45 @@ ObjectGraph objectGraph(const ObjectGraphDto& dto) {
             edge.targetColumns.append(fromRust(column));
         graph.edges.append(edge);
     }
+    for (const auto& source : dto.related) {
+        graph.related.append(RelatedTable{
+            fromRust(source.object), fromRust(source.qualified_name), fromRust(source.name),
+            fromRustStrings(source.source_columns), fromRustStrings(source.target_columns)});
+    }
+    graph.relatedState = static_cast<PanelState>(dto.related_state);
+    graph.relatedDetail = fromRust(dto.related_detail);
     return graph;
 }
 }
 
 namespace choscordb {
+QList<RelatedRows> EngineAdapter::relatedRows(const QList<RelatedTable>& tables,
+                                              const SourceRow& row) {
+    using engine_adapter_detail::fromRust;
+    using engine_adapter_detail::toRust;
+    using engine_adapter_detail::toRustStrings;
+    rust::Vec<RelatedTableDto> tableDtos;
+    for (const auto& table : tables) {
+        RelatedTableDto dto;
+        dto.object = toRust(table.object);
+        dto.qualified_name = toRust(table.qualifiedName);
+        dto.name = toRust(table.name);
+        dto.source_columns = toRustStrings(table.sourceColumns);
+        dto.target_columns = toRustStrings(table.targetColumns);
+        tableDtos.push_back(std::move(dto));
+    }
+    rust::Vec<CellDto> cells;
+    for (const auto& cell : row.cells)
+        cells.push_back(bridge_detail::cellDto(cell, false));
+    QList<RelatedRows> result;
+    for (const auto& rows : related_rows_policy(std::move(tableDtos), row.stored,
+                                                toRustStrings(row.columns), std::move(cells)))
+        result.append(
+            RelatedRows{fromRust(rows.filter), fromRust(rows.summary), fromRust(rows.gap)});
+    return result;
+}
 void EngineAdapter::loadObjectGraph(quint64 connection, const QString& object,
                                     quint64 requestToken) {
-    for (auto it = d_->graphs.begin(); it != d_->graphs.end();) {
-        if (it->connection == connection && it->object == object)
-            it = d_->graphs.erase(it);
-        else
-            ++it;
-    }
     const auto token = d_->nextInspectionToken++;
     d_->graphs.insert(token, {connection, requestToken, object});
     const auto bytes = object.toUtf8();

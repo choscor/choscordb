@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 894,
+    "event lines": 852,
     "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
@@ -43,7 +43,7 @@
     "prepare_object_action lines": 96
   },
   "crates/core/src/panel_machine.rs": {
-    "texts lines": 85
+    "texts lines": 78
   },
   "crates/core/src/profile_draft.rs": {
     "field_error lines": 131
@@ -429,7 +429,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 393,
+    "QueryWorkspace::handleEvent lines": 371,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -488,7 +488,7 @@
     "NavigatorModel::reconcileSaved lines": 81
   },
   "desktop/models/result_table_model.cpp": {
-    "ResultTableModel::cellData lines": 77
+    "ResultTableModel::cellData lines": 72
   },
   "desktop/models/result_table_model_json_bridge.cpp": {
     "ResultTableModel::evaluateJsonView lines": 87
