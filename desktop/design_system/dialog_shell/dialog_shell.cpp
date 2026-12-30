@@ -54,7 +54,6 @@ design::DialogSections* DialogShell::createSections() {
 
 QLabel* DialogShell::createDescription(const QString& text, QWidget* parent) {
     auto* description = new QLabel(text, parent);
-    description->setProperty("dialogDescription", true);
     description->setProperty("designRole", "description");
     description->setTextFormat(Qt::PlainText);
     description->setWordWrap(true);

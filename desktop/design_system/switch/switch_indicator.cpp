@@ -36,12 +36,11 @@ bool drawSwitchIndicator(const QStyleOption* option, QPainter* painter, const QW
     painter->drawRoundedRect(pixelFrame(*painter, thumb).center(), lineRounding, lineRounding);
     if (option->state.testFlag(QStyle::State_HasFocus) &&
         option->state.testFlag(QStyle::State_KeyboardFocusChange)) {
-        const qreal width = focusSpec().ringWidth;
-        painter->setPen(QPen(colors.brand, width));
+        const auto ring = pixelFrame(*painter, track, focusSpec().ringWidth);
+        painter->setPen(QPen(colors.brand, ring.line));
         painter->setBrush(Qt::NoBrush);
-        const qreal offset = width / 2;
-        painter->drawRoundedRect(track.adjusted(-offset, -offset, offset, offset),
-                                 rounding + offset, rounding + offset);
+        const qreal ringRounding = rounding + ring.line / 2;
+        painter->drawRoundedRect(ring.around(), ringRounding, ringRounding);
     }
     return true;
 }

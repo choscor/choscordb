@@ -3,6 +3,7 @@
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
@@ -82,6 +83,7 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
                     fail(error);
             });
     updateActions();
+    design::returnLostFocus(this, table_);
 }
 void ValueDetailDialog::configureTable() {
     table_->setObjectName("valuePreview");

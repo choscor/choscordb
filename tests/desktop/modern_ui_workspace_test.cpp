@@ -571,6 +571,8 @@ void ModernUiTest::workspaceProvidesDiscoverableModernControls() {
     QVERIFY(!toast->accessibleName().isEmpty());
     QVERIFY(toast->isHidden());
     auto* host = &window;
+    QTRY_VERIFY(window.findChild<choscordb::AppearanceController*>()->isReady());
+    QCoreApplication::processEvents();
     const auto contentBefore = window.findChild<QStackedWidget*>()->geometry();
     toast->showToast("Warning", "First notice", choscordb::ToastVariant::Warning, 10000);
     toast->showToast("Warning", "Replacement notice", choscordb::ToastVariant::Warning, 10000);

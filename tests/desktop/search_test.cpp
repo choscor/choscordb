@@ -110,6 +110,41 @@ class SearchTest : public QObject {
         QVERIFY(validation);
         QVERIFY(validation->error().contains("Unicode"));
     }
+    void repeatedKeyPressKeepsUsingTheSameButton_data() {
+        QTest::addColumn<QString>("name");
+        for (const auto* name :
+             {"searchPrevious", "searchNext", "searchReplace", "searchReplaceAll"})
+            QTest::newRow(name) << QString(name);
+    }
+    void repeatedKeyPressKeepsUsingTheSameButton() {
+        QFETCH(QString, name);
+        QWidget parent;
+        parent.resize(900, 600);
+        choscordb::SqlEditor editor(&parent);
+        choscordb::SearchPanel panel([&] { return &editor; }, &parent);
+        parent.show();
+        panel.showReplace();
+        parent.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&parent));
+        editor.setText("cat cat cat");
+        panel.findChild<QLineEdit*>("searchNeedle")->setText("cat");
+        panel.findChild<QLineEdit*>("searchReplacement")->setText("cat");
+        auto* button = panel.findChild<QPushButton*>(name);
+        auto* matchCase = panel.findChild<QCheckBox*>("searchCase");
+        QVERIFY(button && matchCase);
+        button->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button->hasFocus());
+        for (int press = 0; press < 3; ++press) {
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Space);
+            QVERIFY(QApplication::focusWidget());
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Space);
+            QTRY_VERIFY(button->isEnabled());
+            QVERIFY(panel.isVisible());
+            QVERIFY(!matchCase->isChecked());
+            QCOMPARE(editor.text(), QString("cat cat cat"));
+            QCOMPARE(QApplication::focusWidget(), button);
+        }
+    }
     void pendingSearchRejectsTabRoundTripDestructionOptionsAndHide_data() {
         QTest::addColumn<int>("change");
         QTest::addColumn<bool>("replace");

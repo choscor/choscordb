@@ -6,6 +6,7 @@
 #include "design_system/fonts/fonts.h"
 #include "design_system/menu/embedded_popup.h"
 #include "design_system/table/table_style.h"
+#include "design_system/theme.h"
 #include "main_window_ready.h"
 #include "menu_actions.h"
 #include "models/result_table_model.h"
@@ -26,6 +27,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSignalSpy>
 #include <QTabWidget>
 #include <QTableView>
@@ -458,6 +460,63 @@ class ResultCopyWorkspaceTest : public QObject {
         previous->click();
         QTRY_COMPARE(status->text(), QString("Page 1 of 2"));
         QCOMPARE(picture->pixmap().size(), QSize(400, 200));
+        QTRY_VERIFY(next->isEnabled());
+        const QPointer<choscordb::ValuePreviewDialog> open(preview);
+        preview->activateWindow();
+        next->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(next->hasFocus());
+        QTest::keyClick(next, Qt::Key_Space);
+        QVERIFY(QApplication::focusWidget());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Space);
+        QVERIFY(open && open->isVisible());
+        QTRY_COMPARE(status->text(), QString("Page 2 of 2"));
+        QVERIFY(preview->findChild<QScrollArea*>("valuePreviewImageScroll")->hasFocus());
+        previous->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(previous, Qt::Key_Space);
+        QTRY_COMPARE(status->text(), QString("Page 1 of 2"));
+        QVERIFY(preview->findChild<QScrollArea*>("valuePreviewImageScroll")->hasFocus());
+    }
+    void failedPdfPageLooksLikeAnError() {
+        choscordb::MainWindow window;
+        window.show();
+        choscordb::ValuePreview pdf;
+        pdf.kind = "pdf";
+        pdf.pdfPages = 2;
+        QImage page(20, 20, QImage::Format_RGB32);
+        page.fill(Qt::white);
+        QBuffer buffer(&pdf.pageImage);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && page.save(&buffer, "PNG"));
+        choscordb::ValuePreviewDialog preview(pdf, "damaged", &window);
+        preview.show();
+        auto* status = preview.findChild<QLabel*>("valuePreviewPageStatus");
+        QVERIFY(status);
+        const auto& colors = choscordb::design::resolvedThemeForWidget(preview).colors;
+        QCOMPARE(status->palette().color(QPalette::WindowText), colors.textSubtle);
+        preview.findChild<QPushButton*>("valuePreviewNextPage")->click();
+        QTRY_VERIFY(!status->text().startsWith("Page 1"));
+        QCOMPARE(status->palette().color(QPalette::WindowText), colors.textDanger);
+    }
+    void repeatedNextNeverClosesTheValueDetail() {
+        choscordb::EngineAdapter adapter;
+        choscordb::ValueDetailDialog detail(&adapter);
+        const auto chunk = qsizetype(choscordb::EngineAdapter::valueChunkBytes());
+        QCOMPARE(detail.openInlineValue(QByteArray(3 * chunk, 'a'), "text", false), QString());
+        detail.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&detail));
+        auto* next = detail.findChild<QPushButton*>("valueNext");
+        auto* previous = detail.findChild<QPushButton*>("valuePrevious");
+        QVERIFY(next && previous);
+        next->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(next->hasFocus());
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Space);
+        QVERIFY(next->hasFocus());
+        for (const auto key : {Qt::Key_Space, Qt::Key_Space, Qt::Key_Return, Qt::Key_Return}) {
+            QVERIFY(QApplication::focusWidget());
+            QTest::keyClick(QApplication::focusWidget(), key);
+            QVERIFY(detail.isVisible());
+        }
+        QVERIFY(!next->isEnabled() && previous->isEnabled());
+        QVERIFY(detail.findChild<QTableView*>("valuePreview")->hasFocus());
     }
     void sqlResultsCopyCompleteDeferredFallbackText() {
         choscordb::MainWindow window;

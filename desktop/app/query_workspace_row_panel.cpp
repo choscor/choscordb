@@ -101,7 +101,7 @@ void QueryWorkspace::toggleRowPanel() {
     if (panel->isOpen()) {
         const auto* focus = QApplication::focusWidget();
         const bool focused = focus && panel->isAncestorOf(focus);
-        panel->close();
+        panel->hideRow();
         panelRow_.reset();
         if (focused)
             grid->setFocus(Qt::OtherFocusReason);

@@ -535,7 +535,7 @@
     "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
-    "SearchPanel::SearchPanel lines": 102,
+    "SearchPanel::SearchPanel lines": 91,
     "SearchPanel::find lines": 62,
     "SearchPanel::replaceAll lines": 61
   },
@@ -552,6 +552,6 @@
     "ValueDetailDialog::handleEvent lines": 61
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
-    "ValuePreviewDialog::ValuePreviewDialog lines": 98
+    "ValuePreviewDialog::ValuePreviewDialog lines": 81
   }
 }

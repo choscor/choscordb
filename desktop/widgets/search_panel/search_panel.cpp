@@ -3,6 +3,7 @@
 #include "design_system/button/button.h"
 #include "design_system/button_group/button_group.h"
 #include "design_system/field/field.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
@@ -30,6 +31,14 @@ QLineEdit* createField(const char* name, int maxLength, QWidget* parent) {
     field->setMaxLength(maxLength);
     return field;
 }
+design::Button* createSmallButton(const QString& text, const char* name,
+                                  design::ButtonVariant variant, QWidget* parent) {
+    auto* button = new design::Button(text, parent);
+    button->setObjectName(name);
+    button->setVariant(variant);
+    button->setButtonSize(design::ButtonSize::Small);
+    return button;
+}
 }
 SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* parent)
     : QWidget(parent), currentEditor_(std::move(currentEditor)) {
@@ -46,16 +55,11 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     needle_ = createField("searchNeedle", int(limits.maxSearchPatternBytes) + 1, this);
     needle_->setAccessibleName(tr("Find text"));
     needle_->setPlaceholderText(tr("Find text…"));
-    auto* previous = new design::Button(tr("Previous"), this);
-    auto* next = new design::Button(tr("Next"), this);
-    next->setObjectName("searchNext");
-    previous->setObjectName("searchPrevious");
-    previous->setVariant(design::ButtonVariant::Outline);
-    next->setVariant(design::ButtonVariant::Outline);
+    auto* previous =
+        createSmallButton(tr("Previous"), "searchPrevious", design::ButtonVariant::Outline, this);
+    auto* next = createSmallButton(tr("Next"), "searchNext", design::ButtonVariant::Outline, this);
     previous->setDesignIcon(design::Icon::CaretLeft);
     next->setDesignIcon(design::Icon::CaretRight);
-    previous->setButtonSize(design::ButtonSize::Small);
-    next->setButtonSize(design::ButtonSize::Small);
     auto* navigation = new design::ButtonGroup(Qt::Horizontal, this);
     navigation->setObjectName("searchNavigation");
     navigation->addButton(previous);
@@ -64,10 +68,7 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     case_->setObjectName("searchCase");
     word_ = design::createSwitch(tr("Whole word"), this);
     word_->setObjectName("searchWord");
-    auto* close = new design::Button(tr("Close"), this);
-    close->setObjectName("searchClose");
-    close->setVariant(design::ButtonVariant::Ghost);
-    close->setButtonSize(design::ButtonSize::Small);
+    auto* close = createSmallButton(tr("Close"), "searchClose", design::ButtonVariant::Ghost, this);
     close->setDesignIcon(design::Icon::Close);
     needleValidation_ = new design::FieldValidation(needle_, this);
     first->addWidget(needleValidation_, 1);
@@ -87,14 +88,10 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     replacement_ = createField("searchReplacement", int(limits.maxDocumentBytes) + 1, this);
     replacement_->setAccessibleName(tr("Replacement text"));
     replacement_->setPlaceholderText(tr("Replace with…"));
-    auto* replace = new design::Button(tr("Replace"), this);
-    replace->setObjectName("searchReplace");
-    replaceAll_ = new design::Button(tr("Replace all"), this);
-    replaceAll_->setObjectName("searchReplaceAll");
-    replace->setVariant(design::ButtonVariant::Outline);
-    replaceAll_->setVariant(design::ButtonVariant::Outline);
-    replace->setButtonSize(design::ButtonSize::Small);
-    replaceAll_->setButtonSize(design::ButtonSize::Small);
+    auto* replace =
+        createSmallButton(tr("Replace"), "searchReplace", design::ButtonVariant::Outline, this);
+    replaceAll_ = createSmallButton(tr("Replace all"), "searchReplaceAll",
+                                    design::ButtonVariant::Outline, this);
     replacementValidation_ = new design::FieldValidation(replacement_, this);
     second->addWidget(replacementValidation_, 1);
     second->addWidget(replace);
@@ -131,6 +128,7 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     });
     connect(case_, &QCheckBox::toggled, this, [this] { invalidate(); });
     connect(word_, &QCheckBox::toggled, this, [this] { invalidate(); });
+    design::returnLostFocus(this, this);
     hide();
 }
 void SearchPanel::showFind() {
