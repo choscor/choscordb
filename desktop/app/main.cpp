@@ -31,12 +31,17 @@ std::future<bool> startDiagnostics(choscordb::DiagnosticsService& diagnostics) {
         return {};
     }
 }
+int helperExitCode() {
+    const auto askpass = choscordb::ssh_askpass_exit_code();
+    return askpass >= 0
+               ? askpass
+               : choscordb::EngineAdapter::assistantExitCode(choscordb::platformDataDirectory());
+}
 }
 
 int main(int argc, char** argv) {
-    const auto askpass = choscordb::ssh_askpass_exit_code();
-    if (askpass >= 0)
-        return askpass;
+    if (const auto code = helperExitCode(); code >= 0)
+        return code;
     QApplication app(argc, argv);
     QApplication::setApplicationName("ChoscorDB");
     QApplication::setOrganizationName(CHOSCORDB_APP_ID);

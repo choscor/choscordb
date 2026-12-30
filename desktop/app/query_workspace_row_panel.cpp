@@ -1,6 +1,8 @@
 #include "app/query_workspace.h"
+#include "app/related_rows_controller.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/menu/menu.h"
+#include "widgets/row_panel/related_rows_view.h"
 #include "widgets/row_panel/row_panel.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
 
@@ -10,6 +12,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTableView>
+#include <QTimer>
 
 namespace choscordb {
 QTableView* QueryWorkspace::rowPanelFields() const {
@@ -52,6 +55,34 @@ void QueryWorkspace::setupRowPanel() {
             panelRow_ = model_->rowIdentity(current.row(), current.column());
     });
     connect(model_, &QAbstractItemModel::modelReset, this, &QueryWorkspace::restorePanelRow);
+    related_ = new RelatedRowsController(adapter_, model_, panel->related(), this);
+    connect(panel->related(), &RelatedRowsView::rowsRequested, this,
+            [this](const RelatedTable& table, const QString& filter) {
+                if (queryConnection_ && queryAvailable() && !stopping_)
+                    emit foreignKeyRequested(*queryConnection_, table.object, table.qualifiedName,
+                                             filter);
+            });
+    relatedSync_ = new QTimer(this);
+    relatedSync_->setSingleShot(true);
+    relatedSync_->setInterval(0);
+    connect(relatedSync_, &QTimer::timeout, this, &QueryWorkspace::syncRelatedRows);
+    connect(grid->selectionModel(), &QItemSelectionModel::currentChanged, relatedSync_,
+            qOverload<>(&QTimer::start));
+}
+void QueryWorkspace::syncRelatedRows() {
+    const auto current = widgets_.grid->currentIndex();
+    if (!widgets_.rowPanel->isOpen() || !queryConnection_ || !query_) {
+        related_->hide();
+        return;
+    }
+    if (!workInFlight() && !cellMetadataToken_)
+        related_->showRow(*queryConnection_, *query_, current);
+}
+void QueryWorkspace::showRelatedRows() {
+    if (!widgets_.rowPanel->isOpen())
+        toggleRowPanel();
+    syncRelatedRows();
+    widgets_.rowPanel->related()->setFocus(Qt::OtherFocusReason);
 }
 void QueryWorkspace::showCellViews(bool shown) {
     widgets_.grid->setVisible(shown);
@@ -85,6 +116,8 @@ void QueryWorkspace::syncRowPanelAction() {
     const auto* panel = widgets_.rowPanel;
     const bool open = panel && panel->isOpen();
     const bool enabled = panel && (open || model_->columnCount() > 0);
+    if (relatedSync_)
+        relatedSync_->start();
     auto* action = gridAction(GridCommand::RowPanel);
     action->setEnabled(enabled);
     action->setChecked(open);
@@ -125,6 +158,12 @@ void QueryWorkspace::showCellMenu(QTableView& view, const QPoint& point) {
     menu.addSeparator();
     if (widgets_.rowPanel)
         menu.addAction(gridAction(GridCommand::RowPanel));
+    if (widgets_.rowPanel) {
+        auto* related = menu.addAction(tr("Related rows"), this, &QueryWorkspace::showRelatedRows);
+        related->setObjectName("relatedRows");
+        related->setEnabled(current && clicked.isValid() &&
+                            !model_->sourceObject(clicked.column()).isEmpty());
+    }
     appendJsonViewActions(menu, clicked, current);
     if (widgets_.addRow)
         appendSaveValueAction(menu, clicked, current);

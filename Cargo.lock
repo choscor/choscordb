@@ -637,10 +637,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-assistant"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "choscordb-bridge"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "choscordb-assistant",
  "choscordb-bridge-guard",
  "choscordb-core",
  "choscordb-credentials",
@@ -685,6 +702,7 @@ dependencies = [
  "cap",
  "cap-fs-ext",
  "cap-std",
+ "choscordb-assistant",
  "choscordb-credentials",
  "choscordb-diagnostics",
  "choscordb-driver-api",
@@ -716,6 +734,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1002,6 +1021,7 @@ dependencies = [
  "proptest",
  "regex",
  "serde_json",
+ "thiserror",
  "tree-sitter",
  "tree-sitter-sequel",
 ]

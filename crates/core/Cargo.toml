@@ -8,6 +8,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+choscordb-assistant = { path = "../assistant" }
+sha2 = "0.11"
 fs2 = "0.4"
 choscordb-credentials = { path = "../credentials" }
 choscordb-diagnostics = { path = "../diagnostics" }

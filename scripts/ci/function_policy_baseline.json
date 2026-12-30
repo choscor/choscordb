@@ -1,11 +1,11 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 894,
-    "profile lines": 120
+    "event lines": 826,
+    "profile lines": 113
   },
   "crates/bridge/src/lib.rs": {
-    "profile_with_session_timeout lines": 170
+    "profile_with_session_timeout lines": 169
   },
   "crates/bridge/src/structure_edit.rs": {
     "structure_grid lines": 65
@@ -42,7 +42,7 @@
     "prepare_object_action lines": 81
   },
   "crates/core/src/panel_machine.rs": {
-    "texts lines": 85
+    "texts lines": 78
   },
   "crates/core/src/profile_draft.rs": {
     "field_error lines": 131
@@ -50,9 +50,9 @@
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
     "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 225,
+    "execute lines": 219,
     "resolve_options lines": 95,
-    "start lines": 122
+    "start lines": 116
   },
   "crates/core/src/quick_filter.rs": {
     "compose lines": 63,
@@ -60,7 +60,7 @@
   },
   "crates/core/src/recovery.rs": {
     "execute complexity": 20,
-    "execute lines": 126
+    "execute lines": 119
   },
   "crates/core/src/result_predicate.rs": {
     "Predicates::new lines": 146,
@@ -344,7 +344,7 @@
     "AppearanceController::AppearanceController lines": 100
   },
   "desktop/app/main.cpp": {
-    "main lines": 131
+    "main lines": 130
   },
   "desktop/app/main_window.cpp": {
     "MainWindow::addEditor lines": 74,
@@ -361,7 +361,7 @@
     "MainWindow::arrangeMenus lines": 118
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 316
+    "MainWindow::connectNavigator lines": 315
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,
@@ -422,7 +422,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 393,
+    "QueryWorkspace::handleEvent lines": 371,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -434,7 +434,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 260
+    "EngineAdapter::EngineAdapter lines": 254
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -481,7 +481,7 @@
     "NavigatorModel::reconcileSaved lines": 81
   },
   "desktop/models/result_table_model.cpp": {
-    "ResultTableModel::cellData lines": 77
+    "ResultTableModel::cellData lines": 72
   },
   "desktop/models/result_table_model_json_bridge.cpp": {
     "ResultTableModel::evaluateJsonView lines": 87
@@ -523,7 +523,7 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 349
+    "PreferencesDialog::PreferencesDialog lines": 345
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
     "ProfileDialog::ProfileDialog lines": 262

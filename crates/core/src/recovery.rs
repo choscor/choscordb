@@ -8,8 +8,8 @@ pub(crate) enum Command {
     AppearanceLayout(u64),
     SetAppearanceLayout(crate::AppearanceLayout, u64),
     ResetAppearanceLayout(u64),
-    QueryPreferences(u64),
-    SetQueryPreferences(crate::QueryPreferences, u64),
+    QueryPreferences(Option<crate::QueryPreferences>, u64),
+    AssistantPreferences(Option<crate::AssistantPreferences>, u64),
     EditorPreferences(u64),
     SetEditorPreferences(crate::EditorPreferences, u64),
     Flush(u64),
@@ -27,13 +27,16 @@ pub(crate) enum Command {
     SetResultColumns(String, Vec<String>, u64),
 }
 impl Command {
+    pub(crate) fn changes_assistant_policy(&self) -> bool {
+        matches!(self, Self::AssistantPreferences(Some(_), _))
+    }
     pub(crate) fn token(&self) -> u64 {
         match self {
             Self::AppearanceLayout(t)
             | Self::SetAppearanceLayout(_, t)
             | Self::ResetAppearanceLayout(t)
-            | Self::QueryPreferences(t)
-            | Self::SetQueryPreferences(_, t)
+            | Self::QueryPreferences(_, t)
+            | Self::AssistantPreferences(_, t)
             | Self::EditorPreferences(t)
             | Self::SetEditorPreferences(_, t)
             | Self::Flush(t)
@@ -112,6 +115,32 @@ fn failure(error: StorageError) -> DriverError {
         error.describe("Could not save or read the workspace, settings or history."),
     )
 }
+fn query_preferences(
+    storage: &mut Storage,
+    change: Option<crate::QueryPreferences>,
+    request_token: u64,
+) -> Result<Event, StorageError> {
+    if let Some(preferences) = &change {
+        storage.set_query_preferences(preferences)?;
+    }
+    Ok(Event::QueryPreferences {
+        request_token,
+        preferences: change.map_or_else(|| storage.query_preferences(), Ok)?,
+    })
+}
+fn assistant_preferences(
+    storage: &mut Storage,
+    change: Option<crate::AssistantPreferences>,
+    request_token: u64,
+) -> Result<Event, StorageError> {
+    if let Some(preferences) = change {
+        storage.set_assistant_preferences(preferences)?;
+    }
+    Ok(Event::Assistant(crate::AssistantNotice::Preferences {
+        request_token,
+        preferences: change.map_or_else(|| storage.assistant_preferences(), Ok)?,
+    }))
+}
 pub(crate) fn execute(storage: &mut Storage, command: Command) -> Result<Event, DriverError> {
     let request_token = command.token();
     Ok(match command {
@@ -135,18 +164,11 @@ pub(crate) fn execute(storage: &mut Storage, command: Command) -> Result<Event, 
                 appearance: None,
             }
         }
-        Command::QueryPreferences(_) => Event::QueryPreferences {
-            request_token,
-            preferences: storage.query_preferences().map_err(failure)?,
-        },
-        Command::SetQueryPreferences(preferences, _) => {
-            storage
-                .set_query_preferences(&preferences)
-                .map_err(failure)?;
-            Event::QueryPreferences {
-                request_token,
-                preferences,
-            }
+        Command::QueryPreferences(change, _) => {
+            query_preferences(storage, change, request_token).map_err(failure)?
+        }
+        Command::AssistantPreferences(change, _) => {
+            assistant_preferences(storage, change, request_token).map_err(failure)?
         }
         Command::EditorPreferences(_) => Event::EditorPreferences {
             request_token,
@@ -254,14 +276,25 @@ impl Engine {
     }
 
     pub fn query_preferences_get(&self, token: u64) -> Result<(), SubmitError> {
-        self.submit_recovery(Command::QueryPreferences(token))
+        self.submit_recovery(Command::QueryPreferences(None, token))
     }
     pub fn query_preferences_set(
         &self,
         preferences: crate::QueryPreferences,
         token: u64,
     ) -> Result<(), SubmitError> {
-        self.submit_recovery(Command::SetQueryPreferences(preferences, token))
+        self.submit_recovery(Command::QueryPreferences(Some(preferences), token))
+    }
+
+    pub fn assistant_preferences_get(&self, token: u64) -> Result<(), SubmitError> {
+        self.submit_recovery(Command::AssistantPreferences(None, token))
+    }
+    pub fn assistant_preferences_set(
+        &self,
+        preferences: crate::AssistantPreferences,
+        token: u64,
+    ) -> Result<(), SubmitError> {
+        self.submit_recovery(Command::AssistantPreferences(Some(preferences), token))
     }
 
     pub fn editor_preferences_get(&self, token: u64) -> Result<(), SubmitError> {
@@ -294,7 +327,7 @@ impl Engine {
         self.ensure_running()?;
         let cost = match &command {
             Command::SetAppearanceLayout(appearance, _) => appearance.validate().map(|()| 0),
-            Command::SetQueryPreferences(preferences, _) => preferences.validate().map(|()| 0),
+            Command::QueryPreferences(Some(preferences), _) => preferences.validate().map(|()| 0),
             Command::SetEditorPreferences(preferences, _) => preferences.validate().map(|()| 0),
             Command::Save(documents, _) => choscordb_storage::validate_workspace(documents),
             Command::SaveTabs(update, _) => choscordb_storage::validate_workspace_update(update),

@@ -1,3 +1,4 @@
+mod assistant;
 mod backup;
 mod connection;
 mod data_search;
@@ -9,6 +10,7 @@ mod panel;
 mod plan;
 mod query;
 mod recovery;
+mod related_rows;
 mod row_panel;
 mod sql_file;
 mod table;

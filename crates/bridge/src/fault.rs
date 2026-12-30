@@ -129,6 +129,7 @@ reports_the_fault!(
     u64,
     String,
     ffi::AppearanceLayoutDto,
+    ffi::AssistantSetupDto,
     ffi::CacheUsageDto,
     ffi::CompletionLimitsDto,
     ffi::CompletionReplyDto,
@@ -243,6 +244,23 @@ impl AfterFault for Box<crate::row_panel::RustRowPanel> {
     fn after_fault(fault: Fault) -> Self {
         fault.report();
         crate::row_panel::row_panel_new()
+    }
+}
+
+impl AfterFault for Box<crate::related_rows::RustRelatedRows> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::related_rows::related_rows_new()
+    }
+}
+
+impl AfterFault for ffi::RelatedRowsStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            effect: ffi::RelatedRowsEffectDto::None,
+            token: 0,
+            error: fault.message,
+        }
     }
 }
 

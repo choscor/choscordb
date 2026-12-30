@@ -391,7 +391,7 @@ class ObjectDataWorkspaceTest : public QObject {
             QCOMPARE(labels, QStringList({"Edit cell…", "Set value", "Quick filter", "Copy",
                                           "Copy as", "Paste", "Add row", "Duplicate row",
                                           "Delete rows", "Restore rows", "Row panel",
-                                          "View as JSON", "Save value to file…"}));
+                                          "Related rows", "View as JSON", "Save value to file…"}));
             for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson",
                                      "copySelectedRows", "copyCurrentPage", "objectDataSetNull"})
                 QVERIFY2(menuAction(menu, name), name);

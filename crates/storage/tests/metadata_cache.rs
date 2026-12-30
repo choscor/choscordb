@@ -119,6 +119,7 @@ fn sqlite_profile(path: &str, name: &str) -> ConnectionProfile {
         ssh_credential_ref: None,
         ssh_private_key_ref: None,
         row_limit: 0,
+        assistant: Default::default(),
     }
 }
 

@@ -1,0 +1,42 @@
+{
+  "states": ["Hidden", "Loading", "Shown", "Failed"],
+  "events": ["NewTable", "SameTable", "NoTable", "Loaded", "LoadFailed", "StaleReply"],
+  "transitions": [
+    ["Hidden", "NewTable", "Loading"],
+    ["Hidden", "NoTable", "Hidden"],
+    ["Hidden", "StaleReply", "Hidden"],
+    ["Loading", "NewTable", "Loading"],
+    ["Loading", "SameTable", "Loading"],
+    ["Loading", "NoTable", "Hidden"],
+    ["Loading", "Loaded", "Shown"],
+    ["Loading", "LoadFailed", "Failed"],
+    ["Loading", "StaleReply", "Loading"],
+    ["Shown", "NewTable", "Loading"],
+    ["Shown", "SameTable", "Shown"],
+    ["Shown", "NoTable", "Hidden"],
+    ["Shown", "StaleReply", "Shown"],
+    ["Failed", "NewTable", "Loading"],
+    ["Failed", "SameTable", "Failed"],
+    ["Failed", "NoTable", "Hidden"],
+    ["Failed", "StaleReply", "Failed"]
+  ],
+  "effects": [
+    ["Hidden", "NewTable", "Request"],
+    ["Hidden", "NoTable", "None"],
+    ["Hidden", "StaleReply", "None"],
+    ["Loading", "NewTable", "Request"],
+    ["Loading", "SameTable", "None"],
+    ["Loading", "NoTable", "Hide"],
+    ["Loading", "Loaded", "ShowTables"],
+    ["Loading", "LoadFailed", "ShowFailure"],
+    ["Loading", "StaleReply", "None"],
+    ["Shown", "NewTable", "Request"],
+    ["Shown", "SameTable", "ShowRow"],
+    ["Shown", "NoTable", "Hide"],
+    ["Shown", "StaleReply", "None"],
+    ["Failed", "NewTable", "Request"],
+    ["Failed", "SameTable", "None"],
+    ["Failed", "NoTable", "Hide"],
+    ["Failed", "StaleReply", "None"]
+  ]
+}

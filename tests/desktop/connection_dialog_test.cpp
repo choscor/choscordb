@@ -256,6 +256,7 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     profile.environment = "custom";
     profile.environmentLabel = "QA";
     profile.safety = "read_only";
+    profile.assistant = "ask_before_changes";
     QSignalSpy saved(&adapter, &choscordb::EngineAdapter::profileSaved);
     QTRY_VERIFY(dialog.findChild<QPushButton*>("profileSave")->isEnabled());
     dialog.saveDraft(profile);
@@ -290,6 +291,7 @@ void WorkspaceTest::profileEnvironmentColorAndSafetySurviveEdit() {
     QCOMPARE(updated.tagLabel, QString("Production"));
     QCOMPARE(updated.tone, QString("brand"));
     QCOMPARE(updated.safety, QString("read_only"));
+    QCOMPARE(updated.assistant, QString("ask_before_changes"));
 }
 
 void WorkspaceTest::savedDisabledTlsSurvivesProfileEdit() {

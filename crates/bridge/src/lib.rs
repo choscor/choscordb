@@ -32,6 +32,10 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod related_rows;
+pub use related_rows::{
+    RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
+};
 mod row_panel;
 pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
 mod workspace_recovery;
@@ -151,6 +155,11 @@ pub use quick_search::{
 mod result_columns;
 pub use result_columns::{
     result_column_toggle, result_columns_context, result_columns_get, result_columns_set,
+};
+mod assistant;
+pub use assistant::{
+    assistant_answer, assistant_exit_code, assistant_preferences_get, assistant_preferences_set,
+    assistant_setup,
 };
 mod query_preferences;
 pub use query_preferences::{
@@ -727,6 +736,7 @@ pub mod ffi {
         environment_label: String,
         color: String,
         safety: String,
+        assistant: String,
         tone: String,
         tag_label: String,
         chip_label: String,
@@ -756,6 +766,7 @@ pub mod ffi {
         colors: Vec<ProfileChoiceDto>,
         safety_levels: Vec<ProfileChoiceDto>,
         safety_names: Vec<ProfileChoiceDto>,
+        assistant_access: Vec<ProfileChoiceDto>,
         labelled_environment: String,
         session_safety: Vec<SessionSafetyDto>,
         max_environment_label_bytes: u32,
@@ -1163,6 +1174,7 @@ pub mod ffi {
         Connections,
         Welcome,
         ObjectSelection,
+        RelatedRows,
     }
     #[derive(Debug, Default)]
     enum PanelStateDto {
@@ -1659,6 +1671,19 @@ pub mod ffi {
         status: String,
         has_row_count: bool,
         row_count: u64,
+        assistant: bool,
+    }
+    #[derive(Default)]
+    struct AssistantQuestionDto {
+        question: u64,
+        title: String,
+        reason: String,
+        sql: String,
+    }
+    #[derive(Default)]
+    struct AssistantSetupDto {
+        claude_code: String,
+        configuration: String,
     }
     #[derive(Default)]
     struct HistoryPolicyDto {
@@ -1715,12 +1740,43 @@ pub mod ffi {
         source_columns: Vec<String>,
         target_columns: Vec<String>,
     }
+    #[derive(Default)]
+    struct RelatedTableDto {
+        object: String,
+        qualified_name: String,
+        name: String,
+        source_columns: Vec<String>,
+        target_columns: Vec<String>,
+    }
+    #[derive(Default)]
+    struct RelatedRowsDto {
+        filter: String,
+        summary: String,
+        gap: String,
+    }
+    #[derive(Debug)]
+    enum RelatedRowsEffectDto {
+        None,
+        Request,
+        ShowTables,
+        ShowRow,
+        ShowFailure,
+        Hide,
+    }
+    struct RelatedRowsStepDto {
+        effect: RelatedRowsEffectDto,
+        token: u64,
+        error: String,
+    }
     struct ObjectGraphDto {
         availability: GraphAvailabilityDto,
         reason: String,
         warnings: Vec<String>,
         tables: Vec<GraphTableDto>,
         edges: Vec<GraphEdgeDto>,
+        related: Vec<RelatedTableDto>,
+        related_state: PanelStateDto,
+        related_detail: String,
     }
     #[derive(Default)]
     struct BridgeEvent {
@@ -1749,6 +1805,8 @@ pub mod ffi {
         history_policy: HistoryPolicyDto,
         editor_preferences: EditorPreferencesDto,
         query_preferences: QueryPreferencesDto,
+        assistant_enabled: bool,
+        assistant_question: AssistantQuestionDto,
         result_columns_context: String,
         hidden_columns: Vec<String>,
         databases: Vec<CodeLabelDto>,
@@ -2658,6 +2716,25 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustRelatedRows;
+        fn related_rows_new() -> Box<RustRelatedRows>;
+        fn related_rows_choose(
+            panel: &mut RustRelatedRows,
+            connection: u64,
+            object: &str,
+            result: u64,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_reply(
+            panel: &mut RustRelatedRows,
+            token: u64,
+            loaded: bool,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_policy(
+            tables: Vec<RelatedTableDto>,
+            stored: bool,
+            columns: Vec<String>,
+            cells: Vec<CellDto>,
+        ) -> Vec<RelatedRowsDto>;
         type RustRowPanel;
         fn row_panel_new() -> Box<RustRowPanel>;
         fn row_panel_step(panel: &mut RustRowPanel, event: RowPanelEventDto) -> RowPanelStepDto;
@@ -2908,6 +2985,15 @@ pub mod ffi {
             hidden: Vec<String>,
             token: u64,
         ) -> Submit;
+        fn assistant_exit_code(platform_default: &str) -> i32;
+        fn assistant_setup(program: &str) -> AssistantSetupDto;
+        fn assistant_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn assistant_preferences_set(
+            engine: &mut BridgeEngine,
+            enabled: bool,
+            token: u64,
+        ) -> Submit;
+        fn assistant_answer(engine: &mut BridgeEngine, question: u64, approve: bool) -> bool;
         fn query_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn query_preferences_set(
             engine: &mut BridgeEngine,
@@ -4246,9 +4332,7 @@ fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
 ) -> std::result::Result<choscordb_core::ConnectionProfile, String> {
-    let (environment, color, safety) = profile_tags::parse(&dto)?;
-    let environment_label =
-        (!dto.environment_label.is_empty()).then(|| dto.environment_label.clone());
+    let tags = profile_tags::parse(&dto)?;
     use choscordb_core::{ConnectionProfile, ProfileConfiguration};
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
@@ -4351,10 +4435,11 @@ fn profile_with_session_timeout(
         return Err("The row limit is not one of the listed choices.".into());
     }
     let mut profile = ConnectionProfile {
-        environment,
-        environment_label,
-        color,
-        safety,
+        environment: tags.environment,
+        environment_label: tags.environment_label,
+        color: tags.color,
+        safety: tags.safety,
+        assistant: tags.assistant,
         row_limit: dto.row_limit,
         id: dto.id,
         name: dto.name,
@@ -5372,6 +5457,9 @@ impl Default for ffi::ObjectGraphDto {
             warnings: Vec::new(),
             tables: Vec::new(),
             edges: Vec::new(),
+            related: Vec::new(),
+            related_state: ffi::PanelStateDto::Idle,
+            related_detail: String::new(),
         }
     }
 }

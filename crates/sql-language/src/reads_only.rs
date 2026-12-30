@@ -92,6 +92,11 @@ pub(crate) fn ends_statement(token: &&Token<'_>) -> bool {
     matches!(token.kind, Kind::Semicolon | Kind::BatchEnd)
 }
 
+pub(crate) fn runs_as_code(token: &Token<'_>) -> bool {
+    token.kind == Kind::BlockComment
+        && (token.text.starts_with("/*!") || token.text.starts_with("/*M!"))
+}
+
 pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
     if let Some(language) = dialect.language() {
         return language.reads_only(sql);
@@ -110,6 +115,9 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
     let Ok(tokens) = lex(sql, dialect) else {
         return false;
     };
+    if dialect.mysql_mode().is_some() && tokens.iter().any(runs_as_code) {
+        return false;
+    }
     let code = code_tokens(&tokens);
     !code.iter().all(ends_statement) && code.split(ends_statement).all(reads)
 }

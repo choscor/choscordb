@@ -1,3 +1,4 @@
+use crate::assistant::{Opened, Policy};
 use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
@@ -59,6 +60,7 @@ pub(crate) enum Command {
     Duplicate(String, String, String, u64),
     Delete(String, u64),
     SetRowLimit(String, u32, u64),
+    AssistantPolicy(oneshot::Sender<Result<(), DriverError>>),
     Folder(FolderChange, u64),
 }
 pub enum FolderChange {
@@ -86,9 +88,57 @@ impl Command {
             | Self::Delete(_, t)
             | Self::SetRowLimit(_, _, t)
             | Self::Folder(_, t) => *t,
-            Self::Resolve(..) | Self::HistoryWrite(_) | Self::MetadataCache(_) => 0,
+            Self::Resolve(..)
+            | Self::HistoryWrite(_)
+            | Self::MetadataCache(_)
+            | Self::AssistantPolicy(_) => 0,
             Self::Recovery(command) => command.token(),
         }
+    }
+    fn changes_assistant_policy(&self) -> bool {
+        match self {
+            Self::Save(..) | Self::Duplicate(..) | Self::Delete(..) | Self::SetRowLimit(..) => true,
+            Self::Recovery(command) => command.changes_assistant_policy(),
+            _ => false,
+        }
+    }
+}
+type Opening = Result<(Storage, Option<std::fs::File>), StorageError>;
+fn publish_policy(opening: &Opening, policy: &watch::Sender<Arc<Policy>>) {
+    let read = match opening {
+        Ok((storage, _)) => Policy::read(storage).map_err(storage_error),
+        Err(error) => Err(DriverError::new(
+            ErrorKind::Io,
+            error.describe("Could not open the saved connections."),
+        )),
+    };
+    policy.send_replace(Arc::new(read.unwrap_or_else(Policy::unreadable)));
+}
+fn finish_cleanup(
+    opening: &mut Opening,
+    credentials: &dyn CredentialStore,
+    shutdown: &watch::Receiver<bool>,
+) {
+    if let Ok((storage, lock)) = opening
+        && let Ok(_guard) = acquire_lock(lock.as_ref(), shutdown)
+    {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning"
+        )]
+        let _ = cleanup(storage, credentials);
+    }
+}
+fn write_history(
+    opening: &mut Opening,
+    job: crate::query_history::Write,
+) -> Result<(), DriverError> {
+    match opening {
+        Ok((storage, _)) => job.persist(storage),
+        Err(error) => Err(DriverError::new(
+            ErrorKind::Io,
+            error.describe("Could not open the query history."),
+        )),
     }
 }
 pub(crate) fn start(
@@ -98,18 +148,15 @@ pub(crate) fn start(
     mut shutdown: watch::Receiver<bool>,
     runtime: Handle,
     credentials: Arc<dyn CredentialStore>,
+    policy: watch::Sender<Arc<Policy>>,
 ) -> std::io::Result<mpsc::Sender<Command>> {
     let (sender, mut commands) = mpsc::channel::<Command>(capacity);
     std::thread::Builder::new()
         .name("choscordb-profiles".into())
         .spawn(move || {
             let mut storage = open_storage(path.clone());
-            if let Ok((storage, lock)) = storage.as_mut()
-                && let Ok(_guard) = acquire_lock(lock.as_ref(), &shutdown)
-            {
-                #[expect(clippy::let_underscore_must_use, reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning")]
-                let _ = cleanup(storage, credentials.as_ref());
-            }
+            finish_cleanup(&mut storage, credentials.as_ref(), &shutdown);
+            publish_policy(&storage, &policy);
             loop {
                 let command = runtime.block_on(async {
                     tokio::select! { biased;
@@ -120,23 +167,11 @@ pub(crate) fn start(
                 let Some(command) = command else { break };
                 if storage.is_err() {
                     storage = open_storage(path.clone());
-                    if let Ok((storage, lock)) = storage.as_mut()
-                        && let Ok(_guard) = acquire_lock(lock.as_ref(), &shutdown)
-                    {
-                        #[expect(clippy::let_underscore_must_use, reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning")]
-                        let _ = cleanup(storage, credentials.as_ref());
-                    }
+                    finish_cleanup(&mut storage, credentials.as_ref(), &shutdown);
                 }
                 if let Command::HistoryWrite(job) = command {
                     let query = job.query;
-                    let result = match storage.as_mut() {
-                        Ok((storage, _)) => job.persist(storage),
-                        Err(error) => Err(DriverError::new(
-                            ErrorKind::Io,
-                            error.describe("Could not open the query history."),
-                        )),
-                    };
-                    if let Err(error) = result {
+                    if let Err(error) = write_history(&mut storage, job) {
                         runtime.block_on(async {
                             tokio::select! {
                                 _ = shutdown.wait_for(|s| *s) => {},
@@ -150,7 +185,13 @@ pub(crate) fn start(
                     job.execute(storage.as_mut().ok().map(|(storage, _)| storage));
                     continue;
                 }
+                if let Command::AssistantPolicy(reply) = command {
+                    publish_policy(&storage, &policy);
+                    send_reply(reply, policy.borrow().readable());
+                    continue;
+                }
                 let request_token = command.token();
+                let changes_policy = command.changes_assistant_policy();
                 let recovery = matches!(&command, Command::Recovery(_));
                 let event = match storage.as_mut() {
                     Ok((storage, _)) if recovery => {
@@ -201,6 +242,9 @@ pub(crate) fn start(
                         }
                     }
                 });
+                if changes_policy {
+                    publish_policy(&storage, &policy);
+                }
                 if !runtime.block_on(async {
                     tokio::select! { biased;
                         _ = shutdown.wait_for(|s| *s) => false,
@@ -278,20 +322,25 @@ fn cleanup(storage: &mut Storage, credentials: &dyn CredentialStore) -> Result<(
         Ok(())
     }
 }
+fn list(
+    storage: &mut Storage,
+    credentials: &dyn CredentialStore,
+    request_token: u64,
+) -> Result<Event, DriverError> {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning"
+    )]
+    let _ = cleanup(storage, credentials);
+    list_profiles(storage, request_token)
+}
 fn execute(
     storage: &mut Storage,
     credentials: &dyn CredentialStore,
     command: Command,
 ) -> Result<Event, DriverError> {
     match command {
-        Command::List(request_token) => {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the cleanup queue persists; the next profile save reports a cleanup failure as a warning"
-            )]
-            let _ = cleanup(storage, credentials);
-            list_profiles(storage, request_token)
-        }
+        Command::List(request_token) => list(storage, credentials, request_token),
         Command::Save(mut profile, mut updates, request_token) => {
             let previous = storage.profile(&profile.id).map_err(storage_error)?;
             let mut created = Vec::new();
@@ -500,6 +549,7 @@ fn execute(
         Command::Resolve(..)
         | Command::Recovery(_)
         | Command::HistoryWrite(_)
+        | Command::AssistantPolicy(_)
         | Command::MetadataCache(_) => unreachable!(),
     }
 }
@@ -765,6 +815,7 @@ impl Engine {
             | Command::Resolve(..)
             | Command::Recovery(_)
             | Command::HistoryWrite(_)
+            | Command::AssistantPolicy(_)
             | Command::MetadataCache(_) => {}
         }
         self.profiles.try_send(command).map_err(crate::map_send)
@@ -1273,6 +1324,35 @@ async fn open_connection(
     }
     Ok(connection)
 }
+pub(crate) async fn open_for_assistant(
+    commands: &mpsc::Sender<Command>,
+    driver: &dyn DatabaseDriver,
+    profile: &ConnectionProfile,
+    read_only: bool,
+) -> Result<Opened, DriverError> {
+    let mut options = profile_options(profile, ProfileSecrets::default());
+    let budget = connection_budget(&options);
+    let opens_read_only = read_only && options.require_read_only();
+    tokio::time::timeout(budget, async {
+        resolve_options(
+            commands,
+            CredentialReferences::from_profile(profile),
+            &mut options,
+        )
+        .await?;
+        let mut connection = driver.connect_confined(options).await?;
+        if read_only && !opens_read_only {
+            if connection.read_only_session_sql().is_none() {
+                return Ok(Opened::CannotLock);
+            }
+            lock_read_only(connection.as_mut()).await?;
+        }
+        let sql_mode = connection.sql_mode().await?.unwrap_or_default();
+        Ok(Opened::Ready(connection, sql_mode))
+    })
+    .await
+    .map_err(|_| DriverError::new(ErrorKind::Timeout, "The connection did not open in time."))?
+}
 async fn lock_read_only(connection: &mut dyn Connection) -> choscordb_driver_api::Result<()> {
     let sql = connection.read_only_session_sql().ok_or_else(|| {
         DriverError::new(
@@ -1385,7 +1465,7 @@ impl Engine {
     }
 }
 
-fn open_storage(path: Option<PathBuf>) -> Result<(Storage, Option<std::fs::File>), StorageError> {
+fn open_storage(path: Option<PathBuf>) -> Opening {
     match path {
         None => Storage::in_memory().map(|storage| (storage, None)),
         Some(path) => {

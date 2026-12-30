@@ -146,6 +146,7 @@ fn an_app_with_expired_history_starts_on_a_full_disk() {
             duration_ms: 1,
             status: HistoryStatus::Completed,
             row_count: None,
+            assistant: false,
         };
         assert!(storage.record_history(&entry, old).unwrap());
     }

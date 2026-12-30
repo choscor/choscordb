@@ -91,6 +91,9 @@ pub use explain::{
     ExplainRequest, MAX_PLAN_NODES, PLAN_UNSUPPORTED, PlanNode, PlanReport, PlanSource,
     explain_sql, parse_explain, parse_measured,
 };
+mod assistant;
+pub use assistant::{ASSISTANT_ENDPOINT_FILE, AssistantNotice, AssistantQuestion};
+pub mod assistant_machine;
 mod mysql_tree;
 mod plan_measure;
 mod plan_timing;
@@ -143,6 +146,8 @@ mod protocol;
 pub mod query_machine;
 pub mod quick_filter;
 pub mod recovery_machine;
+pub mod related_rows;
+pub mod related_rows_machine;
 mod result_predicate;
 mod result_view;
 pub mod row_panel_machine;
@@ -150,13 +155,13 @@ mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;
 pub use choscordb_storage::{
-    APPEARANCE_LAYOUT_VERSION, AppearanceLayout, ColumnLayoutError, ConnectionColor,
-    ConnectionEnvironment, ConnectionProfile, ConnectionTags, ConnectionTone,
-    DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT,
-    DEFAULT_STOP_ON_FIRST_ERROR, EDITOR_PREFERENCES_VERSION, EditorDocument, EditorPreferences,
-    ExecutionGate, HistoryEntry, HistoryPolicy, HistoryStatus, MAX_APPEARANCE_LAYOUT_BYTES,
-    MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS, MAX_EDITOR_FONT_SIZE,
-    MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
+    APPEARANCE_LAYOUT_VERSION, AppearanceLayout, AssistantAccess, AssistantPreferences,
+    ColumnLayoutError, ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags,
+    ConnectionTone, DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_EDITOR_FONT_SIZE,
+    DEFAULT_FORMAT_INDENT, DEFAULT_STOP_ON_FIRST_ERROR, EDITOR_PREFERENCES_VERSION, EditorDocument,
+    EditorPreferences, ExecutionGate, HistoryEntry, HistoryPolicy, HistoryStatus,
+    MAX_APPEARANCE_LAYOUT_BYTES, MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS,
+    MAX_EDITOR_FONT_SIZE, MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
     MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
@@ -201,10 +206,28 @@ struct QuerySlot {
     released: watch::Sender<bool>,
     view_cancellation: watch::Sender<bool>,
 }
+type Registry = HashMap<&'static str, Arc<dyn DatabaseDriver>>;
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+}
+fn registry(drivers: Vec<Arc<dyn DatabaseDriver>>) -> std::io::Result<Registry> {
+    let mut registry = HashMap::new();
+    for driver in drivers {
+        if registry.insert(driver.id(), driver).is_some() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "duplicate driver identifier",
+            ));
+        }
+    }
+    Ok(registry)
+}
 pub(crate) type DiagnosticsSlot = Arc<RwLock<Option<Arc<DiagnosticsService>>>>;
 
 pub struct Engine {
-    history_memory: Arc<std::sync::atomic::AtomicUsize>,
     recovery: std::sync::Mutex<recovery::Queue>,
     profiles: mpsc::Sender<profiles::Command>,
     profile_tests: Arc<tokio::sync::Semaphore>,
@@ -227,6 +250,7 @@ pub struct Engine {
     memory: Arc<memory::Memory>,
     cache: Arc<hot_cache::HotCache>,
     diagnostics: DiagnosticsSlot,
+    assistant: Arc<assistant::Service>,
 }
 pub use choscordb_result_cache::DEFAULT_RESULT_BYTES as RESULT_VIEW_BYTES;
 const EDIT_HISTORY_QUERY: QueryId = QueryId {
@@ -276,26 +300,14 @@ impl Engine {
         credentials: Arc<dyn choscordb_credentials::CredentialStore>,
     ) -> std::io::Result<Self> {
         require_capacities(&config)?;
+        let registry = registry(drivers)?;
         let memory = memory::Memory::new(config.page_memory.clone())?;
         let cache = hot_cache::HotCache::new(&config.page_memory);
         memory.set_cache(&cache);
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()?;
-        let released_memory = unused_memory::start(runtime.handle());
+        let runtime = runtime()?;
         let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
-        let mut registry = HashMap::new();
-        for driver in drivers {
-            if registry.insert(driver.id(), driver).is_some() {
-                runtime.shutdown_background();
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "duplicate driver identifier",
-                ));
-            }
-        }
+        let (policy, policy_seen) = watch::channel(Arc::default());
         let profiles = profiles::start(
             config.storage_path.clone(),
             config.command_capacity,
@@ -303,12 +315,25 @@ impl Engine {
             shutdown.subscribe(),
             runtime.handle().clone(),
             credentials,
+            policy,
         )?;
+        let assistant = assistant::Service::start(
+            assistant::Parts {
+                policy: policy_seen,
+                commands: profiles.clone(),
+                drivers: registry.clone(),
+                events: events_tx.clone(),
+            },
+            config.storage_path.as_deref(),
+            runtime.handle(),
+            shutdown.subscribe(),
+        );
         Ok(Self {
-            history_memory: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            assistant,
             recovery: Default::default(),
             profiles,
             profile_tests: Arc::new(tokio::sync::Semaphore::new(config.max_connections)),
+            released_memory: unused_memory::start(runtime.handle()),
             runtime: Some(runtime),
             drivers: registry,
             connections: Arena::default(),
@@ -316,7 +341,6 @@ impl Engine {
             connection_count: 0,
             query_count: 0,
             query_owners: HashMap::new(),
-            released_memory,
             jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
             profile_backups: HashMap::new(),
@@ -503,14 +527,14 @@ impl Engine {
                 .as_ref()
                 .ok_or(SubmitError::ShuttingDown)?
                 .enter();
-            crate::query_history::Ticket::new(
+            Some(crate::query_history::Ticket::new(
                 id,
                 sql.clone(),
                 profile_id,
-                self.history_memory.clone(),
+                self.assistant.history_memory(),
                 self.profiles.clone(),
                 self.events_tx.clone(),
-            )
+            ))
         };
         command_permit.send(actor::Request {
             command: actor::Command::Execute {
@@ -1099,14 +1123,14 @@ impl Engine {
                     .as_ref()
                     .ok_or(SubmitError::ShuttingDown)?
                     .enter();
-                crate::query_history::Ticket::new(
+                Some(crate::query_history::Ticket::new(
                     EDIT_HISTORY_QUERY,
                     Arc::new(history.sql),
                     history.profile_id,
-                    self.history_memory.clone(),
+                    self.assistant.history_memory(),
                     self.profiles.clone(),
                     self.events_tx.clone(),
-                )
+                ))
             }
             None => None,
         };
@@ -1399,6 +1423,7 @@ impl Engine {
         if matches!(
             &event,
             Event::QueryPreferences { .. }
+                | Event::Assistant(AssistantNotice::Preferences { .. })
                 | Event::ResultColumns { .. }
                 | Event::EditorPreferences { .. }
                 | Event::AppearanceLayout { .. }

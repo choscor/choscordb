@@ -188,12 +188,6 @@ void ResultTableModel::resetPendingCounts() {
     insertedCount_ = deletedCount_ = 0;
 }
 
-std::optional<ResultCellMetadata> ResultTableModel::linkedColumn(const QModelIndex& index) const {
-    if (!index.isValid() || index.model() != this || !linkable(index.row(), index.column()))
-        return std::nullopt;
-    return cellMetadata_[index.column()];
-}
-
 std::optional<QString> ResultTableModel::identityValue(int row, int column) const {
     const auto& cell = rows_[std::size_t(row)][std::size_t(column)];
     if (std::holds_alternative<std::monostate>(cell))
@@ -286,12 +280,7 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
     if (role == Qt::FontRole) {
         if (!std::holds_alternative<std::monostate>(cell))
             return {};
-        static const auto nullFont = [] {
-            auto font = design::resolveTypography(design::TextStyle::Callout);
-            font.setItalic(true);
-            return font;
-        }();
-        return nullFont;
+        return design::nullValueFont();
     }
     if (role == Qt::TextAlignmentRole &&
         (std::holds_alternative<qint64>(cell) || std::holds_alternative<double>(cell) ||

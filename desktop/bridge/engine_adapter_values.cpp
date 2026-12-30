@@ -407,6 +407,7 @@ CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, QuickSearch);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, Connections);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, Welcome);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, ObjectSelection);
+CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, RelatedRows);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, None);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, Loading);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, Clearing);
@@ -579,7 +580,7 @@ PanelObservation EngineAdapter::panelObservation(PanelKind kind, const PanelFact
 }
 const Presentation& EngineAdapter::panelPresentation(PanelKind kind, PanelState state) {
     constexpr auto states = std::size_t(PanelState::Unsupported) + 1;
-    constexpr auto kinds = std::size_t(PanelKind::ObjectSelection) + 1;
+    constexpr auto kinds = std::size_t(PanelKind::RelatedRows) + 1;
     static const auto cache = [] {
         std::array<Presentation, states * kinds> loaded;
         for (std::size_t i = 0; i < loaded.size(); ++i)
@@ -862,6 +863,7 @@ const ProfileTagOptions& EngineAdapter::profileTagOptions() {
                                  choices(dto.colors),
                                  choices(dto.safety_levels),
                                  choices(dto.safety_names),
+                                 choices(dto.assistant_access),
                                  fromRust(dto.labelled_environment),
                                  sessionSafety,
                                  sessionLocking,
