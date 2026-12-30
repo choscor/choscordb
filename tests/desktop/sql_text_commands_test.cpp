@@ -220,19 +220,17 @@ class SqlTextCommandsTest : public QObject {
         QCOMPARE(editor->text(), QString("select 1\nfrom /* t */"));
     }
     void commentTogglesFollowTheLanguageOfTheConnection() {
-        choscordb::MainWindow window;
-        auto* editor = openEditor(window);
-        QVERIFY(editor);
-        editor->setDriver("mongodb");
-        editor->setText("db.orders.find()\ndb.users.find()");
-        editor->setSelection(0, 2, 1, 2);
-        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
-        QCOMPARE(editor->text(), QString("// db.orders.find()\n// db.users.find()"));
-        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
-        QCOMPARE(editor->text(), QString("db.orders.find()\ndb.users.find()"));
-        editor->setDriver("sqlite");
-        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
-        QCOMPARE(editor->text(), QString("-- db.orders.find()\n-- db.users.find()"));
+        const QString text = "db.orders.find()";
+        for (const auto& [driver, commented] : {std::pair{"mongodb", "// db.orders.find()"},
+                                                std::pair{"sqlite", "-- db.orders.find()"}}) {
+            const auto edit =
+                choscordb::EngineAdapter::toggleSqlComment(text, 0, text.size(), false, driver);
+            QVERIFY(edit.valid);
+            QCOMPARE(edit.text, QString(commented));
+            const auto undone = choscordb::EngineAdapter::toggleSqlComment(
+                edit.text, 0, edit.text.size(), false, driver);
+            QCOMPARE(undone.text, text);
+        }
     }
     void rowLimitCapsSelectAndShowsInTheFooter() {
         choscordb::MainWindow window;

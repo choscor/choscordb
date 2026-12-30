@@ -35,7 +35,8 @@ namespace choscordb {
 namespace {
 QString driverObjectName(const QString& driver) {
     static const QHash<QString, QString> compound{{"sqlserver", "SqlServer"},
-                                                  {"clickhouse", "ClickHouse"}};
+                                                  {"clickhouse", "ClickHouse"},
+                                                  {"mongodb", "MongoDB"}};
     const auto name = compound.value(driver, driver.left(1).toUpper() + driver.mid(1));
     return QStringLiteral("profileDriver") + name;
 }
