@@ -305,7 +305,7 @@ class ComponentsTest final : public QObject {
             theme.setMode(mode);
             theme.applyTo(root);
             ControlStyle style;
-            NavigationTree<QTreeWidget> tree(&root);
+            NavigationTreeWidget tree(&root);
             tree.setStyle(&style);
             tree.setObjectName("sidebarSavedFiles");
             tree.setHeaderHidden(true);

@@ -6,7 +6,7 @@
 
 namespace choscordb {
 
-class SavedSqlTree final : public design::NavigationTree<QTreeWidget> {
+class SavedSqlTree final : public design::NavigationTreeWidget {
     Q_OBJECT
 
   public:
