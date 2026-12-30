@@ -368,7 +368,7 @@
     "MainWindow::arrangeMenus lines": 118
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 316
+    "MainWindow::connectNavigator lines": 315
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,
