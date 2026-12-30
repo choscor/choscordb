@@ -4,9 +4,11 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/panel_types.h"
 #include "bridge/profile_states.h"
 #include "bridge/query_history.h"
 #include "bridge/recovery_hint.h"
+#include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
 #include "bridge/saved_profile.h"
 #include "bridge/sql_text_types.h"
@@ -282,53 +284,9 @@ enum class QueryEvent : uint8_t {
     Disconnect,
     Reset
 };
-enum class PanelKind : uint8_t {
-    SavedSql,
-    History,
-    Pins,
-    Objects,
-    ObjectDetails,
-    Diagram,
-    QuickSearch,
-    Connections,
-    Welcome,
-    ObjectSelection
-};
-enum class PanelState : uint8_t {
-    Idle,
-    Loading,
-    Ready,
-    Empty,
-    NoMatch,
-    Failed,
-    Disconnected,
-    Incomplete,
-    Unsupported
-};
-enum class PanelWork : uint8_t { None, Loading, Clearing, Saving };
-struct PanelFacts {
-    bool failed = false;
-    PanelWork work = PanelWork::None;
-    bool loaded = false;
-    bool hasRows = false;
-    bool filtered = false;
-    bool paged = false;
-    bool disconnected = false;
-};
 struct PanelObservation {
     PanelState state = PanelState::Idle;
     Presentation presentation;
-};
-enum class PanelEvent : uint8_t {
-    Load,
-    LoadedRows,
-    LoadedNone,
-    LoadedPartial,
-    LoadUnsupported,
-    LoadFailed,
-    FilterMatched,
-    FilterMissed,
-    Disconnect
 };
 enum class ExportState : uint8_t {
     Idle,
@@ -475,6 +433,9 @@ struct ObjectGraph {
     QStringList warnings;
     QList<ObjectGraphTable> tables;
     QList<ObjectGraphEdge> edges;
+    QList<RelatedTable> related;
+    PanelState relatedState = PanelState::Idle;
+    QString relatedDetail;
 };
 class EngineAdapter final : public QObject {
     Q_OBJECT
@@ -697,6 +658,7 @@ class EngineAdapter final : public QObject {
                                                     const QString& draft, const QString& column,
                                                     const Cell& value,
                                                     CellFilterOperator operation);
+    static QList<RelatedRows> relatedRows(const QList<RelatedTable>& tables, const SourceRow& row);
     static bool foreignKeyValueFilterable(const Cell& value);
     static std::optional<QString> foreignKeyPredicate(const QString& targetColumn,
                                                       const Cell& value);

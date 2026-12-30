@@ -215,8 +215,14 @@ fn directory_bytes(path: &std::path::Path) -> u64 {
 
 #[test]
 fn whole_result_view_filters_sorts_pages_and_clears_without_reexecution() {
-    let mut engine =
-        choscordb_core::Engine::new(Default::default(), vec![Arc::new(SqliteDriver)]).unwrap();
+    let mut engine = choscordb_core::Engine::new(
+        choscordb_core::EngineConfig {
+            event_capacity: 1,
+            ..Default::default()
+        },
+        vec![Arc::new(SqliteDriver)],
+    )
+    .unwrap();
     let connection = engine
         .connect(
             "sqlite",

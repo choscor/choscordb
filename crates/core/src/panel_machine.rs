@@ -12,6 +12,7 @@ pub enum PanelKind {
     Connections,
     Welcome,
     ObjectSelection,
+    RelatedRows,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +42,7 @@ pub enum PanelEvent {
 }
 
 impl PanelKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::SavedSql,
         Self::History,
         Self::Pins,
@@ -52,6 +53,7 @@ impl PanelKind {
         Self::Connections,
         Self::Welcome,
         Self::ObjectSelection,
+        Self::RelatedRows,
     ];
 }
 
@@ -116,8 +118,27 @@ struct Texts {
     hint: RecoveryHint,
 }
 
+const FILTER: &str = "Try a different filter or clear the search.";
+
+const DIAGRAM: Texts = Texts {
+    subject: "the diagram",
+    loading: "Loading the diagram…",
+    empty: "No foreign-key relationships.",
+    no_match: FILTER,
+    disconnected: "Connection lost.\nReconnect to load the diagram.",
+    hint: RecoveryHint::ReconnectAndRefresh,
+};
+
+const RELATED_ROWS: Texts = Texts {
+    subject: "the related rows",
+    loading: "Loading the related tables…",
+    empty: "No table points to this row.",
+    no_match: FILTER,
+    disconnected: "Connection lost.\nReconnect to load the related tables.",
+    hint: RecoveryHint::ReconnectAndRefresh,
+};
+
 fn texts(kind: PanelKind) -> Texts {
-    const FILTER: &str = "Try a different filter or clear the search.";
     match kind {
         PanelKind::SavedSql => Texts {
             subject: "saved queries",
@@ -159,14 +180,7 @@ fn texts(kind: PanelKind) -> Texts {
             disconnected: "Connection lost.\nReconnect to load this object.",
             hint: RecoveryHint::ReconnectAndRefresh,
         },
-        PanelKind::Diagram => Texts {
-            subject: "the diagram",
-            loading: "Loading the diagram…",
-            empty: "No foreign-key relationships.",
-            no_match: FILTER,
-            disconnected: "Connection lost.\nReconnect to load the diagram.",
-            hint: RecoveryHint::ReconnectAndRefresh,
-        },
+        PanelKind::Diagram => DIAGRAM,
         PanelKind::QuickSearch => Texts {
             subject: "search results",
             loading: "Searching…",
@@ -199,6 +213,7 @@ fn texts(kind: PanelKind) -> Texts {
             disconnected: "Select a table or view in the sidebar to inspect it.",
             hint: RecoveryHint::RefreshNavigator,
         },
+        PanelKind::RelatedRows => RELATED_ROWS,
     }
 }
 

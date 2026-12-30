@@ -32,6 +32,10 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod related_rows;
+pub use related_rows::{
+    RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
+};
 mod row_panel;
 pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
 mod workspace_recovery;
@@ -1157,6 +1161,7 @@ pub mod ffi {
         Connections,
         Welcome,
         ObjectSelection,
+        RelatedRows,
     }
     #[derive(Debug, Default)]
     enum PanelStateDto {
@@ -1722,12 +1727,43 @@ pub mod ffi {
         source_columns: Vec<String>,
         target_columns: Vec<String>,
     }
+    #[derive(Default)]
+    struct RelatedTableDto {
+        object: String,
+        qualified_name: String,
+        name: String,
+        source_columns: Vec<String>,
+        target_columns: Vec<String>,
+    }
+    #[derive(Default)]
+    struct RelatedRowsDto {
+        filter: String,
+        summary: String,
+        gap: String,
+    }
+    #[derive(Debug)]
+    enum RelatedRowsEffectDto {
+        None,
+        Request,
+        ShowTables,
+        ShowRow,
+        ShowFailure,
+        Hide,
+    }
+    struct RelatedRowsStepDto {
+        effect: RelatedRowsEffectDto,
+        token: u64,
+        error: String,
+    }
     struct ObjectGraphDto {
         availability: GraphAvailabilityDto,
         reason: String,
         warnings: Vec<String>,
         tables: Vec<GraphTableDto>,
         edges: Vec<GraphEdgeDto>,
+        related: Vec<RelatedTableDto>,
+        related_state: PanelStateDto,
+        related_detail: String,
     }
     #[derive(Default)]
     struct BridgeEvent {
@@ -2663,6 +2699,25 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustRelatedRows;
+        fn related_rows_new() -> Box<RustRelatedRows>;
+        fn related_rows_choose(
+            panel: &mut RustRelatedRows,
+            connection: u64,
+            object: &str,
+            result: u64,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_reply(
+            panel: &mut RustRelatedRows,
+            token: u64,
+            loaded: bool,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_policy(
+            tables: Vec<RelatedTableDto>,
+            stored: bool,
+            columns: Vec<String>,
+            cells: Vec<CellDto>,
+        ) -> Vec<RelatedRowsDto>;
         type RustRowPanel;
         fn row_panel_new() -> Box<RustRowPanel>;
         fn row_panel_step(panel: &mut RustRowPanel, event: RowPanelEventDto) -> RowPanelStepDto;
@@ -5358,6 +5413,9 @@ impl Default for ffi::ObjectGraphDto {
             warnings: Vec::new(),
             tables: Vec::new(),
             edges: Vec::new(),
+            related: Vec::new(),
+            related_state: ffi::PanelStateDto::Idle,
+            related_detail: String::new(),
         }
     }
 }

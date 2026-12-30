@@ -1,5 +1,6 @@
 #include "design_system/table/table_style.h"
 
+#include "design_system/fonts/fonts.h"
 #include "design_system/icons.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/theme.h"
@@ -275,6 +276,15 @@ bool ResultTableDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view,
         return true;
     }
     return QStyledItemDelegate::helpEvent(event, view, option, index);
+}
+
+const QFont& nullValueFont() {
+    static const auto font = [] {
+        auto italic = resolveTypography(TextStyle::Callout);
+        italic.setItalic(true);
+        return italic;
+    }();
+    return font;
 }
 
 bool commitCellEditor(QTableView& table, RejectedDraft rejected) {

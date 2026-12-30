@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bridge/grid_edit_types.h"
+#include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
 #include <QAbstractTableModel>
 #include <QByteArray>
@@ -131,6 +132,8 @@ class ResultTableModel final : public QAbstractTableModel {
     };
     RowIdentity rowIdentity(int row, int column) const;
     std::optional<int> findRow(const RowIdentity& identity) const;
+    QString sourceObject(int column) const;
+    SourceRow sourceRow(int row, const QString& object, const QStringList& columns) const;
     std::optional<ResultCellMetadata> linkedColumn(const QModelIndex& index) const;
     std::optional<Cell> cellValue(const QModelIndex& index) const;
     void setEditableColumns(std::vector<bool> editable, bool canInsert, bool canDelete,
