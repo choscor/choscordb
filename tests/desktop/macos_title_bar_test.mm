@@ -4,6 +4,7 @@
 #include "widgets/connection_tree/connection_tree.h"
 #import <AppKit/AppKit.h>
 #include <QAccessible>
+#include <QAction>
 #include <QApplication>
 #include <QDockWidget>
 #include <QEventLoop>
@@ -66,6 +67,16 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     QTemporaryDir storage;
     choscordb::MainWindow window(nullptr, storage.filePath("profiles.sqlite"));
+    bool systemAddsMenuIcons = false;
+    if (@available(macOS 26.0, *))
+        systemAddsMenuIcons = true;
+    for (const auto* name : {"aboutChoscorDB", "preferences", "quit"}) {
+        const auto* action = window.findChild<QAction*>(name);
+        if (!action || action->icon().isNull() == systemAddsMenuIcons) {
+            qCritical("%s must have an icon only where macOS adds icons to the other items", name);
+            return 1;
+        }
+    }
     window.show();
     window.activateWindow();
     window.raise();
@@ -74,6 +85,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     app.processEvents();
+    NSMenu* applicationMenu = NSApp.mainMenu.itemArray.firstObject.submenu;
+    if ([applicationMenu indexOfItemWithTitle:@"Settings…"] < 0) {
+        qCritical("The application menu must use the same Settings label as the rest of the app");
+        return 1;
+    }
     NSWindow* native = [reinterpret_cast<NSView*>(window.winId()) window];
     auto* theme = window.findChild<choscordb::design::ThemeManager*>();
     if (!native || !theme) {

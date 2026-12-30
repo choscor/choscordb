@@ -46,6 +46,8 @@ pub enum SubmitError {
     UnknownDriver,
     #[error("engine resource limit reached")]
     ResourceLimit,
+    #[error("ChoscorDB cannot copy tables with this database.")]
+    Unsupported,
     #[error("engine is shutting down")]
     ShuttingDown,
 }
@@ -213,6 +215,10 @@ pub enum Event {
         request_token: u64,
         error: DriverError,
     },
+    DataSearch {
+        search: ExportId,
+        update: Box<crate::DataSearchUpdate>,
+    },
     TableExportProgress {
         export: ExportId,
         completed: u64,
@@ -265,6 +271,23 @@ pub enum Event {
         kept: Option<std::path::PathBuf>,
     },
     BackupFailed {
+        run: ExportId,
+        error: DriverError,
+    },
+    MigrationProgress {
+        run: ExportId,
+        table: String,
+        completed: u64,
+        total: u64,
+        rows: u64,
+    },
+    MigrationFinished {
+        run: ExportId,
+        tables: u64,
+        rows: u64,
+        notes: Vec<String>,
+    },
+    MigrationFailed {
         run: ExportId,
         error: DriverError,
     },

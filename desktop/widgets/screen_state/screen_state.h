@@ -11,7 +11,8 @@ namespace choscordb {
 
 static_assert(int(design::StatusLine::State::Neutral) == int(Tone::Neutral) &&
               int(design::StatusLine::State::Success) == int(Tone::Success) &&
-              int(design::StatusLine::State::Error) == int(Tone::Error));
+              int(design::StatusLine::State::Error) == int(Tone::Error) &&
+              int(design::StatusLine::State::Warning) == int(Tone::Warning));
 
 inline constexpr int CsvOptionsRole = Qt::UserRole + 1;
 inline constexpr int SqlOptionsRole = Qt::UserRole + 2;

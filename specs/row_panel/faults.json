@@ -1,0 +1,32 @@
+[
+  {
+    "fault": "The panel shows the new row before it saves the draft.",
+    "find": "        target == shown\n",
+    "replace": "        target == IF effect = \"SaveDraftThenShowRow\" THEN nextCurrent ELSE shown\n"
+  },
+  {
+    "fault": "A row change drops the draft.",
+    "find": "<<\"Showing\", \"SaveDraftThenShowRow\">>",
+    "replace": "<<\"Showing\", \"ShowRow\">>"
+  },
+  {
+    "fault": "A close drops the draft.",
+    "find": "<<\"Closed\", \"SaveDraftThenHide\">>",
+    "replace": "<<\"Closed\", \"Hide\">>"
+  },
+  {
+    "fault": "A draft goes into the new page.",
+    "find": "Saves(effect) == effect \\in {\"SaveDraftThenShowRow\", \"SaveDraftThenHide\"}",
+    "replace": "Saves(effect) == effect \\in {\"SaveDraftThenShowRow\", \"SaveDraftThenHide\", \"DropDraftThenShowEmpty\"}"
+  },
+  {
+    "fault": "The panel does not follow a change in the grid.",
+    "find": "/\\ painted' = IF shown = row THEN value ELSE painted",
+    "replace": "/\\ UNCHANGED painted"
+  },
+  {
+    "fault": "The panel keeps the old row after a new page.",
+    "find": "[] s = \"Showing\" /\\ e = \"RowLost\" -> <<\"Empty\", \"ShowEmpty\">>",
+    "replace": "[] s = \"Showing\" /\\ e = \"RowLost\" -> <<\"Showing\", \"None\">>"
+  }
+]

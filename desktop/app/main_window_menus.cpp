@@ -22,10 +22,11 @@
 namespace choscordb {
 namespace {
 using GridCommand = QueryWorkspace::GridCommand;
-constexpr std::array rowCommands{
-    GridCommand::AddRow,     GridCommand::DuplicateRow, GridCommand::EditCell,
-    GridCommand::SetNull,    GridCommand::DeleteRows,   GridCommand::RestoreRows,
-    GridCommand::ApplyEdits, GridCommand::DiscardEdits, GridCommand::ChooseColumns};
+constexpr std::array rowCommands{GridCommand::AddRow,     GridCommand::DuplicateRow,
+                                 GridCommand::EditCell,   GridCommand::SetNull,
+                                 GridCommand::DeleteRows, GridCommand::RestoreRows,
+                                 GridCommand::ApplyEdits, GridCommand::DiscardEdits,
+                                 GridCommand::RowPanel,   GridCommand::ChooseColumns};
 constexpr int numberedTabs = 9;
 QKeySequence platformKey(const char* macos, const char* other) {
 #ifdef Q_OS_MACOS
@@ -134,12 +135,18 @@ void MainWindow::addTabCommands() {
     auto* settings =
         addCommand("preferences", tr("Settings…"), QKeySequence("Ctrl+,"), "preferences", false);
     settings->setMenuRole(QAction::PreferencesRole);
+#ifdef Q_OS_MACOS
+    settings->setIcon(applicationMenuIcon("gear"));
+#endif
     connect(settings, &QAction::triggered, this, [this] {
         if (allowDocumentChange())
             preferences_->open(PreferencesPage::Appearance);
     });
     auto* quit = addCommand("quit", tr("Quit"), QKeySequence::Quit, "quit", false);
     quit->setMenuRole(QAction::QuitRole);
+#ifdef Q_OS_MACOS
+    quit->setIcon(applicationMenuIcon("xmark.rectangle"));
+#endif
     connect(quit, &QAction::triggered, qApp, &QApplication::closeAllWindows);
 }
 void MainWindow::addScreenCommands() {
@@ -230,6 +237,9 @@ void MainWindow::addHelpCommands() {
     recovery->menuAction()->setVisible(false);
     auto* about = addMenuItem("aboutChoscorDB", tr("About ChoscorDB"));
     about->setMenuRole(QAction::AboutRole);
+#ifdef Q_OS_MACOS
+    about->setIcon(applicationMenuIcon("info.circle"));
+#endif
     connect(about, &QAction::triggered, this, [this] {
         auto* dialog = findChild<ConfirmationDialog*>("aboutChoscorDBDialog");
         if (!dialog) {
@@ -238,6 +248,7 @@ void MainWindow::addHelpCommands() {
             dialog = new ConfirmationDialog(QMessageBox::NoIcon, tr("About ChoscorDB"), text,
                                             QMessageBox::Ok, this);
             dialog->setObjectName("aboutChoscorDBDialog");
+            dialog->showAppMark();
             dialog->setAttribute(Qt::WA_DeleteOnClose);
         }
         dialog->open();
@@ -253,7 +264,7 @@ void MainWindow::fillRowsMenu(QMenu& menu) {
         return findChild<QAction*>(name, Qt::FindDirectChildrenOnly);
     };
     for (const auto id : rowCommands) {
-        if (id == GridCommand::ApplyEdits || id == GridCommand::ChooseColumns)
+        if (id == GridCommand::ApplyEdits || id == GridCommand::RowPanel)
             menu.addSeparator();
         auto* action = menu.addAction(QString());
         action->setObjectName(QStringLiteral("rows_") + QueryWorkspace::gridCommandId(id));
@@ -273,6 +284,14 @@ void MainWindow::syncRowsMenu(QMenu& menu) {
             (results ? results : workspace_)
                 ->describeGridCommand(static_cast<GridCommand>(action->data().toInt()), *action,
                                       results != nullptr);
+}
+void MainWindow::enableNumberedTabs() {
+    auto* numbers = findChild<QMenu*>("goToTabMenu", Qt::FindDirectChildrenOnly);
+    QList<MenuCommand> numbered;
+    for (int number = 1; number <= numberedTabs; ++number)
+        numbered.append({numbers->actions().at(number - 1),
+                         [this, number] { return number <= editors_->count(); }});
+    enableWhileOpen(numbers, numbered);
 }
 namespace {
 QStringList cursorCommands() {
@@ -337,6 +356,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
         fill(menuBar()->addMenu(tr("&Database")), "databaseMenu",
              {{"command_switch_connection", "editConnection", "disconnectConnection"},
               {"command_switch_database", "command_manage_databases", "refreshSidebar"},
+              {"searchData"},
               {"backupDatabase", "restoreDatabase"}});
     auto* window =
         fill(menuBar()->addMenu(tr("&Window")), "windowMenu",
@@ -397,17 +417,13 @@ void MainWindow::arrangeMenus(const Ui& ui) {
                     }},
                    {action("disconnectConnection"), connected},
                    {action("command_manage_databases"), connected},
+                   {action("searchData"), connected},
                    {action("backupDatabase"), connected},
                    {action("restoreDatabase"), connected}});
     enableWhileOpen(window, {{action("command_next_tab"), severalTabs},
                              {action("command_previous_tab"), severalTabs},
                              {action("listEditorTabs"), [this] { return editors_->count() > 0; }}});
-    auto* numbers = findChild<QMenu*>("goToTabMenu", Qt::FindDirectChildrenOnly);
-    QList<MenuCommand> numbered;
-    for (int number = 1; number <= numberedTabs; ++number)
-        numbered.append({numbers->actions().at(number - 1),
-                         [this, number] { return number <= editors_->count(); }});
-    enableWhileOpen(numbers, numbered);
+    enableNumberedTabs();
     connect(editors_, &QTabWidget::currentChanged, this, &MainWindow::syncTabCommands);
     connect(screens_, &QStackedWidget::currentChanged, this, &MainWindow::syncTabCommands);
 }

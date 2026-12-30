@@ -16,7 +16,7 @@ QList<QueryParameter> QueryParameters::find(const QString& sql, const QString& d
     QList<QueryParameter> result;
     const auto bytes = sql.toUtf8();
     for (const auto& parameter : sql_parameters(utf8View(bytes), toRust(driver), toRust(sqlMode)))
-        result.append({fromRust(parameter.name), fromRust(parameter.kind), {}});
+        result.append(QueryParameter{fromRust(parameter.name), fromRust(parameter.kind), {}});
     return result;
 }
 ParameterizedSql QueryParameters::apply(const QString& sql, const QList<QueryParameter>& values,

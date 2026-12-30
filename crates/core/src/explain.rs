@@ -1,5 +1,7 @@
-use crate::plan_timing::{RawTiming, StepTiming, finish};
-use choscordb_driver_api::{GridEditDriver, MeasuredPlan, MeasuredPlanFormat, Row, Value};
+use crate::plan_timing::{StepTiming, finish};
+use choscordb_driver_api::{
+    GridEditDriver, MeasuredPlan, MeasuredPlanFormat, MeasuredSteps, Row, StepMeasurement, Value,
+};
 use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
 
@@ -19,7 +21,7 @@ pub struct PlanNode {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Step {
     pub node: PlanNode,
-    pub raw: Option<RawTiming>,
+    pub raw: Option<StepMeasurement>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -123,6 +125,7 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<PlanReport,
 pub fn parse_measured(format: MeasuredPlanFormat, rows: &[Row]) -> Result<PlanReport, String> {
     let mut steps = Vec::new();
     let total = match format {
+        MeasuredPlanFormat::DriverSteps => return Err(UNREADABLE.into()),
         MeasuredPlanFormat::PostgresJson => {
             let plans = json_cell(rows, 0)?;
             let plan = plans.get(0).ok_or(UNREADABLE)?;
@@ -187,7 +190,7 @@ pub(crate) fn push(steps: &mut Vec<Step>, node: PlanNode) -> Result<(), String> 
 pub(crate) fn push_measured(
     steps: &mut Vec<Step>,
     node: PlanNode,
-    raw: Option<RawTiming>,
+    raw: Option<StepMeasurement>,
 ) -> Result<(), String> {
     if steps.len() >= MAX_PLAN_NODES {
         return Err(format!("The plan has more than {MAX_PLAN_NODES} steps."));
@@ -256,38 +259,53 @@ fn plan_number(value: &Value) -> Result<String, String> {
     }
 }
 
+fn driver_node(row: &Row) -> Result<PlanNode, String> {
+    let [
+        Value::Integer(depth),
+        Value::Text(operation),
+        Value::Text(target),
+        cost,
+        estimate,
+        detail,
+    ] = row.as_slice()
+    else {
+        return Err(UNREADABLE.into());
+    };
+    let detail = match detail {
+        Value::Text(detail) => detail.split_whitespace().collect::<Vec<_>>().join(" "),
+        Value::Null => String::new(),
+        _ => return Err(UNREADABLE.into()),
+    };
+    Ok(PlanNode {
+        depth: u32::try_from(*depth).map_err(|_| UNREADABLE)?,
+        operation: operation.clone(),
+        target: target.clone(),
+        cost: plan_number(cost)?,
+        rows: plan_number(estimate)?,
+        detail,
+        timing: None,
+    })
+}
+
 fn driver_plan(rows: &[Row], nodes: &mut Vec<Step>) -> Result<(), String> {
-    for row in rows {
-        let [
-            Value::Integer(depth),
-            Value::Text(operation),
-            Value::Text(target),
-            cost,
-            estimate,
-            detail,
-        ] = row.as_slice()
-        else {
-            return Err(UNREADABLE.into());
-        };
-        let detail = match detail {
-            Value::Text(detail) => detail.split_whitespace().collect::<Vec<_>>().join(" "),
-            Value::Null => String::new(),
-            _ => return Err(UNREADABLE.into()),
-        };
-        push(
-            nodes,
-            PlanNode {
-                depth: u32::try_from(*depth).map_err(|_| UNREADABLE)?,
-                operation: operation.clone(),
-                target: target.clone(),
-                cost: plan_number(cost)?,
-                rows: plan_number(estimate)?,
-                detail,
-                timing: None,
-            },
-        )?;
+    rows.iter()
+        .try_for_each(|row| push(nodes, driver_node(row)?))
+}
+
+pub(crate) fn measured_steps(plan: MeasuredSteps) -> Result<PlanReport, String> {
+    let mut steps = Vec::new();
+    for step in plan.steps {
+        push_measured(&mut steps, driver_node(&step.plan)?, step.measurement)?;
     }
-    Ok(())
+    if steps.is_empty() {
+        return Err(UNREADABLE.into());
+    }
+    let mut report = finish(steps, plan.total_ms);
+    if !plan.note.is_empty() {
+        report.summary.push(' ');
+        report.summary.push_str(plan.note);
+    }
+    Ok(report)
 }
 
 fn scalar(value: Option<&Json>) -> String {
@@ -321,11 +339,11 @@ const POSTGRES_DETAILS: [&str; 7] = [
     "Group Key",
 ];
 
-fn postgres_timing(plan: &Map<String, Json>, processes: f64) -> Option<RawTiming> {
+fn postgres_timing(plan: &Map<String, Json>, processes: f64) -> Option<StepMeasurement> {
     let number = |key: &str| plan.get(key).and_then(Json::as_f64);
     let name = |key: &str| plan.get(key).and_then(Json::as_str);
     let loops = number("Actual Loops")?;
-    Some(RawTiming {
+    Some(StepMeasurement {
         with_children_ms: number("Actual Total Time").map(|time| time * loops / processes),
         rows: number("Actual Rows").map(|rows| rows * loops),
         loops,
@@ -333,7 +351,7 @@ fn postgres_timing(plan: &Map<String, Json>, processes: f64) -> Option<RawTiming
             .and_then(|name| name.strip_prefix("CTE "))
             .map(str::to_owned),
         reads: name("CTE Name").map(str::to_owned),
-        ..RawTiming::default()
+        ..StepMeasurement::default()
     })
 }
 
@@ -400,13 +418,13 @@ fn duckdb_measured(plan: &Json, steps: &mut Vec<Step>) -> Result<(), String> {
     children(plan, "children").try_for_each(|child| duckdb_measured(child, steps))
 }
 
-fn duckdb_timing(plan: &Map<String, Json>) -> Option<RawTiming> {
+fn duckdb_timing(plan: &Map<String, Json>) -> Option<StepMeasurement> {
     let seconds = plan.get("timing").and_then(Json::as_f64)?;
-    Some(RawTiming {
+    Some(StepMeasurement {
         own_ms: Some(seconds * 1000.0),
         rows: plan.get("intermediate_rows").and_then(Json::as_f64),
         loops: 1.0,
-        ..RawTiming::default()
+        ..StepMeasurement::default()
     })
 }
 
@@ -464,7 +482,7 @@ fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<Step>) -> Result<(), Str
     Ok(())
 }
 
-fn mariadb_timing(key: &str, fields: &Map<String, Json>) -> Option<RawTiming> {
+fn mariadb_timing(key: &str, fields: &Map<String, Json>) -> Option<StepMeasurement> {
     let number = |name: &str| fields.get(name).and_then(Json::as_f64);
     let loops = number("r_loops")?;
     let total = number("r_total_time_ms");
@@ -480,14 +498,14 @@ fn mariadb_timing(key: &str, fields: &Map<String, Json>) -> Option<RawTiming> {
     } else {
         Some(parts.iter().sum())
     };
-    Some(RawTiming {
+    Some(StepMeasurement {
         own_ms: own.filter(|_| !block),
         with_children_ms: total.filter(|_| block),
         rows: number("r_rows")
             .map(|rows| rows * loops)
             .or_else(|| number("r_output_rows")),
         loops,
-        ..RawTiming::default()
+        ..StepMeasurement::default()
     })
 }
 

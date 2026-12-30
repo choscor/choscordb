@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 898,
+    "event lines": 893,
     "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
@@ -65,7 +65,7 @@
     "execute lines": 126
   },
   "crates/core/src/result_predicate.rs": {
-    "Predicates::new lines": 159,
+    "Predicates::new lines": 146,
     "parse_literal_list lines": 82
   },
   "crates/core/src/result_view.rs": {
@@ -229,7 +229,7 @@
   "crates/driver-postgres/src/lib.rs": {
     "CancelSignal::send_cancel lines": 85,
     "PostgresDriver::connect_native lines": 129,
-    "open_session lines": 106
+    "open_session lines": 94
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
@@ -264,7 +264,7 @@
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
     "execute lines": 222,
-    "run lines": 159
+    "run lines": 149
   },
   "crates/export/src/chunked.rs": {
     "deferred lines": 254,
@@ -365,10 +365,10 @@
     "MainWindow::connectLifecycle lines": 396
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 115
+    "MainWindow::arrangeMenus lines": 112
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 342
+    "MainWindow::connectNavigator lines": 316
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,
@@ -390,7 +390,7 @@
     "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 633
+    "MainWindow::buildUi lines": 626
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 506
@@ -398,14 +398,14 @@
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
     "NavigatorController::lookupObject lines": 151,
-    "NavigatorController::populateContextMenu lines": 299
+    "NavigatorController::populateContextMenu lines": 297
   },
   "desktop/app/navigator_controller_search.cpp": {
     "NavigatorController::advanceQuickObjectSearch lines": 122,
     "NavigatorController::advanceSearch lines": 77
   },
   "desktop/app/object_data_workspace.cpp": {
-    "ObjectDataWorkspace::ObjectDataWorkspace lines": 161
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
   },
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 246,
@@ -416,7 +416,7 @@
     "PinnedTreeModel::PinnedTreeModel lines": 75
   },
   "desktop/app/query_workspace.cpp": {
-    "QueryWorkspace::QueryWorkspace lines": 239,
+    "QueryWorkspace::QueryWorkspace lines": 162,
     "QueryWorkspace::runDocument lines": 91,
     "QueryWorkspace::updateActions lines": 79
   },
@@ -436,9 +436,6 @@
     "QueryWorkspace::appendJsonViewActions lines": 96,
     "QueryWorkspace::handleRowJsonEvent lines": 62,
     "QueryWorkspace::requestRowJsonChunk lines": 75
-  },
-  "desktop/app/result_column_header.h": {
-    "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/app/updater_windows_linux.cpp": {
     "NativeUpdater::NativeUpdater lines": 83
@@ -544,6 +541,9 @@
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
     "SshHostKeyDialog::SshHostKeyDialog lines": 100
   },
+  "desktop/widgets/result_column_header/result_column_header.h": {
+    "ResultColumnHeader::paintSection lines": 118
+  },
   "desktop/widgets/search_panel/search_panel.cpp": {
     "SearchPanel::SearchPanel lines": 102,
     "SearchPanel::find lines": 62,
@@ -553,7 +553,7 @@
     "StructureEditor::StructureEditor lines": 79
   },
   "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 112
+    "TableExportDialog::TableExportDialog lines": 106
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134

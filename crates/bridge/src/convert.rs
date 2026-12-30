@@ -214,6 +214,17 @@ fn profiles_imported(
     settled(event, request_token, "profiles_imported")
 }
 
+fn sql_file_counts(
+    e: &mut ffi::BridgeEvent,
+    run: choscordb_core::ExportId,
+    statements: u64,
+    failed: u64,
+) {
+    e.id = pack(run);
+    e.exported_rows = statements;
+    e.exported_tables = failed;
+}
+
 fn request_failed(
     e: &mut ffi::BridgeEvent,
     request_token: u64,
@@ -241,6 +252,54 @@ fn backup_finished(
     e.id = pack(run);
     e.object = kept.map(restored_with_copy).unwrap_or_default();
     "backup_finished"
+}
+
+fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
+    match event {
+        Event::BackupOutput { run, line } => {
+            e.id = pack(run);
+            e.object = line;
+            "backup_output"
+        }
+        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "backup_failed"
+        }
+        Event::MigrationProgress {
+            run,
+            table,
+            completed,
+            total,
+            rows,
+        } => {
+            e.id = pack(run);
+            e.object = table;
+            e.exported_tables = completed;
+            e.export_table_total = total;
+            e.exported_rows = rows;
+            "migration_progress"
+        }
+        Event::MigrationFinished {
+            run,
+            tables,
+            rows,
+            notes,
+        } => {
+            e.id = pack(run);
+            e.exported_tables = tables;
+            e.exported_rows = rows;
+            e.warnings = notes;
+            "migration_finished"
+        }
+        Event::MigrationFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "migration_failed"
+        }
+        _ => "unknown",
+    }
 }
 
 pub fn event(
@@ -629,6 +688,11 @@ pub fn event(
             error(&mut e, err);
             "table_export_failed"
         }
+        Event::DataSearch { search, update } => {
+            e.id = pack(search);
+            e.search = crate::data_search::update(*update);
+            "data_search"
+        }
         Event::SqlFileProgress {
             run,
             statements,
@@ -636,9 +700,7 @@ pub fn event(
             bytes,
             total_bytes,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
-            e.exported_tables = failed;
+            sql_file_counts(&mut e, run, statements, failed);
             e.exported_bytes = bytes;
             e.total_bytes = total_bytes;
             "sql_file_progress"
@@ -649,9 +711,7 @@ pub fn event(
             failed,
             errors,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
-            e.exported_tables = failed;
+            sql_file_counts(&mut e, run, statements, failed);
             e.warnings = errors;
             "sql_file_finished"
         }
@@ -660,22 +720,16 @@ pub fn event(
             statements,
             error: err,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
+            sql_file_counts(&mut e, run, statements, 0);
             error(&mut e, err);
             "sql_file_failed"
         }
-        Event::BackupOutput { run, line } => {
-            e.id = pack(run);
-            e.object = line;
-            "backup_output"
-        }
-        Event::BackupFinished { run, kept } => backup_finished(&mut e, run, kept.as_deref()),
-        Event::BackupFailed { run, error: err } => {
-            e.id = pack(run);
-            error(&mut e, err);
-            "backup_failed"
-        }
+        job @ (Event::BackupOutput { .. }
+        | Event::BackupFinished { .. }
+        | Event::BackupFailed { .. }
+        | Event::MigrationProgress { .. }
+        | Event::MigrationFinished { .. }
+        | Event::MigrationFailed { .. }) => database_job(&mut e, job),
         Event::TableImportProgress {
             import,
             rows,

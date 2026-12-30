@@ -1,0 +1,52 @@
+[
+  {
+    "fault": "A time-out counts as searched.",
+    "find": "s = \"Searching\" /\\ e = \"Unfinished\" -> <<\"Choosing\", \"Partial\">>",
+    "replace": "s = \"Searching\" /\\ e = \"Unfinished\" -> <<\"Choosing\", c>>"
+  },
+  {
+    "fault": "A lost table counts as searched.",
+    "find": "s = \"Searching\" /\\ e = \"Lost\" -> <<\"Reopening\", \"Partial\">>",
+    "replace": "s = \"Searching\" /\\ e = \"Lost\" -> <<\"Reopening\", c>>"
+  },
+  {
+    "fault": "The match limit ends as complete.",
+    "find": "e = \"Capped\" -> <<\"Incomplete\", \"Partial\">>",
+    "replace": "e = \"Capped\" -> <<\"Complete\", c>>"
+  },
+  {
+    "fault": "Coverage is ignored at the end.",
+    "find": "<<IF c = \"Full\" THEN \"Complete\" ELSE \"Incomplete\", c>>",
+    "replace": "<<\"Complete\", c>>"
+  },
+  {
+    "fault": "A cancel ends as complete.",
+    "find": "s \\in Active /\\ e = \"Cancel\" -> <<\"Cancelled\", c>>",
+    "replace": "s \\in Active /\\ e = \"Cancel\" -> <<\"Complete\", c>>"
+  },
+  {
+    "fault": "A new session forgets the lost table.",
+    "find": "e = \"Reopened\" -> <<\"Choosing\", c>>",
+    "replace": "e = \"Reopened\" -> <<\"Choosing\", \"Full\">>"
+  },
+  {
+    "fault": "An ended search can end again.",
+    "find": "s \\in Active /\\ e = \"Broken\"",
+    "replace": "s # \"Ready\" /\\ e = \"Broken\""
+  },
+  {
+    "fault": "A cancel leaves the waiting tables out of the report.",
+    "find": "        THEN reported' = reported \\cup Waiting \\cup Current",
+    "replace": "        THEN reported' = reported \\cup Current"
+  },
+  {
+    "fault": "A cancel is not noticed between tables.",
+    "find": "    /\\ phase \\in {\"Listing\", \"Choosing\", \"Searching\", \"Reopening\"} /\\ cancelled",
+    "replace": "    /\\ phase = \"Listing\" /\\ cancelled"
+  },
+  {
+    "fault": "A closed connection is not noticed.",
+    "find": "    \\/ NoticeClose \\/ EndByEngine\nNext",
+    "replace": "Next"
+  }
+]

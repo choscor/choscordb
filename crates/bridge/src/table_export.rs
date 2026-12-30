@@ -120,6 +120,15 @@ fn single(value: &str, field: &str) -> Result<char, TableExportError> {
     }
 }
 
+pub(crate) fn export_object(object: &ffi::TableExportObjectDto) -> TableExportObject {
+    TableExportObject {
+        object_id: object.object_id.clone(),
+        qualified_name: object.qualified_name.clone(),
+        kind: object.kind.clone(),
+        relation_subtype: object.relation_subtype.clone(),
+    }
+}
+
 fn request(dto: &ffi::TableExportRequestDto) -> Result<TableExportRequest, TableExportError> {
     let options = |message: &str| TableExportError::new(TableExportField::Options, message);
     let format = match dto.format.as_str() {
@@ -152,16 +161,7 @@ fn request(dto: &ffi::TableExportRequestDto) -> Result<TableExportRequest, Table
     }
     Ok(TableExportRequest {
         driver: dto.driver.clone(),
-        objects: dto
-            .objects
-            .iter()
-            .map(|object| TableExportObject {
-                object_id: object.object_id.clone(),
-                qualified_name: object.qualified_name.clone(),
-                kind: object.kind.clone(),
-                relation_subtype: object.relation_subtype.clone(),
-            })
-            .collect(),
+        objects: dto.objects.iter().map(export_object).collect(),
         format,
         destination: if dto.folder {
             TableExportDestination::Folder {

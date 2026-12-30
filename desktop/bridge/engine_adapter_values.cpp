@@ -351,6 +351,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
+CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Warning);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Content);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Empty);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, NoMatch);
@@ -593,6 +594,10 @@ Presentation EngineAdapter::importPresentation(ExportState state, const QString&
 Presentation EngineAdapter::sqlFilePresentation(ExportState state, const QString& detail) {
     const auto bytes = detail.toUtf8();
     return fromDto(sql_file_presentation(static_cast<ExportStateDto>(state), utf8View(bytes)));
+}
+Presentation EngineAdapter::migrationPresentation(ExportState state, const QString& detail) {
+    const auto bytes = detail.toUtf8();
+    return fromDto(migration_presentation(static_cast<ExportStateDto>(state), utf8View(bytes)));
 }
 Presentation EngineAdapter::backupPresentation(ExportState state, bool restore,
                                                const QString& detail) {

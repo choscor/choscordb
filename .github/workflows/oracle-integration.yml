@@ -31,6 +31,7 @@ jobs:
           --health-retries 60
     env:
       CHOSCORDB_TEST_ORACLE: choscordb_test/choscordb_test_password@127.0.0.1:1521/FREEPDB1
+      CHOSCORDB_TEST_ORACLE_COPIES: choscordb_copies/choscordb_test_password@127.0.0.1:1521/FREEPDB1
       INSTANT_CLIENT_URL: https://download.oracle.com/otn_software/linux/instantclient/2390000/instantclient-basiclite-linux.x64-23.9.0.25.07.zip
       INSTANT_CLIENT_SHA256: 664a88e52f04ca787184a78b90ce09d34b1af919830be6973688219550e079b3
     steps:
@@ -48,7 +49,17 @@ jobs:
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/instantclient_23_9" >> "$GITHUB_ENV"
       - name: Run Oracle driver integration tests
         run: cargo test -p choscordb-driver-oracle --locked -- --include-ignored --test-threads=1
+      - name: Let the test user read the performance views
+        env:
+          ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: |
+          printf 'WHENEVER SQLERROR EXIT FAILURE\nALTER SESSION SET CONTAINER = FREEPDB1;\nGRANT SELECT_CATALOG_ROLE TO choscordb_test;\n' |
+            docker exec -i "$ORACLE_CONTAINER" sqlplus -s / as sysdba
       - name: Run Oracle core integration tests
         run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
+      - name: Create the user that receives the copies
+        env:
+          ORACLE_CONTAINER: ${{ job.services.oracle.id }}
+        run: docker exec "$ORACLE_CONTAINER" createAppUser choscordb_copies choscordb_test_password FREEPDB1
       - name: Show every Oracle column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored oracle_shows
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 oracle_shows oracle_copies

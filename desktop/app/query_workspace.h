@@ -41,6 +41,7 @@ class PendingBar;
 }
 class QuerySettingsController;
 class ResultFilterBar;
+class RowPanel;
 class EngineAdapter;
 class DeferredAssemblerJob;
 struct BridgeEvent;
@@ -87,6 +88,8 @@ class QueryWorkspace final : public QObject {
         ResultFilterBar* filter = nullptr;
         QString rowCommands = QStringLiteral("result");
         QWidget* header = nullptr;
+        RowPanel* rowPanel = nullptr;
+        QPushButton* rowPanelToggle = nullptr;
     };
     struct LiveConnection {
         quint64 id = 0;
@@ -105,9 +108,10 @@ class QueryWorkspace final : public QObject {
         PasteCells,
         Undo,
         Redo,
-        Copy
+        Copy,
+        RowPanel
     };
-    static constexpr std::size_t GridCommandCount = 13;
+    static constexpr std::size_t GridCommandCount = 14;
     static QList<ShortcutDescriptor> gridShortcuts();
     explicit QueryWorkspace(Widgets widgets, QObject* parent = nullptr);
     ~QueryWorkspace() override;
@@ -139,6 +143,7 @@ class QueryWorkspace final : public QObject {
     void exportResult();
     bool canStepPage(bool next) const;
     bool canExport() const;
+    void copyTables(quint64 connection, const QList<TableExportObject>& tables);
     void backupDatabase(std::optional<quint64> connection, bool restore);
     void showProfiles(const QString& profileId = {});
     void manageSavedProfile(const QString& profileId, const QString& action);
@@ -194,6 +199,7 @@ class QueryWorkspace final : public QObject {
     void connectionReady(quint64 connection);
     void databaseSwitched(quint64 connection);
     void databaseRestored(quint64 connection);
+    void tablesCopied(quint64 connection);
     void gridShortcutsChanged();
     void connectionNotice(const QString& notice);
     void documentTargetChanged();
@@ -278,7 +284,21 @@ class QueryWorkspace final : public QObject {
     QAction* gridAction(GridCommand command) const;
     QString gridBlockedReason(GridCommand command) const;
     std::optional<GridCommand> gridCommandForKey(QKeyCombination key) const;
+    QTableView* cellView(const QObject* part) const;
+    bool insideCellEditor(const QWidget* part) const;
     bool commitInlineEditor(QWidget* part);
+    void setupCellView(QTableView& view);
+    void showCellMenu(QTableView& view, const QPoint& point);
+    void openCellDetail(const QModelIndex& index);
+    QModelIndex modelIndex(const QTableView& view, const QModelIndex& index) const;
+    void setupRowPanel();
+    void showCellViews(bool shown);
+    QTableView* rowPanelFields() const;
+    void toggleRowPanel();
+    void syncRowPanelAction();
+    void selectOnlyCurrentCell();
+    void restorePanelRow();
+    std::optional<ResultTableModel::RowIdentity> panelRow_;
     void duplicateRow(const QModelIndex& index);
     void discardStagedEdits();
     QModelIndex gridTarget() const;

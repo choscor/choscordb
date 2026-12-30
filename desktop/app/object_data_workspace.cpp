@@ -125,15 +125,8 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     cancelButton->setButtonSize(design::ButtonSize::IconSmall);
     cancelButton->setDesignIcon(design::Icon::Cancel);
     actions->addWidget(cancelButton);
-    actions->addWidget(pane.exportResult);
-    QWidget* previous = timeMode_;
-    for (QWidget* next :
-         {static_cast<QWidget*>(asOf_), static_cast<QWidget*>(pane.filter),
-          static_cast<QWidget*>(pane.addRow), static_cast<QWidget*>(cancelButton),
-          static_cast<QWidget*>(pane.exportResult), static_cast<QWidget*>(pane.grid)}) {
-        setTabOrder(previous, next);
-        previous = next;
-    }
+    pane.addActionsTo(*actions);
+    pane.chainTabOrder({timeMode_, asOf_, pane.filter, pane.addRow, cancelButton});
     auto* run = new QAction(this);
     auto* runAll = new QAction(this);
     auto* cancel = new QAction(tr("Stop"), this);

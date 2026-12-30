@@ -288,6 +288,9 @@ pub trait DatabaseDriver: Send + Sync {
     fn structure_dialect(&self) -> Option<&'static dyn crate::StructureDialect> {
         None
     }
+    fn search_dialect(&self) -> Option<&'static dyn crate::SearchDialect> {
+        None
+    }
     fn measured_plan_format(&self) -> Option<crate::MeasuredPlanFormat> {
         None
     }
@@ -311,6 +314,9 @@ pub trait SessionOpener: Send + Sync {
 pub trait Connection: Send {
     fn sibling_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
         None
+    }
+    fn search_sessions(&self) -> Option<Arc<dyn SessionOpener>> {
+        self.sibling_sessions()
     }
     fn read_only_session_sql(&self) -> Option<&'static str> {
         None
@@ -455,6 +461,9 @@ pub trait Connection: Send {
         ))
     }
     async fn explain_plan_rows(&mut self, _statement: &str) -> Result<Option<Vec<Row>>> {
+        Ok(None)
+    }
+    async fn measure_plan(&mut self, _statement: &str) -> Result<Option<crate::MeasuredSteps>> {
         Ok(None)
     }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
