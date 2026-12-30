@@ -123,10 +123,13 @@ class FieldFocusFrame final : public QFocusFrame {
             color =
                 widget()->property("invalid").toBool() ? theme.colors.danger : theme.colors.brand;
         }
-        painter.setPen(QPen(color, focusSpec().ringWidth));
+        const auto field =
+            widget()->rect().translated(widget()->mapTo(parentWidget(), QPoint()) - pos());
+        const auto ring = pixelFrame(painter, field, focusSpec().ringWidth);
+        painter.setPen(QPen(color, ring.line));
         painter.setBrush(Qt::NoBrush);
-        const auto rounding = fieldRadius(*widget());
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5), rounding, rounding);
+        const qreal rounding = fieldRadius(*widget()) + ring.line / 2;
+        painter.drawRoundedRect(ring.around(), rounding, rounding);
     }
 };
 bool isField(const QWidget* widget) {

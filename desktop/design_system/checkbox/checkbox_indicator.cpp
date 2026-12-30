@@ -36,12 +36,11 @@ void paintKeyboardFocus(const QStyleOption* option, QPainter* painter, const QRe
     const auto ring = themeValue.canConvert<ResolvedTheme>()
                           ? themeValue.value<ResolvedTheme>().colors.brand
                           : option->palette.color(QPalette::Accent);
-    const qreal width = focusSpec().ringWidth;
-    painter->setPen(QPen(ring, width));
+    const auto frame = pixelFrame(*painter, shape, focusSpec().ringWidth);
+    painter->setPen(QPen(ring, frame.line));
     painter->setBrush(Qt::NoBrush);
-    const qreal offset = width / 2;
-    const auto outer = shape.adjusted(-offset, -offset, offset, offset);
-    painter->drawRoundedRect(outer, rounding + offset, rounding + offset);
+    const qreal ringRounding = rounding + frame.line / 2;
+    painter->drawRoundedRect(frame.around(), ringRounding, ringRounding);
 }
 }
 
