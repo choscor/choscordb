@@ -12,7 +12,7 @@ const SCOPE: &str = "SELECT SYS_CONTEXT('USERENV', 'SESSION_USER'), SYS_CONTEXT(
 const TRANSFORM: &str = "BEGIN DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'SEGMENT_ATTRIBUTES', FALSE); DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'SQLTERMINATOR', FALSE); DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'REF_CONSTRAINTS', FALSE); DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'EMIT_SCHEMA', FALSE); END;";
 const DEFAULT_TRANSFORM: &str =
     "BEGIN DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'DEFAULT'); END;";
-const OBJECTS: &str = "SELECT o.object_type, o.object_name FROM user_objects o WHERE o.generated = 'N' AND o.secondary = 'N' AND o.object_name NOT LIKE 'BIN$%' AND o.object_type NOT IN ('INDEX', 'LOB', 'TABLE PARTITION', 'TABLE SUBPARTITION', 'INDEX PARTITION', 'INDEX SUBPARTITION', 'LOB PARTITION', 'LOB SUBPARTITION', 'PACKAGE BODY', 'TYPE BODY') AND NOT (o.object_type = 'SEQUENCE' AND o.object_name IN (SELECT i.sequence_name FROM user_tab_identity_cols i)) AND NOT (o.object_type = 'TABLE' AND o.object_name IN (SELECT m.container_name FROM user_mviews m)) ORDER BY DECODE(o.object_type, 'SYNONYM', 0, 'SEQUENCE', 1, 'TYPE', 2, 'FUNCTION', 3, 'PACKAGE', 4, 'TABLE', 5, 'VIEW', 6, 'PROCEDURE', 7, 'MATERIALIZED VIEW', 8, 9), o.object_name";
+const OBJECTS: &str = "SELECT o.object_type, o.object_name, o.status FROM user_objects o WHERE o.generated = 'N' AND o.secondary = 'N' AND o.object_name NOT LIKE 'BIN$%' AND o.object_type NOT IN ('INDEX', 'LOB', 'TABLE PARTITION', 'TABLE SUBPARTITION', 'INDEX PARTITION', 'INDEX SUBPARTITION', 'LOB PARTITION', 'LOB SUBPARTITION', 'PACKAGE BODY', 'TYPE BODY') AND NOT (o.object_type = 'SEQUENCE' AND o.object_name IN (SELECT i.sequence_name FROM user_tab_identity_cols i)) AND NOT (o.object_type = 'TABLE' AND o.object_name IN (SELECT m.container_name FROM user_mviews m)) ORDER BY DECODE(o.object_type, 'SYNONYM', 0, 'SEQUENCE', 1, 'TYPE', 2, 'FUNCTION', 3, 'PACKAGE', 4, 'TABLE', 5, 'VIEW', 6, 'PROCEDURE', 7, 'MATERIALIZED VIEW', 8, 9), o.object_name";
 const NEEDS: &str = "SELECT DISTINCT d.type || ' ' || d.name, d.referenced_type || ' ' || d.referenced_name FROM user_dependencies d WHERE d.referenced_owner = USER AND d.type IN ('TYPE', 'TABLE', 'MATERIALIZED VIEW')";
 const BODIES: &str = "SELECT o.object_type, o.object_name FROM user_objects o WHERE o.object_type IN ('PACKAGE BODY', 'TYPE BODY')";
 const TABLES: &str = "SELECT t.table_name, CASE WHEN t.nested = 'YES' THEN 'it stores a nested table' WHEN t.cluster_name IS NOT NULL THEN 'it is in a cluster' WHEN t.table_name LIKE 'MLOG$\\_%' ESCAPE '\\' OR t.table_name LIKE 'RUPD$\\_%' ESCAPE '\\' THEN 'it is a materialized view log' WHEN x.table_name IS NOT NULL THEN 'it is an external table' WHEN t.iot_type = 'IOT_OVERFLOW' THEN '-' END, t.temporary FROM user_tables t LEFT JOIN user_external_tables x ON x.table_name = t.table_name UNION ALL SELECT o.table_name, 'it is a table of objects', 'N' FROM user_object_tables o";
@@ -135,6 +135,21 @@ impl Catalog {
             }
         }
         dependencies_first(&items, &needs)
+    }
+
+    fn check_synonyms(&self) -> Option<BackupObject> {
+        let create: Vec<String> = self
+            .objects
+            .iter()
+            .filter(|row| known(row, 0) == "SYNONYM" && known(row, 2) == "VALID")
+            .map(|row| format!("ALTER SYNONYM {} COMPILE", quote(known(row, 1))))
+            .collect();
+        (!create.is_empty()).then(|| BackupObject {
+            label: "the synonyms".to_owned(),
+            create,
+            after_rows: true,
+            ..BackupObject::default()
+        })
     }
 
     fn body(&self, kind: &str, name: &str) -> bool {
@@ -451,6 +466,7 @@ fn write(conn: &oracle::Connection, catalog: &Catalog) -> oracle::Result<BackupS
         writer.object(kind, name)?;
     }
     writer.script.objects.append(&mut writer.late);
+    writer.script.objects.extend(catalog.check_synonyms());
     Ok(writer.script)
 }
 
