@@ -10,8 +10,9 @@ struct PixelFrame {
     qreal line = 1;
 
     [[nodiscard]] QRectF center() const;
+    [[nodiscard]] QRectF around() const;
     [[nodiscard]] QRectF inner() const;
 };
 
-[[nodiscard]] PixelFrame pixelFrame(const QPainter& painter, const QRectF& bounds);
+[[nodiscard]] PixelFrame pixelFrame(const QPainter& painter, const QRectF& bounds, qreal width = 1);
 }

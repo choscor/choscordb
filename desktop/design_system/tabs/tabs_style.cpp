@@ -1,5 +1,6 @@
 #include "design_system/tabs/tabs_style.h"
 #include "design_system/fonts/fonts.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QFocusEvent>
 #include <QPainter>
@@ -124,11 +125,13 @@ void DocumentTabBar::paintEvent(QPaintEvent* event) {
     if (keyboardFocus_ && hasFocus() && currentIndex() >= 0) {
         painter.save();
         painter.setRenderHint(QPainter::Antialiasing);
-        const qreal ring = focusSpec().ringWidth;
-        painter.setPen(QPen(resolvedThemeForWidget(*this).colors.brand, ring));
+        const qreal inset = focusSpec().ringWidth / 2.0;
+        const auto ring = pixelFrame(
+            painter, QRectF(tabRect(currentIndex())).adjusted(inset, inset, -inset, -inset),
+            focusSpec().ringWidth);
+        painter.setPen(QPen(resolvedThemeForWidget(*this).colors.brand, ring.line));
         painter.setBrush(Qt::NoBrush);
-        const auto bounds = QRectF(tabRect(currentIndex())).adjusted(ring, ring, -ring, -ring);
-        painter.drawRoundedRect(bounds, radius(Radius::Small), radius(Radius::Small));
+        painter.drawRoundedRect(ring.center(), radius(Radius::Small), radius(Radius::Small));
         painter.restore();
     }
 }

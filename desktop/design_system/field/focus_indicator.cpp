@@ -1,4 +1,5 @@
 #include "design_system/field/focus_indicator.h"
+#include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QApplication>
 #include <QComboBox>
@@ -21,12 +22,11 @@ void paintRowFocusRing(QPainter& painter, const QStyleOption& option, const QWid
                        const QRectF& bounds, qreal cornerRadius) {
     if (!option.state.testFlag(QStyle::State_HasFocus) || !showsKeyboardFocus(option, widget))
         return;
-    const qreal ring = focusSpec().ringWidth;
+    const auto ring = pixelFrame(painter, bounds, focusSpec().ringWidth);
     painter.save();
-    painter.setPen(QPen(ringColor(&option, widget), ring));
+    painter.setPen(QPen(ringColor(&option, widget), ring.line));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(bounds.adjusted(ring / 2, ring / 2, -ring / 2, -ring / 2), cornerRadius,
-                            cornerRadius);
+    painter.drawRoundedRect(ring.center(), cornerRadius, cornerRadius);
     painter.restore();
 }
 void moveLostFocus(QWidget* area, std::function<QWidget*()> target) {
@@ -59,12 +59,10 @@ bool drawFocusIndicator(QStyle::PrimitiveElement element, const QStyleOption* op
                 if (primary)
                     color = resolvedThemeForWidget(*button).colors.white;
             }
-            painter->setPen(QPen(color, focusSpec().ringWidth));
+            const auto ring = pixelFrame(*painter, option->rect, focusSpec().ringWidth);
+            painter->setPen(QPen(color, ring.line));
             painter->setBrush(Qt::NoBrush);
-            const qreal ring = focusSpec().ringWidth;
-            painter->drawRoundedRect(
-                QRectF(option->rect).adjusted(ring / 2, ring / 2, -ring / 2, -ring / 2),
-                radius(Radius::Medium), radius(Radius::Medium));
+            painter->drawRoundedRect(ring.center(), radius(Radius::Medium), radius(Radius::Medium));
             painter->restore();
         }
         return true;
