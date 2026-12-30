@@ -1,5 +1,6 @@
 use crate::{FilterCondition, FilterOperator, value_matches};
 use choscordb_driver_api::{Column, DriverError, ErrorKind, Value};
+use choscordb_sqlite_counters::quiet;
 use rusqlite::{Connection, params_from_iter, types::Value as SqlValue};
 
 fn invalid(message: impl ToString) -> DriverError {
@@ -68,28 +69,33 @@ pub(crate) struct Predicates {
     steps: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
+fn limited_database(max_value_bytes: usize) -> Result<Connection, DriverError> {
+    let database = Connection::open_in_memory()
+        .and_then(quiet)
+        .map_err(invalid)?;
+    use rusqlite::limits::Limit;
+    for (limit, value) in [
+        (
+            Limit::SQLITE_LIMIT_LENGTH,
+            i32::try_from(max_value_bytes).unwrap_or(i32::MAX),
+        ),
+        (Limit::SQLITE_LIMIT_SQL_LENGTH, 65_536),
+        (Limit::SQLITE_LIMIT_EXPR_DEPTH, 100),
+        (Limit::SQLITE_LIMIT_VDBE_OP, 100_000),
+        (Limit::SQLITE_LIMIT_COMPOUND_SELECT, 10),
+    ] {
+        database.set_limit(limit, value).map_err(invalid)?;
+    }
+    Ok(database)
+}
+
 impl Predicates {
     pub(crate) fn new(
         columns: &[Column],
         filters: &[FilterCondition],
         max_value_bytes: usize,
     ) -> Result<Self, DriverError> {
-        let mut database = Connection::open_in_memory()
-            .and_then(choscordb_sqlite_counters::quiet)
-            .map_err(invalid)?;
-        use rusqlite::limits::Limit;
-        for (limit, value) in [
-            (
-                Limit::SQLITE_LIMIT_LENGTH,
-                i32::try_from(max_value_bytes).unwrap_or(i32::MAX),
-            ),
-            (Limit::SQLITE_LIMIT_SQL_LENGTH, 65_536),
-            (Limit::SQLITE_LIMIT_EXPR_DEPTH, 100),
-            (Limit::SQLITE_LIMIT_VDBE_OP, 100_000),
-            (Limit::SQLITE_LIMIT_COMPOUND_SELECT, 10),
-        ] {
-            database.set_limit(limit, value).map_err(invalid)?;
-        }
+        let mut database = limited_database(max_value_bytes)?;
         let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let progress = steps.clone();
         database

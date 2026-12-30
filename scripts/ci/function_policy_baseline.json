@@ -65,7 +65,7 @@
     "execute lines": 126
   },
   "crates/core/src/result_predicate.rs": {
-    "Predicates::new lines": 159,
+    "Predicates::new lines": 146,
     "parse_literal_list lines": 82
   },
   "crates/core/src/result_view.rs": {
@@ -264,7 +264,7 @@
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
     "execute lines": 222,
-    "run lines": 159
+    "run lines": 149
   },
   "crates/export/src/chunked.rs": {
     "deferred lines": 254,
