@@ -69,8 +69,7 @@ CompletionPage CompletionService::complete(const QString& source, quint64 cursor
     const auto bytes = source.toUtf8();
     if (cursor > quint64(bytes.size()))
         return {};
-    const auto result =
-        complete_sql(*d_->catalog, utf8View(bytes), cursor, requested);
+    const auto result = complete_sql(*d_->catalog, utf8View(bytes), cursor, requested);
     CompletionPage page;
     page.valid = result.valid;
     page.partial = result.partial;
