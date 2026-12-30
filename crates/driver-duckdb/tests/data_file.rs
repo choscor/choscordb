@@ -39,13 +39,19 @@ fn values(rows: &[Row]) -> Vec<Vec<Value>> {
     rows.iter().map(|row| row.to_vec()).collect()
 }
 
+const QUOTED_NAME: &str = if cfg!(windows) {
+    "it's 'new' sales"
+} else {
+    "it's \"new\" sales"
+};
+
 #[tokio::test]
 #[ignore = "requires the DuckDB engine"]
 async fn a_csv_file_opens_as_a_view_with_typed_columns() {
     let folder = tempfile::tempdir().unwrap();
     let file = write(
         folder.path(),
-        "it's \"new\" sales.csv",
+        &format!("{QUOTED_NAME}.csv"),
         "id,o'clock,zip,day\r\n1,\"a, b\",007,31/12/2026\r\n2,,010,01/01/2027\r\n",
     );
     let mut db = open(&file).await;
@@ -69,7 +75,10 @@ async fn a_csv_file_opens_as_a_view_with_typed_columns() {
     );
     let counted = query(
         &mut *db,
-        "SELECT count(*) FROM \"it's \"\"new\"\" sales\" WHERE \"o'clock\" IS NULL",
+        &format!(
+            "SELECT count(*) FROM \"{}\" WHERE \"o'clock\" IS NULL",
+            QUOTED_NAME.replace('"', "\"\"")
+        ),
     )
     .await
     .unwrap();

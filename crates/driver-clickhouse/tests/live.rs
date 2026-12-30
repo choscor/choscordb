@@ -527,7 +527,7 @@ async fn inserted_rows_are_saved_together() {
         .await
         .unwrap_err();
     assert!(
-        error.message.contains("the first 1 rows stay"),
+        error.message.contains("so the first change is saved."),
         "{}",
         error.message
     );
