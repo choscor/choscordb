@@ -20,4 +20,4 @@ runs:
       run: cargo test -p choscordb-core --test duckdb --locked -- --include-ignored
     - name: Show every DuckDB column type
       shell: bash
-      run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored duckdb_shows
+      run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 duckdb_shows duckdb_copies

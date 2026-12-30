@@ -135,6 +135,8 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/table_export_dialog/table_export_dialog.cpp
   desktop/widgets/table_import_dialog/table_import_dialog.cpp
   desktop/widgets/backup_dialog/backup_dialog.cpp
+  desktop/widgets/migration_dialog/migration_dialog.cpp
+  desktop/widgets/table_checklist/table_checklist.cpp
   desktop/widgets/sql_file_dialog/sql_file_dialog.cpp
   desktop/widgets/data_search_dialog/data_search_dialog.cpp
   desktop/widgets/text_prompt_dialog/text_prompt_dialog.cpp

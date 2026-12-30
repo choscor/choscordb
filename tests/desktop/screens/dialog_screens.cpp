@@ -4,6 +4,7 @@
 #include "screens/screen_catalog.h"
 #include "widgets/backup_dialog/backup_dialog.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
+#include "widgets/migration_dialog/migration_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/query_parameters_dialog/query_parameters_dialog.h"
@@ -212,6 +213,16 @@ const QList<Screen>& dialogScreens() {
              return stage.showDialog(new BackupDialog(
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
+         }},
+        {"copy-tables",
+         [](ScreenStage& stage) {
+             const MigrationSource source{stage.connection(),
+                                          "Shop",
+                                          {{"customers", "\"main\".\"customers\"", "table", {}},
+                                           {"orders", "\"main\".\"orders\"", "table", {}}}};
+             const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", {}}};
+             return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
+                                                         targets, &stage.window()));
          }},
         {"value-detail", openValueDetail},
         {"text-prompt", openPrompt},

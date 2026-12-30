@@ -94,7 +94,7 @@ pub(crate) fn allows_null(data_type: &str) -> bool {
     }
 }
 
-pub(crate) fn nullable_type(data_type: &str) -> Result<String, String> {
+pub fn nullable_type(data_type: &str) -> Result<String, String> {
     if allows_null(data_type) {
         return Ok(data_type.to_owned());
     }

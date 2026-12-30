@@ -5,13 +5,13 @@
 class QCheckBox;
 class QComboBox;
 class QLineEdit;
-class QListWidget;
 class QWidget;
 namespace choscordb {
 namespace design {
 class Button;
 class FieldValidation;
 }
+class TableChecklist;
 struct BridgeEvent;
 class TableExportDialog final : public TransferDialog {
     Q_OBJECT
@@ -44,7 +44,7 @@ class TableExportDialog final : public TransferDialog {
     design::Button* browse_ = nullptr;
     QWidget* patternRow_;
     QLineEdit* pattern_;
-    QListWidget* tables_;
+    TableChecklist* tables_;
     design::FieldValidation* tablesValidation_ = nullptr;
     design::FieldValidation* optionsValidation_ = nullptr;
     design::FieldValidation* validation_ = nullptr;

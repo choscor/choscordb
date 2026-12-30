@@ -610,6 +610,7 @@ impl PostgresDriver {
         .await
     }
 }
+const PASSWORD_MISSING: &str = "password missing";
 fn inspect<S, T>(
     mut connection: tokio_postgres::Connection<S, T>,
 ) -> (
@@ -628,21 +629,27 @@ where
         futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
     )
 }
+fn wants_password(error: &tokio_postgres::Error) -> bool {
+    std::error::Error::source(error).is_some_and(|cause| cause.to_string() == PASSWORD_MISSING)
+}
+fn connection_error(endpoint: &Endpoint, error: tokio_postgres::Error) -> DriverError {
+    if error.as_db_error().is_some() {
+        let mut error = normalize(error);
+        if error.kind != ErrorKind::Authentication {
+            error.kind = ErrorKind::Connection;
+        }
+        error
+    } else if let Some(failure) = tls::failure(&endpoint.tls_policy, &error) {
+        failure
+    } else if wants_password(&error) {
+        endpoint.server.password_missing()
+    } else {
+        endpoint.server.connection_failure(&error)
+    }
+}
 async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let e = &*endpoint;
-    let connection_error = |error: tokio_postgres::Error| {
-        if error.as_db_error().is_some() {
-            let mut error = normalize(error);
-            if error.kind != ErrorKind::Authentication {
-                error.kind = ErrorKind::Connection;
-            }
-            error
-        } else if let Some(failure) = tls::failure(&e.tls_policy, &error) {
-            failure
-        } else {
-            e.server.connection_failure(&error)
-        }
-    };
+    let connection_error = |error| connection_error(e, error);
     let (client, (exclusive_portal, mut messages)) = if let Some(settings) = &e.ssh {
         let stream = ssh::Stream::open_with_keys(
             settings,
