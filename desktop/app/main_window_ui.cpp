@@ -567,15 +567,8 @@ MainWindow::Ui MainWindow::buildUi() {
     headerLayout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding));
     headerLayout->addWidget(pane.editReason);
     headerLayout->addWidget(pane.addRow);
-    headerLayout->addWidget(pane.exportResult);
-    QWidget* previous = resultTabs;
-    for (QWidget* next :
-         {static_cast<QWidget*>(statementResults), static_cast<QWidget*>(pane.filter),
-          static_cast<QWidget*>(pane.addRow), static_cast<QWidget*>(pane.exportResult),
-          static_cast<QWidget*>(pane.grid)}) {
-        setTabOrder(previous, next);
-        previous = next;
-    }
+    pane.addActionsTo(*headerLayout);
+    pane.chainTabOrder({resultTabs, statementResults, pane.filter, pane.addRow});
     resultAreaLayout->addWidget(header);
     resultAreaLayout->addWidget(pane.views, 1);
     const auto footerRow = buildResultFooterRow(pane.footer);

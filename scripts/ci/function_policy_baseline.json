@@ -390,7 +390,7 @@
     "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 638
+    "MainWindow::buildUi lines": 631
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 519
@@ -405,7 +405,7 @@
     "NavigatorController::advanceSearch lines": 77
   },
   "desktop/app/object_data_workspace.cpp": {
-    "ObjectDataWorkspace::ObjectDataWorkspace lines": 161
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
   },
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 246,
@@ -416,7 +416,7 @@
     "PinnedTreeModel::PinnedTreeModel lines": 75
   },
   "desktop/app/query_workspace.cpp": {
-    "QueryWorkspace::QueryWorkspace lines": 239,
+    "QueryWorkspace::QueryWorkspace lines": 162,
     "QueryWorkspace::runDocument lines": 92,
     "QueryWorkspace::updateActions lines": 79
   },
@@ -436,9 +436,6 @@
     "QueryWorkspace::appendJsonViewActions lines": 96,
     "QueryWorkspace::handleRowJsonEvent lines": 62,
     "QueryWorkspace::requestRowJsonChunk lines": 75
-  },
-  "desktop/app/result_column_header.h": {
-    "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/app/updater_windows_linux.cpp": {
     "NativeUpdater::NativeUpdater lines": 83
@@ -546,6 +543,9 @@
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
     "SshHostKeyDialog::SshHostKeyDialog lines": 100
+  },
+  "desktop/widgets/result_column_header/result_column_header.h": {
+    "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
     "SearchPanel::SearchPanel lines": 102,

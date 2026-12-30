@@ -203,8 +203,9 @@ fn grid_commands_use_their_snake_case_ids_and_round_trip() {
         (ShortcutCommand::GridUndo, "grid_undo"),
         (ShortcutCommand::GridRedo, "grid_redo"),
         (ShortcutCommand::GridPasteCells, "grid_paste_cells"),
+        (ShortcutCommand::GridRowPanel, "grid_row_panel"),
     ];
-    assert_eq!(ShortcutCommand::ALL.len(), 67);
+    assert_eq!(ShortcutCommand::ALL.len(), 68);
     for (command, id) in grid {
         assert!(ShortcutCommand::ALL.contains(&command));
         assert_eq!(

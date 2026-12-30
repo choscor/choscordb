@@ -169,12 +169,13 @@ class WorkspaceShortcutsTest : public QObject {
                               "command_minify_sql", "command_toggle_line_comment",
                               "command_toggle_block_comment", "-", ">queryRowLimitMenu",
                               ">querySafetyLevelMenu", "stopOnFirstError"}));
-        QCOMPARE(menus["Rows"],
-                 QStringList({"rows_grid_add_row", "rows_grid_duplicate_row", "rows_grid_edit_cell",
-                              "rows_grid_set_null", "rows_grid_delete_rows",
-                              "rows_grid_restore_rows", "-", "rows_grid_apply_edits",
-                              "rows_grid_discard_edits", "-", "rows_grid_choose_columns",
-                              "command_reload_tab", "command_next_page", "command_previous_page"}));
+        QCOMPARE(
+            menus["Rows"],
+            QStringList({"rows_grid_add_row", "rows_grid_duplicate_row", "rows_grid_edit_cell",
+                         "rows_grid_set_null", "rows_grid_delete_rows", "rows_grid_restore_rows",
+                         "-", "rows_grid_apply_edits", "rows_grid_discard_edits", "-",
+                         "rows_grid_row_panel", "rows_grid_choose_columns", "command_reload_tab",
+                         "command_next_page", "command_previous_page"}));
         QCOMPARE(menus["Database"],
                  QStringList({"command_switch_connection", "editConnection", "disconnectConnection",
                               "-", "command_switch_database", "command_manage_databases",

@@ -69,6 +69,8 @@ void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const 
                          const Colors& colors);
 void paintCellChangeMark(QPainter& painter, const QRect& cell, const QModelIndex& index,
                          const Colors& colors);
+enum class RejectedDraft { KeepOpen, Close };
+bool commitCellEditor(QTableView& table, RejectedDraft rejected);
 void configureDataTable(QTableView& table);
 void fitColumnsToContents(QTableView& table);
 ResultTableDelegate* configureResultTable(QTableView& table);

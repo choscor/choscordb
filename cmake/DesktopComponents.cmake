@@ -96,6 +96,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_table_transfer.cpp
   desktop/models/shortcut_catalog.cpp
   desktop/models/history_model.cpp
+  desktop/models/row_field_model.cpp
   desktop/models/result_table_model.cpp
   desktop/models/result_table_model_copy_bridge.cpp
   desktop/models/result_table_model_set_value.cpp
@@ -115,6 +116,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/preferences_dialog/preferences_dialog.cpp
   desktop/widgets/search_panel/search_panel.cpp
   desktop/widgets/filter_field/filter_field.cpp
+  desktop/widgets/row_panel/row_panel.cpp
   desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
   desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
@@ -195,6 +197,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/query_workspace_events.cpp
   desktop/app/query_workspace_lifecycle.cpp
   desktop/app/query_workspace_view.cpp
+  desktop/app/query_workspace_row_panel.cpp
   desktop/app/query_workspace_columns.cpp
   desktop/app/query_workspace_set_value.cpp
   desktop/app/query_workspace_statements.cpp
