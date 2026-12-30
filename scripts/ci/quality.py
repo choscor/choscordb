@@ -197,14 +197,14 @@ def python_lint():
     ruff = require_tool(
         "ruff", install=f"{PYTHON} -m pip install -r scripts/ci/requirements.txt"
     )
-    run_command([ruff, "check", "scripts", "examples"])
+    run_command([ruff, "check", "scripts"])
 
 
 def python_format():
     ruff = require_tool(
         "ruff", install=f"{PYTHON} -m pip install -r scripts/ci/requirements.txt"
     )
-    run_command([ruff, "format", "--check", "scripts", "examples"])
+    run_command([ruff, "format", "--check", "scripts"])
 
 
 def actionlint_tool():

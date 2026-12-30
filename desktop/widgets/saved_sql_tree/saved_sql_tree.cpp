@@ -14,7 +14,7 @@ namespace {
 constexpr auto SavedSqlMimeType = "application/x-choscordb-saved-sql";
 }
 
-SavedSqlTree::SavedSqlTree(QWidget* parent) : QTreeWidget(parent) {
+SavedSqlTree::SavedSqlTree(QWidget* parent) : NavigationTreeWidget(parent) {
     setDragEnabled(true);
     setAcceptDrops(true);
     setDropIndicatorShown(false);
@@ -45,7 +45,7 @@ void SavedSqlTree::startDrag(Qt::DropActions) {
         return;
     auto* drag = new QDrag(this);
     drag->setMimeData(mimeData({item}));
-    const auto row = visualItemRect(item);
+    const auto row = rowRect(indexFromItem(item));
     drag->setPixmap(viewport()->grab(row));
     drag->setHotSpot(viewport()->mapFromGlobal(QCursor::pos()) - row.topLeft());
     drag->exec(Qt::MoveAction);
@@ -71,8 +71,12 @@ QRect SavedSqlTree::dropTargetRect() const {
         return {};
     if (!dropTarget_->folder.isValid())
         return viewport()->rect();
-    const auto row = visualRect(dropTarget_->folder);
-    return {0, row.top(), viewport()->width(), row.height()};
+    return rowRect(dropTarget_->folder);
+}
+
+QRect SavedSqlTree::rowRect(const QModelIndex& index) const {
+    const auto row = visualRect(index);
+    return highlightRect(row.top(), row.height()).toAlignedRect();
 }
 
 void SavedSqlTree::setDropTarget(std::optional<DropTarget> target) {
@@ -83,12 +87,12 @@ void SavedSqlTree::setDropTarget(std::optional<DropTarget> target) {
 }
 
 void SavedSqlTree::dragEnterEvent(QDragEnterEvent* event) {
-    QTreeWidget::dragEnterEvent(event);
+    NavigationTreeWidget::dragEnterEvent(event);
     dragMoveEvent(event);
 }
 
 void SavedSqlTree::dragMoveEvent(QDragMoveEvent* event) {
-    QTreeWidget::dragMoveEvent(event);
+    NavigationTreeWidget::dragMoveEvent(event);
     auto target = dropTargetAt(event->position().toPoint(), *event->mimeData());
     if (!target) {
         setDropTarget(std::nullopt);
@@ -103,7 +107,7 @@ void SavedSqlTree::dragMoveEvent(QDragMoveEvent* event) {
 
 void SavedSqlTree::dragLeaveEvent(QDragLeaveEvent* event) {
     setDropTarget(std::nullopt);
-    QTreeWidget::dragLeaveEvent(event);
+    NavigationTreeWidget::dragLeaveEvent(event);
 }
 
 void SavedSqlTree::dropEvent(QDropEvent* event) {
@@ -128,7 +132,7 @@ void SavedSqlTree::dropEvent(QDropEvent* event) {
 }
 
 void SavedSqlTree::paintEvent(QPaintEvent* event) {
-    QTreeWidget::paintEvent(event);
+    NavigationTreeWidget::paintEvent(event);
     if (!dropTarget_)
         return;
     QPainter painter(viewport());

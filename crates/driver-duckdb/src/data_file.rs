@@ -34,6 +34,16 @@ impl Access {
         }
     }
 
+    pub(crate) fn require_backup(self) -> Result<()> {
+        match self {
+            Self::Database => Ok(()),
+            Self::DataFile => Err(DriverError::new(
+                ErrorKind::Unsupported,
+                "ChoscorDB does not change a data file. To keep a backup, copy the file.",
+            )),
+        }
+    }
+
     pub(crate) fn require_database(self) -> Result<()> {
         match self {
             Self::Database => Ok(()),

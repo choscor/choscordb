@@ -1,4 +1,4 @@
-use choscordb_bridge::{ffi, sql_execution_gate, sql_execution_range};
+use choscordb_bridge::{ffi, job_gate, sql_execution_gate, sql_execution_range};
 
 fn gate(safety: &str, sql: &str) -> ffi::SqlGateDto {
     let range = sql_execution_range(sql, 0, 0, 0, ffi::ExecutionScope::All, "postgres", "");
@@ -24,4 +24,37 @@ fn safety_levels_decide_how_statements_run() {
     let unknown = sql_execution_gate("loose", true, false);
     assert_eq!(unknown.decision, "reject");
     assert_eq!(unknown.message, "Unknown safety level");
+}
+
+#[test]
+fn each_job_asks_and_refuses_in_its_own_words() {
+    let restore = job_gate("", ffi::GatedJobDto::Restore);
+    assert_eq!(restore.decision, "confirm");
+    assert_eq!(restore.title, "Restore database?");
+    assert_eq!(
+        restore.message,
+        "The restore can replace or delete the data that this database has now."
+    );
+    assert_eq!(restore.accept, "Restore");
+    let refused = job_gate("read_only", ffi::GatedJobDto::Restore);
+    assert_eq!(refused.decision, "reject");
+    assert_eq!(
+        refused.message,
+        "This connection is read-only. A restore can change data."
+    );
+    assert_eq!(job_gate("", ffi::GatedJobDto::Backup).decision, "run");
+    assert_eq!(
+        job_gate("read_only", ffi::GatedJobDto::Backup).decision,
+        "run"
+    );
+    let backup = job_gate("confirm_all", ffi::GatedJobDto::Backup);
+    assert_eq!(
+        (backup.decision.as_str(), backup.title.as_str()),
+        ("confirm", "Back up database?")
+    );
+    let file = job_gate("", ffi::GatedJobDto::SqlFile);
+    assert_eq!(
+        (file.title.as_str(), file.accept.as_str()),
+        ("Run SQL file?", "Run SQL file")
+    );
 }

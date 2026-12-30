@@ -8,9 +8,9 @@ description: Release ChoscorDB with three verified platform packages from one ta
 
 The procedure, the commands and the publication rules are in these pages. Follow them in order:
 
-1. [macOS release](../../../docs/release-macos.md): version, package, verify, tag, notes and publisher.
-2. [Windows and Linux release](../../../docs/release-windows-linux.md): candidates, clean-machine checks, update key and feed deployment.
-3. [Release rules and lessons](../../../docs/release-lessons.md): checks before the tag, tag replacement and rollout report.
+1. [macOS release](macos.md): version, package, verify, tag, notes and publisher.
+2. [Windows and Linux release](windows-linux.md): candidates, clean-machine checks, update key and feed deployment.
+3. [Release rules and lessons](lessons.md): checks before the tag, tag replacement and rollout report.
 
 The scripts refuse most unsafe steps. Do not work around a refusal; find its cause.
 
@@ -26,7 +26,7 @@ If the scope is missing, prepare the notes and the verified packages, then ask f
 - Keep credentials in Keychain, tool configuration or environment variables, outside Git.
 - Fetch the remote and check for divergence before a release change. Do not reset, stash, discard or commit unrelated work.
 - Treat a network or authentication failure as an error, not as a missing tag or Release.
-- Replace an unpublished tag only with explicit user approval. [Tags and assets](../../../docs/release-lessons.md#tags-and-assets) gives the procedure.
+- Replace an unpublished tag only with explicit user approval. [Tags and assets](lessons.md#tags-and-assets) gives the procedure.
 
 ## New build or existing build
 
@@ -38,6 +38,31 @@ Stage only the version, the lockfile, the changelog and release fixes, with expl
 For an existing build, select its manifest explicitly.
 Do not change its version, build it again or tag the current HEAD.
 Use its `source_commit` and get quality evidence for that exact commit.
+
+## Release gate
+
+`release-gate.yml` runs only the checks that no other run did for the release commit.
+It builds the tagged packages, and it runs the heavy load, the crash tests and the dependency advisories.
+It does not repeat the full suite or the weekly checks (`dynamic-analysis.yml` and `fuzz.yml`). `release_evidence.py` makes sure that they are green:
+
+- Each workflow of the full suite must have a green run on `main` for the exact release commit. If a run is in progress, the gate fails.
+- The newest completed run of each weekly check on `main` must be green. It must not be older than 10 days.
+
+Start it on the tag, not on a branch:
+
+```sh
+gh workflow run release-gate.yml --ref vX.Y.Z
+```
+
+- It refuses a ref that is not a stable `vX.Y.Z` tag on a commit of `main`.
+- `Release gate passed` fails if one workflow fails, is cancelled or does not run.
+- `publish.py` refuses a release when the newest gate run of the source commit is not green. A dry run does the same check.
+- If `release_evidence.py` refuses the commit, it names the run. Fix the cause or run that workflow again. Then run the failed jobs of the gate again.
+- A new push to `main` cancels the runs of the commit before it. Run the cancelled workflows again if that commit is the release commit.
+- `test_workflows.py` makes sure that the gate calls each workflow, or that `release_evidence.py` requires its run.
+- Only the macOS package needs a macOS runner. If GitHub drops that job, run the failed jobs of the gate again.
+- The run also keeps the Windows and Linux candidates as artifacts.
+- For a large change to memory, threads or file formats, start the two weekly workflows on `main` before the tag.
 
 ## Public content
 

@@ -18,7 +18,6 @@ SOURCE_ROOTS = (
     "cmake",
     "crates",
     "desktop",
-    "docs",
     "scripts",
     "tests",
 )

@@ -7,6 +7,7 @@ pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };
 pub use data_file::{data_file_name, data_file_of_profile, data_file_profile};
+pub mod backup_machine;
 pub mod connection_machine;
 mod deferred;
 mod event_channel;
@@ -84,7 +85,7 @@ mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, plan_backup,
+    backup_output_line, kept_copy, plan_backup, restored_with_copy,
 };
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};

@@ -214,6 +214,12 @@ async fn a_data_file_stays_unchanged() {
         assert_eq!(error.kind, ErrorKind::Unsupported, "{sql}");
         assert!(error.message.contains("only reads a data file"), "{sql}");
     }
+    let backup = folder.path().join("backup.duckdb");
+    let error = db.copy_database(&backup).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported);
+    assert!(!backup.exists());
+    let error = db.restore_database(&file).await.unwrap_err();
+    assert!(error.message.contains("only reads a data file"));
     for sql in [
         "SUMMARIZE a",
         "DESCRIBE a",

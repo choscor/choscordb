@@ -51,7 +51,7 @@ impl Jobs {
         | Event::TableImportFailed { import: id, .. }
         | Event::SqlFileFinished { run: id, .. }
         | Event::SqlFileFailed { run: id, .. }
-        | Event::BackupFinished { run: id }
+        | Event::BackupFinished { run: id, .. }
         | Event::BackupFailed { run: id, .. } = event
             && let Some(job) = self.running.remove(*id)
         {

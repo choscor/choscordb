@@ -13,6 +13,7 @@ DATA_SAFETY_FILES = (
     "crates/core/src/actor/backup.rs",
     "crates/core/src/actor/table_import.rs",
     "crates/core/src/backup.rs",
+    "crates/core/src/backup_machine.rs",
     "crates/core/src/database_action.rs",
     "crates/core/src/actor/sql_file.rs",
     "crates/core/src/edit_outcome.rs",

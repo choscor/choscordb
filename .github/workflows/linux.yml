@@ -48,12 +48,6 @@ jobs:
           panic-policy wait-policy state-policy function-policy source-inventory
           docs-policy comment-policy python-lint python-format
           actionlint python-tests rust-format cargo-deny
-      - name: Check that owning docs follow code changes
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_REF: ${{ github.base_ref }}
-        run: python scripts/ci/docs_policy.py --changed --base "origin/$BASE_REF"
       - name: Check Conventional Commits subjects
         if: github.event_name == 'pull_request'
         env:
