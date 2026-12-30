@@ -240,6 +240,54 @@ fn backup_finished(
     "backup_finished"
 }
 
+fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
+    match event {
+        Event::BackupOutput { run, line } => {
+            e.id = pack(run);
+            e.object = line;
+            "backup_output"
+        }
+        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "backup_failed"
+        }
+        Event::MigrationProgress {
+            run,
+            table,
+            completed,
+            total,
+            rows,
+        } => {
+            e.id = pack(run);
+            e.object = table;
+            e.exported_tables = completed;
+            e.export_table_total = total;
+            e.exported_rows = rows;
+            "migration_progress"
+        }
+        Event::MigrationFinished {
+            run,
+            tables,
+            rows,
+            notes,
+        } => {
+            e.id = pack(run);
+            e.exported_tables = tables;
+            e.exported_rows = rows;
+            e.warnings = notes;
+            "migration_finished"
+        }
+        Event::MigrationFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "migration_failed"
+        }
+        _ => "unknown",
+    }
+}
+
 pub fn event(
     event: Event,
     leases: &std::sync::Mutex<Arena<choscordb_core::PageLease>>,
@@ -663,17 +711,12 @@ pub fn event(
             error(&mut e, err);
             "sql_file_failed"
         }
-        Event::BackupOutput { run, line } => {
-            e.id = pack(run);
-            e.object = line;
-            "backup_output"
-        }
-        Event::BackupFinished { run, kept } => backup_finished(&mut e, run, kept.as_deref()),
-        Event::BackupFailed { run, error: err } => {
-            e.id = pack(run);
-            error(&mut e, err);
-            "backup_failed"
-        }
+        job @ (Event::BackupOutput { .. }
+        | Event::BackupFinished { .. }
+        | Event::BackupFailed { .. }
+        | Event::MigrationProgress { .. }
+        | Event::MigrationFinished { .. }
+        | Event::MigrationFailed { .. }) => database_job(&mut e, job),
         Event::TableImportProgress {
             import,
             rows,

@@ -538,6 +538,26 @@ QAction* NavigatorController::addRetryAction(QMenu* menu) {
     refresh->setObjectName("refreshFailedRow");
     return refresh;
 }
+void NavigatorController::addTableListActions(QMenu* menu, const QPersistentModelIndex& index) {
+    auto* exportTables = menu->addAction(tr("Export tables…"));
+    exportTables->setObjectName("exportTables");
+    connect(exportTables, &QAction::triggered, this, [this, index] {
+        if (index.isValid() && index.model() == model_)
+            emit tableExportRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
+                                      loadedRelations(index));
+    });
+    auto* copyTables = menu->addAction(tr("Copy tables to another database…"));
+    copyTables->setObjectName("copyTables");
+    connect(copyTables, &QAction::triggered, this, [this, index] {
+        if (!index.isValid() || index.model() != model_)
+            return;
+        auto tables = loadedRelations(index);
+        tables.removeIf([](const TableExportObject& object) {
+            return !EngineAdapter::migrationCopies(object);
+        });
+        emit tableCopyRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(), tables);
+    });
+}
 void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& sourceIndex) {
     if (!menu || !sourceIndex.isValid() || sourceIndex.model() != model_)
         return;
@@ -641,15 +661,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         });
     }
     if (traits.searchDescends && !traits.relation && !traits.connection &&
-        index.data(NavigatorModel::ChildrenLoadedRole).toBool()) {
-        auto* exportTables = menu->addAction(tr("Export tables…"));
-        exportTables->setObjectName("exportTables");
-        connect(exportTables, &QAction::triggered, this, [this, index] {
-            if (index.isValid() && index.model() == model_)
-                emit tableExportRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
-                                          loadedRelations(index));
-        });
-    }
+        index.data(NavigatorModel::ChildrenLoadedRole).toBool())
+        addTableListActions(menu, index);
     if (SqlTemplateService::createParent(driver, objectKind)) {
         auto* importNew = menu->addAction(tr("Import into new table…"));
         importNew->setObjectName("importNewTable");
@@ -738,17 +751,22 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                                                    qualifiedName, subtype);
                 });
     }
-    if (traits.relation) {
-        auto* exportAction = menu->addAction(tr("Export…"));
-        exportAction->setObjectName("exportObject");
-        connect(
-            exportAction, &QAction::triggered, this,
-            [this, requestStillMatches, connection, objectId, qualifiedName, objectKind, subtype] {
-                if (requestStillMatches())
-                    emit tableExportRequested(connection,
-                                              {{objectId, qualifiedName, objectKind, subtype}});
-            });
-    }
+    const TableExportObject relation{objectId, qualifiedName, objectKind, subtype};
+    const auto addRelationAction = [&](const QString& label, const char* name, auto signal) {
+        auto* action = menu->addAction(label);
+        action->setObjectName(name);
+        connect(action, &QAction::triggered, this,
+                [this, requestStillMatches, connection, relation, signal] {
+                    if (requestStillMatches())
+                        emit(this->*signal)(connection, {relation});
+                });
+    };
+    if (traits.relation)
+        addRelationAction(tr("Export…"), "exportObject",
+                          &NavigatorController::tableExportRequested);
+    if (traits.relation && EngineAdapter::migrationCopies(relation))
+        addRelationAction(tr("Copy to another database…"), "copyTable",
+                          &NavigatorController::tableCopyRequested);
     if (traits.relation) {
         auto* importAction = menu->addAction(tr("Import…"));
         importAction->setObjectName("importObject");

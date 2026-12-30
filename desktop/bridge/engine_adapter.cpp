@@ -880,8 +880,6 @@ SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& 
 }
 SqlGate EngineAdapter::jobGate(const QString& safety, GatedJob job) {
     const auto bytes = safety.toUtf8();
-    return gateFrom(job_gate(utf8View(bytes), job == GatedJob::Backup    ? GatedJobDto::Backup
-                                              : job == GatedJob::Restore ? GatedJobDto::Restore
-                                                                         : GatedJobDto::SqlFile));
+    return gateFrom(job_gate(utf8View(bytes), static_cast<GatedJobDto>(job)));
 }
 }

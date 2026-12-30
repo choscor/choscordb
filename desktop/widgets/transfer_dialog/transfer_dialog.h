@@ -33,6 +33,7 @@ class TransferDialog : public DialogShell {
                                                     const QString& detail) const = 0;
     [[nodiscard]] virtual QList<QWidget*> inputs() const = 0;
     [[nodiscard]] virtual bool canStart() const;
+    [[nodiscard]] virtual bool staysOpen() const;
     virtual void start() = 0;
     virtual void cancel();
     virtual void updateActions();

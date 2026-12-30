@@ -3,6 +3,7 @@ mod connection;
 mod data_search;
 mod grid_edit;
 mod history;
+mod migration;
 mod operations;
 mod panel;
 mod plan;

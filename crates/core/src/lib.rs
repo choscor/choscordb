@@ -37,7 +37,10 @@ pub use saved_sql::{
 mod hot_cache;
 mod jobs;
 pub use hot_cache::CacheUsage;
+mod migration;
+pub use migration::{MAX_MIGRATION_TABLES, MigrationLimit, MigrationRequest};
 mod memory;
+pub mod migration_machine;
 pub use memory::{LEASE_BOOKKEEPING_BYTES, MemoryUsage, PageLease, PageMemoryConfig, lease_fits};
 mod object_action;
 mod result_export;
@@ -164,6 +167,7 @@ pub use choscordb_storage::{
     toggle_hidden_column,
 };
 mod store;
+use actor::transfer::{Migration, Transfer};
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
 use choscordb_driver_api::*;
 pub use protocol::*;
@@ -179,6 +183,8 @@ use tokio::{
     runtime::Runtime,
     sync::{mpsc, watch},
 };
+
+const MIGRATION_PAGES: usize = 4;
 
 struct ConnectionSlot {
     driver: &'static str,
@@ -575,7 +581,7 @@ impl Engine {
         &mut self,
         connection: ConnectionId,
         failed: impl FnOnce(ExportId, DriverError) -> Event + Send + 'static,
-        command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
+        command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> Transfer,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
         if self.jobs.is_busy(connection, jobs::Lane::Session) {
@@ -592,7 +598,7 @@ impl Engine {
             .map_err(map_send)?;
         let (id, cancellation) = self.jobs.start((connection, jobs::Lane::Session), failed);
         permit.send(actor::Request {
-            command: command(id, cancellation),
+            command: actor::Command::Transfer(command(id, cancellation)),
         });
         Ok(id)
     }
@@ -608,7 +614,7 @@ impl Engine {
                 table: String::new(),
                 error,
             },
-            |export, cancellation| actor::Command::ExportTables {
+            |export, cancellation| Transfer::ExportTables {
                 export,
                 targets,
                 cancellation,
@@ -627,7 +633,7 @@ impl Engine {
                 row: None,
                 error,
             },
-            |import, cancellation| actor::Command::ImportTable {
+            |import, cancellation| Transfer::ImportTable {
                 import,
                 request: Box::new(request),
                 cancellation,
@@ -646,7 +652,7 @@ impl Engine {
                 statements: 0,
                 error,
             },
-            |run, cancellation| actor::Command::RunSqlFile {
+            |run, cancellation| Transfer::RunSqlFile {
                 run,
                 request,
                 cancellation,
@@ -662,13 +668,79 @@ impl Engine {
         self.start_transfer(
             connection,
             |run, error| Event::BackupFailed { run, error },
-            |run, cancellation| actor::Command::Backup {
+            |run, cancellation| Transfer::Backup {
                 run,
                 request: Box::new(request),
                 cancellation,
                 profile,
             },
         )
+    }
+    fn migration_product(
+        &self,
+        connection: ConnectionId,
+    ) -> std::result::Result<migration::plan::Product, SubmitError> {
+        let id = self
+            .connections
+            .get(connection)
+            .ok_or(SubmitError::StaleHandle)?
+            .driver;
+        let driver = choscordb_driver_api::GridEditDriver::from_id(id);
+        Ok(migration::plan::Product {
+            id,
+            driver: driver.ok_or(SubmitError::Unsupported)?,
+        })
+    }
+    pub fn start_migration(
+        &mut self,
+        source: ConnectionId,
+        target: ConnectionId,
+        request: MigrationRequest,
+    ) -> std::result::Result<ExportId, SubmitError> {
+        self.ensure_running()?;
+        if source == target || request.error().is_some() {
+            return Err(SubmitError::InvalidInput);
+        }
+        let products = (
+            self.migration_product(source)?,
+            self.migration_product(target)?,
+        );
+        if self.jobs.is_busy(source, jobs::Lane::Session) {
+            return Err(SubmitError::ResourceLimit);
+        }
+        let sending = self
+            .connections
+            .get(source)
+            .ok_or(SubmitError::StaleHandle)?
+            .commands
+            .clone()
+            .try_reserve_owned()
+            .map_err(map_send)?;
+        let (sender, messages) = mpsc::channel(MIGRATION_PAGES);
+        let mut stop = None;
+        let run = self.start_transfer(
+            target,
+            |run, error| Event::MigrationFailed { run, error },
+            |run, cancellation| {
+                stop = Some(cancellation.clone());
+                Transfer::Migration(Migration::In {
+                    run,
+                    products,
+                    messages,
+                    cancellation,
+                })
+            },
+        )?;
+        self.jobs.lend(source, run);
+        sending.send(actor::Request {
+            command: actor::Command::Transfer(Transfer::Migration(Migration::Out {
+                product: products.0,
+                request,
+                cancellation: stop.unwrap_or_default(),
+                sender,
+            })),
+        });
+        Ok(run)
     }
     pub fn start_data_search(
         &mut self,

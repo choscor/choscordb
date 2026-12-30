@@ -1,0 +1,67 @@
+[
+  {
+    "fault": "A cleanup drops a table of the user.",
+    "find": "known' = known \\cup {t}",
+    "replace": "known' = known \\cup {t} \\cup others"
+  },
+  {
+    "fault": "An existing table is used.",
+    "find": "/\\ t \\notin others /\\ mine' = mine \\cup {t}",
+    "replace": "/\\ mine' = mine \\cup {t}"
+  },
+  {
+    "fault": "The copy starts before each table exists.",
+    "find": "state = \"Creating\" /\\ known = Tables /\\ Fire(\"Done\")",
+    "replace": "state = \"Creating\" /\\ Fire(\"Done\")"
+  },
+  {
+    "fault": "A source that stops early counts as complete.",
+    "find": "state = \"Copying\" /\\ \\A t \\in Tables : sent[t] = \"All\"",
+    "replace": "state = \"Copying\""
+  },
+  {
+    "fault": "The row count is not compared.",
+    "find": "IF rows = sent THEN Fire(\"Done\") ELSE Fire(\"Refused\")",
+    "replace": "Fire(\"Done\")"
+  },
+  {
+    "fault": "A failed write is not undone.",
+    "find": "e \\in {\"Refused\", \"Stopped\"} -> \"Undoing\"",
+    "replace": "e \\in {\"Refused\", \"Stopped\"} -> \"Unchanged\""
+  },
+  {
+    "fault": "A lost session reports no change.",
+    "find": "IF m = \"DropCreated\" THEN \"Partial\"",
+    "replace": "IF m = \"DropCreated\" THEN \"Unchanged\""
+  },
+  {
+    "fault": "A lost commit reports no change.",
+    "find": "IF s = \"Committing\" THEN \"Unknown\" ELSE \"Unchanged\"",
+    "replace": "\"Unchanged\""
+  },
+  {
+    "fault": "A failed cleanup reports no change.",
+    "find": "IF m = \"OneTransaction\" THEN \"Unchanged\" ELSE \"Partial\"",
+    "replace": "\"Unchanged\""
+  },
+  {
+    "fault": "A cleanup forgets a table.",
+    "find": "mine' = mine \\ known /\\ linked'",
+    "replace": "mine' = mine \\ {1} /\\ linked'"
+  },
+  {
+    "fault": "The copy ends before it is saved.",
+    "find": "Linking |-> \"Committing\"",
+    "replace": "Linking |-> \"Finished\""
+  },
+  {
+    "fault": "The foreign keys are skipped.",
+    "find": "Checking |-> \"Linking\"",
+    "replace": "Checking |-> \"Committing\""
+  },
+  {
+    "fault": "A failed write waits without an end.",
+    "find": "e \\in {\"Refused\", \"Stopped\"} -> \"Undoing\"",
+    "replace": "e \\in {\"Refused\", \"Stopped\"} -> s"
+  }
+]

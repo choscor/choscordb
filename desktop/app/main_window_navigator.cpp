@@ -423,6 +423,11 @@ void MainWindow::connectDatabaseJobs() {
     connect(workspace_, &QueryWorkspace::databaseRestored, this, [this](quint64 connection) {
         refreshNavigatorAfterChange(connection, {}, tr("Restore ended"));
     });
+    connect(navigatorController_, &NavigatorController::tableCopyRequested, workspace_,
+            &QueryWorkspace::copyTables);
+    connect(workspace_, &QueryWorkspace::tablesCopied, this, [this](quint64 connection) {
+        refreshNavigatorAfterChange(connection, {}, tr("Copy ended"));
+    });
 }
 void MainWindow::attachTabsToConnection(quint64 connection) {
     const auto profileId = workspace_->profileIdForConnection(connection);
