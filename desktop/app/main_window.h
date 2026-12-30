@@ -177,6 +177,7 @@ class MainWindow final : public QMainWindow {
 #ifdef Q_OS_MACOS
     void updateNativeTitleBar();
     static void keepOneFullScreenItem();
+    static void nameSettingsItem();
 #endif
     quint64 profileListToken_ = 0;
     struct PendingBrowse {

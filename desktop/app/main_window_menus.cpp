@@ -134,6 +134,9 @@ void MainWindow::addTabCommands() {
     auto* settings =
         addCommand("preferences", tr("Settings…"), QKeySequence("Ctrl+,"), "preferences", false);
     settings->setMenuRole(QAction::PreferencesRole);
+#ifdef Q_OS_MACOS
+    settings->setIcon(applicationMenuIcon("gear"));
+#endif
     connect(settings, &QAction::triggered, this, [this] {
         if (allowDocumentChange())
             preferences_->open(PreferencesPage::Appearance);
