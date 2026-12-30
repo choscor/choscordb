@@ -41,7 +41,7 @@ pub use parameters::{
     Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
 };
 mod reads_only;
-pub use reads_only::reads_only;
+pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
 mod known_functions;
 pub use highlight::{HighlightKind, HighlightSpan, highlight};

@@ -178,7 +178,7 @@ class RowPanelWorkspaceTest : public QObject {
             editor = openEditor(pane, 1);
             QVERIFY(editor);
             editor->setText("fourth");
-            pane.panel->close();
+            pane.panel->hideRow();
             QCOMPARE(pane.model->index(3, 1).data().toString(), QString("fourth"));
             QCOMPARE(pane.model->pendingChanges().edited, quint64(2));
         });

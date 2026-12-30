@@ -65,7 +65,7 @@ fn screens_without_content_show_an_engine_owned_hint() {
         ),
         (
             PanelKind::Welcome,
-            "Welcome to ChoscorDB\nSelect a connection in the sidebar or create a new one.",
+            "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
         ),
         (
             PanelKind::ObjectSelection,

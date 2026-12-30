@@ -41,12 +41,17 @@
   },
   {
     "fault": "A cancel is not noticed between tables.",
-    "find": "    /\\ phase \\in {\"Listing\", \"Choosing\", \"Searching\", \"Reopening\"} /\\ cancelled",
-    "replace": "    /\\ phase = \"Listing\" /\\ cancelled"
+    "find": "    /\\ phase \\in {\"Listing\", \"Choosing\", \"Searching\", \"Reopening\"} /\\ signalled",
+    "replace": "    /\\ phase = \"Listing\" /\\ signalled"
   },
   {
     "fault": "A closed connection is not noticed.",
-    "find": "    \\/ NoticeClose \\/ EndByEngine\nNext",
+    "find": "    \\/ NoticeClose \\/ EndByEngine \\/ SignalByEngine\nNext",
     "replace": "Next"
+  },
+  {
+    "fault": "The engine signals the task before it records why the search ended.",
+    "find": "    /\\ recorded /\\ ~signalled /\\ signalled' = TRUE",
+    "replace": "    /\\ closing /\\ ~signalled /\\ signalled' = TRUE"
   }
 ]
