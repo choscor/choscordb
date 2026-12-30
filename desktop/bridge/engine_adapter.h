@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/assistant.h"
+#include "bridge/connection_import.h"
 #include "bridge/data_search.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
@@ -527,6 +528,12 @@ class EngineAdapter final : public QObject {
     void deleteProfile(const QString& id, quint64 token);
     static bool connectionUrlDetected(const QString& text);
     static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
+    static QList<ConnectionImportSource> connectionImportSources();
+    ConnectionImport readConnectionImport(const QString& path, const QList<SavedProfile>& saved);
+    void importConnections(const QList<quint32>& rows, bool passwords, quint64 token);
+    void undoConnectionImport(const QStringList& profiles, const QStringList& folders,
+                              quint64 token);
+    void forgetConnectionImport();
     static QString profileFolderNameError(const QList<ProfileFolder>& folders, const QString& id,
                                           const QString& name);
     void saveProfileFolder(const QString& id, const QString& name, const QString& profile,
@@ -824,6 +831,7 @@ class EngineAdapter final : public QObject {
     void profilesReady(quint64 token, const QList<choscordb::SavedProfile>& profiles,
                        const QList<choscordb::ProfileFolder>& folders);
     void profileFoldersChanged(quint64 token);
+    void profilesImported(quint64 token, const QStringList& profiles, const QStringList& folders);
     void profileSaved(quint64 token, const choscordb::SavedProfile& profile,
                       const QString& warning);
     void profileDeleted(quint64 token, const QString& id, const QString& warning);
@@ -862,7 +870,7 @@ class EngineAdapter final : public QObject {
     void trackHistoryClears();
     bool submitRecovery(quint64 token, const std::function<Submit()>& command,
                         bool duringShutdown = false);
-    void publishProfiles(const BridgeEvent& event);
+    void publishProfiles(const QString& kind, const BridgeEvent& event);
     void finishProfileSubmit(const Submit& submitted, quint64 token);
     void finishShutdown();
     struct Private;

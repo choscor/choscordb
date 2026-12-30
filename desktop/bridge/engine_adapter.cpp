@@ -280,10 +280,9 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             emit workspaceSaved(event.request_token);
         else if (kind == "recovery_failed")
             emit recoveryFailed(event.request_token, fromRust(event.error));
-        else if (kind == "profiles")
-            publishProfiles(event);
-        else if (kind == "profile_folders_changed")
-            emit profileFoldersChanged(event.request_token);
+        else if (kind == "profiles" || kind == "profile_folders_changed" ||
+                 kind == "profiles_imported")
+            publishProfiles(kind, event);
         else if (kind == "profile_saved" && event.profiles.size() == 1) {
             emit profileSaved(event.request_token, savedProfile(event.profiles[0]),
                               event.warnings.empty() ? QString{} : fromRust(event.warnings[0]));

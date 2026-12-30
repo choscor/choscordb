@@ -96,6 +96,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_profile_draft.cpp
   desktop/bridge/engine_adapter_profile_folders.cpp
   desktop/bridge/engine_adapter_connection_url.cpp
+  desktop/bridge/engine_adapter_connection_import.cpp
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp
   desktop/bridge/engine_adapter_table_transfer.cpp
@@ -141,6 +142,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/export_dialog/export_dialog.cpp
   desktop/widgets/table_export_dialog/table_export_dialog.cpp
   desktop/widgets/table_import_dialog/table_import_dialog.cpp
+  desktop/widgets/connection_import_dialog/connection_import_dialog.cpp
   desktop/widgets/backup_dialog/backup_dialog.cpp
   desktop/widgets/migration_dialog/migration_dialog.cpp
   desktop/widgets/table_checklist/table_checklist.cpp
