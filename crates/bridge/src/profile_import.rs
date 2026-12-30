@@ -3,7 +3,7 @@ use choscordb_core::connection_import::{
     self, ImportLocations, ImportPlan, ImportedConnection, SkippedConnection,
 };
 use choscordb_core::profile_draft::driver_form;
-use choscordb_core::{ConnectionProfile, ImportedIds, ProfileImport, result_export_dialects};
+use choscordb_core::{ConnectionProfile, ImportedIds, ProfileImport};
 use choscordb_driver_api::Secret;
 use std::path::Path;
 
@@ -121,13 +121,10 @@ fn entry(
 }
 
 fn driver_title(driver: &str) -> &str {
-    if driver == "mariadb" {
-        return "MariaDB";
-    }
-    result_export_dialects()
-        .iter()
-        .find(|(id, _)| *id == driver)
-        .map_or(driver, |(_, title)| title)
+    choscordb_driver_api::driver_catalog()
+        .into_iter()
+        .find(|entry| entry.id == driver)
+        .map_or(driver, |entry| entry.label)
 }
 
 fn address(draft: &choscordb_core::profile_draft::ProfileDraft) -> String {

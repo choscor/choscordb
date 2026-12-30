@@ -88,3 +88,20 @@ fn an_unknown_file_gives_the_error() {
             .contains("no connections")
     );
 }
+
+#[test]
+fn a_row_shows_the_name_of_each_database_without_sql() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("data-sources.json");
+    for engine in choscordb_driver_api::NosqlEngine::ALL {
+        let traits = engine.traits();
+        let source = serde_json::json!({"connections": {"a": {
+            "provider": traits.id, "driver": traits.id, "name": "Shop",
+            "configuration": {"host": "localhost", "port": "1234"}
+        }}});
+        std::fs::write(&file, source.to_string()).unwrap();
+        let import = connection_import_read(file.to_str().unwrap(), vec![]);
+        let shown = connection_import_shown(&import);
+        assert_eq!(shown.rows[0].driver, traits.label);
+    }
+}
