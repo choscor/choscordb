@@ -9,15 +9,13 @@
   ·
   <a href="https://github.com/choscor/choscordb/releases">Download</a>
   ·
-  <a href="docs/README.md">Documentation</a>
-  ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-    <img src="docs/images/screenshot-light.png" alt="ChoscorDB SQL editor, result grid and schema navigator" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/screenshot-dark.png">
+    <img src=".github/images/screenshot-light.png" alt="ChoscorDB SQL editor, result grid and schema navigator" width="900">
   </picture>
 </p>
 
@@ -55,7 +53,7 @@ python3 scripts/ci/quality.py native-dependencies
 python3 scripts/ci/quality.py native-build
 ```
 
-[docs/build.md](docs/build.md) gives the full build procedure.
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the full build procedure.
 
 ## Contributing
 

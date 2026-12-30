@@ -170,6 +170,25 @@ class CommentPolicyTest(unittest.TestCase):
             ],
         )
 
+    def test_reports_model_swift_and_markup_comments(self):
+        files = {
+            "desktop/a.svg": '<svg a="//">\n<!-- why -->\n</svg>\n',
+            "scripts/a.swift": 'let a = "//" // why\n/* a /* b */ c */\n',
+            "specs/a/A.cfg": "INVARIANT Safe \\* why\n",
+            "specs/a/A.tla": 'Next == x\' = "(*"\n(* a (* b *) c *)\nA == B \\* why\n',
+        }
+        self.assertEqual(
+            self.found(files),
+            [
+                "desktop/a.svg:2: comment",
+                "scripts/a.swift:1: comment",
+                "scripts/a.swift:2: comment",
+                "specs/a/A.cfg:1: comment",
+                "specs/a/A.tla:2: comment",
+                "specs/a/A.tla:3: comment",
+            ],
+        )
+
     def test_skips_vendored_build_and_unknown_files(self):
         files = {
             ".gitignore": "/build/\ntarget/\n/local-build/\n",

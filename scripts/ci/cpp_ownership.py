@@ -471,7 +471,7 @@ def main(argv=None):
                     f"{f['path']}:{f['line']}: {f['severity']} [{f['rule']}] {f['evidence']}"
                 )
         print(
-            "Scan coverage is not semantic compliance. Review findings require ownership review; see docs/architecture.md."
+            "Scan coverage is not semantic compliance. Review findings require ownership review; see CLAUDE.md."
         )
     return int(report["status"] != "pass")
 
