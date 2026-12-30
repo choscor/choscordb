@@ -122,7 +122,8 @@ impl CompletionCatalog {
     }
 
     fn shortest(&self, mut item: Completion) -> Completion {
-        if item.kind != CompletionKind::Snippet
+        if self.dialect.language().is_none()
+            && item.kind != CompletionKind::Snippet
             && let Some(path) = names(&item.insert_text)
         {
             item.insert_text = self.joined(&path);
@@ -211,8 +212,11 @@ impl CompletionCatalog {
     }
 
     pub fn complete(&self, sql: &str, cursor: usize, requested: bool) -> Option<CompletionReply> {
-        let range = completion_context(sql, cursor)?;
+        let range = completion_context(sql, cursor, self.dialect)?;
         let prefix = sql.get(range.clone())?;
+        if self.dialect.language().is_some() {
+            return self.listed(range.clone(), prefix, requested);
+        }
         let scope = completion_scope(sql, range.start, self.dialect);
         let tables: Vec<_> = scope
             .tables
@@ -238,7 +242,8 @@ impl CompletionCatalog {
         }
         reply.items = joins;
         reply.items.extend(self.columns(&scope, &tables, prefix));
-        let page = bounded_completions(prefix, &self.items, MAX_COMPLETION_RESULTS).ok()?;
+        let page =
+            bounded_completions(prefix, &self.items, MAX_COMPLETION_RESULTS, self.dialect).ok()?;
         reply.partial |= page.partial;
         let listed = ranked(&scope, &tables, page.items);
         reply.items.extend(listed.into_iter().map(|mut item| {
@@ -256,6 +261,28 @@ impl CompletionCatalog {
             .retain(|item| seen.insert((item.label.clone(), item.insert_text.clone())));
         reply.items.truncate(MAX_COMPLETION_RESULTS);
         reply.shown = true;
+        Some(reply)
+    }
+
+    fn listed(
+        &self,
+        range: Range<usize>,
+        prefix: &str,
+        requested: bool,
+    ) -> Option<CompletionReply> {
+        let mut reply = CompletionReply {
+            range,
+            partial: self.partial,
+            shown: requested || prefix.chars().count() >= 2,
+            ..CompletionReply::default()
+        };
+        if reply.shown {
+            let page =
+                bounded_completions(prefix, &self.items, MAX_COMPLETION_RESULTS, self.dialect)
+                    .ok()?;
+            reply.partial |= page.partial;
+            reply.items = page.items;
+        }
         Some(reply)
     }
 

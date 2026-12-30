@@ -64,6 +64,26 @@ void ObjectPaneTabs::setCurrentIndex(int pane) {
     show(pane);
     emit currentChanged(pane);
 }
+bool ObjectPaneTabs::basicObject(const QString& kind) {
+    const auto traits = EngineAdapter::objectKindTraits(kind);
+    return (traits.opensObjectTab || traits.schemaDiagram) && !traits.relation;
+}
+void ObjectPaneTabs::setObject(const QString& kind, const std::optional<QString>& driver) {
+    const auto traits = EngineAdapter::objectKindTraits(kind);
+    const bool basic = basicObject(kind);
+    QList<bool> visible;
+    for (int pane = 0; pane < count(); ++pane)
+        visible.append(pane == erdPane ? traits.diagram || traits.schemaDiagram
+                                       : !basic || pane == structurePanes[0] || pane == ddlPane);
+    if (driver) {
+        const auto workflow = EngineAdapter::driverWorkflow(*driver);
+        visible[structurePanes[2]] &= workflow.hasKeys;
+        visible[structurePanes[3]] &= EngineAdapter::hasTriggers(*driver);
+        visible[erdPane] &= workflow.hasDiagram;
+        structure_->setTabText(0, workflow.columnsLabel);
+    }
+    setPanes(visible, basic);
+}
 void ObjectPaneTabs::setPanes(const QList<bool>& visible, bool detailsOnly) {
     visible_ = visible;
     detailsOnly_ = detailsOnly;

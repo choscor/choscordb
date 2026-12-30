@@ -81,10 +81,10 @@ fn schemas_newer_than_clickhouse_profiles_are_rejected() {
     let path = dir.path().join("profiles.db");
     drop(Storage::open(&path).unwrap());
     let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute("INSERT INTO schema_migrations VALUES (8)", [])
+    db.execute("INSERT INTO schema_migrations VALUES (9)", [])
         .unwrap();
     assert!(Storage::open(&path).is_ok());
-    db.execute("INSERT INTO schema_migrations VALUES (9)", [])
+    db.execute("INSERT INTO schema_migrations VALUES (10)", [])
         .unwrap();
     assert!(matches!(
         Storage::open(&path),

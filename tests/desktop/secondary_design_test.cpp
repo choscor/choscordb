@@ -390,6 +390,26 @@ class SecondaryDesignTest final : public QObject {
             QVERIFY2(dialog.findChild<QPushButton*>(tab)->isVisible(), tab);
     }
 
+    void mongoDbProfileChoiceUsesTheServerFieldsAndNeedsNoUser() {
+        using namespace choscordb;
+        EngineAdapter adapter;
+        ProfileDialog dialog(&adapter);
+        dialog.show();
+        auto* driver = dialog.findChild<QComboBox*>("profileDriver");
+        QTRY_VERIFY(driver->isEnabled());
+        auto* mongoDb = dialog.findChild<QPushButton*>("profileDriverMongoDB");
+        QVERIFY(mongoDb);
+        mongoDb->click();
+        QCOMPARE(driver->currentData().toString(), QString("mongodb"));
+        QCOMPARE(dialog.findChild<QSpinBox*>("profilePort")->value(), 27017);
+        QVERIFY(dialog.findChild<QLabel*>("profileDatabaseHelp")->text().contains("admin"));
+        QVERIFY(dialog.findChild<QLineEdit*>("profileHost")->isVisible());
+        QVERIFY(!dialog.findChild<QLineEdit*>("profilePath")->isVisible());
+        for (const auto* tab :
+             {"profileTabGeneral", "profileTabSsl", "profileTabSsh", "profileTabLabels"})
+            QVERIFY2(dialog.findChild<QPushButton*>(tab)->isVisible(), tab);
+    }
+
     void oracleProfileChoiceConnectsByServiceNameOrSid() {
         using namespace choscordb;
         EngineAdapter adapter;
@@ -528,7 +548,7 @@ class SecondaryDesignTest final : public QObject {
         dialog.show();
         auto* save = dialog.findChild<QPushButton*>("profileSave");
         QTRY_VERIFY(save->isEnabled());
-        dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+        dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
         dialog.findChild<QLineEdit*>("profileName")->setText("Tunnel UI");
         dialog.findChild<QLineEdit*>("profileDatabase")->setText("app");
         dialog.findChild<QLineEdit*>("profileUser")->setText("dbuser");

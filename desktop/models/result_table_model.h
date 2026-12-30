@@ -85,6 +85,7 @@ class ResultTableModel final : public QAbstractTableModel {
     };
     enum class CellEditState { Ready, TypeRejected, ResourceRefused, Ineligible };
     struct CellEditSnapshot {
+        QString driver;
         QString databaseType;
         QString text;
         std::size_t byteBudget = 0;
@@ -141,6 +142,7 @@ class ResultTableModel final : public QAbstractTableModel {
     void setKeyColumns(std::vector<bool> keys);
     Qt::ItemFlags flags(const QModelIndex& index) const override;
     bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
+    void setDriver(const QString& driver) { driver_ = driver; }
     CellEditSnapshot cellEditSnapshot(const QModelIndex& index, const QString& text) const;
     static CellEditEvaluation evaluateCellEdit(const CellEditSnapshot& snapshot);
     CellEditEvaluation stageCellEdit(const QModelIndex& index, CellEditEvaluation evaluation);
@@ -178,7 +180,8 @@ class ResultTableModel final : public QAbstractTableModel {
     std::vector<QString> expressionRow(std::size_t row) const;
     bool cellWritable(int row, int column) const;
     std::optional<bool> columnNullable(int column) const;
-    bool stageCell(const QModelIndex& index, Cell value, const QString& expression = {});
+    bool stageCell(const QModelIndex& index, Cell value, const QString& expression = {},
+                   const QString& shown = {});
     struct StagedCell {
         int row = 0, column = 0;
         Cell value;
@@ -236,7 +239,8 @@ class ResultTableModel final : public QAbstractTableModel {
     bool cellFilterable(int row, int column) const;
     void stageValue(int row, int column, Cell value, QString display, std::size_t bytes);
     bool stageNull(int row, int column);
-    bool stageCellAt(int row, int column, Cell value, const QString& expression);
+    bool stageCellAt(int row, int column, Cell value, const QString& expression,
+                     const QString& shown = {});
     struct CellChange {
         int row = 0, column = 0;
         Cell value;
@@ -282,6 +286,7 @@ class ResultTableModel final : public QAbstractTableModel {
     void applyCellMetadata(std::vector<ResultCellMetadata> metadata);
     void resetPendingCounts();
     std::vector<ResultColumn> columns_;
+    QString driver_;
     std::vector<ResultCellMetadata> cellMetadata_;
     std::vector<Row> rows_;
     std::map<std::size_t, Row> editedOriginals_;

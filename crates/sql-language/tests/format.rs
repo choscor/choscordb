@@ -157,13 +157,13 @@ fn format_edit_targets_the_selection_or_the_statement_at_the_cursor() {
 #[test]
 fn line_comment_toggles_on_and_off_at_the_common_indent() {
     let sql = "  select 1\n\n    from t\nx";
-    let on = toggle_line_comment(sql, 3..15).unwrap();
+    let on = toggle_line_comment(sql, 3..15, SqlDialect::Standard).unwrap();
     assert_eq!(on.range, 0..22);
     assert_eq!(on.text, "  -- select 1\n\n  --   from t");
     let applied = format!("{}{}", on.text, &sql[22..]);
-    let off = toggle_line_comment(&applied, 0..5).unwrap();
+    let off = toggle_line_comment(&applied, 0..5, SqlDialect::Standard).unwrap();
     assert_eq!(off.text, "  select 1");
-    let off = toggle_line_comment(&applied, 0..28).unwrap();
+    let off = toggle_line_comment(&applied, 0..28, SqlDialect::Standard).unwrap();
     assert_eq!(off.text, "  select 1\n\n    from t");
 }
 
@@ -210,9 +210,10 @@ fn block_comment_on_a_line_of_spaces_inserts_an_empty_comment_and_removes_it() {
 #[test]
 fn line_comments_accept_lines_that_start_with_different_spaces() {
     let sql = " select 1\n\u{a0}from t";
-    let edit = toggle_line_comment(sql, 0..sql.len()).unwrap();
+    let edit = toggle_line_comment(sql, 0..sql.len(), SqlDialect::Standard).unwrap();
     assert_eq!(edit.text, "--  select 1\n-- \u{a0}from t");
-    let restored = toggle_line_comment(&edit.text, 0..edit.text.len()).unwrap();
+    let restored =
+        toggle_line_comment(&edit.text, 0..edit.text.len(), SqlDialect::Standard).unwrap();
     assert_eq!(restored.text, sql);
 }
 

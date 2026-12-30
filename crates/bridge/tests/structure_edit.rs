@@ -98,7 +98,7 @@ fn change_kinds_describe_their_fields_and_the_driver_limits() {
     assert!(structure_types("mariadb").contains(&"VARCHAR(255)".to_string()));
     assert!(structure_types("oracle").is_empty());
     assert_eq!(
-        structure_unavailable_reason("view", ""),
+        structure_unavailable_reason("postgres", "view", ""),
         "Only tables have a structure to edit."
     );
 }

@@ -4,9 +4,9 @@ use crate::object::{Relation, qualified, relation, table_id};
 use crate::session::Client;
 use crate::value::{enum_choices, kind, nullable};
 use choscordb_driver_api::{
-    DriverError, EditBatchSummary, EditColumn, EditQueryTarget, EditStatement, EditStream,
-    EditTarget, ObjectId, Result, ResultCellColumn, ResultCellMetadata, ResultCellTable,
-    SimpleSelect, TableRef, Value, clickhouse_literal as literal, real_text, simple_select,
+    EditBatchSummary, EditColumn, EditQueryTarget, EditStatement, EditStream, EditTarget, ObjectId,
+    Result, ResultCellColumn, ResultCellMetadata, ResultCellTable, SimpleSelect, TableRef, Value,
+    clickhouse_literal as literal, real_text, simple_select,
 };
 
 const MAX_INSERT_BYTES: usize = 8 * 1024 * 1024;
@@ -228,16 +228,6 @@ impl Inserts {
     }
 }
 
-fn with_saved(mut error: DriverError, saved: usize) -> DriverError {
-    if saved > 0 {
-        error.message = format!(
-            "{} ClickHouse has no transactions, so the first {saved} rows stay in the table.",
-            error.message
-        );
-    }
-    error
-}
-
 async fn insert_all(
     client: &mut Client,
     stream: &mut EditStream,
@@ -272,7 +262,7 @@ pub(crate) async fn apply_stream(
     let mut affected_rows = Vec::new();
     match insert_all(client, &mut stream, &mut affected_rows).await {
         Ok(()) => Ok(EditBatchSummary { affected_rows }),
-        Err(error) => Err(with_saved(error, affected_rows.len())),
+        Err(error) => Err(error.after_saved("ClickHouse", affected_rows.len())),
     }
 }
 

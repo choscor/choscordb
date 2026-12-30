@@ -1,3 +1,5 @@
+use choscordb_driver_api::{NosqlEngine, NosqlTraits};
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileDraft {
     pub id: String,
@@ -133,7 +135,7 @@ const OPPORTUNISTIC_TLS: &str = "prefer";
 
 const CLICKHOUSE_TLS_NOTE: &str = "The HTTPS port is usually 8443. The HTTP port is usually 8123.";
 const CLICKHOUSE_USER: &str = "default";
-const SERVER_DRIVERS: [&str; 6] = [
+const SQL_SERVER_DRIVERS: [&str; 6] = [
     "postgres",
     "mysql",
     "mariadb",
@@ -143,8 +145,20 @@ const SERVER_DRIVERS: [&str; 6] = [
 ];
 const SOCKET_DRIVERS: [&str; 3] = ["postgres", "mysql", "mariadb"];
 
+fn nosql(driver: &str) -> Option<NosqlTraits> {
+    NosqlEngine::from_id(driver).map(NosqlEngine::traits)
+}
+
+fn server_drivers() -> impl Iterator<Item = &'static str> {
+    SQL_SERVER_DRIVERS.into_iter().chain(
+        NosqlEngine::ALL
+            .into_iter()
+            .map(|engine| engine.traits().id),
+    )
+}
+
 fn server(driver: &str) -> bool {
-    SERVER_DRIVERS.contains(&driver)
+    server_drivers().any(|other| other == driver)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,6 +261,7 @@ pub fn driver_form(driver: &str) -> DriverForm {
     let oracle = driver == "oracle";
     let sql_server = driver == "sqlserver";
     let clickhouse = driver == "clickhouse";
+    let nosql = nosql(driver);
     DriverForm {
         server: server(driver),
         file_example: match driver {
@@ -254,14 +269,14 @@ pub fn driver_form(driver: &str) -> DriverForm {
             "duckdb" => "/path/to/database.duckdb",
             _ => "",
         },
-        user_optional: mysql || clickhouse,
+        user_optional: mysql || clickhouse || nosql.is_some_and(|traits| traits.user_optional),
         database_required: oracle,
         database_help: match driver {
             "mysql" | "mariadb" => "If empty, the connection opens no database.",
             "postgres" => "If empty, the database name is the username.",
             "sqlserver" => "If empty, the connection opens the master database.",
             "clickhouse" => "If empty, the connection opens the default database.",
-            _ => "",
+            _ => nosql.map_or("", |traits| traits.database_help),
         },
         certificate_files: server(driver) && !oracle && !sql_server,
         connect_by: if oracle { &ORACLE_CONNECT_BY } else { &[] },
@@ -273,7 +288,7 @@ pub fn driver_form(driver: &str) -> DriverForm {
         } else if clickhouse {
             CLICKHOUSE_TLS_NOTE
         } else {
-            ""
+            nosql.map_or("", |traits| traits.tls_note)
         },
     }
 }
@@ -285,15 +300,13 @@ pub fn default_port(driver: &str) -> u16 {
         "oracle" => 1521,
         "sqlserver" => 1433,
         "clickhouse" => 8123,
-        _ => 0,
+        _ => nosql(driver).map_or(0, |traits| traits.port),
     }
 }
 
 pub fn port_for_driver(port: u16, driver: &str) -> u16 {
     let standard = default_port(driver);
-    let default_elsewhere = SERVER_DRIVERS
-        .iter()
-        .any(|other| default_port(other) == port);
+    let default_elsewhere = server_drivers().any(|other| default_port(other) == port);
     if standard != 0 && default_elsewhere {
         standard
     } else {

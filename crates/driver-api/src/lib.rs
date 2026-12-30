@@ -44,7 +44,9 @@ pub use measured_plan::{
     MeasuredPlan, MeasuredPlanFormat, MeasuredStep, MeasuredSteps, StepMeasurement,
 };
 mod metadata_policy;
+mod nosql;
 mod options;
+pub use nosql::{DataModel, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
 mod oracle_service;
 mod presentation;
 mod real_text;
@@ -108,7 +110,7 @@ pub use row_status::{
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;
 pub use value_codec::{ValueReader, ValueWriter, read_value, write_value};
-pub use workflow::{DriverWorkflow, driver_workflow};
+pub use workflow::{DriverWorkflow, driver_workflow, relation_phrase};
 mod ssh_proxy;
 mod ssh_shared;
 mod ssh_trust;

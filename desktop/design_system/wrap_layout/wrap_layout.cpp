@@ -70,7 +70,8 @@ int WrapLayout::arrange(const QRect& rect, bool apply) const {
     int y = area.y();
     int rowHeight = 0;
     for (auto* item : items_) {
-        const auto hint = item->sizeHint();
+        auto hint = item->sizeHint();
+        hint.setWidth(qMin(hint.width(), area.width()));
         if (rowHeight > 0 && x + hint.width() > area.x() + area.width()) {
             x = area.x();
             y += rowHeight + spacing();

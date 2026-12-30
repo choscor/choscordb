@@ -55,12 +55,33 @@ fn navigator_templates_wait_for_the_columns_they_list() {
 
 #[test]
 fn navigator_templates_list_columns_only_where_they_assign_values() {
-    use choscordb_sql_language::navigator_template;
+    use choscordb_sql_language::{SqlDialect, navigator_template};
     let columns = ["id", "name"];
-    let select = navigator_template(TemplateKind::Select, "\"t\"", &columns, true).unwrap();
+    let select = navigator_template(
+        TemplateKind::Select,
+        "\"t\"",
+        &columns,
+        true,
+        SqlDialect::Standard,
+    )
+    .unwrap();
     assert_eq!(select, "SELECT * FROM \"t\";");
-    let insert = navigator_template(TemplateKind::Insert, "\"t\"", &columns, true).unwrap();
+    let insert = navigator_template(
+        TemplateKind::Insert,
+        "\"t\"",
+        &columns,
+        true,
+        SqlDialect::Standard,
+    )
+    .unwrap();
     assert!(insert.contains("(\"id\", \"name\") VALUES"), "{insert}");
-    let unloaded = navigator_template(TemplateKind::Update, "\"t\"", &[], false).unwrap_err();
+    let unloaded = navigator_template(
+        TemplateKind::Update,
+        "\"t\"",
+        &[],
+        false,
+        SqlDialect::Standard,
+    )
+    .unwrap_err();
     assert!(unloaded.contains("Load the object's columns"), "{unloaded}");
 }

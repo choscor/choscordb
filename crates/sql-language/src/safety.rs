@@ -54,7 +54,17 @@ const TSQL_STATEMENT_WORDS: &[&str] = &[
     "PRINT", "IF", "WHILE", "END", "ELSE", "RETURN",
 ];
 
+fn unknown_statement(source: &str, dialect: SqlDialect) -> bool {
+    parse(source).is_none_or(|tree| tree.root_node().has_error())
+        && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
+        && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
+        && !transaction_control_statement(source)
+}
+
 pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
+    if let Some(language) = dialect.language() {
+        return language.classify(sql);
+    }
     let oracle = dialect == SqlDialect::Oracle;
     let tsql = dialect == SqlDialect::SqlServer;
     let (tokens, mut ends, valid) = scan(sql, dialect);
@@ -74,12 +84,7 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
             Some(statement) if oracle => statement,
             _ => source,
         };
-        if !tsql
-            && parse(source).is_none_or(|tree| tree.root_node().has_error())
-            && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
-            && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
-            && !transaction_control_statement(source)
-        {
+        if !tsql && unknown_statement(source, dialect) {
             return Safety::ConfirmationRequired;
         }
         let statement: Vec<_> = tokens_in(&tokens, range).iter().collect();

@@ -560,7 +560,7 @@ ResultTableModel::CellEditSnapshot ResultTableModel::cellEditSnapshot(const QMod
                                                                       const QString& text) const {
     if (index.model() != this || !(flags(index) & Qt::ItemIsEditable))
         return {};
-    return {columns_[index.column()].databaseType, text,
+    return {driver_, columns_[index.column()].databaseType, text,
             byteBudget_ - residentBytes_ - (stagedBytes_ - editBytes(index.row(), index.column())),
             true};
 }
@@ -580,8 +580,8 @@ ResultTableModel::evaluateCellEdit(const CellEditSnapshot& snapshot) {
         return result;
     }
     try {
-        result.value =
-            EngineAdapter::parseGridEditValue(snapshot.databaseType, snapshot.text, &result.error);
+        result.value = EngineAdapter::parseGridEditValue(snapshot.driver, snapshot.databaseType,
+                                                         snapshot.text, &result.error);
     } catch (const std::bad_alloc&) {
         result.state = CellEditState::ResourceRefused;
         result.error =
@@ -635,8 +635,9 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
 bool ResultTableModel::stageNull(int row, int column) {
     return stageCellAt(row, column, Cell{}, {});
 }
-bool ResultTableModel::stageCellAt(int row, int column, Cell value, const QString& expression) {
-    auto display = expression.isEmpty() ? displayText(value) : expression;
+bool ResultTableModel::stageCellAt(int row, int column, Cell value, const QString& expression,
+                                   const QString& shown) {
+    auto display = expression.isEmpty() ? displayText(value) : shown;
     AllocationCounter charge{byteBudget_ - residentBytes_ -
                              (stagedBytes_ - editBytes(row, column))};
     const auto* bytes = std::get_if<QByteArray>(&value);

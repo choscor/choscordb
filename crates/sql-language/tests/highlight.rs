@@ -1,7 +1,7 @@
-use choscordb_sql_language::{HighlightKind, HighlightSpan, highlight};
+use choscordb_sql_language::{HighlightKind, HighlightSpan, SqlDialect, highlight};
 
 fn spans(sql: &str) -> Vec<(&str, HighlightKind)> {
-    highlight(sql)
+    highlight(sql, SqlDialect::Standard)
         .into_iter()
         .map(|HighlightSpan { range, kind }| (&sql[range], kind))
         .collect()

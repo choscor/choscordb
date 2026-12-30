@@ -11,6 +11,7 @@
 #include <QMenu>
 #include <QTimer>
 #include <Qsci/qsciabstractapis.h>
+#include <Qsci/qscilexerjavascript.h>
 #include <Qsci/qscilexersql.h>
 
 #include <QStringDecoder>
@@ -18,16 +19,45 @@ namespace choscordb {
 namespace {
 class KeywordApis final : public QsciAbstractAPIs {
   public:
-    explicit KeywordApis(QsciLexer* lexer) : QsciAbstractAPIs(lexer) {}
+    KeywordApis(QsciLexer* lexer, QString driver)
+        : QsciAbstractAPIs(lexer), driver_(std::move(driver)) {}
     void updateAutoCompletionList(const QStringList& context, QStringList& list) override {
         if (context.size() == 1)
-            list.append(EngineAdapter::keywordCompletions(context.last()));
+            list.append(EngineAdapter::keywordCompletions(context.last(), driver_));
     }
     QStringList callTips(const QStringList&, int, QsciScintilla::CallTipsStyle,
                          QList<int>&) override {
         return {};
     }
+
+  private:
+    QString driver_;
 };
+class ScriptLexer final : public QsciLexerJavaScript {
+  public:
+    ScriptLexer(const QStringList& words, QObject* parent)
+        : QsciLexerJavaScript(parent), words_(words.join(QLatin1Char(' ')).toUtf8()) {}
+    const char* keywords(int set) const override { return set == 1 ? words_.constData() : nullptr; }
+
+  private:
+    QByteArray words_;
+};
+struct CodeStyles {
+    QList<int> keywords, strings, numbers, comments;
+};
+CodeStyles codeStyles(const QsciLexer& lexer) {
+    if (qobject_cast<const QsciLexerSQL*>(&lexer))
+        return {{QsciLexerSQL::Keyword},
+                {QsciLexerSQL::SingleQuotedString},
+                {QsciLexerSQL::Number},
+                {QsciLexerSQL::Comment, QsciLexerSQL::CommentLine, QsciLexerSQL::CommentDoc}};
+    return {{QsciLexerJavaScript::Keyword},
+            {QsciLexerJavaScript::SingleQuotedString, QsciLexerJavaScript::DoubleQuotedString,
+             QsciLexerJavaScript::Regex, QsciLexerJavaScript::UnclosedString},
+            {QsciLexerJavaScript::Number},
+            {QsciLexerJavaScript::Comment, QsciLexerJavaScript::CommentLine,
+             QsciLexerJavaScript::CommentDoc, QsciLexerJavaScript::CommentLineDoc}};
+}
 }
 SqlEditor::SqlEditor(QWidget* parent) : QsciScintilla(parent) {
     setUtf8(true);
@@ -47,15 +77,30 @@ SqlEditor::SqlEditor(QWidget* parent) : QsciScintilla(parent) {
     SendScintilla(SCI_SETSCROLLWIDTH, 1);
     SendScintilla(SCI_SETSCROLLWIDTHTRACKING, true);
     setupSeveralCursors();
-    auto* lexer = new QsciLexerSQL(this);
-    setLexer(lexer);
+    createLexer();
     setEditorFont(font);
-    new KeywordApis(lexer);
     setAutoCompletionSource(QsciScintilla::AcsAll);
     setAutoCompletionCaseSensitivity(false);
     setAutoCompletionThreshold(2);
     connect(this, &QsciScintilla::textChanged, this, [this] { ++revision_; });
     connect(this, &QsciScintilla::linesChanged, this, &SqlEditor::updateLineNumberMargin);
+    applyPalette();
+}
+void SqlEditor::createLexer() {
+    const auto words = EngineAdapter::scriptKeywords(driver_);
+    auto* previous = lexer();
+    QsciLexer* next = words.isEmpty() ? static_cast<QsciLexer*>(new QsciLexerSQL(this))
+                                      : new ScriptLexer(words, this);
+    setLexer(next);
+    new KeywordApis(next, driver_);
+    delete previous;
+}
+void SqlEditor::setDriver(const QString& driver) {
+    if (driver.isEmpty() || driver == driver_)
+        return;
+    driver_ = driver;
+    createLexer();
+    setEditorFont(font());
     applyPalette();
 }
 bool SqlEditor::viewportEvent(QEvent* event) {
@@ -224,12 +269,13 @@ void SqlEditor::applyPalette() {
     const auto readable = [&](const QColor& color) {
         return design::contrastRatio(color, base) >= 4.5 ? color : foreground;
     };
-    lexer()->setColor(readable(colors.codeKeyword), QsciLexerSQL::Keyword);
-    lexer()->setColor(readable(colors.codeString), QsciLexerSQL::SingleQuotedString);
-    lexer()->setColor(readable(colors.codeNumber), QsciLexerSQL::Number);
-    for (const auto style :
-         {QsciLexerSQL::Comment, QsciLexerSQL::CommentLine, QsciLexerSQL::CommentDoc})
-        lexer()->setColor(readable(colors.codeComment), style);
+    const auto styles = codeStyles(*lexer());
+    for (const auto& [list, color] : {std::pair{styles.keywords, colors.codeKeyword},
+                                      std::pair{styles.strings, colors.codeString},
+                                      std::pair{styles.numbers, colors.codeNumber},
+                                      std::pair{styles.comments, colors.codeComment}})
+        for (const auto style : list)
+            lexer()->setColor(readable(color), style);
     setMarginsBackgroundColor(base);
     setMarginsForegroundColor(foreground);
     setFoldMarginColors(base, base);

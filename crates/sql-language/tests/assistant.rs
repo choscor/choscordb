@@ -133,6 +133,37 @@ fn only_one_visible_statement_is_accepted() {
     }
 }
 
+#[test]
+fn a_mongodb_command_is_judged_by_its_own_language() {
+    let dialect = SqlDialect::for_driver("mongodb", "");
+    for (command, expected) in [
+        ("db.orders.find({ note: \"drop; delete\" })", Ok(Read)),
+        ("db.orders.aggregate([{ $match: { a: 1 } }]);", Ok(Read)),
+        ("db.orders.aggregate([{ $out: \"copy\" }])", Ok(Change)),
+        (
+            "db.orders.aggregate([{ $merge: { into: \"copy\" } }])",
+            Ok(Change),
+        ),
+        (
+            "db.orders.updateOne({ a: 1 }, { $set: { b: 2 } })",
+            Ok(Change),
+        ),
+        ("db.orders.drop()", Ok(Change)),
+        ("SELECT 1", Ok(Change)),
+        ("", Err(AssistantStatementError::Empty)),
+        (
+            "db.orders.find({}); db.orders.drop()",
+            Err(AssistantStatementError::Several),
+        ),
+        (
+            "db.orders.find({})\u{202E}",
+            Err(AssistantStatementError::HiddenCharacter),
+        ),
+    ] {
+        assert_eq!(assistant_statement(command, dialect), expected, "{command}");
+    }
+}
+
 proptest! {
     #[test]
     fn a_second_statement_never_passes(tail in "(DROP|DELETE|SELECT|COMMIT) [a-z ]{1,20}", gap in "[ \n\t]{0,4}") {

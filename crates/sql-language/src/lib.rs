@@ -25,6 +25,17 @@ pub use format::{
     format_edit, format_sql, toggle_block_comment, toggle_line_comment,
 };
 mod highlight;
+mod language;
+mod mongo;
+pub use mongo::{
+    MongoArgument, MongoCall, MongoCommand, MongoStatement, MongoSyntaxError, MongoValue,
+    mongo_collection, mongo_text, mongo_value, parse_mongo,
+};
+mod nosql_edit;
+pub use nosql_edit::{
+    NosqlAction, nosql_action, nosql_editability, nosql_set_value, nosql_temporal_kind,
+    parse_nosql_value, plan_nosql_edits,
+};
 mod parameters;
 pub use parameters::{
     Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
@@ -247,7 +258,10 @@ mod editor_tests {
             ),
             Safety::ConfirmationRequired
         );
-        assert_eq!(completions("sel", &[], 5)[0].label, "SELECT");
+        assert_eq!(
+            completions("sel", &[], 5, SqlDialect::Standard)[0].label,
+            "SELECT"
+        );
         assert!(quote_identifier("a\0b").is_err());
     }
 }
@@ -353,9 +367,13 @@ pub enum SqlDialect {
     SqlServer,
     Duckdb,
     ClickHouse,
+    MongoShell,
 }
 impl SqlDialect {
     pub fn for_driver(driver: &str, sql_mode: &str) -> Self {
+        if let Some(engine) = choscordb_driver_api::NosqlEngine::from_id(driver) {
+            return engine.into();
+        }
         match driver.to_ascii_lowercase().as_str() {
             "mysql" => Self::Mysql(MysqlSqlMode {
                 mariadb: false,
@@ -376,14 +394,17 @@ impl SqlDialect {
         Self::Mysql(MysqlSqlMode::default())
     }
     pub fn has_transactions(self) -> bool {
-        !matches!(self, Self::ClickHouse)
+        !matches!(self, Self::ClickHouse | Self::MongoShell)
     }
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
             Self::Mysql(mode) => Some(mode),
-            Self::Standard | Self::Oracle | Self::SqlServer | Self::Duckdb | Self::ClickHouse => {
-                None
-            }
+            Self::Standard
+            | Self::Oracle
+            | Self::SqlServer
+            | Self::Duckdb
+            | Self::ClickHouse
+            | Self::MongoShell => None,
         }
     }
     pub(crate) fn nested_comments(self) -> bool {
@@ -417,7 +438,7 @@ impl SqlDialect {
                         _ => false,
                     }
             }
-            Self::Oracle | Self::SqlServer | Self::Duckdb => false,
+            Self::Oracle | Self::SqlServer | Self::Duckdb | Self::MongoShell => false,
         }
     }
 }

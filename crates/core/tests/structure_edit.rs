@@ -33,9 +33,13 @@ fn change(kind: StructureChangeKind, values: &[(&str, &str)]) -> StructureChange
 
 #[test]
 fn only_plain_tables_have_an_editable_structure() {
-    assert_eq!(structure_edit_unavailable("table", ""), None);
+    assert_eq!(structure_edit_unavailable("postgres", "table", ""), None);
     assert_eq!(
-        structure_edit_unavailable("view", ""),
+        structure_edit_unavailable("mongodb", "table", ""),
+        Some("Structure editing is not available for this database.")
+    );
+    assert_eq!(
+        structure_edit_unavailable("postgres", "view", ""),
         Some("Only tables have a structure to edit.")
     );
 }

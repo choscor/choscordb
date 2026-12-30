@@ -287,6 +287,7 @@ class MainWindow final : public QMainWindow {
     void recordQuickObjectVisit(quint64 connection, const QString& objectId);
     void activateQuickSearch(const QString& id);
     SqlEditor* addEditor();
+    void editorTargetChanged(SqlEditor& editor);
     ObjectExplorer* makeObjectExplorer();
     ObjectExplorer* openObjectTab(quint64 connection, const QString& objectId, const QString& label,
                                   const QString& kind, const QVariantList& properties,

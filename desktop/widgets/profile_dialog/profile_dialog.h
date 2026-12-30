@@ -41,6 +41,7 @@ class ProfileDialog final : public DialogShell {
   private:
     enum class Tab { General, Ssl, Ssh, Labels };
     void touch();
+    QWidget* createDriverChoices();
     void createTabs();
     void setTab(Tab tab);
     QWidget* rowFor(QWidget* field) const;

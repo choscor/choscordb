@@ -8,6 +8,7 @@ FEATURES = ".claude/skills/verify-choscordb"
 SOURCE_SUFFIXES = {".cpp", ".h", ".mm"}
 ID_ARGUMENT = re.compile(r"--id\s+(\w+)")
 STRING_LITERAL = re.compile(r'"(\w+)"')
+DRIVER_PREFIX = "profileDriver"
 SQL_REVIEW_SUFFIXES = ("Dismiss", "Review", "Cancel", "Apply")
 
 
@@ -29,6 +30,8 @@ def source_literals(root):
 def exists(name, literals):
     if name in literals:
         return True
+    if name.startswith(DRIVER_PREFIX) and DRIVER_PREFIX in literals:
+        return name.removeprefix(DRIVER_PREFIX).lower() in literals
     return any(
         name.endswith(suffix) and name.removesuffix(suffix) in literals
         for suffix in SQL_REVIEW_SUFFIXES
@@ -64,6 +67,13 @@ class SkillObjectNamesTest(unittest.TestCase):
             'reviewSql(window(), {QStringLiteral("structureChange")});',
         )
         self.assertEqual(missing_names(root), [])
+
+    def test_accepts_a_driver_name_only_for_a_known_driver(self):
+        root = self.tree(
+            "Run `$V ax focus --id profileDriverSqlite` and `--id profileDriverAccess`.",
+            'setObjectName(QStringLiteral("profileDriver") + name); driverIcon("sqlite");',
+        )
+        self.assertEqual(missing_names(root), ["profileDriverAccess"])
 
     def test_verify_skill_names_exist_in_desktop_sources(self):
         self.assertEqual(missing_names(ROOT), [])

@@ -46,7 +46,8 @@ pub struct TriggerScriptRequest {
 }
 
 pub fn has_triggers(driver: &str) -> bool {
-    GridEditDriver::from_id(driver) != Some(GridEditDriver::ClickHouse)
+    let document = choscordb_driver_api::NosqlEngine::from_id(driver).is_some();
+    !document && GridEditDriver::from_id(driver) != Some(GridEditDriver::ClickHouse)
 }
 
 #[derive(Clone, Copy)]
