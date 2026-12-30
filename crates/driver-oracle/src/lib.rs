@@ -10,6 +10,7 @@ mod graph;
 mod measure;
 mod metadata;
 mod object;
+mod result_cells;
 mod session;
 mod statement;
 mod value;
@@ -18,8 +19,8 @@ use async_trait::async_trait;
 use choscordb_driver_api::{
     CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
     DriverError, ErrorKind, MeasuredPlanFormat, MeasuredSteps, MetadataPage, ObjectDataTime,
-    ObjectGraph, ObjectId, QueryOptions, QuerySummary, Result, ResultCursor, Row, SchemaObject,
-    Secret, ServerAddress, SessionOpener, TcpRoute, TcpRouteOptions,
+    ObjectGraph, ObjectId, QueryOptions, QuerySummary, Result, ResultCellMetadata, ResultCursor,
+    Row, SchemaObject, Secret, ServerAddress, SessionOpener, TcpRoute, TcpRouteOptions,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
@@ -422,6 +423,14 @@ impl Connection for OracleConnection {
     }
     async fn load_object_graph(&mut self, object: &ObjectId) -> Result<ObjectGraph> {
         graph::load_object_graph(self.conn()?, object).await
+    }
+    async fn inspect_result_cells(
+        &mut self,
+        object: Option<&ObjectId>,
+        sql: &str,
+        result_columns: Vec<String>,
+    ) -> Result<Vec<ResultCellMetadata>> {
+        result_cells::result_cells(self.conn()?, object, sql, result_columns).await
     }
     async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
         let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
