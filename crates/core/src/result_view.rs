@@ -346,7 +346,7 @@ pub(crate) fn sort_key(value: &Value, database_type: &str) -> Result<Value, Driv
 
 pub fn sql_filter_draft(expression: &str) -> Result<FilterCondition, &'static str> {
     if expression.trim().is_empty() {
-        return Err("Enter a SQL filter condition.");
+        return Err("Enter a filter condition.");
     }
     Ok(FilterCondition {
         column: 0,
