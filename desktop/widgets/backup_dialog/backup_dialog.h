@@ -23,12 +23,16 @@ class BackupDialog final : public TransferDialog {
   public:
     BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget* parent = nullptr);
 
+  signals:
+    void restoreEnded(quint64 connection);
+
   private:
     Presentation presentation(ExportState state, const QString& detail) const override;
     QList<QWidget*> inputs() const override;
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     bool canStart() const override;
+    void runEnded() override;
     BackupTarget target_;
     BackupForm form_;
     QLineEdit* path_;
