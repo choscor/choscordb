@@ -129,7 +129,53 @@ pub fn profile_tag_options() -> ffi::ProfileTagOptionsDto {
     }
 }
 
+struct GateTexts {
+    title: &'static str,
+    destructive: &'static str,
+    accept: &'static str,
+    rejected: &'static str,
+}
+
+const STATEMENT_GATE: GateTexts = GateTexts {
+    title: "Run statement?",
+    destructive: "This statement can change or delete data.",
+    accept: "Run statement",
+    rejected: "This connection is read-only. The statement can change data.",
+};
+
+const SQL_FILE_GATE: GateTexts = GateTexts {
+    title: "Run SQL file?",
+    destructive: "The statements in this file can change or delete data.",
+    accept: "Run SQL file",
+    rejected: "This connection is read-only. The SQL file can change data.",
+};
+
+const BACKUP_GATE: GateTexts = GateTexts {
+    title: "Back up database?",
+    accept: "Back up",
+    ..STATEMENT_GATE
+};
+
+const RESTORE_GATE: GateTexts = GateTexts {
+    title: "Restore database?",
+    destructive: "The restore can replace or delete the data that this database has now.",
+    accept: "Restore",
+    rejected: "This connection is read-only. A restore can change data.",
+};
+
 pub fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> ffi::SqlGateDto {
+    gate(safety, reads_only, destructive, &STATEMENT_GATE)
+}
+
+pub fn job_gate(safety: &str, job: ffi::GatedJobDto) -> ffi::SqlGateDto {
+    match job {
+        ffi::GatedJobDto::Backup => gate(safety, true, false, &BACKUP_GATE),
+        ffi::GatedJobDto::Restore => gate(safety, false, true, &RESTORE_GATE),
+        _ => gate(safety, false, true, &SQL_FILE_GATE),
+    }
+}
+
+fn gate(safety: &str, reads_only: bool, destructive: bool, texts: &GateTexts) -> ffi::SqlGateDto {
     let level = match parsed(safety, SafetyLevel::from_code, "safety level") {
         Ok(level) => level,
         Err(message) => {
@@ -147,18 +193,18 @@ pub fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> 
         },
         ExecutionGate::Confirm => ffi::SqlGateDto {
             decision: "confirm".into(),
-            title: "Run statement?".into(),
+            title: texts.title.into(),
             message: if destructive {
-                "This statement can change or delete data."
+                texts.destructive
             } else {
                 "This connection asks for confirmation before each statement."
             }
             .into(),
-            accept: "Run statement".into(),
+            accept: texts.accept.into(),
         },
         ExecutionGate::Reject => ffi::SqlGateDto {
             decision: "reject".into(),
-            message: "This connection is read-only. The statement can change data.".into(),
+            message: texts.rejected.into(),
             ..Default::default()
         },
     }

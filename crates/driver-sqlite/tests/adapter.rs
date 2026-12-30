@@ -1778,3 +1778,34 @@ async fn a_stream_that_closes_before_its_end_rolls_back_every_chunk() {
     );
     result.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_restore_replaces_everything_or_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let saved = folder.path().join("saved.sqlite");
+    let db = rusqlite::Connection::open(&saved).unwrap();
+    db.execute_batch("CREATE TABLE kept (v BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO kept SELECT randomblob(4000) FROM n;")
+        .unwrap();
+    drop(db);
+    let mut c = connect().await;
+    run(&mut c, "CREATE TABLE old (id INTEGER)", false).await;
+
+    let handle = c.cancellation_handle();
+    handle.cancel().await.unwrap();
+    let error = c.restore_database(&saved).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled);
+    run(&mut c, "SELECT id FROM old", false).await;
+
+    let bytes = std::fs::read(&saved).unwrap();
+    let cut = folder.path().join("cut.sqlite");
+    std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+    c.restore_database(&cut).await.unwrap_err();
+    run(&mut c, "SELECT id FROM old", false).await;
+
+    c.restore_database(&saved).await.unwrap();
+    run(&mut c, "SELECT v FROM kept", false).await;
+
+    run(&mut c, "PRAGMA query_only = ON", false).await;
+    let error = c.restore_database(&saved).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported);
+}

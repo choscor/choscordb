@@ -1,10 +1,10 @@
 use choscordb_core::{
-    ConnectionProfile, CsvOptions, CsvReadOptions, DatabaseActionKind, DatabaseActionRequest,
-    Engine, Event, ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, PostgresTls,
-    ProfileConfiguration, ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun,
-    TableExportDestination, TableExportFormat, TableExportObject, TableExportRequest,
-    TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
-    plan_database_action, plan_table_export, trigger_script,
+    BackupDirection, BackupRequest, ConnectionProfile, CsvOptions, CsvReadOptions,
+    DatabaseActionKind, DatabaseActionRequest, Engine, Event, ImportEncoding, ImportFile,
+    ImportFileFormat, ImportMapping, PostgresTls, ProfileConfiguration, ProfileSecrets,
+    SafetyLevel, SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat,
+    TableExportObject, TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript,
+    TriggerScriptRequest, plan_database_action, plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, EditBatch, ErrorKind, GridCellExpression, GridEditColumn,
@@ -1516,4 +1516,87 @@ fn an_import_counts_each_written_file_row_once_for_each_conflict_policy() {
             (ImportConflict::Replace, Ok(1)),
         ]
     );
+}
+
+fn backup_run(
+    engine: &mut Engine,
+    connection: ConnectionId,
+    direction: BackupDirection,
+    file: &std::path::Path,
+    codes: &[&str],
+) -> Result<(), String> {
+    let folder = std::env::var("CHOSCORDB_MYSQL_TOOLS").unwrap_or_default();
+    let codes: Vec<String> = codes.iter().map(|code| (*code).to_owned()).collect();
+    let request = BackupRequest::new(direction, file.to_str().unwrap(), &folder, &codes).unwrap();
+    engine.start_backup(connection, request).unwrap();
+    match until(engine, |event| {
+        matches!(
+            event,
+            Event::BackupFinished { .. } | Event::BackupFailed { .. }
+        )
+    }) {
+        Event::BackupFailed { error, .. } => Err(error.message),
+        _ => Ok(()),
+    }
+}
+
+#[test]
+#[ignore = "requires disposable MySQL server on localhost:33306"]
+fn a_backup_restores_the_data_and_a_bad_file_never_reports_success() {
+    let (mut engine, connection) = connect();
+    let sql = |engine: &mut Engine, sql: &str| {
+        engine.apply_ddl(connection, vec![sql.into()], 91).unwrap();
+        let event = until(engine, |event| {
+            matches!(event, Event::EditApplied { .. } | Event::EditFailed { .. })
+        });
+        assert!(
+            matches!(event, Event::EditApplied { .. }),
+            "{sql}: {event:?}"
+        );
+    };
+    sql(&mut engine, "DROP TABLE IF EXISTS backup_live");
+    sql(
+        &mut engine,
+        "CREATE TABLE backup_live (id INT PRIMARY KEY, note VARCHAR(20)) ENGINE=InnoDB",
+    );
+    sql(&mut engine, "INSERT INTO backup_live VALUES (1, 'kept')");
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("shop.sql");
+    let count = |engine: &mut Engine| {
+        scalar(
+            engine,
+            connection,
+            "SELECT CAST(COUNT(*) AS SIGNED) FROM backup_live WHERE note = 'kept'",
+        )
+    };
+    backup_run(
+        &mut engine,
+        connection,
+        BackupDirection::Backup,
+        &file,
+        &["single_transaction", "add_drop_table"],
+    )
+    .unwrap();
+    sql(&mut engine, "UPDATE backup_live SET note = 'changed'");
+    assert_eq!(count(&mut engine), Value::Integer(0));
+
+    let bytes = std::fs::read(&file).unwrap();
+    let cut = folder.path().join("cut.sql");
+    std::fs::write(&cut, &bytes[..bytes.len() - 60]).unwrap();
+    let restore = BackupDirection::Restore;
+    let error = backup_run(&mut engine, connection, restore, &cut, &[]).unwrap_err();
+    assert!(
+        error.starts_with("The backup file is incomplete"),
+        "{error}"
+    );
+    let wrong = folder.path().join("wrong.sql");
+    std::fs::write(&wrong, "INSERT INTO no_such_table VALUES (1);\nSELECT 1;\n").unwrap();
+    let error = backup_run(&mut engine, connection, restore, &wrong, &["force"]).unwrap_err();
+    assert!(error.contains("continued after errors (1)"), "{error}");
+
+    backup_run(&mut engine, connection, restore, &file, &["backup_first"]).unwrap();
+    assert_eq!(count(&mut engine), Value::Integer(1));
+    let copy = std::fs::read_to_string(folder.path().join("shop.before-restore.sql")).unwrap();
+    assert!(copy.contains("changed"));
+    sql(&mut engine, "DROP TABLE backup_live");
 }

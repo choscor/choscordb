@@ -110,10 +110,17 @@ fn each_driver_lists_its_options_with_defaults() {
     );
     assert_eq!(
         codes("postgres", BackupDirection::Restore)[..2],
-        [("single_transaction", true), ("exit_on_error", true)]
+        [("backup_first", true), ("single_transaction", true)]
     );
     assert_eq!(codes("mariadb", BackupDirection::Backup).len(), 7);
-    assert_eq!(codes("mysql", BackupDirection::Restore), [("force", false)]);
+    assert_eq!(
+        codes("mysql", BackupDirection::Restore),
+        [("backup_first", true), ("force", false)]
+    );
+    assert_eq!(
+        codes("sqlite", BackupDirection::Restore),
+        [("backup_first", true)]
+    );
     assert!(codes("sqlite", BackupDirection::Backup).is_empty());
 }
 
@@ -132,15 +139,11 @@ fn requests_reject_bad_paths() {
         "Enter the full path of the tool folder."
     );
     assert_eq!(BackupFamily::from_driver("unknown"), None);
-    for (driver, family, name) in [
-        ("sqlite", BackupFamily::Sqlite, "SQLite"),
-        ("duckdb", BackupFamily::Duckdb, "DuckDB"),
+    for (driver, family) in [
+        ("sqlite", BackupFamily::Sqlite),
+        ("duckdb", BackupFamily::Duckdb),
     ] {
         assert_eq!(BackupFamily::from_driver(driver), Some(family));
-        assert_eq!(
-            family.unavailable(BackupDirection::Restore),
-            Some(format!("ChoscorDB cannot restore over an open {name} database. Open the backup file as a new connection.").as_str())
-        );
     }
 }
 
@@ -350,8 +353,11 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
             "--ssl-mode=VERIFY_CA".into(),
             "--ssl-ca=/certs/root.pem".into(),
             "--verbose".into(),
+            "--comments".into(),
+            "--loose-set-gtid-purged=OFF".into(),
             "--skip-routines".into(),
             "--triggers".into(),
+            "--skip-events".into(),
             "--no-data".into(),
             "--skip-add-drop-table".into(),
             format!("--result-file={}", file.display()),
@@ -526,16 +532,15 @@ fn the_engine_backs_up_a_sqlite_database_into_a_new_file() {
         panic!("no output");
     };
     assert_eq!(shown, run);
-    assert_eq!(
-        line,
-        format!(
-            "VACUUM INTO '{}'",
-            backup.display().to_string().replace('\'', "''")
-        )
-    );
+    assert!(line.starts_with("VACUUM INTO '"), "{line}");
+    let Event::BackupOutput { line, .. } = wait(&mut engine, settled) else {
+        panic!("no output");
+    };
+    assert_eq!(line, format!("Saved the backup as {}", backup.display()));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     let event = wait(&mut engine, settled);
     assert!(
-        matches!(event, Event::BackupFinished { run: done } if done == run),
+        matches!(event, Event::BackupFinished { run: done, kept: None } if done == run),
         "{event:?}"
     );
     let rows: i64 = rusqlite::Connection::open(&backup)
@@ -553,7 +558,7 @@ fn the_engine_backs_up_a_sqlite_database_into_a_new_file() {
     });
     assert!(
         matches!(&event, Event::BackupFailed { error, .. }
-            if error.message == "Choose a new file. SQLite cannot back up into an existing file."),
+            if error.message == "Choose a new file. SQLite cannot back up into an existing file. No backup file was written."),
         "{event:?}"
     );
 }
@@ -599,6 +604,9 @@ fn local_mysql_uses_tcp_and_postgres_quotes_the_database() {
     );
 }
 
+#[cfg(unix)]
+const FAKE_PG_TOOL: &str = "#!/bin/sh\necho \"password=$PGPASSWORD\"\nfor arg in \"$@\"; do case \"$arg\" in --file=*) printf PGDMP > \"${arg#--file=}\";; esac; done\n";
+
 struct LocalDriver;
 #[async_trait::async_trait]
 impl choscordb_driver_api::DatabaseDriver for LocalDriver {
@@ -642,7 +650,7 @@ fn saved_profiles_give_the_tool_their_password_and_keep_read_only() {
     let tools = tempfile::tempdir().unwrap();
     for name in ["pg_dump", "pg_restore"] {
         let script = tools.path().join(name);
-        std::fs::write(&script, "#!/bin/sh\necho \"password=$PGPASSWORD\"\n").unwrap();
+        std::fs::write(&script, FAKE_PG_TOOL).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let out = tempfile::tempdir().unwrap();
@@ -736,7 +744,7 @@ fn a_failed_database_switch_keeps_the_backup_target_of_the_open_database() {
     use std::os::unix::fs::PermissionsExt;
     let tools = tempfile::tempdir().unwrap();
     let script = tools.path().join("pg_dump");
-    std::fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::write(&script, FAKE_PG_TOOL).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let out = tempfile::tempdir().unwrap();
     let profile = |database: &str| -> choscordb_core::ConnectionProfile {
@@ -818,4 +826,283 @@ fn a_failed_database_switch_keeps_the_backup_target_of_the_open_database() {
     });
     let line = command(&mut engine, "after-switch.dump");
     assert!(line.contains("other") && !line.contains("shop"), "{line}");
+}
+
+fn settled(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::BackupFinished { .. } | Event::BackupFailed { .. }
+    )
+}
+
+fn error_of(event: Event) -> choscordb_driver_api::DriverError {
+    match event {
+        Event::BackupFailed { error, .. } => error,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[cfg(unix)]
+struct FakeTools {
+    folder: tempfile::TempDir,
+    files: tempfile::TempDir,
+    engine: Engine,
+    connection: choscordb_driver_api::ConnectionId,
+}
+
+#[cfg(unix)]
+impl FakeTools {
+    fn new(driver: &'static str, scripts: &[(&str, &str)]) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        for (name, script) in scripts {
+            let path = folder.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut engine = Engine::new(
+            Default::default(),
+            vec![std::sync::Arc::new(NamedDriver(driver))],
+        )
+        .unwrap();
+        let connection = engine
+            .connect(driver, server(driver, TlsMode::Prefer, None))
+            .unwrap();
+        wait(&mut engine, |event| {
+            matches!(event, Event::Connected { .. })
+        });
+        Self {
+            folder,
+            files: tempfile::tempdir().unwrap(),
+            engine,
+            connection,
+        }
+    }
+
+    fn start(&mut self, direction: BackupDirection, file: &str, codes: &[&str]) {
+        let request = request(
+            "",
+            direction,
+            &self.files.path().join(file),
+            self.folder.path(),
+            codes,
+        );
+        self.engine.start_backup(self.connection, request).unwrap();
+    }
+
+    fn run(&mut self, direction: BackupDirection, file: &str, codes: &[&str]) -> Event {
+        self.start(direction, file, codes);
+        wait(&mut self.engine, settled)
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        std::fs::write(self.files.path().join(file), text).unwrap();
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.files.path().join(file)).unwrap()
+    }
+}
+
+struct NamedDriver(&'static str);
+#[async_trait::async_trait]
+impl choscordb_driver_api::DatabaseDriver for NamedDriver {
+    fn id(&self) -> &'static str {
+        self.0
+    }
+    fn capabilities(&self) -> choscordb_driver_api::DriverCapabilities {
+        Default::default()
+    }
+    async fn connect(
+        &self,
+        options: ConnectionOptions,
+    ) -> choscordb_driver_api::Result<Box<dyn choscordb_driver_api::Connection>> {
+        LocalDriver.connect(options).await
+    }
+}
+
+#[cfg(unix)]
+const OUTPUT_FILE: &str =
+    r#"for arg in "$@"; do case "$arg" in --file=*|--result-file=*) out="${arg#*=}";; esac; done"#;
+
+#[cfg(unix)]
+#[test]
+fn a_failed_or_incomplete_backup_keeps_the_older_file() {
+    for (script, message) in [
+        (
+            "printf 'half' > \"$out\"; exit 1",
+            "pg_dump stopped with exit code 1. The output shows the cause. No backup file was written.",
+        ),
+        (
+            "printf 'half' > \"$out\"; exit 0",
+            "The client tool ended without an error, but the backup is incomplete. No backup file was written.",
+        ),
+    ] {
+        let script = format!("{OUTPUT_FILE}\n{script}");
+        let mut tools = FakeTools::new("postgres", &[("pg_dump", &script)]);
+        tools.write("shop.dump", "the older backup");
+        let event = tools.run(BackupDirection::Backup, "shop.dump", &[]);
+        assert_eq!(error_of(event).message, message);
+        assert_eq!(tools.read("shop.dump"), "the older backup");
+        assert_eq!(names(tools.files.path()), ["shop.dump"]);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cancelled_backup_leaves_no_file_and_keeps_the_older_one() {
+    let script = format!("{OUTPUT_FILE}\nprintf half > \"$out\"; echo writing; exec sleep 30");
+    let mut tools = FakeTools::new("mysql", &[("mysqldump", &script)]);
+    tools.write("shop.sql", "the older backup");
+    tools.start(BackupDirection::Backup, "shop.sql", &[]);
+    let event = wait(
+        &mut tools.engine,
+        |event| matches!(event, Event::BackupOutput { line, .. } if line == "writing"),
+    );
+    let Event::BackupOutput { run, .. } = event else {
+        unreachable!()
+    };
+    tools.engine.cancel_export(run).unwrap();
+    let error = error_of(wait(&mut tools.engine, settled));
+    assert_eq!(error.kind, ErrorKind::Cancelled);
+    assert_eq!(
+        error.message,
+        "The backup was cancelled. No backup file was written."
+    );
+    assert_eq!(tools.read("shop.sql"), "the older backup");
+    assert_eq!(names(tools.files.path()), ["shop.sql"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_mysql_restore_refuses_a_cut_file_and_reports_skipped_errors() {
+    let ran = "cat > /dev/null; echo ran";
+    let mut tools = FakeTools::new("mysql", &[("mysql", ran)]);
+    tools.write("cut.sql", "-- MySQL dump 10.13\nCREATE TABLE a (id int);\n");
+    let error = error_of(tools.run(BackupDirection::Restore, "cut.sql", &[]));
+    assert_eq!(error.kind, ErrorKind::InvalidInput);
+    assert!(
+        error.message.starts_with("The backup file is incomplete"),
+        "{}",
+        error.message
+    );
+
+    let skips = "cat > /dev/null; echo 'ERROR 1146 (42S02) at line 1: no table' >&2; exit 0";
+    let mut tools = FakeTools::new("mysql", &[("mysql", skips)]);
+    tools.write("other.sql", "INSERT INTO nope VALUES (1);\n");
+    let error = error_of(tools.run(BackupDirection::Restore, "other.sql", &["force"]));
+    assert_eq!(
+        error.message,
+        "mysql continued after errors (1). The output shows each error. The database can contain part of the backup."
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_restore_keeps_a_copy_first_and_names_it_after_a_failure() {
+    let dump = format!("{OUTPUT_FILE}\nprintf '%s\\n' '-- Dump completed' > \"$out\"");
+    let fails = "cat > /dev/null; exit 1";
+    let mut tools = FakeTools::new("mysql", &[("mysqldump", &dump), ("mysql", fails)]);
+    tools.write("shop.sql", "SELECT 1;\n");
+    let error = error_of(tools.run(BackupDirection::Restore, "shop.sql", &["backup_first"]));
+    let copy = tools.files.path().join("shop.before-restore.sql");
+    assert_eq!(
+        error.message,
+        format!(
+            "mysql stopped with exit code 1. The output shows the cause. The database can contain part of the backup. The database before the restore is in {}.",
+            copy.display()
+        )
+    );
+    assert_eq!(tools.read("shop.before-restore.sql"), "-- Dump completed\n");
+
+    let mut tools = FakeTools::new("mysql", &[("mysqldump", "exit 2"), ("mysql", "echo ran")]);
+    tools.write("shop.sql", "SELECT 1;\n");
+    let error = error_of(tools.run(BackupDirection::Restore, "shop.sql", &["backup_first"]));
+    assert!(
+        error
+            .message
+            .ends_with("so the restore did not start. The database did not change."),
+        "{}",
+        error.message
+    );
+    assert_eq!(names(tools.files.path()), ["shop.sql"]);
+}
+
+#[test]
+fn the_engine_restores_a_sqlite_database_and_keeps_a_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (database, backup) = (dir.path().join("db.sqlite"), dir.path().join("old.sqlite"));
+    for (file, sql) in [
+        (
+            &backup,
+            "CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1), (2);",
+        ),
+        (&database, "CREATE TABLE later (b INTEGER);"),
+    ] {
+        rusqlite::Connection::open(file)
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap();
+    }
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![std::sync::Arc::new(choscordb_driver_sqlite::SqliteDriver)],
+    )
+    .unwrap();
+    let options = ConnectionOptions::Sqlite {
+        path: database.clone(),
+        read_only: false,
+    };
+    let connection = engine.connect("sqlite", options).unwrap();
+    wait(&mut engine, |event| {
+        matches!(event, Event::Connected { .. })
+    });
+    let mut restore = |file: &Path| {
+        let request = request(
+            "",
+            BackupDirection::Restore,
+            file,
+            Path::new(""),
+            &["backup_first"],
+        );
+        engine.start_backup(connection, request).unwrap();
+        wait(&mut engine, settled)
+    };
+    let tables = |file: &Path| -> Vec<String> {
+        let db = rusqlite::Connection::open(file).unwrap();
+        let mut statement = db.prepare("SELECT name FROM sqlite_schema").unwrap();
+        let names = statement.query_map([], |row| row.get(0)).unwrap();
+        names.map(Result::unwrap).collect()
+    };
+    let event = restore(&backup);
+    let Event::BackupFinished {
+        kept: Some(copy), ..
+    } = event
+    else {
+        panic!("{event:?}");
+    };
+    assert_eq!(copy, dir.path().join("old.before-restore.sqlite"));
+    assert_eq!(tables(&database), ["t"]);
+    assert_eq!(
+        tables(&dir.path().join("old.before-restore.sqlite")),
+        ["later"]
+    );
+
+    let text = dir.path().join("notes.sqlite");
+    std::fs::write(&text, "not a database").unwrap();
+    assert_eq!(
+        error_of(restore(&text)).message,
+        "The backup file is not a SQLite database. The database did not change."
+    );
+    assert!(!dir.path().join("notes.before-restore.sqlite").exists());
+    assert_eq!(tables(&database), ["t"]);
 }

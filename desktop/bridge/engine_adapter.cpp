@@ -858,13 +858,23 @@ SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, q
                             utf8View(driverBytes), utf8View(modeBytes));
     return {range.valid, range.start, range.end, range.confirmation_required, range.reads_only};
 }
-SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& range) {
-    const auto bytes = safety.toUtf8();
-    const auto dto = sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation);
+namespace {
+SqlGate sqlGate(const SqlGateDto& dto) {
     const auto decision = fromRust(dto.decision);
     return {decision == QStringLiteral("run")       ? SqlGateDecision::Run
             : decision == QStringLiteral("confirm") ? SqlGateDecision::Confirm
                                                     : SqlGateDecision::Reject,
             fromRust(dto.title), fromRust(dto.message), fromRust(dto.accept)};
+}
+}
+SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& range) {
+    const auto bytes = safety.toUtf8();
+    return sqlGate(sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation));
+}
+SqlGate EngineAdapter::jobGate(const QString& safety, GatedJob job) {
+    const auto bytes = safety.toUtf8();
+    return sqlGate(job_gate(utf8View(bytes), job == GatedJob::Backup    ? GatedJobDto::Backup
+                                             : job == GatedJob::Restore ? GatedJobDto::Restore
+                                                                        : GatedJobDto::SqlFile));
 }
 }

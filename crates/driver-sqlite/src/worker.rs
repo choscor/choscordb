@@ -52,6 +52,17 @@ impl Hooks {
         result
     }
 }
+fn next_cancellation(cancel: &CancelSignal) -> bool {
+    let Ok(mut state) = cancel.generation.lock() else {
+        return false;
+    };
+    state.generation += 1;
+    cancel.requested.store(
+        state.cancelled_generation == Some(state.generation),
+        Ordering::Release,
+    );
+    true
+}
 fn sync_idle(db: &Db, state: &mut IdleTransactionState, write: bool) {
     if db.is_autocommit() {
         *state = IdleTransactionState::default();
@@ -144,15 +155,8 @@ pub(super) fn run(
                     continue;
                 };
                 generation = next;
-                {
-                    let Ok(mut g) = cancel.generation.lock() else {
-                        break;
-                    };
-                    g.generation += 1;
-                    requested.store(
-                        g.cancelled_generation == Some(g.generation),
-                        Ordering::Release,
-                    );
+                if !next_cancellation(&cancel) {
+                    break;
                 }
                 let deadline = options.timeout.and_then(|t| Instant::now().checked_add(t));
                 let stop = requested.clone();
@@ -207,6 +211,12 @@ pub(super) fn run(
                         .map_err(normalize)
                 };
                 send_reply(r, result);
+            }
+            Command::Restore(file, r) => {
+                if !next_cancellation(&cancel) {
+                    break;
+                }
+                send_reply(r, crate::restore::restore(&mut db, &file, &requested));
             }
             Command::Close(r) => {
                 send_reply(r, Ok(()));
