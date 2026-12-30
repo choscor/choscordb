@@ -673,6 +673,7 @@ dependencies = [
  "csv",
  "fs2",
  "hayro",
+ "mysql_async",
  "native-tls",
  "nix 0.32.0",
  "openssl",

@@ -45,6 +45,7 @@ choscordb-driver-mssql = { path = "../driver-mssql" }
 choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "native-tls-tls", "client_ed25519"] }
 peak_alloc = "0.3"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
