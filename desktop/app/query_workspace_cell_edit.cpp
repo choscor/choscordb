@@ -262,7 +262,7 @@ void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     static_cast<CellDraftTextEdit*>(cellEditText_.data())
         ->setDraftText(null || omitted ? QString{} : index.data(Qt::EditRole).toString());
     cellEditTemporal_ = EngineAdapter::gridTemporalKind(
-        driverForConnection(*queryConnection_),
+        driverForConnection(queryConnection_.value_or(0)),
         model_->columns()[static_cast<std::size_t>(index.column())].databaseType);
     {
         const QSignalBlocker blocker(cellEditPicker_);

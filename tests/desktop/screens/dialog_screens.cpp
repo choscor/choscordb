@@ -269,8 +269,8 @@ const QList<Screen>& dialogScreens() {
          [](ScreenStage& stage) {
              const MigrationSource source{stage.connection(),
                                           "Shop",
-                                          {{"customers", "\"main\".\"customers\"", "table", {}},
-                                           {"orders", "\"main\".\"orders\"", "table", {}}}};
+                                          {{"customers", R"("main"."customers")", "table", {}},
+                                           {"orders", R"("main"."orders")", "table", {}}}};
              const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", {}}};
              return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
                                                          targets, &stage.window()));
