@@ -41,3 +41,5 @@ jobs:
           timeout 90 bash -c 'until docker exec "${{ job.services.valkey.id }}" valkey-cli CONFIG SET requirepass Choscordb_test1; do sleep 1; done'
       - name: Run Redis and Valkey driver integration tests
         run: cargo test -p choscordb-driver-redis --locked -- --include-ignored --test-threads=1
+      - name: Show each Redis and Valkey value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 redis_shows valkey_shows

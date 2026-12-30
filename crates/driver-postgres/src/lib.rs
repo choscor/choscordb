@@ -950,27 +950,6 @@ impl ResultCursor for Cursor {
         .await
         .map_err(|_| DriverError::new(ErrorKind::Internal, "Value worker failed"))?
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        let columns = std::mem::size_of::<Vec<Column>>()
-            + self.columns.capacity() * std::mem::size_of::<Column>()
-            + self
-                .columns
-                .iter()
-                .map(|column| {
-                    column.name.capacity()
-                        + column.database_type.capacity()
-                        + column.timezone.as_ref().map_or(0, String::capacity)
-                })
-                .sum::<usize>();
-        let warnings = self.summary.warnings.capacity() * std::mem::size_of::<String>()
-            + self
-                .summary
-                .warnings
-                .iter()
-                .map(String::capacity)
-                .sum::<usize>();
-        Some(64 * 1024 + std::mem::size_of::<Self>() + 2 * columns + 3 * warnings)
-    }
     fn summary(&self) -> QuerySummary {
         self.summary.clone()
     }

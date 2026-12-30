@@ -242,16 +242,29 @@ pub fn clickhouse() -> Fixture {
     with(choscordb_driver_clickhouse::ClickHouseDriver, options)
 }
 
-pub async fn mongodb() -> Box<dyn Connection> {
-    let address = address("CHOSCORDB_TEST_MONGODB");
+fn nosql_driver(engine: NosqlEngine) -> Box<dyn DatabaseDriver> {
+    match engine {
+        NosqlEngine::MongoDb => Box::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        NosqlEngine::Redis => Box::new(choscordb_driver_redis::RedisDriver::default()),
+        NosqlEngine::Valkey => Box::new(choscordb_driver_redis::ValkeyDriver::default()),
+        NosqlEngine::Cassandra => Box::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        NosqlEngine::ScyllaDb => Box::new(choscordb_driver_cassandra::ScyllaDriver::default()),
+        NosqlEngine::InfluxDb => Box::new(choscordb_driver_influx::InfluxDriver::default()),
+        NosqlEngine::Elasticsearch => Box::new(choscordb_driver_elastic::ElasticDriver::default()),
+        NosqlEngine::DynamoDb => Box::new(choscordb_driver_dynamodb::DynamoDriver::default()),
+    }
+}
+
+pub async fn nosql(engine: NosqlEngine, variable: &str) -> Box<dyn Connection> {
+    let address = address(variable);
     let options = ConnectionOptions::Nosql {
-        engine: NosqlEngine::MongoDb,
+        engine,
         host: address.host,
         port: address.port,
         database: address.database,
         user: address.user,
         password: Some(address.secret),
-        tls: TlsMode::Disable,
+        tls: TlsMode::Prefer,
         root_certificate: None,
         proxy: None,
         proxy_secret: None,
@@ -262,7 +275,7 @@ pub async fn mongodb() -> Box<dyn Connection> {
         tls_identity: None,
         ssh: None,
     };
-    choscordb_driver_mongodb::MongoDbDriver::default()
+    nosql_driver(engine)
         .connect(options)
         .await
         .unwrap_or_else(|error| panic!("{}", error.message))

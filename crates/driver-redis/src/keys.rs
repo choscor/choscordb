@@ -272,14 +272,17 @@ impl<F: Flavor> RedisStore<F> {
         }];
         datasets.extend(groups.into_iter().map(|(name, count)| Dataset {
             name,
-            properties: vec![MetadataProperty::available(
-                "Keys",
-                if whole {
-                    count.to_string()
-                } else {
-                    format!("{count} of the first {sampled} keys")
-                },
-            )],
+            properties: vec![
+                MetadataProperty::available(
+                    "Keys",
+                    if whole {
+                        count.to_string()
+                    } else {
+                        format!("{count} of the first {sampled} keys")
+                    },
+                ),
+                MetadataProperty::available("Relation subtype", "key_prefix"),
+            ],
         }));
         Ok(datasets)
     }

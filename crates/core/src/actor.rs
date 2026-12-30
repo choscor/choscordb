@@ -648,12 +648,11 @@ async fn complete_result(current: &mut Active, events: &EventSink) {
         history.finish(crate::HistoryStatus::Completed, rows).await;
     }
     current.history.take();
-    if let Some(retained) = current.cursor.retained_bytes_after_completion()
-        && crate::lease_fits(
-            current._source_lease.reserved_bytes() as u64,
-            retained as u64,
-        )
-    {
+    let retained = current.cursor.retained_bytes_after_completion();
+    if crate::lease_fits(
+        current._source_lease.reserved_bytes() as u64,
+        retained as u64,
+    ) {
         current
             ._source_lease
             .shrink_to(retained)

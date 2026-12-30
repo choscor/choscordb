@@ -141,6 +141,7 @@ fn a_mongodb_url_checks_the_server_that_it_encrypts_to() {
 #[test]
 fn a_redis_url_opens_its_numbered_database() {
     let details = parsed("redis://:pw@cache:6380/2");
+    assert_eq!(details.draft.name, "Database 2 on cache");
     let draft = &details.draft;
     assert_eq!(
         (draft.driver.as_str(), draft.host.as_str(), draft.port),

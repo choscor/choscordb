@@ -320,8 +320,8 @@ impl ResultCursor for DuckDbCursor {
     async fn load_value(&mut self, handle: Handle) -> Result<Value> {
         self.values.load(handle)
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        Some(64 * 1024 + self.source_sql_bytes + size_of::<Self>() + schema_bytes(&self.columns))
+    fn retained_bytes_after_completion(&self) -> usize {
+        64 * 1024 + self.source_sql_bytes + size_of::<Self>() + schema_bytes(&self.columns)
     }
     fn summary(&self) -> QuerySummary {
         self.summary.clone()

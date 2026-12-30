@@ -1,0 +1,213 @@
+{
+  "driver": "cassandra",
+  "setup": ["CREATE KEYSPACE IF NOT EXISTS choscordb_value_types WITH replication = {'class': 'NetworkTopologyStrategy', 'replication_factor': 1}", "CREATE TYPE IF NOT EXISTS choscordb_value_types.person (name text, age int)"],
+  "store": {
+    "table_id": "table:choscordb_value_types:{table}",
+    "key": "id",
+    "value": "v",
+    "create": "CREATE TABLE choscordb_value_types.{table} (id int PRIMARY KEY, v {type})",
+    "insert": "INSERT INTO choscordb_value_types.{table} (id, v) VALUES ({id}, {value})",
+    "find": "SELECT id, v FROM choscordb_value_types.{table}",
+    "drop": "DROP TABLE choscordb_value_types.{table}"
+  },
+  "not_a_column_type": {
+    "counter": "A counter table accepts no INSERT and no value, only a statement that adds to the counter."
+  },
+  "types": [
+    {
+      "type": "ascii",
+      "header": "ascii",
+      "values": [
+        ["'it''s'", "text", "it's"]
+      ]
+    },
+    {
+      "type": "bigint",
+      "header": "bigint",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "blob",
+      "header": "blob",
+      "values": [
+        ["0x00ff", "binary", "00ff"],
+        ["0x", "binary", ""]
+      ]
+    },
+    {
+      "type": "boolean",
+      "header": "boolean",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "date",
+      "header": "date",
+      "values": [
+        ["'2024-02-29'", "date", "2024-02-29"],
+        ["'1969-12-31'", "date", "1969-12-31"]
+      ]
+    },
+    {
+      "type": "decimal",
+      "header": "decimal",
+      "values": [
+        ["1.10", "decimal", "1.10"],
+        ["-12345678901234567890.123", "decimal", "-12345678901234567890.123"]
+      ]
+    },
+    {
+      "type": "double",
+      "header": "double",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["-0.1", "real", "-0.1"],
+        ["NaN", "real", "nan"]
+      ]
+    },
+    {
+      "type": "duration",
+      "header": "duration",
+      "values": [
+        ["1mo2d3h4ms", "text", "1mo2d3h4ms"]
+      ]
+    },
+    {
+      "type": "float",
+      "header": "float",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["0.1", "real", "0.1"]
+      ]
+    },
+    {
+      "type": "inet",
+      "header": "inet",
+      "values": [
+        ["'192.168.0.1'", "text", "192.168.0.1"],
+        ["'::1'", "text", "::1"]
+      ]
+    },
+    {
+      "type": "int",
+      "header": "int",
+      "values": [
+        ["-2147483648", "integer", "-2147483648"],
+        ["2147483647", "integer", "2147483647"]
+      ]
+    },
+    {
+      "type": "list<int>",
+      "header": "list<int>",
+      "values": [
+        ["[1, 2, 2]", "json", "[1, 2, 2]"]
+      ]
+    },
+    {
+      "type": "map<text, int>",
+      "header": "map<text, int>",
+      "values": [
+        ["{'it''s': 1}", "json", "{\"it's\": 1}"]
+      ]
+    },
+    {
+      "type": "set<text>",
+      "header": "set<text>",
+      "values": [
+        ["{'a', 'b'}", "json", "[\"a\", \"b\"]"]
+      ]
+    },
+    {
+      "type": "smallint",
+      "header": "smallint",
+      "values": [
+        ["-32768", "integer", "-32768"],
+        ["32767", "integer", "32767"]
+      ]
+    },
+    {
+      "type": "text",
+      "header": "text",
+      "covers": ["varchar"],
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \"quoted\" \\ $x'", "text", "it's \"quoted\" \\ $x"],
+        ["'日本'", "text", "日本"]
+      ]
+    },
+    {
+      "type": "time",
+      "header": "time",
+      "values": [
+        ["'15:30:00.5'", "time", "15:30:00.500000000"]
+      ]
+    },
+    {
+      "type": "timestamp",
+      "header": "timestamp",
+      "values": [
+        ["'2024-02-29T23:59:59.123Z'", "timestamp", "2024-02-29 23:59:59.123+0000"],
+        ["'1969-12-31T00:00:00Z'", "timestamp", "1969-12-31 00:00:00.000+0000"]
+      ]
+    },
+    {
+      "type": "timeuuid",
+      "header": "timeuuid",
+      "values": [
+        ["50554d6e-29bb-11e5-b345-feff819cdc9f", "uuid", "50554d6e-29bb-11e5-b345-feff819cdc9f"]
+      ]
+    },
+    {
+      "type": "tinyint",
+      "header": "tinyint",
+      "values": [
+        ["-128", "integer", "-128"],
+        ["127", "integer", "127"]
+      ]
+    },
+    {
+      "type": "tuple<int, text>",
+      "header": "tuple<int, text>",
+      "table_header": "frozen<tuple<int, text>>",
+      "values": [
+        ["(1, 'x')", "json", "[1, \"x\"]"]
+      ]
+    },
+    {
+      "type": "uuid",
+      "header": "uuid",
+      "values": [
+        ["00112233-4455-6677-8899-aabbccddeeff", "uuid", "00112233-4455-6677-8899-aabbccddeeff"]
+      ]
+    },
+    {
+      "type": "varint",
+      "header": "varint",
+      "values": [
+        ["123456789012345678901234567890", "decimal", "123456789012345678901234567890"],
+        ["-1", "decimal", "-1"]
+      ]
+    },
+    {
+      "type": "frozen<person>",
+      "header": "person",
+      "table_header": "frozen<person>",
+      "values": [
+        ["{name: 'An', age: 7}", "json", "{\"name\": \"An\", \"age\": 7}"]
+      ]
+    },
+    {
+      "type": "frozen<list<int>>",
+      "header": "list<int>",
+      "table_header": "frozen<list<int>>",
+      "values": [
+        ["[1, 2]", "json", "[1, 2]"]
+      ]
+    }
+  ]
+}

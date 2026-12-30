@@ -803,11 +803,7 @@ async fn bounded_schema_rejection_precedes_returning_write_and_connection_recove
     let page = cursor.fetch_page(PageSize::default()).await.unwrap();
     assert_eq!(page.rows, vec![vec![Value::Integer(0)]]);
     assert!(!page.has_more);
-    assert!(
-        cursor
-            .retained_bytes_after_completion()
-            .is_some_and(|bytes| bytes < 128 * 1024)
-    );
+    assert!(cursor.retained_bytes_after_completion() < 128 * 1024);
 }
 
 #[tokio::test]

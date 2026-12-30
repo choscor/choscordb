@@ -40,3 +40,5 @@ jobs:
           echo "CHOSCORDB_TEST_INFLUXDB3=/$token@127.0.0.1:8088/shop" >> "$GITHUB_ENV"
       - name: Run InfluxDB driver integration tests
         run: cargo test -p choscordb-driver-influx --locked -- --include-ignored --test-threads=1
+      - name: Show each InfluxDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 influxdb_shows

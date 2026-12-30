@@ -159,3 +159,19 @@ async fn a_field_that_appears_after_the_open_is_an_error_and_not_a_silent_loss()
     let error = cursor.read(limit).await.unwrap_err();
     assert_eq!(error.kind, choscordb_driver_api::ErrorKind::StaleHandle);
 }
+
+#[tokio::test]
+async fn a_finished_result_leaves_room_for_the_results_of_other_connections() {
+    let server = Arc::new(FakeServer::default());
+    server.rows.lock().unwrap().insert(1, text(1));
+    let session = Session::on_demand(server);
+    let mut cursor = ObjectCursor::open(session, DatasetRef::new("d", "rows"), WHOLE)
+        .await
+        .unwrap();
+    let page = cursor
+        .fetch_page_bounded(PageSize::default(), WHOLE)
+        .await
+        .unwrap();
+    assert!(!page.has_more);
+    assert!(cursor.retained_bytes_after_completion() < 128 * 1024);
+}

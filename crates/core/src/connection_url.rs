@@ -216,6 +216,8 @@ fn suggested_name(draft: &ProfileDraft) -> String {
     }
     if draft.database.is_empty() {
         draft.host.clone()
+    } else if draft.database.parse::<u32>().is_ok() {
+        format!("Database {} on {}", draft.database, draft.host)
     } else {
         format!("{} on {}", draft.database, draft.host)
     }

@@ -173,3 +173,27 @@ fn typed_text_is_checked_before_it_is_staged() {
     );
     assert!(set(SetValueKind::Now, "string").is_err());
 }
+
+#[test]
+fn a_value_that_the_grid_holds_as_text_is_written_with_the_type_of_its_column() {
+    let cases = [
+        (NosqlEngine::MongoDb, "object", "{\"a\":1}"),
+        (NosqlEngine::Cassandra, "set<text>", "[\"a\", \"b\"]"),
+        (NosqlEngine::Elasticsearch, "array", "[\"a\",1]"),
+        (NosqlEngine::DynamoDb, "string set", "[\"a\",\"b\"]"),
+        (NosqlEngine::DynamoDb, "map", "{\"a\":[1,null]}"),
+    ];
+    for (engine, kind, text) in cases {
+        let planned = |held: Value| {
+            let key = Value::Text("65f0c0a0b1c2d3e4f5061728".into());
+            let mut request = request(&[("_id", "string"), ("v", kind)], vec![key, held.clone()]);
+            request.driver = engine;
+            request.rows[0].touched[1] = true;
+            request.rows[0].expressions = vec![None; 2];
+            let plan = plan_nosql_edits(&request).unwrap();
+            plan.statements[0].statement.sql.clone()
+        };
+        let typed = planned(Value::Json(text.into()));
+        assert_eq!(planned(Value::Text(text.into())), typed, "{engine:?}");
+    }
+}

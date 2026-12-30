@@ -31,3 +31,5 @@ jobs:
           timeout 180 bash -c 'until curl --fail --silent --insecure --user "elastic:Choscordb_test1" "https://127.0.0.1:9200/_cluster/health?wait_for_status=yellow"; do sleep 2; done'
       - name: Run Elasticsearch driver integration tests
         run: cargo test -p choscordb-driver-elastic --locked -- --include-ignored --test-threads=1
+      - name: Show each Elasticsearch value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 elasticsearch_shows

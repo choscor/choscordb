@@ -401,6 +401,7 @@ def validate_redis(workflow):
             "CHOSCORDB_TEST_REDIS: ",
             "CHOSCORDB_TEST_VALKEY: ",
             "cargo test -p choscordb-driver-redis --locked -- --include-ignored",
+            "--test column_types --locked -- --include-ignored --test-threads=1 redis_shows valkey_shows",
         ),
     )
     if re.search(r"retry|rerun-failed", workflow, re.IGNORECASE):
@@ -803,6 +804,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                         *(f" {image}@sha256:" for image in images),
                         *(f"CHOSCORDB_TEST_{variable}" for variable in variables),
                         f"cargo test -p choscordb-driver-{package} --locked -- --include-ignored",
+                        f"--test column_types --locked -- --include-ignored --test-threads=1 {name}_shows",
                     ),
                 )
 

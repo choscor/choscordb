@@ -1,5 +1,14 @@
 {
   "driver": "mongodb",
+  "store": {
+    "table_id": "table:choscordb_value_types:{table}",
+    "key": "_id",
+    "value": "v",
+    "insert": "db.getSiblingDB('choscordb_value_types').{table}.insertOne({ _id: {id}, v: {value} })",
+    "find": "db.getSiblingDB('choscordb_value_types').{table}.find().sort({ _id: 1 })",
+    "drop": "db.getSiblingDB('choscordb_value_types').{table}.drop()",
+    "same": "db.getSiblingDB('choscordb_value_types').column_type_source.aggregate([{ $lookup: { from: 'column_type_copy', localField: '_id', foreignField: '_id', as: 'copy' } }, { $set: { copy: { $first: '$copy' } } }, { $match: { $expr: { $and: [{ $eq: ['$v', '$copy.v'] }, { $eq: [{ $type: '$v' }, { $type: '$copy.v' }] }] } } }])"
+  },
   "types": [
     {
       "type": "double",
