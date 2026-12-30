@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QPointer>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <vector>
 class QTimer;
@@ -17,6 +18,10 @@ class QProgressBar;
 class QVariantAnimation;
 namespace choscordb {
 enum class ToastVariant { Success, Warning, Danger };
+struct ToastAction {
+    QString text;
+    std::function<void()> run;
+};
 class ToastRegion final : public QLabel {
     Q_OBJECT
   public:
@@ -24,6 +29,8 @@ class ToastRegion final : public QLabel {
     void attachTo(QWidget* host);
     void showToast(const QString& title, const QString& body, ToastVariant variant,
                    int durationMs = 10000);
+    void showToast(const QString& title, const QString& body, ToastVariant variant,
+                   const ToastAction& action, int durationMs = 10000);
     void withdrawToast(const QString& title, const QString& body);
     void showPinnedToast(const QString& title, const QString& body, ToastVariant variant);
     void showReplacingToast(const QString& title, const QString& body, ToastVariant variant);
@@ -48,18 +55,21 @@ class ToastRegion final : public QLabel {
         int durationMs = 0;
         bool progress = false;
         int count = 0;
+        ToastAction action{};
     };
     void renderNotice(const Notice& notice);
     [[nodiscard]] Notice replacingNotice() const;
     void refreshReplacingNotice();
     void display(const QString& text);
     void renderToast(const QString& title, const QString& body, ToastVariant variant,
-                     int durationMs);
+                     int durationMs, const ToastAction& action = {});
     void renderProgress(const QString& title, const QString& detail);
     void clearContent();
     void clearVisibleNotice();
     void showNextNotice();
     void updateReadingPause();
+    [[nodiscard]] int actionSpace() const;
+    void runAction();
     void startReadingTimer(int durationMs);
     void dismissNotice();
     void placeOverlay();
@@ -69,6 +79,7 @@ class ToastRegion final : public QLabel {
     QLabel* icon_;
     design::Spinner* spinner_;
     design::Button* dismiss_;
+    design::Button* action_;
     QToolButton* details_;
     QPointer<QDialog> detailsDialog_;
     QPointer<QDialog> avoidedDialog_;
