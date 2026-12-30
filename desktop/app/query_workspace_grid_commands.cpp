@@ -4,10 +4,8 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QItemSelectionRange>
 #include <QKeyEvent>
 #include <QMessageBox>
-#include <QMetaProperty>
 #include <QPointer>
 #include <QPushButton>
 #include <QTableView>
@@ -50,6 +48,8 @@ constexpr std::array<GridCommandSpec, QueryWorkspace::GridCommandCount> gridComm
     {"grid_redo", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Redo"), "Ctrl+Shift+Z", nullptr},
     {"grid_copy", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Copy"), "Ctrl+C",
      "copySelectedCells", false},
+    {"grid_row_panel", QT_TRANSLATE_NOOP("choscordb::QueryWorkspace", "Row panel"), "Space",
+     "rowPanel"},
 }};
 constexpr auto setNullAlternate = "Backspace";
 constexpr auto applyEditsAlternate = "Ctrl+Shift+P";
@@ -120,7 +120,8 @@ void QueryWorkspace::setupGridCommands() {
                                                                 nullptr,
                                                                 widgets_.undoEdit,
                                                                 widgets_.redoEdit,
-                                                                nullptr};
+                                                                nullptr,
+                                                                widgets_.rowPanelToggle};
     for (std::size_t i = 0; i < gridActions_.size(); ++i) {
         const auto command = static_cast<GridCommand>(i);
         auto* action = new QAction(gridLabel(i), widgets_.grid);
@@ -136,8 +137,6 @@ void QueryWorkspace::setupGridCommands() {
     for (const auto& command : gridCommands)
         setGridShortcut(command.id,
                         QKeySequence::fromString(command.sequence, QKeySequence::PortableText));
-    widgets_.grid->installEventFilter(this);
-    widgets_.grid->viewport()->installEventFilter(this);
     connect(widgets_.grid->selectionModel(), &QItemSelectionModel::currentChanged, this,
             &QueryWorkspace::updateGridActions);
 }
@@ -163,6 +162,7 @@ void QueryWorkspace::updateGridActions() {
     gridAction(GridCommand::EditCell)->setEnabled(cellEditEligible(target));
     gridAction(GridCommand::PasteCells)->setEnabled(cellEditEligible(target));
     gridAction(GridCommand::ChooseColumns)->setEnabled(model_->columnCount() > 0);
+    syncRowPanelAction();
     for (std::size_t i = 0; i < gridActions_.size(); ++i) {
         auto* action = gridActions_[i];
         const auto reason =
@@ -190,6 +190,8 @@ void QueryWorkspace::updateShortcutToolTips() {
         gridAction(command)->setText(name);
         describe(command, button, name);
     };
+    describe(GridCommand::RowPanel, widgets_.rowPanelToggle,
+             gridLabel(static_cast<std::size_t>(GridCommand::RowPanel)));
     describeStep(GridCommand::Undo, widgets_.undoEdit, model_->undoLabel());
     describeStep(GridCommand::Redo, widgets_.redoEdit, model_->redoLabel());
 }
@@ -221,13 +223,14 @@ void QueryWorkspace::describeGridCommand(GridCommand command, QAction& action,
     const bool shown = !keys.isEmpty();
 #endif
     action.setText(shown ? label + '\t' + keys.toString(QKeySequence::NativeText) : label);
+    action.setCheckable(source->isCheckable());
+    action.setChecked(available && source->isChecked());
     action.setEnabled(available && source->isEnabled());
     action.setToolTip(available ? source->toolTip() : label);
 }
 void QueryWorkspace::reviewEdits() {
-    auto* viewport = widgets_.grid->viewport();
     auto* focus = QApplication::focusWidget();
-    if (!focus || focus == viewport || !viewport->isAncestorOf(focus) || commitInlineEditor(focus))
+    if (!insideCellEditor(focus) || commitInlineEditor(focus))
         runGridCommand(GridCommand::ApplyEdits);
 }
 QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
@@ -261,6 +264,7 @@ QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
     case GridCommand::Undo:
     case GridCommand::Redo:
     case GridCommand::Copy:
+    case GridCommand::RowPanel:
         return {};
     }
     return {};
@@ -312,6 +316,9 @@ void QueryWorkspace::runGridCommand(GridCommand command) {
     case GridCommand::Copy:
         copyResult(0);
         break;
+    case GridCommand::RowPanel:
+        toggleRowPanel();
+        break;
     }
 }
 void QueryWorkspace::duplicateRow(const QModelIndex& index) {
@@ -345,35 +352,35 @@ QueryWorkspace::gridCommandForKey(QKeyCombination key) const {
                     return static_cast<GridCommand>(i);
     return std::nullopt;
 }
+QTableView* QueryWorkspace::cellView(const QObject* part) const {
+    const auto* widget = qobject_cast<const QWidget*>(part);
+    for (auto* view : {widgets_.grid, rowPanelFields()})
+        if (view && widget && (widget == view || view->isAncestorOf(widget)))
+            return view;
+    return nullptr;
+}
+bool QueryWorkspace::insideCellEditor(const QWidget* part) const {
+    const auto* view = cellView(part);
+    return view && part != view->viewport() && view->viewport()->isAncestorOf(part);
+}
 bool QueryWorkspace::commitInlineEditor(QWidget* part) {
-    auto* editor = part;
-    while (editor->parentWidget() && editor->parentWidget() != widgets_.grid->viewport())
-        editor = editor->parentWidget();
-    const QPersistentModelIndex index = widgets_.grid->currentIndex();
-    if (!index.isValid() || widgets_.grid->indexWidget(index) != editor)
-        return false;
-    const auto draft = editor->metaObject()->userProperty().read(editor).toString();
-    bool staged = draft == index.data(Qt::EditRole).toString();
-    const auto watch = connect(model_, &QAbstractItemModel::dataChanged, this,
-                               [&staged, index](const QModelIndex& first, const QModelIndex& last) {
-                                   staged =
-                                       staged || QItemSelectionRange(first, last).contains(index);
-                               });
-    auto* delegate = widgets_.grid->itemDelegateForIndex(index);
-    emit delegate->commitData(editor);
-    disconnect(watch);
-    if (staged)
-        emit delegate->closeEditor(editor, QAbstractItemDelegate::NoHint);
-    return staged;
+    auto* view = cellView(part);
+    const auto* editor = view ? view->indexWidget(view->currentIndex()) : nullptr;
+    return editor && (editor == part || editor->isAncestorOf(part)) &&
+           design::commitCellEditor(*view, design::RejectedDraft::KeepOpen);
 }
 bool QueryWorkspace::eventFilter(QObject* watched, QEvent* event) {
-    auto* viewport = widgets_.grid->viewport();
-    if (watched == viewport && event->type() == QEvent::ChildPolished)
+    auto* view = cellView(watched);
+    if (!view)
+        return QObject::eventFilter(watched, event);
+    if (watched == view->viewport() && event->type() == QEvent::ChildPolished)
         if (auto* editor = qobject_cast<QWidget*>(static_cast<QChildEvent*>(event)->child())) {
             editor->installEventFilter(this);
             for (auto* part : editor->findChildren<QWidget*>())
                 part->installEventFilter(this);
         }
+    if (watched == rowPanelFields() && event->type() == QEvent::FocusIn)
+        selectOnlyCurrentCell();
     if (event->type() != QEvent::ShortcutOverride && event->type() != QEvent::KeyPress)
         return QObject::eventFilter(watched, event);
     const auto command = gridCommandForKey(static_cast<QKeyEvent*>(event)->keyCombination());
@@ -383,15 +390,14 @@ bool QueryWorkspace::eventFilter(QObject* watched, QEvent* event) {
         event->accept();
         return true;
     }
-    if (watched != widgets_.grid && watched != viewport) {
+    if (watched != view && watched != view->viewport()) {
         if (*command != GridCommand::ApplyEdits)
             return false;
         if (commitInlineEditor(static_cast<QWidget*>(watched)))
             runGridCommand(GridCommand::ApplyEdits);
         return true;
     }
-    const auto* focus = QApplication::focusWidget();
-    if (!focus || focus == viewport || !viewport->isAncestorOf(focus))
+    if (!insideCellEditor(QApplication::focusWidget()))
         runGridCommand(*command);
     return true;
 }

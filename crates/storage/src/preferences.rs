@@ -81,6 +81,7 @@ shortcut_commands! {
     ExportResult => "export_result",
     ToggleResults => "toggle_results",
     GridPasteCells => "grid_paste_cells",
+    GridRowPanel => "grid_row_panel",
     NextTab => "next_tab",
     PreviousTab => "previous_tab",
     ToggleFullScreen => "toggle_full_screen",

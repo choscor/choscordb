@@ -1,5 +1,8 @@
+mod measured_plan;
+
 use choscordb_core::{ConnectionProfile, Engine, Event, ProfileConfiguration};
 use choscordb_driver_api::{OracleService, PageSize, QueryOptions, SearchScope, Secret, TlsMode};
+use choscordb_sql_language::SqlDialect;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -196,6 +199,37 @@ fn oracle_profile_with_an_unknown_sid_fails_with_a_typed_error() {
         );
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+#[test]
+#[ignore = "requires a disposable Oracle database named by CHOSCORDB_TEST_ORACLE, with SELECT_CATALOG_ROLE"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let fixture = fixture();
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![Arc::new(choscordb_driver_oracle::OracleDriver)],
+    )
+    .unwrap();
+    let connection = engine
+        .connect_profile(profile(fixture.configuration), Some(fixture.password))
+        .unwrap();
+    until(
+        &mut engine,
+        |event| matches!(event, Event::Connected { connection: id, .. } if *id == connection),
+    );
+    let numbers = "(SELECT LEVEL AS n FROM dual CONNECT BY LEVEL <= 3000)";
+    let quick = format!(
+        "SELECT MOD(n, 3) AS k, COUNT(*) AS c FROM {numbers} GROUP BY MOD(n, 3) ORDER BY c"
+    );
+    let slow = format!(
+        "SELECT COUNT(*) FROM {numbers} a, {numbers} b, {numbers} c WHERE MOD(a.n * b.n + c.n, 7) = 8"
+    );
+    measured_plan::times_each_step_and_a_stop_keeps_the_connection(
+        &mut engine,
+        connection,
+        SqlDialect::Oracle,
+        (&quick, &slow),
+    );
 }
 
 #[test]

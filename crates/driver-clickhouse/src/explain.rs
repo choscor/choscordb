@@ -6,24 +6,60 @@ use serde_json::Value as Json;
 
 const MAX_PLAN_ROWS: usize = 10_000;
 
-fn index_text(index: &Json) -> Option<String> {
-    let text = |name: &str| index.get(name).and_then(Json::as_str);
-    let mut detail = text("Type")?.to_owned();
-    if let Some(name) = text("Name") {
-        detail.push_str(&format!(" {name}"));
-    }
-    if let Some(condition) = text("Condition") {
-        detail.push_str(&format!(" {condition}"));
-    }
-    let count = |name: &str| index.get(name).and_then(Json::as_u64);
-    if let (Some(selected), Some(initial)) = (count("Selected Granules"), count("Initial Granules"))
-    {
-        detail.push_str(&format!(": {selected} of {initial} granules"));
-    }
-    Some(detail)
+#[derive(Default)]
+pub(crate) struct IndexUse<'a> {
+    pub kind: &'a str,
+    pub name: Option<&'a str>,
+    pub condition: Option<&'a str>,
+    pub granules: Option<(u64, u64)>,
 }
 
-fn add(node: &Json, depth: i64, rows: &mut Vec<Row>) -> Result<()> {
+impl IndexUse<'_> {
+    pub(crate) fn text(&self) -> String {
+        let mut detail = self.kind.to_owned();
+        for part in [self.name, self.condition].into_iter().flatten() {
+            detail.push_str(&format!(" {part}"));
+        }
+        if let Some((selected, initial)) = self.granules {
+            detail.push_str(&format!(": {selected} of {initial} granules"));
+        }
+        detail
+    }
+}
+
+fn index_text(index: &Json) -> Option<String> {
+    let text = |name: &str| index.get(name).and_then(Json::as_str);
+    let count = |name: &str| index.get(name).and_then(Json::as_u64);
+    let used = IndexUse {
+        kind: text("Type")?,
+        name: text("Name"),
+        condition: text("Condition"),
+        granules: count("Selected Granules").zip(count("Initial Granules")),
+    };
+    Some(used.text())
+}
+
+pub(crate) fn step_row(depth: usize, operation: &str, about: &str, indexes: Vec<String>) -> Row {
+    let reads = operation.starts_with("ReadFrom");
+    let mut details = indexes;
+    if !reads && !about.is_empty() {
+        details.insert(0, about.to_owned());
+    }
+    vec![
+        Value::Integer(depth as i64),
+        Value::Text(operation.to_owned()),
+        Value::Text(if reads { about } else { "" }.to_owned()),
+        Value::Null,
+        Value::Null,
+        if details.is_empty() {
+            Value::Null
+        } else {
+            Value::Text(details.join("; "))
+        },
+    ]
+}
+
+fn add(node: &Json, depth: usize, rows: &mut Vec<Row>) -> Result<()> {
     if rows.len() == MAX_PLAN_ROWS {
         return Err(choscordb_driver_api::catalog_limit());
     }
@@ -32,31 +68,14 @@ fn add(node: &Json, depth: i64, rows: &mut Vec<Row>) -> Result<()> {
     if operation.is_empty() {
         return Err(unreadable("a query plan"));
     }
-    let description = text("Description");
-    let reads = operation.starts_with("ReadFrom");
-    let mut details = Vec::new();
-    if !reads && !description.is_empty() {
-        details.push(description.to_owned());
-    }
     let children = |name: &str| {
         node.get(name)
             .and_then(Json::as_array)
             .into_iter()
             .flatten()
     };
-    details.extend(children("Indexes").filter_map(index_text));
-    rows.push(vec![
-        Value::Integer(depth),
-        Value::Text(operation.to_owned()),
-        Value::Text(if reads { description } else { "" }.to_owned()),
-        Value::Null,
-        Value::Null,
-        if details.is_empty() {
-            Value::Null
-        } else {
-            Value::Text(details.join("; "))
-        },
-    ]);
+    let indexes = children("Indexes").filter_map(index_text).collect();
+    rows.push(step_row(depth, operation, text("Description"), indexes));
     children("Plans").try_for_each(|child| add(child, depth + 1, rows))
 }
 
@@ -69,15 +88,19 @@ fn plan_rows(plan: &str) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
-pub(crate) async fn explain(client: &mut Client, statement: &str) -> Result<Vec<Row>> {
+pub(crate) fn one_statement(statement: &str) -> Result<&str> {
     let ranges = statement_ranges(statement, SqlDialect::ClickHouse);
     let [range] = ranges.as_slice() else {
         return Err(invalid("Select one statement to explain"));
     };
-    let sql = statement
+    Ok(statement
         .get(range.clone())
         .unwrap_or_default()
-        .trim_end_matches(';');
+        .trim_end_matches(';'))
+}
+
+pub(crate) async fn explain(client: &mut Client, statement: &str) -> Result<Vec<Row>> {
+    let sql = one_statement(statement)?;
     let plan = client
         .first(format!(
             "EXPLAIN PLAN json = 1, indexes = 1, description = 1 {sql}"

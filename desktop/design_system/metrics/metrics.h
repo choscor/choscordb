@@ -94,6 +94,8 @@ struct LayoutMetrics final {
     int initialHistoryHeight = 360;
     int minimumNavigatorWidth = 96;
     int minimumHistoryHeight = 80;
+    int initialRowPanelWidth = 360;
+    int minimumRowPanelWidth = 240;
 };
 
 [[nodiscard]] constexpr LayoutMetrics layoutMetrics() {

@@ -8,5 +8,6 @@ mod panel;
 mod plan;
 mod query;
 mod recovery;
+mod row_panel;
 mod sql_file;
 mod table;
