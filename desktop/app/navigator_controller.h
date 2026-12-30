@@ -111,6 +111,7 @@ class NavigatorController final : public QObject {
     void browsingVisibilityChanged();
     void disconnectRequested(quint64 connection);
     void sqlGenerated(quint64 connection, const QString& sql);
+    void dataSearchRequested(quint64 connection, const QList<choscordb::DataSearchPathStep>& path);
     void ddlRequested(quint64 connection, const QString& objectId, const QString& label,
                       const QString& kind, const QVariantList& properties);
     void diagramRequested(quint64 connection, const QString& objectId, const QString& label,
@@ -140,6 +141,8 @@ class NavigatorController final : public QObject {
   private:
     void addTableListActions(QMenu* menu, const QPersistentModelIndex& index);
     void addCreateTemplates(QMenu* create, const QModelIndex& index);
+    void addDataSearch(QMenu* menu, const QPersistentModelIndex& index);
+    static QList<DataSearchPathStep> dataSearchPath(QModelIndex index);
     QList<TableExportObject> loadedRelations(const QModelIndex& parent) const;
     NavigatorModel* model_;
     QTreeView* tree_;

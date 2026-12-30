@@ -86,6 +86,19 @@ QString openStructureEditor(ScreenStage& stage) {
         stage.workspace().adapter(), stage.connection(), table, "main", &stage.window()));
 }
 
+QString openDataSearch(ScreenStage& stage) {
+    if (auto error = openByCommand(stage, "searchData"); !error.isEmpty())
+        return error;
+    stage.find<QLineEdit>("dataSearchText")->setText("acme.test");
+    if (auto error = stage.press("dataSearchStart"); !error.isEmpty())
+        return error;
+    auto* start = stage.find<QPushButton>("dataSearchStart");
+    if (!waitUntil([start] { return start->isEnabled(); }))
+        return "The search did not end";
+    stage.find<QTableView>("dataSearchMatches")->selectRow(0);
+    return {};
+}
+
 QString openHostKeys(ScreenStage& stage) {
     SshHostKeyCandidate candidate;
     candidate.originalHost = "jump.example";
@@ -187,6 +200,7 @@ const QList<Screen>& dialogScreens() {
                                                               stage.connection(), "postgres",
                                                               databases, &stage.window()));
          }},
+        {"search-data", openDataSearch},
         {"run-sql-file", [](ScreenStage& stage) { return openByCommand(stage, "runSqlFile"); }},
         {"back-up",
          [](ScreenStage& stage) {

@@ -179,10 +179,11 @@ class WorkspaceShortcutsTest : public QObject {
                          "-", "rows_grid_apply_edits", "rows_grid_discard_edits", "-",
                          "rows_grid_row_panel", "rows_grid_choose_columns", "command_reload_tab",
                          "command_next_page", "command_previous_page"}));
-        QCOMPARE(menus["Database"],
-                 QStringList({"command_switch_connection", "editConnection", "disconnectConnection",
-                              "-", "command_switch_database", "command_manage_databases",
-                              "refreshSidebar", "-", "backupDatabase", "restoreDatabase"}));
+        QCOMPARE(
+            menus["Database"],
+            QStringList({"command_switch_connection", "editConnection", "disconnectConnection", "-",
+                         "command_switch_database", "command_manage_databases", "refreshSidebar",
+                         "-", "searchData", "-", "backupDatabase", "restoreDatabase"}));
         QCOMPARE(menus["Window"],
                  QStringList({"minimizeWindow", "zoomWindow", "-", "command_next_tab",
                               "command_previous_tab", "listEditorTabs", ">goToTabMenu", "-",

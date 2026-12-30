@@ -97,8 +97,10 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp
   desktop/bridge/engine_adapter_table_transfer.cpp
+  desktop/bridge/engine_adapter_data_search.cpp
   desktop/models/shortcut_catalog.cpp
   desktop/models/history_model.cpp
+  desktop/models/data_search_model.cpp
   desktop/models/row_field_model.cpp
   desktop/models/result_table_model.cpp
   desktop/models/result_table_model_copy_bridge.cpp
@@ -136,6 +138,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/migration_dialog/migration_dialog.cpp
   desktop/widgets/table_checklist/table_checklist.cpp
   desktop/widgets/sql_file_dialog/sql_file_dialog.cpp
+  desktop/widgets/data_search_dialog/data_search_dialog.cpp
   desktop/widgets/text_prompt_dialog/text_prompt_dialog.cpp
   desktop/widgets/sql_review_dialog/sql_review_dialog.cpp
   desktop/widgets/query_parameters_dialog/query_parameters_dialog.cpp

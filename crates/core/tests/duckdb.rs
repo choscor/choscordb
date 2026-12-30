@@ -2,11 +2,18 @@ use choscordb_core::{
     BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, MeasureRequest,
     ProfileConfiguration, SafetyLevel,
 };
-use choscordb_driver_api::{ErrorKind, PageSize, QueryOptions, Value};
+use choscordb_driver_api::{ErrorKind, PageSize, QueryOptions, SearchScope, Value};
 use choscordb_sql_language::SqlDialect;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+#[path = "support/search.rs"]
+mod search;
+#[path = "support/search_columns.rs"]
+mod search_columns;
+use choscordb_core::SearchMode::{Contains, Exact};
+use search_columns::{Case, check, statement};
 
 fn engine() -> Engine {
     let library = PathBuf::from(
@@ -270,4 +277,38 @@ fn a_backup_copies_the_database_into_a_new_file_only() {
         Ok(vec![vec![Value::Integer(7)]])
     );
     disconnect(&mut engine, copy);
+}
+
+#[test]
+#[ignore = "requires the DuckDB engine"]
+fn a_data_search_reads_each_type_and_opens_each_match() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut engine = engine();
+    let path = folder.path().join("search.duckdb");
+    let connection = connect(&mut engine, &path, SafetyLevel::default());
+    for sql in [
+        "CREATE TABLE typed (id INTEGER PRIMARY KEY, small SMALLINT, amount DECIMAL(9,2), code UUID, day DATE, moment TIMESTAMP, tags VARCHAR[], doc STRUCT(a INTEGER), raw BLOB, title VARCHAR)",
+        "INSERT INTO typed VALUES (1, 42, 42.5, '00000000-0000-0000-0000-000000000042', '2042-01-01', '2042-01-01 00:00:00', ['x', '42'], {'a': 42}, '42', 'Room_42''s')",
+    ] {
+        statement(&mut engine, connection, sql);
+    }
+    let scope = SearchScope {
+        schema: Some("main".into()),
+        table: None,
+    };
+    let cases = [
+        Case(
+            Contains,
+            "42",
+            "amount code day doc moment small tags title",
+        ),
+        Case(Exact, "00000000-0000-0000-0000-000000000042", "code"),
+        Case(Contains, "ROOM_42", "title"),
+        Case(Exact, "42", "small"),
+        Case(Exact, "42.5", "amount"),
+        Case(Exact, "Room_42's", "title"),
+        Case(Exact, "99999999999999999999", ""),
+    ];
+    check(&mut engine, connection, scope, &cases);
+    disconnect(&mut engine, connection);
 }
