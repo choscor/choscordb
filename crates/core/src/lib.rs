@@ -1330,23 +1330,8 @@ impl Engine {
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {
-            if self.connections.remove(*connection).is_some() {
-                self.connection_count -= 1;
-            }
-            self.connection_profiles.remove(connection);
-            self.profile_backups.remove(connection);
-            let ids: Vec<_> = self
-                .query_owners
-                .iter()
-                .filter(|(_, owner)| **owner == *connection)
-                .map(|(id, _)| *id)
-                .collect();
-            for id in ids {
-                self.queries.remove(id);
-                self.query_owners.remove(&id);
-                self.query_count -= 1;
-            }
             let connection = *connection;
+            self.forget_connection(connection);
             let lanes = [jobs::Lane::Session, jobs::Lane::Search];
             let reason = operation::connection_closing();
             return Some(self.jobs.end_before(connection, &lanes, &reason, event));
@@ -1360,6 +1345,24 @@ impl Engine {
             return Some(self.jobs.end_before(connection, &lanes, &reason, event));
         }
         Some(event)
+    }
+    fn forget_connection(&mut self, connection: ConnectionId) {
+        if self.connections.remove(connection).is_some() {
+            self.connection_count -= 1;
+        }
+        self.connection_profiles.remove(&connection);
+        self.profile_backups.remove(&connection);
+        let ids: Vec<_> = self
+            .query_owners
+            .iter()
+            .filter(|(_, owner)| **owner == connection)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            self.queries.remove(id);
+            self.query_owners.remove(&id);
+            self.query_count -= 1;
+        }
     }
     pub fn initiate_shutdown(&self) {
         self.shutdown.send_replace(true);

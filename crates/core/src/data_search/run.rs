@@ -75,13 +75,12 @@ async fn announce(events: &EventSink, search: ExportId) {
 impl Runner {
     async fn run(mut self) {
         self.work().await;
-        if let Some(mut session) = self.session.take() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the search ended; close only frees its session"
-            )]
-            let _ = tokio::time::timeout(self.search.stops.grace, session.close()).await;
-        }
+        self.close().await;
+    }
+    async fn close(&mut self) -> Option<()> {
+        let mut session = self.session.take()?;
+        let closed = tokio::time::timeout(self.search.stops.grace, session.close()).await;
+        closed.ok()?.ok()
     }
     fn ledger(&self) -> MutexGuard<'_, Ledger<SearchTable>> {
         self.search
@@ -116,13 +115,7 @@ impl Runner {
         }
     }
     async fn reopen(&mut self) -> Option<()> {
-        if let Some(mut lost) = self.session.take() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the session is already lost; close only frees it"
-            )]
-            let _ = tokio::time::timeout(self.search.stops.grace, lost.close()).await;
-        }
+        self.close().await;
         match self.open().await {
             Ok(()) => self.ledger().reopened(),
             Err(error) => self.ledger().stop(&error),
@@ -130,7 +123,7 @@ impl Runner {
     }
     async fn open(&mut self) -> Result<()> {
         let opener = self.search.opener.clone().ok_or_else(|| {
-            unsupported("This database has only one session, so a search cannot run beside it.")
+            unsupported("This database has only one connection, so a search cannot run beside it.")
         })?;
         let session = self
             .search

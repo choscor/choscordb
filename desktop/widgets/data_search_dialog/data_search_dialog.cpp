@@ -65,7 +65,7 @@ DataSearchDialog::~DataSearchDialog() {
 void DataSearchDialog::createForm(design::DialogSections& sections) {
     auto* body = sections.bodyLayout()->parentWidget();
     auto* description = createDescription(
-        tr("Find a text in the tables of %1. The search has its own session and reads one table "
+        tr("Find a text in the tables of %1. The search has its own connection and reads one table "
            "at a time.")
             .arg(target_.name),
         body);
@@ -272,7 +272,7 @@ void DataSearchDialog::updateResults() {
     }
     const auto text = !status_ || status_->isHidden() ? tr("Enter a text and start the search.")
                       : gaps                          ? tr("No table was left out.")
-                      : search_                       ? tr("No matches yet.")
+                      : search_ ? tr("No matches yet.")
                                 : tr("No matches in the tables that were searched.");
     design::showPanelState(placeholder_, design::PanelStateKind::Empty, text);
     results_->setCurrentWidget(placeholder_);

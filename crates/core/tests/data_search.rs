@@ -82,7 +82,7 @@ fn a_search_finds_a_text_in_each_table_and_names_what_it_left_out() {
     assert_eq!(found.status.phase, SearchPhase::Complete);
     assert_eq!(
         found.status.text,
-        "Searched all 4 tables · 3 matches · 1 view not included"
+        "Searched all 4 tables · 3 matches · 1 table searched in part · 1 view not included"
     );
 }
 
@@ -139,7 +139,7 @@ fn a_table_with_too_many_matches_makes_the_search_incomplete() {
     assert_eq!(found.matches.len(), 100);
     assert_eq!(
         found.status.text,
-        "Not complete · Searched 3 of 4 tables · 100 matches · 1 table not finished · 1 view not included"
+        "Not complete · Searched 3 of 4 tables · 100 matches · 1 table not finished · 1 table searched in part · 1 view not included"
     );
     assert_eq!(found.gaps.len(), 2);
 }
@@ -183,14 +183,13 @@ fn a_wrong_request_and_a_second_search_are_refused() {
 }
 
 #[test]
-fn an_in_memory_database_reports_that_it_has_one_session() {
+fn an_in_memory_database_reports_that_it_has_one_connection() {
     let folder = tempfile::tempdir().unwrap();
     let found = Fixture::open(":memory:".into(), folder).search(contains("ada"));
     assert_eq!(found.status.phase, SearchPhase::Failed);
     assert!(
-        found
-            .status
-            .text
-            .starts_with("This database has only one session, so a search cannot run beside it.")
+        found.status.text.starts_with(
+            "This database has only one connection, so a search cannot run beside it."
+        )
     );
 }

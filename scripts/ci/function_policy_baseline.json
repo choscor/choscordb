@@ -368,10 +368,10 @@
     "MainWindow::connectLifecycle lines": 400
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 123
+    "MainWindow::arrangeMenus lines": 120
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 342
+    "MainWindow::connectNavigator lines": 316
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,

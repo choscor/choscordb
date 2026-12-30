@@ -274,6 +274,14 @@ void MainWindow::syncRowsMenu(QMenu& menu) {
                 ->describeGridCommand(static_cast<GridCommand>(action->data().toInt()), *action,
                                       results != nullptr);
 }
+void MainWindow::enableNumberedTabs() {
+    auto* numbers = findChild<QMenu*>("goToTabMenu", Qt::FindDirectChildrenOnly);
+    QList<MenuCommand> numbered;
+    for (int number = 1; number <= numberedTabs; ++number)
+        numbered.append({numbers->actions().at(number - 1),
+                         [this, number] { return number <= editors_->count(); }});
+    enableWhileOpen(numbers, numbered);
+}
 void MainWindow::arrangeMenus(const Ui& ui) {
     mirrorMenu(ui.rowLimit, "queryRowLimitMenu", this);
     mirrorMenu(ui.safetyLevel, "querySafetyLevelMenu", this);
@@ -390,12 +398,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
     enableWhileOpen(window, {{action("command_next_tab"), severalTabs},
                              {action("command_previous_tab"), severalTabs},
                              {action("listEditorTabs"), [this] { return editors_->count() > 0; }}});
-    auto* numbers = findChild<QMenu*>("goToTabMenu", Qt::FindDirectChildrenOnly);
-    QList<MenuCommand> numbered;
-    for (int number = 1; number <= numberedTabs; ++number)
-        numbered.append({numbers->actions().at(number - 1),
-                         [this, number] { return number <= editors_->count(); }});
-    enableWhileOpen(numbers, numbered);
+    enableNumberedTabs();
     connect(editors_, &QTabWidget::currentChanged, this, &MainWindow::syncTabCommands);
     connect(screens_, &QStackedWidget::currentChanged, this, &MainWindow::syncTabCommands);
 }

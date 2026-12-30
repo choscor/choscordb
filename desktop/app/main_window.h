@@ -103,6 +103,7 @@ class MainWindow final : public QMainWindow {
     void fillRowsMenu(QMenu& menu);
     void syncRowsMenu(QMenu& menu);
     void arrangeMenus(const Ui& ui);
+    void enableNumberedTabs();
     void enableInTab(QAction* action, std::function<bool()> available);
     void enableWhileOpen(QMenu* menu, const QList<MenuCommand>& commands);
     void syncTabCommands();

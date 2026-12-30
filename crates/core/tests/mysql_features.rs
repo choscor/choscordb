@@ -1556,7 +1556,7 @@ fn a_data_search_reads_each_type_and_opens_each_match() {
     );
     assert_eq!(
         found.status.text,
-        "Searched all 2 tables · 1 match · 1 view not included"
+        "Searched all 2 tables · 1 match · 1 table searched in part · 1 view not included"
     );
     let found = search::run(&mut engine, connection, within(contains("42")));
     let columns =

@@ -1408,7 +1408,7 @@ fn a_data_search_reads_each_type_and_a_table_of_many_windows() {
     );
     assert_eq!(
         found.status.text,
-        "Searched all 3 tables · 2 matches · 1 view not included"
+        "Searched all 3 tables · 2 matches · 1 table searched in part · 1 view not included"
     );
     let found = search::run(&mut engine, connection, within(contains("42")));
     let columns = |found: &Found| -> Vec<String> {

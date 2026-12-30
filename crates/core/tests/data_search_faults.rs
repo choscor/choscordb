@@ -301,7 +301,7 @@ fn a_lost_or_stuck_session_is_replaced_and_its_table_is_named() {
         found
             .gaps
             .iter()
-            .all(|gap| gap.1.starts_with("The session was lost: "))
+            .all(|gap| gap.1.starts_with("The connection was lost: "))
     );
     assert_each_table_has_an_outcome(&found);
     assert_eq!(fixture.server.sessions.load(Ordering::SeqCst), 4);

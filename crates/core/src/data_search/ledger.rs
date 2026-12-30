@@ -113,7 +113,7 @@ impl<T> Ledger<T> {
     }
     pub(super) fn lost(&mut self, error: &DriverError) -> Option<()> {
         self.fire(SearchEvent::Lost)?;
-        self.leave_current(Some(format!("The session was lost: {}", error.message)));
+        self.leave_current(Some(format!("The connection was lost: {}", error.message)));
         Some(())
     }
     pub(super) fn reopened(&mut self) -> Option<()> {
@@ -137,10 +137,10 @@ impl<T> Ledger<T> {
         Some(())
     }
     fn leave_current(&mut self, reason: Option<String>) {
-        if let Some((table, object)) = self.current.take() {
-            if let Some(reason) = reason {
-                self.gap(table, object, reason);
-            }
+        if let Some((table, object)) = self.current.take()
+            && let Some(reason) = reason
+        {
+            self.gap(table, object, reason);
         }
         self.current_percent = 0;
     }
@@ -187,7 +187,7 @@ impl<T> Ledger<T> {
                 format!("{error} · {}", self.progress())
             }
             SearchPhase::Reopening => {
-                format!("Opening a new session… · {}", self.progress())
+                format!("Opening a new connection… · {}", self.progress())
             }
             _ => match &self.current {
                 Some((name, _)) if self.current_percent > 0 => format!(

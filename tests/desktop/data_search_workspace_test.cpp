@@ -73,7 +73,7 @@ void DataSearchWorkspaceTest::everyTableIsSearchedAndTheResultStaysAfterARowOpen
     QVERIFY(!stage_->dialog()->isVisible());
     QCOMPARE(stage_->editor()->text(),
              QString("SELECT *\nFROM \"main\".\"customers\"\nWHERE \"id\" = '3'"));
-    auto* grid = stage_->window().findChild<QTableView*>("resultGrid");
+    auto* grid = stage_->window().findChild<QTableView*>("queryResults");
     QVERIFY(grid);
     QTRY_COMPARE(grid->model()->rowCount(), 1);
     QCOMPARE(stage_->trigger("searchData"), QString());
