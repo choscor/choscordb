@@ -277,8 +277,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
             &NavigatorController::disconnectCurrent);
     connect(refreshNavigator, &QPushButton::clicked, refreshNavigatorAction, &QAction::trigger);
     const auto openNavigatorRow = [this](const QModelIndex& index) {
-        if (index.isValid() && allowDocumentChange())
-            activateNavigatorObject(index);
+        activateNavigatorObject(index);
     };
     connect(tree, &QTreeView::clicked, this, openNavigatorRow);
     connect(tree, &QTreeView::activated, this, openNavigatorRow);
@@ -472,9 +471,16 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
     if (!connection.isValid())
         return;
     const auto browsed = connection.toULongLong();
-    browsingConnection_ = browsed;
-    emit browsingConnectionChanged(browsed);
-    if (EngineAdapter::objectKindTraits(kind).opensObjectTab) {
+    const auto browse = [this, browsed] {
+        if (!allowDocumentChange())
+            return false;
+        browsingConnection_ = browsed;
+        emit browsingConnectionChanged(browsed);
+        return true;
+    };
+    if (!EngineAdapter::objectKindTraits(kind).opensObjectTab)
+        browse();
+    else {
         auto* tree = findChild<QTreeView*>("databaseNavigator");
         const auto verifiedPinPane = tree ? tree->property("verifiedPinPane") : QVariant{};
         const bool verifiedPinTarget = verifiedPinPane.isValid() &&
@@ -484,9 +490,11 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
         const auto pane = verifiedPinTarget
                               ? verifiedPinPane.toInt()
                               : EngineAdapter::objectKindTraits(selectedKind).detailPane;
-        openObjectTab(browsed, object.data(NavigatorModel::ObjectIdRole).toString(),
-                      object.data(NavigatorModel::QualifiedNameRole).toString(), kind,
-                      object.data(NavigatorModel::PropertiesRole).toList(), pane);
+        const auto objectId = object.data(NavigatorModel::ObjectIdRole).toString();
+        if (!objectStillOpening(browsed, objectId, kind, pane) && browse())
+            openObjectTab(browsed, objectId,
+                          object.data(NavigatorModel::QualifiedNameRole).toString(), kind,
+                          object.data(NavigatorModel::PropertiesRole).toList(), pane);
     }
 }
 void MainWindow::refreshNavigatorAfterChange(quint64 connection, const QString& objectId,

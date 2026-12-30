@@ -419,6 +419,28 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     });
     return explorer;
 }
+int MainWindow::objectTabIndex(const QString& context, const QString& objectId,
+                               const QString& kind) const {
+    for (int i = 0; i < editors_->count(); ++i) {
+        const auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+        if (explorer && explorer->property("objectId").toString() == objectId &&
+            explorer->property("objectType").toString() == kind &&
+            explorer->property("objectProfileId").toString() == context)
+            return i;
+    }
+    return -1;
+}
+bool MainWindow::objectStillOpening(quint64 connection, const QString& objectId,
+                                    const QString& kind, int pane) const {
+    if (workspace_->navigationAllowed() ||
+        screens_->currentIndex() != static_cast<int>(Screen::Sql))
+        return false;
+    const auto* current = qobject_cast<ObjectExplorer*>(editors_->currentWidget());
+    const auto context =
+        EngineAdapter::objectTabContext(workspace_->profileIdForConnection(connection), connection);
+    return current && editors_->currentIndex() == objectTabIndex(context, objectId, kind) &&
+           (pane < 0 || pane == current->paneIndex());
+}
 ObjectExplorer* MainWindow::openObjectTab(quint64 connection, const QString& objectId,
                                           const QString& label, const QString& kind,
                                           const QVariantList& properties, int pane) {
@@ -426,16 +448,9 @@ ObjectExplorer* MainWindow::openObjectTab(quint64 connection, const QString& obj
         return nullptr;
     const auto profileId = workspace_->profileIdForConnection(connection);
     const auto context = EngineAdapter::objectTabContext(profileId, connection);
-    for (int i = 0; i < editors_->count(); ++i) {
-        auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-        if (!explorer || explorer->property("objectId").toString() != objectId ||
-            explorer->property("objectType").toString() != kind)
-            continue;
-        const auto existingContext = explorer->property("objectProfileId").toString();
-        if (existingContext != context)
-            continue;
-        explorer->setProperty("objectProfileId", context);
-        editors_->setCurrentIndex(i);
+    if (const int open = objectTabIndex(context, objectId, kind); open >= 0) {
+        auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(open));
+        editors_->setCurrentIndex(open);
         screens_->setCurrentIndex(static_cast<int>(Screen::Sql));
         explorer->setProperty("objectConnection", QVariant::fromValue<qulonglong>(connection));
         explorer->setProperty("objectLabel", label);
