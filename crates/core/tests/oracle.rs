@@ -1,12 +1,19 @@
 mod measured_plan;
 
 use choscordb_core::{ConnectionProfile, Engine, Event, ProfileConfiguration};
-use choscordb_driver_api::{OracleService, PageSize, QueryOptions, Secret, TlsMode};
+use choscordb_driver_api::{OracleService, PageSize, QueryOptions, SearchScope, Secret, TlsMode};
 use choscordb_sql_language::SqlDialect;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+#[path = "support/search.rs"]
+mod search;
+#[path = "support/search_columns.rs"]
+mod search_columns;
+use choscordb_core::SearchMode::{Contains, Exact};
+use search_columns::{Case, check, statement};
 
 struct Fixture {
     configuration: ProfileConfiguration,
@@ -223,4 +230,43 @@ fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
         SqlDialect::Oracle,
         (&quick, &slow),
     );
+}
+
+#[test]
+#[ignore = "requires a disposable Oracle server named by CHOSCORDB_TEST_ORACLE"]
+fn a_data_search_reads_each_type_and_opens_each_match() {
+    let fixture = fixture();
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![Arc::new(choscordb_driver_oracle::OracleDriver)],
+    )
+    .unwrap();
+    let connection = engine
+        .connect_profile(profile(fixture.configuration), Some(fixture.password))
+        .unwrap();
+    until(
+        &mut engine,
+        |event| matches!(event, Event::Connected { connection: id, .. } if *id == connection),
+    );
+    for sql in [
+        "BEGIN EXECUTE IMMEDIATE 'DROP TABLE search_typed'; EXCEPTION WHEN OTHERS THEN NULL; END;",
+        "CREATE TABLE search_typed (id NUMBER(9) PRIMARY KEY, small NUMBER(4), amount NUMBER(9,2), day DATE, moment TIMESTAMP(0), doc CLOB, raw_data RAW(9), title NVARCHAR2(40))",
+        "INSERT INTO search_typed VALUES (1, 42, 42.5, DATE '2042-01-01', TIMESTAMP '2042-01-01 00:00:00', 'doc 42', HEXTORAW('42'), 'Room_42''s')",
+    ] {
+        statement(&mut engine, connection, sql);
+    }
+    let scope = SearchScope {
+        schema: None,
+        table: Some("SEARCH_TYPED".into()),
+    };
+    let cases = [
+        Case(Contains, "42", "AMOUNT DAY DOC MOMENT SMALL TITLE"),
+        Case(Exact, "doc 42", "DOC"),
+        Case(Contains, "ROOM_42", "TITLE"),
+        Case(Exact, "42", "SMALL"),
+        Case(Exact, "42.5", "AMOUNT"),
+        Case(Exact, "Room_42's", "TITLE"),
+        Case(Exact, "99999999999999999999", ""),
+    ];
+    check(&mut engine, connection, scope, &cases);
 }

@@ -15,8 +15,17 @@ use std::{
 pub(crate) const CATALOG_RETRY: Duration = Duration::from_secs(30);
 use tokio::sync::{mpsc, watch};
 
+#[derive(Clone)]
+pub(crate) struct SearchRoute {
+    pub opener: Option<Arc<dyn SessionOpener>>,
+    pub events: EventSink,
+    pub shutdown: watch::Receiver<bool>,
+    pub grace: Duration,
+}
+
 #[derive(Default)]
 pub(crate) struct CatalogRoute {
+    search: Mutex<Option<SearchRoute>>,
     reads: Mutex<Option<mpsc::Sender<CatalogRead>>>,
     in_transaction: AtomicBool,
 }
@@ -44,12 +53,24 @@ impl CatalogRoute {
         let active = !matches!(state, Ok(Some(false)));
         self.in_transaction.store(active, Ordering::Release);
     }
+    pub(crate) fn search_route(&self) -> Option<SearchRoute> {
+        self.search
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
     pub(crate) fn start(
         &self,
         connection: &dyn Connection,
         session: CatalogSession,
         capacity: usize,
     ) {
+        *self.search.lock().unwrap_or_else(PoisonError::into_inner) = Some(SearchRoute {
+            opener: connection.search_sessions(),
+            events: session.events.clone(),
+            shutdown: session.shutdown.clone(),
+            grace: session.grace,
+        });
         let mut current = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
         *current = connection.sibling_sessions().map(|opener| {
             let (sender, reads) = mpsc::channel(capacity);

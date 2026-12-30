@@ -1248,6 +1248,9 @@ impl DatabaseDriver for ProfileDriver {
     fn capabilities(&self) -> DriverCapabilities {
         self.inner.capabilities()
     }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        self.inner.search_dialect()
+    }
     fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
         self.inner.measured_plan_format()
     }
