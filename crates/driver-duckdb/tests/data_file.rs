@@ -222,6 +222,7 @@ async fn a_data_file_stays_unchanged() {
     assert!(error.message.contains("only reads a data file"));
     for sql in [
         "SUMMARIZE a",
+        "EXPLAIN (ANALYZE, FORMAT JSON) SELECT b AS comment FROM a",
         "DESCRIBE a",
         "FROM a",
         "EXPLAIN SELECT * FROM a",

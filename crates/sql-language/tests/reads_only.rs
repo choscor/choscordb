@@ -1,4 +1,4 @@
-use choscordb_sql_language::{SqlDialect, reads_only};
+use choscordb_sql_language::{SqlDialect, explained_statement, reads_only};
 
 #[test]
 fn queries_and_transaction_control_read_only() {
@@ -70,6 +70,26 @@ fn duckdb_shorthand_queries_read_without_a_confirmation() {
         assert_eq!(
             classify(sql, SqlDialect::Duckdb),
             Safety::ConfirmationRequired,
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn an_explain_names_the_statement_that_it_explains() {
+    for (sql, explained) in [
+        ("EXPLAIN SELECT 1", Some("SELECT 1")),
+        ("explain analyze FROM t", Some("FROM t")),
+        (
+            "/* plan */ EXPLAIN (ANALYZE, FORMAT json) COPY t TO 'a'",
+            Some("COPY t TO 'a'"),
+        ),
+        ("EXPLAIN", None),
+        ("SELECT 1", None),
+    ] {
+        assert_eq!(
+            explained_statement(sql, SqlDialect::Duckdb),
+            explained,
             "{sql}"
         );
     }

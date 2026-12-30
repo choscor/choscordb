@@ -288,6 +288,9 @@ pub trait DatabaseDriver: Send + Sync {
     fn structure_dialect(&self) -> Option<&'static dyn crate::StructureDialect> {
         None
     }
+    fn measured_plan_format(&self) -> Option<crate::MeasuredPlanFormat> {
+        None
+    }
 }
 #[async_trait]
 pub trait CancelHandle: Send + Sync {

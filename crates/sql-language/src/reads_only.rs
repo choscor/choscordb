@@ -110,3 +110,17 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
     let code = code_tokens(&tokens);
     !code.iter().all(ends_statement) && code.split(ends_statement).all(reads)
 }
+
+pub fn explained_statement(sql: &str, dialect: SqlDialect) -> Option<&str> {
+    let tokens = lex(sql, dialect).ok()?;
+    let word = |token: &Token<'_>, text: &str| {
+        token.kind == Kind::Word && token.text.eq_ignore_ascii_case(text)
+    };
+    let mut code = code_tokens(&tokens).into_iter().peekable();
+    code.next_if(|token| word(token, "EXPLAIN"))?;
+    code.next_if(|token| word(token, "ANALYZE"));
+    if code.next_if(|token| token.kind == Kind::Open).is_some() {
+        code.by_ref().find(|token| token.kind == Kind::Close)?;
+    }
+    code.next().map(|token| &sql[token.start..])
+}

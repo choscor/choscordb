@@ -19,7 +19,7 @@ pub use format::{
 };
 mod highlight;
 mod reads_only;
-pub use reads_only::reads_only;
+pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
 pub use highlight::{HighlightKind, HighlightSpan, highlight};
 pub use history_preview::{HistoryPreview, history_sql_preview};

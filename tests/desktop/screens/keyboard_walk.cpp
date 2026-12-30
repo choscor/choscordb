@@ -13,12 +13,16 @@
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
 #include <QSet>
+#include <QSplitter>
 #include <QTabBar>
 #include <QToolButton>
 #include <QtTest>
+#include <cstdlib>
 
 namespace choscordb::test {
 namespace {
@@ -74,6 +78,20 @@ bool focusRingIsCut(const QWidget& field) {
     });
 }
 
+bool shareRow(const QWidget& field, const QWidget& button, const QWidget& surface) {
+    constexpr int centerTolerance = 3;
+    const auto center = [&surface](const QWidget& widget) {
+        return widget.mapTo(&surface, widget.rect().center()).y();
+    };
+    if (std::abs(center(field) - center(button)) > centerTolerance)
+        return false;
+    const auto* common = field.parentWidget();
+    while (common && !common->isAncestorOf(&button))
+        common = common->parentWidget();
+    return common && !qobject_cast<const QMainWindow*>(common) &&
+           !qobject_cast<const QSplitter*>(common);
+}
+
 bool hasOwnTabStop(const QWidget& widget) {
     const auto* button = qobject_cast<const QAbstractButton*>(&widget);
     if (!button || !button->group() || !button->group()->exclusive())
@@ -88,6 +106,30 @@ QStringList unnamedControls(const QWidget& surface) {
         const auto* interface = QAccessible::queryAccessibleInterface(widget);
         if (!interface || interface->text(QAccessible::Name).trimmed().isEmpty())
             problems << describe(*widget) + " has no name for a screen reader";
+    }
+    return problems;
+}
+
+QStringList unevenRows(const QWidget& surface) {
+    QStringList problems;
+    const auto found = surface.findChildren<QWidget*>();
+    const auto shown = [&surface](const QWidget& widget) {
+        return widget.isVisibleTo(&surface) && !widget.size().isEmpty() &&
+               widget.window() == surface.window() && !partOfAnotherControl(widget, surface);
+    };
+    for (const auto* field : found) {
+        if (!shown(*field) ||
+            !(qobject_cast<const QLineEdit*>(field) || qobject_cast<const QComboBox*>(field) ||
+              qobject_cast<const QAbstractSpinBox*>(field)))
+            continue;
+        for (const auto* button : found)
+            if (qobject_cast<const QPushButton*>(button) && shown(*button) &&
+                shareRow(*field, *button, surface) && field->height() != button->height())
+                problems << QString("%1 is %2 px high, but %3 in the same row is %4 px high")
+                                .arg(describe(*field))
+                                .arg(field->height())
+                                .arg(describe(*button))
+                                .arg(button->height());
     }
     return problems;
 }

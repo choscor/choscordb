@@ -9,7 +9,7 @@ use choscordb_driver_api::{
     PageSize, QuerySummary, Result, ResultCursor, ResultPage, Row, Value, ValueSpool,
     row_estimated_bytes,
 };
-use choscordb_sql_language::{SqlDialect, leading_word, reads_only};
+use choscordb_sql_language::{SqlDialect, explained_statement, leading_word};
 use std::sync::Arc;
 use tokio::time::Instant;
 
@@ -145,6 +145,12 @@ fn transaction(db: &mut Db, sql: &str, statement: Prepared) -> Result<Started> {
     })
 }
 
+fn explains_a_read(db: &Db, sql: &str) -> bool {
+    explained_statement(sql, SqlDialect::Duckdb)
+        .and_then(|explained| only_statement(db, explained).ok())
+        .is_some_and(|explained| READING_STATEMENTS.contains(&explained.statement_type()))
+}
+
 fn started(db: &mut Db, request: &Request) -> Result<Started> {
     db.stop_stream();
     let statement = only_statement(db, &request.sql)?;
@@ -157,9 +163,9 @@ fn started(db: &mut Db, request: &Request) -> Result<Started> {
     if statement_type == TRANSACTION_STATEMENT {
         return transaction(db, &request.sql, statement);
     }
-    let explains_a_write =
-        statement_type == EXPLAIN_STATEMENT && !reads_only(&request.sql, SqlDialect::Duckdb);
-    if explains_a_write || !READING_STATEMENTS.contains(&statement_type) {
+    if !READING_STATEMENTS.contains(&statement_type)
+        || (statement_type == EXPLAIN_STATEMENT && !explains_a_read(db, &request.sql))
+    {
         request.access.require_write()?;
     }
     checked_columns(&statement.columns(), request.max_schema_bytes)?;

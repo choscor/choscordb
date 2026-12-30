@@ -16,6 +16,7 @@ class DialogPresentation final : public QObject {
     explicit DialogPresentation(QDialog& dialog, Placement placement = Placement::Center);
     ~DialogPresentation() override;
     void makeModal();
+    void setSheetWidth(int width);
     static QDialog* activeDialog(QWidget* owner = nullptr);
     void shown();
     void hidden();
@@ -29,6 +30,7 @@ class DialogPresentation final : public QObject {
     void scheduleCenter();
     QDialog& dialog_;
     Placement placement_;
+    int sheetWidth_ = dimension(Dimension::SheetWidth);
     QPointer<QWidget> owner_;
     QPointer<QWidget> anchor_;
     QPointer<QWidget> backdrop_;

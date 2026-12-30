@@ -35,6 +35,8 @@ mod grid_set_value;
 mod hex;
 mod ids;
 pub use hex::lowercase_hex;
+mod measured_plan;
+pub use measured_plan::{MeasuredPlan, MeasuredPlanFormat};
 mod metadata_policy;
 mod options;
 mod oracle_service;
