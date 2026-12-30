@@ -274,6 +274,19 @@ void MainWindow::syncRowsMenu(QMenu& menu) {
                 ->describeGridCommand(static_cast<GridCommand>(action->data().toInt()), *action,
                                       results != nullptr);
 }
+namespace {
+QStringList cursorCommands() {
+    return {"command_select_next_occurrence", "command_select_all_occurrences",
+            "command_add_cursor_above", "command_add_cursor_below"};
+}
+QList<QStringList> editMenuCommands() {
+    return {{"command_undo", "command_redo"},
+            {"command_cut", "command_copy", "command_paste", "command_select_all"},
+            cursorCommands(),
+            {"command_find", "command_replace", "command_find_next", "command_find_previous"}};
+}
+}
+
 void MainWindow::arrangeMenus(const Ui& ui) {
     mirrorMenu(ui.rowLimit, "queryRowLimitMenu", this);
     mirrorMenu(ui.safetyLevel, "querySafetyLevelMenu", this);
@@ -302,11 +315,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
                        {"closeWorkspaceTab", "closeOtherTabs"},
                        {"preferences"},
                        {"quit"}});
-    auto* edit =
-        fill(menuBar()->addMenu(tr("&Edit")), "editMenu",
-             {{"command_undo", "command_redo"},
-              {"command_cut", "command_copy", "command_paste", "command_select_all"},
-              {"command_find", "command_replace", "command_find_next", "command_find_previous"}});
+    auto* edit = fill(menuBar()->addMenu(tr("&Edit")), "editMenu", editMenuCommands());
     auto* view = fill(menuBar()->addMenu(tr("&View")), "viewMenu",
                       {{"quickSwitch", "command_next_area", "command_previous_area"},
                        {"toggleSidebar", "focusConnections", "showSaved", "showHistory"},
@@ -347,6 +356,8 @@ void MainWindow::arrangeMenus(const Ui& ui) {
           "completeSql", "command_format_sql", "command_minify_sql", "command_toggle_line_comment",
           "command_toggle_block_comment", "command_switch_connection", "command_switch_database",
           "toggleResults"})
+        enableInTab(action(name), sqlTab);
+    for (const auto& name : cursorCommands())
         enableInTab(action(name), sqlTab);
     for (const auto* name : {"saveSql", "command_find"})
         enableInTab(action(name), anyTab);

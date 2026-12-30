@@ -570,8 +570,7 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
         } examples[] = {
             {"success", "Saved", "Your changes have been saved.", choscordb::ToastVariant::Success},
             {"warning", "Warning",
-             "Suggestions use loaded navigator objects. Expand nodes for more "
-             "names; large catalogs may be limited.",
+             "Suggestions do not include every name, because this catalog is large.",
              choscordb::ToastVariant::Warning},
             {"danger", "Could not save", "Please try again.", choscordb::ToastVariant::Danger},
         };

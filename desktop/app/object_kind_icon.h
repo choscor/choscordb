@@ -19,7 +19,8 @@ inline design::Icon objectKindIcon(const QString& kind) {
         return design::Icon::Table;
     if (kind == QLatin1String("table"))
         return design::Icon::GridFour;
-    if (kind == QLatin1String("index") || kind.contains(QLatin1String("key")))
+    if (kind == QLatin1String("index") || kind == QLatin1String("join") ||
+        kind.contains(QLatin1String("key")))
         return design::Icon::Key;
     return design::Icon::File;
 }

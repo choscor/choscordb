@@ -27,6 +27,7 @@ struct NavigatorObject {
 };
 struct CompletionSnapshot {
     std::vector<NavigatorObject> objects;
+    CompletionStructure structure;
     bool partial = false;
 };
 struct NavigatorObjectSnapshot {
@@ -93,6 +94,7 @@ class NavigatorModel final : public QAbstractItemModel {
     std::optional<NavigatorObjectSnapshot> objectSnapshot(quint64 connection,
                                                           const QString& objectId) const;
     CompletionSnapshot completionSnapshot(quint64 connection, const CompletionLimits& limits) const;
+    void loadObjects(quint64 connection, const QStringList& objectIds);
     static QString relationSubtype(const QVariantList& properties);
   signals:
     void completionChanged(quint64 connection);
@@ -109,6 +111,7 @@ class NavigatorModel final : public QAbstractItemModel {
     QModelIndex indexFor(Node* node) const;
     bool isBrowsable(const Node* node) const;
     bool hiddenBySystemSchema(const Node* node) const;
+    static void describeForCompletion(const Node* node, CompletionSnapshot& snapshot);
     void clearChildren(Node* node);
     void request(Node* node, bool fresh);
     bool insertChildren(Node* node, std::vector<NavigatorObject> children, bool hasMore,

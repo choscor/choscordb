@@ -153,8 +153,11 @@ class WorkspaceShortcutsTest : public QObject {
                                              "closeOtherTabs", "-", "preferences", "-", "quit"}));
         QCOMPARE(menus["Edit"],
                  QStringList({"command_undo", "command_redo", "-", "command_cut", "command_copy",
-                              "command_paste", "command_select_all", "-", "command_find",
-                              "command_replace", "command_find_next", "command_find_previous"}));
+                              "command_paste", "command_select_all", "-",
+                              "command_select_next_occurrence", "command_select_all_occurrences",
+                              "command_add_cursor_above", "command_add_cursor_below", "-",
+                              "command_find", "command_replace", "command_find_next",
+                              "command_find_previous"}));
         auto view = menus["View"];
         view.removeAll("openDesignSystemPreview");
         if (view.last() == "-")

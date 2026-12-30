@@ -111,7 +111,7 @@ returns_the_fault!(error:
     PinTransitionDto, PlanTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
     ProfileUrlDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
-    SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlPlanDto, SqlTemplateResultDto,
+    SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlParameterResultDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
     TextReplacementDto, UpdateCheckDto, UpdateConsentDto, UpdateDownloadDto, UpdateHelperDto,

@@ -256,7 +256,7 @@
   },
   "crates/driver-sqlite/src/metadata.rs": {
     "edit_target lines": 131,
-    "load_inner lines": 257,
+    "load_inner lines": 242,
     "object_graph lines": 321,
     "result_cells lines": 163,
     "schema_graph lines": 85
@@ -303,7 +303,7 @@
   },
   "crates/sql-language/src/format.rs": {
     "apply_row_limit lines": 95,
-    "lex lines": 125,
+    "lex lines": 124,
     "render lines": 126,
     "tsql_row_limit lines": 62
   },
@@ -365,7 +365,7 @@
     "MainWindow::connectLifecycle lines": 396
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 123
+    "MainWindow::arrangeMenus lines": 121
   },
   "desktop/app/main_window_navigator.cpp": {
     "MainWindow::connectNavigator lines": 342
@@ -393,7 +393,7 @@
     "MainWindow::buildUi lines": 633
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 507
+    "MainWindow::connectWorkspace lines": 506
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
@@ -417,7 +417,7 @@
   },
   "desktop/app/query_workspace.cpp": {
     "QueryWorkspace::QueryWorkspace lines": 239,
-    "QueryWorkspace::runDocument lines": 92,
+    "QueryWorkspace::runDocument lines": 91,
     "QueryWorkspace::updateActions lines": 79
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
@@ -486,7 +486,7 @@
     "TooltipSurface::TooltipSurface lines": 66
   },
   "desktop/models/navigator_model.cpp": {
-    "NavigatorModel::completionSnapshot lines": 91,
+    "NavigatorModel::completionSnapshot lines": 89,
     "NavigatorModel::insertChildren lines": 79,
     "NavigatorModel::reconcileSaved lines": 81
   },
@@ -503,7 +503,7 @@
     "populateDialogSections lines": 86
   },
   "desktop/tools/preview/preview_standard.cpp": {
-    "populateStandard lines": 460
+    "populateStandard lines": 459
   },
   "desktop/tools/preview/preview_states.cpp": {
     "populateInteractionStates lines": 76
@@ -519,9 +519,6 @@
   },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 72
-  },
-  "desktop/widgets/editor_completion/editor_completion.cpp": {
-    "EditorCompletionController::launch lines": 87
   },
   "desktop/widgets/export_dialog/export_dialog.cpp": {
     "ExportDialog::ExportDialog lines": 64,
