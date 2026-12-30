@@ -26,6 +26,7 @@ class NavigatorSqlWorkspaceTest : public QObject {
     void runModesRunCurrentStatementOrWholeDocument();
     void runAllShowsOneResultTabPerStatement();
     void explainShowsThePlanWithoutRunningTheStatement();
+    void runAndMeasureTimesEachStepAndCanStop();
     void runSqlFileReportsEachFailedStatement();
     void savedQueryFoldersSortAndKeywordSnippets();
     void exportTablesFromTheNavigator();

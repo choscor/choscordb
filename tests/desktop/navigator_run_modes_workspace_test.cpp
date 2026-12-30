@@ -288,8 +288,8 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QVERIFY(tree->columnWidth(0) >=
             tree->fontMetrics().horizontalAdvance(tree->topLevelItem(0)->text(0)));
     QVERIFY(tree->isColumnHidden(2));
-    QCOMPARE(status->text(), QString("1 step. The statement did not run. Step timings are not "
-                                     "available for this database."));
+    QCOMPARE(status->text(), QString("1 step. The statement did not run. Timings need a statement "
+                                     "that only reads data, because measuring runs it."));
     QVERIFY(!sheet->findChild<QPushButton*>("queryPlanMeasure")->isVisible());
     QVERIFY(!sheet->findChild<QPushButton*>("queryPlanStop")->isVisible());
     sheet->findChild<QPushButton*>("queryPlanClose")->click();
@@ -303,6 +303,69 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QTRY_VERIFY2(status->text().contains("no such table"), qPrintable(status->text()));
     QCOMPARE(tree->topLevelItemCount(), 0);
 }
+
+void NavigatorSqlWorkspaceTest::runAndMeasureTimesEachStepAndCanStop() {
+    choscordb::MainWindow window;
+    window.show();
+    window.findChild<QAction*>("newQuery")->trigger();
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(
+        window.findChild<QTabWidget*>("editorTabs")->currentWidget());
+    auto* runButton = window.findChild<QPushButton*>("runStatementButton");
+    auto* explain = window.findChild<QAction*>("explainStatement");
+    window.findChild<choscordb::QueryWorkspace*>()->connectSqlite(":memory:");
+    QTRY_VERIFY(runButton->isEnabled() && explain->isEnabled());
+    const auto numbers = [](const QString& last) {
+        return QString("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < "
+                       "%1) SELECT count(*) FROM n;")
+            .arg(last);
+    };
+    editor->setText(numbers("2000"));
+    explain->trigger();
+    auto* sheet = window.findChild<QDialog*>("queryPlanSheet");
+    QVERIFY(sheet);
+    auto* tree = sheet->findChild<QTreeWidget*>("queryPlanTree");
+    auto* status = sheet->findChild<QLabel*>("queryPlanStatus");
+    auto* measure = sheet->findChild<QPushButton*>("queryPlanMeasure");
+    auto* stop = sheet->findChild<QPushButton*>("queryPlanStop");
+    auto* close = sheet->findChild<QPushButton*>("queryPlanClose");
+    QVERIFY(tree && status && measure && stop && close);
+    QTRY_VERIFY(measure->isVisible());
+    QVERIFY(status->text().endsWith("The statement did not run."));
+    QVERIFY(tree->isColumnHidden(2) && tree->isColumnHidden(3));
+
+    measure->click();
+    QTRY_VERIFY2(status->text().contains(" Ran in "), qPrintable(status->text()));
+    QVERIFY(!tree->isColumnHidden(2) && !tree->isColumnHidden(3));
+    QCOMPARE(tree->topLevelItem(0)->text(0), QString("Statement"));
+    QVERIFY(!tree->topLevelItem(0)->text(2).isEmpty());
+    const auto scans = tree->findItems("SCAN n", Qt::MatchStartsWith | Qt::MatchRecursive);
+    QVERIFY(!scans.isEmpty());
+    QVERIFY(std::any_of(scans.begin(), scans.end(),
+                        [](const QTreeWidgetItem* scan) { return scan->text(3) == "2000"; }));
+    QVERIFY(measure->isVisible() && !stop->isVisible());
+    close->click();
+    QTRY_VERIFY(!sheet->isVisible());
+
+    editor->setText(numbers("100000000000"));
+    explain->trigger();
+    QTRY_VERIFY(measure->isVisible());
+    measure->click();
+    QVERIFY(stop->isVisible() && !measure->isVisible());
+    stop->click();
+    QTRY_VERIFY2(measure->isVisible(), qPrintable(status->text()));
+    QVERIFY2(!status->text().contains(" Ran in "), qPrintable(status->text()));
+    QVERIFY(tree->isColumnHidden(2));
+    close->click();
+    QTRY_VERIFY(!sheet->isVisible());
+
+    editor->setText("SELECT abs(-9223372036854775807 - 1);");
+    explain->trigger();
+    QTRY_VERIFY(measure->isVisible());
+    measure->click();
+    QTRY_VERIFY2(status->text().contains("integer overflow"), qPrintable(status->text()));
+    QVERIFY(measure->isVisible() && !stop->isVisible());
+}
+
 void NavigatorSqlWorkspaceTest::runSqlFileReportsEachFailedStatement() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
