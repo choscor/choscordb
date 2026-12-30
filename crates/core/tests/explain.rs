@@ -16,6 +16,7 @@ fn node(
         cost: cost.into(),
         rows: rows.into(),
         detail: detail.into(),
+        timing: None,
     }
 }
 
@@ -92,7 +93,9 @@ fn sql_server_plans_come_from_the_driver_and_keep_exact_costs() {
         Value::Text("WHERE:(\n  [id]=1)".into()),
     ]];
     assert_eq!(
-        parse_explain(GridEditDriver::SqlServer, &rows).unwrap(),
+        parse_explain(GridEditDriver::SqlServer, &rows)
+            .unwrap()
+            .nodes,
         [node(
             0,
             "Table Scan",
@@ -125,7 +128,7 @@ fn oracle_plan_rows_map_to_plan_nodes_in_order() {
         ],
     ];
     assert_eq!(
-        parse_explain(GridEditDriver::Oracle, &rows).unwrap(),
+        parse_explain(GridEditDriver::Oracle, &rows).unwrap().nodes,
         [
             node(0, "SELECT STATEMENT", "", "3", "1", ""),
             node(
@@ -201,7 +204,7 @@ fn sqlite_plan_rows_become_a_tree_from_their_parent_ids() {
         ],
     ];
     assert_eq!(
-        parse_explain(GridEditDriver::Sqlite, &rows).unwrap(),
+        parse_explain(GridEditDriver::Sqlite, &rows).unwrap().nodes,
         [
             node(0, "SCAN a", "", "", "", ""),
             node(1, "SEARCH b USING INDEX b_a (a=?)", "", "", "", ""),
@@ -222,7 +225,9 @@ fn postgres_json_plans_show_cost_rows_and_conditions() {
            "Startup Cost": 0.25, "Total Cost": 8.5, "Plan Rows": 1}
         ]}}]"#;
     assert_eq!(
-        parse_explain(GridEditDriver::Postgres, &[vec![Value::Json(json.into())]]).unwrap(),
+        parse_explain(GridEditDriver::Postgres, &[vec![Value::Json(json.into())]])
+            .unwrap()
+            .nodes,
         [
             node(
                 0,
@@ -250,7 +255,9 @@ fn mysql_json_plans_show_blocks_tables_and_costs() {
              "rows_examined_per_scan": 1, "cost_info": {"prefix_cost": "2.45"}}}
         ]}}"#;
     assert_eq!(
-        parse_explain(GridEditDriver::Mysql, &[vec![Value::Text(json.into())]]).unwrap(),
+        parse_explain(GridEditDriver::Mysql, &[vec![Value::Text(json.into())]])
+            .unwrap()
+            .nodes,
         [
             node(0, "query block", "", "2.45", "", ""),
             node(1, "nested loop", "", "", "", ""),
@@ -339,16 +346,19 @@ fn the_engine_explains_a_statement_without_running_it() {
     });
     let Event::ExplainReady {
         request_token: 3,
-        nodes,
+        plan,
         ..
     } = event
     else {
         panic!("{event:?}");
     };
     assert!(
-        nodes[0].operation.starts_with("SEARCH t USING INDEX t_a"),
-        "{nodes:?}"
+        plan.nodes[0]
+            .operation
+            .starts_with("SEARCH t USING INDEX t_a"),
+        "{plan:?}"
     );
+    assert_eq!(plan.summary, "1 step. The statement did not run.");
     let remaining: i64 = rusqlite::Connection::open(&path)
         .unwrap()
         .query_row("SELECT count(*) FROM t", [], |row| row.get(0))
@@ -553,14 +563,14 @@ mod driver_plan {
         assert_eq!(executed, 0);
         let Event::ExplainReady {
             request_token: 7,
-            nodes,
+            plan,
             ..
         } = event
         else {
             panic!("{event:?}");
         };
         assert_eq!(
-            nodes,
+            plan.nodes,
             [PlanNode {
                 depth: 0,
                 operation: "DELETE STATEMENT".into(),
@@ -597,7 +607,7 @@ fn duckdb_plans_read_the_json_in_the_second_column() {
         Value::Text(plan.into()),
     ]];
     assert_eq!(
-        parse_explain(GridEditDriver::Duckdb, &rows).unwrap(),
+        parse_explain(GridEditDriver::Duckdb, &rows).unwrap().nodes,
         [
             node(0, "HASH_JOIN", "", "", "40", "Join Type: INNER"),
             node(1, "SEQ_SCAN", "db.main.t", "", "200", "Filters: a>5, b<2"),
@@ -633,7 +643,9 @@ fn clickhouse_plans_come_from_the_driver() {
         ],
     ];
     assert_eq!(
-        parse_explain(GridEditDriver::ClickHouse, &rows).unwrap(),
+        parse_explain(GridEditDriver::ClickHouse, &rows)
+            .unwrap()
+            .nodes,
         [
             node(0, "Expression", "", "", "", "Projection"),
             node(1, "ReadFromMergeTree", "db.t", "", "9", "Parts: 1/2"),

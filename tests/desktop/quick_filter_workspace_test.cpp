@@ -91,6 +91,10 @@ class QuickFilterWorkspaceTest : public QObject {
         auto* toolbar = explorer.findChild<QWidget*>("objectDataToolbar");
         auto* refresh = explorer.findChild<QPushButton*>("objectRefresh");
         QVERIFY(tabs && toolbar && refresh);
+        auto* diagramSearch = explorer.findChild<QLineEdit*>("objectErdSearch");
+        QVERIFY(diagramSearch);
+        diagramSearch->ensurePolished();
+        QCOMPARE(diagramSearch->sizeHint().height(), refresh->height());
         for (const char* name : {"objectDataAddRow", "objectDataExport", "objectDataCancel"}) {
             auto* button = explorer.findChild<QPushButton*>(name);
             if (!button->isVisible())
@@ -237,6 +241,28 @@ class QuickFilterWorkspaceTest : public QObject {
         QVERIFY(filter_->text().contains("AND \"id\" = 2"));
         QCOMPARE(grid_->model()->rowCount(), 1);
         QCOMPARE(grid_->model()->index(0, 0).data().toString(), QString("2"));
+    }
+    void filterErrorKeepsTheFieldInLineWithTheButtonsAndShowsItsWholeText() {
+        QTRY_VERIFY(filterReady());
+        auto* refresh = object_->findChild<QPushButton*>("objectRefresh");
+        auto* error = object_->findChild<QLabel*>("resultFilterError");
+        QVERIFY(refresh && error);
+        const auto middle = [this](const QWidget* widget) {
+            return widget->mapTo(object_, widget->rect().center()).y();
+        };
+        const int before = middle(filter_);
+        QCOMPARE(before, middle(refresh));
+        filter_->setText("name = 'open");
+        emit filter_->returnPressed();
+        QTRY_VERIFY(error->isVisible());
+        QCoreApplication::processEvents();
+        QCOMPARE(middle(filter_), before);
+        QCOMPARE(middle(refresh), before);
+        QVERIFY(error->height() >= error->heightForWidth(error->width()));
+        QVERIFY(!error->text().contains("THEN"));
+        filter_->setText("id = 1");
+        QTRY_VERIFY(!error->isVisible());
+        QTRY_COMPARE(middle(filter_), before);
     }
     void staleActivationAndBusyActivationDoNotChangeDraft() {
         auto* model = qobject_cast<choscordb::ResultTableModel*>(grid_->model());

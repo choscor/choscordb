@@ -167,6 +167,10 @@ QDialog* DialogPresentation::activeDialog(QWidget* owner) {
                ? qobject_cast<QDialog*>(QApplication::activeModalWidget())
                : nullptr;
 }
+void DialogPresentation::setSheetWidth(int width) {
+    sheetWidth_ = width;
+    center();
+}
 void DialogPresentation::center() {
     if (!owner_) {
         return;
@@ -175,7 +179,7 @@ void DialogPresentation::center() {
         backdrop_->setGeometry(owner_->rect());
     }
     if (placement_ == Placement::RightEdge && !dialog_.isWindow()) {
-        const int width = qMin(dimension(Dimension::SheetWidth), owner_->width());
+        const int width = qMin(sheetWidth_, owner_->width());
         dialog_.setMaximumSize(width, owner_->height());
         dialog_.setGeometry(owner_->width() - width, 0, width, owner_->height());
     } else if (!dialog_.isWindow()) {

@@ -27,6 +27,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/navigation_profile_row/navigation_profile_row.cpp
   desktop/design_system/menu/menu.cpp
   desktop/design_system/menu/menu_indicator.cpp
+  desktop/design_system/meter_cell/meter_cell.cpp
   desktop/design_system/metrics/metrics.cpp
   desktop/design_system/metrics/pixel_frame.cpp
   desktop/design_system/modal_panel/modal_panel.cpp
@@ -35,6 +36,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/right_sheet/right_sheet.cpp
   desktop/design_system/select/select_popup.cpp
   desktop/design_system/separator/separator.cpp
+  desktop/design_system/toolbar/bar_layout.cpp
   desktop/design_system/wrap_layout/wrap_layout.cpp
   desktop/design_system/panel_state/panel_state.cpp
   desktop/design_system/spinner/spinner.cpp
@@ -87,6 +89,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
+  desktop/bridge/engine_adapter_plan.cpp
   desktop/bridge/engine_adapter_profile_draft.cpp
   desktop/bridge/engine_adapter_ssh_trust.cpp
   desktop/bridge/engine_adapter_storage.cpp

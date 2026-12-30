@@ -373,20 +373,15 @@ pub fn event(
         Event::ExplainReady {
             connection,
             request_token,
-            nodes,
+            plan,
         } => {
             e.id = pack(connection);
             e.request_token = request_token;
-            e.plan = nodes
+            e.plan_summary = plan.summary;
+            e.plan = plan
+                .nodes
                 .into_iter()
-                .map(|node| ffi::PlanNodeDto {
-                    depth: node.depth,
-                    operation: node.operation,
-                    target: node.target,
-                    cost: node.cost,
-                    rows: node.rows,
-                    detail: node.detail,
-                })
+                .map(super::query_plan::node)
                 .collect();
             "explain_ready"
         }

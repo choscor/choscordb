@@ -1,6 +1,7 @@
 mod backup;
 mod edit;
 mod export;
+mod plan;
 mod sql_file;
 mod table_export;
 mod table_import;
@@ -38,6 +39,7 @@ pub(crate) enum Command {
         driver: GridEditDriver,
         request: crate::ExplainRequest,
         request_token: u64,
+        stop: Option<crate::plan_measure::PlanStop>,
     },
     EditQuery {
         sql: String,
@@ -352,39 +354,6 @@ async fn send(events: &EventSink, event: Event) {
             }
         }
     }
-}
-async fn explain_plan(
-    connection: &mut dyn Connection,
-    driver: GridEditDriver,
-    request: &crate::ExplainRequest,
-) -> Result<Vec<crate::PlanNode>> {
-    let sql = match request {
-        crate::ExplainRequest::Query(sql) => sql,
-        crate::ExplainRequest::DriverPlan(statement) => {
-            let rows = connection
-                .explain_plan_rows(statement)
-                .await?
-                .ok_or_else(|| DriverError::new(ErrorKind::Unsupported, crate::PLAN_UNSUPPORTED))?;
-            return crate::parse_explain(driver, &rows)
-                .map_err(|message| DriverError::new(ErrorKind::Query, message));
-        }
-    };
-    let mut cursor = connection.execute(sql, QueryOptions::default()).await?;
-    let mut rows = Vec::new();
-    let read = async {
-        loop {
-            let page = cursor.fetch_page(PageSize::new(MAX_PAGE_SIZE)?).await?;
-            rows.extend(page.rows);
-            if !page.has_more || rows.len() > crate::MAX_PLAN_NODES {
-                return Ok(());
-            }
-        }
-    }
-    .await;
-    let closed = cursor.close().await;
-    read.and(closed)?;
-    crate::parse_explain(driver, &rows)
-        .map_err(|message| DriverError::new(ErrorKind::Query, message))
 }
 pub(super) async fn execute_ddl(connection: &mut dyn Connection, sql: &str) -> Result<()> {
     let mut cursor = connection.execute(sql, QueryOptions::default()).await?;
@@ -1151,29 +1120,22 @@ pub(crate) async fn run(
                 driver: dialect,
                 request,
                 request_token,
+                stop,
             } => {
                 close_active(active, &events).await;
-                let plan = if driver.capabilities().explain_plans {
-                    explain_plan(connection.as_mut(), dialect, &request).await
-                } else {
-                    Err(DriverError::new(
-                        ErrorKind::Unsupported,
-                        crate::PLAN_UNSUPPORTED,
-                    ))
+                let target = plan::Target {
+                    offered: driver.capabilities().explain_plans,
+                    driver: dialect,
+                    connection: id,
+                    request_token,
                 };
-                let event = match plan {
-                    Ok(nodes) => Event::ExplainReady {
-                        connection: id,
-                        request_token,
-                        nodes,
-                    },
-                    Err(error) => Event::ExplainFailed {
-                        connection: id,
-                        request_token,
-                        error,
-                    },
-                };
-                send(&events, event).await
+                let limits = (shutdown.clone(), grace);
+                let (event, lost) =
+                    plan::answer(connection.as_mut(), target, &request, stop, limits).await;
+                send(&events, event).await;
+                if lost {
+                    break;
+                }
             }
             Command::ApplyDdl {
                 statements,

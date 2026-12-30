@@ -150,7 +150,8 @@ class ResultViewWorkspaceTest : public QObject {
         QVERIFY(clear && clear->isVisible());
         QVERIFY(field->isAncestorOf(clear));
         QCOMPARE(field->height(),
-                 choscordb::design::dimension(choscordb::design::Dimension::Control));
+                 choscordb::design::dimension(choscordb::design::Dimension::ControlSmall));
+        QVERIFY(field->rect().contains(clear->geometry()));
     }
     void readOnlyMessagesAreAPlainLogWithoutAFieldFrame() {
         choscordb::MainWindow window;

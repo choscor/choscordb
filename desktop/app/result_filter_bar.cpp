@@ -11,7 +11,7 @@ ResultFilterBar::ResultFilterBar(QWidget* parent) : QWidget(parent) {
     setAccessibleName(tr("Result filters"));
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    sql_ = new FilterField(this);
+    sql_ = new FilterField(this, design::FieldSize::Small);
     sql_->setObjectName("resultFilterSql");
     sql_->setAccessibleName(tr("SQL filter expression"));
     sql_->setPlaceholderText(tr("Filter rows, for example total > 100…"));

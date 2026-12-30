@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
@@ -68,6 +69,9 @@ class ObjectDataHistoryTest : public QObject {
 
         timeMode->setCurrentIndex(1);
         QVERIFY(asOf->isVisibleTo(&data));
+        const int buttonHeight = data.findChild<QPushButton*>("objectDataExport")->height();
+        QTRY_COMPARE(asOf->height(), buttonHeight);
+        QCOMPARE(timeMode->height(), buttonHeight);
         asOf->setText("yesterday");
         QTest::keyClick(asOf, Qt::Key_Return);
         QTRY_VERIFY(failure().contains(

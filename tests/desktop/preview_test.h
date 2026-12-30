@@ -9,6 +9,7 @@ class PreviewTest final : public QObject {
     void codePreviewTextAreaUsesSharedVariantInBothThemes();
     void navigationTreeSpecimenUsesRealTreeInBothThemes();
     void columnRowSpecimenUsesRealDelegateInBothThemes();
+    void meterCellSpecimenScalesTheBarInBothThemes();
     void statusRowSpecimenShowsTrailingIconAndRedFailedRow();
     void switchSpecimenUsesRealControlsInBothThemes();
     void interactionStatesShowEachFamilyInBothThemes();
@@ -93,6 +94,7 @@ class PreviewTest final : public QObject {
     void sidebarTabFocusRingSurvivesOnlyKeyboardActivation();
     void buttonsUseProductionVariantsAndStates();
     void individualSpecimensAreSelectableAndSearchable();
+    void smallFieldsMatchSmallButtonsInBothThemes();
     void fieldValidationIsBelowInputAndSelectInBothThemes();
     void tokensExposeCopyableValuesAndSources();
     void exportsAreDeterministicAndFailuresVisible();

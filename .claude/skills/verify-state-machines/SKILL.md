@@ -28,8 +28,8 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
 | A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
 
-The other families (`panel`, `grid_edit`, `backup`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `recovery`, `history`, `component`) have the same check.
-Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
+The other families (`panel`, `grid_edit`, `backup`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `plan`, `recovery`, `history`, `component`) have the same check.
+Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `OnlyAReadRuns` and `AStoppedRunIsNeverShown` (plan), `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
 
 ## How the check works
 
@@ -52,7 +52,7 @@ Sync commit: `5f1548bb73af6a329fed2ec58531c1042c079a6c`
 Run this command. If it prints a file, your change touches verified code. Then run the check.
 
 ```sh
-git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_form_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/signal_machine.rs crates/core/src/sql_file_machine.rs crates/core/src/actor/sql_file.rs crates/core/src/backup_machine.rs crates/core/src/actor/backup.rs crates/core/src/operation.rs crates/core/src/event_channel.rs crates/bridge/src/event_forwarder.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs crates/nosql/src/store_session_machine.rs crates/nosql/src/session.rs crates/nosql/src/session crates/nosql/src/cursor.rs crates/nosql/src/cursor scripts/ci/tla.py
+git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/core/src/connection_machine.rs crates/core/src/query_machine.rs crates/core/src/panel_machine.rs crates/core/src/grid_edit_machine.rs crates/core/src/export_machine.rs crates/core/src/updater_machine.rs crates/core/src/profile_form_machine.rs crates/core/src/profile_test_machine.rs crates/core/src/pin_machine.rs crates/core/src/plan_machine.rs crates/core/src/plan_measure.rs crates/core/src/actor/plan.rs crates/core/src/signal_machine.rs crates/core/src/sql_file_machine.rs crates/core/src/actor/sql_file.rs crates/core/src/backup_machine.rs crates/core/src/actor/backup.rs crates/core/src/operation.rs crates/core/src/event_channel.rs crates/bridge/src/event_forwarder.rs crates/core/src/recovery_machine.rs crates/core/src/edit_outcome.rs crates/core/src/grid_history.rs crates/update/src/component.rs crates/update/src/component_machine.rs crates/core/src/actor.rs crates/core/src/actor/edit.rs crates/core/src/catalog.rs crates/core/tests/state_machines crates/core/tests/connection_traces.rs crates/nosql/src/store_session_machine.rs crates/nosql/src/session.rs crates/nosql/src/session crates/nosql/src/cursor.rs crates/nosql/src/cursor scripts/ci/tla.py
 ```
 
 ### Coverage record
@@ -76,6 +76,7 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 | store_session | `specs/store_session/StoreSession.tla`, `transitions.json` | `crates/nosql/src/store_session_machine.rs`: `step`. `crates/nosql/src/session.rs`: `fire`, `work`, `stop`, `supervised`, `close` | Unit tests in `store_session_machine.rs`. `crates/nosql/src/session/tests.rs` runs the real session with a fake server |
 | store_paging | `specs/store_paging/StorePaging.tla`, `transitions.json` | `crates/nosql/src/cursor.rs`: `read` | `crates/nosql/src/cursor/tests.rs` walks each page order with a fake server and compares each step with the table |
+| plan | `specs/plan/Plan.tla`, `transitions.json` (`transitions`, `gates`) | `plan_machine.rs`: `step`, `present`, `gate`. `plan_measure.rs`: `measure_plan`, `stop_plan`. `actor/plan.rs`: `answer`, `measured_rows`. The caller is `desktop/app/query_workspace_explain.cpp`. The spec does not model how `reads_only` classifies a statement, or a function with side effects that a `SELECT` calls | `state_machines/plan.rs`, `crates/core/tests/plan_timings.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
 
