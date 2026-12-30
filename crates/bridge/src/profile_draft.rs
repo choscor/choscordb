@@ -1,7 +1,7 @@
 use crate::ffi;
 use choscordb_core::profile_draft::{self, DraftAction, DraftSecrets, ProfileDraft, SecretDraft};
 
-fn draft(dto: &ffi::ProfileDto) -> ProfileDraft {
+pub(crate) fn draft(dto: &ffi::ProfileDto) -> ProfileDraft {
     ProfileDraft {
         id: dto.id.clone(),
         name: dto.name.clone(),
@@ -41,7 +41,7 @@ fn has_references(json: &str) -> bool {
         .is_ok_and(|references| !references.is_empty())
 }
 
-fn apply(mut dto: ffi::ProfileDto, value: ProfileDraft) -> ffi::ProfileDto {
+pub(crate) fn apply(mut dto: ffi::ProfileDto, value: ProfileDraft) -> ffi::ProfileDto {
     dto.id = value.id;
     dto.name = value.name;
     dto.driver = value.driver;

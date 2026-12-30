@@ -2,9 +2,9 @@
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include <QKeyEvent>
 #include <QLabel>
-#include <QListWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
 

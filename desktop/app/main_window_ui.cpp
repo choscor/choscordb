@@ -26,6 +26,7 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "design_system/tree/navigation_tree_view.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/saved_sql_tree/saved_sql_tree.h"
@@ -70,6 +71,7 @@ MainWindow::Ui MainWindow::buildUi() {
                    design::layoutMetrics().minimumWorkspaceHeight);
     auto* newQuery = addCommand("new_query", tr("New query"), QKeySequence::New, "newQuery");
     auto* newConnection = addMenuItem("newConnection", tr("New connection…"));
+    addMenuItem("newFolder", tr("New connection folder…"));
     auto* open = addOpenCommands();
     auto* save = addCommand("save_sql_file", tr("Save"), QKeySequence::Save, "saveSql");
     auto* saveAs = addMenuItem("saveSqlAs", tr("Save as…"));
@@ -168,17 +170,15 @@ MainWindow::Ui MainWindow::buildUi() {
     connectionSection->addAction(refreshNavigator);
     connectionSection->addAction(addConnection);
     connectionsLayout->addWidget(connectionSection);
-    auto* savedConnections = new QListWidget(navBody);
+    auto* savedConnections = new ConnectionTree(navBody);
     savedConnections->setObjectName("savedConnections");
     savedConnections->setAccessibleName(tr("Saved database connections"));
-    savedConnections->setSelectionMode(QAbstractItemView::MultiSelection);
-    savedConnections->setItemDelegate(new design::NavigationProfileDelegate(savedConnections));
     savedConnections->setProperty("designSurface", "sidebar");
     savedConnections->setMouseTracking(true);
     savedConnections->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     savedConnections->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     savedConnections->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    new SidebarConnectionListScroll(savedConnections, connectionsScroll);
+    new SidebarConnectionTreeScroll(savedConnections, connectionsScroll);
     new SidebarWheelForwarder(connectionsScroll, savedConnections->viewport());
     auto* connectionsEmpty = design::createPanelStateText(
         EngineAdapter::panelPresentation(PanelKind::Connections, PanelState::Empty).message,
@@ -186,13 +186,9 @@ MainWindow::Ui MainWindow::buildUi() {
     connectionsEmpty->setObjectName("sidebarConnectionsEmpty");
     connectionSection->contentLayout()->addWidget(connectionsEmpty);
     const auto updateConnectionsEmpty = [savedConnections, connectionsEmpty] {
-        connectionsEmpty->setVisible(savedConnections->count() == 0);
+        connectionsEmpty->setVisible(savedConnections->topLevelItemCount() == 0);
     };
-    connect(savedConnections->model(), &QAbstractItemModel::rowsInserted, connectionsEmpty,
-            updateConnectionsEmpty);
-    connect(savedConnections->model(), &QAbstractItemModel::rowsRemoved, connectionsEmpty,
-            updateConnectionsEmpty);
-    connect(savedConnections->model(), &QAbstractItemModel::modelReset, connectionsEmpty,
+    connect(savedConnections, &ConnectionTree::contentsReplaced, connectionsEmpty,
             updateConnectionsEmpty);
     connectionSection->contentLayout()->addWidget(savedConnections);
     const auto pinned = buildPinnedSidebar(navBody, connectionsLayout);

@@ -5,6 +5,7 @@ pub use appearance::{
 };
 mod completion;
 mod data_directory;
+mod query_parameters;
 pub use data_directory::application_data_directory;
 mod convert;
 mod deferred_assembler;
@@ -118,6 +119,7 @@ pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
 pub use object_action::object_lookup_request_limit;
+pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
@@ -157,6 +159,8 @@ pub use pins::{
 };
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
+mod profile_folders;
+mod profile_url;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
@@ -168,6 +172,11 @@ mod update;
 use choscordb_core::{Engine, EngineConfig};
 use choscordb_driver_api::*;
 pub use preferences::*;
+pub use profile_folders::{
+    profile_folder_collapse, profile_folder_delete, profile_folder_move, profile_folder_name_error,
+    profile_folder_save,
+};
+pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -204,6 +213,7 @@ pub use update::{
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
+        profile_folder_name_error,
         saved_sql_create_folder,
         saved_sql_import,
         saved_sql_prepare_directory,
@@ -714,6 +724,20 @@ pub mod ffi {
         chip_label: String,
         row_limit: u32,
     }
+    #[derive(Default)]
+    struct ProfileFolderDto {
+        id: String,
+        name: String,
+        collapsed: bool,
+    }
+    #[derive(Default)]
+    struct ProfileUrlDto {
+        profile: ProfileDto,
+        password: String,
+        ssh_secret: String,
+        notes: String,
+        error: String,
+    }
     struct ProfileChoiceDto {
         code: String,
         label: String,
@@ -804,6 +828,42 @@ pub mod ffi {
         start: u64,
         end: u64,
         items: Vec<SqlCompletionDto>,
+        loads: Vec<String>,
+    }
+    struct SqlParameterKindDto {
+        code: String,
+        label: String,
+        takes_value: bool,
+    }
+    struct SqlParameterDto {
+        name: String,
+        kind: String,
+        text: String,
+    }
+    #[derive(Default)]
+    struct SqlParameterResultDto {
+        sql: String,
+        parameter: String,
+        error: String,
+    }
+    struct CompletionRelationDto {
+        item: u64,
+        id: String,
+        loaded: bool,
+        keys: Vec<String>,
+    }
+    struct CompletionContainerDto {
+        id: String,
+        name: String,
+        group: String,
+        loaded: bool,
+    }
+    #[derive(Default)]
+    struct CompletionStructureDto {
+        relations: Vec<CompletionRelationDto>,
+        containers: Vec<CompletionContainerDto>,
+        driver: String,
+        sql_mode: String,
     }
     struct TextRangeDto {
         start: u64,
@@ -847,6 +907,8 @@ pub mod ffi {
         repeats_across_parents: bool,
         object_actions: bool,
         schema_diagram: bool,
+        group: bool,
+        foreign_key: bool,
     }
     #[derive(Default)]
     struct DriverWorkflowDto {
@@ -1659,6 +1721,7 @@ pub mod ffi {
         request_token: u64,
         profile_id: String,
         profiles: Vec<ProfileDto>,
+        profile_folders: Vec<ProfileFolderDto>,
         documents: Vec<EditorDocumentDto>,
         workspace_tabs: Vec<WorkspaceTabDto>,
         active_tab: u32,
@@ -2655,11 +2718,20 @@ pub mod ffi {
             qualified_name: &str,
             relation_subtype: &str,
         ) -> ObjectScriptDto;
+        fn sql_parameter_kinds() -> Vec<SqlParameterKindDto>;
+        fn sql_parameters(sql: &str, driver: &str, sql_mode: &str) -> Vec<SqlParameterDto>;
+        fn sql_apply_parameters(
+            sql: &str,
+            values: Vec<SqlParameterDto>,
+            driver: &str,
+            sql_mode: &str,
+        ) -> SqlParameterResultDto;
         type CompletionCatalog;
         fn completion_limits() -> CompletionLimitsDto;
         fn completion_source_supported(bytes: u64) -> bool;
         fn completion_catalog(
             items: Vec<SqlCompletionDto>,
+            structure: CompletionStructureDto,
             partial: bool,
         ) -> Box<CompletionCatalog>;
         fn complete_sql(
@@ -2776,6 +2848,33 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn profile_list(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn profile_folder_name_error(
+            folders: Vec<ProfileFolderDto>,
+            id: &str,
+            name: &str,
+        ) -> String;
+        fn profile_folder_save(
+            engine: &mut BridgeEngine,
+            id: &str,
+            name: &str,
+            profile: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn profile_folder_collapse(
+            engine: &mut BridgeEngine,
+            id: &str,
+            collapsed: bool,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_move(
+            engine: &mut BridgeEngine,
+            profile: &str,
+            folder: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_url_detected(text: &str) -> bool;
+        fn profile_draft_from_url(current: ProfileDto, url: &str) -> ProfileUrlDto;
         fn profile_tag_options() -> ProfileTagOptionsDto;
         fn validate_connection_profile(profile: ProfileDto) -> String;
         fn profile_draft_defaults(profile: ProfileDto) -> ProfileDto;

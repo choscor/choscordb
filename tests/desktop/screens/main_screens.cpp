@@ -3,6 +3,7 @@
 #include "bridge/engine_adapter.h"
 #include "design_system/toast_region/toast_region.h"
 #include "screens/screen_catalog.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractItemModel>
 #include <QListWidget>
@@ -57,13 +58,13 @@ QString openFailedConnection(ScreenStage& stage) {
     profile.port = 1;
     profile.user = "ada";
     stage.workspace().adapter()->saveProfile(profile, 703);
-    auto* profiles = stage.window().findChild<QListWidget*>("savedConnections");
+    auto* profiles = stage.window().findChild<ConnectionTree*>("savedConnections");
     if (!waitUntil([profiles] { return profiles->count() == 3; }))
         return "The saved connection did not appear";
     for (int row = 0; row < profiles->count(); ++row)
-        if (profiles->item(row)->text().contains("Unreachable"))
+        if (profiles->connectionItem(row)->text(0).contains("Unreachable"))
             QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              profiles->visualItemRect(profiles->item(row)).center());
+                              profiles->visualItemRect(profiles->connectionItem(row)).center());
     auto* toast = stage.window().findChild<ToastRegion*>();
     return waitUntil([toast] { return toast->text().contains("Unreachable"); })
                ? QString()

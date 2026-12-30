@@ -9,10 +9,10 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include <QDir>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -263,7 +263,7 @@ class PinningSidebarTest final : public QObject {
                 theme->setMode(mode);
                 window.show();
                 auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-                auto* saved = window.findChild<QListWidget*>("savedConnections");
+                auto* saved = window.findChild<choscordb::ConnectionTree*>("savedConnections");
                 QVERIFY(workspace && saved);
                 if (saved->count() == 0) {
                     choscordb::SavedProfile profile;
@@ -363,7 +363,7 @@ class PinningSidebarTest final : public QObject {
         window.resize(960, 640);
         window.show();
         auto* workspace = window.findChild<QueryWorkspace*>();
-        auto* saved = window.findChild<QListWidget*>("savedConnections");
+        auto* saved = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* scroll = window.findChild<QScrollArea*>("connectionsScroll");
         auto* theme = window.findChild<design::ThemeManager*>();
         QVERIFY(workspace && saved && scroll && theme);
@@ -375,7 +375,8 @@ class PinningSidebarTest final : public QObject {
         QTRY_COMPARE(saved->count(), 1);
         QTRY_COMPARE(saved->verticalScrollBar()->maximum(), 0);
         QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
-        QTRY_VERIFY(saved->viewport()->rect().contains(saved->visualItemRect(saved->item(0))));
+        QTRY_VERIFY(
+            saved->viewport()->rect().contains(saved->visualItemRect(saved->connectionItem(0))));
 
         for (int number = 1; number < 32; ++number) {
             profile.id = QStringLiteral("profile-%1").arg(number);
@@ -388,7 +389,7 @@ class PinningSidebarTest final : public QObject {
                 theme->setMode(mode);
                 QTRY_COMPARE(saved->verticalScrollBar()->maximum(), 0);
                 QTRY_VERIFY(saved->viewport()->rect().contains(
-                    saved->visualItemRect(saved->item(saved->count() - 1))));
+                    saved->visualItemRect(saved->connectionItem(saved->count() - 1))));
                 QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
                 QCOMPARE(saved->horizontalScrollBar()->maximum(), 0);
                 QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
@@ -398,7 +399,7 @@ class PinningSidebarTest final : public QObject {
                 QCOMPARE(visibleBars, 1);
 
                 scroll->verticalScrollBar()->setValue(0);
-                const auto point = saved->visualItemRect(saved->item(0)).center();
+                const auto point = saved->visualItemRect(saved->connectionItem(0)).center();
                 QWheelEvent wheel(point, saved->viewport()->mapToGlobal(point), {}, {0, -120},
                                   Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(saved->viewport(), &wheel);
@@ -406,11 +407,11 @@ class PinningSidebarTest final : public QObject {
                 QCOMPARE(saved->verticalScrollBar()->value(), 0);
             }
         }
-        saved->setCurrentRow(0);
+        saved->setCurrentItem(saved->connectionItem(0));
         scroll->verticalScrollBar()->setValue(0);
         saved->setFocus();
         QTest::keyClick(saved, Qt::Key_End);
-        QTRY_COMPARE(saved->currentRow(), 31);
+        QTRY_COMPARE(saved->indexOfTopLevelItem(saved->currentItem()), 31);
         const auto currentRowIsVisible = [saved, scroll] {
             const auto row = saved->visualItemRect(saved->currentItem());
             return scroll->viewport()->rect().contains(
@@ -418,25 +419,26 @@ class PinningSidebarTest final : public QObject {
         };
         QTRY_VERIFY(currentRowIsVisible());
         QTest::keyClick(saved, Qt::Key_Home);
-        QTRY_COMPARE(saved->currentRow(), 0);
+        QTRY_COMPARE(saved->indexOfTopLevelItem(saved->currentItem()), 0);
         QTRY_VERIFY(currentRowIsVisible());
         QSignalSpy opened(workspace, &QueryWorkspace::connectionReady);
-        saved->setCurrentRow(1, QItemSelectionModel::NoUpdate);
+        saved->setCurrentItem(saved->connectionItem(1), 0, QItemSelectionModel::NoUpdate);
         QTest::keyClick(saved, Qt::Key_Space);
         QTRY_COMPARE(opened.count(), 1);
-        saved->setCurrentRow(5, QItemSelectionModel::NoUpdate);
+        saved->setCurrentItem(saved->connectionItem(5), 0, QItemSelectionModel::NoUpdate);
         QTest::keyClick(saved, Qt::Key_Space);
         QTRY_COMPARE(opened.count(), 2);
         QTRY_COMPARE(saved->selectedItems().size(), 2);
-        saved->setCurrentRow(0, QItemSelectionModel::NoUpdate);
+        saved->setCurrentItem(saved->connectionItem(0), 0, QItemSelectionModel::NoUpdate);
         const auto selected = saved->selectedItems();
         for (const Qt::KeyboardModifiers modifiers :
              {Qt::KeyboardModifiers{}, Qt::KeyboardModifiers{Qt::ShiftModifier},
               Qt::KeyboardModifiers{Qt::ControlModifier},
               Qt::KeyboardModifiers{Qt::ShiftModifier | Qt::ControlModifier}}) {
-            const auto firstRow = saved->visualItemRect(saved->item(0));
+            const auto firstRow = saved->visualItemRect(saved->connectionItem(0));
             QTest::keyClick(saved, Qt::Key_PageDown, modifiers);
-            QVERIFY(saved->currentRow() > 0 && saved->currentRow() < 31);
+            QVERIFY(saved->indexOfTopLevelItem(saved->currentItem()) > 0 &&
+                    saved->indexOfTopLevelItem(saved->currentItem()) < 31);
             const int pageDistance =
                 saved->visualItemRect(saved->currentItem()).center().y() - firstRow.center().y();
             QVERIFY(pageDistance <= scroll->viewport()->height());
@@ -444,7 +446,7 @@ class PinningSidebarTest final : public QObject {
             QCOMPARE(saved->selectedItems(), selected);
             QTRY_VERIFY(currentRowIsVisible());
             QTest::keyClick(saved, Qt::Key_PageUp, modifiers);
-            QTRY_COMPARE(saved->currentRow(), 0);
+            QTRY_COMPARE(saved->indexOfTopLevelItem(saved->currentItem()), 0);
             QCOMPARE(saved->selectedItems(), selected);
             QTRY_VERIFY(currentRowIsVisible());
         }
@@ -453,7 +455,8 @@ class PinningSidebarTest final : public QObject {
                                                 9200 + number);
         QTRY_COMPARE(saved->count(), 1);
         QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
-        QTRY_VERIFY(saved->viewport()->rect().contains(saved->visualItemRect(saved->item(0))));
+        QTRY_VERIFY(
+            saved->viewport()->rect().contains(saved->visualItemRect(saved->connectionItem(0))));
         workspace->adapter()->deleteProfile("profile-0", 9300);
         QTRY_COMPARE(saved->count(), 0);
         QTRY_COMPARE(saved->height(), 0);

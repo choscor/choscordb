@@ -1,7 +1,7 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/query_workspace.h"
-#include <QListWidget>
+#include "widgets/connection_tree/connection_tree.h"
 #include <QSignalBlocker>
 
 namespace choscordb {
@@ -11,14 +11,14 @@ void MainWindow::syncVisibleProfiles() {
     const QSignalBlocker selectionBlocked(savedConnectionsList_->selectionModel());
     QStringList shown;
     for (int row = 0; row < savedConnectionsList_->count(); ++row) {
-        auto* item = savedConnectionsList_->item(row);
-        const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
+        auto* item = savedConnectionsList_->connectionItem(row);
+        const auto profile = ConnectionTree::profile(*item);
         const auto id = profile.id;
         const bool selected = selectedProfileIds_.contains(id);
         item->setSelected(selected);
-        item->setData(Qt::AccessibleDescriptionRole, selected
-                                                         ? tr("Shown in the object navigator")
-                                                         : tr("Hidden from the object navigator"));
+        item->setData(0, Qt::AccessibleDescriptionRole,
+                      selected ? tr("Shown in the object navigator")
+                               : tr("Hidden from the object navigator"));
         if (selected)
             shown.append(id);
     }

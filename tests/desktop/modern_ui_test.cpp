@@ -21,6 +21,7 @@
 #include "screen_state_checks.h"
 #include "sharded_test_main.h"
 #include "tools/preview/preview_window.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractButton>
@@ -41,7 +42,6 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -86,11 +86,9 @@ void ModernUiTest::applicationMenusExposeHelpAndAbout() {
     QVERIFY(dialog);
     QVERIFY(dialog->isVisible());
     QVERIFY(dialog->text().contains("ChoscorDB"));
+    QVERIFY(!dialog->iconPixmap().isNull());
     dialog->close();
     QVERIFY(menuAction(help, "openDocumentation"));
-#ifdef Q_OS_MACOS
-    QVERIFY(about->icon().isNull());
-#endif
     auto* view = window.findChild<QMenu*>("viewMenu");
     QVERIFY(view);
     const auto viewActions = view->actions();
@@ -415,7 +413,7 @@ void ModernUiTest::navigatorEmptyVariantsUseOneLineBreak() {
     window.show();
     QTRY_VERIFY(mainWindowReady(window));
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* objects = window.findChild<QLabel*>("sidebarObjectsEmpty");
     QLineEdit* filter = nullptr;
     QVERIFY(workspace && profiles && objects);
@@ -426,7 +424,7 @@ void ModernUiTest::navigatorEmptyVariantsUseOneLineBreak() {
     workspace->adapter()->saveProfile(profile, 801);
     QTRY_COMPARE(profiles->count(), 1);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      profiles->visualItemRect(profiles->item(0)).center());
+                      profiles->visualItemRect(profiles->connectionItem(0)).center());
     QTRY_VERIFY(window.browsingConnection().has_value());
     QTRY_VERIFY(objects->isHidden());
     for (auto* candidate : window.findChildren<QLineEdit*>())
@@ -511,7 +509,7 @@ void ModernUiTest::savedProfileBadgesDistinguishDriversInBothThemes() {
     postgres.user = "analyst";
     workspace->adapter()->saveProfile(sqlite, 881);
     workspace->adapter()->saveProfile(postgres, 882);
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     QTRY_COMPARE(profiles->count(), 2);
     auto* title = window.findChild<QLabel*>("navigatorTitle");
     const auto* navLayout = qobject_cast<QVBoxLayout*>(title->parentWidget()->layout());
@@ -520,8 +518,8 @@ void ModernUiTest::savedProfileBadgesDistinguishDriversInBothThemes() {
     QTRY_COMPARE(profiles->geometry().top() - navLayout->itemAt(0)->geometry().bottom() - 1,
                  navLayout->spacing());
     QTRY_VERIFY(!profiles->verticalScrollBar()->isVisible());
-    const auto firstRow = profiles->visualItemRect(profiles->item(0));
-    const auto secondRow = profiles->visualItemRect(profiles->item(1));
+    const auto firstRow = profiles->visualItemRect(profiles->connectionItem(0));
+    const auto secondRow = profiles->visualItemRect(profiles->connectionItem(1));
     QCOMPARE(firstRow.height(), choscordb::design::dimension(choscordb::design::Dimension::Row));
     QCOMPARE(secondRow.top(), firstRow.bottom() + 1);
     auto* theme = window.findChild<choscordb::design::ThemeManager*>();
@@ -530,18 +528,17 @@ void ModernUiTest::savedProfileBadgesDistinguishDriversInBothThemes() {
         theme->setMode(mode);
         QCoreApplication::processEvents();
         QTRY_VERIFY(profiles->viewport()->rect().contains(
-            profiles->visualItemRect(profiles->item(profiles->count() - 1))));
+            profiles->visualItemRect(profiles->connectionItem(profiles->count() - 1))));
         const auto pixels = profiles->viewport()->grab().toImage();
 
         for (int row = 0; row < profiles->count(); ++row) {
-            auto* item = profiles->item(row);
+            auto* item = profiles->connectionItem(row);
             const auto rect = profiles->visualItemRect(item);
             const int middle = rect.center().y();
             const int rowInside =
                 rect.left() + choscordb::design::spacing(choscordb::design::Spacing::One) + 2;
             const int beforeLogo =
-                rect.left() + choscordb::design::spacing(choscordb::design::Spacing::One) +
-                choscordb::design::spacing(choscordb::design::Spacing::Three) - 2;
+                rect.left() + choscordb::design::spacing(choscordb::design::Spacing::Three) - 2;
             QCOMPARE(pixels.pixelColor(QPoint(beforeLogo, middle) * pixels.devicePixelRatio()),
                      pixels.pixelColor(QPoint(rowInside, middle) * pixels.devicePixelRatio()));
         }

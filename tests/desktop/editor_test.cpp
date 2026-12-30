@@ -48,6 +48,38 @@ class EditorTest : public QObject {
         QVERIFY(found);
         QCOMPARE(actual, global);
     }
+    void occurrencesAndColumnsGetTheirOwnCursors() {
+        using Command = choscordb::SqlEditor::CursorCommand;
+        choscordb::SqlEditor editor;
+        editor.show();
+        editor.setText("SELECT name;\nSELECT Name;\nSELECT name2;");
+        editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 8);
+        editor.addCursors(Command::NextOccurrence);
+        QCOMPARE(editor.selectedText(), QString("name"));
+        QVERIFY(!editor.hasSeveralCursors());
+        editor.addCursors(Command::NextOccurrence);
+        QCOMPARE(editor.SendScintilla(QsciScintilla::SCI_GETSELECTIONS), 2);
+        QTest::keyClicks(&editor, "id");
+        QCOMPARE(editor.text(), QString("SELECT id;\nSELECT id;\nSELECT name2;"));
+        QTest::keyClick(&editor, Qt::Key_Escape);
+        QVERIFY(!editor.hasSeveralCursors());
+        while (editor.isUndoAvailable() && !editor.text().contains("Name"))
+            editor.undo();
+        QCOMPARE(editor.text(), QString("SELECT name;\nSELECT Name;\nSELECT name2;"));
+        editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 8);
+        editor.addCursors(Command::AllOccurrences);
+        QCOMPARE(editor.SendScintilla(QsciScintilla::SCI_GETSELECTIONS), 3);
+        editor.setText("long line\nab\nlong line");
+        editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 4);
+        editor.addCursors(Command::Above);
+        QVERIFY(!editor.hasSeveralCursors());
+        editor.addCursors(Command::Below);
+        editor.addCursors(Command::Below);
+        editor.addCursors(Command::Below);
+        QCOMPARE(editor.SendScintilla(QsciScintilla::SCI_GETSELECTIONS), 3);
+        QTest::keyClicks(&editor, "-");
+        QCOMPARE(editor.text(), QString("long- line\nab-\nlong- line"));
+    }
     void lineNumberGutterFitsContentAndFont() {
         choscordb::SqlEditor editor;
         editor.setText("SELECT 1;\nSELECT 2;");

@@ -25,6 +25,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include "models/navigator_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/screen_state/screen_state.h"
@@ -47,7 +48,6 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -119,8 +119,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     return;
                 if (partial && !partialShown)
                     resultFooter->showNotice(
-                        tr("Suggestions use loaded navigator objects. Expand nodes for more "
-                           "names; large catalogs may be limited."),
+                        tr("Suggestions do not include every name, because this catalog is large."),
                         EngineAdapter::panelNoticeMs());
                 partialShown = partial;
             });
@@ -130,6 +129,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         menu->setObjectName("navigatorAddMenu");
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->addAction(newConnection);
+        menu->addAction(findChild<QAction*>("newFolder"));
         menu->addSeparator();
         if (!navigatorController_->addCurrentCreateMenu(menu)) {
             delete menu;
@@ -297,13 +297,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     };
     savedConnectionsList_ = savedConnections;
     connect(workspace_->adapter(), &EngineAdapter::profilesReady, this,
-            [this, savedConnections](quint64 token, const QList<SavedProfile>& profiles) {
+            [this, savedConnections](quint64 token, const QList<SavedProfile>& profiles,
+                                     const QList<ProfileFolder>& folders) {
                 if (token != profileListToken_)
                     return;
-                const auto current = savedConnections->currentItem()
-                                         ? savedConnections->currentItem()->data(Qt::UserRole)
-                                         : QVariant{};
-                const auto focused = current.value<SavedProfile>().id;
                 QSet<QString> surviving(dataFiles_.keyBegin(), dataFiles_.keyEnd());
                 for (const auto& profile : profiles)
                     surviving.insert(profile.id);
@@ -316,23 +313,11 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     else
                         ++it;
                 selectedProfileIds_.intersect(surviving);
-                const QSignalBlocker blocked(savedConnections);
-                const QSignalBlocker selectionBlocked(savedConnections->selectionModel());
-                savedConnections->clear();
+                savedConnections->showConnections(profiles, folders);
                 for (const auto& profile : profiles) {
-                    auto* item = new QListWidgetItem(profile.name, savedConnections);
-                    item->setData(Qt::UserRole, QVariant::fromValue(profile));
-                    item->setData(design::NavigationProfileDelegate::DriverRole, profile.driver);
                     if (const auto tone = connectionTone(profile.tone))
-                        item->setData(design::NavigationProfileDelegate::ToneRole, int(*tone));
-                    item->setIcon(design::themedIcon(design::driverIcon(profile.driver),
-                                                     theme_->resolvedTheme().colors.textSubtle,
-                                                     design::dimension(design::Dimension::Icon)));
-                    item->setToolTip(profile.tagLabel.isEmpty()
-                                         ? profile.name
-                                         : tr("%1 · %2").arg(profile.name, profile.tagLabel));
-                    if (profile.id == focused)
-                        savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+                        savedConnections->connectionItem(profile.id)
+                            ->setData(0, design::NavigationProfileDelegate::ToneRole, int(*tone));
                     for (const auto& live : workspace_->liveConnections()) {
                         const auto id = live.id;
                         if (workspace_->profileIdForConnection(id) == profile.id &&
@@ -366,10 +351,14 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 syncVisibleProfiles();
                 refreshProfiles();
             });
-    const auto selectProfile = [this](QListWidgetItem* item) {
-        if (!item)
-            return;
-        const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
+    connect(workspace_->adapter(), &EngineAdapter::profileFoldersChanged, this,
+            [this, refreshProfiles](quint64 token) {
+                if (folderChanges_.take(token).relists)
+                    refreshProfiles();
+            });
+    connectConnectionFolders(savedConnections);
+    const auto selectProfile = [this](QTreeWidgetItem* item) {
+        const auto profile = ConnectionTree::profile(*item);
         if (!selectedProfileIds_.remove(profile.id)) {
             browseProfile(profile);
             return;
@@ -381,12 +370,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     reconnectProfile_ = [this, savedConnections, selectProfile](const QString& id) {
         if (const auto file = EngineAdapter::dataFilePath(id); !file.isEmpty())
             return reopenDataFile(file);
-        for (int i = 0; i < savedConnections->count(); ++i) {
-            auto* item = savedConnections->item(i);
-            const auto profileValue = item->data(Qt::UserRole);
-            if (profileValue.value<SavedProfile>().id != id)
-                continue;
-            savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+        if (auto* item = savedConnections->connectionItem(id)) {
+            savedConnections->setCurrentItem(item, 0, QItemSelectionModel::NoUpdate);
             if (!selectedProfileIds_.contains(id))
                 selectProfile(item);
             return selectedProfileIds_.contains(id) || pendingBrowseProfiles_.contains(id);
@@ -395,24 +380,24 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                       RecoveryHint::RestoreConnection);
         return false;
     };
-    activateFocusedSavedProfile_ = [savedConnections, selectProfile] {
-        selectProfile(savedConnections->currentItem());
-    };
+    activateFocusedSavedProfile_ = [savedConnections] { savedConnections->chooseCurrent(); };
     savedConnections->installEventFilter(this);
     connect(savedConnections->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             [this] { syncVisibleProfiles(); });
-    connect(savedConnections, &QListWidget::itemClicked, this, selectProfile);
-    connect(savedConnections, &QListWidget::itemActivated, this, selectProfile);
+    connect(savedConnections, &ConnectionTree::connectionChosen, this, selectProfile);
     savedConnections->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(savedConnections, &QWidget::customContextMenuRequested, this,
             [this, savedConnections, selectProfile](const QPoint& position) {
                 auto* item = savedConnections->itemAt(position);
                 if (!item || !allowDocumentChange())
                     return;
-                savedConnections->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+                savedConnections->setCurrentItem(item, 0, QItemSelectionModel::NoUpdate);
                 syncVisibleProfiles();
-                const auto profileData = item->data(Qt::UserRole);
-                const auto profile = profileData.value<SavedProfile>();
+                if (!ConnectionTree::folderId(*item).isEmpty()) {
+                    showConnectionFolderMenu(*savedConnections, *item, position);
+                    return;
+                }
+                const auto profile = ConnectionTree::profile(*item);
                 std::optional<quint64> session;
                 for (const auto& live : workspace_->liveConnections())
                     if (workspace_->profileIdForConnection(live.id) == profile.id)
@@ -439,8 +424,10 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                                                                    {"duplicate", tr("Duplicate")},
                                                                    {"delete", tr("Delete…")}};
                 for (const auto& entry : management) {
-                    if (entry.first == QStringLiteral("delete"))
+                    if (entry.first == QStringLiteral("delete")) {
+                        addFolderChoices(menu, profile);
                         menu->addSeparator();
+                    }
                     auto* action = menu->addAction(entry.second);
                     action->setObjectName(entry.first + "SavedConnection");
                     connect(action, &QAction::triggered, this,

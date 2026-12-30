@@ -4,6 +4,7 @@
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "toast_checks.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
+#include "widgets/query_parameters_dialog/query_parameters_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QComboBox>
@@ -16,8 +17,10 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolBar>
 #include <QtTest>
+#include <functional>
 
 static QAction* rowLimitAction(const QMenu* menu, quint32 rows) {
     for (auto* action : menu->actions())
@@ -40,6 +43,70 @@ class SqlTextCommandsTest : public QObject {
     }
 
   private slots:
+    void runAsksForParametersAndKeepsTheEditorText() {
+        QTemporaryDir folder;
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        auto* editor = openEditor(window);
+        QVERIFY(editor);
+        auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+        QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
+        workspace->connectSqlite(":memory:");
+        QTRY_COMPARE(connected.count(), 1);
+        const QString sql =
+            "SELECT :name AS name, ':name' AS kept FROM (SELECT 1) AS t LIMIT :rows";
+        editor->setText(sql);
+        QStringList seen;
+        const auto answer = [&seen, &window](const QStringList& texts, bool run) {
+            auto* dialog = window.findChild<choscordb::QueryParametersDialog*>();
+            if (!dialog)
+                return;
+            const auto fields = dialog->findChildren<QLineEdit*>("queryParameterValue");
+            for (const auto* field : fields)
+                seen.append(field->text());
+            for (qsizetype i = 0; i < qMin(fields.size(), texts.size()); ++i)
+                fields[i]->setText(texts[i]);
+            dialog->findChild<QPushButton*>(run ? "queryParametersAccept" : "queryParametersCancel")
+                ->click();
+            if (dialog->isVisible()) {
+                seen.append("rejected");
+                fields.last()->setText("5");
+                dialog->findChild<QPushButton*>("queryParametersAccept")->click();
+            }
+        };
+        const auto whenAsked = [&window](std::function<void()> work) {
+            auto* poll = new QTimer(&window);
+            connect(poll, &QTimer::timeout, &window, [&window, poll, work = std::move(work)] {
+                const auto* dialog = window.findChild<choscordb::QueryParametersDialog*>();
+                if (!dialog || !dialog->isVisible())
+                    return;
+                poll->stop();
+                poll->deleteLater();
+                work();
+            });
+            poll->start(5);
+        };
+        auto* run = window.findChild<QAction*>("runStatement");
+        auto* grid = window.findChild<QTableView*>("queryResults");
+        QVERIFY(run && grid);
+        QTRY_VERIFY(run->isEnabled());
+        whenAsked([&answer] { answer({}, false); });
+        run->trigger();
+        QCOMPARE(seen, QStringList({"", ""}));
+        QCOMPARE(grid->model()->rowCount(), 0);
+        QTRY_VERIFY(run->isEnabled());
+        whenAsked([&answer] { answer({"O'Brien", "many"}, true); });
+        run->trigger();
+        QCOMPARE(seen, QStringList({"", "", "", "", "rejected"}));
+        QTRY_COMPARE(grid->model()->rowCount(), 1);
+        QCOMPARE(grid->model()->index(0, 0).data().toString(), QString("O'Brien"));
+        QCOMPARE(grid->model()->index(0, 1).data().toString(), QString(":name"));
+        QCOMPARE(editor->text(), sql);
+        QTRY_VERIFY(run->isEnabled());
+        seen.clear();
+        whenAsked([&answer] { answer({}, false); });
+        run->trigger();
+        QCOMPARE(seen, QStringList({"O'Brien", "5"}));
+    }
     void switchDatabaseSwitchesTheConnectionInPlace() {
         QTemporaryDir folder;
         for (const auto* name : {"main.sqlite", "archive.db", "notes.txt"}) {
