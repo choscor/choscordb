@@ -47,6 +47,7 @@ DESIGN_COMPOSITES = {
     "ColumnRowDelegate",
     "DialogSections",
     "FieldValidation",
+    "MeterCellDelegate",
     "ModalDialog",
     "QuickSearchDialog",
     "NavigationProfileDelegate",

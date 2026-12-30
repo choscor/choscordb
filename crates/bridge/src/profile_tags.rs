@@ -4,7 +4,11 @@ use choscordb_core::{
     ExecutionGate, MAX_ENVIRONMENT_LABEL_BYTES, SafetyLevel,
 };
 
-fn parsed<T: Default>(text: &str, parse: fn(&str) -> Option<T>, field: &str) -> Result<T, String> {
+pub(crate) fn parsed<T: Default>(
+    text: &str,
+    parse: fn(&str) -> Option<T>,
+    field: &str,
+) -> Result<T, String> {
     if text.is_empty() {
         return Ok(T::default());
     }

@@ -9,6 +9,7 @@ class PreviewTest final : public QObject {
     void codePreviewTextAreaUsesSharedVariantInBothThemes();
     void navigationTreeSpecimenUsesRealTreeInBothThemes();
     void columnRowSpecimenUsesRealDelegateInBothThemes();
+    void meterCellSpecimenScalesTheBarInBothThemes();
     void statusRowSpecimenShowsTrailingIconAndRedFailedRow();
     void switchSpecimenUsesRealControlsInBothThemes();
     void interactionStatesShowEachFamilyInBothThemes();
