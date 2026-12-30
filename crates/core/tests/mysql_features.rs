@@ -1529,14 +1529,22 @@ fn backup_run(
     let codes: Vec<String> = codes.iter().map(|code| (*code).to_owned()).collect();
     let request = BackupRequest::new(direction, file.to_str().unwrap(), &folder, &codes).unwrap();
     engine.start_backup(connection, request).unwrap();
-    match until(engine, |event| {
-        matches!(
-            event,
-            Event::BackupFinished { .. } | Event::BackupFailed { .. }
-        )
-    }) {
-        Event::BackupFailed { error, .. } => Err(error.message),
-        _ => Ok(()),
+    let mut output = Vec::new();
+    loop {
+        match until(engine, |event| {
+            matches!(
+                event,
+                Event::BackupOutput { .. }
+                    | Event::BackupFinished { .. }
+                    | Event::BackupFailed { .. }
+            )
+        }) {
+            Event::BackupOutput { line, .. } => output.push(line),
+            Event::BackupFailed { error, .. } => {
+                return Err(format!("{}\n{}", error.message, output.join("\n")));
+            }
+            _ => return Ok(()),
+        }
     }
 }
 

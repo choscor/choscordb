@@ -105,6 +105,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Unpack the MariaDB client tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get install -y libmariadb3
+          apt-get download mariadb-client mariadb-client-core
+          for package in mariadb-client*.deb; do dpkg-deb -x "$package" mariadb; done
+          echo "CHOSCORDB_MYSQL_TOOLS=$RUNNER_TEMP/mariadb/usr/bin" >> "$GITHUB_ENV"
       - name: Run MariaDB driver integration tests
         run: cargo test -p choscordb-driver-mysql --lib --test live --test editing --test driver_contract --test mariadb --locked -- --include-ignored --test-threads=1
       - name: Run MariaDB core integration tests
