@@ -83,6 +83,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     const auto ui = buildUi();
 #ifdef Q_OS_MACOS
     keepOneFullScreenItem();
+    nameSettingsItem();
 #endif
     arrangeMenus(ui);
     connectWorkspace(ui, storagePath);

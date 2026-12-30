@@ -19,6 +19,7 @@
 #include "modern_ui_test.h"
 #include "screen_state_checks.h"
 #include "tools/preview/preview_window.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAbstractButton>
@@ -31,7 +32,6 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
-#include <QFontInfo>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QIcon>
@@ -53,9 +53,7 @@
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QStackedWidget>
-#include <QStatusBar>
 #include <QStyle>
-#include <QSysInfo>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
@@ -154,7 +152,7 @@ void ModernUiTest::startListsRealSavedProfilesAndConnectsWithoutExecuting() {
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     QVERIFY(profiles);
     choscordb::SavedProfile profile;
     profile.id = "start-sqlite";
@@ -162,11 +160,11 @@ void ModernUiTest::startListsRealSavedProfilesAndConnectsWithoutExecuting() {
     profile.path = ":memory:";
     workspace->adapter()->saveProfile(profile, 991);
     QTRY_COMPARE(profiles->count(), 1);
-    QCOMPARE(profiles->item(0)->text(), QString("Start SQLite"));
-    const auto rowHeight = profiles->visualItemRect(profiles->item(0)).height();
+    QCOMPARE(profiles->connectionItem(0)->text(0), QString("Start SQLite"));
+    const auto rowHeight = profiles->visualItemRect(profiles->connectionItem(0)).height();
     QCOMPARE(rowHeight, choscordb::design::dimension(choscordb::design::Dimension::Row));
     QVERIFY(profiles->height() < 100);
-    QVERIFY(!profiles->item(0)->icon().isNull());
+    QCOMPARE(profiles->profile(*profiles->connectionItem(0)).driver, QString("sqlite"));
     int queued = 0;
     connect(
         workspace->adapter(), &choscordb::EngineAdapter::eventReady, &window,
@@ -179,7 +177,7 @@ void ModernUiTest::startListsRealSavedProfilesAndConnectsWithoutExecuting() {
         Qt::DirectConnection);
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      profiles->visualItemRect(profiles->item(0)).center());
+                      profiles->visualItemRect(profiles->connectionItem(0)).center());
     QTRY_COMPARE(connected.count(), 1);
     auto* screens = window.findChild<QStackedWidget*>("centralScreens");
     QCOMPARE(screens->currentWidget()->objectName(), QString("startScreen"));

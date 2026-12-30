@@ -6,6 +6,7 @@
 #include "widgets/database_action_dialog/database_action_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
+#include "widgets/query_parameters_dialog/query_parameters_dialog.h"
 #include "widgets/sql_file_dialog/sql_file_dialog.h"
 #include "widgets/structure_editor_dialog/structure_editor_dialog.h"
 #include "widgets/table_export_dialog/table_export_dialog.h"
@@ -114,6 +115,12 @@ QString openPrompt(ScreenStage& stage) {
         [](const QString&) { return QString(); }, &stage.window()));
 }
 
+QString openQueryParameters(ScreenStage& stage) {
+    return stage.showDialog(new QueryParametersDialog(
+        {{"city", "text", "Da Nang"}, {"rows", "number", "10"}, {"note", "null", {}}}, "Run",
+        [](const QList<QueryParameter>&) { return ParameterizedSql{}; }, &stage.window()));
+}
+
 QString openConfirmation(ScreenStage& stage) {
     auto* dialog = new ConfirmationDialog(QMessageBox::Warning, "Discard changes?",
                                           "The changes in this dialog are not saved.",
@@ -206,6 +213,7 @@ const QList<Screen>& dialogScreens() {
          }},
         {"value-detail", openValueDetail},
         {"text-prompt", openPrompt},
+        {"query-parameters", openQueryParameters},
         {"confirmation", openConfirmation},
         {"diagnostics",
          [](ScreenStage& stage) -> QString {

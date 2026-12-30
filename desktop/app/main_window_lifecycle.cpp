@@ -19,6 +19,7 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/history_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/screen_state/screen_state.h"
@@ -250,14 +251,10 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                                           .toString(QStringLiteral("yyyy-MM-dd HH:mm"));
                     QHash<QString, QString> profileNames;
                     QString driver;
-                    for (int i = 0; i < savedConnections->count(); ++i) {
-                        const auto profileData = savedConnections->item(i)->data(Qt::UserRole);
-                        const auto profile = profileData.value<SavedProfile>();
-                        if (profile.id == entry.profileId) {
-                            profileNames.insert(profile.id, profile.name);
-                            driver = profile.driver;
-                            break;
-                        }
+                    if (const auto* saved = savedConnections->connectionItem(entry.profileId)) {
+                        const auto profile = ConnectionTree::profile(*saved);
+                        profileNames.insert(profile.id, profile.name);
+                        driver = profile.driver;
                     }
                     const auto profileName = HistoryModel::connectionLabel(entry, profileNames);
                     auto* item =

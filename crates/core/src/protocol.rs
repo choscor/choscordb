@@ -188,6 +188,10 @@ pub enum Event {
     Profiles {
         request_token: u64,
         profiles: Vec<crate::ConnectionProfile>,
+        folders: Vec<crate::ProfileFolder>,
+    },
+    ProfileFoldersChanged {
+        request_token: u64,
     },
     ProfileSaved {
         warning: Option<String>,

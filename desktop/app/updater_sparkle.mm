@@ -74,6 +74,7 @@ class NativeUpdater final : public QObject {
         menu->insertSeparator(anchor);
         check->setObjectName("checkForUpdates");
         check->setMenuRole(QAction::ApplicationSpecificRole);
+        check->setIcon(MainWindow::applicationMenuIcon("arrow.triangle.2.circlepath"));
         check->setEnabled(false);
         delegate_ = [[ChoscorUpdaterDelegate alloc] init];
         delegate_->window = &window;

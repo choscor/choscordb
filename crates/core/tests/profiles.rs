@@ -1,4 +1,6 @@
-use choscordb_core::{ConnectionProfile, Engine, EngineConfig, Event, ProfileConfiguration};
+use choscordb_core::{
+    ConnectionProfile, Engine, EngineConfig, Event, FolderChange, ProfileConfiguration,
+};
 use std::time::{Duration, Instant};
 fn profile(id: &str) -> ConnectionProfile {
     ConnectionProfile {
@@ -74,7 +76,36 @@ fn profiles_round_trip_and_survive_engine_reopen() {
     let mut engine = Engine::new(config, vec![]).unwrap();
     engine.profile_list(5).unwrap();
     assert!(
-        matches!(event(&mut engine), Event::Profiles { request_token: 5, profiles } if profiles.len() == 1 && profiles[0].id == "two")
+        matches!(event(&mut engine), Event::Profiles { request_token: 5, profiles, .. } if profiles.len() == 1 && profiles[0].id == "two")
+    );
+}
+#[test]
+fn a_new_folder_takes_a_connection_and_a_failure_has_one_event() {
+    let mut engine = Engine::new(EngineConfig::default(), vec![]).unwrap();
+    engine.profile_save(profile("one"), 1).unwrap();
+    event(&mut engine);
+    let save = |name: &str| FolderChange::Save {
+        id: None,
+        name: name.into(),
+        profile: Some("one".into()),
+    };
+    engine.profile_change_folder(save("Work"), 2).unwrap();
+    assert!(matches!(
+        event(&mut engine),
+        Event::ProfileFoldersChanged { request_token: 2 }
+    ));
+    engine.profile_list(3).unwrap();
+    let Event::Profiles {
+        profiles, folders, ..
+    } = event(&mut engine)
+    else {
+        panic!("expected the profiles")
+    };
+    assert_eq!(folders[0].name, "Work");
+    assert_eq!(profiles[0].group_id.as_ref(), Some(&folders[0].id));
+    engine.profile_change_folder(save("work"), 4).unwrap();
+    assert!(
+        matches!(event(&mut engine), Event::ProfileFailed { request_token: 4, error } if error.message == "A folder with the name work exists.")
     );
 }
 #[test]
