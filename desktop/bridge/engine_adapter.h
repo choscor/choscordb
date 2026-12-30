@@ -5,6 +5,7 @@
 #include "bridge/profile_states.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
+#include "bridge/result_filter_types.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
 #include "bridge/trigger_script.h"
@@ -121,24 +122,6 @@ struct RunAllStep {
     bool stop = false;
     QString message;
 };
-enum class CellFilterOperator : uint8_t {
-    Equals,
-    NotEquals,
-    Less,
-    LessEqual,
-    Greater,
-    GreaterEqual,
-    In,
-    Like,
-    IsNull,
-    IsNotNull
-};
-struct CellFilterOption {
-    CellFilterOperator operation;
-    QString label;
-    bool enabled;
-    QString reason;
-};
 struct DatabaseList {
     QList<CodeLabel> choices;
     QString current;
@@ -154,35 +137,6 @@ struct ProfileTagOptions {
     QHash<QString, QString> sessionSafetyUnavailable;
     QSet<QString> sessionLockingSafety;
     int maxEnvironmentLabelBytes = 0;
-};
-struct CellFilterComposition {
-    QString expression;
-    QString validationError;
-    QString error;
-};
-struct ResultSortKey {
-    quint32 column = 0;
-    QString direction;
-    bool operator==(const ResultSortKey&) const = default;
-};
-struct HiddenColumnsToggle {
-    QStringList hidden;
-    QString error;
-};
-struct ResultSortToggle {
-    QList<ResultSortKey> sorts;
-    QString error;
-};
-struct ResultFilterCondition {
-    quint32 column = 0;
-    QString operation;
-    QString valueKind;
-    QString value;
-    bool operator==(const ResultFilterCondition&) const = default;
-};
-struct ResultFilterDraft {
-    std::optional<ResultFilterCondition> condition;
-    QString error;
 };
 struct QueryPreferenceLimits {
     quint32 version, minPageSize, maxPageSize, defaultPageSize, maxTimeoutSeconds;
