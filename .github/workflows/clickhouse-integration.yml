@@ -30,27 +30,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/linux-native
-      - name: Build
+      - name: Install native dependencies
         run: |
-          sudo apt-get install -y xvfb xdotool imagemagick matchbox-window-manager ninja-build
-          qt=$(ls -d $PWD/build/ci/qt/*/gcc_64 | head -1); qsci=$(echo $PWD/build/ci/qscintilla)
-          echo "$qt $qsci"
-          cmake -S . -B build/ci/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF "-DCMAKE_PREFIX_PATH=$qt;$qsci"
-          cmake --build build/ci/native --target choscordb --parallel 4
-          echo "LD_LIBRARY_PATH=$qt/lib" >> $GITHUB_ENV
-      - name: Drive
-        run: |
-          echo IyBkLnNoIDxkaXNwbGF5PiBjbWQuLi4gICA7IGNtZHM6IGNsaWNrIHggeSB8IGtleSBrIHwgdHlwZSB0ZXh0IHwgc2hvdCBuYW1lIHwgd2FpdCBzIHwgZGJsIHggeQpleHBvcnQgRElTUExBWT06JDE7IHNoaWZ0CndoaWxlIFsgJCMgLWd0IDAgXTsgZG8gY2FzZSAkMSBpbgogY2xpY2spIHhkb3Rvb2wgbW91c2Vtb3ZlICQyICQzIGNsaWNrIDE7IHNsZWVwIC40OyBzaGlmdCAzOzsKIGRibCkgeGRvdG9vbCBtb3VzZW1vdmUgJDIgJDMgY2xpY2sgLS1yZXBlYXQgMiAtLWRlbGF5IDgwIDE7IHNsZWVwIC40OyBzaGlmdCAzOzsKIHJjbGljaykgeGRvdG9vbCBtb3VzZW1vdmUgJDIgJDMgY2xpY2sgMzsgc2xlZXAgLjU7IHNoaWZ0IDM7Owoga2V5KSB4ZG90b29sIGtleSAtLWNsZWFybW9kaWZpZXJzICQyOyBzbGVlcCAuMzsgc2hpZnQgMjs7CiB0eXBlKSB4ZG90b29sIHR5cGUgLS1kZWxheSA4IC0tICIkMiI7IHNsZWVwIC4zOyBzaGlmdCAyOzsKIHdhaXQpIHNsZWVwICQyOyBzaGlmdCAyOzsKIHNob3QpIGltcG9ydCAtd2luZG93IHJvb3QgL3RtcC9ldi8kMi5wbmc7IHNoaWZ0IDI7Owplc2FjOyBkb25lCg== | base64 -d > /tmp/d.sh
-          echo c2V0IC14CmV4cG9ydCBRVF9RUEFfUExBVEZPUk09eGNiIERJU1BMQVk9Ojc3IEhPTUU9L3RtcC91aWhvbWUgQ0hPU0NPUkRCX0RBVEFfRElSPS90bXAvdWlob21lL2RhdGEKbWtkaXIgLXAgJEhPTUUgL3RtcC9ldgpjaCgpIHsgY3VybCAtc1MgLS1mYWlsLXdpdGgtYm9keSAtdSBjaG9zY29yOkNob3Njb3JkYl90ZXN0MSAiaHR0cDovLzEyNy4wLjAuMTo4MTIzLz9kYXRhYmFzZT0kezI6LWRlZmF1bHR9JmZsYXR0ZW5fbmVzdGVkPTAiIC0tZGF0YS1iaW5hcnkgIiQxIjsgfQpjaCAiQ1JFQVRFIERBVEFCQVNFIHNob3AiOyBjaCAiQ1JFQVRFIERBVEFCQVNFIHNob3BfY29weSIKY2ggIkNSRUFURSBUQUJMRSBjdXN0b21lcnMgKGlkIFVJbnQ2NCwgbmFtZSBTdHJpbmcsIHRhZ3MgQXJyYXkoTG93Q2FyZGluYWxpdHkoU3RyaW5nKSksIHNpbmNlIERhdGVUaW1lNjQoMywgJ0FzaWEvSG9fQ2hpX01pbmgnKSkgRU5HSU5FID0gTWVyZ2VUcmVlIE9SREVSIEJZIGlkIiBzaG9wCmNoICJJTlNFUlQgSU5UTyBjdXN0b21lcnMgU0VMRUNUIG51bWJlciArIDEsIFsnQW4nLCdCw6xuaCcsJ0NoaScsJ0TFqW5nJ11bbnVtYmVyICUgNCArIDFdIHx8ICcgJyB8fCB0b1N0cmluZyhudW1iZXIgKyAxKSwgaWYobnVtYmVyICUgMyA9IDAsIFsndmlwJywnaGFub2knXSwgWyduZXcnXSksIHRvRGF0ZVRpbWU2NCgnMjAyNi0wMS0wMSAwODowMDowMC4xMjUnLCAzLCAnQXNpYS9Ib19DaGlfTWluaCcpICsgbnVtYmVyICogMzYwMCBGUk9NIG51bWJlcnMoMTIwMCkiIHNob3AKY2ggIkNSRUFURSBUQUJMRSBvcmRlcnMgKGlkIFVJbnQ2NCwgY3VzdG9tZXIgVUludDY0LCB0b3RhbCBEZWNpbWFsKDEyLCAyKSwgbGluZXMgTmVzdGVkKHByb2R1Y3QgU3RyaW5nLCBhbW91bnQgVUludDMyKSkgRU5HSU5FID0gTWVyZ2VUcmVlIE9SREVSIEJZIChjdXN0b21lciwgaWQpIiBzaG9wCmNoICJJTlNFUlQgSU5UTyBvcmRlcnMgU0VMRUNUIG51bWJlciArIDEsIG51bWJlciAlIDEyMDAgKyAxLCBudW1iZXIgLyA0LCBbKCdUZWEnLCBudW1iZXIgJSA1ICsgMSksICgnUmljZScsIDIpXSBGUk9NIG51bWJlcnMoNTAwMCkiIHNob3AKY2ggIkNSRUFURSBWSUVXIHNwZW5kaW5nIEFTIFNFTEVDVCBjdXN0b21lciwgc3VtKHRvdGFsKSBBUyBzcGVudCBGUk9NIG9yZGVycyBHUk9VUCBCWSBjdXN0b21lciIgc2hvcApjaCAiQ1JFQVRFIE1BVEVSSUFMSVpFRCBWSUVXIGRhaWx5IEVOR0lORSA9IFN1bW1pbmdNZXJnZVRyZWUgT1JERVIgQlkgZGF5IEFTIFNFTEVDVCB0b0RhdGUoc2luY2UpIEFTIGRheSwgY291bnQoKSBBUyBwZW9wbGUgRlJPTSBjdXN0b21lcnMgR1JPVVAgQlkgZGF5IiBzaG9wClh2ZmIgOjc3IC1zY3JlZW4gMCAxNDQweDkwMHgyNCAmIHNsZWVwIDIKbWF0Y2hib3gtd2luZG93LW1hbmFnZXIgLXVzZV90aXRsZWJhciBubyAtdXNlX2RpYWxvZ19tb2RlIGZyZWUgJiBzbGVlcCAxCmJ1aWxkL2NpL25hdGl2ZS9jaG9zY29yZGIgPiAvdG1wL2FwcC5sb2cgMj4mMSAmIHNsZWVwIDgKZCgpIHsgYmFzaCAvdG1wL2Quc2ggNzcgIiRAIjsgfQpjb25uZWN0KCkgeyBkIGNsaWNrIDI0MCA3OCB3YWl0IDIgY2xpY2sgMTA0MyAxNzggd2FpdCAxIHR5cGUgImNsaWNraG91c2U6Ly9jaG9zY29yOkNob3Njb3JkYl90ZXN0MUAxMjcuMC4wLjE6ODEyMy8kMSIga2V5IFJldHVybiB3YWl0IDEgc2hvdCAkMS1mb3JtIGNsaWNrIDEwNTUgNzE2IHdhaXQgNSBzaG90ICQxLW9wZW47IH0KY29ubmVjdCBzaG9wCmQgY2xpY2sgMjY2IDEwIHdhaXQgMSBjbGljayAzMDAgMzA0IHdhaXQgMiBzaG90IGJhY2t1cC0xIHR5cGUgL3RtcC9zaG9wLmJhY2t1cCBrZXkgUmV0dXJuIHdhaXQgNSBzaG90IGJhY2t1cC0yCmQgY2xpY2sgNDI0IDM2MSB3YWl0IDEgc2hvdCBiYWNrdXAtMyBjbGljayAxMDUwIDY2NyB3YWl0IDggc2hvdCBiYWNrdXAtNApscyAtbGEgL3RtcC9zaG9wLmJhY2t1cCoKZCBrZXkgRXNjYXBlIHdhaXQgMSBzaG90IGJhY2t1cC01CmNvbm5lY3Qgc2hvcF9jb3B5CmQgY2xpY2sgMTIxIDE0NyB3YWl0IDMgc2hvdCBjb3B5LWVtcHR5IGNsaWNrIDI2NiAxMCB3YWl0IDEgY2xpY2sgMzAwIDMzNyB3YWl0IDIgdHlwZSAvdG1wL3Nob3AuYmFja3VwIHNob3QgcmVzdG9yZS0xIGtleSBSZXR1cm4gd2FpdCAyIHNob3QgcmVzdG9yZS0yIGtleSBUYWIgd2FpdCAwLjUgc2hvdCByZXN0b3JlLTMga2V5IHNwYWNlIHdhaXQgOSBzaG90IHJlc3RvcmUtNApjaCAiU0VMRUNUIG5hbWUsIGVuZ2luZSwgdG90YWxfcm93cyBGUk9NIHN5c3RlbS50YWJsZXMgV0hFUkUgZGF0YWJhc2UgPSAnc2hvcF9jb3B5JyIKZm9yIHQgaW4gY3VzdG9tZXJzIG9yZGVycyBzcGVuZGluZzsgZG8gY2ggIlNFTEVDVCBjb3VudCgpLCBzdW0oY2l0eUhhc2g2NCgqKSkgRlJPTSBzaG9wLiR0IjsgY2ggIlNFTEVDVCBjb3VudCgpLCBzdW0oY2l0eUhhc2g2NCgqKSkgRlJPTSBzaG9wX2NvcHkuJHQiOyBkb25lCmQga2V5IEVzY2FwZSB3YWl0IDEgY2xpY2sgMjQgMjU3IHdhaXQgMiBzaG90IHJlc3RvcmUtNSBjbGljayA0MiAyODEgd2FpdCAyIHNob3QgcmVzdG9yZS01YiBjbGljayA2MCAzMDUgd2FpdCAyIHNob3QgcmVzdG9yZS01YyBjbGljayAyNjYgMTAgd2FpdCAxIGNsaWNrIDMwMCAzMzcgd2FpdCAyIHR5cGUgL3RtcC9zaG9wLmJhY2t1cCBrZXkgUmV0dXJuIHdhaXQgMiBrZXkgVGFiIHdhaXQgMC41IGtleSBzcGFjZSB3YWl0IDUgc2hvdCByZXN0b3JlLTYga2V5IEVzY2FwZSB3YWl0IDEgc2hvdCByZXN0b3JlLTcKY2F0IC90bXAvYXBwLmxvZyB8IHRhaWwgLTIwCg== | base64 -d > /tmp/drive.sh
-          bash /tmp/drive.sh || true
-      - name: Pictures
-        run: |
-          cd /tmp/ev; for f in *.png; do convert $f +dither -colors 256 -define png:compression-level=9 PNG8:s.out; echo "PIC $f"; base64 -w 20000 s.out | sed 's/^/B64 /'; done
-      - name: Objects
-        run: |
-          unset LD_LIBRARY_PATH
-          cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 clickhouse_backs_up
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Wait for ClickHouse
+        run: timeout 60 bash -c 'until curl --silent --fail http://127.0.0.1:8123/ping; do sleep 1; done'
+      - name: Run ClickHouse driver integration tests
+        run: cargo test -p choscordb-driver-clickhouse --locked -- --include-ignored --test-threads=1
+      - name: Run ClickHouse core integration tests
+        run: cargo test -p choscordb-core --test clickhouse --locked -- --include-ignored --test-threads=1
+      - name: Show each ClickHouse column type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 clickhouse_shows clickhouse_copies clickhouse_backs_up
