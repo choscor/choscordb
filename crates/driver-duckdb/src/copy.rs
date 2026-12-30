@@ -26,6 +26,12 @@ fn remove_partial(file: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn current_database(db: &Db) -> Result<String> {
+    db.first("SELECT current_database()", &[])?
+        .and_then(|row| row.into_iter().next().flatten())
+        .ok_or_else(|| DriverError::new(ErrorKind::Internal, "DuckDB did not name its database"))
+}
+
 pub(crate) fn copy_database(db: &mut Db, file: &Path) -> Result<()> {
     let path = file
         .to_str()
@@ -35,10 +41,7 @@ pub(crate) fn copy_database(db: &mut Db, file: &Path) -> Result<()> {
             "Choose a new file. DuckDB cannot back up into an existing file.",
         ));
     }
-    let source = db
-        .first("SELECT current_database()", &[])?
-        .and_then(|row| row.into_iter().next().flatten())
-        .ok_or_else(|| DriverError::new(ErrorKind::Internal, "DuckDB did not name its database"))?;
+    let source = current_database(db)?;
     db.run(&format!(
         "ATTACH '{}' AS {TARGET} (READ_WRITE)",
         path.replace('\'', "''")

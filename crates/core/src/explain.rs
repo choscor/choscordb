@@ -1,10 +1,11 @@
-use choscordb_driver_api::{GridEditDriver, Row, Value};
+use crate::plan_timing::{RawTiming, StepTiming, finish};
+use choscordb_driver_api::{GridEditDriver, MeasuredPlan, MeasuredPlanFormat, Row, Value};
 use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
 
 pub const MAX_PLAN_NODES: usize = 10_000;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlanNode {
     pub depth: u32,
     pub operation: String,
@@ -12,26 +13,42 @@ pub struct PlanNode {
     pub cost: String,
     pub rows: String,
     pub detail: String,
+    pub timing: Option<StepTiming>,
 }
 
-const UNREADABLE: &str = "The database returned a plan that ChoscorDB cannot read.";
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Step {
+    pub node: PlanNode,
+    pub raw: Option<RawTiming>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlanReport {
+    pub nodes: Vec<PlanNode>,
+    pub summary: String,
+}
+
+pub(crate) const UNREADABLE: &str = "The database returned a plan that ChoscorDB cannot read.";
 pub const PLAN_UNSUPPORTED: &str = "This database driver cannot show query plans.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExplainRequest {
     Query(String),
     DriverPlan(String),
+    Measure(MeasuredPlan),
 }
 
 impl ExplainRequest {
     pub fn sql(&self) -> &str {
         match self {
-            Self::Query(sql) | Self::DriverPlan(sql) => sql,
+            Self::Query(sql) | Self::DriverPlan(sql) | Self::Measure(MeasuredPlan { sql, .. }) => {
+                sql
+            }
         }
     }
 }
 
-pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainRequest, String> {
+pub fn planned_statement(driver: GridEditDriver, statement: &str) -> Result<&str, String> {
     let statement = statement.trim();
     let statement = match statement.strip_suffix('/') {
         Some(rest) if driver == GridEditDriver::Oracle => rest,
@@ -48,6 +65,11 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
     {
         return Err("The statement is already an EXPLAIN statement.".into());
     }
+    Ok(statement)
+}
+
+pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainRequest, String> {
+    let statement = planned_statement(driver, statement)?;
     let prefix = match driver {
         GridEditDriver::Postgres | GridEditDriver::Duckdb => "EXPLAIN (FORMAT JSON)",
         GridEditDriver::Mysql => "EXPLAIN FORMAT=JSON",
@@ -59,7 +81,7 @@ pub fn explain_sql(driver: GridEditDriver, statement: &str) -> Result<ExplainReq
     Ok(ExplainRequest::Query(format!("{prefix} {statement}")))
 }
 
-pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNode>, String> {
+pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<PlanReport, String> {
     let mut nodes = Vec::new();
     match driver {
         GridEditDriver::Sqlite => sqlite_plan(rows, &mut nodes)?,
@@ -70,7 +92,7 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
                     .get("Plan")
                     .and_then(Json::as_object)
                     .ok_or(UNREADABLE)?;
-                postgres_node(root, 0, &mut nodes)?;
+                postgres_node(root, 0, 1.0, &mut nodes)?;
             }
         }
         GridEditDriver::Mysql => {
@@ -92,15 +114,90 @@ pub fn parse_explain(driver: GridEditDriver, rows: &[Row]) -> Result<Vec<PlanNod
     if nodes.is_empty() {
         return Err(UNREADABLE.into());
     }
-    Ok(nodes)
+    Ok(PlanReport {
+        summary: format!("{} The statement did not run.", step_count(nodes.len())),
+        nodes: nodes.into_iter().map(|step| step.node).collect(),
+    })
 }
 
-fn push(nodes: &mut Vec<PlanNode>, node: PlanNode) -> Result<(), String> {
-    if nodes.len() >= MAX_PLAN_NODES {
+pub fn parse_measured(format: MeasuredPlanFormat, rows: &[Row]) -> Result<PlanReport, String> {
+    let mut steps = Vec::new();
+    let total = match format {
+        MeasuredPlanFormat::PostgresJson => {
+            let plans = json_cell(rows, 0)?;
+            let plan = plans.get(0).ok_or(UNREADABLE)?;
+            let root = plan
+                .get("Plan")
+                .and_then(Json::as_object)
+                .ok_or(UNREADABLE)?;
+            postgres_node(root, 0, 1.0, &mut steps)?;
+            plan.get("Execution Time").and_then(Json::as_f64)
+        }
+        MeasuredPlanFormat::MysqlTree => {
+            let tree = rows
+                .first()
+                .and_then(|row| row.first())
+                .and_then(text)
+                .ok_or(UNREADABLE)?;
+            crate::mysql_tree::parse(tree, &mut steps)?;
+            None
+        }
+        MeasuredPlanFormat::MariadbJson => {
+            let plan = json_cell(rows, 0)?;
+            for (key, value) in plan.as_object().ok_or(UNREADABLE)? {
+                if key != "query_optimization" {
+                    mysql_node(key, value, 0, &mut steps)?;
+                }
+            }
+            None
+        }
+        MeasuredPlanFormat::DuckdbJson => {
+            let plan = json_cell(rows, 1)?;
+            for root in children(&plan, "operator") {
+                duckdb_measured(root, &mut steps)?;
+            }
+            plan.pointer("/query/total_time")
+                .and_then(Json::as_f64)
+                .map(|seconds| seconds * 1000.0)
+        }
+    };
+    if steps.is_empty() {
+        return Err(UNREADABLE.into());
+    }
+    let mut report = finish(steps, total);
+    if format == MeasuredPlanFormat::DuckdbJson {
+        report
+            .summary
+            .push_str(" Step times add the work of all threads.");
+    }
+    Ok(report)
+}
+
+pub(crate) fn step_count(steps: usize) -> String {
+    match steps {
+        1 => "1 step.".to_owned(),
+        steps => format!("{steps} steps."),
+    }
+}
+
+pub(crate) fn push(steps: &mut Vec<Step>, node: PlanNode) -> Result<(), String> {
+    push_measured(steps, node, None)
+}
+
+pub(crate) fn push_measured(
+    steps: &mut Vec<Step>,
+    node: PlanNode,
+    raw: Option<RawTiming>,
+) -> Result<(), String> {
+    if steps.len() >= MAX_PLAN_NODES {
         return Err(format!("The plan has more than {MAX_PLAN_NODES} steps."));
     }
-    nodes.push(node);
+    steps.push(Step { node, raw });
     Ok(())
+}
+
+fn children<'a>(plan: &'a Json, key: &str) -> impl Iterator<Item = &'a Json> {
+    plan.get(key).and_then(Json::as_array).into_iter().flatten()
 }
 
 fn text(value: &Value) -> Option<&str> {
@@ -126,7 +223,7 @@ fn json_cell(rows: &[Row], column: usize) -> Result<Json, String> {
     serde_json::from_str(text).map_err(|_| UNREADABLE.into())
 }
 
-fn sqlite_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+fn sqlite_plan(rows: &[Row], nodes: &mut Vec<Step>) -> Result<(), String> {
     let mut depths: HashMap<i64, u32> = HashMap::new();
     for row in rows {
         let [id, parent, _, detail] = row.as_slice() else {
@@ -159,7 +256,7 @@ fn plan_number(value: &Value) -> Result<String, String> {
     }
 }
 
-fn driver_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+fn driver_plan(rows: &[Row], nodes: &mut Vec<Step>) -> Result<(), String> {
     for row in rows {
         let [
             Value::Integer(depth),
@@ -186,6 +283,7 @@ fn driver_plan(rows: &[Row], nodes: &mut Vec<PlanNode>) -> Result<(), String> {
                 cost: plan_number(cost)?,
                 rows: plan_number(estimate)?,
                 detail,
+                timing: None,
             },
         )?;
     }
@@ -223,10 +321,27 @@ const POSTGRES_DETAILS: [&str; 7] = [
     "Group Key",
 ];
 
+fn postgres_timing(plan: &Map<String, Json>, processes: f64) -> Option<RawTiming> {
+    let number = |key: &str| plan.get(key).and_then(Json::as_f64);
+    let name = |key: &str| plan.get(key).and_then(Json::as_str);
+    let loops = number("Actual Loops")?;
+    Some(RawTiming {
+        with_children_ms: number("Actual Total Time").map(|time| time * loops / processes),
+        rows: number("Actual Rows").map(|rows| rows * loops),
+        loops,
+        defines: name("Subplan Name")
+            .and_then(|name| name.strip_prefix("CTE "))
+            .map(str::to_owned),
+        reads: name("CTE Name").map(str::to_owned),
+        ..RawTiming::default()
+    })
+}
+
 fn postgres_node(
     plan: &Map<String, Json>,
     depth: u32,
-    nodes: &mut Vec<PlanNode>,
+    processes: f64,
+    nodes: &mut Vec<Step>,
 ) -> Result<(), String> {
     let number = |key: &str| plan.get(key).and_then(Json::as_f64);
     let cost = match (number("Startup Cost"), number("Total Cost")) {
@@ -241,32 +356,61 @@ fn postgres_node(
         })
         .collect::<Vec<_>>()
         .join(" · ");
-    push(
+    let raw = postgres_timing(plan, processes);
+    let loops = raw.as_ref().map(|raw| raw.loops);
+    push_measured(
         nodes,
         PlanNode {
             depth,
             operation: scalar(plan.get("Node Type")),
             target: target(
-                scalar(plan.get("Relation Name")),
+                scalar(plan.get("Relation Name").or_else(|| plan.get("CTE Name"))),
                 scalar(plan.get("Index Name")),
             ),
             cost,
             rows: scalar(plan.get("Plan Rows")),
             detail,
+            timing: None,
         },
+        raw,
     )?;
+    let gathers = scalar(plan.get("Node Type")).starts_with("Gather");
     for child in plan
         .get("Plans")
         .and_then(Json::as_array)
         .into_iter()
         .flatten()
     {
-        postgres_node(child.as_object().ok_or(UNREADABLE)?, depth + 1, nodes)?;
+        let child = child.as_object().ok_or(UNREADABLE)?;
+        let runs = child.get("Actual Loops").and_then(Json::as_f64);
+        let processes = match (gathers, runs, loops) {
+            (true, Some(runs), Some(loops)) if loops > 0.0 => processes * (runs / loops).max(1.0),
+            _ => processes,
+        };
+        postgres_node(child, depth + 1, processes, nodes)?;
     }
     Ok(())
 }
 
-fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<PlanNode>) -> Result<(), String> {
+fn duckdb_measured(plan: &Json, steps: &mut Vec<Step>) -> Result<(), String> {
+    let name = plan.get("name").and_then(Json::as_str).unwrap_or_default();
+    if !matches!(name, "RESULT_COLLECTOR" | "EXPLAIN_ANALYZE") {
+        return duckdb_node(plan, 0, steps);
+    }
+    children(plan, "children").try_for_each(|child| duckdb_measured(child, steps))
+}
+
+fn duckdb_timing(plan: &Map<String, Json>) -> Option<RawTiming> {
+    let seconds = plan.get("timing").and_then(Json::as_f64)?;
+    Some(RawTiming {
+        own_ms: Some(seconds * 1000.0),
+        rows: plan.get("intermediate_rows").and_then(Json::as_f64),
+        loops: 1.0,
+        ..RawTiming::default()
+    })
+}
+
+fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<Step>) -> Result<(), String> {
     let plan = plan.as_object().ok_or(UNREADABLE)?;
     let operation = plan
         .get("name")
@@ -296,7 +440,7 @@ fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<PlanNode>) -> Result<(),
             _ => detail.push(format!("{key}: {value}")),
         }
     }
-    push(
+    push_measured(
         nodes,
         PlanNode {
             depth,
@@ -305,7 +449,9 @@ fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<PlanNode>) -> Result<(),
             cost: String::new(),
             rows,
             detail: detail.join("; "),
+            timing: None,
         },
+        duckdb_timing(plan),
     )?;
     for child in plan
         .get("children")
@@ -318,12 +464,34 @@ fn duckdb_node(plan: &Json, depth: u32, nodes: &mut Vec<PlanNode>) -> Result<(),
     Ok(())
 }
 
-fn mysql_node(
-    key: &str,
-    value: &Json,
-    depth: u32,
-    nodes: &mut Vec<PlanNode>,
-) -> Result<(), String> {
+fn mariadb_timing(key: &str, fields: &Map<String, Json>) -> Option<RawTiming> {
+    let number = |name: &str| fields.get(name).and_then(Json::as_f64);
+    let loops = number("r_loops")?;
+    let total = number("r_total_time_ms");
+    let parts: Vec<f64> = fields
+        .iter()
+        .filter(|(name, _)| name.starts_with("r_") && name.ends_with("_time_ms"))
+        .filter(|(name, _)| *name != "r_total_time_ms")
+        .filter_map(|(_, value)| value.as_f64())
+        .collect();
+    let block = key == "query_block";
+    let own = if parts.is_empty() {
+        total
+    } else {
+        Some(parts.iter().sum())
+    };
+    Some(RawTiming {
+        own_ms: own.filter(|_| !block),
+        with_children_ms: total.filter(|_| block),
+        rows: number("r_rows")
+            .map(|rows| rows * loops)
+            .or_else(|| number("r_output_rows")),
+        loops,
+        ..RawTiming::default()
+    })
+}
+
+fn mysql_node(key: &str, value: &Json, depth: u32, nodes: &mut Vec<Step>) -> Result<(), String> {
     match value {
         Json::Object(fields) => {
             let mut operation = key.replace('_', " ");
@@ -335,25 +503,32 @@ fn mysql_node(
                 .iter()
                 .map(|name| scalar(costs.and_then(|costs| costs.get(*name))))
                 .find(|cost| !cost.is_empty())
+                .unwrap_or_else(|| scalar(fields.get("cost")));
+            let rows = ["rows_examined_per_scan", "rows"]
+                .iter()
+                .map(|name| scalar(fields.get(*name)))
+                .find(|rows| !rows.is_empty())
                 .unwrap_or_default();
             let condition = scalar(fields.get("attached_condition"));
-            push(
+            push_measured(
                 nodes,
                 PlanNode {
                     depth,
                     operation,
                     target: target(scalar(fields.get("table_name")), scalar(fields.get("key"))),
                     cost,
-                    rows: scalar(fields.get("rows_examined_per_scan")),
+                    rows,
                     detail: if condition.is_empty() {
                         condition
                     } else {
                         format!("Condition: {condition}")
                     },
+                    timing: None,
                 },
+                mariadb_timing(key, fields),
             )?;
             for (child, value) in fields {
-                if child != "cost_info" {
+                if !matches!(child.as_str(), "cost_info" | "r_engine_stats") {
                     mysql_children(child, value, depth + 1, nodes)?;
                 }
             }
@@ -368,7 +543,7 @@ fn mysql_children(
     key: &str,
     value: &Json,
     depth: u32,
-    nodes: &mut Vec<PlanNode>,
+    nodes: &mut Vec<Step>,
 ) -> Result<(), String> {
     match value {
         Json::Object(_) => mysql_node(key, value, depth, nodes),

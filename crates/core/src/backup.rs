@@ -1,3 +1,4 @@
+use crate::backup_machine::{BackupJob, RestoreSafety};
 use choscordb_driver_api::{ConnectionOptions, DriverError, ErrorKind, Secret, TlsMode};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -47,6 +48,18 @@ const fn option(
     }
 }
 
+const BACKUP_FIRST: &str = "backup_first";
+
+const KEEP_A_COPY: BackupOption = option(
+    BACKUP_FIRST,
+    "Back up the database before the restore",
+    true,
+    "",
+    "",
+);
+
+const FILE_RESTORE: &[BackupOption] = &[KEEP_A_COPY];
+
 const POSTGRES_BACKUP: &[BackupOption] = &[
     option(
         "custom_format",
@@ -81,6 +94,7 @@ const POSTGRES_BACKUP: &[BackupOption] = &[
 ];
 
 const POSTGRES_RESTORE: &[BackupOption] = &[
+    KEEP_A_COPY,
     option(
         "single_transaction",
         "Restore in one transaction",
@@ -135,7 +149,13 @@ const MYSQL_BACKUP: &[BackupOption] = &[
         "--triggers",
         "--skip-triggers",
     ),
-    option("events", "Include events", false, "--events", ""),
+    option(
+        "events",
+        "Include events",
+        true,
+        "--events",
+        "--skip-events",
+    ),
     option("schema_only", "Schema only", false, "--no-data", ""),
     option("data_only", "Data only", false, "--no-create-info", ""),
     option(
@@ -147,16 +167,10 @@ const MYSQL_BACKUP: &[BackupOption] = &[
     ),
 ];
 
-const MYSQL_RESTORE: &[BackupOption] = &[option(
-    "force",
-    "Continue after an error",
-    false,
-    "--force",
-    "",
-)];
-
-const DUCKDB_RESTORE_UNAVAILABLE: &str = "ChoscorDB cannot restore over an open DuckDB database. Open the backup file as a new connection.";
-const SQLITE_RESTORE_UNAVAILABLE: &str = "ChoscorDB cannot restore over an open SQLite database. Open the backup file as a new connection.";
+const MYSQL_RESTORE: &[BackupOption] = &[
+    KEEP_A_COPY,
+    option("force", "Continue after an error", false, "--force", ""),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupFamily {
@@ -180,7 +194,8 @@ impl BackupFamily {
     }
     pub fn options(self, direction: BackupDirection) -> &'static [BackupOption] {
         match (self, direction) {
-            (Self::Sqlite | Self::Duckdb, _) => &[],
+            (Self::Sqlite | Self::Duckdb, BackupDirection::Backup) => &[],
+            (Self::Sqlite | Self::Duckdb, BackupDirection::Restore) => FILE_RESTORE,
             (Self::Postgres, BackupDirection::Backup) => POSTGRES_BACKUP,
             (Self::Postgres, BackupDirection::Restore) => POSTGRES_RESTORE,
             (Self::Mysql | Self::Mariadb, BackupDirection::Backup) => MYSQL_BACKUP,
@@ -189,13 +204,6 @@ impl BackupFamily {
     }
     pub fn uses_tool(self) -> bool {
         !matches!(self, Self::Sqlite | Self::Duckdb)
-    }
-    pub fn unavailable(self, direction: BackupDirection) -> Option<&'static str> {
-        match (self, direction) {
-            (Self::Sqlite, BackupDirection::Restore) => Some(SQLITE_RESTORE_UNAVAILABLE),
-            (Self::Duckdb, BackupDirection::Restore) => Some(DUCKDB_RESTORE_UNAVAILABLE),
-            _ => None,
-        }
     }
     fn client(self) -> &'static str {
         match self {
@@ -208,12 +216,13 @@ impl BackupFamily {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BackupRequest {
     pub direction: BackupDirection,
     pub file: PathBuf,
     pub tool_folder: Option<PathBuf>,
     selected: Vec<String>,
+    staged: Option<PathBuf>,
 }
 
 impl BackupRequest {
@@ -240,7 +249,57 @@ impl BackupRequest {
             file,
             tool_folder,
             selected: selected.to_vec(),
+            staged: None,
         })
+    }
+
+    pub fn stage_in(&mut self, folder: &Path) {
+        self.staged = self.file.file_name().map(|name| folder.join(name));
+    }
+
+    pub fn output(&self) -> &Path {
+        self.staged.as_deref().unwrap_or(&self.file)
+    }
+
+    pub fn copy_before_restore(&self, family: BackupFamily) -> Option<Self> {
+        if self.direction != BackupDirection::Restore || !self.has(BACKUP_FIRST) {
+            return None;
+        }
+        Some(Self {
+            direction: BackupDirection::Backup,
+            file: free_copy_path(&self.file),
+            tool_folder: self.tool_folder.clone(),
+            selected: family
+                .options(BackupDirection::Backup)
+                .iter()
+                .filter(|option| option.default)
+                .map(|option| option.code.to_owned())
+                .collect(),
+            staged: None,
+        })
+    }
+
+    pub fn job(&self, family: BackupFamily) -> BackupJob {
+        if self.direction == BackupDirection::Backup {
+            return BackupJob::Backup;
+        }
+        let safety = match family {
+            BackupFamily::Sqlite | BackupFamily::Duckdb => RestoreSafety::Undone,
+            BackupFamily::Postgres if self.has("single_transaction") => {
+                RestoreSafety::OneTransaction
+            }
+            BackupFamily::Postgres | BackupFamily::Mysql | BackupFamily::Mariadb => {
+                RestoreSafety::InPlace
+            }
+        };
+        BackupJob::Restore {
+            copy_first: self.has(BACKUP_FIRST),
+            safety,
+        }
+    }
+
+    fn has(&self, code: &str) -> bool {
+        self.selected.iter().any(|selected| selected == code)
     }
 
     fn chosen(&self, family: BackupFamily) -> Result<Vec<BackupOption>, String> {
@@ -267,6 +326,27 @@ impl BackupRequest {
             return Err("Choose schema only or data only, not both.".to_owned());
         }
         Ok(chosen)
+    }
+}
+
+fn free_copy_path(file: &Path) -> PathBuf {
+    let stem = file.file_stem().unwrap_or(OsStr::new("backup"));
+    let mut number = 1_u32;
+    loop {
+        let mut name = stem.to_owned();
+        name.push(".before-restore");
+        if number > 1 {
+            name.push(format!("-{number}"));
+        }
+        if let Some(extension) = file.extension() {
+            name.push(".");
+            name.push(extension);
+        }
+        let path = file.with_file_name(name);
+        if !path.exists() {
+            return path;
+        }
+        number = number.saturating_add(1);
     }
 }
 
@@ -330,6 +410,13 @@ const NO_CLICKHOUSE_BACKUP: &str =
     "ChoscorDB cannot back up or restore ClickHouse databases. Use the BACKUP statement.";
 
 impl BackupTarget {
+    pub fn family(&self) -> Option<BackupFamily> {
+        match self {
+            Self::File(family) => Some(*family),
+            Self::Server(server) => Some(server.family),
+            Self::Unavailable(_) => None,
+        }
+    }
     pub fn from_options(options: &ConnectionOptions) -> Self {
         let (
             family,
@@ -459,6 +546,7 @@ pub struct ToolCommand {
     pub password_env: &'static str,
     pub password: Option<Secret>,
     pub stdin: Option<PathBuf>,
+    pub error_prefix: Option<&'static str>,
 }
 
 impl ToolCommand {
@@ -473,6 +561,10 @@ impl ToolCommand {
             parts.push(format!("< {}", shell_word(&stdin.to_string_lossy())));
         }
         format!("$ {}", parts.join(" "))
+    }
+    pub fn reports_error(&self, line: &str) -> bool {
+        self.error_prefix
+            .is_some_and(|prefix| line.starts_with(prefix))
     }
     pub fn name(&self) -> String {
         self.program
@@ -497,6 +589,7 @@ fn shell_word(word: &str) -> String {
 pub enum BackupPlan {
     SqliteVacuum { sql: String },
     DriverCopy { file: PathBuf },
+    DriverRestore { file: PathBuf },
     Tool(ToolCommand),
 }
 
@@ -508,10 +601,7 @@ pub fn plan_backup(
     let invalid = |message: String| DriverError::new(ErrorKind::InvalidInput, message);
     match target {
         BackupTarget::Unavailable(reason) => Err(DriverError::new(ErrorKind::Unsupported, *reason)),
-        BackupTarget::File(family) => match family.unavailable(request.direction) {
-            Some(reason) => Err(DriverError::new(ErrorKind::Unsupported, reason)),
-            None => plan_file(*family, request).map_err(invalid),
-        },
+        BackupTarget::File(family) => plan_file(*family, request).map_err(invalid),
         BackupTarget::Server(server) => plan_server(server, request, path).map_err(invalid),
     }
 }
@@ -532,6 +622,12 @@ fn plan_server(
 
 fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan, String> {
     request.chosen(family)?;
+    if request.direction == BackupDirection::Restore {
+        check_file(request)?;
+        return Ok(BackupPlan::DriverRestore {
+            file: request.file.clone(),
+        });
+    }
     if request.file.exists() {
         return Err(format!(
             "Choose a new file. {} cannot back up into an existing file.",
@@ -541,11 +637,11 @@ fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan
     check_file(request)?;
     if family == BackupFamily::Duckdb {
         return Ok(BackupPlan::DriverCopy {
-            file: request.file.clone(),
+            file: request.output().to_path_buf(),
         });
     }
     let path = request
-        .file
+        .output()
         .to_str()
         .ok_or("The backup path must be UTF-8 text.")?;
     Ok(BackupPlan::SqliteVacuum {
@@ -567,15 +663,15 @@ fn check_file(request: &BackupRequest) -> Result<(), String> {
     }
 }
 
-fn tool_names(family: BackupFamily, direction: BackupDirection) -> &'static [&'static str] {
+fn tool_name(family: BackupFamily, direction: BackupDirection) -> &'static str {
     match (family, direction) {
-        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => &[],
-        (BackupFamily::Postgres, BackupDirection::Backup) => &["pg_dump"],
-        (BackupFamily::Postgres, BackupDirection::Restore) => &["pg_restore"],
-        (BackupFamily::Mysql, BackupDirection::Backup) => &["mysqldump"],
-        (BackupFamily::Mysql, BackupDirection::Restore) => &["mysql"],
-        (BackupFamily::Mariadb, BackupDirection::Backup) => &["mariadb-dump", "mysqldump"],
-        (BackupFamily::Mariadb, BackupDirection::Restore) => &["mariadb", "mysql"],
+        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => "The client tool",
+        (BackupFamily::Postgres, BackupDirection::Backup) => "pg_dump",
+        (BackupFamily::Postgres, BackupDirection::Restore) => "pg_restore",
+        (BackupFamily::Mysql, BackupDirection::Backup) => "mysqldump",
+        (BackupFamily::Mysql, BackupDirection::Restore) => "mysql",
+        (BackupFamily::Mariadb, BackupDirection::Backup) => "mariadb-dump",
+        (BackupFamily::Mariadb, BackupDirection::Restore) => "mariadb",
     }
 }
 
@@ -584,24 +680,21 @@ fn find_tool(
     request: &BackupRequest,
     path: Option<&OsStr>,
 ) -> Result<PathBuf, String> {
-    let names = tool_names(family, request.direction);
+    let name = tool_name(family, request.direction);
     let folders: Vec<PathBuf> = match &request.tool_folder {
         Some(folder) => vec![folder.clone()],
         None => path
             .map(|path| std::env::split_paths(path).collect())
             .unwrap_or_default(),
     };
-    for name in names {
-        let file = OsString::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-        if let Some(found) = folders
-            .iter()
-            .map(|folder| folder.join(&file))
-            .find(|candidate| candidate.is_file())
-        {
-            return Ok(found);
-        }
+    let file = OsString::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let found = folders
+        .iter()
+        .map(|folder| folder.join(&file))
+        .find(|candidate| candidate.is_file());
+    if let Some(found) = found {
+        return Ok(found);
     }
-    let name = names.first().copied().unwrap_or("The client tool");
     let client = family.client();
     Err(match &request.tool_folder {
         Some(folder) => format!(
@@ -648,7 +741,7 @@ fn postgres_command(
     match request.direction {
         BackupDirection::Backup => {
             args.extend(flags(POSTGRES_BACKUP, chosen));
-            args.push(format!("--file={}", path_text(&request.file)?));
+            args.push(format!("--file={}", path_text(request.output())?));
         }
         BackupDirection::Restore => {
             if !postgres_archive(&request.file)? {
@@ -679,7 +772,64 @@ fn postgres_command(
         password_env: "PGPASSWORD",
         password: password(server),
         stdin: None,
+        error_prefix: None,
     })
+}
+
+const INCOMPLETE_DUMP: &str = "The backup file is incomplete, because its end is missing. No statement ran. Choose a complete backup file.";
+const DUMP_EDGE_BYTES: u64 = 4_096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DumpEnd {
+    Present,
+    Missing,
+    NotMarked,
+}
+
+fn file_edges(file: &Path) -> Result<(Vec<u8>, Vec<u8>), String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let read = || -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+        let mut source = std::fs::File::open(file)?;
+        let size = source.metadata()?.len();
+        let (mut head, mut tail) = (Vec::new(), Vec::new());
+        (&mut source).take(DUMP_EDGE_BYTES).read_to_end(&mut head)?;
+        source.seek(SeekFrom::Start(size.saturating_sub(DUMP_EDGE_BYTES)))?;
+        source.take(DUMP_EDGE_BYTES).read_to_end(&mut tail)?;
+        Ok((head, tail))
+    };
+    read().map_err(|error| format!("{} cannot be read: {error}", file.display()))
+}
+
+fn contains(bytes: &[u8], text: &str) -> bool {
+    bytes
+        .windows(text.len())
+        .any(|window| window == text.as_bytes())
+}
+
+fn mysql_dump(file: &Path) -> Result<DumpEnd, String> {
+    let (head, tail) = file_edges(file)?;
+    let marked = contains(&head, "-- MySQL dump ") || contains(&head, "-- MariaDB dump ");
+    Ok(match (contains(&tail, "-- Dump completed"), marked) {
+        (true, _) => DumpEnd::Present,
+        (false, true) => DumpEnd::Missing,
+        (false, false) => DumpEnd::NotMarked,
+    })
+}
+
+pub fn check_written_backup(family: BackupFamily, file: &Path) -> Result<(), String> {
+    let (head, tail) = file_edges(file)?;
+    let complete = match family {
+        BackupFamily::Sqlite | BackupFamily::Duckdb => !head.is_empty(),
+        BackupFamily::Postgres => {
+            head.starts_with(b"PGDMP") || contains(&tail, "-- PostgreSQL database dump complete")
+        }
+        BackupFamily::Mysql | BackupFamily::Mariadb => contains(&tail, "-- Dump completed"),
+    };
+    if complete {
+        Ok(())
+    } else {
+        Err("The client tool ended without an error, but the backup is incomplete.".to_owned())
+    }
 }
 
 fn postgres_archive(file: &Path) -> Result<bool, String> {
@@ -708,12 +858,19 @@ fn mysql_command(
     let stdin = match request.direction {
         BackupDirection::Backup => {
             args.push("--verbose".to_owned());
+            args.push("--comments".to_owned());
+            if server.family == BackupFamily::Mysql {
+                args.push("--loose-set-gtid-purged=OFF".to_owned());
+            }
             args.extend(flags(MYSQL_BACKUP, chosen));
-            args.push(format!("--result-file={}", path_text(&request.file)?));
+            args.push(format!("--result-file={}", path_text(request.output())?));
             args.push(database);
             None
         }
         BackupDirection::Restore => {
+            if mysql_dump(&request.file)? == DumpEnd::Missing {
+                return Err(INCOMPLETE_DUMP.to_owned());
+            }
             args.push("--binary-mode".to_owned());
             args.push(format!("--database={database}"));
             args.extend(flags(MYSQL_RESTORE, chosen));
@@ -727,6 +884,7 @@ fn mysql_command(
         password_env: "MYSQL_PWD",
         password: password(server),
         stdin,
+        error_prefix: (request.direction == BackupDirection::Restore).then_some("ERROR "),
     })
 }
 
@@ -767,4 +925,12 @@ pub fn backup_output_line(line: &[u8]) -> String {
     let line = line.strip_suffix(b"\r").unwrap_or(line);
     let text = String::from_utf8_lossy(&line[..line.len().min(MAX_BACKUP_LINE_BYTES)]);
     text.into_owned()
+}
+
+pub fn kept_copy(file: &Path) -> String {
+    format!("The database before the restore is in {}.", file.display())
+}
+
+pub fn restored_with_copy(file: &Path) -> String {
+    format!("The restore is complete. {}", kept_copy(file))
 }

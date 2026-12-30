@@ -3,7 +3,17 @@
 ## [Unreleased]
 
 - On Linux, the app uses about 16% less memory while you work with query results, because it returns unused memory to the system.
+- Rows in Saved queries now look the same as rows in Schema & objects.
 - Settings opens about two times faster.
+- You can now restore a backup into an open SQLite or DuckDB database. If the restore fails, the database does not change.
+- Each restore first saves a copy of the database beside the backup file and tells you where it is, so you can go back. You can turn this off.
+- A backup that fails or that you stop no longer leaves a partial file, and it no longer damages an older backup with the same name.
+- Fixed restores for MySQL and MariaDB that reported success after skipped errors or with a backup file that was cut. They now fail and say why.
+- Fixed MySQL backups that the same server refused to restore when it uses GTIDs.
+- MariaDB backups and restores now use only the MariaDB client tools. The MySQL tools do not know each MariaDB option and object.
+- MySQL and MariaDB backups now include events by default.
+- The sidebar now shows the new tables after a restore.
+- The confirmation before a restore, a backup or a SQL file now says what it does.
 
 ## [0.3.1]
 

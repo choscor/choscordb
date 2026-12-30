@@ -114,3 +114,13 @@ struct EngineAdapter::Private {
     std::shared_ptr<const BridgeEvent> dispatching;
 };
 }
+
+namespace choscordb::engine_adapter_detail {
+Presentation fromDto(const PresentationDto& dto);
+SqlGate gateFrom(const SqlGateDto& dto);
+template <typename State, typename Dto> Transition<State> fromDto(const Dto& dto) {
+    return {dto.allowed, static_cast<State>(dto.state), fromRust(dto.error)};
+}
+}
+
+#define CHOSCORDB_SAME_ENUMERATOR(cpp, dto, name) static_assert(int(cpp::name) == int(dto::name))

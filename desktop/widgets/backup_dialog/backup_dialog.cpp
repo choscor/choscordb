@@ -107,8 +107,8 @@ bool BackupDialog::canStart() const {
 void BackupDialog::start() {
     if (!adapter() || isRunning())
         return;
-    if (!confirmExecution(target_.safety, {true, 0, 0, target_.restore, !target_.restore},
-                          validation_))
+    if (!confirmJob(target_.safety, target_.restore ? GatedJob::Restore : GatedJob::Backup,
+                    validation_))
         return;
     if (!apply(ExportEvent::Submit))
         return;
@@ -122,11 +122,15 @@ void BackupDialog::start() {
     const auto started = adapter()->startBackup(target_.connection, request, &submitError);
     launched(started, submitError);
 }
+void BackupDialog::runEnded() {
+    if (target_.restore)
+        emit restoreEnded(target_.connection);
+}
 void BackupDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
     if (kind == "backup_output") {
         output_->appendPlainText(fromRust(value.object));
     } else if (kind == "backup_finished") {
-        settle(ExportEvent::Finish);
+        settle(ExportEvent::Finish, fromRust(value.object));
     } else if (kind == "backup_failed") {
         const auto detail = fromRust(value.error);
         settleFailure(value, detail, detail);

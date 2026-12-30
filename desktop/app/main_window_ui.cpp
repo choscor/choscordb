@@ -1,6 +1,7 @@
 #include "app/main_window.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/panel_state/panel_state.h"
+#include "design_system/toolbar/bar_layout.h"
 
 #include "app/editor_preferences.h"
 #include "app/main_window_ui.h"
@@ -250,7 +251,6 @@ MainWindow::Ui MainWindow::buildUi() {
     savedFiles->setAccessibleName(tr("Saved queries"));
     savedFiles->setHeaderHidden(true);
     savedFiles->setItemDelegate(new NavigatorIconDelegate(savedFiles));
-    savedFiles->setProperty("designSurface", "sidebar");
     savedSection->contentLayout()->addWidget(savedFiles, 1);
     sidebarPanels->addWidget(savedPanel);
     auto* historyPanel = new QWidget(sidebarPanels);
@@ -556,7 +556,7 @@ MainWindow::Ui MainWindow::buildUi() {
     statementResults->setObjectName("sqlStatementResultTabs");
     statementResults->setAccessibleName(tr("Statement results"));
     statementResults->setExpanding(false);
-    auto* headerLayout = new QHBoxLayout(header);
+    auto* headerLayout = new design::BarLayout(header);
     headerLayout->setContentsMargins(
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));

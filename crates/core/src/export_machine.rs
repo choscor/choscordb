@@ -110,7 +110,7 @@ const BACKUP_TEXTS: TransferTexts = TransferTexts {
     running: "Backing up…",
     cancelling: "Stopping the backup…",
     complete: "The backup is complete.",
-    cancelled: "The backup stopped. The backup file can be incomplete.",
+    cancelled: "The backup stopped. No backup file was written.",
     failed: "The backup failed",
 };
 

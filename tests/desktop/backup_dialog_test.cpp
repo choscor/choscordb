@@ -1,7 +1,12 @@
 #include "app/appearance_controller.h"
 #include "app/main_window.h"
+#include "app/navigator_controller.h"
 #include "app/query_workspace.h"
+#include "bridge/engine_adapter.h"
+#include "choscordb-bridge/src/lib.rs.h"
+#include "confirmation_checks.h"
 #include "design_system/status_line/status_line.h"
+#include "models/navigator_model.h"
 #include "widgets/backup_dialog/backup_dialog.h"
 #include <QAction>
 #include <QCheckBox>
@@ -9,9 +14,11 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <vector>
 
 class BackupDialogTest : public QObject {
     Q_OBJECT
@@ -48,7 +55,42 @@ class BackupDialogTest : public QObject {
             ->text();
     }
 
+    static bool shows(QAbstractItemModel* model, const QString& name) {
+        std::vector<QModelIndex> pending{QModelIndex()};
+        while (!pending.empty()) {
+            const auto parent = pending.back();
+            pending.pop_back();
+            if (model->canFetchMore(parent))
+                model->fetchMore(parent);
+            for (int row = 0; row < model->rowCount(parent); ++row) {
+                const auto child = model->index(row, 0, parent);
+                if (child.data().toString() == name)
+                    return true;
+                pending.push_back(child);
+            }
+        }
+        return false;
+    }
+    static bool execute(choscordb::MainWindow& window, const QString& sql) {
+        auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+        auto* adapter = workspace->adapter();
+        bool finished = false;
+        const auto watch = connect(adapter, &choscordb::EngineAdapter::eventReady, adapter,
+                                   [&finished](const choscordb::BridgeEvent& event) {
+                                       finished |= event.kind == "query_finished";
+                                   });
+        const auto query = adapter->execute(workspace->selectedConnection().value_or(0), sql);
+        if (!query)
+            return false;
+        adapter->fetchPage(*query);
+        const bool done = QTest::qWaitFor([&finished] { return finished; });
+        disconnect(watch);
+        adapter->releaseQuery(*query);
+        return done;
+    }
+
   private slots:
+    void init() { QTest::failOnWarning(QRegularExpression("QObject::connect")); }
     void backupCopiesASqliteDatabaseAndShowsTheCommand() {
         QTemporaryDir folder;
         QFile file(folder.filePath("main.sqlite"));
@@ -72,19 +114,62 @@ class BackupDialogTest : public QObject {
         QVERIFY2(shown.startsWith("VACUUM INTO '"), qPrintable(shown));
         QVERIFY(QFileInfo(target).isFile());
     }
-    void sqliteRestoreShowsTheReason() {
+    void aRefusedFileChangesNothingAndLeavesNoCopy() {
         QTemporaryDir folder;
         QFile file(folder.filePath("main.sqlite"));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.close();
         choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
         QVERIFY(connectSqlite(window, folder.filePath("main.sqlite")));
+        const auto notDatabase = folder.filePath("notes.sqlite");
+        QFile notes(notDatabase);
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        notes.write("not a database");
+        notes.close();
         auto* dialog = openDialog(window, "restoreDatabase");
         QVERIFY(dialog);
-        QCOMPARE(status(dialog), QString("ChoscorDB cannot restore over an open SQLite database. "
-                                         "Open the backup file as a new connection."));
-        QVERIFY(!dialog->findChild<QPushButton*>("backupStart")->isEnabled());
+        auto* copyFirst = dialog->findChild<QCheckBox*>("backupOption_backup_first");
+        QVERIFY(copyFirst && copyFirst->isChecked());
+        QVERIFY(dialog->findChild<QPushButton*>("backupStart")->isEnabled());
+        dialog->findChild<QLineEdit*>("backupPath")->setText(notDatabase);
+        QSignalSpy ended(dialog, &choscordb::BackupDialog::restoreEnded);
+        const auto prompt = confirmNextPrompt();
+        dialog->findChild<QPushButton*>("backupStart")->click();
+        QVERIFY(!(*prompt).isEmpty());
+        QTRY_COMPARE(ended.count(), 1);
+        QVERIFY2(status(dialog).contains("The backup file is not a SQLite database. "
+                                         "The database did not change."),
+                 qPrintable(status(dialog)));
+        QVERIFY2(!status(dialog).contains("Retry. Retry"), qPrintable(status(dialog)));
+        QVERIFY(!QFileInfo::exists(folder.filePath("notes.before-restore.sqlite")));
         dialog->findChild<QPushButton*>("backupCancel")->click();
+    }
+    void theSidebarShowsTheRestoredTables() {
+        QTemporaryDir folder;
+        for (const auto* name : {"main.sqlite", "saved.sqlite"}) {
+            QFile file(folder.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        {
+            choscordb::MainWindow saved(nullptr, folder.filePath("saved.store"));
+            QVERIFY(connectSqlite(saved, folder.filePath("saved.sqlite")));
+            QVERIFY(execute(saved, "CREATE TABLE restored (id INTEGER)"));
+        }
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(connectSqlite(window, folder.filePath("main.sqlite")));
+        QVERIFY(execute(window, "CREATE TABLE replaced (id INTEGER)"));
+        auto* model = window.findChild<choscordb::NavigatorController*>()->model();
+        QTRY_VERIFY(shows(model, "replaced"));
+        auto* dialog = openDialog(window, "restoreDatabase");
+        QVERIFY(dialog);
+        dialog->findChild<QLineEdit*>("backupPath")->setText(folder.filePath("saved.sqlite"));
+        QPointer<choscordb::BackupDialog> alive(dialog);
+        const auto prompt = confirmNextPrompt();
+        dialog->findChild<QPushButton*>("backupStart")->click();
+        QVERIFY(!(*prompt).isEmpty());
+        QTRY_VERIFY(alive.isNull());
+        QTRY_VERIFY(shows(model, "restored"));
+        QVERIFY(!shows(model, "replaced"));
     }
     void serverDialogsShowToolOptionsAndRequestErrors() {
         choscordb::EngineAdapter adapter;
@@ -104,7 +189,7 @@ class BackupDialogTest : public QObject {
         QCOMPARE(dialog.findChild<QPushButton*>("backupStart")->text(), QString("Retry"));
 
         choscordb::BackupDialog restore(&adapter, {1, "mysql", {}, "shop", true});
-        QCOMPARE(restore.findChildren<QCheckBox*>().size(), 1);
+        QCOMPARE(restore.findChildren<QCheckBox*>().size(), 2);
         QCOMPARE(restore.findChild<QPushButton*>("backupStart")->text(), QString("Restore"));
     }
 };

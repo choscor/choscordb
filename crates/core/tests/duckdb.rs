@@ -1,8 +1,9 @@
 use choscordb_core::{
-    BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, ProfileConfiguration,
-    SafetyLevel,
+    BackupDirection, BackupRequest, ConnectionProfile, Engine, Event, MeasureRequest,
+    ProfileConfiguration, SafetyLevel,
 };
 use choscordb_driver_api::{ErrorKind, PageSize, QueryOptions, Value};
+use choscordb_sql_language::SqlDialect;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -106,6 +107,113 @@ fn disconnect(engine: &mut Engine, connection: choscordb_driver_api::Handle) {
 }
 
 #[test]
+#[ignore = "requires the DuckDB engine library"]
+fn a_restore_replaces_the_database_or_changes_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let (saved, open) = (
+        folder.path().join("saved.duckdb"),
+        folder.path().join("open.duckdb"),
+    );
+    let mut engine = engine();
+    let connection = connect(&mut engine, &saved, SafetyLevel::default());
+    for sql in [
+        "CREATE TABLE p (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE c (id INTEGER REFERENCES p (id))",
+        "INSERT INTO p VALUES (7)",
+        "CREATE VIEW v AS SELECT * FROM p",
+    ] {
+        run(&mut engine, connection, sql).unwrap();
+    }
+    disconnect(&mut engine, connection);
+    let connection = connect(&mut engine, &open, SafetyLevel::default());
+    for sql in [
+        "CREATE SCHEMA s",
+        "CREATE TABLE s.a (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE s.b (id INTEGER REFERENCES s.a (id))",
+        "CREATE TABLE p (other INTEGER)",
+        "INSERT INTO p VALUES (1)",
+        "CREATE SEQUENCE q",
+        "CREATE MACRO m(x) AS x + 1",
+    ] {
+        run(&mut engine, connection, sql).unwrap();
+    }
+    let broken = folder.path().join("broken.duckdb");
+    let bytes = std::fs::read(&saved).unwrap();
+    std::fs::write(&broken, &bytes[..bytes.len() / 2]).unwrap();
+    let restore = |engine: &mut Engine, file: &Path| {
+        let request =
+            BackupRequest::new(BackupDirection::Restore, file.to_str().unwrap(), "", &[]).unwrap();
+        engine.start_backup(connection, request).unwrap();
+        until(engine, |event| {
+            matches!(
+                event,
+                Event::BackupFinished { .. } | Event::BackupFailed { .. }
+            )
+        })
+    };
+    let event = restore(&mut engine, &broken);
+    assert!(
+        matches!(&event, Event::BackupFailed { error, .. }
+            if error.message.ends_with("The database did not change.")),
+        "{event:?}"
+    );
+    assert_eq!(
+        run(&mut engine, connection, "SELECT other FROM p"),
+        Ok(vec![vec![Value::Integer(1)]])
+    );
+    let event = restore(&mut engine, &saved);
+    assert!(matches!(event, Event::BackupFinished { .. }), "{event:?}");
+    assert_eq!(
+        run(&mut engine, connection, "SELECT id FROM v"),
+        Ok(vec![vec![Value::Integer(7)]])
+    );
+    assert_eq!(
+        run(
+            &mut engine,
+            connection,
+            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 's'"
+        ),
+        Ok(vec![vec![Value::Integer(0)]])
+    );
+    disconnect(&mut engine, connection);
+}
+
+#[test]
+#[ignore = "requires the DuckDB engine"]
+fn a_measured_plan_times_each_step() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut engine = engine();
+    let connection = connect(
+        &mut engine,
+        &folder.path().join("sales.duckdb"),
+        SafetyLevel::default(),
+    );
+    let request = MeasureRequest {
+        statement: "SELECT i % 7, count(*) FROM range(200000) AS t(i) GROUP BY 1",
+        dialect: SqlDialect::Duckdb,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 9)
+        .unwrap();
+    let event = until(&mut engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+        )
+    });
+    let Event::ExplainReady { plan, .. } = event else {
+        panic!("{event:?}")
+    };
+    assert!(
+        plan.nodes.iter().all(|node| node.timing.is_some()),
+        "{plan:?}"
+    );
+    assert!(plan.summary.contains(" Slowest: "), "{plan:?}");
+    disconnect(&mut engine, connection);
+}
+
+#[test]
 #[ignore = "requires the DuckDB engine"]
 fn a_profile_runs_queries_and_a_read_only_safety_level_opens_the_file_read_only() {
     let folder = tempfile::tempdir().unwrap();
@@ -152,7 +260,7 @@ fn a_backup_copies_the_database_into_a_new_file_only() {
     let event = start(&mut engine);
     assert!(
         matches!(&event, Event::BackupFailed { error, .. }
-            if error.message == "Choose a new file. DuckDB cannot back up into an existing file."),
+            if error.message == "Choose a new file. DuckDB cannot back up into an existing file. No backup file was written."),
         "{event:?}"
     );
     disconnect(&mut engine, connection);

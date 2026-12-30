@@ -35,7 +35,6 @@ Body(s) == CASE s \in {"Ready", "Incomplete"} -> "Content"
 Toast(s) == FALSE
 Presentation == {<<s, Tone(s), Busy(s), Body(s), "Unchanged", Toast(s)>> : s \in States}
 
-\* A screen that has no event stream reports facts. `settle` in panel_machine.rs picks one state.
 Facts == [failed : BOOLEAN, work : BOOLEAN, loaded : BOOLEAN, rows : BOOLEAN,
           filtered : BOOLEAN, disconnected : BOOLEAN]
 Settle(f) == CASE f.failed -> "Failed"

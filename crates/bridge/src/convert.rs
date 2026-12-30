@@ -1,5 +1,5 @@
 use super::{ffi, pack};
-use choscordb_core::Event;
+use choscordb_core::{Event, restored_with_copy};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -199,6 +199,16 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn backup_finished(
+    e: &mut ffi::BridgeEvent,
+    run: choscordb_core::ExportId,
+    kept: Option<&std::path::Path>,
+) -> &'static str {
+    e.id = pack(run);
+    e.object = kept.map(restored_with_copy).unwrap_or_default();
+    "backup_finished"
+}
+
 pub fn event(
     event: Event,
     leases: &std::sync::Mutex<Arena<choscordb_core::PageLease>>,
@@ -362,20 +372,15 @@ pub fn event(
         Event::ExplainReady {
             connection,
             request_token,
-            nodes,
+            plan,
         } => {
             e.id = pack(connection);
             e.request_token = request_token;
-            e.plan = nodes
+            e.plan_summary = plan.summary;
+            e.plan = plan
+                .nodes
                 .into_iter()
-                .map(|node| ffi::PlanNodeDto {
-                    depth: node.depth,
-                    operation: node.operation,
-                    target: node.target,
-                    cost: node.cost,
-                    rows: node.rows,
-                    detail: node.detail,
-                })
+                .map(super::query_plan::node)
                 .collect();
             "explain_ready"
         }
@@ -634,10 +639,7 @@ pub fn event(
             e.object = line;
             "backup_output"
         }
-        Event::BackupFinished { run } => {
-            e.id = pack(run);
-            "backup_finished"
-        }
+        Event::BackupFinished { run, kept } => backup_finished(&mut e, run, kept.as_deref()),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(&mut e, err);

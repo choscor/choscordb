@@ -79,6 +79,8 @@ pub use table_import::{
     table_import_encodings, table_import_error, table_import_formats, table_import_preview,
     table_import_review, table_import_unavailable_reason,
 };
+mod query_plan;
+pub use query_plan::{measure_plan, plan_measure_offer, stop_plan};
 mod sql_edit;
 pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_toggle_comment};
 mod screen_state;
@@ -86,9 +88,10 @@ pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
     panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    profile_form_transition, profile_operation_presentation, profile_test_presentation,
-    profile_test_transition, query_presentation, query_result_state, query_transition,
-    sql_file_presentation, ssh_trust_note, updater_presentation, updater_transition,
+    plan_presentation, plan_transition, profile_form_transition, profile_operation_presentation,
+    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
+    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
+    updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -120,7 +123,7 @@ pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
 mod profile_tags;
-pub use profile_tags::{profile_tag_options, sql_execution_gate};
+pub use profile_tags::{job_gate, profile_tag_options, sql_execution_gate};
 mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
@@ -463,6 +466,12 @@ pub mod ffi {
         error: String,
     }
     #[derive(Debug)]
+    enum GatedJobDto {
+        Backup,
+        Restore,
+        SqlFile,
+    }
+    #[derive(Debug)]
     enum ExecutionScope {
         Current,
         All,
@@ -607,6 +616,12 @@ pub mod ffi {
         cost: String,
         rows: String,
         detail: String,
+        measured: bool,
+        time: String,
+        share: f64,
+        slowest: bool,
+        measured_rows: String,
+        timing: String,
     }
     #[derive(Default)]
     struct EditTargetDto {
@@ -1281,6 +1296,44 @@ pub mod ffi {
         error: String,
     }
     #[derive(Debug, Default)]
+    enum PlanPhaseDto {
+        #[default]
+        Closed,
+        Estimating,
+        Estimated,
+        Unplanned,
+        Measuring,
+        Stopping,
+        Measured,
+        Stopped,
+        Failed,
+        Lost,
+    }
+    #[derive(Debug)]
+    enum PlanEventDto {
+        Open,
+        Planned,
+        PlanFailed,
+        Measure,
+        Finish,
+        Fail,
+        Stop,
+        Disconnect,
+        Close,
+    }
+    #[derive(Default)]
+    struct PlanTransitionDto {
+        allowed: bool,
+        state: PlanPhaseDto,
+        error: String,
+    }
+    struct PlanMeasureDto {
+        statement: String,
+        driver: String,
+        sql_mode: String,
+        safety: String,
+    }
+    #[derive(Debug, Default)]
     enum ProfileFormStateDto {
         #[default]
         Ready,
@@ -1656,6 +1709,7 @@ pub mod ffi {
         edit_outcome: GridEditEventDto,
         edit_target: EditTargetDto,
         plan: Vec<PlanNodeDto>,
+        plan_summary: String,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
         capabilities: u64,
     }
@@ -2547,6 +2601,8 @@ pub mod ffi {
             state: GridEditStateDto,
             event: GridEditEventDto,
         ) -> GridEditTransitionDto;
+        fn plan_presentation(phase: PlanPhaseDto, detail: &str) -> PresentationDto;
+        fn plan_transition(phase: PlanPhaseDto, event: PlanEventDto) -> PlanTransitionDto;
         fn pin_presentation(state: PinStateDto, detail: &str) -> PresentationDto;
         fn pin_transition(state: PinStateDto, event: PinEventDto) -> PinTransitionDto;
         fn profile_form_transition(
@@ -3040,6 +3096,20 @@ pub mod ffi {
             statement: &str,
             request_token: u64,
         ) -> Submit;
+        fn plan_measure_offer(
+            engine: &BridgeEngine,
+            connection: u64,
+            request: &PlanMeasureDto,
+        ) -> SqlGateDto;
+        fn measure_plan(
+            engine: &mut BridgeEngine,
+            connection: u64,
+            request: &PlanMeasureDto,
+            confirmed: bool,
+            timeout_ms: u64,
+            request_token: u64,
+        ) -> Submit;
+        fn stop_plan(engine: &BridgeEngine, connection: u64, request_token: u64) -> bool;
         fn apply_structure(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -3143,6 +3213,7 @@ pub mod ffi {
             sql_mode: &str,
         ) -> SqlRange;
         fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> SqlGateDto;
+        fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
 }
 
