@@ -44,6 +44,7 @@ SqlEditor::SqlEditor(QWidget* parent) : QsciScintilla(parent) {
     setCaretLineVisible(true);
     SendScintilla(SCI_SETSCROLLWIDTH, 1);
     SendScintilla(SCI_SETSCROLLWIDTHTRACKING, true);
+    setupSeveralCursors();
     auto* lexer = new QsciLexerSQL(this);
     setLexer(lexer);
     setEditorFont(font);
@@ -225,8 +226,12 @@ void SqlEditor::applyPalette() {
     setFoldMarginColors(base, base);
     setCaretForegroundColor(foreground);
     setCaretLineBackgroundColor(colors.elevated);
-    setSelectionBackgroundColor(palette().color(QPalette::Highlight));
+    const auto selection = design::composite(design::withOpacity(colors.brand, 0.25), base);
+    setSelectionBackgroundColor(selection);
     setSelectionForegroundColor(palette().color(QPalette::HighlightedText));
+    SendScintilla(SCI_SETADDITIONALCARETFORE, foreground);
+    SendScintilla(SCI_SETADDITIONALSELBACK, selection);
+    SendScintilla(SCI_SETADDITIONALSELFORE, palette().color(QPalette::HighlightedText));
     setMatchedBraceBackgroundColor(palette().color(QPalette::Highlight));
     setMatchedBraceForegroundColor(palette().color(QPalette::HighlightedText));
 }

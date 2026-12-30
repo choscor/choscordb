@@ -813,7 +813,10 @@ class NavigatorModelTest : public QObject {
         auto snapshot = model.completionSnapshot(1, {100, 4096, 100 * 8 + 64});
         QCOMPARE(snapshot.objects.size(), size_t(1));
         QCOMPARE(snapshot.objects[0].name, QString("alpha"));
-        QVERIFY(snapshot.partial);
+        QVERIFY(!snapshot.partial);
+        QCOMPARE(snapshot.structure.relations.size(), 1);
+        QCOMPARE(snapshot.structure.relations[0].id, QString("a"));
+        QVERIFY(!snapshot.structure.relations[0].loaded);
         QCOMPARE(changed.count(), 2);
         const auto table = model.index(0, 0, first);
         model.fetchMore(table);

@@ -95,6 +95,10 @@ shortcut_commands! {
     SelectTab7 => "select_tab_7",
     SelectTab8 => "select_tab_8",
     SelectTab9 => "select_tab_9",
+    SelectNextOccurrence => "select_next_occurrence",
+    SelectAllOccurrences => "select_all_occurrences",
+    AddCursorAbove => "add_cursor_above",
+    AddCursorBelow => "add_cursor_below",
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
