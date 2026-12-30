@@ -5,6 +5,7 @@ pub enum CompletionKind {
     Table,
     Column,
     Snippet,
+    Join,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
@@ -171,7 +172,7 @@ fn retain<'a>(selected: &mut Vec<Candidate<'a>>, candidate: Candidate<'a>, limit
         _ => {}
     }
 }
-fn starts_with_folded(
+pub(crate) fn starts_with_folded(
     value: impl Iterator<Item = char>,
     prefix: impl Iterator<Item = char>,
 ) -> bool {
@@ -181,13 +182,13 @@ fn starts_with_folded(
         .all(|ch| value.next() == Some(ch))
 }
 #[derive(Clone, Copy)]
-struct Segment<'a> {
+pub(crate) struct Segment<'a> {
     text: &'a str,
-    quoted: bool,
+    pub(crate) quoted: bool,
     escape: Option<char>,
 }
 impl Segment<'_> {
-    fn chars(&self) -> impl Iterator<Item = char> + '_ {
+    pub(crate) fn chars(&self) -> impl Iterator<Item = char> + '_ {
         let mut chars = self.text.chars();
         std::iter::from_fn(move || {
             let ch = chars.next()?;
@@ -198,7 +199,7 @@ impl Segment<'_> {
         })
     }
 }
-fn segments(source: &str, prefix: bool) -> Option<Vec<Segment<'_>>> {
+pub(crate) fn segments(source: &str, prefix: bool) -> Option<Vec<Segment<'_>>> {
     let mut result = Vec::with_capacity(3);
     let mut rest = source;
     loop {

@@ -785,12 +785,9 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
         executionModeScope_ = scope;
         executionModeEditor_ = editor;
         executionModeSql_ = editor->text();
-        executionModeCursor_ =
-            static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETCURRENTPOS));
-        executionModeStart_ =
-            static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART));
-        executionModeEnd_ =
-            static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND));
+        executionModeCursor_ = editor->byteOffset(QsciScintilla::SCI_GETCURRENTPOS);
+        executionModeStart_ = editor->byteOffset(QsciScintilla::SCI_GETSELECTIONSTART);
+        executionModeEnd_ = editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND);
         executionModeConnection_ = connection;
         if (!adapter_->refreshSqlMode(*connection, executionModeToken_)) {
             executionModeToken_ = 0;
@@ -799,17 +796,19 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
         updateActions();
         return;
     }
-    const auto sql = editor->text();
-    const auto range = EngineAdapter::executionRange(
-        sql, static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETCURRENTPOS)),
-        static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART)),
-        static_cast<quint64>(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND)), scope,
+    auto sql = editor->text();
+    auto range = EngineAdapter::executionRange(
+        sql, editor->byteOffset(QsciScintilla::SCI_GETCURRENTPOS),
+        editor->byteOffset(QsciScintilla::SCI_GETSELECTIONSTART),
+        editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND), scope,
         driverForConnection(*connection), connectionSqlModes_.value(*connection));
     if (!range.valid) {
         reportBlocked(scope == RunScope::All ? tr("No executable statement in the document.")
                                              : tr("No executable statement at the cursor."));
         return;
     }
+    if (!askForParameters(sql, range, *connection))
+        return;
     const auto gate =
         EngineAdapter::executionGate(connectionTags_.value(*connection).safety, range);
     if (gate.decision == SqlGateDecision::Reject) {

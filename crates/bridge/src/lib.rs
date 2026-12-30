@@ -5,6 +5,7 @@ pub use appearance::{
 };
 mod completion;
 mod data_directory;
+mod query_parameters;
 pub use data_directory::application_data_directory;
 mod convert;
 mod deferred_assembler;
@@ -116,6 +117,7 @@ pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
 pub use object_action::object_lookup_request_limit;
+pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
@@ -799,6 +801,42 @@ pub mod ffi {
         start: u64,
         end: u64,
         items: Vec<SqlCompletionDto>,
+        loads: Vec<String>,
+    }
+    struct SqlParameterKindDto {
+        code: String,
+        label: String,
+        takes_value: bool,
+    }
+    struct SqlParameterDto {
+        name: String,
+        kind: String,
+        text: String,
+    }
+    #[derive(Default)]
+    struct SqlParameterResultDto {
+        sql: String,
+        parameter: String,
+        error: String,
+    }
+    struct CompletionRelationDto {
+        item: u64,
+        id: String,
+        loaded: bool,
+        keys: Vec<String>,
+    }
+    struct CompletionContainerDto {
+        id: String,
+        name: String,
+        group: String,
+        loaded: bool,
+    }
+    #[derive(Default)]
+    struct CompletionStructureDto {
+        relations: Vec<CompletionRelationDto>,
+        containers: Vec<CompletionContainerDto>,
+        driver: String,
+        sql_mode: String,
     }
     struct TextRangeDto {
         start: u64,
@@ -842,6 +880,8 @@ pub mod ffi {
         repeats_across_parents: bool,
         object_actions: bool,
         schema_diagram: bool,
+        group: bool,
+        foreign_key: bool,
     }
     #[derive(Default)]
     struct DriverWorkflowDto {
@@ -2669,11 +2709,20 @@ pub mod ffi {
             qualified_name: &str,
             relation_subtype: &str,
         ) -> ObjectScriptDto;
+        fn sql_parameter_kinds() -> Vec<SqlParameterKindDto>;
+        fn sql_parameters(sql: &str, driver: &str, sql_mode: &str) -> Vec<SqlParameterDto>;
+        fn sql_apply_parameters(
+            sql: &str,
+            values: Vec<SqlParameterDto>,
+            driver: &str,
+            sql_mode: &str,
+        ) -> SqlParameterResultDto;
         type CompletionCatalog;
         fn completion_limits() -> CompletionLimitsDto;
         fn completion_source_supported(bytes: u64) -> bool;
         fn completion_catalog(
             items: Vec<SqlCompletionDto>,
+            structure: CompletionStructureDto,
             partial: bool,
         ) -> Box<CompletionCatalog>;
         fn complete_sql(

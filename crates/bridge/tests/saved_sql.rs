@@ -12,7 +12,11 @@ fn keyword_files_become_snippets_in_completion() {
     let listing = saved_sql_list_directory(root, "name");
     assert_eq!(listing.error, "");
     assert_eq!(listing.entries[0].keyword, "active_users");
-    let catalog = completion_catalog(listing.snippets, false);
+    let catalog = completion_catalog(
+        listing.snippets,
+        ffi::CompletionStructureDto::default(),
+        false,
+    );
     let reply = complete_sql(&catalog, "act", 3, true);
     assert_eq!(reply.items.len(), 1);
     assert_eq!(reply.items[0].label, "active_users");

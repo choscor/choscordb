@@ -83,6 +83,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/text_filter.cpp
   desktop/bridge/sql_highlight.cpp
   desktop/bridge/completion_service.cpp
+  desktop/bridge/query_parameters.cpp
   desktop/bridge/result_column_adapter.cpp
   desktop/bridge/engine_adapter.cpp
   desktop/bridge/engine_adapter_events.cpp
@@ -120,6 +121,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
   desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
+  desktop/widgets/sql_editor/sql_editor_cursors.cpp
   desktop/widgets/document_io/document_io.cpp
   desktop/widgets/value_detail_dialog/value_detail_dialog.cpp
   desktop/widgets/transfer_dialog/transfer_dialog.cpp
@@ -130,6 +132,7 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/sql_file_dialog/sql_file_dialog.cpp
   desktop/widgets/text_prompt_dialog/text_prompt_dialog.cpp
   desktop/widgets/sql_review_dialog/sql_review_dialog.cpp
+  desktop/widgets/query_parameters_dialog/query_parameters_dialog.cpp
   desktop/widgets/structure_editor/structure_editor.cpp
   desktop/widgets/structure_editor/structure_grid_editing.cpp
   desktop/widgets/structure_editor_dialog/structure_editor_dialog.cpp
@@ -193,6 +196,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/query_workspace_cell_edit.cpp
   desktop/app/query_workspace_json.cpp
   desktop/app/query_workspace_explain.cpp
+  desktop/app/query_workspace_parameters.cpp
   desktop/app/query_workspace_sql_file.cpp
   desktop/app/query_workspace_events.cpp
   desktop/app/query_workspace_lifecycle.cpp
