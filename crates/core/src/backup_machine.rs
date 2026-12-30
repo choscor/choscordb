@@ -5,6 +5,7 @@ pub enum RestoreSafety {
     Undone,
     OneTransaction,
     InPlace,
+    Removed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,12 +40,18 @@ pub enum BackupEvent {
 }
 
 impl RestoreSafety {
-    pub const ALL: [Self; 3] = [Self::Undone, Self::OneTransaction, Self::InPlace];
+    pub const ALL: [Self; 4] = [
+        Self::Undone,
+        Self::OneTransaction,
+        Self::InPlace,
+        Self::Removed,
+    ];
 
     fn after_failure(self, event: BackupEvent) -> BackupPhase {
         match (self, event) {
+            (Self::Removed, BackupEvent::Lost) => BackupPhase::Partial,
             (Self::Undone, BackupEvent::Lost) | (Self::OneTransaction, _) => BackupPhase::AllOrNone,
-            (Self::Undone, _) => BackupPhase::Unchanged,
+            (Self::Undone | Self::Removed, _) => BackupPhase::Unchanged,
             (Self::InPlace, _) => BackupPhase::Partial,
         }
     }

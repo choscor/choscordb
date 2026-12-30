@@ -397,7 +397,7 @@ struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
 };
 enum class RunScope { Current, All };
-enum class GatedJob { Backup, Restore, Migration, SqlFile };
+enum class GatedJob { Backup, Restore, RestoreNew, Migration, SqlFile };
 enum class MetadataAvailability { Available, Unsupported, Unavailable };
 struct ObjectProperty {
     QString name, value;

@@ -57,13 +57,7 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
     } else {
         toolRow->hide();
     }
-    for (const auto& option : form_.options) {
-        auto* box = design::createSwitch(option.label, this);
-        box->setObjectName(QStringLiteral("backupOption_%1").arg(option.code));
-        box->setChecked(option.defaultOn);
-        form->addRow(QString(), box);
-        options_.append({option.code, box});
-    }
+    addOptions(form, body);
 
     output_->setObjectName("backupOutput");
     output_->setAccessibleName(tr("Tool output"));
@@ -92,6 +86,21 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
     });
     updateActions();
 }
+void BackupDialog::addOptions(QFormLayout* form, QWidget* body) {
+    for (const auto& option : form_.options) {
+        auto* box = design::createSwitch(option.label, this);
+        box->setObjectName(QStringLiteral("backupOption_%1").arg(option.code));
+        box->setChecked(option.defaultOn);
+        form->addRow(QString(), box);
+        options_.append({option.code, box});
+    }
+    if (!form_.notes.isEmpty()) {
+        auto* notes = createDescription(form_.notes.join(QLatin1Char('\n')), body);
+        notes->setObjectName("backupNotes");
+        notes->setWordWrap(true);
+        form->addRow(QString(), notes);
+    }
+}
 Presentation BackupDialog::presentation(ExportState state, const QString& detail) const {
     return EngineAdapter::backupPresentation(state, target_.restore, detail);
 }
@@ -107,8 +116,8 @@ bool BackupDialog::canStart() const {
 void BackupDialog::start() {
     if (!adapter() || isRunning())
         return;
-    if (!confirmJob(target_.safety, target_.restore ? GatedJob::Restore : GatedJob::Backup,
-                    validation_))
+    const auto restore = form_.onlyAdds ? GatedJob::RestoreNew : GatedJob::Restore;
+    if (!confirmJob(target_.safety, target_.restore ? restore : GatedJob::Backup, validation_))
         return;
     if (!apply(ExportEvent::Submit))
         return;

@@ -1,4 +1,6 @@
+mod backup_script;
 mod blocking_call;
+pub use backup_script::*;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;

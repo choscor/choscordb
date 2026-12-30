@@ -673,6 +673,7 @@ dependencies = [
  "choscordb-storage",
  "choscordb-test-inputs",
  "csv",
+ "flate2",
  "fs2",
  "hayro",
  "mysql_async",

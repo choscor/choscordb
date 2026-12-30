@@ -461,20 +461,23 @@ fn tunnels_and_proxies_are_unavailable() {
 }
 
 #[test]
-fn clickhouse_backups_return_a_typed_unsupported_error() {
-    let target = BackupTarget::from_options(&server("clickhouse", TlsMode::Prefer, None));
+fn a_connection_without_a_client_tool_writes_a_script() {
     let out = tempfile::tempdir().unwrap();
-    for direction in [BackupDirection::Backup, BackupDirection::Restore] {
-        let file = out.path().join("a.dump");
-        let error = plan_backup(
-            &target,
-            &request("clickhouse", direction, &file, Path::new(""), &[]),
-            None,
-        )
-        .unwrap_err();
-        assert_eq!(error.kind, ErrorKind::Unsupported);
-        assert!(error.message.contains("ClickHouse"), "{error}");
-    }
+    let file = out.path().join("shop.backup");
+    let target = BackupTarget::from_options(&server("clickhouse", TlsMode::Prefer, None));
+    let plan = |codes: &[&str]| {
+        let backup = BackupDirection::Backup;
+        let request = request("clickhouse", backup, &file, Path::new(""), codes);
+        plan_backup(&target, &request, None)
+    };
+    let BackupPlan::Script(script) = plan(&["leave_out"]).unwrap() else {
+        panic!("a ClickHouse backup uses no tool");
+    };
+    assert!(script.leave_out && script.file == file);
+    assert_eq!(
+        plan(&["same_moment"]).unwrap_err().message,
+        "ClickHouse has no backup option same_moment."
+    );
 }
 
 fn wait(engine: &mut Engine, predicate: impl Fn(&Event) -> bool) -> Event {
@@ -549,7 +552,7 @@ fn the_engine_backs_up_a_sqlite_database_into_a_new_file() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     let event = wait(&mut engine, settled);
     assert!(
-        matches!(event, Event::BackupFinished { run: done, kept: None } if done == run),
+        matches!(event, Event::BackupFinished { run: done, kept: None, .. } if done == run),
         "{event:?}"
     );
     let rows: i64 = rusqlite::Connection::open(&backup)

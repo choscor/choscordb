@@ -19,6 +19,7 @@ struct Server {
     sessions: AtomicU32,
     open: AtomicU32,
     refuse_sessions: AtomicBool,
+    hold_sessions: AtomicBool,
 }
 #[derive(Clone, Default)]
 struct FakeDriver(Arc<Server>, &'static [&'static str]);
@@ -87,6 +88,9 @@ impl SessionOpener for FakeDriver {
                 "The server refused a session.",
             ));
         }
+        if self.0.hold_sessions.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         self.0.sessions.fetch_add(1, Ordering::SeqCst);
         self.0.open.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(Session {
@@ -128,6 +132,9 @@ impl Session {
         }
         if sql.contains("\"lost_for_good") {
             self.driver.0.refuse_sessions.store(true, Ordering::SeqCst);
+        }
+        if sql.contains("\"lost_and_held") {
+            self.driver.0.hold_sessions.store(true, Ordering::SeqCst);
         }
         if sql.contains("\"lost") {
             return Err(error(
@@ -330,6 +337,30 @@ fn a_cancel_ends_a_running_or_stuck_table_and_names_each_table_that_is_left() {
             fixture.engine.cancel_export(search),
             Err(SubmitError::StaleHandle)
         );
+        fixture.assert_only_the_first_session_stays_open();
+    }
+}
+
+#[test]
+fn a_search_that_waits_for_a_session_says_so_and_can_be_cancelled() {
+    for (tables, held, waiting) in [
+        (&["one", "two"], true, "Reading the list of tables…"),
+        (
+            &["lost_and_held", "two"],
+            false,
+            "Opening a new connection… · Searched 0 of 2 tables · 0 matches",
+        ),
+    ] {
+        let mut fixture = Fixture::new(tables);
+        fixture.server.hold_sessions.store(held, Ordering::SeqCst);
+        let search = fixture.start();
+        until(
+            &mut fixture.engine,
+            |event| matches!(event, Event::DataSearch { update, .. } if update.status.text == waiting),
+        );
+        fixture.engine.cancel_export(search).unwrap();
+        let found = wait(&mut fixture.engine);
+        assert_eq!(found.status.phase, SearchPhase::Cancelled);
         fixture.assert_only_the_first_session_stays_open();
     }
 }
