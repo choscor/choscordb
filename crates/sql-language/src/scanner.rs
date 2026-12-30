@@ -36,12 +36,14 @@ pub(crate) fn scan_script(
     let oracle = dialect == SqlDialect::Oracle;
     let standard = dialect == SqlDialect::Standard;
     let tsql = dialect == SqlDialect::SqlServer;
+    let cql = dialect == SqlDialect::Cql;
     let custom = delimiter != b";";
     let b = sql.as_bytes();
     let (mut i, mut depth) = (0, 0usize);
     let (mut tokens, mut ends): (Vec<Token>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut valid = true;
     let mut trigger = TriggerBlock::default();
+    let mut cql_batch = CqlBatch::default();
     let mut plsql = PlsqlUnit::default();
     let mut batch = BatchUnit::default();
     while i < b.len() {
@@ -177,6 +179,8 @@ pub(crate) fn scan_script(
                 plsql.word(&word, first);
             } else if tsql {
                 batch.word(&word, first);
+            } else if cql {
+                cql_batch = cql_batch.word(&word, first);
             } else {
                 trigger.word(&word, first, depth);
             }
@@ -200,6 +204,11 @@ pub(crate) fn scan_script(
                 }
                 b';' if tsql => {
                     if depth == 0 && !batch.whole {
+                        ends.push(i + 1);
+                    }
+                }
+                b';' if cql => {
+                    if depth == 0 && !cql_batch.holds() {
                         ends.push(i + 1);
                     }
                 }
@@ -254,7 +263,6 @@ impl CqlBatch {
 
 #[derive(Default)]
 struct TriggerBlock {
-    cql_batch: CqlBatch,
     prefix: bool,
     definer: bool,
     active: bool,
@@ -264,11 +272,8 @@ struct TriggerBlock {
 
 impl TriggerBlock {
     fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
-        let cql_batch = self.cql_batch.word(word, first);
-        self.cql_batch = cql_batch;
         if first {
             *self = Self {
-                cql_batch,
                 prefix: word == "CREATE",
                 ..Self::default()
             };
@@ -305,7 +310,7 @@ impl TriggerBlock {
 
     fn statement_end(&mut self) -> bool {
         self.after_end = false;
-        self.depth == 0 && !self.cql_batch.holds()
+        self.depth == 0
     }
 }
 

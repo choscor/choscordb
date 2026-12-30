@@ -77,11 +77,11 @@ pub fn highlight(sql: &str, dialect: SqlDialect) -> Vec<HighlightSpan> {
     let mut i = 0;
     while i < bytes.len() {
         let start = i;
-        let rest = &bytes[i..];
-        if rest.starts_with(b"--") {
+        let next = bytes.get(i + 1).copied();
+        if bytes[i] == b'-' && next == Some(b'-') {
             i = sql[i..].find('\n').map_or(bytes.len(), |end| i + end);
             push(start..i, HighlightKind::Comment);
-        } else if rest.starts_with(b"/*") {
+        } else if bytes[i] == b'/' && next == Some(b'*') {
             i = sql[i + 2..]
                 .find("*/")
                 .map_or(bytes.len(), |end| i + 2 + end + 2);
