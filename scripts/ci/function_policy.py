@@ -30,7 +30,7 @@ DATA_SAFETY_FILES = (
     "crates/core/src/object_action.rs",
     "crates/core/src/recovery.rs",
     "crates/core/src/recovery_machine.rs",
-    "crates/core/src/run_all.rs",
+    "crates/core/src/run_all_machine.rs",
     "crates/core/src/sql_file.rs",
     "crates/core/src/table_import.rs",
     "crates/driver-*/src/editing.rs",

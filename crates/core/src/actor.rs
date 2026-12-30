@@ -123,6 +123,9 @@ pub(crate) enum Command {
         index: Option<u64>,
         released: watch::Receiver<bool>,
     },
+    FetchRest {
+        query: QueryId,
+    },
     ApplyResultView {
         query: QueryId,
         filters: Vec<crate::FilterCondition>,
@@ -537,6 +540,19 @@ async fn failure(events: &EventSink, query: QueryId, error: DriverError) {
     }
     send(events, Event::QueryFailed { query, error }).await;
 }
+async fn send_finished(events: &EventSink, active: &mut Active, state: QueryState) {
+    let query = active.id;
+    send(events, Event::QueryState { query, state }).await;
+    send(
+        events,
+        Event::QueryFinished {
+            query,
+            duration: active.started.elapsed(),
+            summary: active.cursor.summary(),
+        },
+    )
+    .await;
+}
 async fn close_active(active: &mut Option<Active>, events: &EventSink) {
     if let Some(mut old) = active.take() {
         match old.cursor.close().await {
@@ -550,23 +566,7 @@ async fn close_active(active: &mut Option<Active>, events: &EventSink) {
                     history.finish(crate::HistoryStatus::Completed, rows).await;
                 }
                 old.history.take();
-                send(
-                    events,
-                    Event::QueryState {
-                        query: old.id,
-                        state: QueryState::Completed { empty: false },
-                    },
-                )
-                .await;
-                send(
-                    events,
-                    Event::QueryFinished {
-                        query: old.id,
-                        duration: old.started.elapsed(),
-                        summary: old.cursor.summary(),
-                    },
-                )
-                .await;
+                send_finished(events, &mut old, QueryState::Completed { empty: false }).await;
             }
             Ok(()) => (),
             Err(error) => {
@@ -634,6 +634,72 @@ async fn fetch_stored<T: Send + 'static>(
         poisoned: outcome.poisoned,
     }
 }
+async fn refuse(events: &EventSink, query: QueryId, kind: ErrorKind, message: &str) {
+    failure(events, query, DriverError::new(kind, message)).await;
+}
+async fn read_rest(
+    active: &mut Option<Active>,
+    store: Option<&mut crate::store::Store>,
+    query: QueryId,
+    raw_limit: usize,
+    shutdown: &mut watch::Receiver<bool>,
+    grace: Duration,
+    events: &EventSink,
+) -> bool {
+    let (Some(current), Some(store)) = (active.as_mut().filter(|a| a.id == query), store) else {
+        refuse(
+            events,
+            query,
+            ErrorKind::StaleHandle,
+            "Result cursor is closed",
+        )
+        .await;
+        return false;
+    };
+    while !current.completed {
+        let size = current.page_size;
+        let outcome = fetch_stored(
+            current,
+            store,
+            (),
+            size,
+            raw_limit,
+            None,
+            shutdown,
+            grace,
+            events,
+        )
+        .await;
+        let error = match outcome.result {
+            Ok((stored, ())) if !stored.page.has_more => {
+                complete_result(current, events).await;
+                return outcome.poisoned;
+            }
+            Ok(_) if outcome.poisoned => {
+                DriverError::new(ErrorKind::Internal, "Result cursor could not be settled")
+            }
+            Ok(_) => continue,
+            Err(error) => error,
+        };
+        fail_active(active, events, query, error).await;
+        return outcome.poisoned;
+    }
+    false
+}
+async fn fail_active(
+    active: &mut Option<Active>,
+    events: &EventSink,
+    query: QueryId,
+    error: DriverError,
+) {
+    if let Some(history) = active.as_mut().and_then(|old| old.history.as_mut()) {
+        history.fail(error.kind).await;
+    }
+    failure(events, query, error).await;
+    if let Some(mut old) = active.take() {
+        close_failed_cursor(old.cursor.as_mut()).await;
+    }
+}
 async fn complete_result(current: &mut Active, events: &EventSink) {
     if current.completed {
         return;
@@ -658,24 +724,13 @@ async fn complete_result(current: &mut Active, events: &EventSink) {
             .shrink_to(retained)
             .expect("source reservation only shrinks");
     }
-    send(
+    send_finished(
         events,
-        Event::QueryState {
-            query: current.id,
-            state: crate::query_machine::result_state(
-                !current.cursor.columns().is_empty(),
-                current.fetched_rows,
-            ),
-        },
-    )
-    .await;
-    send(
-        events,
-        Event::QueryFinished {
-            query: current.id,
-            duration: current.started.elapsed(),
-            summary: current.cursor.summary(),
-        },
+        current,
+        crate::query_machine::result_state(
+            !current.cursor.columns().is_empty(),
+            current.fetched_rows,
+        ),
     )
     .await;
 }
@@ -982,6 +1037,7 @@ pub(crate) async fn run(
                 object: Some(_), ..
             } => true,
             Command::Fetch { query, .. }
+            | Command::FetchRest { query }
             | Command::ApplyResultView { query, .. }
             | Command::ClearResultView { query }
             | Command::Export { query, .. }
@@ -1001,6 +1057,7 @@ pub(crate) async fn run(
             Command::Execute { object: None, .. }
                 | Command::NextResult { .. }
                 | Command::Fetch { .. }
+                | Command::FetchRest { .. }
                 | Command::Release(_)
                 | Command::Transfer(transfer::Transfer::RunSqlFile { .. })
         );
@@ -1453,21 +1510,10 @@ pub(crate) async fn run(
                     }
                     Ok(false) => {
                         current.completed = true;
-                        send(
+                        send_finished(
                             &events,
-                            Event::QueryState {
-                                query,
-                                state: crate::query_machine::result_state(false, 0),
-                            },
-                        )
-                        .await;
-                        send(
-                            &events,
-                            Event::QueryFinished {
-                                query,
-                                duration: current.started.elapsed(),
-                                summary: current.cursor.summary(),
-                            },
+                            current,
+                            crate::query_machine::result_state(false, 0),
                         )
                         .await
                     }
@@ -1484,10 +1530,11 @@ pub(crate) async fn run(
                 mut released,
             } => {
                 let Some(store) = stores.get_mut(&query) else {
-                    failure(
+                    refuse(
                         &events,
                         query,
-                        DriverError::new(ErrorKind::StaleHandle, "Stored result is unavailable"),
+                        ErrorKind::StaleHandle,
+                        "Stored result is unavailable",
                     )
                     .await;
                     continue;
@@ -1579,13 +1626,11 @@ pub(crate) async fn run(
                         continue;
                     }
                     if index > count {
-                        failure(
+                        refuse(
                             &events,
                             query,
-                            DriverError::new(
-                                ErrorKind::InvalidInput,
-                                "Page ordinal skips unfetched rows",
-                            ),
+                            ErrorKind::InvalidInput,
+                            "Page ordinal skips unfetched rows",
                         )
                         .await;
                         continue;
@@ -1593,22 +1638,21 @@ pub(crate) async fn run(
                 }
 
                 let Some(current) = active.as_mut().filter(|a| a.id == query) else {
-                    failure(
+                    refuse(
                         &events,
                         query,
-                        DriverError::new(ErrorKind::StaleHandle, "Result cursor is closed"),
+                        ErrorKind::StaleHandle,
+                        "Result cursor is closed",
                     )
                     .await;
                     continue;
                 };
                 if current.completed {
-                    failure(
+                    refuse(
                         &events,
                         query,
-                        DriverError::new(
-                            ErrorKind::InvalidInput,
-                            "No page exists beyond the completed result",
-                        ),
+                        ErrorKind::InvalidInput,
+                        "No page exists beyond the completed result",
                     )
                     .await;
                     continue;
@@ -1650,18 +1694,25 @@ pub(crate) async fn run(
                         }
                     }
                     Err(error) => {
-                        if let Some(current) = active.as_mut()
-                            && let Some(history) = &mut current.history
-                        {
-                            history.fail(error.kind).await;
-                        }
-                        failure(&events, query, error).await;
-                        if let Some(mut old) = active.take() {
-                            close_failed_cursor(old.cursor.as_mut()).await;
-                        }
+                        fail_active(active, &events, query, error).await;
                     }
                 }
                 if outcome.poisoned {
+                    break;
+                }
+            }
+            Command::FetchRest { query } => {
+                let store = stores.get_mut(&query);
+                let read = read_rest(
+                    active,
+                    store,
+                    query,
+                    raw_limit,
+                    &mut shutdown,
+                    grace,
+                    &events,
+                );
+                if read.await {
                     break;
                 }
             }

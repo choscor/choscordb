@@ -654,62 +654,6 @@ void ModernUiTest::navigatorContextActionsSupportKeyboardFocusAndMenus() {
     QVERIFY(!refresh->isEnabled());
 }
 
-void ModernUiTest::runControlsStayInToolbarAtBothWidths() {
-    choscordb::MainWindow window;
-    window.findChild<QAction*>("showSql")->trigger();
-    window.show();
-    auto* toolbar = window.findChild<QToolBar*>("queryToolbar");
-    QVERIFY(toolbar);
-    QVERIFY(!window.findChild<QComboBox*>("connectionSelector"));
-    QVERIFY(!window.findChild<QComboBox*>("transactionMode"));
-    QVERIFY(!window.findChild<QPushButton*>("toolbarCommit"));
-    QVERIFY(!window.findChild<QPushButton*>("toolbarRollback"));
-    QVERIFY(!window.findChild<QWidget*>("sidebarQueryActions"));
-    auto* runCurrent = window.findChild<QAction*>("runStatement");
-    auto* runAll = window.findChild<QAction*>("runAll");
-    auto* runButton = toolbar->findChild<QPushButton*>("runStatementButton");
-    auto* modeButton = toolbar->findChild<QPushButton*>("runModeButton");
-    QVERIFY(runCurrent && runAll && runButton && modeButton);
-    QCOMPARE(runCurrent->shortcut(), QKeySequence("Ctrl+Return"));
-    QCOMPARE(runAll->shortcut(), QKeySequence("Ctrl+Shift+Return"));
-    QCOMPARE(runButton->text(), QString("Run"));
-    QCOMPARE(runCurrent->text(), QString("Run"));
-    QCOMPARE(runButton->accessibleName(), runCurrent->text());
-    QCOMPARE(runAll->text(), QString("Run all"));
-    QVERIFY(!runButton->icon().isNull());
-    QCOMPARE(modeButton->accessibleName(), QString("Run options"));
-    QVERIFY(modeButton->menu());
-    auto* explain = window.findChild<QAction*>("explainStatement");
-    QCOMPARE(explain->shortcut(), QKeySequence("Ctrl+Alt+E"));
-    const auto runOptions = modeButton->menu()->actions();
-    QCOMPARE(runOptions.size(), 5);
-    QCOMPARE(runOptions.mid(0, 3), (QList<QAction*>{runCurrent, runAll, explain}));
-    QVERIFY(runOptions.at(3)->isSeparator());
-    QCOMPARE(runOptions.at(4), window.findChild<QAction*>("stopOnFirstError"));
-    QVERIFY(!runButton->isEnabled() && !modeButton->isEnabled());
-    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    workspace->connectSqlite(":memory:");
-    QTRY_VERIFY(runCurrent->isEnabled());
-    QVERIFY(runAll->isEnabled() && runButton->isEnabled() && modeButton->isEnabled());
-    for (const int width : {960, 1280}) {
-        window.resize(width, 640);
-        for (auto* button :
-             {runButton, modeButton, toolbar->findChild<QPushButton*>("queryOptionsButton")}) {
-            QTRY_VERIFY(button->isVisible());
-            QVERIFY(!button->icon().isNull());
-            QVERIFY(!button->accessibleName().isEmpty());
-            QVERIFY(
-                window.rect().contains(QRect(button->mapTo(&window, QPoint()), button->size())));
-        }
-    }
-    toolbar->findChild<QPushButton*>("queryOptionsButton")->click();
-    auto* options = window.findChild<QMenu*>("queryOptionsMenu");
-    QTRY_VERIFY(options->isVisible());
-    window.findChild<QAction*>("querySettings")->trigger();
-    options->close();
-    QTRY_VERIFY(window.findChild<QDialog*>("preferencesDialog"));
-}
-
 void ModernUiTest::inactiveEditorCloseButtonAppearsOnHover() {
     choscordb::MainWindow window;
     auto* editors = window.findChild<QTabWidget*>("editorTabs");

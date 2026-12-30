@@ -97,9 +97,7 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
                                               : std::vector<ResultCellMetadata>{})) {
         if (e.has_lease)
             adapter_->releasePageLease(e.lease_id);
-        message(tr("Result page exceeds the grid memory budget."));
-        setExecutionState(QueryState::Failed, tr("Result page exceeds the grid memory budget."));
-        hasMore_ = false;
+        return failResult(tr("Result page exceeds the grid memory budget."));
     } else {
         configureEditability();
         if (filterBar_)
@@ -114,13 +112,7 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
             if (e.has_lease)
                 adapter_->releasePageLease(e.lease_id);
             currentPage_.reset();
-            hasMore_ = false;
-            busy_ = false;
-            message(tr("Result page exceeds its transfer reservation."));
-            setExecutionState(QueryState::Failed,
-                              tr("Result page exceeds its transfer reservation."));
-            updateActions();
-            return;
+            return failResult(tr("Result page exceeds its transfer reservation."));
         }
         visibleLease_ = e.lease_id;
         currentPage_ = e.page_index;
@@ -157,6 +149,8 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
         }
     }
     busy_ = false;
+    if (e.has_more)
+        reportMoreRows();
     updateActions();
 }
 void QueryWorkspace::dropPageBuild() {
@@ -353,6 +347,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         liveConnections_.removeIf([&e](const LiveConnection& live) { return live.id == e.id; });
         documentChanged();
         if (queryConnection_ == e.id) {
+            reportStatement(RunAllState::Event::Interrupted);
             stepGridEdit(GridEditEvent::Disconnect);
             clearRowJson();
             jsonResultInvalidated_ = true;
@@ -426,7 +421,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             cancellationPending_ = false;
             executionFinished_ = true;
             if (state == QueryState::Cancelled) {
-                statementQueue_.clear();
+                reportStatement(RunAllState::Event::StopRequested);
                 runningStatementLabel_.clear();
             }
         }
@@ -456,13 +451,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                                            column.timezone.capacity());
         if (!e.has_lease || !adapter_->retainTransfer(e.lease_id, bytes)) {
             clearResult();
-            busy_ = false;
-            fetching_ = false;
-            message(tr("Result schema exceeds its transfer reservation."));
-            setExecutionState(QueryState::Failed,
-                              tr("Result schema exceeds its transfer reservation."));
-            updateActions();
-            return;
+            return failResult(tr("Result schema exceeds its transfer reservation."));
         }
         schemaLease_ = e.lease_id;
         fetching_ = true;
@@ -471,26 +460,11 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     } else if (eventKind == "stored_page") {
         if (cancellationPending_)
             return;
-        if (const auto error = EngineAdapter::pageShapeError(e, columns_.size());
-            !error.isEmpty()) {
-            fetching_ = false;
-            message(error);
-            setExecutionState(QueryState::Failed, error);
-            busy_ = false;
-            hasMore_ = false;
-            updateActions();
-            return;
-        }
+        if (const auto error = EngineAdapter::pageShapeError(e, columns_.size()); !error.isEmpty())
+            return failResult(error);
         auto page = adapter_->retainEvent(e);
-        if (!page) {
-            fetching_ = false;
-            busy_ = false;
-            hasMore_ = false;
-            message(tr("Result page is no longer available."));
-            setExecutionState(QueryState::Failed, tr("Result page is no longer available."));
-            updateActions();
-            return;
-        }
+        if (!page)
+            return failResult(tr("Result page is no longer available."));
         dropPageBuild();
         if (page->has_lease)
             buildingLease_ = page->lease_id;

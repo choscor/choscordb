@@ -109,8 +109,6 @@ pub use backup::{
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
     backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_without,
 };
-mod run_all;
-pub use run_all::{RunAllStep, run_all_step};
 mod sql_file;
 pub mod sql_file_machine;
 pub use sql_file::{
@@ -157,6 +155,7 @@ pub mod related_rows_machine;
 mod result_predicate;
 mod result_view;
 pub mod row_panel_machine;
+pub mod run_all_machine;
 mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;
@@ -973,6 +972,14 @@ impl Engine {
                     .subscribe(),
             },
         )
+    }
+    pub fn read_remaining_rows(&self, query: QueryId) -> std::result::Result<(), SubmitError> {
+        let owner = self
+            .queries
+            .get(query)
+            .ok_or(SubmitError::StaleHandle)?
+            .connection;
+        self.submit(owner, actor::Command::FetchRest { query })
     }
     pub fn load_value(
         &self,

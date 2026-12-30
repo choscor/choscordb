@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "A second run replaces the script.",
+    "find": "IF s = \"Idle\" /\\ q = \"Waiting\" THEN Advance(q) ELSE Illegal",
+    "replace": "IF q = \"Waiting\" THEN Advance(q) ELSE Illegal"
+  },
+  {
+    "fault": "More rows end the run.",
+    "find": "IF q = \"Waiting\" THEN <<\"Reading\", \"ReadRest\">> ELSE <<\"Idle\", \"End\">>",
+    "replace": "<<\"Idle\", \"End\">>"
+  },
+  {
+    "fault": "More rows pause the run.",
+    "find": "IF q = \"Waiting\" THEN <<\"Reading\", \"ReadRest\">> ELSE <<\"Idle\", \"End\">>",
+    "replace": "<<\"Running\", \"None\">>"
+  },
+  {
+    "fault": "A stop is lost.",
+    "find": "[] s \\in {\"Running\", \"Reading\"} /\\ e = \"StopRequested\" -> <<\"Stopping\", \"None\">>",
+    "replace": "[] s \\in {\"Running\", \"Reading\"} /\\ e = \"StopRequested\" -> <<s, \"None\">>"
+  },
+  {
+    "fault": "A failure continues.",
+    "find": "IF p = \"StopOnError\" THEN End(q) ELSE Advance(q)",
+    "replace": "Advance(q)"
+  },
+  {
+    "fault": "Dropped statements are silent.",
+    "find": "<<\"Idle\", IF q = \"Waiting\" THEN \"EndEarly\" ELSE \"End\">>",
+    "replace": "<<\"Idle\", \"End\">>"
+  },
+  {
+    "fault": "Each stop reports dropped statements.",
+    "find": "<<\"Idle\", IF q = \"Waiting\" THEN \"EndEarly\" ELSE \"End\">>",
+    "replace": "<<\"Idle\", \"EndEarly\">>"
+  }
+]

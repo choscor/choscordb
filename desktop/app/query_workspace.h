@@ -1,6 +1,7 @@
 #pragma once
 #include "bridge/engine_adapter.h"
 #include "bridge/query_parameters.h"
+#include "bridge/run_all_state.h"
 #include "models/result_table_model.h"
 #include "models/shortcut_catalog.h"
 #include <QHash>
@@ -235,9 +236,6 @@ class QueryWorkspace final : public QObject {
         QString nextStep;
     };
     void execute(RunScope scope);
-    struct QueuedStatement {
-        QString sql, label;
-    };
     struct StatementResult {
         quint64 query = 0;
         quint64 connection = 0;
@@ -248,7 +246,13 @@ class QueryWorkspace final : public QObject {
     void openStatementResult(const StatementResult& result);
     void setupStatementResults();
     void setupStopOnFirstError();
-    void submitStatement(quint64 connection);
+    void submitStatement(const RunAllStatement& statement);
+    void reportStatement(RunAllState::Event event);
+    void followRun(const RunAllStep& step);
+    void readRemainingRows(const QString& progress);
+    void reportMoreRows();
+    void failResult(const QString& reason);
+    [[nodiscard]] bool canStop() const;
     void finishStatement(const QString& outcome, const QString& error);
     void continueResultSets(const QString& outcome);
     void recordStatementResult(const QString& outcome, const QString& error);
@@ -262,7 +266,7 @@ class QueryWorkspace final : public QObject {
     void inspectResultEdit();
     [[nodiscard]] bool inspectsAfterResult() const;
     std::vector<StatementResult> statementResults_;
-    QList<QueuedStatement> statementQueue_;
+    RunAllState runAll_;
     QString runningStatementLabel_;
     QString resultSetStatement_;
     int resultSet_ = 1;

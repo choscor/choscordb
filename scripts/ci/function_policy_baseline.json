@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1607
+    "run lines": 1603
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
@@ -407,8 +407,8 @@
   },
   "desktop/app/query_workspace.cpp": {
     "QueryWorkspace::QueryWorkspace lines": 162,
-    "QueryWorkspace::runDocument lines": 91,
-    "QueryWorkspace::updateActions lines": 79
+    "QueryWorkspace::runDocument lines": 90,
+    "QueryWorkspace::updateActions lines": 77
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
     "QueryWorkspace::openCellEditor lines": 88,
@@ -419,8 +419,8 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 371,
-    "QueryWorkspace::showPage lines": 69
+    "QueryWorkspace::handleEvent lines": 351,
+    "QueryWorkspace::showPage lines": 63
   },
   "desktop/app/query_workspace_json.cpp": {
     "QueryWorkspace::appendJsonViewActions lines": 96,

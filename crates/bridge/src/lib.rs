@@ -41,7 +41,11 @@ pub use related_rows::{
     RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
 };
 mod row_panel;
+mod run_all;
 pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
+pub use run_all::{
+    RustRunAll, run_all_active, run_all_can_stop, run_all_new, run_all_report, run_all_start,
+};
 mod workspace_recovery;
 pub use workspace_recovery::{
     RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
@@ -167,7 +171,7 @@ pub use assistant::{
 };
 mod query_preferences;
 pub use query_preferences::{
-    query_preference_limits, query_preferences_get, query_preferences_set, run_all_step_policy,
+    query_preference_limits, query_preferences_get, query_preferences_set,
 };
 mod templates;
 pub use templates::*;
@@ -1623,9 +1627,31 @@ pub mod ffi {
         max_connection_timeout_seconds: u32,
         default_stop_on_first_error: bool,
     }
-    #[derive(Default)]
+    enum RunAllEventDto {
+        MoreRows,
+        NextResult,
+        Succeeded,
+        Failed,
+        StopRequested,
+        Interrupted,
+    }
+    enum RunAllEffectDto {
+        None,
+        Submit,
+        ReadRest,
+        OpenNextResult,
+        End,
+        EndEarly,
+        Refused,
+    }
+    struct RunAllStatementDto {
+        sql: String,
+        label: String,
+    }
     struct RunAllStepDto {
-        stop: bool,
+        effect: RunAllEffectDto,
+        sql: String,
+        label: String,
         message: String,
     }
     #[derive(Default)]
@@ -3010,7 +3036,19 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn query_preference_limits() -> QueryPreferenceLimitsDto;
-        fn run_all_step_policy(stop_on_first_error: bool, failed: bool) -> RunAllStepDto;
+        type RustRunAll;
+        fn run_all_new() -> Box<RustRunAll>;
+        fn run_all_active(run: &RustRunAll) -> bool;
+        fn run_all_can_stop(run: &RustRunAll) -> bool;
+        fn run_all_start(
+            run: &mut RustRunAll,
+            statements: Vec<RunAllStatementDto>,
+        ) -> RunAllStepDto;
+        fn run_all_report(
+            run: &mut RustRunAll,
+            reported: RunAllEventDto,
+            stop_on_error: bool,
+        ) -> RunAllStepDto;
         fn appearance_layout_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn appearance_layout_set(
             engine: &mut BridgeEngine,
@@ -3390,6 +3428,7 @@ pub mod ffi {
         ) -> Submit;
         fn fetch_page(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn fetch_page_at(engine: &mut BridgeEngine, query: u64, index: u64) -> Submit;
+        fn read_remaining_rows(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn apply_result_view(
             engine: &mut BridgeEngine,
             query: u64,
@@ -3836,6 +3875,13 @@ pub fn fetch_page(engine: &mut BridgeEngine, query: u64) -> ffi::Submit {
 pub fn fetch_page_at(engine: &mut BridgeEngine, query: u64, index: u64) -> ffi::Submit {
     submit(engine, |e| {
         e.fetch_page_at(unpack(query), index)
+            .map(|()| query)
+            .map_err(|e| e.to_string())
+    })
+}
+pub fn read_remaining_rows(engine: &mut BridgeEngine, query: u64) -> ffi::Submit {
+    submit(engine, |e| {
+        e.read_remaining_rows(unpack(query))
             .map(|()| query)
             .map_err(|e| e.to_string())
     })

@@ -25,6 +25,11 @@ class NavigatorSqlWorkspaceTest : public QObject {
     void sqlToolbarInsetsControls();
     void runModesRunCurrentStatementOrWholeDocument();
     void runAllShowsOneResultTabPerStatement();
+    void runAllContinuesAfterAResultWithMorePages();
+    void runAllKeepsRunBlockedUntilTheLastStatementEnds();
+    void runAllRunsEachStatementWhileTheUserPressesRun();
+    void stopEndsRunAllAndSaysHowManyStatementsDidNotRun();
+    void runAllSurvivesTheEndOfAnotherConnection();
     void explainShowsThePlanWithoutRunningTheStatement();
     void runAndMeasureTimesEachStepAndCanStop();
     void runSqlFileReportsEachFailedStatement();

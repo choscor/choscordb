@@ -638,6 +638,12 @@ std::optional<quint64> EngineAdapter::nextResultSet(quint64 query) {
     }
     return reply.id;
 }
+bool EngineAdapter::readRemainingRows(quint64 query) {
+    auto reply = read_remaining_rows(*d_->engine, query);
+    if (!reply.accepted)
+        emit commandFailed(fromRust(reply.error));
+    return reply.accepted;
+}
 void EngineAdapter::requestMetadataPage(quint64 connection, const QString& parent,
                                         quint64 requestToken, quint64 offset, bool fresh) {
     const auto bytes = parent.toUtf8();

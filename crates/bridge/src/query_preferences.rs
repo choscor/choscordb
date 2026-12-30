@@ -1,5 +1,5 @@
 use crate::{BridgeEngine, ffi, submit};
-use choscordb_core::{QueryPreferences, RunAllStep};
+use choscordb_core::QueryPreferences;
 use choscordb_driver_api::PageSize;
 pub(crate) fn dto(value: QueryPreferences) -> ffi::QueryPreferencesDto {
     ffi::QueryPreferencesDto {
@@ -21,18 +21,6 @@ pub fn query_preference_limits() -> ffi::QueryPreferenceLimitsDto {
         default_connection_timeout_seconds: choscordb_core::DEFAULT_CONNECTION_TIMEOUT_SECONDS,
         max_connection_timeout_seconds: choscordb_core::MAX_CONNECTION_TIMEOUT_SECONDS,
         default_stop_on_first_error: choscordb_core::DEFAULT_STOP_ON_FIRST_ERROR,
-    }
-}
-pub fn run_all_step_policy(stop_on_first_error: bool, failed: bool) -> ffi::RunAllStepDto {
-    match choscordb_core::run_all_step(stop_on_first_error, failed) {
-        RunAllStep::Next => ffi::RunAllStepDto {
-            stop: false,
-            message: String::new(),
-        },
-        RunAllStep::Stop { message } => ffi::RunAllStepDto {
-            stop: true,
-            message: message.into(),
-        },
     }
 }
 pub fn query_preferences_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
