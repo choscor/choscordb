@@ -49,6 +49,13 @@ pub(crate) fn in_use(error: DriverError) -> DriverError {
     )
 }
 
+pub(crate) fn data_file_refused() -> DriverError {
+    DriverError::new(
+        ErrorKind::Unsupported,
+        "A limited connection cannot read a CSV or Parquet file, because DuckDB must then block all files. Load the file into a DuckDB database first.",
+    )
+}
+
 pub(crate) fn open_beside_confined<T>(open: impl Fn() -> Result<T>) -> Result<T> {
     let deadline = Instant::now() + LIMIT;
     loop {

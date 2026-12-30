@@ -89,6 +89,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_assistant.cpp
   desktop/bridge/engine_adapter_events.cpp
   desktop/bridge/engine_adapter_values.cpp
+  desktop/bridge/engine_adapter_data_files.cpp
   desktop/bridge/engine_adapter_databases.cpp
   desktop/bridge/engine_adapter_graph.cpp
   desktop/bridge/engine_adapter_plan.cpp
@@ -155,6 +156,8 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/structure_editor_dialog/structure_editor_dialog.cpp
   desktop/widgets/database_action_dialog/database_action_dialog.cpp
   desktop/widgets/value_preview_dialog/value_preview_dialog.cpp
+  desktop/widgets/driver_engine/driver_engine_dialog.cpp
+  desktop/widgets/driver_engine/driver_engine_status.cpp
   desktop/widgets/profile_dialog/profile_dialog.cpp
   desktop/widgets/profile_dialog/profile_dialog_actions.cpp
   desktop/widgets/profile_dialog/profile_dialog_form.cpp
@@ -186,6 +189,8 @@ choscordb_add_library(choscordb-desktop
   desktop/app/query_workspace_feedback.cpp
   desktop/app/main_window_feedback.cpp
   desktop/app/main_window_diagnostics.cpp
+  desktop/app/main_window_browse.cpp
+  desktop/app/main_window_data_files.cpp
   desktop/app/main_window_databases.cpp
   desktop/app/main_window_quick_search.cpp
   desktop/app/main_window_ui.cpp

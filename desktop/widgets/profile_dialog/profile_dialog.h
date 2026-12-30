@@ -12,9 +12,9 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QCheckBox;
-class QProgressBar;
 class QSpinBox;
 namespace choscordb {
+class DriverEngineStatus;
 class SshHostKeyDialog;
 class ToastRegion;
 namespace design {
@@ -59,8 +59,6 @@ class ProfileDialog final : public DialogShell {
     void readTlsDraft(SavedProfile& profile) const;
     void updateTlsControls();
     void createEngineControls();
-    void showDriverEngine(const DriverEngine& engine);
-    void updateDriverEngine();
     bool isSaved(const QString& id) const;
     void updateTitle();
     void createTrustControls();
@@ -134,11 +132,8 @@ class ProfileDialog final : public DialogShell {
     QHash<QWidget*, Tab> rowTabs_;
     QPointer<QWidget> focusBeforeWork_;
     QList<QWidget*> fileRows_, serverRows_, sshRows_;
-    QLabel* engineText_ = nullptr;
-    QProgressBar* engineProgress_ = nullptr;
+    DriverEngineStatus* engineStatus_ = nullptr;
     QPushButton* engineAction_ = nullptr;
-    QTimer* enginePoll_ = nullptr;
-    DriverEngine engine_;
     QLineEdit *name_, *path_, *host_, *database_, *user_, *password_;
     QComboBox *driver_, *connectBy_, *sshAuthentication_;
     QCheckBox *readOnly_, *saveCredentials_;
