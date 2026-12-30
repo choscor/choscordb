@@ -122,5 +122,5 @@ pub fn explained_statement(sql: &str, dialect: SqlDialect) -> Option<&str> {
     if code.next_if(|token| token.kind == Kind::Open).is_some() {
         code.by_ref().find(|token| token.kind == Kind::Close)?;
     }
-    code.next().map(|token| &sql[token.start..])
+    sql.get(code.next()?.start..)
 }
