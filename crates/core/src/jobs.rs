@@ -70,7 +70,7 @@ impl Jobs {
             | Event::TableImportFailed { import: id, .. }
             | Event::SqlFileFinished { run: id, .. }
             | Event::SqlFileFailed { run: id, .. }
-            | Event::BackupFinished { run: id }
+            | Event::BackupFinished { run: id, .. }
             | Event::BackupFailed { run: id, .. } => *id,
             Event::DataSearch { search, update } => {
                 let updates = self.running.get_mut(*search)?.updates.as_mut()?;

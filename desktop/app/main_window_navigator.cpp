@@ -404,6 +404,11 @@ void MainWindow::searchData(quint64 connection, const QList<DataSearchPathStep>&
     }
     dataSearch_->showScopes(EngineAdapter::dataSearchScopes(path));
 }
+void MainWindow::connectDatabaseJobs() {
+    connect(workspace_, &QueryWorkspace::databaseRestored, this, [this](quint64 connection) {
+        refreshNavigatorAfterChange(connection, {}, tr("Restore ended"));
+    });
+}
 void MainWindow::attachTabsToConnection(quint64 connection) {
     const auto profileId = workspace_->profileIdForConnection(connection);
     const auto label = workspace_->liveConnectionLabel(connection);

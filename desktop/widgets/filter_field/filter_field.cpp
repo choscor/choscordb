@@ -6,8 +6,14 @@
 
 namespace choscordb {
 
-FilterField::FilterField(QWidget* parent)
+FilterField::FilterField(QWidget* parent, design::FieldSize size)
     : QLineEdit(parent), clear_(design::createDismissButton(tr("Clear filter"), this)) {
+    design::setFieldSize(*this, size);
+    if (size == design::FieldSize::Small) {
+        const int side = design::dimension(design::Dimension::ControlExtraSmall);
+        clear_->setButtonSize(design::ButtonSize::IconExtraSmall);
+        clear_->setFixedSize(side, side);
+    }
     delay_.setSingleShot(true);
     delay_.setInterval(EngineAdapter::filterDelayMs());
     clear_->setObjectName("filterFieldClear");
@@ -37,7 +43,9 @@ void FilterField::showClear(bool visible) {
 }
 
 void FilterField::placeClear() {
-    clear_->move(width() - clear_->width() - design::spacing(design::Spacing::Two),
+    const auto inset = design::fieldSize(*this) == design::FieldSize::Small ? design::Spacing::One
+                                                                            : design::Spacing::Two;
+    clear_->move(width() - clear_->width() - design::spacing(inset),
                  (height() - clear_->height()) / 2);
 }
 

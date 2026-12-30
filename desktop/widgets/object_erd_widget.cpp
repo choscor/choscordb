@@ -124,7 +124,7 @@ ObjectErdWidget::ObjectErdWidget(QWidget* parent)
     auto* searchLayout = new QHBoxLayout(searchBar_);
     searchLayout->setContentsMargins(0, 0, 0, 0);
     searchLayout->setSpacing(spacing(design::Spacing::Two));
-    search_ = new FilterField(searchBar_);
+    search_ = new FilterField(searchBar_, design::FieldSize::Small);
     search_->setObjectName("objectErdSearch");
     search_->setPlaceholderText(tr("Find a table…"));
     search_->setAccessibleName(tr("Find a table in the diagram"));

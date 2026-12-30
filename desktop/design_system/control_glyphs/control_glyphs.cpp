@@ -1,4 +1,5 @@
 #include "design_system/control_glyphs/control_glyphs.h"
+#include "design_system/field/field.h"
 #include "design_system/icons.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/style/scoped_theme.h"
@@ -14,6 +15,20 @@
 #include <QStyleOption>
 
 namespace choscordb::design::detail {
+namespace {
+void paintComboCaret(QPainter& painter, const QComboBox& combo, const QColor& color) {
+    const bool compact = fieldSize(combo) == FieldSize::Small;
+    const int size = dimension(compact ? Dimension::IconSmall : Dimension::Icon);
+    const int inset = spacing(compact ? Spacing::Two : Spacing::Three);
+    QRect caret(0, (combo.height() - size) / 2, size, size);
+    if (combo.layoutDirection() == Qt::RightToLeft)
+        caret.moveLeft(inset);
+    else
+        caret.moveRight(combo.width() - 1 - inset);
+    painter.setOpacity(combo.isEnabled() ? 1.0 : 0.5);
+    themedIcon(Icon::CaretUpDown, color, size).paint(&painter, caret);
+}
+}
 class ControlGlyphOverlay final : public QWidget {
   public:
     explicit ControlGlyphOverlay(QWidget* owner) : QWidget(owner) {
@@ -63,15 +78,7 @@ class ControlGlyphOverlay final : public QWidget {
             painter.restore();
         };
         if (auto* combo = qobject_cast<QComboBox*>(owner)) {
-            const int size = dimension(Dimension::Icon);
-            const int inset = spacing(Spacing::Three);
-            QRect caret(0, (combo->height() - size) / 2, size, size);
-            if (combo->layoutDirection() == Qt::RightToLeft)
-                caret.moveLeft(inset);
-            else
-                caret.moveRight(combo->width() - 1 - inset);
-            painter.setOpacity(combo->isEnabled() ? 1.0 : 0.5);
-            themedIcon(Icon::CaretUpDown, color, size).paint(&painter, caret);
+            paintComboCaret(painter, *combo, color);
         } else if (auto* spin = qobject_cast<QAbstractSpinBox*>(owner)) {
             if (spin->buttonSymbols() == QAbstractSpinBox::NoButtons) {
                 return;

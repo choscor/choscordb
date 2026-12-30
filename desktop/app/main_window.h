@@ -127,6 +127,7 @@ class MainWindow final : public QMainWindow {
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
+    void connectDatabaseJobs();
     void attachTabsToConnection(quint64 connection);
     void connectDiagnostics();
     void showInternalFaults();

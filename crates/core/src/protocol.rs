@@ -258,6 +258,7 @@ pub enum Event {
     },
     BackupFinished {
         run: ExportId,
+        kept: Option<std::path::PathBuf>,
     },
     BackupFailed {
         run: ExportId,

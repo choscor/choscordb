@@ -89,6 +89,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     showInternalFaults();
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
+    connectDatabaseJobs();
     initializePins(ui);
     keepMenuItemsInTheirMenus(*menuBar());
     constructing_ = false;
