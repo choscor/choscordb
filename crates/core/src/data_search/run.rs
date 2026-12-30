@@ -125,6 +125,8 @@ impl Runner {
         let opener = self.search.opener.clone().ok_or_else(|| {
             unsupported("This database has only one connection, so a search cannot run beside it.")
         })?;
+        self.sent_at = Instant::now();
+        announce(&self.search.events, self.search.id).await;
         let session = self
             .search
             .stops
