@@ -9,6 +9,14 @@ fn invalid(message: impl ToString) -> DriverError {
 const CONDITION_START: &str = "SELECT CASE WHEN (";
 const MAX_LISTED_COLUMNS: usize = 6;
 
+fn closing_quote(token: &str) -> Option<char> {
+    match token.chars().next()? {
+        '[' => Some(']'),
+        quote @ ('\'' | '"' | '`') => Some(quote),
+        _ => None,
+    }
+}
+
 fn condition_error(error: rusqlite::Error, condition: &str, columns: &[Column]) -> DriverError {
     let rusqlite::Error::SqlInputError { msg, offset, .. } = error else {
         return invalid(error);
@@ -37,6 +45,16 @@ fn condition_error(error: rusqlite::Error, condition: &str, columns: &[Column]) 
         .and_then(|rest| rest.strip_suffix("\": syntax error"))
     {
         format!("The condition is not correct near \"{token}\". Correct it and retry.")
+    } else if let Some(token) = msg
+        .strip_prefix("unrecognized token: \"")
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        match closing_quote(token) {
+            Some(quote) => format!("A quoted text has no end. Add {quote} after the text."),
+            None => {
+                format!("The condition is not correct near \"{token}\". Correct it and retry.")
+            }
+        }
     } else {
         format!("The condition is not correct: {msg}. Correct it and retry.")
     })
@@ -467,6 +485,18 @@ mod tests {
                 "id = = 1",
                 "The condition is not correct near \"=\". Correct it and retry.",
             ),
+            (
+                "city = 'open",
+                "A quoted text has no end. Add ' after the text.",
+            ),
+            (
+                "[city = 1",
+                "A quoted text has no end. Add ] after the text.",
+            ),
+            (
+                "id = #",
+                "The condition is not correct near \"#\". Correct it and retry.",
+            ),
         ] {
             let error = message(condition, &names);
             assert!(error.contains(expected), "{condition}: {error}");
@@ -478,6 +508,10 @@ mod tests {
             "abs() = 1",
             "id IN (1",
             "id) = 1",
+            "city = 'open",
+            "city = \"open",
+            "`city = 1",
+            "[city = 1",
         ] {
             let error = message(condition, &names);
             assert!(!error.contains("__filter_schema"), "{condition}: {error}");

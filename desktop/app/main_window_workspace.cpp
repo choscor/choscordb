@@ -119,8 +119,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     return;
                 if (partial && !partialShown)
                     resultFooter->showNotice(
-                        tr("Suggestions use loaded navigator objects. Expand nodes for more "
-                           "names; large catalogs may be limited."),
+                        tr("Suggestions do not include every name, because this catalog is large."),
                         EngineAdapter::panelNoticeMs());
                 partialShown = partial;
             });

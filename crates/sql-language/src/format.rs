@@ -298,9 +298,8 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
                 _ => {
                     while i < b.len()
                         && b"+-*/<>=~!@#%^&|:?".contains(&b[i])
-                        && !b[i..].starts_with(b"--")
-                        && !b[i..].starts_with(b"/*")
-                        && !dialect.hash_comment(b, i)
+                        && !starts_comment(b, i, dialect)
+                        && !starts_parameter(b, i)
                     {
                         i += 1;
                     }
@@ -319,6 +318,18 @@ pub(crate) fn lex(sql: &str, dialect: SqlDialect) -> Result<Vec<Token<'_>>, Edit
         });
     }
     Ok(tokens)
+}
+
+fn starts_comment(b: &[u8], i: usize, dialect: SqlDialect) -> bool {
+    b.get(i..)
+        .is_some_and(|rest| rest.starts_with(b"--") || rest.starts_with(b"/*"))
+        || dialect.hash_comment(b, i)
+}
+
+fn starts_parameter(b: &[u8], i: usize) -> bool {
+    b.get(i) == Some(&b':')
+        && i.checked_sub(1).and_then(|before| b.get(before)) != Some(&b':')
+        && b.get(i + 1).is_some_and(|next| word_byte(*next))
 }
 
 fn word_follows(b: &[u8], i: usize) -> bool {
@@ -446,6 +457,10 @@ impl<'a> Writer<'a> {
             }
         }
     }
+}
+
+pub(crate) fn reserved(text: &str) -> bool {
+    upper_text(text).is_some()
 }
 
 fn upper_text(text: &str) -> Option<&'static str> {
