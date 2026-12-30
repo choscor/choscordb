@@ -2,6 +2,7 @@ use choscordb_driver_api::{
     Connection, ConnectionOptions, DatabaseDriver, GridEditDriver, OracleService, Secret, TlsMode,
 };
 use choscordb_export::SqlDialect;
+use std::sync::Arc;
 
 pub struct Server {
     pub dialect: SqlDialect,
@@ -9,7 +10,19 @@ pub struct Server {
     pub connection: Box<dyn Connection>,
 }
 
-async fn open(driver: &dyn DatabaseDriver, options: ConnectionOptions) -> Server {
+pub struct Fixture {
+    pub driver: Arc<dyn DatabaseDriver>,
+    pub options: ConnectionOptions,
+}
+
+fn with(driver: impl DatabaseDriver + 'static, options: ConnectionOptions) -> Fixture {
+    Fixture {
+        driver: Arc::new(driver),
+        options,
+    }
+}
+
+pub async fn open(Fixture { driver, options }: Fixture) -> Server {
     let editing = GridEditDriver::from_id(driver.id()).expect("the driver has an edit dialect");
     Server {
         dialect: editing.into(),
@@ -26,15 +39,15 @@ fn fixture(variable: &str) -> String {
         .unwrap_or_else(|_| panic!("{variable} must name a disposable test server"))
 }
 
-pub async fn sqlite() -> Server {
+pub fn sqlite() -> Fixture {
     let options = ConnectionOptions::Sqlite {
         path: ":memory:".into(),
         read_only: false,
     };
-    open(&choscordb_driver_sqlite::SqliteDriver, options).await
+    with(choscordb_driver_sqlite::SqliteDriver, options)
 }
 
-pub async fn postgres(variable: &str) -> Server {
+pub fn postgres(variable: &str) -> Fixture {
     let fixture = fixture(variable);
     let setting = |name: &str| {
         fixture
@@ -66,7 +79,7 @@ pub async fn postgres(variable: &str) -> Server {
         tls_identity: None,
         ssh: None,
     };
-    open(&choscordb_driver_postgres::PostgresDriver, options).await
+    with(choscordb_driver_postgres::PostgresDriver, options)
 }
 
 fn port(variable: &str, default: u16) -> u16 {
@@ -95,18 +108,18 @@ fn mysql_options(port: u16, database: &str, secret: Option<&str>) -> ConnectionO
 
 const FIXTURE_SECRET: &str = "choscordb-test-password";
 
-pub async fn mysql() -> Server {
+pub fn mysql() -> Fixture {
     let port = port("CHOSCORDB_MYSQL_PORT", 33306);
     let options = mysql_options(port, "choscordb_test", Some(FIXTURE_SECRET));
-    open(&choscordb_driver_mysql::MysqlDriver, options).await
+    with(choscordb_driver_mysql::MysqlDriver, options)
 }
 
-pub async fn tidb() -> Server {
+pub fn tidb() -> Fixture {
     let options = mysql_options(port("CHOSCORDB_TEST_TIDB_PORT", 4000), "test", None);
-    open(&choscordb_driver_mysql::MysqlDriver, options).await
+    with(choscordb_driver_mysql::MysqlDriver, options)
 }
 
-pub async fn mariadb() -> Server {
+pub fn mariadb() -> Fixture {
     let options = ConnectionOptions::Mariadb {
         host: "127.0.0.1".into(),
         port: port("CHOSCORDB_MARIADB_PORT", 33307),
@@ -124,7 +137,7 @@ pub async fn mariadb() -> Server {
         tls_identity: None,
         ssh: None,
     };
-    open(&choscordb_driver_mysql::MariadbDriver, options).await
+    with(choscordb_driver_mysql::MariadbDriver, options)
 }
 
 struct Address {
@@ -150,7 +163,7 @@ fn address(variable: &str) -> Address {
     }
 }
 
-pub async fn sqlserver() -> Server {
+pub fn sqlserver() -> Fixture {
     let address = address("CHOSCORDB_TEST_SQLSERVER");
     let options = ConnectionOptions::SqlServer {
         host: address.host,
@@ -169,11 +182,11 @@ pub async fn sqlserver() -> Server {
         tls_identity: None,
         ssh: None,
     };
-    open(&choscordb_driver_mssql::SqlServerDriver, options).await
+    with(choscordb_driver_mssql::SqlServerDriver, options)
 }
 
-pub async fn oracle() -> Server {
-    let address = address("CHOSCORDB_TEST_ORACLE");
+pub fn oracle(variable: &str) -> Fixture {
+    let address = address(variable);
     let options = ConnectionOptions::Oracle {
         host: address.host,
         port: address.port,
@@ -191,23 +204,22 @@ pub async fn oracle() -> Server {
         tls_identity: None,
         ssh: None,
     };
-    open(&choscordb_driver_oracle::OracleDriver, options).await
+    with(choscordb_driver_oracle::OracleDriver, options)
 }
 
-pub async fn duckdb() -> Server {
+pub fn duckdb() -> Fixture {
     let library = fixture("CHOSCORDB_TEST_DUCKDB_LIBRARY");
     let options = ConnectionOptions::Duckdb {
         path: ":memory:".into(),
         read_only: false,
     };
-    open(
-        &choscordb_driver_duckdb::DuckDbDriver::new(Some(library.into())),
+    with(
+        choscordb_driver_duckdb::DuckDbDriver::new(Some(library.into())),
         options,
     )
-    .await
 }
 
-pub async fn clickhouse() -> Server {
+pub fn clickhouse() -> Fixture {
     let address = address("CHOSCORDB_TEST_CLICKHOUSE");
     let options = ConnectionOptions::ClickHouse {
         host: address.host,
@@ -226,5 +238,5 @@ pub async fn clickhouse() -> Server {
         tls_identity: None,
         ssh: None,
     };
-    open(&choscordb_driver_clickhouse::ClickHouseDriver, options).await
+    with(choscordb_driver_clickhouse::ClickHouseDriver, options)
 }

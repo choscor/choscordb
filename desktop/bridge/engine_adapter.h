@@ -4,9 +4,12 @@
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
+#include "bridge/panel_types.h"
 #include "bridge/profile_states.h"
 #include "bridge/recovery_hint.h"
+#include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
+#include "bridge/saved_profile.h"
 #include "bridge/sql_text_types.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
@@ -293,53 +296,9 @@ enum class QueryEvent : uint8_t {
     Disconnect,
     Reset
 };
-enum class PanelKind : uint8_t {
-    SavedSql,
-    History,
-    Pins,
-    Objects,
-    ObjectDetails,
-    Diagram,
-    QuickSearch,
-    Connections,
-    Welcome,
-    ObjectSelection
-};
-enum class PanelState : uint8_t {
-    Idle,
-    Loading,
-    Ready,
-    Empty,
-    NoMatch,
-    Failed,
-    Disconnected,
-    Incomplete,
-    Unsupported
-};
-enum class PanelWork : uint8_t { None, Loading, Clearing, Saving };
-struct PanelFacts {
-    bool failed = false;
-    PanelWork work = PanelWork::None;
-    bool loaded = false;
-    bool hasRows = false;
-    bool filtered = false;
-    bool paged = false;
-    bool disconnected = false;
-};
 struct PanelObservation {
     PanelState state = PanelState::Idle;
     Presentation presentation;
-};
-enum class PanelEvent : uint8_t {
-    Load,
-    LoadedRows,
-    LoadedNone,
-    LoadedPartial,
-    LoadUnsupported,
-    LoadFailed,
-    FilterMatched,
-    FilterMissed,
-    Disconnect
 };
 enum class ExportState : uint8_t {
     Idle,
@@ -449,7 +408,7 @@ struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
 };
 enum class RunScope { Current, All };
-enum class GatedJob { Backup, Restore, SqlFile };
+enum class GatedJob { Backup, Restore, Migration, SqlFile };
 enum class MetadataAvailability { Available, Unsupported, Unavailable };
 struct ObjectProperty {
     QString name, value;
@@ -486,6 +445,9 @@ struct ObjectGraph {
     QStringList warnings;
     QList<ObjectGraphTable> tables;
     QList<ObjectGraphEdge> edges;
+    QList<RelatedTable> related;
+    PanelState relatedState = PanelState::Idle;
+    QString relatedDetail;
 };
 class EngineAdapter final : public QObject {
     Q_OBJECT
@@ -656,6 +618,12 @@ class EngineAdapter final : public QObject {
                                       const QString& driver, const QString& sqlMode,
                                       const QString& mode, QString* error);
     static BackupForm backupForm(const QString& driver, bool restore);
+    static QStringList migrationLimits();
+    static bool migrationCopies(const TableExportObject& object);
+    static QString migrationError(const QList<TableExportObject>& tables);
+    std::optional<quint64> startMigration(quint64 source, quint64 target,
+                                          const QList<TableExportObject>& tables,
+                                          QString* error = nullptr);
     std::optional<quint64> startBackup(quint64 connection, const BackupRequest& request,
                                        QString* error);
     static QString structureUnavailableReason(const QString& kind, const QString& subtype);
@@ -702,6 +670,7 @@ class EngineAdapter final : public QObject {
                                                     const QString& draft, const QString& column,
                                                     const Cell& value,
                                                     CellFilterOperator operation);
+    static QList<RelatedRows> relatedRows(const QList<RelatedTable>& tables, const SourceRow& row);
     static bool foreignKeyValueFilterable(const Cell& value);
     static std::optional<QString> foreignKeyPredicate(const QString& targetColumn,
                                                       const Cell& value);
@@ -749,6 +718,7 @@ class EngineAdapter final : public QObject {
     static Presentation exportPresentation(ExportState state, const QString& detail = {});
     static Presentation importPresentation(ExportState state, const QString& detail = {});
     static Presentation sqlFilePresentation(ExportState state, const QString& detail = {});
+    static Presentation migrationPresentation(ExportState state, const QString& detail = {});
     static Presentation backupPresentation(ExportState state, bool restore,
                                            const QString& detail = {});
     static Transition<ExportState> exportTransition(ExportState state, ExportEvent event);

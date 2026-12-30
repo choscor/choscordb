@@ -36,6 +36,10 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod related_rows;
+pub use related_rows::{
+    RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
+};
 mod row_panel;
 pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
 mod workspace_recovery;
@@ -67,6 +71,7 @@ pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
 mod closing_question;
+mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
@@ -76,6 +81,7 @@ pub use data_search::{
     data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
     start_data_search,
 };
+pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -98,12 +104,12 @@ pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
-    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    plan_presentation, plan_transition, profile_form_transition, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
+    panel_observation, panel_presentation, panel_transition, pending_changes_text,
+    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -218,6 +224,7 @@ pub use update::{
         json_cell_readiness_policy,
         json_page_readiness_policy,
         json_row_readiness_policy,
+        migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
@@ -494,6 +501,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        Migration,
         SqlFile,
     }
     #[derive(Debug)]
@@ -1153,6 +1161,7 @@ pub mod ffi {
         Connections,
         Welcome,
         ObjectSelection,
+        RelatedRows,
     }
     #[derive(Debug, Default)]
     enum PanelStateDto {
@@ -1706,12 +1715,43 @@ pub mod ffi {
         source_columns: Vec<String>,
         target_columns: Vec<String>,
     }
+    #[derive(Default)]
+    struct RelatedTableDto {
+        object: String,
+        qualified_name: String,
+        name: String,
+        source_columns: Vec<String>,
+        target_columns: Vec<String>,
+    }
+    #[derive(Default)]
+    struct RelatedRowsDto {
+        filter: String,
+        summary: String,
+        gap: String,
+    }
+    #[derive(Debug)]
+    enum RelatedRowsEffectDto {
+        None,
+        Request,
+        ShowTables,
+        ShowRow,
+        ShowFailure,
+        Hide,
+    }
+    struct RelatedRowsStepDto {
+        effect: RelatedRowsEffectDto,
+        token: u64,
+        error: String,
+    }
     struct ObjectGraphDto {
         availability: GraphAvailabilityDto,
         reason: String,
         warnings: Vec<String>,
         tables: Vec<GraphTableDto>,
         edges: Vec<GraphEdgeDto>,
+        related: Vec<RelatedTableDto>,
+        related_state: PanelStateDto,
+        related_detail: String,
     }
     #[derive(Default)]
     struct BridgeEvent {
@@ -2652,6 +2692,25 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustRelatedRows;
+        fn related_rows_new() -> Box<RustRelatedRows>;
+        fn related_rows_choose(
+            panel: &mut RustRelatedRows,
+            connection: u64,
+            object: &str,
+            result: u64,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_reply(
+            panel: &mut RustRelatedRows,
+            token: u64,
+            loaded: bool,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_policy(
+            tables: Vec<RelatedTableDto>,
+            stored: bool,
+            columns: Vec<String>,
+            cells: Vec<CellDto>,
+        ) -> Vec<RelatedRowsDto>;
         type RustRowPanel;
         fn row_panel_new() -> Box<RustRowPanel>;
         fn row_panel_step(panel: &mut RustRowPanel, event: RowPanelEventDto) -> RowPanelStepDto;
@@ -2734,6 +2793,7 @@ pub mod ffi {
         ) -> PanelObservationDto;
         fn export_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn import_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
+        fn migration_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn sql_file_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn backup_presentation(
             state: ExportStateDto,
@@ -3343,6 +3403,15 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
+        fn migration_limits() -> Vec<String>;
+        fn migration_copies(object: &TableExportObjectDto) -> bool;
+        fn migration_error(tables: &[TableExportObjectDto]) -> String;
+        fn start_migration(
+            engine: &mut BridgeEngine,
+            source: u64,
+            target: u64,
+            tables: &[TableExportObjectDto],
+        ) -> Submit;
         fn data_search_modes() -> Vec<DataSearchModeDto>;
         fn data_search_time_limits() -> Vec<CodeLabelDto>;
         fn data_search_scopes(kinds: Vec<String>, names: Vec<String>) -> Vec<DataSearchScopeDto>;
@@ -5334,6 +5403,9 @@ impl Default for ffi::ObjectGraphDto {
             warnings: Vec::new(),
             tables: Vec::new(),
             edges: Vec::new(),
+            related: Vec::new(),
+            related_state: ffi::PanelStateDto::Idle,
+            related_detail: String::new(),
         }
     }
 }

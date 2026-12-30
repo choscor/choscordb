@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 899,
+    "event lines": 852,
     "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
@@ -43,7 +43,7 @@
     "prepare_object_action lines": 96
   },
   "crates/core/src/panel_machine.rs": {
-    "texts lines": 85
+    "texts lines": 78
   },
   "crates/core/src/profile_draft.rs": {
     "field_error lines": 131
@@ -229,7 +229,7 @@
   "crates/driver-postgres/src/lib.rs": {
     "CancelSignal::send_cancel lines": 85,
     "PostgresDriver::connect_native lines": 129,
-    "open_session lines": 106
+    "open_session lines": 94
   },
   "crates/driver-postgres/src/metadata.rs": {
     "group_children lines": 112,
@@ -398,7 +398,7 @@
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
     "NavigatorController::lookupObject lines": 151,
-    "NavigatorController::populateContextMenu lines": 299
+    "NavigatorController::populateContextMenu lines": 297
   },
   "desktop/app/navigator_controller_search.cpp": {
     "NavigatorController::advanceQuickObjectSearch lines": 122,
@@ -429,7 +429,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 393,
+    "QueryWorkspace::handleEvent lines": 371,
     "QueryWorkspace::showPage lines": 69
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -488,7 +488,7 @@
     "NavigatorModel::reconcileSaved lines": 81
   },
   "desktop/models/result_table_model.cpp": {
-    "ResultTableModel::cellData lines": 77
+    "ResultTableModel::cellData lines": 72
   },
   "desktop/models/result_table_model_json_bridge.cpp": {
     "ResultTableModel::evaluateJsonView lines": 87
@@ -553,7 +553,7 @@
     "StructureEditor::StructureEditor lines": 79
   },
   "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 112
+    "TableExportDialog::TableExportDialog lines": 106
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134

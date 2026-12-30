@@ -186,6 +186,7 @@ fn panel_kind(dto: ffi::PanelKindDto) -> Result<PanelKind, String> {
         D::Connections => PanelKind::Connections,
         D::Welcome => PanelKind::Welcome,
         D::ObjectSelection => PanelKind::ObjectSelection,
+        D::RelatedRows => PanelKind::RelatedRows,
         _ => return Err(unknown("panel kind", dto.repr)),
     })
 }
@@ -206,7 +207,7 @@ fn panel_state(dto: ffi::PanelStateDto) -> Result<PanelState, String> {
     })
 }
 
-fn panel_state_dto(state: PanelState) -> ffi::PanelStateDto {
+pub(crate) fn panel_state_dto(state: PanelState) -> ffi::PanelStateDto {
     use ffi::PanelStateDto as D;
     match state {
         PanelState::Idle => D::Idle,
@@ -356,6 +357,12 @@ pub fn import_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::Pre
         Ok(state) => presentation(export_machine::present_import(&state, detail)),
         Err(error) => invalid(error),
     }
+}
+
+pub fn migration_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::PresentationDto {
+    transfer_presentation(state, |state| {
+        choscordb_core::export_machine::present_migration(state, detail)
+    })
 }
 
 pub fn sql_file_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::PresentationDto {

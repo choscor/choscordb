@@ -1,4 +1,5 @@
 use super::{ffi, pack};
+use choscordb_core::related_rows::related_tables;
 use choscordb_core::{Event, restored_with_copy};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
@@ -45,6 +46,59 @@ pub(crate) fn value(cell: ffi::CellDto) -> std::result::Result<Value, ()> {
         },
         _ => return Err(()),
     })
+}
+fn graph_dto(graph: ObjectGraph, object: &ObjectId) -> ffi::ObjectGraphDto {
+    let cells = choscordb_core::schema_graph_layout(&graph);
+    let related = related_tables(&graph, object);
+    ffi::ObjectGraphDto {
+        availability: match graph.availability {
+            MetadataAvailability::Available => ffi::GraphAvailabilityDto::Available,
+            MetadataAvailability::Unsupported => ffi::GraphAvailabilityDto::Unsupported,
+            MetadataAvailability::Unavailable => ffi::GraphAvailabilityDto::Unavailable,
+        },
+        reason: graph.reason,
+        warnings: graph.warnings,
+        tables: graph
+            .tables
+            .into_iter()
+            .zip(cells)
+            .map(|(table, cell)| ffi::GraphTableDto {
+                column: cell.column,
+                row: cell.row,
+                group: cell.group.map_or(-1, i64::from),
+                id: table.id.0,
+                qualified_name: table.qualified_name,
+                columns: table
+                    .columns
+                    .into_iter()
+                    .map(|column| ffi::GraphColumnDto {
+                        name: column.name,
+                        database_type: column.database_type,
+                        primary_key: column.primary_key,
+                        foreign_key: column.foreign_key,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        edges: graph
+            .edges
+            .into_iter()
+            .map(|edge| ffi::GraphEdgeDto {
+                id: edge.id,
+                source_id: edge.source_id.0,
+                target_id: edge.target_id.0,
+                source_columns: edge.source_columns,
+                target_columns: edge.target_columns,
+            })
+            .collect(),
+        related: related
+            .tables
+            .into_iter()
+            .map(crate::related_rows::table_dto)
+            .collect(),
+        related_state: crate::screen_state::panel_state_dto(related.state),
+        related_detail: related.detail,
+    }
 }
 fn column(c: Column) -> ffi::ColumnDto {
     ffi::ColumnDto {
@@ -237,6 +291,54 @@ fn backup_finished(
     e.id = pack(run);
     e.object = kept.map(restored_with_copy).unwrap_or_default();
     "backup_finished"
+}
+
+fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
+    match event {
+        Event::BackupOutput { run, line } => {
+            e.id = pack(run);
+            e.object = line;
+            "backup_output"
+        }
+        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "backup_failed"
+        }
+        Event::MigrationProgress {
+            run,
+            table,
+            completed,
+            total,
+            rows,
+        } => {
+            e.id = pack(run);
+            e.object = table;
+            e.exported_tables = completed;
+            e.export_table_total = total;
+            e.exported_rows = rows;
+            "migration_progress"
+        }
+        Event::MigrationFinished {
+            run,
+            tables,
+            rows,
+            notes,
+        } => {
+            e.id = pack(run);
+            e.exported_tables = tables;
+            e.exported_rows = rows;
+            e.warnings = notes;
+            "migration_finished"
+        }
+        Event::MigrationFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "migration_failed"
+        }
+        _ => "unknown",
+    }
 }
 
 pub fn event(
@@ -662,17 +764,12 @@ pub fn event(
             error(&mut e, err);
             "sql_file_failed"
         }
-        Event::BackupOutput { run, line } => {
-            e.id = pack(run);
-            e.object = line;
-            "backup_output"
-        }
-        Event::BackupFinished { run, kept } => backup_finished(&mut e, run, kept.as_deref()),
-        Event::BackupFailed { run, error: err } => {
-            e.id = pack(run);
-            error(&mut e, err);
-            "backup_failed"
-        }
+        job @ (Event::BackupOutput { .. }
+        | Event::BackupFinished { .. }
+        | Event::BackupFailed { .. }
+        | Event::MigrationProgress { .. }
+        | Event::MigrationFinished { .. }
+        | Event::MigrationFailed { .. }) => database_job(&mut e, job),
         Event::TableImportProgress {
             import,
             rows,
@@ -1045,51 +1142,9 @@ pub fn event(
             graph,
         } => {
             e.id = pack(connection);
-            e.object = object.0;
             e.request_token = request_token;
-            let cells = choscordb_core::schema_graph_layout(&graph);
-            e.graph = ffi::ObjectGraphDto {
-                availability: match graph.availability {
-                    MetadataAvailability::Available => ffi::GraphAvailabilityDto::Available,
-                    MetadataAvailability::Unsupported => ffi::GraphAvailabilityDto::Unsupported,
-                    MetadataAvailability::Unavailable => ffi::GraphAvailabilityDto::Unavailable,
-                },
-                reason: graph.reason,
-                warnings: graph.warnings,
-                tables: graph
-                    .tables
-                    .into_iter()
-                    .zip(cells)
-                    .map(|(table, cell)| ffi::GraphTableDto {
-                        column: cell.column,
-                        row: cell.row,
-                        group: cell.group.map_or(-1, i64::from),
-                        id: table.id.0,
-                        qualified_name: table.qualified_name,
-                        columns: table
-                            .columns
-                            .into_iter()
-                            .map(|column| ffi::GraphColumnDto {
-                                name: column.name,
-                                database_type: column.database_type,
-                                primary_key: column.primary_key,
-                                foreign_key: column.foreign_key,
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-                edges: graph
-                    .edges
-                    .into_iter()
-                    .map(|edge| ffi::GraphEdgeDto {
-                        id: edge.id,
-                        source_id: edge.source_id.0,
-                        target_id: edge.target_id.0,
-                        source_columns: edge.source_columns,
-                        target_columns: edge.target_columns,
-                    })
-                    .collect(),
-            };
+            e.graph = graph_dto(graph, &object);
+            e.object = object.0;
             "object_graph"
         }
         Event::ObjectGraphFailed {

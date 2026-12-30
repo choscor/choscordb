@@ -23,12 +23,14 @@ struct Job {
 pub(crate) struct Jobs {
     running: Arena<Job>,
     owners: HashMap<(ConnectionId, Lane), ExportId>,
+    lenders: HashMap<ConnectionId, ExportId>,
     delayed: VecDeque<Event>,
 }
 
 impl Jobs {
     pub(crate) fn is_busy(&self, connection: ConnectionId, lane: Lane) -> bool {
         self.owners.contains_key(&(connection, lane))
+            || lane == Lane::Session && self.lenders.contains_key(&connection)
     }
     pub(crate) fn start(
         &mut self,
@@ -44,6 +46,9 @@ impl Jobs {
         });
         self.owners.insert(owner, id);
         (id, cancellation)
+    }
+    pub(crate) fn lend(&mut self, connection: ConnectionId, job: ExportId) {
+        self.lenders.insert(connection, job);
     }
     pub(crate) fn follow(
         &mut self,
@@ -70,6 +75,8 @@ impl Jobs {
             | Event::TableImportFailed { import: id, .. }
             | Event::SqlFileFinished { run: id, .. }
             | Event::SqlFileFailed { run: id, .. }
+            | Event::MigrationFinished { run: id, .. }
+            | Event::MigrationFailed { run: id, .. }
             | Event::BackupFinished { run: id, .. }
             | Event::BackupFailed { run: id, .. } => *id,
             Event::DataSearch { search, update } => {
@@ -84,6 +91,7 @@ impl Jobs {
         };
         if let Some(job) = self.running.remove(ended) {
             self.owners.remove(&job.owner);
+            self.lenders.retain(|_, lent| *lent != ended);
         }
         Some(event)
     }
@@ -94,12 +102,16 @@ impl Jobs {
         reason: &DriverError,
         event: Event,
     ) -> Event {
+        if lanes.contains(&Lane::Session) {
+            self.lenders.remove(&connection);
+        }
         for lane in lanes {
             let unfinished = self
                 .owners
                 .remove(&(connection, *lane))
                 .and_then(|id| Some((id, self.running.remove(id)?)));
             if let Some((id, job)) = unfinished {
+                self.lenders.retain(|_, lent| *lent != id);
                 job.cancellation.cancel();
                 self.delayed.push_back((job.failure)(id, reason.clone()));
             }

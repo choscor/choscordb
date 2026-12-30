@@ -10,7 +10,7 @@ mod clickhouse;
 pub use civil_time::{MICROS_PER_DAY, push_civil_date, push_clock_time};
 pub use clickhouse::{
     interval as clickhouse_interval, literal as clickhouse_literal,
-    value_type as clickhouse_value_type,
+    nullable_type as clickhouse_nullable_type, value_type as clickhouse_value_type,
 };
 mod data_files;
 pub use data_files::{DataFileFormat, data_file_format, data_file_patterns, data_file_table};
