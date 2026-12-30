@@ -93,48 +93,6 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             export_->show();
             export_->raise();
         });
-    const auto openDetail = [this](const QModelIndex& index) {
-        if (index.model() != model_ || widgets_.grid->model() != model_)
-            return;
-        const auto cell = model_->cellValue(index);
-        if (!cell)
-            return;
-        if (const auto* fallback = std::get_if<FallbackText>(&*cell)) {
-            if (!detail_)
-                detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
-            if (const auto error = detail_->openInlineValue(
-                    fallback->text.toUtf8(), tr("Read-only text · %1").arg(fallback->databaseType),
-                    false);
-                !error.isEmpty())
-                reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
-            return;
-        }
-        if (const auto* binary = std::get_if<QByteArray>(&*cell)) {
-            if (!detail_)
-                detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
-            const auto type =
-                model_->headerData(index.column(), Qt::Horizontal, ResultTableModel::HeaderTypeRole)
-                    .toString();
-            if (const auto error =
-                    detail_->openInlineValue(*binary, tr("Binary · %1").arg(type), true);
-                !error.isEmpty())
-                reportFailure(tr("Could not open the value"), error, RecoveryHint::Retry);
-            return;
-        }
-        if (!query_ || !queryAvailable())
-            return;
-        const auto value = model_->deferredValue(index);
-        if (!value)
-            return;
-        if (!detail_)
-            detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
-        detail_->openValue(*query_, value->handle,
-                           value->fallback ? tr("Read-only text · %1").arg(value->type)
-                                           : value->type,
-                           value->bytes);
-    };
-    connect(widgets_.grid, &QTableView::doubleClicked, this, openDetail);
-    connect(widgets_.grid, &QTableView::activated, this, openDetail);
     connect(model_, &ResultTableModel::pendingEditsChanged, this,
             &QueryWorkspace::pendingEditsChanged);
     connect(adapter_, &QObject::destroyed, this, [this] {
@@ -243,43 +201,8 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     if (widgets_.previousPage)
         connect(widgets_.previousPage, &QPushButton::clicked, this,
                 [this] { loadResultPage(false); });
-    widgets_.grid->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(widgets_.grid, &QTableView::customContextMenuRequested, this,
-            [this](const QPoint& point) {
-                QMenu menu(widgets_.grid);
-                menu.setToolTipsVisible(true);
-                const bool current = widgets_.grid->model() == model_ &&
-                                     widgets_.grid->selectionModel() &&
-                                     widgets_.grid->selectionModel()->model() == model_;
-                const bool selected = current && widgets_.grid->selectionModel()->hasSelection();
-                const QPersistentModelIndex clicked = widgets_.grid->indexAt(point);
-                menuTarget_ = current ? clicked : QPersistentModelIndex();
-                updateGridActions();
-                menu.addAction(gridAction(GridCommand::EditCell));
-                if (widgets_.addRow)
-                    appendSetValueMenu(menu, clicked, current);
-                appendQuickFilterActions(menu, clicked);
-                menu.addSeparator();
-                menu.addAction(gridAction(GridCommand::Copy));
-                appendCopyMenu(menu, current, selected);
-                if (widgets_.addRow) {
-                    menu.addAction(gridAction(GridCommand::PasteCells));
-                    menu.addSeparator();
-                    for (auto command : {GridCommand::AddRow, GridCommand::DuplicateRow,
-                                         GridCommand::DeleteRows, GridCommand::RestoreRows})
-                        menu.addAction(gridAction(command));
-                }
-                menu.addSeparator();
-                appendJsonViewActions(menu, clicked, current);
-                if (widgets_.addRow)
-                    appendSaveValueAction(menu, clicked, current);
-                const QPointer<QueryWorkspace> self(this);
-                design::execContextMenu(menu, widgets_.grid->viewport()->mapToGlobal(point));
-                if (!self)
-                    return;
-                menuTarget_.reset();
-                updateGridActions();
-            });
+    setupCellView(*widgets_.grid);
+    setupRowPanel();
     updateActions();
 }
 QueryWorkspace::~QueryWorkspace() {
@@ -735,7 +658,7 @@ void QueryWorkspace::updateActions() {
         !perDocumentResults || standalonePage ||
         (resultEditor_ && resultEditor_ == editor &&
          editor->property("resultStatus").toMap().value("source").toString() == resultOrigin_);
-    widgets_.grid->setVisible(displayedResult);
+    showCellViews(displayedResult);
     widgets_.run->setEnabled(connected && !inFlight && querySettings_->isReady());
     widgets_.runAll->setEnabled(widgets_.run->isEnabled());
     if (widgets_.explain)
@@ -812,6 +735,7 @@ void QueryWorkspace::updateResultHeader(bool displayedResult, bool inFlight) {
     if (!widgets_.header)
         return;
     show(filterBar_, filterBar_->inUse());
+    show(widgets_.rowPanelToggle, query_ && columns);
     show(widgets_.exportResult, query_ && columns);
     widgets_.header->setVisible(columns || !widgets_.messages->document()->isEmpty() ||
                                 filterBar_->inUse());

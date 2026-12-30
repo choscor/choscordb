@@ -79,7 +79,7 @@ fn bound_graph_payload(graph: &mut ObjectGraph) -> Result<()> {
     Ok(())
 }
 
-fn graph_id(schema: &str, table: &str) -> ObjectId {
+pub(crate) fn graph_id(schema: &str, table: &str) -> ObjectId {
     ObjectId(serde_json::to_string(&[schema, table]).expect("object name serialization"))
 }
 

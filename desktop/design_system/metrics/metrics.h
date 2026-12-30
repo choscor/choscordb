@@ -9,7 +9,7 @@
 
 namespace choscordb::design {
 
-enum class DialogSize { Short, Form, Preferences, Profiles, Detail };
+enum class DialogSize { Short, Form, Preferences, Profiles, Results, Detail };
 enum class Spacing { Half, One, OneHalf, Two, TwoHalf, Three, Four, Six, Eight };
 enum class Dimension {
     ControlExtraSmall,
@@ -94,6 +94,8 @@ struct LayoutMetrics final {
     int initialHistoryHeight = 360;
     int minimumNavigatorWidth = 96;
     int minimumHistoryHeight = 80;
+    int initialRowPanelWidth = 360;
+    int minimumRowPanelWidth = 240;
 };
 
 [[nodiscard]] constexpr LayoutMetrics layoutMetrics() {

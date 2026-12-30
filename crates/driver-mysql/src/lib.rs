@@ -1,3 +1,5 @@
+mod search;
+pub use search::MysqlSearch;
 mod structure;
 pub use structure::MysqlStructure;
 mod catalog_rows;
@@ -201,6 +203,9 @@ impl DatabaseDriver for MysqlDriver {
     fn id(&self) -> &'static str {
         Flavor::Mysql.id()
     }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&MysqlSearch)
+    }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&MysqlStructure)
     }
@@ -221,6 +226,9 @@ impl DatabaseDriver for MysqlDriver {
 impl DatabaseDriver for MariadbDriver {
     fn id(&self) -> &'static str {
         Flavor::Mariadb.id()
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&MysqlSearch)
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&MysqlStructure)

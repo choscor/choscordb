@@ -32,6 +32,7 @@ class PlatformAccessibilityMonitor;
 class ThemeManager;
 class QuickSearchDialog;
 }
+class DataSearchDialog;
 class SqlEditor;
 class TextFinder;
 class QueryWorkspace;
@@ -112,6 +113,7 @@ class MainWindow final : public QMainWindow {
     void fillRowsMenu(QMenu& menu);
     void syncRowsMenu(QMenu& menu);
     void arrangeMenus(const Ui& ui);
+    void enableNumberedTabs();
     void enableInTab(QAction* action, std::function<bool()> available);
     void enableWhileOpen(QMenu* menu, const QList<MenuCommand>& commands);
     void syncTabCommands();
@@ -357,6 +359,9 @@ class MainWindow final : public QMainWindow {
     QWidget* sqlResultArea_ = nullptr;
     ObjectExplorer* initialObjectExplorer_ = nullptr;
     std::function<void(quint64, const QString&)> openGeneratedSql_;
+    SqlEditor* openConnectedSql(quint64 connection, const QString& sql, const QString& title);
+    void searchData(quint64 connection, const QList<DataSearchPathStep>& path);
+    QPointer<DataSearchDialog> dataSearch_;
     std::function<bool(const QString&)> reconnectProfile_;
     QMap<QString, DataFile> dataFiles_;
     QStringList openingDataFiles_;

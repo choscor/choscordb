@@ -63,7 +63,9 @@ fn check_target(db: &Db, file: &Path) -> Result<()> {
 
 fn open_source(file: &Path) -> Result<Db> {
     check_header(file)?;
-    let source = Db::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(normalize)?;
+    let source = Db::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(choscordb_sqlite_counters::quiet)
+        .map_err(normalize)?;
     let damage: String = source
         .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))
         .map_err(normalize)?;

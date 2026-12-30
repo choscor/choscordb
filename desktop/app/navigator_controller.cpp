@@ -226,6 +226,25 @@ void NavigatorController::addCreateTemplates(QMenu* create, const QModelIndex& i
                 });
     }
 }
+QList<DataSearchPathStep> NavigatorController::dataSearchPath(QModelIndex index) {
+    QList<DataSearchPathStep> path;
+    for (; index.isValid(); index = index.parent())
+        path.append({index.data(NavigatorModel::KindRole).toString(), index.data().toString()});
+    return path;
+}
+void NavigatorController::addDataSearch(QMenu* menu, const QPersistentModelIndex& index) {
+    const auto traits =
+        EngineAdapter::objectKindTraits(index.data(NavigatorModel::KindRole).toString());
+    if (!traits.connection && !traits.container)
+        return;
+    auto* search = menu->addAction(tr("Search data…"));
+    search->setObjectName("navigatorSearchData");
+    connect(search, &QAction::triggered, this, [this, index] {
+        if (index.isValid())
+            emit dataSearchRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
+                                     dataSearchPath(index));
+    });
+}
 bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
     auto parent = proxy_->mapToSource(tree_->currentIndex());
     while (parent.isValid() &&
@@ -554,8 +573,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         });
         menu->addSeparator();
     }
-    const auto pinKind = index.data(NavigatorModel::KindRole).toString();
-    const auto traits = EngineAdapter::objectKindTraits(pinKind);
+    const auto objectKind = index.data(NavigatorModel::KindRole).toString();
+    const auto traits = EngineAdapter::objectKindTraits(objectKind);
     if (traits.pinnable && !index.data(NavigatorModel::ObjectIdRole).toString().isEmpty()) {
         const auto state = pinStateResolver_ ? pinStateResolver_(index) : std::nullopt;
         auto* pin = menu->addAction(state.value_or(false) ? tr("Unpin") : tr("Pin"));
@@ -570,11 +589,11 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         const auto connection = index.data(NavigatorModel::ConnectionRole).toULongLong();
         const auto objectId = index.data(NavigatorModel::ObjectIdRole).toString();
         connect(pin, &QAction::triggered, this,
-                [this, index, connection, objectId, pinKind, unpin = state.value_or(false)] {
+                [this, index, connection, objectId, objectKind, unpin = state.value_or(false)] {
                     if (!index.isValid() || index.model() != model_ ||
                         index.data(NavigatorModel::ConnectionRole).toULongLong() != connection ||
                         index.data(NavigatorModel::ObjectIdRole).toString() != objectId ||
-                        index.data(NavigatorModel::KindRole).toString() != pinKind ||
+                        index.data(NavigatorModel::KindRole).toString() != objectKind ||
                         !pinStateResolver_ ||
                         pinStateResolver_(index) != std::optional<bool>(unpin))
                         return;
@@ -582,6 +601,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                 });
         menu->addSeparator();
     }
+    addDataSearch(menu, index);
     if (!retryShown) {
         auto* refresh = menu->addAction(tr("Refresh"));
         connect(refresh, &QAction::triggered, this, [this, index] {
@@ -596,7 +616,6 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
             QApplication::clipboard()->setText(
                 index.data(NavigatorModel::QualifiedNameRole).toString());
     });
-    const auto objectKind = index.data(NavigatorModel::KindRole).toString();
     auto* ddl = menu->addAction(tr("Show DDL"));
     ddl->setEnabled(traits.ddl);
     connect(ddl, &QAction::triggered, this, [this, index] {

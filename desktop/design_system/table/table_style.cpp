@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelectionModel>
+#include <QMetaProperty>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTableView>
@@ -144,6 +145,8 @@ bool ResultTableDelegate::eventFilter(QObject* watched, QEvent* event) {
     if (watched == table_.viewport() &&
         (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::KeyRelease))
         QTimer::singleShot(0, this, [this] { updateLinkAction(); });
+    if (!table_.tabKeyNavigation() && (watched == &table_ || watched == table_.viewport()))
+        return false;
     return QStyledItemDelegate::eventFilter(watched, event);
 }
 
@@ -272,6 +275,26 @@ bool ResultTableDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view,
         return true;
     }
     return QStyledItemDelegate::helpEvent(event, view, option, index);
+}
+
+bool commitCellEditor(QTableView& table, RejectedDraft rejected) {
+    const QPersistentModelIndex index = table.currentIndex();
+    auto* editor = index.isValid() ? table.indexWidget(index) : nullptr;
+    if (!editor)
+        return false;
+    const auto draft = editor->metaObject()->userProperty().read(editor).toString();
+    bool staged = draft == index.data(Qt::EditRole).toString();
+    const auto watch =
+        QObject::connect(table.model(), &QAbstractItemModel::dataChanged, editor,
+                         [&staged, index](const QModelIndex& first, const QModelIndex& last) {
+                             staged = staged || QItemSelectionRange(first, last).contains(index);
+                         });
+    auto* delegate = table.itemDelegateForIndex(index);
+    emit delegate->commitData(editor);
+    QObject::disconnect(watch);
+    if (staged || rejected == RejectedDraft::Close)
+        emit delegate->closeEditor(editor, QAbstractItemDelegate::NoHint);
+    return staged;
 }
 
 void configureDataTable(QTableView& table) {
