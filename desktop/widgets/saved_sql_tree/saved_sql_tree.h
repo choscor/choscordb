@@ -1,12 +1,10 @@
 #pragma once
 
-#include "design_system/tree/navigation_tree_view.h"
-#include <QPersistentModelIndex>
-#include <optional>
+#include "widgets/folder_tree/folder_tree.h"
 
 namespace choscordb {
 
-class SavedSqlTree final : public design::NavigationTreeWidget {
+class SavedSqlTree final : public FolderTree {
     Q_OBJECT
 
   public:
@@ -19,26 +17,12 @@ class SavedSqlTree final : public design::NavigationTreeWidget {
     void importRequested(const QStringList& files, const QString& targetFolder);
 
   protected:
-    QStringList mimeTypes() const override;
-    QMimeData* mimeData(const QList<QTreeWidgetItem*>& items) const override;
-    Qt::DropActions supportedDropActions() const override;
-    void startDrag(Qt::DropActions supportedActions) override;
-    void dragEnterEvent(QDragEnterEvent* event) override;
-    void dragMoveEvent(QDragMoveEvent* event) override;
-    void dragLeaveEvent(QDragLeaveEvent* event) override;
-    void dropEvent(QDropEvent* event) override;
-    void paintEvent(QPaintEvent* event) override;
-
-  private:
-    struct DropTarget {
-        QPersistentModelIndex folder;
-        QString relativePath;
-    };
-    std::optional<DropTarget> dropTargetAt(const QPoint& position, const QMimeData& mime) const;
-    QRect dropTargetRect() const;
-    QRect rowRect(const QModelIndex& index) const;
-    void setDropTarget(std::optional<DropTarget> target);
-    std::optional<DropTarget> dropTarget_;
+    bool isFolder(const QTreeWidgetItem& item) const override;
+    QString itemKey(const QTreeWidgetItem& item) const override;
+    void moveInto(const QString& key, const QString& folder) override;
+    QString foreignMimeType() const override;
+    bool acceptsForeign(const QMimeData& mime) const override;
+    void dropForeign(const QMimeData& mime, const QString& folder) override;
 };
 
 }

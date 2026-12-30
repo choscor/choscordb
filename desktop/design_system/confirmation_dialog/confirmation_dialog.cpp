@@ -35,12 +35,18 @@ void ConfirmationDialog::open() {
     setResult(0);
     show();
 }
+void ConfirmationDialog::showAppMark() {
+    appMark_ = true;
+    refreshIcon();
+}
 void ConfirmationDialog::refreshIcon() {
-    if (sourceIcon_ == NoIcon) {
+    if (sourceIcon_ == NoIcon && !appMark_) {
         return;
     }
     const auto theme = design::resolvedThemeForWidget(*this);
-    const auto role = sourceIcon_ == Critical ? design::Icon::Error : design::Icon::Warning;
+    const auto role = appMark_                  ? design::Icon::AppMark
+                      : sourceIcon_ == Critical ? design::Icon::Error
+                                                : design::Icon::Warning;
     const auto color = sourceIcon_ == Critical  ? theme.colors.textDanger
                        : sourceIcon_ == Warning ? theme.colors.textWarning
                                                 : theme.colors.textDefault;
