@@ -122,7 +122,7 @@ pub use result_page::{page_shape_error, result_filter_draft};
 mod preferences;
 mod profile_draft;
 mod profile_tags;
-pub use profile_tags::{profile_tag_options, sql_execution_gate};
+pub use profile_tags::{job_gate, profile_tag_options, sql_execution_gate};
 mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
@@ -463,6 +463,12 @@ pub mod ffi {
         review: String,
         history: String,
         error: String,
+    }
+    #[derive(Debug)]
+    enum GatedJobDto {
+        Backup,
+        Restore,
+        SqlFile,
     }
     #[derive(Debug)]
     enum ExecutionScope {
@@ -3169,6 +3175,7 @@ pub mod ffi {
             sql_mode: &str,
         ) -> SqlRange;
         fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> SqlGateDto;
+        fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
 }
 

@@ -177,3 +177,14 @@ fn a_reason_that_gives_the_next_step_gets_no_second_one() {
          Check the value and retry."
     );
 }
+
+#[test]
+fn a_failure_message_gives_its_hint_one_time() {
+    use choscordb_driver_api::{RecoveryHint, failure_message};
+    let once = failure_message("The file is not valid", "", RecoveryHint::Retry);
+    assert_eq!(once, "The file is not valid. Retry.");
+    assert_eq!(
+        failure_message("The restore failed", &once, RecoveryHint::Retry),
+        "The restore failed: The file is not valid. Retry."
+    );
+}

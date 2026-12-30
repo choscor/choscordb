@@ -68,9 +68,9 @@ void TransferDialog::updateActions() {
     start_->setEnabled(adapter_ && !running && canStart());
     cancel_->setEnabled(state_ != ExportState::Cancelling);
 }
-bool TransferDialog::confirmExecution(const QString& safety, const SqlSelection& range,
-                                      design::FieldValidation* validation) {
-    const auto gate = EngineAdapter::executionGate(safety, range);
+bool TransferDialog::confirmJob(const QString& safety, GatedJob job,
+                                design::FieldValidation* validation) {
+    const auto gate = EngineAdapter::jobGate(safety, job);
     if (gate.decision == SqlGateDecision::Reject) {
         validation->setError(gate.message);
         return false;

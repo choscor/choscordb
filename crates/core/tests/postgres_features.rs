@@ -1365,3 +1365,85 @@ fn set_value_writes_default_and_now_into_updated_and_inserted_rows() {
     );
     applied(&mut engine, connection, "DROP TABLE set_value_live", 95);
 }
+
+#[test]
+#[ignore = "requires disposable local PostgreSQL server"]
+fn a_backup_restores_the_data_and_a_failed_restore_changes_nothing() {
+    use choscordb_core::{BackupDirection, BackupRequest};
+    let (mut engine, connection) = connect();
+    for (token, sql) in [
+        "DROP TABLE IF EXISTS backup_live",
+        "CREATE TABLE backup_live (id int PRIMARY KEY, note text)",
+        "INSERT INTO backup_live VALUES (1, 'kept')",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        applied(&mut engine, connection, sql, 700 + token as u64);
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("shop.dump");
+    let run = |engine: &mut Engine, direction, file: &std::path::Path, codes: &[&str]| {
+        let tools = std::env::var("CHOSCORDB_POSTGRES_TOOLS").unwrap_or_default();
+        let codes: Vec<String> = codes.iter().map(|code| (*code).to_owned()).collect();
+        let request =
+            BackupRequest::new(direction, file.to_str().unwrap(), &tools, &codes).unwrap();
+        engine.start_backup(connection, request).unwrap();
+        match until(engine, |event| {
+            matches!(
+                event,
+                Event::BackupFinished { .. } | Event::BackupFailed { .. }
+            )
+        }) {
+            Event::BackupFailed { error, .. } => Err(error.message),
+            _ => Ok(()),
+        }
+    };
+    let note = |engine: &mut Engine| {
+        scalar(
+            engine,
+            connection,
+            "SELECT note FROM backup_live WHERE id = 1",
+        )
+    };
+    run(
+        &mut engine,
+        BackupDirection::Backup,
+        &file,
+        &["custom_format"],
+    )
+    .unwrap();
+    applied(
+        &mut engine,
+        connection,
+        "UPDATE backup_live SET note = 'changed'",
+        710,
+    );
+    let error = run(
+        &mut engine,
+        BackupDirection::Restore,
+        &file,
+        &["single_transaction"],
+    )
+    .unwrap_err();
+    assert!(
+        error.ends_with("all of the backup or none of it."),
+        "{error}"
+    );
+    assert_eq!(note(&mut engine), text("changed"));
+    run(
+        &mut engine,
+        BackupDirection::Restore,
+        &file,
+        &[
+            "backup_first",
+            "single_transaction",
+            "exit_on_error",
+            "clean",
+        ],
+    )
+    .unwrap();
+    assert_eq!(note(&mut engine), text("kept"));
+    assert!(folder.path().join("shop.before-restore.dump").is_file());
+    applied(&mut engine, connection, "DROP TABLE backup_live", 711);
+}

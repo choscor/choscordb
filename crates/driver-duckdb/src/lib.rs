@@ -13,6 +13,7 @@ mod graph;
 mod library;
 mod object;
 mod object_data;
+mod restore;
 mod session;
 mod structure;
 mod value;
@@ -192,6 +193,23 @@ impl Connection for DuckDbConnection {
         let file = file.to_path_buf();
         self.session
             .call(guard, move |db| copy::copy_database(db, &file))
+            .await
+    }
+    async fn restore_database(&mut self, file: &Path) -> Result<()> {
+        if self.read_only {
+            return Err(DriverError::new(
+                ErrorKind::Unsupported,
+                "This connection is read-only. A restore can change data.",
+            ));
+        }
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
+        let guard = CallGuard {
+            cancel: Some(&cancel),
+            deadline: None,
+        };
+        let file = file.to_path_buf();
+        self.session
+            .call(guard, move |db| restore::restore_database(db, &file))
             .await
     }
     async fn idle_transaction_state(&mut self) -> Result<Option<IdleTransactionState>> {

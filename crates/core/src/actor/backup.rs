@@ -1,10 +1,13 @@
 use super::*;
+use crate::backup_machine::{BackupEvent, BackupJob, BackupPhase, step};
 use crate::operation::{Stops, session_lost};
 use crate::profiles::ProfileBackup;
 use crate::{
-    BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupPlan, BackupRequest, BackupTarget, ExportId,
-    MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand, backup_output_line, plan_backup,
+    BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupPlan, BackupRequest,
+    BackupTarget, ExportId, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
+    backup_output_line, kept_copy, plan_backup,
 };
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
@@ -84,23 +87,21 @@ impl<R: AsyncRead + Unpin> Stream<R> {
     }
 }
 
-fn stopped_message(direction: BackupDirection) -> &'static str {
-    match direction {
-        BackupDirection::Backup => "The backup was cancelled. The backup file can be incomplete.",
-        BackupDirection::Restore => {
-            "The restore was cancelled. The database can contain part of the backup."
-        }
-    }
+fn stopped(kind: ErrorKind, direction: BackupDirection) -> DriverError {
+    DriverError::new(
+        kind,
+        match direction {
+            BackupDirection::Backup => "The backup was cancelled.",
+            BackupDirection::Restore => "The restore was cancelled.",
+        },
+    )
 }
 
-async fn run_tool(
-    command: ToolCommand,
-    direction: BackupDirection,
-    output: &mut Output<'_>,
-    stops: &Stops,
-) -> Result<()> {
-    let name = command.name();
-    output.line(command.preview()).await;
+fn tool_error(name: &str, state: &str, error: std::io::Error) -> DriverError {
+    DriverError::new(ErrorKind::Io, format!("{name} {state}: {error}"))
+}
+
+fn start_tool(command: &ToolCommand) -> Result<tokio::process::Child> {
     let stdin = match &command.stdin {
         Some(path) => Stdio::from(std::fs::File::open(path).map_err(|error| {
             DriverError::new(
@@ -127,58 +128,272 @@ async fn run_tool(
         Some(secret) => process.env(command.password_env, secret.expose()),
         None => process.env_remove(command.password_env),
     };
-    let mut child = process.spawn().map_err(|error| {
-        DriverError::new(ErrorKind::Io, format!("{name} cannot start: {error}"))
-    })?;
+    process
+        .spawn()
+        .map_err(|error| tool_error(&command.name(), "cannot start", error))
+}
+
+async fn kill_tool(
+    child: &mut tokio::process::Child,
+    name: &str,
+    kind: ErrorKind,
+    direction: BackupDirection,
+) -> DriverError {
+    match child.kill().await {
+        Ok(()) => stopped(kind, direction),
+        Err(error) => tool_error(name, "cannot stop", error),
+    }
+}
+
+async fn run_tool(
+    command: ToolCommand,
+    direction: BackupDirection,
+    output: &mut Output<'_>,
+    stops: &Stops,
+) -> Result<()> {
+    let name = command.name();
+    output.line(command.preview()).await;
+    let mut child = start_tool(&command)?;
     let mut stdout = Stream::new(child.stdout.take());
     let mut stderr = Stream::new(child.stderr.take());
+    let mut errors = 0_u64;
     let closed = stops.closed();
     tokio::pin!(closed);
-    let read_error =
-        |error: std::io::Error| DriverError::new(ErrorKind::Io, format!("{name} output: {error}"));
+    let read_error = |error| tool_error(&name, "output", error);
     let status = loop {
         let lines = tokio::select! {
             biased;
             _ = stops.cancellation.cancelled() => {
-                child.kill().await.map_err(|error| DriverError::new(ErrorKind::Io, format!("{name} cannot stop: {error}")))?;
-                return Err(DriverError::new(ErrorKind::Cancelled, stopped_message(direction)));
+                return Err(kill_tool(&mut child, &name, ErrorKind::Cancelled, direction).await);
             }
             _ = &mut closed => {
-                child.kill().await.map_err(|error| DriverError::new(ErrorKind::Io, format!("{name} cannot stop: {error}")))?;
-                return Err(DriverError::new(ErrorKind::Disconnected, stopped_message(direction)));
+                return Err(kill_tool(&mut child, &name, ErrorKind::Disconnected, direction).await);
             }
             lines = stdout.read(), if stdout.reader.is_some() => lines.map_err(read_error)?,
             lines = stderr.read(), if stderr.reader.is_some() => lines.map_err(read_error)?,
             status = child.wait(), if stdout.reader.is_none() && stderr.reader.is_none() => {
-                break status.map_err(|error| DriverError::new(ErrorKind::Io, format!("{name} did not report its result: {error}")))?;
+                break status.map_err(|error| tool_error(&name, "did not report its result", error))?;
             }
         };
         for line in lines {
+            errors += u64::from(command.reports_error(&line));
             output.line(line).await;
         }
     };
-    match status.code() {
-        Some(0) => Ok(()),
-        Some(code) => Err(DriverError::new(
-            ErrorKind::Query,
-            format!("{name} stopped with exit code {code}. The output shows the cause."),
-        )),
-        None => Err(DriverError::new(
-            ErrorKind::Query,
-            format!("{name} stopped before it completed."),
-        )),
-    }
+    tool_outcome(&name, status.code(), errors)
+}
+
+fn tool_outcome(name: &str, code: Option<i32>, errors: u64) -> Result<()> {
+    let message = match code {
+        Some(0) if errors == 0 => return Ok(()),
+        Some(0) => {
+            format!("{name} continued after errors ({errors}). The output shows each error.")
+        }
+        Some(code) => {
+            format!("{name} stopped with exit code {code}. The output shows the cause.")
+        }
+        None => format!("{name} stopped before it completed."),
+    };
+    Err(DriverError::new(ErrorKind::Query, message))
 }
 
 type Source<'a> = (&'a BackupTarget, Option<&'a ProfileBackup>);
 
-async fn run_plan(
+struct Work<'a, 'b> {
+    connection: &'a mut dyn Connection,
+    target: &'a BackupTarget,
+    family: BackupFamily,
+    output: &'a mut Output<'b>,
+    stops: &'a Stops,
+}
+
+fn io_error(error: std::io::Error) -> DriverError {
+    DriverError::new(ErrorKind::Io, error.to_string())
+}
+
+fn publish(family: BackupFamily, staged: &Path, file: &Path) -> Result<()> {
+    crate::backup::check_written_backup(family, staged)
+        .map_err(|message| DriverError::new(ErrorKind::Query, message))?;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(staged)
+        .and_then(|written| written.sync_all())
+        .map_err(io_error)?;
+    if family.uses_tool() {
+        std::fs::rename(staged, file).map_err(io_error)
+    } else {
+        tempfile::TempPath::try_from_path(staged)
+            .and_then(|path| path.persist_noclobber(file).map_err(|error| error.error))
+            .map_err(io_error)
+    }
+}
+
+impl Work<'_, '_> {
+    async fn run_plan(&mut self, request: &BackupRequest) -> Result<()> {
+        let path = std::env::var_os("PATH");
+        let direction = request.direction;
+        match plan_backup(self.target, request, path.as_deref())? {
+            BackupPlan::SqliteVacuum { sql } => {
+                self.output.line(sql.clone()).await;
+                super::sql_file::execute(self.connection, &sql, self.stops)
+                    .await
+                    .map_err(|error| stopped_error(error, direction))
+            }
+            BackupPlan::DriverCopy { file } => {
+                let line = format!("Copying the database to {}", file.display());
+                self.output.line(line).await;
+                let handle = self.connection.cancellation_handle();
+                let copy = self.connection.copy_database(&file);
+                let result = self.stops.interruptible(handle, copy).await;
+                result.map_err(|error| stopped_error(error, direction))
+            }
+            BackupPlan::DriverRestore { file } => {
+                let line = format!("Restoring the database from {}", file.display());
+                self.output.line(line).await;
+                let handle = self.connection.cancellation_handle();
+                let restore = self.connection.restore_database(&file);
+                let result = self.stops.interruptible(handle, restore).await;
+                result.map_err(|error| stopped_error(error, direction))
+            }
+            BackupPlan::Tool(command) => {
+                run_tool(command, direction, self.output, self.stops).await
+            }
+        }
+    }
+
+    async fn write(&mut self, saved: &mut BackupRequest) -> Result<tempfile::TempDir> {
+        let folder = saved.file.parent().unwrap_or(Path::new("."));
+        let staging = tempfile::Builder::new()
+            .prefix(".choscordb-backup-")
+            .tempdir_in(folder)
+            .map_err(|error| {
+                DriverError::new(
+                    ErrorKind::Io,
+                    format!("Could not write to {}: {error}", folder.display()),
+                )
+            })?;
+        saved.stage_in(staging.path());
+        self.run_plan(saved).await?;
+        Ok(staging)
+    }
+
+    async fn publish(
+        &mut self,
+        saved: &BackupRequest,
+        staging: Option<tempfile::TempDir>,
+    ) -> Result<()> {
+        self.stops.check("The backup was cancelled.")?;
+        let family = self.family;
+        let (staged, file) = (saved.output().to_path_buf(), saved.file.clone());
+        tokio::task::spawn_blocking(move || {
+            let published = publish(family, &staged, &file);
+            drop(staging);
+            published
+        })
+        .await
+        .map_err(|_| DriverError::new(ErrorKind::Internal, "The backup file writer stopped"))??;
+        let line = format!("Saved the backup as {}", saved.file.display());
+        self.output.line(line).await;
+        Ok(())
+    }
+
+    async fn perform(&mut self, request: &BackupRequest) -> Result<Option<PathBuf>> {
+        let copy = request.copy_before_restore(self.family);
+        let kept = copy.as_ref().map(|copy| copy.file.clone());
+        let mut saved = copy.unwrap_or_else(|| request.clone());
+        let mut staging = None;
+        let job = request.job(self.family);
+        let mut phase = next_phase(job, BackupPhase::Ready, BackupEvent::Start)?;
+        while !phase.ended() {
+            let outcome = match phase {
+                BackupPhase::Writing => {
+                    let written = self.write(&mut saved).await;
+                    written.map(|folder| staging = Some(folder))
+                }
+                BackupPhase::Publishing => self.publish(&saved, staging.take()).await,
+                _ => self.run_plan(request).await,
+            };
+            let event = match &outcome {
+                Ok(()) => BackupEvent::Done,
+                Err(error) => event_of(error),
+            };
+            let next = next_phase(job, phase, event)?;
+            if let Err(error) = outcome {
+                let note = next.failure_note(request.direction);
+                let unused = phase == BackupPhase::Restoring && next == BackupPhase::Unchanged;
+                let kept = kept.filter(|copy| !unused || !removed(copy));
+                return Err(with_note(
+                    error,
+                    &explained(phase, note, request, kept.as_deref()),
+                ));
+            }
+            phase = next;
+        }
+        Ok(kept)
+    }
+}
+
+fn removed(copy: &Path) -> bool {
+    std::fs::remove_file(copy).is_ok() || !copy.exists()
+}
+
+fn next_phase(job: BackupJob, phase: BackupPhase, event: BackupEvent) -> Result<BackupPhase> {
+    step(job, phase, event).ok_or_else(|| {
+        DriverError::new(
+            ErrorKind::Internal,
+            format!("The backup cannot do {event:?} in {phase:?}"),
+        )
+    })
+}
+
+fn event_of(error: &DriverError) -> BackupEvent {
+    match error.kind {
+        _ if session_lost(error) => BackupEvent::Lost,
+        ErrorKind::Cancelled => BackupEvent::Stopped,
+        _ => BackupEvent::Refused,
+    }
+}
+
+fn explained(
+    phase: BackupPhase,
+    note: &str,
+    request: &BackupRequest,
+    kept: Option<&Path>,
+) -> String {
+    match (request.direction, phase, kept) {
+        (BackupDirection::Restore, BackupPhase::Writing | BackupPhase::Publishing, _) => {
+            format!(
+                "The backup before the restore did not complete, so the restore did not start. {note}"
+            )
+        }
+        (BackupDirection::Restore, _, Some(file)) => {
+            format!("{note} {}", kept_copy(file))
+        }
+        _ => note.to_owned(),
+    }
+}
+
+fn with_note(error: DriverError, note: &str) -> DriverError {
+    DriverError {
+        message: format!("{} {note}", error.message),
+        ..error
+    }
+}
+
+fn stopped_error(error: DriverError, direction: BackupDirection) -> DriverError {
+    match error.kind {
+        ErrorKind::Cancelled => stopped(ErrorKind::Cancelled, direction),
+        _ => error,
+    }
+}
+
+async fn run_request(
     connection: &mut dyn Connection,
     (session, profile): Source<'_>,
-    request: &BackupRequest,
+    request: BackupRequest,
     output: &mut Output<'_>,
     stops: &Stops,
-) -> Result<()> {
+) -> Result<Option<PathBuf>> {
     let resolved;
     let target = match profile {
         Some(profile) => {
@@ -193,33 +408,25 @@ async fn run_plan(
         }
         None => session,
     };
+    let Some(family) = target.family() else {
+        return plan_backup(target, &request, None).map(|_| None);
+    };
     let path = std::env::var_os("PATH");
-    let plan = plan_backup(target, request, path.as_deref())?;
-    match plan {
-        BackupPlan::SqliteVacuum { sql } => {
-            output.line(sql.clone()).await;
-            super::sql_file::execute(connection, &sql, stops)
-                .await
-                .map_err(|error| stopped_error(error, request.direction))
-        }
-        BackupPlan::DriverCopy { file } => {
-            output
-                .line(format!("Copying the database to {}", file.display()))
-                .await;
-            let handle = connection.cancellation_handle();
-            let copy = connection.copy_database(&file);
-            let result = stops.interruptible(handle, copy).await;
-            result.map_err(|error| stopped_error(error, request.direction))
-        }
-        BackupPlan::Tool(command) => run_tool(command, request.direction, output, stops).await,
-    }
-}
-
-fn stopped_error(error: DriverError, direction: BackupDirection) -> DriverError {
-    match error.kind {
-        ErrorKind::Cancelled => DriverError::new(ErrorKind::Cancelled, stopped_message(direction)),
-        _ => error,
-    }
+    plan_backup(target, &request, path.as_deref()).map_err(|error| match request.direction {
+        BackupDirection::Backup => with_note(
+            error,
+            BackupPhase::Unchanged.failure_note(request.direction),
+        ),
+        BackupDirection::Restore => error,
+    })?;
+    let mut work = Work {
+        connection,
+        target,
+        family,
+        output,
+        stops,
+    };
+    work.perform(&request).await
 }
 
 pub(super) async fn run(
@@ -235,12 +442,12 @@ pub(super) async fn run(
         run,
         lines: 0,
     };
-    let outcome = run_plan(connection, source, &request, &mut output, stops).await;
+    let outcome = run_request(connection, source, request, &mut output, stops).await;
     let lost = outcome.as_ref().is_err_and(session_lost);
     send(
         events,
         match outcome {
-            Ok(()) => Event::BackupFinished { run },
+            Ok(kept) => Event::BackupFinished { run, kept },
             Err(error) => Event::BackupFailed { run, error },
         },
     )
@@ -278,6 +485,7 @@ mod tests {
             password_env: "BACKUP_SECRET",
             password: password.map(Secret::new),
             stdin: None,
+            error_prefix: Some("ERROR "),
         };
         let outcome = run_tool(
             command,
@@ -319,6 +527,17 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn a_tool_that_continues_after_errors_does_not_succeed() {
+        let script = "echo 'ERROR 1146 (42S02) at line 1: no table' >&2; exit 0";
+        let (outcome, _) = run_script(script, None, &Cancellation::default()).await;
+        assert_eq!(
+            outcome.unwrap_err().message,
+            "sh continued after errors (1). The output shows each error."
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn a_cancel_stops_a_running_tool() {
         let cancellation = Cancellation::default();
         let stopper = cancellation.clone();
@@ -332,10 +551,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(10));
         let error = outcome.unwrap_err();
         assert_eq!(error.kind, ErrorKind::Cancelled);
-        assert_eq!(
-            error.message,
-            "The backup was cancelled. The backup file can be incomplete."
-        );
+        assert_eq!(error.message, "The backup was cancelled.");
         assert_eq!(lines[1..], ["started"]);
     }
 
