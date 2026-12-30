@@ -1,8 +1,9 @@
 use choscordb_sql_language::{
-    ExecutionScope, FormatOptions, FormatStyle, HighlightKind, MongoStatement, MongoValue, Safety,
-    SqlDialect, TemplateKind, apply_row_limit, bounded_completions, classify, completion_context,
-    execution_range, format_sql, highlight, navigator_template, parse_mongo, reads_only,
-    split_script, statement_plan, statement_ranges, toggle_line_comment,
+    Completion, CompletionCatalog, CompletionKind, ExecutionScope, FormatOptions, FormatStyle,
+    HighlightKind, MongoStatement, MongoValue, Safety, SqlDialect, TemplateKind, apply_row_limit,
+    bounded_completions, classify, completion_context, execution_range, format_sql, highlight,
+    navigator_template, parameters, parse_mongo, reads_only, split_script, statement_plan,
+    statement_ranges, toggle_line_comment,
 };
 
 const MONGO: SqlDialect = SqlDialect::MongoShell;
@@ -258,6 +259,27 @@ fn completes_methods_and_operators() {
     assert_eq!(labels, ["$match", "$max"]);
     assert_eq!(completion_context("db.a // x", 9, MONGO), None);
     assert_eq!(completion_context("db.a.find('x", 12, MONGO), None);
+}
+
+#[test]
+fn the_catalog_offers_collections_and_no_sql_parameters() {
+    let users = Completion {
+        label: "users".into(),
+        insert_text: "\"shop\".\"users\"".into(),
+        kind: CompletionKind::Table,
+    };
+    let catalog = CompletionCatalog::new(vec![users], Vec::new(), Vec::new(), MONGO, false);
+    let offered = |text: &str, requested| {
+        let reply = catalog.complete(text, text.len(), requested).unwrap();
+        let texts = reply.items.into_iter().map(|item| item.insert_text);
+        (reply.shown, texts.collect::<Vec<_>>())
+    };
+    assert_eq!(offered("db.user", false), (true, vec!["users".to_owned()]));
+    assert_eq!(offered("db.u", false), (false, Vec::new()));
+    assert_eq!(
+        parameters("db.a.find({ at :ISODate('2026-01-01') })", MONGO),
+        []
+    );
 }
 
 #[test]

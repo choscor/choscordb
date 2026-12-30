@@ -6,12 +6,6 @@
 #include <QMenu>
 
 namespace choscordb {
-namespace {
-quint64 position(SqlEditor* editor, int message) {
-    return static_cast<quint64>(editor->SendScintilla(message));
-}
-}
-
 void QueryWorkspace::applySqlEdit(SqlEditor* editor, const SqlTextEdit& edit) {
     if (!edit.valid) {
         reportBlocked(edit.error);
@@ -35,9 +29,9 @@ void QueryWorkspace::formatSql(bool minify, quint8 indent, bool uppercaseKeyword
         return;
     const auto connection = selectedConnection().value_or(0);
     applySqlEdit(editor, EngineAdapter::formatSql(
-                             editor->text(), position(editor, QsciScintilla::SCI_GETCURRENTPOS),
-                             position(editor, QsciScintilla::SCI_GETSELECTIONSTART),
-                             position(editor, QsciScintilla::SCI_GETSELECTIONEND),
+                             editor->text(), editor->byteOffset(QsciScintilla::SCI_GETCURRENTPOS),
+                             editor->byteOffset(QsciScintilla::SCI_GETSELECTIONSTART),
+                             editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND),
                              driverForConnection(connection), connectionSqlModes_.value(connection),
                              indent, uppercaseKeywords, minify));
 }
@@ -91,9 +85,10 @@ void QueryWorkspace::toggleSqlComment(bool block) {
     auto* editor = widgets_.currentEditor();
     if (!editor || editor->isReadOnly())
         return;
-    applySqlEdit(editor, EngineAdapter::toggleSqlComment(
-                             editor->text(), position(editor, QsciScintilla::SCI_GETSELECTIONSTART),
-                             position(editor, QsciScintilla::SCI_GETSELECTIONEND), block,
-                             driverForConnection(editor->connectionTarget().value_or(0))));
+    applySqlEdit(editor,
+                 EngineAdapter::toggleSqlComment(
+                     editor->text(), editor->byteOffset(QsciScintilla::SCI_GETSELECTIONSTART),
+                     editor->byteOffset(QsciScintilla::SCI_GETSELECTIONEND), block,
+                      driverForConnection(editor->connectionTarget().value_or(0))));
 }
 }

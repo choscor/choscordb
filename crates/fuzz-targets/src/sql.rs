@@ -98,6 +98,21 @@ fn edit(input: &mut Unstructured<'_>) -> Result<()> {
             }
         }
     }
+    let catalog = CompletionCatalog::new(Vec::new(), Vec::new(), Vec::new(), dialect, false);
+    if let Some(reply) = catalog.complete(sql, cursor, true) {
+        assert!(sql.get(reply.range).is_some());
+    }
+    let asked: Vec<_> = parameters(sql, dialect)
+        .into_iter()
+        .map(|parameter| ParameterValue {
+            name: parameter.name,
+            kind: ParameterKind::Text,
+            text: needle.clone(),
+        })
+        .collect();
+    if let Ok(applied) = apply_parameters(sql, &asked, dialect) {
+        assert!(asked.is_empty() || applied != sql);
+    }
     if let Some(range) = completion_context(sql, cursor, dialect) {
         drop(bounded_completions(
             sql.get(range).unwrap_or_default(),

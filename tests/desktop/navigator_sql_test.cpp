@@ -17,6 +17,43 @@ static choscordb::SqlTemplateResult generated(const QString& kind, const QString
 class NavigatorSqlTest : public QObject {
     Q_OBJECT
   private slots:
+    void completionLoadsNamedObjectsAndReadsForeignKeys() {
+        using namespace choscordb;
+        NavigatorModel model;
+        QSignalSpy requested(&model, &NavigatorModel::childrenRequested);
+        model.addConnection(1, "one");
+        model.fetchMore(model.index(0, 0));
+        QTRY_COMPARE(requested.count(), 1);
+        QVERIFY(model.applyChildren(1, "", requested.last().at(2).toULongLong(),
+                                    {{"s", "main", "main", "schema", true}}));
+        model.loadObjects(1, {"s", "unknown"});
+        QTRY_COMPARE(requested.count(), 2);
+        QVERIFY(model.applyChildren(1, "s", requested.last().at(2).toULongLong(),
+                                    {{"g", "Tables", "", "group", true}}));
+        model.loadObjects(1, {"g"});
+        QTRY_COMPARE(requested.count(), 3);
+        QVERIFY(model.applyChildren(1, "g", requested.last().at(2).toULongLong(),
+                                    {{"t", "orders", "main.orders", "table", true}}));
+        model.loadObjects(1, {"t"});
+        QTRY_COMPARE(requested.count(), 4);
+        const QString definition = "FOREIGN KEY (a) REFERENCES b (c)";
+        QVERIFY(
+            model.applyChildren(1, "t", requested.last().at(2).toULongLong(),
+                                {{"a", "a", "main.orders.a", "column", false},
+                                 {"k",
+                                  "a",
+                                  "a",
+                                  "foreignkey",
+                                  false,
+                                  {QVariantMap{{"name", "Definition"}, {"value", definition}}}}}));
+        const auto structure = model.completionSnapshot(1, {100, 4096, 1000}).structure;
+        QCOMPARE(structure.relations.size(), 1);
+        QVERIFY(structure.relations[0].loaded);
+        QCOMPARE(structure.relations[0].keys, QStringList(definition));
+        QCOMPARE(structure.containers.last().name, QString("main"));
+        QCOMPARE(structure.containers.last().group, QString("Tables"));
+        QVERIFY(structure.containers.last().loaded);
+    }
     void newObjectTemplatesOpenForSchemasAndConnections() {
         using namespace choscordb;
         EngineAdapter engine;

@@ -525,7 +525,9 @@ impl QueryLanguage for MongoShell {
             CompletionKind::Schema | CompletionKind::Table | CompletionKind::Column => {
                 item.label.clone()
             }
-            CompletionKind::Keyword | CompletionKind::Snippet => item.insert_text.clone(),
+            CompletionKind::Keyword | CompletionKind::Snippet | CompletionKind::Join => {
+                item.insert_text.clone()
+            }
         }
     }
 

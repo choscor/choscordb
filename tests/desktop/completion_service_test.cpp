@@ -33,6 +33,33 @@ class CompletionServiceTest : public QObject {
         QVERIFY(concurrent.valid);
         QCOMPARE(worker.get().items.first().insertText, page.items.first().insertText);
     }
+    void structureGivesAliasColumnsJoinsAndLoads() {
+        choscordb::CompletionStructure structure;
+        structure.driver = "sqlite";
+        structure.relations = {
+            {1, "customers-id", true, {}},
+            {3, "orders-id", true, {"FOREIGN KEY (customer_id) REFERENCES customers (id)"}},
+            {5, "items-id", false, {}}};
+        const choscordb::CompletionService service(
+            {{QString(QChar(0xd800)), "invalid", "table"},
+             {"customers", R"("main"."customers")", "table"},
+             {"id", R"("main"."customers"."id")", "column"},
+             {"orders", R"("main"."orders")", "table"},
+             {"customer_id", R"("main"."orders"."customer_id")", "column"},
+             {"items", R"("main"."items")", "table"}},
+            false, structure);
+        const auto columns = service.complete("SELECT c. FROM customers c", 9, false);
+        QVERIFY(columns.valid);
+        QCOMPARE(columns.items.size(), 1);
+        QCOMPARE(columns.items[0].insertText, QString("c.id"));
+        const QString join = "SELECT * FROM orders o JOIN customers c ON ";
+        const auto condition = service.complete(join, quint64(join.size()), false);
+        QVERIFY(condition.valid);
+        QCOMPARE(condition.items[0].kind, QString("join"));
+        QCOMPARE(condition.items[0].insertText, QString("o.customer_id = c.id"));
+        const auto missing = service.complete("SELECT i. FROM items i", 9, false);
+        QCOMPARE(missing.loads, QStringList("items-id"));
+    }
     void malformedAndOversizedInputCannotReachCompletion() {
         choscordb::CompletionService service;
         QVERIFY(!service.complete(QString(QChar(0xd800)), 0, true).valid);

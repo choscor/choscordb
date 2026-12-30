@@ -1,7 +1,12 @@
 mod clickhouse;
 mod completion;
+mod completion_catalog;
+mod completion_scope;
 mod create_templates;
 mod statement_plan;
+pub use completion_catalog::{
+    CompletionCatalog, CompletionContainer, CompletionRelation, CompletionReply,
+};
 pub use create_templates::{
     CreateTemplate, create_template, create_template_parent, create_template_unavailable,
 };
@@ -28,6 +33,10 @@ mod nosql_edit;
 pub use nosql_edit::{
     NosqlAction, nosql_action, nosql_editability, nosql_set_value, nosql_temporal_kind,
     parse_nosql_value, plan_nosql_edits,
+};
+mod parameters;
+pub use parameters::{
+    Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
 };
 mod reads_only;
 pub use reads_only::reads_only;

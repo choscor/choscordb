@@ -40,6 +40,21 @@
 #include <vector>
 
 namespace choscordb {
+namespace {
+CompletionService completionCatalog(QList<CompletionCandidate> items, CompletionSnapshot snapshot,
+                                    const QueryWorkspace& workspace, quint64 connection) {
+    const auto offset = static_cast<quint64>(items.size());
+    items.reserve(items.size() + static_cast<qsizetype>(snapshot.objects.size()));
+    for (auto& object : snapshot.objects)
+        items.append(
+            {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
+    for (auto& relation : snapshot.structure.relations)
+        relation.item += offset;
+    snapshot.structure.driver = workspace.driverForConnection(connection);
+    snapshot.structure.sqlMode = workspace.sqlModeForConnection(connection);
+    return CompletionService(items, snapshot.partial, snapshot.structure);
+}
+}
 
 void MainWindow::connectNavigator(const Ui& ui) {
     const auto newConnection = ui.newConnection;
@@ -342,15 +357,15 @@ void MainWindow::connectNavigator(const Ui& ui) {
         }
         auto snapshot = model->completionSnapshot(*connection, CompletionService::limits());
         *catalogSize = static_cast<qsizetype>(snapshot.objects.size());
-        QList<CompletionCandidate> items = savedSnippets_;
-        items.reserve(*catalogSize + savedSnippets_.size());
-        for (auto& object : snapshot.objects)
-            items.append(
-                {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
-        completion_->setCatalog(CompletionService(items, snapshot.partial,
-                                                  workspace_->driverForConnection(*connection)));
+        completion_->setCatalog(
+            completionCatalog(savedSnippets_, std::move(snapshot), *workspace_, *connection));
     };
     rebuildCompletion_ = rebuildCompletion;
+    connect(completion_, &EditorCompletionController::loadsNeeded, navigatorController->model(),
+            [completionConnection, model = navigatorController->model()](const QStringList& ids) {
+                if (const auto connection = completionConnection())
+                    model->loadObjects(*connection, ids);
+            });
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, rebuildCompletion);
     scheduleTabTags_ = coalescedCall(this, [this] {
         syncDocumentTabTones();

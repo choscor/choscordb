@@ -258,7 +258,9 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
                             dto.has_initial_pane ? int(dto.initial_pane) : -1,
                             dto.repeats_across_parents,
                             dto.object_actions,
-                            dto.schema_diagram};
+                            dto.schema_diagram,
+                            dto.group,
+                            dto.foreign_key};
     cache.insert(kind, traits);
     return traits;
 }

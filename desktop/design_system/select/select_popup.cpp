@@ -144,9 +144,12 @@ bool handleFontComboResize(QComboBox& combo, QEvent* event) {
 
 void preparePopoverList(QAbstractItemView& popup) {
     const auto theme = resolvedThemeForWidget(popup);
+    const auto styleSheet = themedStyleSheet(u"select/select_popup_view_style_sheet.qss", theme);
+    if (popup.styleSheet() == styleSheet)
+        return;
     popup.setAttribute(Qt::WA_MacShowFocusRect, false);
     popup.setPalette(applicationPalette(theme));
-    popup.setStyleSheet(themedStyleSheet(u"select/select_popup_view_style_sheet.qss", theme));
+    popup.setStyleSheet(styleSheet);
     applyPopoverShadow(&popup);
 }
 
