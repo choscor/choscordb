@@ -288,7 +288,10 @@ void NavigatorSqlWorkspaceTest::explainShowsThePlanWithoutRunningTheStatement() 
     QVERIFY(tree->columnWidth(0) >=
             tree->fontMetrics().horizontalAdvance(tree->topLevelItem(0)->text(0)));
     QVERIFY(tree->isColumnHidden(2));
-    QCOMPARE(status->text(), QString("1 step. The statement did not run."));
+    QCOMPARE(status->text(), QString("1 step. The statement did not run. Step timings are not "
+                                     "available for this database."));
+    QVERIFY(!sheet->findChild<QPushButton*>("queryPlanMeasure")->isVisible());
+    QVERIFY(!sheet->findChild<QPushButton*>("queryPlanStop")->isVisible());
     sheet->findChild<QPushButton*>("queryPlanClose")->click();
     QTRY_VERIFY(!sheet->isVisible());
     editor->setText("SELECT count(*) FROM t;");

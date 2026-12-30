@@ -123,10 +123,12 @@ pub fn failure_message(failure: &str, detail: &str, hint: RecoveryHint) -> Strin
     } else {
         format!("{failure}: {detail}")
     };
-    if gives_next_step(&reason) {
+    let hint = recovery_hint(hint);
+    let hinted = reason.ends_with(&format!(". {}", hint.trim_end_matches('.')));
+    if hinted || gives_next_step(&reason) {
         format!("{reason}.")
     } else {
-        format!("{reason}. {}", recovery_hint(hint))
+        format!("{reason}. {hint}")
     }
 }
 

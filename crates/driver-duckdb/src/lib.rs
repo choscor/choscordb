@@ -13,6 +13,7 @@ mod graph;
 mod library;
 mod object;
 mod object_data;
+mod restore;
 mod session;
 mod structure;
 mod value;
@@ -23,9 +24,9 @@ use async_trait::async_trait;
 use choscordb_driver_api::{
     CallGuard, CancelHandle, CancelSignal, CatalogWindow, Column, Connection, ConnectionOptions,
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
-    EditQueryTarget, EditStream, EditTarget, ErrorKind, IdleTransactionState, MetadataPage,
-    ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    SchemaObject, SessionOpener, StructureDialect,
+    EditQueryTarget, EditStream, EditTarget, ErrorKind, IdleTransactionState, MeasuredPlanFormat,
+    MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata,
+    ResultCursor, SchemaObject, SessionOpener, StructureDialect,
 };
 use error::{cancelled, closed, from_engine, invalid, stopped};
 use ffi::Database;
@@ -102,6 +103,9 @@ impl DatabaseDriver for DuckDbDriver {
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::DuckDbStructure)
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::DuckdbJson)
     }
     fn capabilities(&self) -> DriverCapabilities {
         DriverCapabilities {
@@ -192,6 +196,23 @@ impl Connection for DuckDbConnection {
         let file = file.to_path_buf();
         self.session
             .call(guard, move |db| copy::copy_database(db, &file))
+            .await
+    }
+    async fn restore_database(&mut self, file: &Path) -> Result<()> {
+        if self.read_only {
+            return Err(DriverError::new(
+                ErrorKind::Unsupported,
+                "This connection is read-only. A restore can change data.",
+            ));
+        }
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
+        let guard = CallGuard {
+            cancel: Some(&cancel),
+            deadline: None,
+        };
+        let file = file.to_path_buf();
+        self.session
+            .call(guard, move |db| restore::restore_database(db, &file))
             .await
     }
     async fn idle_transaction_state(&mut self) -> Result<Option<IdleTransactionState>> {

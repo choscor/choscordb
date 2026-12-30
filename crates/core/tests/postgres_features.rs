@@ -1,7 +1,7 @@
 use choscordb_core::{
     ConnectionProfile, CsvOptions, CsvReadOptions, DatabaseActionKind, DatabaseActionRequest,
-    Engine, Event, ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, PostgresTls,
-    ProfileConfiguration, ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun,
+    Engine, Event, ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, MeasureRequest,
+    PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun,
     TableExportDestination, TableExportFormat, TableExportObject, TableExportRequest,
     TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
     plan_database_action, plan_table_export, trigger_script,
@@ -169,12 +169,13 @@ fn explain_returns_the_plan_tree_with_cost_and_rows() {
     });
     let Event::ExplainReady {
         request_token: 7,
-        nodes,
+        plan,
         ..
     } = event
     else {
         panic!("{event:?}")
     };
+    let nodes = plan.nodes;
     assert_eq!(nodes[0].depth, 0);
     assert_eq!(nodes[0].operation, "Sort");
     assert!(
@@ -182,6 +183,71 @@ fn explain_returns_the_plan_tree_with_cost_and_rows() {
         "{nodes:?}"
     );
     assert!(nodes.iter().any(|node| node.depth == 1), "{nodes:?}");
+}
+
+fn measured(engine: &mut Engine, connection: ConnectionId, statement: &str) -> Event {
+    let request = MeasureRequest {
+        statement,
+        dialect: SqlDialect::Standard,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 9)
+        .unwrap();
+    until(engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. }
+        )
+    })
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL fixture environment"]
+fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
+    let (mut engine, connection) = connect();
+    let event = measured(
+        &mut engine,
+        connection,
+        "SELECT i % 7, count(*) FROM generate_series(1, 200000) AS i GROUP BY 1 ORDER BY 2",
+    );
+    let Event::ExplainReady { plan, .. } = event else {
+        panic!("{event:?}")
+    };
+    assert!(
+        plan.nodes.iter().all(|node| node
+            .timing
+            .as_ref()
+            .is_some_and(|step| !step.time.is_empty())),
+        "{plan:?}"
+    );
+    assert_eq!(plan.nodes[0].timing.as_ref().unwrap().rows, "7");
+    assert!(plan.summary.contains(" Slowest: "), "{plan:?}");
+
+    let request = MeasureRequest {
+        statement: "SELECT pg_sleep(60)",
+        dialect: SqlDialect::Standard,
+        safety: SafetyLevel::Silent,
+    };
+    engine
+        .measure_plan(connection, &request, false, None, 10)
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(engine.stop_plan(connection, 10));
+    let event = until(&mut engine, |event| {
+        matches!(
+            event,
+            Event::ExplainReady { .. } | Event::ExplainFailed { .. } | Event::Disconnected { .. }
+        )
+    });
+    assert!(
+        matches!(&event, Event::ExplainFailed { error, .. } if error.kind == ErrorKind::Cancelled),
+        "{event:?}"
+    );
+    assert_eq!(
+        rows(&mut engine, connection, "SELECT 1::bigint"),
+        [[Value::Integer(1)]]
+    );
 }
 
 #[test]
@@ -1364,4 +1430,86 @@ fn set_value_writes_default_and_now_into_updated_and_inserted_rows() {
         ]
     );
     applied(&mut engine, connection, "DROP TABLE set_value_live", 95);
+}
+
+#[test]
+#[ignore = "requires disposable local PostgreSQL server"]
+fn a_backup_restores_the_data_and_a_failed_restore_changes_nothing() {
+    use choscordb_core::{BackupDirection, BackupRequest};
+    let (mut engine, connection) = connect();
+    for (token, sql) in [
+        "DROP TABLE IF EXISTS backup_live",
+        "CREATE TABLE backup_live (id int PRIMARY KEY, note text)",
+        "INSERT INTO backup_live VALUES (1, 'kept')",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        applied(&mut engine, connection, sql, 700 + token as u64);
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("shop.dump");
+    let run = |engine: &mut Engine, direction, file: &std::path::Path, codes: &[&str]| {
+        let tools = std::env::var("CHOSCORDB_POSTGRES_TOOLS").unwrap_or_default();
+        let codes: Vec<String> = codes.iter().map(|code| (*code).to_owned()).collect();
+        let request =
+            BackupRequest::new(direction, file.to_str().unwrap(), &tools, &codes).unwrap();
+        engine.start_backup(connection, request).unwrap();
+        match until(engine, |event| {
+            matches!(
+                event,
+                Event::BackupFinished { .. } | Event::BackupFailed { .. }
+            )
+        }) {
+            Event::BackupFailed { error, .. } => Err(error.message),
+            _ => Ok(()),
+        }
+    };
+    let note = |engine: &mut Engine| {
+        scalar(
+            engine,
+            connection,
+            "SELECT note FROM backup_live WHERE id = 1",
+        )
+    };
+    run(
+        &mut engine,
+        BackupDirection::Backup,
+        &file,
+        &["custom_format"],
+    )
+    .unwrap();
+    applied(
+        &mut engine,
+        connection,
+        "UPDATE backup_live SET note = 'changed'",
+        710,
+    );
+    let error = run(
+        &mut engine,
+        BackupDirection::Restore,
+        &file,
+        &["single_transaction"],
+    )
+    .unwrap_err();
+    assert!(
+        error.ends_with("all of the backup or none of it."),
+        "{error}"
+    );
+    assert_eq!(note(&mut engine), text("changed"));
+    run(
+        &mut engine,
+        BackupDirection::Restore,
+        &file,
+        &[
+            "backup_first",
+            "single_transaction",
+            "exit_on_error",
+            "clean",
+        ],
+    )
+    .unwrap();
+    assert_eq!(note(&mut engine), text("kept"));
+    assert!(folder.path().join("shop.before-restore.dump").is_file());
+    applied(&mut engine, connection, "DROP TABLE backup_live", 711);
 }

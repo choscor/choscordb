@@ -11,3 +11,10 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QKeySequenceEdit 
   background: @kumo-control;
   placeholder-text-color: @text-kumo-placeholder;
 }
+
+QLineEdit[fieldSize="small"], QComboBox[fieldSize="small"] {
+  min-height: @tool-height;
+  max-height: @tool-height;
+  padding: 0 @space-2;
+  border-radius: @radius-md;
+}

@@ -45,6 +45,7 @@ class KeyboardWalkTest final : public QObject {
         QCOMPARE(screen->open(stage), QString());
         stage.settle();
         auto problems = choscordb::test::unnamedControls(stage.surface());
+        problems << choscordb::test::unevenRows(stage.surface());
         problems << choscordb::test::keyboardProblems(stage.surface());
         problems << choscordb::test::repeatedFailures(stage.window());
         if (!choscordb::test::comesToRest(stage.surface()))

@@ -7,6 +7,7 @@
 #include "design_system/field/field.h"
 #include "design_system/icons.h"
 #include "design_system/menu/menu.h"
+#include "design_system/meter_cell/meter_cell.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
 #include "design_system/panel_state/panel_state.h"
@@ -75,8 +76,56 @@ QString navigationProfileToolTip(const QString& driver) {
     };
     return tips.value(driver);
 }
+void populateListsNavigation(QWidget* host, QVBoxLayout* layout) {
+    auto* list = new QListWidget(host);
+    list->addItems({"First item", "Second item", "Việt Nam · 日本語",
+                    "Long navigation label that remains selectable in narrow layouts",
+                    "Disabled item"});
+    list->item(4)->setFlags(list->item(4)->flags() & ~Qt::ItemIsEnabled);
+    list->setCurrentRow(1);
+    layout->addWidget(list, 1);
+    auto* sidebarList = new QListWidget(host);
+    sidebarList->setObjectName("previewSidebarList");
+    sidebarList->setProperty("designSurface", "sidebar");
+    sidebarList->setProperty("designNavigationItem", true);
+    sidebarList->setMouseTracking(true);
+    sidebarList->addItems({"Pinned table", "Pinned view"});
+    sidebarList->setFixedHeight(2 * dimension(Dimension::Row) + 2 * spacing(Spacing::Two));
+    layout->addWidget(sidebarList);
+    auto* tree = new NavigationTreeView(host);
+    tree->setObjectName("previewNavigationTree");
+    auto* model = new QStandardItemModel(tree);
+    auto* parent = new QStandardItem("Navigation group");
+    auto* child = new QStandardItem("Nested item");
+    child->setIcon(themedIcon(Icon::Table, resolvedThemeForWidget(*host).colors.textSubtle,
+                              dimension(Dimension::IconSmall)));
+    parent->appendRow(child);
+    model->appendRow(parent);
+    tree->setModel(model);
+    tree->setHeaderHidden(true);
+    tree->setExpandsOnDoubleClick(false);
+    tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    QObject::connect(tree, &QTreeView::clicked, tree, [tree](const QModelIndex& index) {
+        if (tree->model()->hasChildren(index))
+            tree->setExpanded(index, !tree->isExpanded(index));
+    });
+    tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    QObject::connect(tree, &QTreeView::customContextMenuRequested, tree,
+                     [tree](const QPoint& point) {
+                         const QModelIndex index = tree->indexAt(point);
+                         if (!index.isValid())
+                             return;
+                         auto* menu = new QMenu(tree);
+                         menu->setAttribute(Qt::WA_DeleteOnClose);
+                         QObject::connect(menu->addAction("Rename"), &QAction::triggered, tree,
+                                          [tree, index] { tree->edit(index); });
+                         popupContextMenu(*menu, tree->viewport()->mapToGlobal(point));
+                     });
+    tree->expandAll();
+    tree->setCurrentIndex(model->index(0, 0));
+    layout->addWidget(tree, 1);
 }
-static void addNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
+void populateNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
     auto* list = new QListWidget(host);
     list->setObjectName("previewNavigationProfiles");
     list->setAccessibleName("Saved database connections");
@@ -101,6 +150,38 @@ static void addNavigationProfiles(QWidget* host, QVBoxLayout* layout) {
     list->setFixedHeight(9 * dimension(Dimension::Row) + spacing(Spacing::One));
     layout->addWidget(list);
     layout->addStretch();
+}
+
+void populateMeterCells(QWidget* host, QVBoxLayout* layout) {
+    constexpr int shareRole = Qt::UserRole + 1;
+    constexpr int highlightRole = Qt::UserRole + 2;
+    auto* table = new QTreeView(host);
+    table->setObjectName("previewMeterCells");
+    table->setAccessibleName("Time of each step");
+    table->setRootIsDecorated(false);
+    auto* model = new QStandardItemModel(table);
+    model->setHorizontalHeaderLabels({"Step", "Time"});
+    struct Example {
+        const char* step;
+        const char* time;
+        QVariant share;
+        bool highlighted;
+    };
+    for (const auto& example :
+         {Example{"Sort", "4.10 ms", 0.03, false}, Example{"Hash Join", "38 ms", 0.27, false},
+          Example{"Seq Scan", "98 ms", 0.70, true}, Example{"Limit", "0.00 ms", 0.0, false},
+          Example{"Materialize", "Did not run", {}, false}}) {
+        auto* time = new QStandardItem(QString::fromLatin1(example.time));
+        time->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        time->setData(example.share, shareRole);
+        time->setData(example.highlighted, highlightRole);
+        model->appendRow({new QStandardItem(QString::fromLatin1(example.step)), time});
+    }
+    table->setModel(model);
+    table->setItemDelegateForColumn(1, new MeterCellDelegate(shareRole, highlightRole, table));
+    table->setFixedHeight(8 * dimension(Dimension::Row));
+    layout->addWidget(table);
+}
 }
 
 void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
@@ -222,55 +303,11 @@ void populateStandard(const QString& id, QWidget* host, QVBoxLayout* layout) {
     } else if (id == "interaction-states") {
         populateInteractionStates(host, layout);
     } else if (id == "lists-navigation") {
-        auto* list = new QListWidget(host);
-        list->addItems({"First item", "Second item", "Việt Nam · 日本語",
-                        "Long navigation label that remains selectable in narrow layouts",
-                        "Disabled item"});
-        list->item(4)->setFlags(list->item(4)->flags() & ~Qt::ItemIsEnabled);
-        list->setCurrentRow(1);
-        layout->addWidget(list, 1);
-        auto* sidebarList = new QListWidget(host);
-        sidebarList->setObjectName("previewSidebarList");
-        sidebarList->setProperty("designSurface", "sidebar");
-        sidebarList->setProperty("designNavigationItem", true);
-        sidebarList->setMouseTracking(true);
-        sidebarList->addItems({"Pinned table", "Pinned view"});
-        sidebarList->setFixedHeight(2 * dimension(Dimension::Row) + 2 * spacing(Spacing::Two));
-        layout->addWidget(sidebarList);
-        auto* tree = new NavigationTreeView(host);
-        tree->setObjectName("previewNavigationTree");
-        auto* model = new QStandardItemModel(tree);
-        auto* parent = new QStandardItem("Navigation group");
-        auto* child = new QStandardItem("Nested item");
-        child->setIcon(themedIcon(Icon::Table, resolvedThemeForWidget(*host).colors.textSubtle,
-                                  dimension(Dimension::IconSmall)));
-        parent->appendRow(child);
-        model->appendRow(parent);
-        tree->setModel(model);
-        tree->setHeaderHidden(true);
-        tree->setExpandsOnDoubleClick(false);
-        tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        QObject::connect(tree, &QTreeView::clicked, tree, [tree](const QModelIndex& index) {
-            if (tree->model()->hasChildren(index))
-                tree->setExpanded(index, !tree->isExpanded(index));
-        });
-        tree->setContextMenuPolicy(Qt::CustomContextMenu);
-        QObject::connect(tree, &QTreeView::customContextMenuRequested, tree,
-                         [tree](const QPoint& point) {
-                             const QModelIndex index = tree->indexAt(point);
-                             if (!index.isValid())
-                                 return;
-                             auto* menu = new QMenu(tree);
-                             menu->setAttribute(Qt::WA_DeleteOnClose);
-                             QObject::connect(menu->addAction("Rename"), &QAction::triggered, tree,
-                                              [tree, index] { tree->edit(index); });
-                             popupContextMenu(*menu, tree->viewport()->mapToGlobal(point));
-                         });
-        tree->expandAll();
-        tree->setCurrentIndex(model->index(0, 0));
-        layout->addWidget(tree, 1);
+        populateListsNavigation(host, layout);
+    } else if (id == "meter-cell") {
+        populateMeterCells(host, layout);
     } else if (id == "navigation-profile-row") {
-        addNavigationProfiles(host, layout);
+        populateNavigationProfiles(host, layout);
     } else if (id == "dock") {
         auto* dock = new QDockWidget("Dock title", host);
         dock->setWidget(new QLabel("Dock content", dock));

@@ -288,6 +288,9 @@ pub trait DatabaseDriver: Send + Sync {
     fn structure_dialect(&self) -> Option<&'static dyn crate::StructureDialect> {
         None
     }
+    fn measured_plan_format(&self) -> Option<crate::MeasuredPlanFormat> {
+        None
+    }
 }
 #[async_trait]
 pub trait CancelHandle: Send + Sync {
@@ -316,6 +319,12 @@ pub trait Connection: Send {
         Err(DriverError::new(
             ErrorKind::Unsupported,
             "This driver cannot copy its database to a file.",
+        ))
+    }
+    async fn restore_database(&mut self, _file: &std::path::Path) -> Result<()> {
+        Err(DriverError::new(
+            ErrorKind::Unsupported,
+            "This driver cannot restore its database from a file.",
         ))
     }
     async fn idle_transaction_state(&mut self) -> Result<Option<IdleTransactionState>> {
