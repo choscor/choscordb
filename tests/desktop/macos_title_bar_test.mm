@@ -1,12 +1,12 @@
 #include "app/appearance_controller.h"
 #include "app/main_window.h"
 #include "design_system/theme_manager.h"
+#include "widgets/connection_tree/connection_tree.h"
 #import <AppKit/AppKit.h>
 #include <QAccessible>
 #include <QApplication>
 #include <QDockWidget>
 #include <QEventLoop>
-#include <QListWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWindow>
@@ -34,7 +34,7 @@ static bool accessibleFramesMatchScreen(choscordb::MainWindow& window, NSWindow*
     const QRect content = nativeContentGeometry(native);
     if (window.windowHandle()->geometry() != content)
         return false;
-    auto* list = window.findChild<QListWidget*>("savedConnections");
+    auto* list = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* accessible = list ? QAccessible::queryAccessibleInterface(list) : nullptr;
     if (!accessible)
         return false;

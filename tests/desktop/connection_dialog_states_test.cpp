@@ -2,9 +2,11 @@
 #include "confirmation_checks.h"
 #include "design_system/toast_region/toast_region.h"
 #include "widgets/profile_dialog/profile_dialog.h"
+#include "widgets/text_prompt_dialog/text_prompt_dialog.h"
 #include "workspace_test.h"
 #include "workspace_test_fixture.h"
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -183,4 +185,40 @@ void WorkspaceTest::anSshKeyCheckEndsWithTheConnectionDialog() {
     QVERIFY(!f.dialog->findChild<QWidget*>("profileStatusLine")->isVisible());
     f.dialog->findChild<QCheckBox*>("profileSshEnabled")->setChecked(true);
     QVERIFY(inspect->isEnabled());
+}
+
+void WorkspaceTest::aConnectionUrlFillsTheForm() {
+    WorkspaceFixture f;
+    f.newConnection.trigger();
+    auto* dialog = f.parent.findChild<choscordb::ProfileDialog*>("profileDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->findChild<QPushButton*>("profileTest")->isEnabled());
+    const auto text = [dialog](const char* field) {
+        return dialog->findChild<QLineEdit*>(field)->text();
+    };
+    dialog->findChild<QPushButton*>("profileFromUrl")->click();
+    const QPointer<choscordb::TextPromptDialog> prompt =
+        f.parent.findChild<choscordb::TextPromptDialog*>("connectionUrlPrompt");
+    QVERIFY(prompt);
+    auto* url = prompt->findChild<QLineEdit*>();
+    url->setText("not a url");
+    QTest::keyClick(url, Qt::Key_Return);
+    QTRY_VERIFY(url->accessibleDescription().contains("postgresql://"));
+    url->setText("postgresql://ada:s%40fe@db.example.com:6543/shop?application_name=x");
+    QTest::keyClick(url, Qt::Key_Return);
+    QTRY_COMPARE(text("profileHost"), QString("db.example.com"));
+    QTRY_VERIFY(!prompt);
+    QCOMPARE(text("profileUser"), QString("ada"));
+    QCOMPARE(text("profilePassword"), QString("s@fe"));
+    QCOMPARE(text("profileDatabase"), QString("shop"));
+    QCOMPARE(dialog->findChild<QComboBox*>("profileDriver")->currentData().toString(),
+             QString("postgres"));
+    QVERIFY(dialog->findChild<QLabel*>("profileStatus")->text().contains("application_name"));
+
+    auto* host = dialog->findChild<QLineEdit*>("profileHost");
+    host->selectAll();
+    host->insert("mysql://root@other:3307/stock");
+    QCOMPARE(text("profileHost"), QString("other"));
+    QCOMPARE(text("profileDatabase"), QString("stock"));
+    QCOMPARE(text("profilePassword"), QString());
 }

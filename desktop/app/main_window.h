@@ -21,6 +21,7 @@ class QTabWidget;
 class QStackedWidget;
 class QListWidget;
 class QTreeView;
+class QTreeWidgetItem;
 class QModelIndex;
 namespace choscordb {
 namespace design {
@@ -33,6 +34,7 @@ class SqlEditor;
 class TextFinder;
 class QueryWorkspace;
 class ObjectExplorer;
+class ConnectionTree;
 class SidebarSection;
 class NavigatorController;
 class PinnedTreeModel;
@@ -122,6 +124,12 @@ class MainWindow final : public QMainWindow {
     void showConnectionPicker();
     void renderConnectionPicker();
     void connectWorkspace(const Ui& ui, const QString& storagePath);
+    void connectConnectionFolders(ConnectionTree* connections);
+    void promptConnectionFolder(const ProfileFolder& folder, const QString& profile);
+    void showConnectionFolderMenu(const ConnectionTree& connections, const QTreeWidgetItem& item,
+                                  const QPoint& position);
+    void addFolderChoices(QMenu* menu, const SavedProfile& profile);
+    quint64 trackFolderChange(const QString& failure, bool relists = true);
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
@@ -332,7 +340,12 @@ class MainWindow final : public QMainWindow {
     ObjectExplorer* initialObjectExplorer_ = nullptr;
     std::function<void(quint64, const QString&)> openGeneratedSql_;
     std::function<bool(const QString&)> reconnectProfile_;
-    QPointer<QListWidget> savedConnectionsList_;
+    struct FolderChange {
+        QString failure;
+        bool relists = true;
+    };
+    QHash<quint64, FolderChange> folderChanges_;
+    QPointer<ConnectionTree> savedConnectionsList_;
     std::function<void()> activateFocusedSavedProfile_;
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
     design::ThemeManager* theme_ = nullptr;

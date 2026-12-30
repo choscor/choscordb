@@ -155,6 +155,8 @@ pub use pins::{
 };
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
+mod profile_folders;
+mod profile_url;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
@@ -166,6 +168,11 @@ mod update;
 use choscordb_core::{Engine, EngineConfig};
 use choscordb_driver_api::*;
 pub use preferences::*;
+pub use profile_folders::{
+    profile_folder_collapse, profile_folder_delete, profile_folder_move, profile_folder_name_error,
+    profile_folder_save,
+};
+pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -202,6 +209,7 @@ pub use update::{
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
+        profile_folder_name_error,
         saved_sql_create_folder,
         saved_sql_import,
         saved_sql_prepare_directory,
@@ -708,6 +716,20 @@ pub mod ffi {
         tag_label: String,
         chip_label: String,
         row_limit: u32,
+    }
+    #[derive(Default)]
+    struct ProfileFolderDto {
+        id: String,
+        name: String,
+        collapsed: bool,
+    }
+    #[derive(Default)]
+    struct ProfileUrlDto {
+        profile: ProfileDto,
+        password: String,
+        ssh_secret: String,
+        notes: String,
+        error: String,
     }
     struct ProfileChoiceDto {
         code: String,
@@ -1691,6 +1713,7 @@ pub mod ffi {
         request_token: u64,
         profile_id: String,
         profiles: Vec<ProfileDto>,
+        profile_folders: Vec<ProfileFolderDto>,
         documents: Vec<EditorDocumentDto>,
         workspace_tabs: Vec<WorkspaceTabDto>,
         active_tab: u32,
@@ -2810,6 +2833,33 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn profile_list(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn profile_folder_name_error(
+            folders: Vec<ProfileFolderDto>,
+            id: &str,
+            name: &str,
+        ) -> String;
+        fn profile_folder_save(
+            engine: &mut BridgeEngine,
+            id: &str,
+            name: &str,
+            profile: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn profile_folder_collapse(
+            engine: &mut BridgeEngine,
+            id: &str,
+            collapsed: bool,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_move(
+            engine: &mut BridgeEngine,
+            profile: &str,
+            folder: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_url_detected(text: &str) -> bool;
+        fn profile_draft_from_url(current: ProfileDto, url: &str) -> ProfileUrlDto;
         fn profile_tag_options() -> ProfileTagOptionsDto;
         fn validate_connection_profile(profile: ProfileDto) -> String;
         fn profile_draft_defaults(profile: ProfileDto) -> ProfileDto;

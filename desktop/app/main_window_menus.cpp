@@ -309,7 +309,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
         return menu;
     };
     auto* file = fill(menuBar()->addMenu(tr("&File")), "fileMenu",
-                      {{"newQuery", "newConnection", "command_open_sql_file"},
+                      {{"newQuery", "newConnection", "newFolder", "command_open_sql_file"},
                        {"saveSql", "saveSqlAs"},
                        {"command_export_result"},
                        {"closeWorkspaceTab", "closeOtherTabs"},
