@@ -112,7 +112,7 @@ void RowPanel::open(const QModelIndex& current) {
                            : RowPanelState::Event::OpenWithoutRow,
          current);
 }
-void RowPanel::close() {
+void RowPanel::hideRow() {
     step(RowPanelState::Event::Close);
 }
 void RowPanel::choose(const QModelIndex& current) {

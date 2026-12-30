@@ -23,7 +23,7 @@ class RowPanel final : public QWidget {
     ~RowPanel() override;
     void setSource(QAbstractItemModel* source);
     void open(const QModelIndex& current);
-    void close();
+    void hideRow();
     void choose(const QModelIndex& current);
     void setAvailable(bool available);
     [[nodiscard]] bool isOpen() const { return open_; }
