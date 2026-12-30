@@ -305,10 +305,9 @@ class ComponentsTest final : public QObject {
             theme.setMode(mode);
             theme.applyTo(root);
             ControlStyle style;
-            QTreeWidget tree(&root);
+            NavigationTreeWidget tree(&root);
             tree.setStyle(&style);
             tree.setObjectName("sidebarSavedFiles");
-            tree.setProperty("designSurface", "sidebar");
             tree.setHeaderHidden(true);
             auto* item = new QTreeWidgetItem(&tree, {"Saved query"});
             tree.move(10, 10);

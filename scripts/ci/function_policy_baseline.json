@@ -390,7 +390,7 @@
     "MainWindow::connectSavedSql lines": 323
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 639
+    "MainWindow::buildUi lines": 638
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 519

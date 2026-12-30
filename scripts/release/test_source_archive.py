@@ -32,12 +32,6 @@ class SourceArchiveTest(unittest.TestCase):
         with tarfile.open(output / "choscordb-source.tar.gz") as archive:
             self.assertIn("choscordb-source/desktop/app/icon.png", archive.getnames())
 
-    def test_developer_docs_are_in_source_archive(self):
-        output = self.generate()
-        with tarfile.open(output / "choscordb-source.tar.gz") as archive:
-            names = archive.getnames()
-        self.assertIn("choscordb-source/docs/example.txt", names)
-
     def test_repository_patches_are_shipped_with_sources_and_licenses(self):
         repository = Path(__file__).resolve().parents[2]
         manifest = tomllib.loads((repository / "Cargo.toml").read_text())
@@ -70,7 +64,7 @@ class SourceArchiveTest(unittest.TestCase):
 
     def test_independent_manifest_checksums_and_reproducibility(self):
         (self.root / "crates/build.rs").write_text("fn main() {}")
-        (self.root / "docs/design.png").write_bytes(b"image")
+        (self.root / "scripts/design.png").write_bytes(b"image")
         first = self.generate()
         manifest = json.loads((first / "manifest.json").read_text())
         self.assertEqual(manifest["source_kind"], "working-tree snapshot")
@@ -92,7 +86,7 @@ class SourceArchiveTest(unittest.TestCase):
                 self.assertEqual(entry["size"], len(data))
                 self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest())
         self.assertIn("crates/build.rs", expected)
-        self.assertNotIn("docs/design.png", expected)
+        self.assertNotIn("scripts/design.png", expected)
         for line in (first / "SHA256SUMS").read_text().splitlines():
             digest, name = line.split("  ")
             self.assertEqual(
@@ -111,14 +105,14 @@ class SourceArchiveTest(unittest.TestCase):
             "crates/target/binary",
             "scripts/__pycache__/a.pyc",
             "scripts/.venv/private",
-            "docs/local.sqlite",
-            "docs/local.sqlite-wal",
-            "docs/local.db-shm",
-            "docs/file~",
+            "scripts/local.sqlite",
+            "scripts/local.sqlite-wal",
+            "scripts/local.db-shm",
+            "scripts/file~",
             "desktop/file.cpp.swp",
             "scripts/.env",
             "scripts/.env.local",
-            "docs/screenshot.PNG",
+            "scripts/screenshot.PNG",
             "scripts/install.log",
             "scripts/install.LOG",
             "scripts/private.key",
@@ -139,13 +133,13 @@ class SourceArchiveTest(unittest.TestCase):
         )
 
     def test_rejects_symlinks_missing_inputs_and_output_inside_sources(self):
-        link = self.root / "docs/link"
+        link = self.root / "scripts/link"
         link.symlink_to(self.root / "LICENSE")
         with self.assertRaises(ValueError):
             self.generate()
         link.unlink()
         with self.assertRaises(ValueError):
-            source_archive.create_candidate(self.root, self.root / "docs/generated")
+            source_archive.create_candidate(self.root, self.root / "scripts/generated")
         (self.root / "Cargo.lock").unlink()
         with self.assertRaises(ValueError):
             self.generate()
@@ -158,11 +152,13 @@ class SourceArchiveTest(unittest.TestCase):
         self.assertEqual(before, {p.name: p.read_bytes() for p in output.iterdir()})
 
     def test_missing_required_tree_and_directory_symlinks_are_rejected(self):
-        (self.root / "docs/example.txt").unlink()
-        (self.root / "docs").rmdir()
+        (self.root / "scripts/example.txt").unlink()
+        (self.root / "scripts").rmdir()
         with self.assertRaises(ValueError):
             self.generate()
-        (self.root / "docs").symlink_to(self.root / "crates", target_is_directory=True)
+        (self.root / "scripts").symlink_to(
+            self.root / "crates", target_is_directory=True
+        )
         with self.assertRaises(ValueError):
             self.generate()
 
@@ -172,8 +168,8 @@ class SourceArchiveTest(unittest.TestCase):
         (external / "example.txt").write_text("external secret must never be read")
 
         def replace_directory(_root):
-            (self.root / "docs").rename(self.root / "original-docs")
-            (self.root / "docs").symlink_to(external, target_is_directory=True)
+            (self.root / "scripts").rename(self.root / "original-docs")
+            (self.root / "scripts").symlink_to(external, target_is_directory=True)
             return None
 
         with patch.object(
@@ -221,7 +217,7 @@ class SourceArchiveTest(unittest.TestCase):
         real_walk = os.walk
 
         def fail_docs(path, *args, **kwargs):
-            if Path(path).name == "docs":
+            if Path(path).name == "scripts":
                 error = PermissionError("injected unreadable source directory")
                 if callback := kwargs.get("onerror"):
                     callback(error)
