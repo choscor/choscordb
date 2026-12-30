@@ -130,6 +130,7 @@ pub enum Event {
         request_token: u64,
         appearance: Option<crate::AppearanceLayout>,
     },
+    Assistant(crate::AssistantNotice),
     QueryPreferences {
         request_token: u64,
         preferences: crate::QueryPreferences,

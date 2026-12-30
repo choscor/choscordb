@@ -39,6 +39,9 @@ Screen settings(const QString& name, int page) {
                 auto* apply = stage.find<QPushButton>("preferencesApply");
                 if (!waitUntil([apply] { return apply->isEnabled(); }))
                     return "The settings did not load";
+                auto* command = stage.find<QLineEdit>("assistantCommand");
+                command->setText("claude mcp add --scope user choscordb -- choscordb --assistant");
+                command->setCursorPosition(0);
                 stage.find<QTabWidget>("preferencesSections")->setCurrentIndex(page);
                 return {};
             }};
@@ -240,6 +243,15 @@ const QList<Screen>& dialogScreens() {
              return stage.showDialog(new BackupDialog(
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
+         }},
+        {"assistant-question",
+         [](ScreenStage& stage) {
+             emit stage.workspace().adapter()->assistantAsked(
+                 {1, "Let the assistant change Shop?",
+                  "Environment: Production. The statement can change data. The changes are saved "
+                  "when it completes, and you cannot undo them here.",
+                  "UPDATE orders\nSET status = 'shipped'\nWHERE status = 'paid'"});
+             return stage.adoptDialog();
          }},
         {"copy-tables",
          [](ScreenStage& stage) {

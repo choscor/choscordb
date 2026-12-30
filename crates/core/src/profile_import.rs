@@ -154,3 +154,18 @@ impl Engine {
         self.submit_profile(Command::Import(ImportCommand::Undo(imported), token))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_import_and_its_undo_refresh_the_assistant_policy() {
+        for command in [
+            ImportCommand::Import(Vec::new()),
+            ImportCommand::Undo(ImportedIds::default()),
+        ] {
+            assert!(Command::Import(command, 1).changes_assistant_policy());
+        }
+    }
+}

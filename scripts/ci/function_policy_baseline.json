@@ -1,11 +1,11 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 851,
-    "profile lines": 122
+    "event lines": 825,
+    "profile lines": 115
   },
   "crates/bridge/src/lib.rs": {
-    "profile_with_session_timeout lines": 171
+    "profile_with_session_timeout lines": 170
   },
   "crates/bridge/src/structure_edit.rs": {
     "structure_grid lines": 65
@@ -51,10 +51,10 @@
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
     "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 223,
+    "execute lines": 217,
     "profile_options lines": 63,
     "resolve_options lines": 161,
-    "start lines": 122
+    "start lines": 116
   },
   "crates/core/src/quick_filter.rs": {
     "compose lines": 63,
@@ -62,7 +62,7 @@
   },
   "crates/core/src/recovery.rs": {
     "execute complexity": 20,
-    "execute lines": 126
+    "execute lines": 119
   },
   "crates/core/src/result_predicate.rs": {
     "Predicates::new lines": 146,
@@ -351,7 +351,7 @@
     "AppearanceController::AppearanceController lines": 100
   },
   "desktop/app/main.cpp": {
-    "main lines": 131
+    "main lines": 130
   },
   "desktop/app/main_window.cpp": {
     "MainWindow::addEditor lines": 78,
@@ -441,7 +441,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 259
+    "EngineAdapter::EngineAdapter lines": 253
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -530,7 +530,7 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 349
+    "PreferencesDialog::PreferencesDialog lines": 345
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
     "ProfileDialog::ProfileDialog lines": 290

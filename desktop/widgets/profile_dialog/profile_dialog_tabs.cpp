@@ -199,7 +199,7 @@ void ProfileDialog::orderFocus() {
 }
 
 void ProfileDialog::updateRowVisibility() {
-    if (!safety_)
+    if (!assistant_)
         return;
     const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
     const auto show = [this](QWidget* field, bool applies) {
@@ -238,7 +238,7 @@ void ProfileDialog::updateRowVisibility() {
     show(sshPrivateKey_, ssh && inlineKey);
     show(sshPrivateKeyHelp_, ssh && inlineKey);
     show(sshSecret_, ssh && authentication != "agent");
-    for (auto* row : QList<QWidget*>{environment_, color_, safety_})
+    for (auto* row : QList<QWidget*>{environment_, color_, safety_, assistant_})
         show(row, true);
     show(environmentLabel_, environment_->currentData().toString() ==
                                 EngineAdapter::profileTagOptions().labelledEnvironment);

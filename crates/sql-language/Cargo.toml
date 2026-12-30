@@ -12,6 +12,7 @@ choscordb-driver-api = { path = "../driver-api" }
 tree-sitter = "0.27"
 tree-sitter-sequel = "=0.3.13"
 regex = "1"
+thiserror = "2"
 
 [dev-dependencies]
 choscordb-test-inputs = { path = "../test-inputs" }

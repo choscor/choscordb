@@ -37,6 +37,7 @@ fn entry() -> HistoryEntry {
         duration_ms: 12,
         status: HistoryStatus::Completed,
         row_count: None,
+        assistant: false,
     }
 }
 #[test]
