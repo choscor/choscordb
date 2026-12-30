@@ -315,6 +315,7 @@ void ModernUiTest::viewMenuHidesAndShowsTheSidebar() {
     choscordb::MainWindow window;
     window.resize(960, 640);
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
     auto* navigator = window.findChild<QDockWidget*>("navigator");
     auto* toggle = window.findChild<QAction*>("toggleSidebar");
     QVERIFY(navigator && toggle);
@@ -550,6 +551,7 @@ void ModernUiTest::workspaceProvidesDiscoverableModernControls() {
     choscordb::MainWindow window;
     window.resize(1000, 700);
     window.show();
+    QTRY_VERIFY(mainWindowReady(window));
 
     auto* navigatorTitle = window.findChild<QLabel*>("navigatorTitle");
     auto* addConnection = window.findChild<QPushButton*>("navigatorAddConnection");

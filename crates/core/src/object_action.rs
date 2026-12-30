@@ -345,14 +345,19 @@ pub(crate) fn nosql_read(
 
 fn nosql_availability(
     engine: NosqlEngine,
-    action: ObjectAction,
+    action: NosqlAction<'_>,
     kind: &str,
+    relation_subtype: &str,
 ) -> Result<(), &'static str> {
     if !matches!(kind, "table" | "view") {
         return Err("This connection does not support this action.");
     }
-    let target = [String::from("a"), String::from("b")];
-    nosql_action(engine, action.nosql("c")?, kind == "view", &target).map(drop)
+    let name = match relation_subtype {
+        "key_prefix" => "prefix:*",
+        _ => "*",
+    };
+    let target = [String::from("db0"), String::from(name)];
+    nosql_action(engine, action, kind == "view", &target).map(drop)
 }
 
 fn clone_availability(driver: &str) -> Result<(), &'static str> {
@@ -374,7 +379,7 @@ pub fn object_action_availability(
         return Err("Only tables, views and sequences support this action.");
     }
     if let Some(engine) = NosqlEngine::from_id(driver) {
-        return nosql_availability(engine, action, kind);
+        return nosql_availability(engine, action.nosql("c")?, kind, relation_subtype);
     }
     if !matches!(
         driver,
@@ -552,6 +557,15 @@ pub fn object_script_availability(
     kind: &str,
     relation_subtype: &str,
 ) -> Result<(), &'static str> {
+    let reads = matches!(script, ObjectScript::Create | ObjectScript::SelectRows);
+    if let Some(engine) = NosqlEngine::from_id(driver).filter(|_| reads) {
+        return nosql_availability(
+            engine,
+            NosqlAction::Read { limit: None },
+            kind,
+            relation_subtype,
+        );
+    }
     match script {
         ObjectScript::Create | ObjectScript::Drop => {
             object_action_availability(ObjectAction::Drop, driver, kind, relation_subtype)

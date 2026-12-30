@@ -20,11 +20,12 @@ pub fn driver_workflow(driver: &str) -> DriverWorkflow {
 }
 
 pub fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String {
+    let dataset = crate::NosqlEngine::from_id(driver).map(|engine| engine.traits().dataset());
     match (subtype, kind) {
         ("materialized_view", _) => "materialized view",
         ("foreign_table", _) => "foreign table",
         ("dictionary", _) => "dictionary",
-        (_, "table") if crate::NosqlEngine::from_id(driver).is_some() => "collection",
+        (_, "table") => dataset.unwrap_or(kind),
         _ => kind,
     }
     .to_owned()
@@ -43,6 +44,7 @@ mod tests {
             ("clickhouse", "table", "dictionary", "dictionary"),
             ("mongodb", "table", "", "collection"),
             ("mongodb", "view", "", "view"),
+            ("valkey", "table", "", "key group"),
         ] {
             assert_eq!(relation_phrase(driver, kind, subtype), phrase);
         }

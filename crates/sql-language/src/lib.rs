@@ -1,6 +1,8 @@
 mod assistant;
 mod clickhouse;
+mod cql;
 pub use assistant::{AssistantStatement, AssistantStatementError, assistant_statement};
+pub use cql::{cql_consistency, cql_plain_select};
 mod completion;
 mod completion_catalog;
 mod completion_scope;
@@ -19,27 +21,35 @@ pub use statement_plan::{
 mod completion_context;
 pub use completion_context::{completion_context, completion_source_supported};
 mod editor;
+mod elastic;
+pub use elastic::{ElasticRequest, elastic_path, parse_elastic};
 mod format;
 pub use format::{
     EditError, FormatOptions, FormatStyle, ROW_LIMIT_CHOICES, RowLimit, TextEdit, apply_row_limit,
     format_edit, format_sql, toggle_block_comment, toggle_line_comment,
 };
 mod highlight;
+mod influx;
+pub use influx::{InfluxStatement, influx_name, influx_text, needs_influxql, parse_influx};
 mod language;
 mod mongo;
+mod redis;
 pub use mongo::{
     MongoArgument, MongoCall, MongoCommand, MongoStatement, MongoSyntaxError, MongoValue,
     mongo_collection, mongo_text, mongo_value, parse_mongo,
 };
+pub use redis::{RedisSyntaxError, parse_redis, redis_database, redis_word};
 mod nosql_edit;
 pub use nosql_edit::{
     NosqlAction, nosql_action, nosql_editability, nosql_set_value, nosql_temporal_kind,
     parse_nosql_value, plan_nosql_edits,
 };
 mod parameters;
+mod partiql;
 pub use parameters::{
     Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
 };
+pub use partiql::{PartiQlStatement, parse_partiql, partiql_whole_table};
 mod reads_only;
 pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
@@ -368,6 +378,11 @@ pub enum SqlDialect {
     Duckdb,
     ClickHouse,
     MongoShell,
+    RedisCli,
+    Cql,
+    InfluxQl,
+    ElasticConsole,
+    PartiQl,
 }
 impl SqlDialect {
     pub fn for_driver(driver: &str, sql_mode: &str) -> Self {
@@ -394,7 +409,15 @@ impl SqlDialect {
         Self::Mysql(MysqlSqlMode::default())
     }
     pub fn has_transactions(self) -> bool {
-        !matches!(self, Self::ClickHouse | Self::MongoShell)
+        !matches!(
+            self,
+            Self::ClickHouse
+                | Self::MongoShell
+                | Self::RedisCli
+                | Self::Cql
+                | Self::InfluxQl
+                | Self::ElasticConsole
+        )
     }
     pub(crate) fn mysql_mode(self) -> Option<MysqlSqlMode> {
         match self {
@@ -404,19 +427,25 @@ impl SqlDialect {
             | Self::SqlServer
             | Self::Duckdb
             | Self::ClickHouse
-            | Self::MongoShell => None,
+            | Self::MongoShell
+            | Self::RedisCli
+            | Self::Cql
+            | Self::InfluxQl
+            | Self::ElasticConsole
+            | Self::PartiQl => None,
         }
     }
     pub(crate) fn nested_comments(self) -> bool {
         matches!(self, Self::Standard | Self::SqlServer | Self::ClickHouse)
     }
     pub(crate) fn dollar_quotes(self) -> bool {
-        matches!(self, Self::Standard | Self::ClickHouse)
+        matches!(self, Self::Standard | Self::ClickHouse | Self::Cql)
     }
     pub(crate) fn hash_comment(self, bytes: &[u8], at: usize) -> bool {
         match self {
             Self::Mysql(_) => bytes.get(at) == Some(&b'#'),
             Self::ClickHouse => clickhouse::hash_comment(bytes, at),
+            Self::Cql => cql::comment(bytes, at),
             _ => false,
         }
     }
@@ -429,7 +458,7 @@ impl SqlDialect {
                 !mode.no_backslash_escapes
                     && (*quote == b'\'' || (*quote == b'"' && !mode.ansi_quotes))
             }
-            Self::ClickHouse => true,
+            Self::ClickHouse | Self::InfluxQl => true,
             Self::Standard => {
                 *quote == b'\''
                     && match before {
@@ -438,7 +467,14 @@ impl SqlDialect {
                         _ => false,
                     }
             }
-            Self::Oracle | Self::SqlServer | Self::Duckdb | Self::MongoShell => false,
+            Self::Oracle
+            | Self::SqlServer
+            | Self::Duckdb
+            | Self::MongoShell
+            | Self::RedisCli
+            | Self::ElasticConsole
+            | Self::PartiQl
+            | Self::Cql => false,
         }
     }
 }

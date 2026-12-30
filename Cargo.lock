@@ -663,13 +663,18 @@ dependencies = [
  "choscordb-credentials",
  "choscordb-diagnostics",
  "choscordb-driver-api",
+ "choscordb-driver-cassandra",
  "choscordb-driver-clickhouse",
  "choscordb-driver-duckdb",
+ "choscordb-driver-dynamodb",
+ "choscordb-driver-elastic",
+ "choscordb-driver-influx",
  "choscordb-driver-mongodb",
  "choscordb-driver-mssql",
  "choscordb-driver-mysql",
  "choscordb-driver-oracle",
  "choscordb-driver-postgres",
+ "choscordb-driver-redis",
  "choscordb-driver-sqlite",
  "choscordb-pins",
  "choscordb-result-store",
@@ -700,6 +705,7 @@ version = "0.3.1"
 dependencies = [
  "aes 0.9.4",
  "async-trait",
+ "base64 0.23.1",
  "cap",
  "cap-fs-ext",
  "cap-std",
@@ -708,13 +714,18 @@ dependencies = [
  "choscordb-credentials",
  "choscordb-diagnostics",
  "choscordb-driver-api",
+ "choscordb-driver-cassandra",
  "choscordb-driver-clickhouse",
  "choscordb-driver-duckdb",
+ "choscordb-driver-dynamodb",
+ "choscordb-driver-elastic",
+ "choscordb-driver-influx",
  "choscordb-driver-mongodb",
  "choscordb-driver-mssql",
  "choscordb-driver-mysql",
  "choscordb-driver-oracle",
  "choscordb-driver-postgres",
+ "choscordb-driver-redis",
  "choscordb-driver-sqlite",
  "choscordb-export",
  "choscordb-result-cache",
@@ -806,6 +817,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-driver-cassandra"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "choscordb-nosql",
+ "choscordb-sql-language",
+ "num-bigint",
+ "serde_json",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "choscordb-driver-clickhouse"
 version = "0.3.1"
 dependencies = [
@@ -834,6 +859,48 @@ dependencies = [
  "libloading",
  "sha2 0.11.0",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "choscordb-driver-dynamodb"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "choscordb-driver-api",
+ "choscordb-nosql",
+ "choscordb-sql-language",
+ "hmac 0.13.0",
+ "serde_json",
+ "sha2 0.11.0",
+ "time",
+ "tokio",
+]
+
+[[package]]
+name = "choscordb-driver-elastic"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "choscordb-nosql",
+ "choscordb-sql-language",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "choscordb-driver-influx"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "choscordb-nosql",
+ "choscordb-sql-language",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
@@ -914,6 +981,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-driver-redis"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "choscordb-driver-api",
+ "choscordb-nosql",
+ "choscordb-sql-language",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "choscordb-driver-sqlite"
 version = "0.1.0"
 dependencies = [
@@ -971,9 +1050,13 @@ name = "choscordb-nosql"
 version = "0.3.1"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "choscordb-driver-api",
  "choscordb-sql-language",
  "choscordb-tls-material",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "serde_json",
  "tokio",
  "tokio-native-tls",
@@ -1026,6 +1109,7 @@ dependencies = [
  "choscordb-test-inputs",
  "proptest",
  "regex",
+ "serde",
  "serde_json",
  "thiserror",
  "tree-sitter",

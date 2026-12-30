@@ -12,6 +12,7 @@ pub trait Server: Send + Sync + Sized + 'static {
     type Store: Store;
     type Family: Family<Self::Store>;
     const EXPLAINS: bool = false;
+    const PLAIN_GREETING: &'static [u8] = b"";
 
     fn new(endpoint: Endpoint, login: Login) -> Self;
     async fn connect(self: &Arc<Self>) -> Result<Self::Store>;

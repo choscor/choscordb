@@ -68,6 +68,13 @@ pub enum Driver {
     DuckDB,
     ClickHouse,
     MongoDB,
+    Redis,
+    Valkey,
+    Cassandra,
+    ScyllaDB,
+    InfluxDB,
+    Elasticsearch,
+    DynamoDB,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ErrorClass {

@@ -21,6 +21,13 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
         "oracle" => Box::new(choscordb_driver_oracle::OracleDriver),
         "clickhouse" => Box::new(choscordb_driver_clickhouse::ClickHouseDriver),
         "mongodb" => Box::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        "redis" => Box::new(choscordb_driver_redis::RedisDriver::default()),
+        "valkey" => Box::new(choscordb_driver_redis::ValkeyDriver::default()),
+        "elasticsearch" => Box::new(choscordb_driver_elastic::ElasticDriver::default()),
+        "dynamodb" => Box::new(choscordb_driver_dynamodb::DynamoDriver::default()),
+        "influxdb" => Box::new(choscordb_driver_influx::InfluxDriver::default()),
+        "cassandra" => Box::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        "scylladb" => Box::new(choscordb_driver_cassandra::ScyllaDriver::default()),
         other => panic!("add the driver {other} to the network tests"),
     }
 }
@@ -28,6 +35,10 @@ pub fn driver(id: &str) -> Box<dyn DatabaseDriver> {
 pub fn ping(driver: &str) -> &'static str {
     match driver {
         "mongodb" => "db.runCommand({ ping: 1 })",
+        "redis" | "valkey" => "PING",
+        "cassandra" | "scylladb" => "SELECT cluster_name FROM system.local",
+        "influxdb" => "SHOW RETENTION POLICIES ON fixture",
+        "elasticsearch" => "GET /_cluster/health",
         _ => "SELECT 1",
     }
 }
@@ -83,7 +94,11 @@ impl Target {
             driver: driver.into(),
             host: host.into(),
             port,
-            database: "fixture".into(),
+            database: match driver {
+                "redis" | "valkey" => "0".into(),
+                "cassandra" | "scylladb" | "elasticsearch" => String::new(),
+                _ => "fixture".into(),
+            },
             user: "fixture_user".into(),
             password: "fixture_password".into(),
             mode: TlsMode::Prefer,
@@ -126,14 +141,13 @@ impl Target {
             "mariadb" => server!(Mariadb { database: database }),
             "sqlserver" => server!(SqlServer { database: database }),
             "clickhouse" => server!(ClickHouse { database: database }),
-            "mongodb" => server!(Nosql {
-                engine: NosqlEngine::MongoDb,
-                database: database
-            }),
             "oracle" => server!(Oracle {
                 service: OracleService::ServiceName(database)
             }),
-            other => panic!("add the driver {other} to the network tests"),
+            other => server!(Nosql {
+                engine: NosqlEngine::from_id(other).expect("a driver of the network tests"),
+                database: database
+            }),
         }
     }
 

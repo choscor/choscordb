@@ -1508,21 +1508,14 @@ async fn utf8_notices_are_bounded_and_completed_source_has_hint() {
     assert!(warnings[0].contains('é'));
     assert!(warnings[0].len() <= 512);
     assert!(warnings[0].ends_with('…'));
-    assert!(
-        cursor
-            .retained_bytes_after_completion()
-            .is_some_and(|bytes| bytes < 1024 * 1024)
-    );
+    assert!(cursor.retained_bytes_after_completion() < 1024 * 1024);
     let mut next = connection
         .execute("SELECT 'text'", QueryOptions::default())
         .await
         .unwrap();
     next.fetch_page(PageSize::default()).await.unwrap();
     assert!(next.summary().warnings.is_empty());
-    assert!(
-        next.retained_bytes_after_completion()
-            .is_some_and(|bytes| (65536..1024 * 1024).contains(&bytes))
-    );
+    assert!((65536..1024 * 1024).contains(&next.retained_bytes_after_completion()));
     connection.close().await.unwrap();
 }
 #[tokio::test]

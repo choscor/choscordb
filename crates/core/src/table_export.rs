@@ -1,6 +1,4 @@
-use crate::object_action::{
-    ObjectAction, nosql_read, object_display_identity, prepare_object_action,
-};
+use crate::object_action::{ObjectAction, object_display_identity, prepare_object_action};
 use choscordb_driver_api::{GridEditDriver, NosqlEngine, ObjectId};
 use choscordb_export::{CsvOptions, ExportFormat, SqlDialect};
 use std::collections::HashSet;
@@ -56,9 +54,15 @@ pub struct TableExportRequest {
     pub destination: TableExportDestination,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TableExportSource {
+    Statement(String),
+    Object,
+}
+
 #[derive(Clone, Debug)]
 pub struct TableExportData {
-    pub select: String,
+    pub source: TableExportSource,
     pub format: ExportFormat,
 }
 
@@ -113,21 +117,24 @@ impl TableExportError {
     }
 }
 
-fn read_all(
+fn rows_and_drop(
     driver: &str,
     object: &TableExportObject,
-    qualified_name: &str,
-) -> Result<String, &'static str> {
-    match NosqlEngine::from_id(driver) {
-        Some(engine) => nosql_read(
-            engine,
-            &object.kind,
-            &object.object_id,
-            &object.qualified_name,
-            None,
-        ),
-        None => Ok(format!("SELECT * FROM {qualified_name};")),
+) -> Result<(TableExportSource, Option<String>), &'static str> {
+    if NosqlEngine::from_id(driver).is_some() {
+        return Ok((TableExportSource::Object, None));
     }
+    let statement = prepare_object_action(
+        ObjectAction::Drop,
+        driver,
+        &object.kind,
+        &object.object_id,
+        &object.qualified_name,
+        "",
+        &object.relation_subtype,
+    )?;
+    let select = format!("SELECT * FROM {};", statement.new_qualified_name);
+    Ok((TableExportSource::Statement(select), Some(statement.sql)))
 }
 
 pub fn plan_table_export(
@@ -195,17 +202,7 @@ pub fn plan_table_export(
                 "Only tables and views can be exported.".into(),
             ));
         }
-        let statement = prepare_object_action(
-            ObjectAction::Drop,
-            &request.driver,
-            &object.kind,
-            &object.object_id,
-            &object.qualified_name,
-            "",
-            &object.relation_subtype,
-        )
-        .map_err(|message| fail(Tables, message.into()))?;
-        let select = read_all(&request.driver, object, &statement.new_qualified_name)
+        let (source, drop_statement) = rows_and_drop(&request.driver, object)
             .map_err(|message| fail(Tables, message.into()))?;
         let (schema, name) = object_display_identity(&object.object_id, &object.qualified_name);
         let label = match &schema {
@@ -242,9 +239,9 @@ pub fn plan_table_export(
             object: ObjectId(object.object_id.clone()),
             label,
             destination,
-            drop: drop.then(|| statement.sql.clone()),
+            drop: drop_statement.filter(|_| drop),
             structure,
-            data: data.then_some(TableExportData { select, format }),
+            data: data.then_some(TableExportData { source, format }),
         });
     }
     Ok(targets)

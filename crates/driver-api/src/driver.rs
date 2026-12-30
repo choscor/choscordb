@@ -518,6 +518,24 @@ pub trait Connection: Send {
     async fn rollback(&mut self) -> Result<()>;
     async fn close(&mut self) -> Result<()>;
 }
+fn completed_cursor_bytes(columns: &[Column], summary: &QuerySummary) -> usize {
+    let columns = size_of::<Vec<Column>>()
+        + columns
+            .iter()
+            .map(|column| {
+                size_of::<Column>()
+                    + column.name.capacity()
+                    + column.database_type.capacity()
+                    + column.timezone.as_ref().map_or(0, String::capacity)
+            })
+            .sum::<usize>();
+    let warnings = summary
+        .warnings
+        .iter()
+        .map(|warning| size_of::<String>() + warning.capacity())
+        .sum::<usize>();
+    64 * 1024 + 2 * columns + 3 * warnings
+}
 pub trait DeferredReader: Send + Sync {
     fn read_chunk(&self, handle: Handle, offset: u64, max_bytes: usize) -> Result<ValueChunk>;
 }
@@ -545,8 +563,8 @@ pub trait ResultCursor: Send {
             "Deferred values are not supported",
         ))
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        None
+    fn retained_bytes_after_completion(&self) -> usize {
+        completed_cursor_bytes(self.columns(), &self.summary())
     }
     fn summary(&self) -> QuerySummary;
     async fn close(&mut self) -> Result<()>;

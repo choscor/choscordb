@@ -1,0 +1,39 @@
+name: Cassandra and ScyllaDB integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cassandra-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cassandra-integration:
+    name: Cassandra 5 and ScyllaDB 2026.4 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHOSCORDB_TEST_CASSANDRA: cassandra/cassandra@127.0.0.1:9042/
+      CHOSCORDB_TEST_SCYLLADB: cassandra/cassandra@127.0.0.1:9043/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Start the servers
+        run: |
+          docker run --detach --name cassandra --publish 9042:9042 --env MAX_HEAP_SIZE=1G --env HEAP_NEWSIZE=200M cassandra:5@sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f
+          docker run --detach --name scylladb --publish 9043:9042 scylladb/scylla:2026.4.2@sha256:500bee6112c49bac6d5cd23b56bbd9edc6a9f389c3f41b8910563c8565876be5 --smp 1 --memory 1G --overprovisioned 1 --developer-mode 1
+          for server in cassandra scylladb; do
+            timeout 240 bash -c "until docker exec $server bash -c 'cqlsh \$(hostname -i) -e \"DESCRIBE KEYSPACES\"'; do sleep 2; done"
+          done
+      - name: Run Cassandra and ScyllaDB driver integration tests
+        run: cargo test -p choscordb-driver-cassandra --locked -- --include-ignored --test-threads=1
+      - name: Show each Cassandra and ScyllaDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 cassandra_shows scylladb_shows

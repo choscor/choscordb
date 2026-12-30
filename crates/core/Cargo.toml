@@ -45,12 +45,18 @@ choscordb-test-inputs = { path = "../test-inputs" }
 proptest = { version = "1", default-features = false, features = ["std"] }
 choscordb-driver-clickhouse = { path = "../driver-clickhouse" }
 choscordb-driver-mongodb = { path = "../driver-mongodb" }
+choscordb-driver-redis = { path = "../driver-redis" }
+choscordb-driver-cassandra = { path = "../driver-cassandra" }
+choscordb-driver-influx = { path = "../driver-influx" }
+choscordb-driver-elastic = { path = "../driver-elastic" }
+choscordb-driver-dynamodb = { path = "../driver-dynamodb" }
 choscordb-driver-mysql = { path = "../driver-mysql" }
 choscordb-driver-duckdb = { path = "../driver-duckdb" }
 choscordb-driver-mssql = { path = "../driver-mssql" }
 choscordb-driver-oracle = { path = "../driver-oracle" }
 choscordb-driver-postgres = { path = "../driver-postgres" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
+base64 = "0.23"
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "native-tls-tls", "client_ed25519"] }
 peak_alloc = "0.3"
 

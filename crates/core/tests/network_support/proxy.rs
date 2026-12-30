@@ -1,3 +1,4 @@
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{
     net::SocketAddr,
     sync::{Arc, Mutex},
@@ -66,7 +67,9 @@ impl FaultProxy {
         assert!(text.len() >= 4, "a short text can occur in encrypted bytes");
         let sent = self.sent.lock().unwrap();
         let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        [text.as_bytes(), &wide]
+        let whole = text.len() / 3 * 3;
+        let encoded = STANDARD.encode(&text.as_bytes()[..whole]);
+        [text.as_bytes(), &wide, encoded.as_bytes()]
             .iter()
             .any(|needle| sent.windows(needle.len()).any(|window| window == *needle))
     }

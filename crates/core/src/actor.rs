@@ -233,6 +233,13 @@ impl EventSink {
             "duckdb" => choscordb_diagnostics::Driver::DuckDB,
             "clickhouse" => choscordb_diagnostics::Driver::ClickHouse,
             "mongodb" => choscordb_diagnostics::Driver::MongoDB,
+            "redis" => choscordb_diagnostics::Driver::Redis,
+            "valkey" => choscordb_diagnostics::Driver::Valkey,
+            "cassandra" => choscordb_diagnostics::Driver::Cassandra,
+            "scylladb" => choscordb_diagnostics::Driver::ScyllaDB,
+            "influxdb" => choscordb_diagnostics::Driver::InfluxDB,
+            "elasticsearch" => choscordb_diagnostics::Driver::Elasticsearch,
+            "dynamodb" => choscordb_diagnostics::Driver::DynamoDB,
             _ => choscordb_diagnostics::Driver::Unknown,
         };
         Self {
@@ -641,12 +648,11 @@ async fn complete_result(current: &mut Active, events: &EventSink) {
         history.finish(crate::HistoryStatus::Completed, rows).await;
     }
     current.history.take();
-    if let Some(retained) = current.cursor.retained_bytes_after_completion()
-        && crate::lease_fits(
-            current._source_lease.reserved_bytes() as u64,
-            retained as u64,
-        )
-    {
+    let retained = current.cursor.retained_bytes_after_completion();
+    if crate::lease_fits(
+        current._source_lease.reserved_bytes() as u64,
+        retained as u64,
+    ) {
         current
             ._source_lease
             .shrink_to(retained)

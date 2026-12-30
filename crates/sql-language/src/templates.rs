@@ -139,6 +139,12 @@ pub fn navigator_template(
         let path = object_path(name).map_err(|error| error.to_string())?;
         return Ok(language.template(kind, &path, listed));
     }
+    if dialect == SqlDialect::PartiQl {
+        return crate::partiql::template(kind, name, listed);
+    }
+    if dialect == SqlDialect::InfluxQl {
+        return crate::influx::template(kind, name);
+    }
     template_from_qualified(kind, name, listed).map_err(|error| error.to_string())
 }
 pub(crate) fn object_path(name: &str) -> Result<Vec<String>, NameError> {

@@ -139,6 +139,24 @@ fn a_mongodb_url_checks_the_server_that_it_encrypts_to() {
 }
 
 #[test]
+fn a_redis_url_opens_its_numbered_database() {
+    let details = parsed("redis://:pw@cache:6380/2");
+    assert_eq!(details.draft.name, "Database 2 on cache");
+    let draft = &details.draft;
+    assert_eq!(
+        (draft.driver.as_str(), draft.host.as_str(), draft.port),
+        ("redis", "cache", 6380)
+    );
+    assert_eq!((draft.user.as_str(), draft.database.as_str()), ("", "2"));
+    assert_eq!(details.password, "pw");
+    assert!(!draft.tls_enabled);
+    let encrypted = parsed("rediss://cache").draft;
+    assert_eq!((encrypted.driver.as_str(), encrypted.port), ("redis", 6379));
+    assert_eq!(encrypted.tls, "verify_full");
+    assert_eq!(parsed("valkeys://cache").draft.driver, "valkey");
+}
+
+#[test]
 fn a_file_url_opens_a_file() {
     let draft = parsed("sqlite:///Users/ada/my%20app.db?mode=ro").draft;
     assert_eq!(draft.path, "/Users/ada/my app.db");

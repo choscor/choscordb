@@ -1,0 +1,35 @@
+name: Elasticsearch integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elasticsearch-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  elasticsearch-integration:
+    name: Elasticsearch 9 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHOSCORDB_TEST_ELASTICSEARCH: elastic/Choscordb_test1@127.0.0.1:9200/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Start the server
+        run: |
+          docker run --detach --name elasticsearch --publish 9200:9200 --env discovery.type=single-node --env ES_JAVA_OPTS="-Xms1g -Xmx1g" --env ELASTIC_PASSWORD=Choscordb_test1 elasticsearch:9.2.3@sha256:f1eee5cad02476a967aa040406c38e6e176b9eea4e0b99e997dcf8079e8ca0c2
+          timeout 180 bash -c 'until curl --fail --silent --insecure --user "elastic:Choscordb_test1" "https://127.0.0.1:9200/_cluster/health?wait_for_status=yellow"; do sleep 2; done'
+      - name: Run Elasticsearch driver integration tests
+        run: cargo test -p choscordb-driver-elastic --locked -- --include-ignored --test-threads=1
+      - name: Show each Elasticsearch value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 elasticsearch_shows

@@ -1,4 +1,4 @@
-use crate::{language::QueryLanguage, templates::object_path};
+use crate::templates::object_path;
 use choscordb_driver_api::{
     EditStatement, GridEditColumn, GridEditError, GridEditPlan, GridEditRequest, GridEditRow,
     GridEditability, GridTemporalKind, NosqlEngine, PlannedGridEdit, SetValueError, SetValueKind,
@@ -13,7 +13,7 @@ pub enum NosqlAction<'a> {
     Read { limit: Option<u32> },
 }
 
-pub(crate) trait EditLanguage: QueryLanguage {
+pub(crate) trait EditLanguage: Sync {
     fn edit(
         &self,
         target: &[String],
@@ -23,6 +23,9 @@ pub(crate) trait EditLanguage: QueryLanguage {
     fn parse_value(&self, database_type: &str, text: &str) -> Result<Value, String>;
     fn date_time(&self, database_type: &str) -> Option<GridTemporalKind>;
     fn text_type(&self, database_type: &str) -> bool;
+    fn renames_keys(&self) -> bool {
+        false
+    }
     fn action(
         &self,
         action: NosqlAction<'_>,
@@ -34,6 +37,11 @@ pub(crate) trait EditLanguage: QueryLanguage {
 fn language(engine: NosqlEngine) -> &'static dyn EditLanguage {
     match engine {
         NosqlEngine::MongoDb => &crate::mongo::MongoShell,
+        NosqlEngine::Redis | NosqlEngine::Valkey => &crate::redis::RedisCli,
+        NosqlEngine::Cassandra | NosqlEngine::ScyllaDb => &crate::cql::Cql,
+        NosqlEngine::InfluxDb => &crate::influx::InfluxQl,
+        NosqlEngine::Elasticsearch => &crate::elastic::ElasticConsole,
+        NosqlEngine::DynamoDb => &crate::partiql::PartiQl,
     }
 }
 
@@ -60,13 +68,48 @@ pub fn nosql_editability(request: &GridEditRequest<NosqlEngine>) -> GridEditabil
             ..grid_not_editable(request)
         };
     }
-    grid_row_editability(request, true, deferred)
+    let mut editability = grid_row_editability(request, true, deferred);
+    if editability.can_delete && language(request.driver).renames_keys() {
+        editability
+            .editable
+            .clone_from(&editability.insert_editable);
+    }
+    editability
 }
 
 fn changed(row: &GridEditRow) -> bool {
     match (row.inserted, row.deleted) {
         (true, deleted) => !deleted,
         (false, deleted) => deleted || row.touched.contains(&true),
+    }
+}
+
+fn typed_cells(
+    language: &dyn EditLanguage,
+    columns: &[GridEditColumn],
+    cells: &[Value],
+) -> Vec<Value> {
+    cells
+        .iter()
+        .enumerate()
+        .map(|(index, cell)| match (cell, columns.get(index)) {
+            (Value::Text(text), Some(column)) => language
+                .parse_value(&column.database_type, text)
+                .unwrap_or_else(|_| cell.clone()),
+            _ => cell.clone(),
+        })
+        .collect()
+}
+
+fn typed_row(
+    language: &dyn EditLanguage,
+    columns: &[GridEditColumn],
+    row: &GridEditRow,
+) -> GridEditRow {
+    GridEditRow {
+        current: typed_cells(language, columns, &row.current),
+        original: typed_cells(language, columns, &row.original),
+        ..row.clone()
     }
 }
 
@@ -79,6 +122,7 @@ pub fn plan_nosql_edits(
     if !editability.can_insert {
         return Err(GridEditError::UnsupportedTarget);
     }
+    let language = language(request.driver);
     let mut plan = GridEditPlan::default();
     for row in request.rows.iter().filter(|row| changed(row)) {
         if !row.inserted && !editability.can_delete {
@@ -93,7 +137,11 @@ pub fn plan_nosql_edits(
         if !row.deleted && row.touched.iter().zip(allowed).any(refused) {
             return Err(GridEditError::ColumnNotEditable);
         }
-        let statement = language(request.driver).edit(&target, &request.columns, row)?;
+        let statement = language.edit(
+            &target,
+            &request.columns,
+            &typed_row(language, &request.columns, row),
+        )?;
         plan.statements
             .extend(statement.map(|text| PlannedGridEdit {
                 statement: EditStatement {

@@ -1,0 +1,35 @@
+name: DynamoDB integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dynamodb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dynamodb-integration:
+    name: DynamoDB integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHOSCORDB_TEST_DYNAMODB: local/Choscordbtest1@127.0.0.1:8000/us-east-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Start the server
+        run: |
+          docker run --detach --name dynamodb --publish 8000:8000 amazon/dynamodb-local:latest@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86 -jar DynamoDBLocal.jar -inMemory
+          timeout 60 bash -c 'until curl --silent --output /dev/null http://127.0.0.1:8000/; do sleep 1; done'
+      - name: Run DynamoDB driver integration tests
+        run: cargo test -p choscordb-driver-dynamodb --locked -- --include-ignored --test-threads=1
+      - name: Show each DynamoDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 dynamodb_shows

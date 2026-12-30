@@ -46,12 +46,17 @@ impl SqlDialect {
     pub(crate) fn language(self) -> Option<&'static dyn QueryLanguage> {
         match self {
             Self::MongoShell => Some(&crate::mongo::MongoShell),
+            Self::RedisCli => Some(&crate::redis::RedisCli),
+            Self::ElasticConsole => Some(&crate::elastic::ElasticConsole),
             Self::Standard
             | Self::Mysql(_)
             | Self::Oracle
             | Self::SqlServer
             | Self::Duckdb
-            | Self::ClickHouse => None,
+            | Self::ClickHouse
+            | Self::Cql
+            | Self::InfluxQl
+            | Self::PartiQl => None,
         }
     }
 }
@@ -60,6 +65,13 @@ impl From<choscordb_driver_api::NosqlEngine> for SqlDialect {
     fn from(engine: choscordb_driver_api::NosqlEngine) -> Self {
         match engine {
             choscordb_driver_api::NosqlEngine::MongoDb => Self::MongoShell,
+            choscordb_driver_api::NosqlEngine::Redis
+            | choscordb_driver_api::NosqlEngine::Valkey => Self::RedisCli,
+            choscordb_driver_api::NosqlEngine::Cassandra
+            | choscordb_driver_api::NosqlEngine::ScyllaDb => Self::Cql,
+            choscordb_driver_api::NosqlEngine::InfluxDb => Self::InfluxQl,
+            choscordb_driver_api::NosqlEngine::Elasticsearch => Self::ElasticConsole,
+            choscordb_driver_api::NosqlEngine::DynamoDb => Self::PartiQl,
         }
     }
 }

@@ -1,0 +1,60 @@
+{
+  "driver": "elastic",
+  "store": {
+    "table_id": "index:docker-cluster:{table}",
+    "key": "_id",
+    "value": "v",
+    "insert": "PUT /{table}/_doc/{id}?refresh=true\n{\"v\": {value}}",
+    "find": "GET /{table}/_search\n{\"size\": 100}",
+    "drop": "DELETE /{table}"
+  },
+  "types": [
+    {
+      "type": "string",
+      "header": "string",
+      "values": [
+        ["\"\"", "text", ""],
+        ["\"it's \\\"quoted\\\" \\\\ \\n $x\"", "text", "it's \"quoted\" \\ \n $x"],
+        ["\"日本\"", "text", "日本"]
+      ]
+    },
+    {
+      "type": "long",
+      "header": "long",
+      "values": [
+        ["-9223372036854775808", "integer", "-9223372036854775808"],
+        ["9223372036854775807", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "double",
+      "header": "double",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["-0.1", "real", "-0.1"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "header": "boolean",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "object",
+      "header": "object",
+      "values": [
+        ["{\"a\": 5, \"b\": {\"c\": [1.5, null]}}", "json", "{\"a\":5,\"b\":{\"c\":[1.5,null]}}"]
+      ]
+    },
+    {
+      "type": "array",
+      "header": "array",
+      "values": [
+        ["[\"a\", null, \"b\"]", "json", "[\"a\",null,\"b\"]"]
+      ]
+    }
+  ]
+}

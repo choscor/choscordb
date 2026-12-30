@@ -48,6 +48,9 @@ pub trait DocumentStore: Store {
         group: &DatasetGroup,
         window: CatalogWindow,
     ) -> Result<(Vec<Dataset>, Option<u64>)>;
+    async fn keys(&mut self, _collection: &DatasetRef) -> Result<Vec<String>> {
+        Ok(vec![Self::KEY.into()])
+    }
     async fn indexes(&mut self, collection: &DatasetRef) -> Result<Vec<Index>>;
     async fn definition(&mut self, collection: &DatasetRef) -> Result<String>;
     async fn documents(
@@ -56,6 +59,9 @@ pub trait DocumentStore: Store {
         after: Option<Self::Key>,
         limit: PageLimit,
     ) -> Result<DocumentBatch<Self::Key>>;
+    async fn finished(&mut self, _last: Self::Key) -> Result<()> {
+        Ok(())
+    }
     async fn query_source(
         &mut self,
         statement: &str,
@@ -99,6 +105,12 @@ fn merged(
     }
 }
 
+fn place(keys: &[String], name: &str) -> usize {
+    keys.iter()
+        .position(|key| key == name)
+        .unwrap_or(keys.len())
+}
+
 struct Found {
     kind: &'static str,
     documents: usize,
@@ -106,7 +118,7 @@ struct Found {
 
 fn fields<'a>(
     documents: impl IntoIterator<Item = &'a Document>,
-    key: &str,
+    keys: &[String],
     numbers: &'static [&'static str],
 ) -> Vec<(String, Found)> {
     let mut order: Vec<(String, Found)> = Vec::new();
@@ -130,7 +142,7 @@ fn fields<'a>(
             }
         }
     }
-    order.sort_by_key(|(name, _)| name != key);
+    order.sort_by_key(|(name, _)| place(keys, name));
     order
 }
 
@@ -239,13 +251,13 @@ fn fitted(field: FieldValue, kind: &str, numbers: &[&str]) -> Value {
     }
 }
 
-fn columns(fields: &[(String, Found)], key: &str, more: bool) -> Vec<Column> {
+fn columns(fields: &[(String, Found)], keys: &[String], more: bool) -> Vec<Column> {
     let mut columns: Vec<_> = fields
         .iter()
         .map(|(name, found)| column(name, found.kind))
         .collect();
     if columns.is_empty() {
-        columns.push(column(key, MISSING));
+        columns.extend(keys.iter().map(|key| column(key, MISSING)));
     }
     if more {
         columns.push(Column {
@@ -260,7 +272,7 @@ pub struct DocumentRows {
     waiting: Vec<Document>,
     bytes: usize,
     shape: Option<Shape>,
-    key: &'static str,
+    keys: Vec<String>,
     numbers: &'static [&'static str],
 }
 
@@ -270,7 +282,7 @@ impl DocumentRows {
             waiting: Vec::new(),
             bytes: 0,
             shape: None,
-            key: S::KEY,
+            keys: vec![S::KEY.into()],
             numbers: S::NUMBERS,
         }
     }
@@ -279,8 +291,8 @@ impl DocumentRows {
         let shape = match self.shape.take() {
             Some(shape) => shape,
             None => {
-                let found = fields(&self.waiting, self.key, self.numbers);
-                let columns = columns(&found, self.key, more);
+                let found = fields(&self.waiting, &self.keys, self.numbers);
+                let columns = columns(&found, &self.keys, more);
                 let shape = Shape::of(&columns);
                 output.begin(columns)?;
                 shape
@@ -321,11 +333,12 @@ pub fn document_bytes(document: &Document) -> usize {
         .sum()
 }
 
-fn edit_column(column: Column, key: &str) -> EditColumn {
+fn edit_column(column: Column, keys: &[String]) -> EditColumn {
+    let key = keys.contains(&column.name);
     EditColumn {
         generated: column.database_type == MIXED || column.nullable == Some(false),
-        nullable: column.name != key,
-        key: column.name == key,
+        nullable: !key,
+        key,
         name: column.name,
         database_type: column.database_type,
     }
@@ -333,18 +346,19 @@ fn edit_column(column: Column, key: &str) -> EditColumn {
 
 fn target<S: DocumentStore>(
     dataset: &DatasetRef,
+    keys: Vec<String>,
     documents: &[Document],
     more: bool,
 ) -> EditTarget {
-    let found = fields(documents, S::KEY, S::NUMBERS);
+    let found = fields(documents, &keys, S::NUMBERS);
     EditTarget {
         qualified_name: dataset.qualified(),
         parameter_style: String::new(),
-        columns: columns(&found, S::KEY, more)
+        columns: columns(&found, &keys, more)
             .into_iter()
-            .map(|column| edit_column(column, S::KEY))
+            .map(|column| edit_column(column, &keys))
             .collect(),
-        key_columns: vec![S::KEY.into()],
+        key_columns: keys,
         reason: String::new(),
     }
 }
@@ -354,11 +368,15 @@ async fn sample<S: DocumentStore>(
     dataset: &DatasetRef,
 ) -> Result<(Vec<Document>, bool)> {
     let batch = store.documents(dataset, None, SAMPLE).await?;
-    let documents = batch
-        .documents
-        .into_iter()
-        .map(|keyed| keyed.document)
-        .collect();
+    let mut last = None;
+    let mut documents = Vec::with_capacity(batch.documents.len());
+    for KeyedDocument { key, document } in batch.documents {
+        documents.push(document);
+        last = Some(key);
+    }
+    if let Some(last) = last {
+        store.finished(last).await?;
+    }
     Ok((documents, batch.more))
 }
 
@@ -381,14 +399,15 @@ impl<S: DocumentStore> Family<S> for Documents {
     async fn structure(store: &mut S, dataset: &DatasetRef) -> Result<Structure> {
         let indexes = store.indexes(dataset).await?;
         let (documents, more) = sample(store, dataset).await?;
-        let fields = fields(&documents, S::KEY, S::NUMBERS)
+        let keys = store.keys(dataset).await?;
+        let fields = fields(&documents, &keys, S::NUMBERS)
             .into_iter()
             .map(|(name, found)| {
                 let scope = if more { "the first " } else { "" };
                 Field {
-                    key: name == S::KEY,
+                    key: keys.contains(&name),
                     column: Column {
-                        nullable: Some(name != S::KEY),
+                        nullable: Some(!keys.contains(&name)),
                         ..column(&name, found.kind)
                     },
                     properties: vec![choscordb_driver_api::MetadataProperty::available(
@@ -411,9 +430,10 @@ impl<S: DocumentStore> Family<S> for Documents {
 
     async fn browse(store: &mut S, dataset: &DatasetRef) -> Result<Browse<Self::Position>> {
         let (documents, more) = sample(store, dataset).await?;
-        let found = fields(&documents, S::KEY, S::NUMBERS);
+        let keys = store.keys(dataset).await?;
+        let found = fields(&documents, &keys, S::NUMBERS);
         Ok(Browse {
-            columns: columns(&found, S::KEY, more),
+            columns: columns(&found, &keys, more),
             start: None,
         })
     }
@@ -425,6 +445,7 @@ impl<S: DocumentStore> Family<S> for Documents {
         position: Self::Position,
         limit: PageLimit,
     ) -> Result<BrowsePage<Self::Position>> {
+        let ended = position.clone();
         let batch = store.documents(dataset, position, limit).await?;
         let shape = Shape::of(columns);
         let mut page = BrowsePage {
@@ -444,13 +465,18 @@ impl<S: DocumentStore> Family<S> for Documents {
             page.rows.push(row);
             last = Some(key);
         }
-        page.next = batch.more.then_some(last);
+        if batch.more {
+            page.next = Some(last);
+        } else if let Some(last) = last.or(ended) {
+            store.finished(last).await?;
+        }
         Ok(page)
     }
 
     async fn edit_target(store: &mut S, dataset: &DatasetRef) -> Result<EditTarget> {
         let (documents, more) = sample(store, dataset).await?;
-        Ok(target::<S>(dataset, &documents, more))
+        let keys = store.keys(dataset).await?;
+        Ok(target::<S>(dataset, keys, &documents, more))
     }
 
     async fn edit_query(
@@ -460,13 +486,14 @@ impl<S: DocumentStore> Family<S> for Documents {
     ) -> Result<EditQueryTarget> {
         let Some((dataset, documents)) = store.query_source(statement, SAMPLE).await? else {
             return Ok(EditQueryTarget::read_only(
-                "Only the documents of a find statement without a projection can be edited.",
+                "Only complete documents of one collection can be edited.",
             ));
         };
+        let keys = store.keys(&dataset).await?;
         if names.is_empty() {
             return Err(invalid("The result has no fields."));
         }
-        let target = target::<S>(&dataset, &documents, false);
+        let target = target::<S>(&dataset, keys, &documents, false);
         let sources = names
             .into_iter()
             .map(|name| {

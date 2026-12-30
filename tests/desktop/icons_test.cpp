@@ -151,7 +151,9 @@ class IconsTest final : public QObject {
             if (role == Icon::AppMark || role == Icon::PostgreSQL || role == Icon::SQLite ||
                 role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle ||
                 role == Icon::SqlServer || role == Icon::DuckDb || role == Icon::ClickHouse ||
-                role == Icon::MongoDb) {
+                role == Icon::MongoDb || role == Icon::Redis || role == Icon::Valkey ||
+                role == Icon::Cassandra || role == Icon::ScyllaDb || role == Icon::InfluxDb ||
+                role == Icon::Elasticsearch || role == Icon::DynamoDb) {
                 continue;
             }
             for (const auto& color : {QColor("#171717"), QColor("#fafafa")}) {
@@ -182,7 +184,9 @@ class IconsTest final : public QObject {
         using namespace choscordb::design;
         for (const auto role :
              {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL, Icon::MariaDB,
-              Icon::Oracle, Icon::SqlServer, Icon::DuckDb, Icon::ClickHouse, Icon::MongoDb}) {
+              Icon::Oracle, Icon::SqlServer, Icon::DuckDb, Icon::ClickHouse, Icon::MongoDb,
+              Icon::Redis, Icon::Valkey, Icon::Cassandra, Icon::ScyllaDb, Icon::InfluxDb,
+              Icon::Elasticsearch, Icon::DynamoDb}) {
             QVERIFY(choscordb::test::iconResourceDecodes(role));
             const auto light = themedIcon(role, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);

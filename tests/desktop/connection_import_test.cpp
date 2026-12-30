@@ -24,7 +24,7 @@ constexpr auto Sample = R"({"connections": {
     "configuration": {"database": "/data/notes.db"}},
   "b": {"provider": "sqlite", "driver": "sqlite_jdbc", "name": "Orders",
     "configuration": {"database": "/data/orders.db"}},
-  "c": {"provider": "redis", "driver": "redis_jedis", "name": "Cache", "configuration": {}}
+  "c": {"provider": "snowflake", "driver": "snowflake_jdbc", "name": "Warehouse", "configuration": {}}
 }})";
 
 struct Desk {
@@ -89,7 +89,7 @@ class ConnectionImportTest final : public QObject {
         QCOMPARE(cell(dialog, 0, 3)->text(), QString("Work"));
         QVERIFY(!cell(dialog, 2, 0)->isCheckable());
         QCOMPARE(cell(dialog, 2, 4)->text(),
-                 QString("Skipped. ChoscorDB cannot open redis connections."));
+                 QString("Skipped. ChoscorDB cannot open snowflake connections."));
         QVERIFY(part<QCheckBox>(dialog, "Passwords")->isHidden());
         auto* start = part<QPushButton>(dialog, "Start");
         QCOMPARE(start->text(), QString("Import 2 connections"));

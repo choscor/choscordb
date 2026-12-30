@@ -862,7 +862,7 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     resultEditor_ = editor;
     resultOrigin_ = tr("%1 · %2").arg(title, editor->targetLabel());
     widgets_.messages->clear();
-    message(tr("SQL result: %1").arg(resultOrigin_));
+    message(tr("Result: %1").arg(resultOrigin_));
     statementQueue_ = std::move(statements);
     statementEditor_ = editor;
     submitStatement(*connection);

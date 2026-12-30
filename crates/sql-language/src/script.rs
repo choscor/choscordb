@@ -30,6 +30,11 @@ fn held(dialect: SqlDialect, rest: &str, end: usize, open_batch: Option<usize>) 
         | SqlDialect::Duckdb
         | SqlDialect::ClickHouse
         | SqlDialect::MongoShell
+        | SqlDialect::RedisCli
+        | SqlDialect::Cql
+        | SqlDialect::InfluxQl
+        | SqlDialect::ElasticConsole
+        | SqlDialect::PartiQl
         | SqlDialect::Mysql(_) => false,
     }
 }

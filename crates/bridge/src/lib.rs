@@ -3653,6 +3653,13 @@ pub(crate) fn drivers(
         Arc::new(engines.duckdb_driver()),
         Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
         Arc::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        Arc::new(choscordb_driver_redis::RedisDriver::default()),
+        Arc::new(choscordb_driver_redis::ValkeyDriver::default()),
+        Arc::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        Arc::new(choscordb_driver_cassandra::ScyllaDriver::default()),
+        Arc::new(choscordb_driver_influx::InfluxDriver::default()),
+        Arc::new(choscordb_driver_elastic::ElasticDriver::default()),
+        Arc::new(choscordb_driver_dynamodb::DynamoDriver::default()),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {

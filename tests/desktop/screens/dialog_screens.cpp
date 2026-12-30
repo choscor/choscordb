@@ -89,7 +89,7 @@ QString openConnectionImport(ScreenStage& stage) {
           "database": "orders", "user": "ada", "password": "example"}},
         "b": {"provider": "mysql", "driver": "mysql8", "name": "Billing",
           "configuration": {"host": "billing.acme.test", "port": "3306", "user": "ada"}},
-        "c": {"provider": "redis", "driver": "redis_jedis", "name": "Cache"}}})") < 0)
+        "c": {"provider": "snowflake", "driver": "snowflake_jdbc", "name": "Warehouse"}}})") < 0)
         return "The sample file was not written";
     file.close();
     const auto home = qgetenv("HOME");

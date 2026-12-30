@@ -3,7 +3,7 @@
   <br>ChoscorDB
 </h1>
 <p align="center">
-  Fast, native SQL client. It works with SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse, DuckDB and MongoDB.
+  Fast, native SQL client. It works with SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse, DuckDB, MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB.
   <br />
   <a href="#about">About</a>
   ·

@@ -126,7 +126,7 @@ void ModernUiTest::resultFooterTracksOperationOutcome() {
     QCOMPARE(footer->palette().color(QPalette::Window),
              choscordb::design::composite(theme->resolvedTheme().colors.dangerTint,
                                           theme->resolvedTheme().colors.base));
-    QTRY_VERIFY(summary->toolTip().contains("Failed. Correct the SQL and run it again."));
+    QTRY_VERIFY(summary->toolTip().contains("Failed. Correct the statement and run it again."));
     QVERIFY(!summary->toolTip().contains("nowhere"));
     QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")->toPlainText().contains("nowhere"));
 

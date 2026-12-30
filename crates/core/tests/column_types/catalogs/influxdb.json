@@ -1,0 +1,51 @@
+{
+  "driver": "influx",
+  "store": {
+    "table_id": "measurement:shop:{table}",
+    "key": "id",
+    "value": "v",
+    "insert": "INSERT {table},id={id} v={value} 170000000000000000{id}",
+    "find": "SELECT id, v FROM {table}",
+    "drop": "DROP MEASUREMENT {table}"
+  },
+  "types": [
+    {
+      "type": "float",
+      "header": "float",
+      "not_editable": "InfluxDB cannot change a written point, so the grid is read-only.",
+      "values": [
+        ["1.5", "real", "1.5"],
+        ["-0.1", "real", "-0.1"]
+      ]
+    },
+    {
+      "type": "integer",
+      "header": "number",
+      "table_header": "integer",
+      "not_editable": "InfluxDB cannot change a written point, so the grid is read-only.",
+      "values": [
+        ["-9223372036854775807i", "integer", "-9223372036854775807"],
+        ["9223372036854775807i", "integer", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "string",
+      "header": "string",
+      "not_editable": "InfluxDB cannot change a written point, so the grid is read-only.",
+      "values": [
+        ["\"\"", "text", ""],
+        ["\"it's \\\"quoted\\\" \\\\ $x\"", "text", "it's \"quoted\" \\ $x"],
+        ["\"日本\"", "text", "日本"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "header": "boolean",
+      "not_editable": "InfluxDB cannot change a written point, so the grid is read-only.",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    }
+  ]
+}

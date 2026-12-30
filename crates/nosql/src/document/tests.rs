@@ -18,7 +18,7 @@ fn document(id: i64, rest: Vec<(&str, FieldValue)>) -> Document {
 }
 
 fn kinds(documents: &[Document]) -> Vec<(String, &'static str, usize)> {
-    fields(documents, "_id", WHOLE)
+    fields(documents, &["_id".into()], WHOLE)
         .into_iter()
         .map(|(name, found)| (name, found.kind, found.documents))
         .collect()
@@ -108,7 +108,12 @@ fn mixed_columns_are_read_only_and_the_key_is_marked() {
         document(1, vec![("a", field("bool", Value::Bool(true)))]),
         document(2, vec![("a", field("string", Value::Text("x".into())))]),
     ];
-    let target = target::<FakeStore>(&DatasetRef::new("d", "c"), &documents, false);
+    let target = target::<FakeStore>(
+        &DatasetRef::new("d", "c"),
+        vec!["_id".into()],
+        &documents,
+        false,
+    );
     assert_eq!(target.qualified_name, "\"d\".\"c\"");
     assert_eq!(target.key_columns, ["_id"]);
     let flags: Vec<_> = target

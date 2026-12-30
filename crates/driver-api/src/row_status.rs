@@ -156,7 +156,7 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         }
         RecoveryHint::ChooseSupported => "Choose an option that this database supports.",
         RecoveryHint::ReduceWork => "Work with fewer rows or close a result, then retry.",
-        RecoveryHint::CorrectQuery => "Correct the SQL and run it again.",
+        RecoveryHint::CorrectQuery => "Correct the statement and run it again.",
         RecoveryHint::CheckDataFirst => {
             "Refresh and check the data before you apply the changes again."
         }
