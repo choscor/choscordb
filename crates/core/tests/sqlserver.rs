@@ -216,7 +216,7 @@ fn a_data_search_reads_each_type_and_opens_each_match() {
     );
     for sql in [
         "DROP TABLE IF EXISTS dbo.search_typed",
-        "CREATE TABLE dbo.search_typed (id int PRIMARY KEY, small smallint, amount decimal(9,2), code uniqueidentifier, day date, moment datetime2(0), doc xml, old_note text, raw varbinary(9), title nvarchar(max), short varchar(20))",
+        "CREATE TABLE dbo.search_typed (id int PRIMARY KEY, small smallint, amount decimal(9,2), code uniqueidentifier, day date, moment datetime2(0), doc xml, old_note text COLLATE Latin1_General_100_CI_AS, raw varbinary(9), title nvarchar(max), short varchar(20))",
         "INSERT INTO dbo.search_typed VALUES (1, 42, 42.50, '00000000-0000-0000-0000-000000000042', '2042-01-01', '2042-01-01 00:00:00', '<a>42</a>', 'old 42', 0x42, N'Room_42''s [é]', 's42')",
     ] {
         statement(&mut engine, connection, sql);
