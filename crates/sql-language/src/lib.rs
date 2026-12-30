@@ -51,7 +51,7 @@ pub use parameters::{
 };
 pub use partiql::{PartiQlStatement, parse_partiql, partiql_whole_table};
 mod reads_only;
-pub use reads_only::reads_only;
+pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
 mod known_functions;
 pub use highlight::{HighlightKind, HighlightSpan, highlight};

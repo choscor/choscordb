@@ -118,16 +118,30 @@ fn field(value: &Json) -> Option<FieldValue> {
 }
 
 pub(crate) fn document(item: &Json) -> Option<Document> {
-    item.as_object()?
+    let mut document = item
+        .as_object()?
         .iter()
         .map(|(name, value)| Some((name.clone(), field(value)?)))
-        .collect()
+        .collect::<Option<Document>>()?;
+    document.sort_by(|(first, _), (second, _)| first.cmp(second));
+    Some(document)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_columns_of_an_item_keep_their_place_when_the_server_changes_its_order() {
+        let names = |text: &str| -> Vec<String> {
+            let item = serde_json::from_str(text).unwrap();
+            let found = document(&item).unwrap();
+            found.into_iter().map(|(name, _)| name).collect()
+        };
+        let one = names(r#"{"b": {"S": "x"}, "a": {"N": "1"}}"#);
+        assert_eq!(one, names(r#"{"a": {"N": "1"}, "b": {"S": "x"}}"#));
+    }
 
     #[test]
     fn a_nested_number_that_json_cannot_hold_is_not_offered_for_a_change() {

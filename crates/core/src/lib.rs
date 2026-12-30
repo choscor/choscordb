@@ -2,9 +2,11 @@ mod actor;
 mod catalog;
 mod csv_fields;
 mod data_directory;
+mod data_file;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };
+pub use data_file::{data_file_name, data_file_of_profile, data_file_profile};
 mod backup_archive;
 pub mod backup_machine;
 pub mod connection_import;

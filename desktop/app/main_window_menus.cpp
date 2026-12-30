@@ -124,6 +124,12 @@ void MainWindow::closeTabs(const QList<QPointer<QWidget>>& targets) {
             break;
     }
 }
+QAction* MainWindow::addOpenCommands() {
+    auto* sqlFile = addCommand("open_sql_file", tr("Open SQL file…"), QKeySequence::Open);
+    connect(addCommand("open_data_file", tr("Open data file…"), QKeySequence("Ctrl+Shift+O")),
+            &QAction::triggered, this, &MainWindow::chooseDataFiles);
+    return sqlFile;
+}
 void MainWindow::addTabCommands() {
     connect(addCommand("close_tab", tr("Close tab"), QKeySequence::Close, "closeWorkspaceTab"),
             &QAction::triggered, this, [this] {
@@ -299,13 +305,13 @@ QStringList cursorCommands() {
             "command_add_cursor_above", "command_add_cursor_below"};
 }
 QList<QStringList> fileMenuCommands() {
-    return {
-        {"newQuery", "newConnection", "newFolder", "importConnections", "command_open_sql_file"},
-        {"saveSql", "saveSqlAs"},
-        {"command_export_result"},
-        {"closeWorkspaceTab", "closeOtherTabs"},
-        {"preferences"},
-        {"quit"}};
+    return {{"newQuery", "newConnection", "newFolder", "importConnections", "command_open_sql_file",
+             "command_open_data_file"},
+            {"saveSql", "saveSqlAs"},
+            {"command_export_result"},
+            {"closeWorkspaceTab", "closeOtherTabs"},
+            {"preferences"},
+            {"quit"}};
 }
 QList<QStringList> editMenuCommands() {
     return {{"command_undo", "command_redo"},
@@ -372,7 +378,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
     const auto anyTab = [this] { return documentsEditable_ && documentTabShown(); };
     const auto connected = [this] { return currentConnection().has_value(); };
     const auto severalTabs = [this] { return editors_->count() > 1; };
-    for (const auto* name : {"newQuery", "command_open_sql_file"})
+    for (const auto* name : {"newQuery", "command_open_sql_file", "command_open_data_file"})
         enableInTab(action(name), [this] { return documentsEditable_; });
     for (const auto* name :
          {"saveSqlAs", "command_replace", "command_find_next", "command_find_previous",
@@ -409,17 +415,13 @@ void MainWindow::arrangeMenus(const Ui& ui) {
                                 const auto* results = currentGridWorkspace();
                                 return documentTabShown() && results && results->canStepPage(false);
                             }}});
-    enableWhileOpen(
-        database, {{action("editConnection"),
-                    [this, connected] {
-                        return connected() &&
-                               !workspace_->profileIdForConnection(*currentConnection()).isEmpty();
-                    }},
-                   {action("disconnectConnection"), connected},
-                   {action("command_manage_databases"), connected},
-                   {action("searchData"), connected},
-                   {action("backupDatabase"), connected},
-                   {action("restoreDatabase"), connected}});
+    enableWhileOpen(database,
+                    {{action("editConnection"), [this] { return editableProfile().has_value(); }},
+                     {action("disconnectConnection"), connected},
+                     {action("command_manage_databases"), connected},
+                     {action("searchData"), connected},
+                     {action("backupDatabase"), connected},
+                     {action("restoreDatabase"), connected}});
     enableWhileOpen(window, {{action("command_next_tab"), severalTabs},
                              {action("command_previous_tab"), severalTabs},
                              {action("listEditorTabs"), [this] { return editors_->count() > 0; }}});

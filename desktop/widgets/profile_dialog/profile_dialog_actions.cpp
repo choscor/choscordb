@@ -1,6 +1,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/text/text.h"
+#include "widgets/driver_engine/driver_engine_status.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -165,7 +166,7 @@ void ProfileDialog::updateDriver() {
                                                     : design::FieldNeed::Optional);
     databaseHelp_->setText(form.databaseHelp);
     path_->setPlaceholderText(form.fileExample);
-    updateDriverEngine();
+    engineStatus_->setDriver(driver_->currentData().toString());
     updateTrustControls();
     if (auto* choice = driverChoices_->button(driver_->currentIndex()))
         choice->setChecked(true);

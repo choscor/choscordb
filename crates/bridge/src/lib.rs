@@ -18,8 +18,12 @@ pub use deferred_assembler::{
 };
 pub use event_forwarder::EVENT_DRAIN_BUDGET;
 pub use fault::internal_fault_fixture;
+mod data_file;
 mod diagnostics;
 mod document_io;
+pub use data_file::{
+    data_file, data_file_path, data_file_patterns, data_file_supported, unsaved_profile_name,
+};
 mod driver_engine;
 pub use driver_engine::{driver_engine_cancel, driver_engine_download, driver_engine_status};
 mod edit_value;
@@ -256,6 +260,9 @@ pub use update::{
     text(
         change_count_text,
         clone_object_name,
+        data_file_path,
+        data_file_patterns,
+        unsaved_profile_name,
         diagnostics_export_destination,
         diagnostics_folder_path,
         failure_text,
@@ -1695,6 +1702,7 @@ pub mod ffi {
         id: String,
         has_profile: bool,
         profile_id: String,
+        profile_name: String,
         sql: String,
         timestamp: i64,
         duration_ms: u64,
@@ -2324,6 +2332,13 @@ pub mod ffi {
         title: String,
         message: String,
         accept: String,
+    }
+    #[derive(Default)]
+    struct DataFileDto {
+        profile: ProfileDto,
+        object: String,
+        label: String,
+        error: String,
     }
     #[derive(Default)]
     struct ProfileDatabaseDto {
@@ -3361,6 +3376,11 @@ pub mod ffi {
         ) -> SqlTemplateResultDto;
         fn list_databases(engine: &mut BridgeEngine, connection: u64, request_token: u64)
         -> Submit;
+        fn data_file(path: &str) -> DataFileDto;
+        fn data_file_path(profile_id: &str) -> String;
+        fn data_file_supported(path: &str) -> bool;
+        fn data_file_patterns() -> String;
+        fn unsaved_profile_name(profile_id: &str) -> String;
         fn profile_with_database(profile: ProfileDto, target: &str) -> ProfileDatabaseDto;
         fn object_ddl_request(
             engine: &mut BridgeEngine,

@@ -92,6 +92,7 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     new AssistantQuestions(this, workspace_->adapter());
     connectLifecycle(ui, storagePath);
     connectNavigator(ui);
+    connectDataFiles();
     connectDatabaseJobs();
     initializePins(ui);
     keepMenuItemsInTheirMenus(*menuBar());

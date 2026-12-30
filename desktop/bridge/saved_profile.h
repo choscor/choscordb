@@ -37,6 +37,10 @@ struct SavedProfile {
     QString tone, tagLabel, chipLabel;
     quint32 rowLimit = 0;
 };
+struct DataFile {
+    SavedProfile profile;
+    QString object, label, error;
+};
 struct ConnectionUrlFill {
     SavedProfile profile;
     QString password, sshSecret, notes, error;
