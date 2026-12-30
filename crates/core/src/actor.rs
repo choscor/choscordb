@@ -8,7 +8,7 @@ mod plan;
 mod sql_file;
 mod table_export;
 mod table_import;
-mod transfer;
+pub(crate) mod transfer;
 use crate::operation::Stops;
 use crate::{
     Event, QueryState,
@@ -55,42 +55,7 @@ pub(crate) enum Command {
         request_token: u64,
     },
     Catalog(CatalogRead),
-    ExportTables {
-        export: crate::ExportId,
-        targets: Vec<crate::TableExportTarget>,
-        cancellation: choscordb_export::Cancellation,
-    },
-    ImportTable {
-        import: crate::ExportId,
-        request: Box<crate::TableImportRequest>,
-        cancellation: choscordb_export::Cancellation,
-    },
-    RunSqlFile {
-        run: crate::ExportId,
-        request: crate::SqlFileRun,
-        cancellation: choscordb_export::Cancellation,
-    },
-    Backup {
-        run: crate::ExportId,
-        request: Box<crate::BackupRequest>,
-        cancellation: choscordb_export::Cancellation,
-        profile: Option<Arc<crate::profiles::ProfileBackup>>,
-    },
-    MigrateOut {
-        product: crate::migration::plan::Product,
-        request: crate::MigrationRequest,
-        cancellation: choscordb_export::Cancellation,
-        sender: mpsc::Sender<Result<crate::migration::SourceMessage>>,
-    },
-    MigrateIn {
-        run: crate::ExportId,
-        products: (
-            crate::migration::plan::Product,
-            crate::migration::plan::Product,
-        ),
-        messages: mpsc::Receiver<Result<crate::migration::SourceMessage>>,
-        cancellation: choscordb_export::Cancellation,
-    },
+    Transfer(transfer::Transfer),
     Export {
         export: crate::ExportId,
         query: QueryId,
@@ -1041,9 +1006,12 @@ pub(crate) async fn run(
                 | Command::NextResult { .. }
                 | Command::Fetch { .. }
                 | Command::Release(_)
-                | Command::RunSqlFile { .. }
+                | Command::Transfer(transfer::Transfer::RunSqlFile { .. })
         );
-        let script = matches!(command, Command::RunSqlFile { .. });
+        let script = matches!(
+            command,
+            Command::Transfer(transfer::Transfer::RunSqlFile { .. })
+        );
         match command {
             Command::SqlMode { request_token } => {
                 let outcome = if let Some(current) = active.as_mut() {
@@ -2200,12 +2168,7 @@ pub(crate) async fn run(
                     .await
                 }
             },
-            transfer @ (Command::ExportTables { .. }
-            | Command::ImportTable { .. }
-            | Command::RunSqlFile { .. }
-            | Command::MigrateOut { .. }
-            | Command::MigrateIn { .. }
-            | Command::Backup { .. }) => {
+            Command::Transfer(transfer) => {
                 close_active(active, &events).await;
                 let session = connection.as_mut();
                 if transfer::run(session, transfer, &backup_target, &shutdown, grace, &events).await

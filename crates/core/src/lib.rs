@@ -7,6 +7,7 @@ pub use data_directory::{
 };
 pub mod backup_machine;
 pub mod connection_machine;
+pub mod connection_url;
 mod deferred;
 mod event_channel;
 pub use event_channel::EventSignal;
@@ -120,7 +121,7 @@ mod query_history;
 pub mod quick_search;
 mod recovery;
 pub mod text_filter;
-pub use profiles::{CredentialUpdate, CredentialUpdates, ProfileSecrets};
+pub use profiles::{CredentialUpdate, CredentialUpdates, FolderChange, ProfileSecrets};
 pub use recovery::{
     ObjectTabContext, new_document_id, object_tab_context, parse_object_tab_context,
 };
@@ -151,12 +152,14 @@ pub use choscordb_storage::{
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
     MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
-    QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel, ShortcutCommand,
-    ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout,
-    WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
-    displaced_shortcut_defaults, result_columns_context, toggle_hidden_column,
+    ProfileFolder, QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel,
+    ShortcutCommand, ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry,
+    WorkspaceLayout, WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
+    displaced_shortcut_defaults, profile_folder_name_error, result_columns_context,
+    toggle_hidden_column,
 };
 mod store;
+use actor::transfer::{Migration, Transfer};
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
 use choscordb_driver_api::*;
 pub use protocol::*;
@@ -566,7 +569,7 @@ impl Engine {
         &mut self,
         connection: ConnectionId,
         failed: impl FnOnce(ExportId, DriverError) -> Event + Send + 'static,
-        command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
+        command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> Transfer,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
         if self.jobs.is_busy(connection) {
@@ -583,7 +586,7 @@ impl Engine {
             .map_err(map_send)?;
         let (id, cancellation) = self.jobs.start(connection, failed);
         permit.send(actor::Request {
-            command: command(id, cancellation),
+            command: actor::Command::Transfer(command(id, cancellation)),
         });
         Ok(id)
     }
@@ -599,7 +602,7 @@ impl Engine {
                 table: String::new(),
                 error,
             },
-            |export, cancellation| actor::Command::ExportTables {
+            |export, cancellation| Transfer::ExportTables {
                 export,
                 targets,
                 cancellation,
@@ -618,7 +621,7 @@ impl Engine {
                 row: None,
                 error,
             },
-            |import, cancellation| actor::Command::ImportTable {
+            |import, cancellation| Transfer::ImportTable {
                 import,
                 request: Box::new(request),
                 cancellation,
@@ -637,7 +640,7 @@ impl Engine {
                 statements: 0,
                 error,
             },
-            |run, cancellation| actor::Command::RunSqlFile {
+            |run, cancellation| Transfer::RunSqlFile {
                 run,
                 request,
                 cancellation,
@@ -653,7 +656,7 @@ impl Engine {
         self.start_transfer(
             connection,
             |run, error| Event::BackupFailed { run, error },
-            |run, cancellation| actor::Command::Backup {
+            |run, cancellation| Transfer::Backup {
                 run,
                 request: Box::new(request),
                 cancellation,
@@ -708,22 +711,22 @@ impl Engine {
             |run, error| Event::MigrationFailed { run, error },
             |run, cancellation| {
                 stop = Some(cancellation.clone());
-                actor::Command::MigrateIn {
+                Transfer::Migration(Migration::In {
                     run,
                     products,
                     messages,
                     cancellation,
-                }
+                })
             },
         )?;
         self.jobs.lend(source, run);
         sending.send(actor::Request {
-            command: actor::Command::MigrateOut {
+            command: actor::Command::Transfer(Transfer::Migration(Migration::Out {
                 product: products.0,
                 request,
                 cancellation: stop.unwrap_or_default(),
                 sender,
-            },
+            })),
         });
         Ok(run)
     }

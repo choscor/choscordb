@@ -138,6 +138,7 @@ class NavigatorController final : public QObject {
                                 const QString& kind, const QVariantList& properties);
 
   private:
+    void addTableListActions(QMenu* menu, const QPersistentModelIndex& index);
     void addCreateTemplates(QMenu* create, const QModelIndex& index);
     QList<TableExportObject> loadedRelations(const QModelIndex& parent) const;
     NavigatorModel* model_;

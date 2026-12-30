@@ -20,6 +20,7 @@ struct Side {
 struct Pair {
     engine: Engine,
     exact: bool,
+    empty_is_null: bool,
     copy: String,
     copy_rows: String,
     source: ConnectionId,
@@ -104,6 +105,7 @@ fn copied_names(source: &Fixture, target: &Fixture) -> (String, String) {
 fn connect(source: Side, target: Side) -> Pair {
     let (copy, copy_rows) = copied_names(&source.fixture, &target.fixture);
     let exact = source.product == target.product;
+    let empty_is_null = target.product == "oracle";
     let mut drivers = vec![source.fixture.driver.clone()];
     if source.fixture.driver.id() != target.fixture.driver.id() {
         drivers.push(target.fixture.driver.clone());
@@ -123,6 +125,7 @@ fn connect(source: Side, target: Side) -> Pair {
     Pair {
         engine,
         exact,
+        empty_is_null,
         copy,
         copy_rows,
         source,
@@ -240,7 +243,9 @@ fn same_value(exact: bool, source: &Row, target: &Row) -> bool {
         let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok();
         return json(&wanted).is_some() && json(&wanted) == json(&copied);
     }
-    if let (Value::Binary(bytes), Value::Text(text)) = (&source[1], &target[1]) {
+    if let (Value::Binary(bytes), Value::Text(text)) | (Value::Text(text), Value::Binary(bytes)) =
+        (&source[1], &target[1])
+    {
         return bytes == text.as_bytes();
     }
     let number = |text: &str| text.parse::<f64>().ok();
@@ -251,18 +256,22 @@ fn same_value(exact: bool, source: &Row, target: &Row) -> bool {
     same_number || same_bool || same_moment(&wanted, &copied) || plain(&wanted) == plain(&copied)
 }
 
-fn copied(pair: &mut Pair, exact: bool) -> Check {
-    let sql = format!("SELECT id, v FROM {SOURCE} ORDER BY id");
+fn copied(pair: &mut Pair, exact: bool, source_value: &str) -> Check {
+    let sql = format!("SELECT id, {source_value} FROM {SOURCE} ORDER BY id");
     let wanted = rows(&mut pair.engine, pair.source, &sql)?;
     let select = pair.copy_rows.clone();
     let stored = rows(&mut pair.engine, pair.target, &select)?;
+    let empty_is_null = pair.empty_is_null;
+    let emptied = |row: &Row, copy: &Row| {
+        empty_is_null && shown(&row[1]).1.is_empty() && shown(&copy[1]).0 == "null"
+    };
     let different: Vec<String> = wanted
         .iter()
         .enumerate()
         .filter(|(index, row)| {
             !stored
                 .get(*index)
-                .is_some_and(|copy| same_value(exact, row, copy))
+                .is_some_and(|copy| same_value(exact, row, copy) || emptied(row, copy))
         })
         .map(|(index, row)| {
             format!(
@@ -295,7 +304,13 @@ fn copy_type(pair: &mut Pair, catalog: &Catalog, column: &ColumnType) -> Check<O
     }
     let same_type =
         ended.is_ok_and(|notes| notes.is_empty()) && !column.declared.eq_ignore_ascii_case("json");
-    let outcome = copied(pair, pair.exact && same_type);
+    let local_time = catalog.driver == "clickhouse" && column.declared.starts_with("DateTime(");
+    let source_value = if local_time {
+        "toTimeZone(v, 'UTC')"
+    } else {
+        "v"
+    };
+    let outcome = copied(pair, pair.exact && same_type, source_value);
     let drop = format!("DROP TABLE {}", pair.copy);
     run(&mut pair.engine, pair.target, &drop)?;
     outcome.map(|()| None)
@@ -330,6 +345,34 @@ fn copy_every_type(source: Side, target: Side) {
     println!("{names}: {copied} of {} types copied", catalog.types.len());
     assert!(problems.is_empty(), "{names}:\n{}", problems.join("\n"));
     assert!(copied > 0, "{names} copied nothing");
+}
+
+#[test]
+#[ignore = "requires disposable Oracle fixture"]
+fn oracle_copies_empty_large_values() {
+    let folder = tempfile::tempdir().unwrap();
+    for (target, lengths, wanted) in [
+        ("oracle", "NVL(DBMS_LOB.GETLENGTH(\"C\"), -1)", ["0", "-1"]),
+        ("sqlite", "coalesce(length(\"C\"), -1)", ["0", "-1"]),
+    ] {
+        for large in ["CLOB", "BLOB"] {
+            let source = side("oracle", folder.path(), false);
+            let mut pair = connect(source, side(target, folder.path(), true));
+            let drop = format!("DROP TABLE IF EXISTS {SOURCE}");
+            let create = format!("CREATE TABLE {SOURCE} (id INT PRIMARY KEY, c {large})");
+            let fill = format!("INSERT INTO {SOURCE} VALUES (1, EMPTY_{large}()), (2, NULL)");
+            for sql in [drop, create, fill] {
+                run(&mut pair.engine, pair.source, &sql).unwrap();
+            }
+            copy(&mut pair, &catalog("oracle")).unwrap().unwrap();
+            let select = format!("SELECT {lengths} FROM {} ORDER BY \"ID\"", pair.copy);
+            let stored = rows(&mut pair.engine, pair.target, &select).unwrap();
+            let stored: Vec<String> = stored.iter().map(|row| shown(&row[0]).1).collect();
+            assert_eq!(stored, wanted, "{large} to {target}");
+            let drop = format!("DROP TABLE {}", pair.copy);
+            run(&mut pair.engine, pair.target, &drop).unwrap();
+        }
+    }
 }
 
 fn file(product: &'static str, folder: &std::path::Path, name: &str) -> Side {

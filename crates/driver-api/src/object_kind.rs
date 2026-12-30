@@ -16,6 +16,8 @@ pub struct ObjectKindTraits {
     pub initial_pane: Option<u8>,
     pub repeats_across_parents: bool,
     pub schema_diagram: bool,
+    pub group: bool,
+    pub foreign_key: bool,
 }
 
 fn key(kind: &str) -> bool {
@@ -54,6 +56,8 @@ pub fn object_kind_traits(kind: &str) -> ObjectKindTraits {
         initial_pane: (kind == "table").then_some(5),
         repeats_across_parents: kind == "index",
         schema_diagram: matches!(kind, "schema" | "database"),
+        group: kind == "group",
+        foreign_key: kind == "foreignkey",
     }
 }
 

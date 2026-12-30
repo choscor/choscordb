@@ -199,6 +199,25 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn request_failed(
+    e: &mut ffi::BridgeEvent,
+    request_token: u64,
+    err: DriverError,
+    kind: &'static str,
+) -> &'static str {
+    e.request_token = request_token;
+    error(e, err);
+    kind
+}
+
+fn profile_folder(folder: choscordb_core::ProfileFolder) -> ffi::ProfileFolderDto {
+    ffi::ProfileFolderDto {
+        id: folder.id,
+        name: folder.name,
+        collapsed: folder.collapsed,
+    }
+}
+
 fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
@@ -207,6 +226,54 @@ fn backup_finished(
     e.id = pack(run);
     e.object = kept.map(restored_with_copy).unwrap_or_default();
     "backup_finished"
+}
+
+fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
+    match event {
+        Event::BackupOutput { run, line } => {
+            e.id = pack(run);
+            e.object = line;
+            "backup_output"
+        }
+        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "backup_failed"
+        }
+        Event::MigrationProgress {
+            run,
+            table,
+            completed,
+            total,
+            rows,
+        } => {
+            e.id = pack(run);
+            e.object = table;
+            e.exported_tables = completed;
+            e.export_table_total = total;
+            e.exported_rows = rows;
+            "migration_progress"
+        }
+        Event::MigrationFinished {
+            run,
+            tables,
+            rows,
+            notes,
+        } => {
+            e.id = pack(run);
+            e.exported_tables = tables;
+            e.exported_rows = rows;
+            e.warnings = notes;
+            "migration_finished"
+        }
+        Event::MigrationFailed { run, error: err } => {
+            e.id = pack(run);
+            error(e, err);
+            "migration_failed"
+        }
+        _ => "unknown",
+    }
 }
 
 pub fn event(
@@ -520,18 +587,20 @@ pub fn event(
         Event::RecoveryFailed {
             request_token,
             error: err,
-        } => {
-            e.request_token = request_token;
-            error(&mut e, err);
-            "recovery_failed"
-        }
+        } => request_failed(&mut e, request_token, err, "recovery_failed"),
         Event::Profiles {
             request_token,
             profiles,
+            folders,
         } => {
             e.request_token = request_token;
+            e.profile_folders = folders.into_iter().map(profile_folder).collect();
             e.profiles = profiles.into_iter().map(profile).collect();
             "profiles"
+        }
+        Event::ProfileFoldersChanged { request_token } => {
+            e.request_token = request_token;
+            "profile_folders_changed"
         }
         Event::ProfileSaved {
             request_token,
@@ -560,11 +629,7 @@ pub fn event(
         Event::ProfileFailed {
             request_token,
             error: err,
-        } => {
-            e.request_token = request_token;
-            error(&mut e, err);
-            "profile_failed"
-        }
+        } => request_failed(&mut e, request_token, err, "profile_failed"),
         Event::TableExportProgress {
             export,
             completed,
@@ -634,48 +699,12 @@ pub fn event(
             error(&mut e, err);
             "sql_file_failed"
         }
-        Event::BackupOutput { run, line } => {
-            e.id = pack(run);
-            e.object = line;
-            "backup_output"
-        }
-        Event::BackupFinished { run, kept } => backup_finished(&mut e, run, kept.as_deref()),
-        Event::BackupFailed { run, error: err } => {
-            e.id = pack(run);
-            error(&mut e, err);
-            "backup_failed"
-        }
-        Event::MigrationProgress {
-            run,
-            table,
-            completed,
-            total,
-            rows,
-        } => {
-            e.id = pack(run);
-            e.object = table;
-            e.exported_tables = completed;
-            e.export_table_total = total;
-            e.exported_rows = rows;
-            "migration_progress"
-        }
-        Event::MigrationFinished {
-            run,
-            tables,
-            rows,
-            notes,
-        } => {
-            e.id = pack(run);
-            e.exported_tables = tables;
-            e.exported_rows = rows;
-            e.warnings = notes;
-            "migration_finished"
-        }
-        Event::MigrationFailed { run, error: err } => {
-            e.id = pack(run);
-            error(&mut e, err);
-            "migration_failed"
-        }
+        job @ (Event::BackupOutput { .. }
+        | Event::BackupFinished { .. }
+        | Event::BackupFailed { .. }
+        | Event::MigrationProgress { .. }
+        | Event::MigrationFinished { .. }
+        | Event::MigrationFailed { .. }) => database_job(&mut e, job),
         Event::TableImportProgress {
             import,
             rows,

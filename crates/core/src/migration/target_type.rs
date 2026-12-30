@@ -99,9 +99,44 @@ const CLICKHOUSE_DECIMAL: DecimalLimit = DecimalLimit {
     usual_scale: 20,
 };
 
+struct PlainNames {
+    boolean: &'static str,
+    double: &'static str,
+    single: &'static str,
+    date: &'static str,
+    uuid: &'static str,
+    json: &'static str,
+}
+
+impl PlainNames {
+    fn of(&self, kind: ColumnKind) -> Option<TargetType> {
+        let name = match kind {
+            ColumnKind::Boolean => self.boolean,
+            ColumnKind::Real { double: true } => self.double,
+            ColumnKind::Real { double: false } => self.single,
+            ColumnKind::Date => self.date,
+            ColumnKind::Uuid => self.uuid,
+            ColumnKind::Json => self.json,
+            _ => return None,
+        };
+        Some(kept(name, kind))
+    }
+}
+
+const POSTGRES_NAMES: PlainNames = PlainNames {
+    boolean: "boolean",
+    double: "double precision",
+    single: "real",
+    date: "date",
+    uuid: "uuid",
+    json: "json",
+};
+
 fn postgres(kind: ColumnKind) -> TargetType {
+    if let Some(plain) = POSTGRES_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("boolean", kind),
         ColumnKind::Integer { bits, signed } => match bits + u32::from(!signed) {
             ..=16 => kept("smallint", kind),
             17..=32 => kept("integer", kind),
@@ -110,21 +145,16 @@ fn postgres(kind: ColumnKind) -> TargetType {
         },
         ColumnKind::Decimal(None) => kept("numeric", kind),
         ColumnKind::Decimal(Some(size)) => decimal_type("numeric", size),
-        ColumnKind::Real { double: true } => kept("double precision", kind),
-        ColumnKind::Real { double: false } => kept("real", kind),
         ColumnKind::Text {
             characters: Some(characters @ 1..=10_485_760),
         } => sized_text("varchar", characters, ""),
         ColumnKind::Binary { .. } => kept("bytea", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("date", kind),
         ColumnKind::Time { .. } => kept("time", ColumnKind::Time { digits: 6 }),
         ColumnKind::Timestamp { zone, .. } => kept(
             if zone { "timestamptz" } else { "timestamp" },
             ColumnKind::Timestamp { digits: 6, zone },
         ),
-        ColumnKind::Uuid => kept("uuid", kind),
-        ColumnKind::Json => kept("json", kind),
-        ColumnKind::Text { .. } | ColumnKind::Other | ColumnKind::Unreadable => text("text"),
+        _ => text("text"),
     }
 }
 
@@ -158,13 +188,22 @@ fn mysql_text(characters: Option<u32>, key: bool) -> TargetType {
     }
 }
 
+const MYSQL_NAMES: PlainNames = PlainNames {
+    boolean: "tinyint(1)",
+    double: "double",
+    single: "float",
+    date: "date",
+    uuid: "char(36) CHARACTER SET ascii COLLATE ascii_general_ci",
+    json: "json",
+};
+
 fn mysql(kind: ColumnKind, key: bool) -> TargetType {
+    if let Some(plain) = MYSQL_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("tinyint(1)", kind),
         ColumnKind::Integer { bits, signed } => mysql_integer(bits, signed),
         ColumnKind::Decimal(size) => decimal_type("decimal", MYSQL_DECIMAL.fitted(size)),
-        ColumnKind::Real { double: true } => kept("double", kind),
-        ColumnKind::Real { double: false } => kept("float", kind),
         ColumnKind::Text { characters } => mysql_text(characters, key),
         ColumnKind::Binary { bytes } if key => {
             sized_binary("varbinary", bytes.unwrap_or(KEY_BYTES))
@@ -173,7 +212,6 @@ fn mysql(kind: ColumnKind, key: bool) -> TargetType {
             bytes: Some(bytes @ 1..=1000),
         } => sized_binary("varbinary", bytes),
         ColumnKind::Binary { .. } => kept("longblob", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("date", kind),
         ColumnKind::Time { .. } => kept("time(6)", ColumnKind::Time { digits: 6 }),
         ColumnKind::Timestamp { .. } => kept(
             "datetime(6)",
@@ -182,24 +220,29 @@ fn mysql(kind: ColumnKind, key: bool) -> TargetType {
                 zone: false,
             },
         ),
-        ColumnKind::Uuid => kept(
-            "char(36) CHARACTER SET ascii COLLATE ascii_general_ci",
-            kind,
-        ),
-        ColumnKind::Json => kept("json", kind),
-        ColumnKind::Other | ColumnKind::Unreadable => mysql_text(None, key),
+        _ => mysql_text(None, key),
     }
 }
 
+const SQLITE_NAMES: PlainNames = PlainNames {
+    boolean: "BOOLEAN",
+    double: "REAL",
+    single: "REAL",
+    date: "DATE",
+    uuid: "UUID",
+    json: "JSON TEXT",
+};
+
 fn sqlite(kind: ColumnKind) -> TargetType {
+    if let Some(plain) = SQLITE_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("BOOLEAN", kind),
         ColumnKind::Integer { bits, signed } if bits < 64 || (bits == 64 && signed) => {
             kept("INTEGER", kind)
         }
         ColumnKind::Decimal(Some(size)) if size.precision <= 15 => decimal_type("DECIMAL", size),
         ColumnKind::Integer { .. } | ColumnKind::Decimal(_) => text("TEXT"),
-        ColumnKind::Real { .. } => kept("REAL", kind),
         ColumnKind::Text {
             characters: Some(characters),
         } => kept(
@@ -207,14 +250,11 @@ fn sqlite(kind: ColumnKind) -> TargetType {
             ColumnKind::Text { characters: None },
         ),
         ColumnKind::Binary { .. } => kept("BLOB", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("DATE", kind),
         ColumnKind::Time { .. } => kept("TIME", ColumnKind::Time { digits: 9 }),
         ColumnKind::Timestamp { zone, .. } => {
             kept("DATETIME", ColumnKind::Timestamp { digits: 9, zone })
         }
-        ColumnKind::Uuid => kept("UUID", kind),
-        ColumnKind::Json => kept("JSON TEXT", kind),
-        ColumnKind::Text { .. } | ColumnKind::Other | ColumnKind::Unreadable => text("TEXT"),
+        _ => text("TEXT"),
     }
 }
 
@@ -246,20 +286,26 @@ fn duckdb_timestamp(digits: u32, zone: bool) -> TargetType {
     }
 }
 
+const DUCKDB_NAMES: PlainNames = PlainNames {
+    boolean: "BOOLEAN",
+    double: "DOUBLE",
+    single: "FLOAT",
+    date: "DATE",
+    uuid: "UUID",
+    json: "JSON",
+};
+
 fn duckdb(kind: ColumnKind) -> TargetType {
+    if let Some(plain) = DUCKDB_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("BOOLEAN", kind),
         ColumnKind::Integer { bits, signed } => duckdb_integer(bits, signed),
         ColumnKind::Decimal(size) => decimal_type("DECIMAL", DECIMAL_38.fitted(size)),
-        ColumnKind::Real { double: true } => kept("DOUBLE", kind),
-        ColumnKind::Real { double: false } => kept("FLOAT", kind),
         ColumnKind::Binary { .. } => kept("BLOB", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("DATE", kind),
         ColumnKind::Time { .. } => kept("TIME", ColumnKind::Time { digits: 6 }),
         ColumnKind::Timestamp { digits, zone } => duckdb_timestamp(digits, zone),
-        ColumnKind::Uuid => kept("UUID", kind),
-        ColumnKind::Json => kept("JSON", kind),
-        ColumnKind::Text { .. } | ColumnKind::Other | ColumnKind::Unreadable => text("VARCHAR"),
+        _ => text("VARCHAR"),
     }
 }
 
@@ -287,13 +333,22 @@ fn sql_server_text(characters: Option<u32>, key: bool) -> TargetType {
     }
 }
 
+const SQL_SERVER_NAMES: PlainNames = PlainNames {
+    boolean: "bit",
+    double: "float",
+    single: "real",
+    date: "date",
+    uuid: "uniqueidentifier",
+    json: "nvarchar(max)",
+};
+
 fn sql_server(kind: ColumnKind, key: bool) -> TargetType {
+    if let Some(plain) = SQL_SERVER_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("bit", kind),
         ColumnKind::Integer { bits, signed } => sql_server_integer(bits, signed),
         ColumnKind::Decimal(size) => decimal_type("decimal", DECIMAL_38.fitted(size)),
-        ColumnKind::Real { double: true } => kept("float", kind),
-        ColumnKind::Real { double: false } => kept("real", kind),
         ColumnKind::Text { characters } => sql_server_text(characters, key),
         ColumnKind::Binary { bytes } if key => {
             sized_binary("varbinary", bytes.unwrap_or(KEY_BYTES))
@@ -302,7 +357,6 @@ fn sql_server(kind: ColumnKind, key: bool) -> TargetType {
             bytes: Some(bytes @ 1..=8000),
         } => sized_binary("varbinary", bytes),
         ColumnKind::Binary { .. } => kept("varbinary(max)", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("date", kind),
         ColumnKind::Time { .. } => kept("time(7)", ColumnKind::Time { digits: 7 }),
         ColumnKind::Timestamp { zone, .. } => kept(
             if zone {
@@ -312,9 +366,7 @@ fn sql_server(kind: ColumnKind, key: bool) -> TargetType {
             },
             ColumnKind::Timestamp { digits: 7, zone },
         ),
-        ColumnKind::Uuid => kept("uniqueidentifier", kind),
-        ColumnKind::Json => kept("nvarchar(max)", kind),
-        ColumnKind::Other | ColumnKind::Unreadable => sql_server_text(None, key),
+        _ => sql_server_text(None, key),
     }
 }
 
@@ -326,31 +378,46 @@ fn oracle_text(characters: Option<u32>, key: bool) -> TargetType {
     }
 }
 
-fn oracle(kind: ColumnKind, key: bool) -> TargetType {
+fn oracle_number(kind: ColumnKind) -> TargetType {
     match kind {
-        ColumnKind::Boolean => kept(
-            "NUMBER(1)",
-            ColumnKind::Integer {
-                bits: 8,
-                signed: false,
-            },
-        ),
         ColumnKind::Integer { bits, .. } if bits <= 64 => {
             kept(format!("NUMBER({})", integer_digits(bits)), kind)
         }
         ColumnKind::Decimal(Some(size)) if size.precision <= 38 => decimal_type("NUMBER", size),
-        ColumnKind::Integer { .. } | ColumnKind::Decimal(_) => {
-            kept("NUMBER", ColumnKind::Decimal(None))
-        }
-        ColumnKind::Real { double: true } => kept("BINARY_DOUBLE", kind),
-        ColumnKind::Real { double: false } => kept("BINARY_FLOAT", kind),
+        _ => kept("NUMBER", ColumnKind::Decimal(None)),
+    }
+}
+
+const ORACLE_NAMES: PlainNames = PlainNames {
+    boolean: "NUMBER(1)",
+    double: "BINARY_DOUBLE",
+    single: "BINARY_FLOAT",
+    date: "DATE",
+    uuid: "VARCHAR2(36 CHAR)",
+    json: "CLOB",
+};
+
+fn oracle(kind: ColumnKind, key: bool) -> TargetType {
+    if kind == ColumnKind::Boolean {
+        return kept(
+            ORACLE_NAMES.boolean,
+            ColumnKind::Integer {
+                bits: 8,
+                signed: false,
+            },
+        );
+    }
+    if let Some(plain) = ORACLE_NAMES.of(kind) {
+        return plain;
+    }
+    match kind {
+        ColumnKind::Integer { .. } | ColumnKind::Decimal(_) => oracle_number(kind),
         ColumnKind::Text { characters } => oracle_text(characters, key),
         ColumnKind::Binary { bytes } if key => sized_binary("RAW", bytes.unwrap_or(KEY_BYTES)),
         ColumnKind::Binary {
             bytes: Some(bytes @ 1..=2000),
         } => sized_binary("RAW", bytes),
         ColumnKind::Binary { .. } => kept("BLOB", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("DATE", kind),
         ColumnKind::Time { .. } => sized_text("VARCHAR2", 40, " CHAR"),
         ColumnKind::Timestamp { zone, .. } => kept(
             if zone {
@@ -360,9 +427,7 @@ fn oracle(kind: ColumnKind, key: bool) -> TargetType {
             },
             ColumnKind::Timestamp { digits: 9, zone },
         ),
-        ColumnKind::Uuid => kept("VARCHAR2(36 CHAR)", kind),
-        ColumnKind::Json => kept("CLOB", kind),
-        ColumnKind::Other | ColumnKind::Unreadable => oracle_text(None, key),
+        _ => oracle_text(None, key),
     }
 }
 
@@ -383,15 +448,23 @@ fn clickhouse_integer(bits: u32, signed: bool) -> TargetType {
     )
 }
 
+const CLICKHOUSE_NAMES: PlainNames = PlainNames {
+    boolean: "Bool",
+    double: "Float64",
+    single: "Float32",
+    date: "Date32",
+    uuid: "UUID",
+    json: "String",
+};
+
 fn clickhouse(kind: ColumnKind) -> TargetType {
+    if let Some(plain) = CLICKHOUSE_NAMES.of(kind) {
+        return plain;
+    }
     match kind {
-        ColumnKind::Boolean => kept("Bool", kind),
         ColumnKind::Integer { bits, signed } => clickhouse_integer(bits, signed),
         ColumnKind::Decimal(size) => decimal_type("Decimal", CLICKHOUSE_DECIMAL.fitted(size)),
-        ColumnKind::Real { double: true } => kept("Float64", kind),
-        ColumnKind::Real { double: false } => kept("Float32", kind),
         ColumnKind::Binary { .. } => kept("String", ColumnKind::Binary { bytes: None }),
-        ColumnKind::Date => kept("Date32", kind),
         ColumnKind::Timestamp { digits, zone } => {
             let digits = digits.clamp(3, 9);
             kept(
@@ -399,12 +472,7 @@ fn clickhouse(kind: ColumnKind) -> TargetType {
                 ColumnKind::Timestamp { digits, zone },
             )
         }
-        ColumnKind::Uuid => kept("UUID", kind),
-        ColumnKind::Json => kept("String", kind),
-        ColumnKind::Time { .. }
-        | ColumnKind::Text { .. }
-        | ColumnKind::Other
-        | ColumnKind::Unreadable => text("String"),
+        _ => text("String"),
     }
 }
 

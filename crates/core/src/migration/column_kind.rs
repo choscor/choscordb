@@ -27,19 +27,11 @@ const TEXT: ColumnKind = ColumnKind::Text { characters: None };
 const BINARY: ColumnKind = ColumnKind::Binary { bytes: None };
 const SINGLE: ColumnKind = ColumnKind::Real { double: false };
 const DOUBLE: ColumnKind = ColumnKind::Real { double: true };
+const MONEY: ColumnKind = decimal(19, 4);
+const SMALL_MONEY: ColumnKind = decimal(10, 4);
+const ROW_VERSION: ColumnKind = ColumnKind::Binary { bytes: Some(8) };
 
-fn signed(bits: u32) -> ColumnKind {
-    ColumnKind::Integer { bits, signed: true }
-}
-
-fn unsigned(bits: u32) -> ColumnKind {
-    ColumnKind::Integer {
-        bits,
-        signed: false,
-    }
-}
-
-fn decimal(precision: u32, scale: u32) -> ColumnKind {
+const fn decimal(precision: u32, scale: u32) -> ColumnKind {
     ColumnKind::Decimal(Some(DecimalSize { precision, scale }))
 }
 
@@ -120,169 +112,276 @@ impl TypeName {
     }
 }
 
-fn postgres(name: &TypeName) -> ColumnKind {
-    match name.words.as_str() {
-        "smallint" => signed(16),
-        "integer" => signed(32),
-        "bigint" => signed(64),
-        "numeric" => name.decimal(),
-        "real" => SINGLE,
-        "double precision" => DOUBLE,
-        "boolean" => ColumnKind::Boolean,
-        "character varying" | "character" => name.text(),
-        "text" | "name" | "\"char\"" | "xml" => TEXT,
-        "bytea" => BINARY,
-        "date" => ColumnKind::Date,
-        "time without time zone" => name.time(6),
-        "timestamp without time zone" => name.timestamp(6, false),
-        "timestamp with time zone" => name.timestamp(6, true),
-        "uuid" => ColumnKind::Uuid,
-        "json" | "jsonb" => ColumnKind::Json,
-        _ => ColumnKind::Other,
+#[derive(Clone, Copy)]
+enum Rule {
+    Is(ColumnKind),
+    Decimal,
+    Text,
+    Binary,
+    Time(u32),
+    Timestamp(u32),
+    Moment(u32),
+}
+
+type Rules = &'static [(&'static str, Rule)];
+
+const fn whole(bits: u32, signed: bool) -> Rule {
+    Rule::Is(ColumnKind::Integer { bits, signed })
+}
+
+const POSTGRES: Rules = &[
+    ("smallint", whole(16, true)),
+    ("integer", whole(32, true)),
+    ("bigint", whole(64, true)),
+    ("numeric", Rule::Decimal),
+    ("real", Rule::Is(SINGLE)),
+    ("double precision", Rule::Is(DOUBLE)),
+    ("boolean", Rule::Is(ColumnKind::Boolean)),
+    ("character varying", Rule::Text),
+    ("character", Rule::Text),
+    ("text", Rule::Is(TEXT)),
+    ("name", Rule::Is(TEXT)),
+    ("\"char\"", Rule::Is(TEXT)),
+    ("xml", Rule::Is(TEXT)),
+    ("bytea", Rule::Is(BINARY)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("time without time zone", Rule::Time(6)),
+    ("timestamp without time zone", Rule::Timestamp(6)),
+    ("timestamp with time zone", Rule::Moment(6)),
+    ("uuid", Rule::Is(ColumnKind::Uuid)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("jsonb", Rule::Is(ColumnKind::Json)),
+];
+
+const MYSQL: Rules = &[
+    ("decimal", Rule::Decimal),
+    ("float", Rule::Is(SINGLE)),
+    ("double", Rule::Is(DOUBLE)),
+    ("bit", whole(64, false)),
+    ("year", whole(16, true)),
+    ("char", Rule::Text),
+    ("varchar", Rule::Text),
+    ("tinytext", Rule::Is(TEXT)),
+    ("text", Rule::Is(TEXT)),
+    ("mediumtext", Rule::Is(TEXT)),
+    ("longtext", Rule::Is(TEXT)),
+    ("binary", Rule::Binary),
+    ("varbinary", Rule::Binary),
+    ("tinyblob", Rule::Is(BINARY)),
+    ("blob", Rule::Is(BINARY)),
+    ("mediumblob", Rule::Is(BINARY)),
+    ("longblob", Rule::Is(BINARY)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("time", Rule::Time(0)),
+    ("datetime", Rule::Timestamp(0)),
+    ("timestamp", Rule::Moment(0)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("uuid", Rule::Is(ColumnKind::Uuid)),
+    ("geometry", Rule::Is(BINARY)),
+    ("point", Rule::Is(BINARY)),
+    ("linestring", Rule::Is(BINARY)),
+    ("polygon", Rule::Is(BINARY)),
+    ("multipoint", Rule::Is(BINARY)),
+    ("multilinestring", Rule::Is(BINARY)),
+    ("multipolygon", Rule::Is(BINARY)),
+    ("geometrycollection", Rule::Is(BINARY)),
+    ("geomcollection", Rule::Is(BINARY)),
+];
+
+const ORACLE: Rules = &[
+    ("float", Rule::Is(ColumnKind::Decimal(None))),
+    ("binary_float", Rule::Is(SINGLE)),
+    ("binary_double", Rule::Is(DOUBLE)),
+    ("boolean", Rule::Is(ColumnKind::Boolean)),
+    ("varchar2", Rule::Text),
+    ("nvarchar2", Rule::Text),
+    ("char", Rule::Text),
+    ("nchar", Rule::Text),
+    ("clob", Rule::Is(TEXT)),
+    ("nclob", Rule::Is(TEXT)),
+    ("long", Rule::Is(TEXT)),
+    ("xmltype", Rule::Is(TEXT)),
+    ("raw", Rule::Binary),
+    ("blob", Rule::Is(BINARY)),
+    ("long raw", Rule::Is(BINARY)),
+    ("date", Rule::Timestamp(0)),
+    ("timestamp", Rule::Timestamp(6)),
+    ("timestamp with time zone", Rule::Moment(6)),
+    ("timestamp with local time zone", Rule::Moment(6)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("bfile", Rule::Is(ColumnKind::Unreadable)),
+];
+
+const SQL_SERVER: Rules = &[
+    ("tinyint", whole(8, false)),
+    ("smallint", whole(16, true)),
+    ("int", whole(32, true)),
+    ("bigint", whole(64, true)),
+    ("bit", Rule::Is(ColumnKind::Boolean)),
+    ("decimal", Rule::Decimal),
+    ("numeric", Rule::Decimal),
+    ("money", Rule::Is(MONEY)),
+    ("smallmoney", Rule::Is(SMALL_MONEY)),
+    ("real", Rule::Is(SINGLE)),
+    ("float", Rule::Is(DOUBLE)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("time", Rule::Time(7)),
+    ("smalldatetime", Rule::Timestamp(0)),
+    ("datetime", Rule::Timestamp(3)),
+    ("datetime2", Rule::Timestamp(7)),
+    ("datetimeoffset", Rule::Moment(7)),
+    ("char", Rule::Text),
+    ("nchar", Rule::Text),
+    ("varchar", Rule::Text),
+    ("nvarchar", Rule::Text),
+    ("text", Rule::Is(TEXT)),
+    ("ntext", Rule::Is(TEXT)),
+    ("xml", Rule::Is(TEXT)),
+    ("binary", Rule::Binary),
+    ("varbinary", Rule::Binary),
+    ("image", Rule::Is(BINARY)),
+    ("hierarchyid", Rule::Is(BINARY)),
+    ("geometry", Rule::Is(BINARY)),
+    ("geography", Rule::Is(BINARY)),
+    ("rowversion", Rule::Is(ROW_VERSION)),
+    ("timestamp", Rule::Is(ROW_VERSION)),
+    ("uniqueidentifier", Rule::Is(ColumnKind::Uuid)),
+    ("json", Rule::Is(ColumnKind::Json)),
+];
+
+const DUCKDB: Rules = &[
+    ("boolean", Rule::Is(ColumnKind::Boolean)),
+    ("tinyint", whole(8, true)),
+    ("smallint", whole(16, true)),
+    ("integer", whole(32, true)),
+    ("bigint", whole(64, true)),
+    ("hugeint", whole(128, true)),
+    ("utinyint", whole(8, false)),
+    ("usmallint", whole(16, false)),
+    ("uinteger", whole(32, false)),
+    ("ubigint", whole(64, false)),
+    ("uhugeint", whole(128, false)),
+    ("bignum", Rule::Is(ColumnKind::Decimal(None))),
+    ("decimal", Rule::Decimal),
+    ("float", Rule::Is(SINGLE)),
+    ("double", Rule::Is(DOUBLE)),
+    ("varchar", Rule::Is(TEXT)),
+    ("blob", Rule::Is(BINARY)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("time", Rule::Time(6)),
+    ("time_ns", Rule::Time(9)),
+    ("timestamp", Rule::Timestamp(6)),
+    ("timestamp_s", Rule::Timestamp(0)),
+    ("timestamp_ms", Rule::Timestamp(3)),
+    ("timestamp_ns", Rule::Timestamp(9)),
+    ("timestamp with time zone", Rule::Moment(6)),
+    ("timestamp_ns with time zone", Rule::Moment(9)),
+    ("uuid", Rule::Is(ColumnKind::Uuid)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("variant", Rule::Is(ColumnKind::Unreadable)),
+];
+
+const CLICKHOUSE: Rules = &[
+    ("bool", Rule::Is(ColumnKind::Boolean)),
+    ("bfloat16", Rule::Is(SINGLE)),
+    ("float32", Rule::Is(SINGLE)),
+    ("float64", Rule::Is(DOUBLE)),
+    ("decimal", Rule::Decimal),
+    ("string", Rule::Is(TEXT)),
+    ("enum8", Rule::Is(TEXT)),
+    ("enum16", Rule::Is(TEXT)),
+    ("fixedstring", Rule::Is(BINARY)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("date32", Rule::Is(ColumnKind::Date)),
+    ("time", Rule::Time(0)),
+    ("time64", Rule::Time(0)),
+    ("datetime", Rule::Moment(0)),
+    ("datetime64", Rule::Moment(3)),
+    ("uuid", Rule::Is(ColumnKind::Uuid)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("aggregatefunction", Rule::Is(ColumnKind::Unreadable)),
+];
+
+const SQLITE: Rules = &[
+    ("boolean", Rule::Is(ColumnKind::Boolean)),
+    ("bool", Rule::Is(ColumnKind::Boolean)),
+    ("date", Rule::Is(ColumnKind::Date)),
+    ("time", Rule::Time(9)),
+    ("datetime", Rule::Timestamp(9)),
+    ("timestamp", Rule::Timestamp(9)),
+    ("uuid", Rule::Is(ColumnKind::Uuid)),
+    ("json", Rule::Is(ColumnKind::Json)),
+    ("json text", Rule::Is(ColumnKind::Json)),
+    ("decimal", Rule::Decimal),
+    ("numeric", Rule::Decimal),
+];
+
+const SQLITE_PARTS: Rules = &[
+    ("int", whole(64, true)),
+    ("char", Rule::Is(TEXT)),
+    ("clob", Rule::Is(TEXT)),
+    ("text", Rule::Is(TEXT)),
+    ("blob", Rule::Is(BINARY)),
+    ("real", Rule::Is(DOUBLE)),
+    ("floa", Rule::Is(DOUBLE)),
+    ("doub", Rule::Is(DOUBLE)),
+];
+
+impl TypeName {
+    fn ruled(&self, rules: Rules, applies: impl Fn(&str) -> bool) -> Option<ColumnKind> {
+        let (_, rule) = rules.iter().find(|(words, _)| applies(words))?;
+        Some(match *rule {
+            Rule::Is(kind) => kind,
+            Rule::Decimal => self.decimal(),
+            Rule::Text => self.text(),
+            Rule::Binary => self.binary(),
+            Rule::Time(digits) => self.time(digits),
+            Rule::Timestamp(digits) => self.timestamp(digits, false),
+            Rule::Moment(digits) => self.timestamp(digits, true),
+        })
+    }
+
+    fn named(&self, rules: Rules) -> ColumnKind {
+        self.ruled(rules, |words| words == self.words)
+            .unwrap_or(ColumnKind::Other)
     }
 }
 
-fn mysql_integer(words: &str) -> Option<ColumnKind> {
-    let bits = match words.split(' ').next()? {
+fn mysql(name: &TypeName) -> ColumnKind {
+    let first = name.words.split(' ').next().unwrap_or_default();
+    let bits = match first {
         "tinyint" => 8,
         "smallint" => 16,
         "mediumint" | "int" => 32,
         "bigint" => 64,
-        _ => return None,
+        "bit" if name.size() == Some(1) => return ColumnKind::Boolean,
+        _ => {
+            let kind = name.ruled(MYSQL, |words| words == first);
+            return kind.unwrap_or(ColumnKind::Other);
+        }
     };
-    Some(ColumnKind::Integer {
+    ColumnKind::Integer {
         bits,
-        signed: !words.contains("unsigned"),
-    })
-}
-
-fn mysql(name: &TypeName) -> ColumnKind {
-    if let Some(integer) = mysql_integer(&name.words) {
-        return integer;
-    }
-    match name.words.split(' ').next().unwrap_or_default() {
-        "decimal" => name.decimal(),
-        "float" => SINGLE,
-        "double" => DOUBLE,
-        "bit" if name.size() == Some(1) => ColumnKind::Boolean,
-        "bit" => unsigned(64),
-        "year" => signed(16),
-        "char" | "varchar" => name.text(),
-        "tinytext" | "text" | "mediumtext" | "longtext" => TEXT,
-        "binary" | "varbinary" => name.binary(),
-        "tinyblob" | "blob" | "mediumblob" | "longblob" => BINARY,
-        "date" => ColumnKind::Date,
-        "time" => name.time(0),
-        "datetime" => name.timestamp(0, false),
-        "timestamp" => name.timestamp(0, true),
-        "json" => ColumnKind::Json,
-        "uuid" => ColumnKind::Uuid,
-        "geometry" | "point" | "linestring" | "polygon" | "multipoint" | "multilinestring"
-        | "multipolygon" | "geometrycollection" | "geomcollection" => BINARY,
-        _ => ColumnKind::Other,
+        signed: !name.words.contains("unsigned"),
     }
 }
 
 fn oracle_number(name: &TypeName) -> ColumnKind {
     let whole = name.arguments.get(1).is_none_or(|scale| scale == "0");
-    match name.size() {
-        Some(precision) if whole && precision <= 18 => signed(match precision {
-            ..=4 => 16,
-            5..=9 => 32,
-            _ => 64,
-        }),
-        _ => name.decimal(),
-    }
+    let bits = match name.size() {
+        Some(..=4) if whole => 16,
+        Some(..=9) if whole => 32,
+        Some(..=18) if whole => 64,
+        _ => return name.decimal(),
+    };
+    ColumnKind::Integer { bits, signed: true }
 }
 
 fn oracle(name: &TypeName) -> ColumnKind {
     match name.words.as_str() {
         "number" => oracle_number(name),
         "integer" => decimal(38, 0),
-        "float" => ColumnKind::Decimal(None),
-        "binary_float" => SINGLE,
-        "binary_double" => DOUBLE,
-        "boolean" => ColumnKind::Boolean,
-        "varchar2" | "nvarchar2" | "char" | "nchar" => name.text(),
-        "clob" | "nclob" | "long" | "xmltype" => TEXT,
-        "raw" => name.binary(),
-        "blob" | "long raw" => BINARY,
-        "date" => ColumnKind::Timestamp {
-            digits: 0,
-            zone: false,
-        },
-        "timestamp" => name.timestamp(6, false),
-        "timestamp with time zone" | "timestamp with local time zone" => name.timestamp(6, true),
-        "json" => ColumnKind::Json,
-        "bfile" => ColumnKind::Unreadable,
-        _ => ColumnKind::Other,
-    }
-}
-
-fn sql_server(name: &TypeName) -> ColumnKind {
-    match name.words.as_str() {
-        "tinyint" => unsigned(8),
-        "smallint" => signed(16),
-        "int" => signed(32),
-        "bigint" => signed(64),
-        "bit" => ColumnKind::Boolean,
-        "decimal" | "numeric" => name.decimal(),
-        "money" => decimal(19, 4),
-        "smallmoney" => decimal(10, 4),
-        "real" => SINGLE,
-        "float" => DOUBLE,
-        "date" => ColumnKind::Date,
-        "time" => name.time(7),
-        "smalldatetime" => name.timestamp(0, false),
-        "datetime" => name.timestamp(3, false),
-        "datetime2" => name.timestamp(7, false),
-        "datetimeoffset" => name.timestamp(7, true),
-        "char" | "nchar" | "varchar" | "nvarchar" => name.text(),
-        "text" | "ntext" | "xml" => TEXT,
-        "binary" | "varbinary" => name.binary(),
-        "image" | "hierarchyid" | "geometry" | "geography" => BINARY,
-        "rowversion" | "timestamp" => ColumnKind::Binary { bytes: Some(8) },
-        "uniqueidentifier" => ColumnKind::Uuid,
-        "json" => ColumnKind::Json,
-        _ => ColumnKind::Other,
-    }
-}
-
-fn duckdb(name: &TypeName, database_type: &str) -> ColumnKind {
-    if database_type.ends_with(']') {
-        return ColumnKind::Other;
-    }
-    match name.words.as_str() {
-        "boolean" => ColumnKind::Boolean,
-        "tinyint" => signed(8),
-        "smallint" => signed(16),
-        "integer" => signed(32),
-        "bigint" => signed(64),
-        "hugeint" => signed(128),
-        "utinyint" => unsigned(8),
-        "usmallint" => unsigned(16),
-        "uinteger" => unsigned(32),
-        "ubigint" => unsigned(64),
-        "uhugeint" => unsigned(128),
-        "bignum" => ColumnKind::Decimal(None),
-        "decimal" => name.decimal(),
-        "float" => SINGLE,
-        "double" => DOUBLE,
-        "varchar" => TEXT,
-        "blob" => BINARY,
-        "date" => ColumnKind::Date,
-        "time" => name.time(6),
-        "time_ns" => name.time(9),
-        "timestamp" => name.timestamp(6, false),
-        "timestamp_s" => name.timestamp(0, false),
-        "timestamp_ms" => name.timestamp(3, false),
-        "timestamp_ns" => name.timestamp(9, false),
-        "timestamp with time zone" => name.timestamp(6, true),
-        "timestamp_ns with time zone" => name.timestamp(9, true),
-        "uuid" => ColumnKind::Uuid,
-        "json" => ColumnKind::Json,
-        "variant" => ColumnKind::Unreadable,
-        _ => ColumnKind::Other,
+        _ => name.named(ORACLE),
     }
 }
 
@@ -297,67 +396,24 @@ fn clickhouse_integer(words: &str) -> Option<ColumnKind> {
 
 fn clickhouse(database_type: &str) -> ColumnKind {
     let name = TypeName::parse(clickhouse_value_type(database_type));
-    if let Some(integer) = clickhouse_integer(&name.words) {
-        return integer;
-    }
-    match name.words.as_str() {
-        "bool" => ColumnKind::Boolean,
-        "bfloat16" | "float32" => SINGLE,
-        "float64" => DOUBLE,
-        "decimal" => name.decimal(),
-        "string" | "enum8" | "enum16" => TEXT,
-        "fixedstring" => BINARY,
-        "date" | "date32" => ColumnKind::Date,
-        "time" | "time64" => name.time(0),
-        "datetime" => ColumnKind::Timestamp {
-            digits: 0,
-            zone: true,
-        },
-        "datetime64" => name.timestamp(3, true),
-        "uuid" => ColumnKind::Uuid,
-        "json" => ColumnKind::Json,
-        "aggregatefunction" => ColumnKind::Unreadable,
-        _ => ColumnKind::Other,
-    }
+    clickhouse_integer(&name.words).unwrap_or_else(|| name.named(CLICKHOUSE))
 }
 
 fn sqlite(name: &TypeName) -> ColumnKind {
-    match name.words.as_str() {
-        "boolean" | "bool" => ColumnKind::Boolean,
-        "date" => ColumnKind::Date,
-        "time" => name.time(9),
-        "datetime" | "timestamp" => name.timestamp(9, false),
-        "uuid" => ColumnKind::Uuid,
-        "json" | "json text" => ColumnKind::Json,
-        "decimal" | "numeric" => name.decimal(),
-        words if words.contains("int") => signed(64),
-        words
-            if ["char", "clob", "text"]
-                .iter()
-                .any(|part| words.contains(part)) =>
-        {
-            TEXT
-        }
-        words if words.contains("blob") => BINARY,
-        words
-            if ["real", "floa", "doub"]
-                .iter()
-                .any(|part| words.contains(part)) =>
-        {
-            DOUBLE
-        }
-        _ => ColumnKind::Other,
-    }
+    name.ruled(SQLITE, |words| words == name.words)
+        .or_else(|| name.ruled(SQLITE_PARTS, |part| name.words.contains(part)))
+        .unwrap_or(ColumnKind::Other)
 }
 
 pub(crate) fn column_kind(driver: GridEditDriver, database_type: &str) -> ColumnKind {
     let name = TypeName::parse(database_type);
     match driver {
-        GridEditDriver::Postgres => postgres(&name),
+        GridEditDriver::Postgres => name.named(POSTGRES),
         GridEditDriver::Mysql => mysql(&name),
         GridEditDriver::Oracle => oracle(&name),
-        GridEditDriver::SqlServer => sql_server(&name),
-        GridEditDriver::Duckdb => duckdb(&name, database_type),
+        GridEditDriver::SqlServer => name.named(SQL_SERVER),
+        GridEditDriver::Duckdb if database_type.ends_with(']') => ColumnKind::Other,
+        GridEditDriver::Duckdb => name.named(DUCKDB),
         GridEditDriver::ClickHouse => clickhouse(database_type),
         GridEditDriver::Sqlite => sqlite(&name),
     }
@@ -366,6 +422,17 @@ pub(crate) fn column_kind(driver: GridEditDriver, database_type: &str) -> Column
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn signed(bits: u32) -> ColumnKind {
+        ColumnKind::Integer { bits, signed: true }
+    }
+
+    fn unsigned(bits: u32) -> ColumnKind {
+        ColumnKind::Integer {
+            bits,
+            signed: false,
+        }
+    }
 
     #[test]
     fn each_database_type_has_a_kind_that_other_databases_understand() {

@@ -1,7 +1,7 @@
 use super::migration_session::{SavedSession, check_no_transaction};
 use super::*;
 use crate::migration::plan::{
-    Product, SourceColumn, SourceForeignKey, SourceTable, parents_first, select_rows,
+    Product, RowQuery, SourceColumn, SourceForeignKey, SourceTable, parents_first, select_rows,
 };
 use crate::migration::{MigrationRequest, SourceMessage};
 use crate::operation::{Stops, connection_closing, session_lost};
@@ -33,6 +33,18 @@ fn read_transaction(driver: GridEditDriver) -> Option<&'static str> {
         GridEditDriver::Oracle => Some("SET TRANSACTION READ ONLY"),
         GridEditDriver::SqlServer | GridEditDriver::ClickHouse => None,
     }
+}
+
+fn foreign_keys(edges: Vec<ObjectGraphEdge>, object: &ObjectId) -> Vec<SourceForeignKey> {
+    edges
+        .into_iter()
+        .filter(|edge| edge.source_id == *object)
+        .map(|edge| SourceForeignKey {
+            columns: edge.source_columns,
+            target: edge.target_id.0,
+            target_columns: edge.target_columns,
+        })
+        .collect()
 }
 
 async fn describe(
@@ -82,16 +94,7 @@ async fn describe(
             key: is_key(&column.name),
         })
         .collect();
-    let foreign_keys = graph
-        .edges
-        .into_iter()
-        .filter(|edge| edge.source_id == object)
-        .map(|edge| SourceForeignKey {
-            columns: edge.source_columns,
-            target: edge.target_id.0,
-            target_columns: edge.target_columns,
-        })
-        .collect();
+    let foreign_keys = foreign_keys(graph.edges, &object);
     Ok(SourceTable {
         object: object.0,
         label,
@@ -122,11 +125,11 @@ impl Reader<'_> {
         }
     }
 
-    async fn rows(&mut self, sql: &str) -> Result<()> {
+    async fn rows(&mut self, query: &RowQuery) -> Result<()> {
         let handle = self.connection.cancellation_handle();
-        let cursor = self.connection.execute(sql, QueryOptions::default());
+        let cursor = self.connection.execute(&query.sql, QueryOptions::default());
         let mut cursor = self.stops.interruptible(handle.clone(), cursor).await?;
-        let read = self.pages(cursor.as_mut(), &handle).await;
+        let read = self.pages(cursor.as_mut(), &handle, query).await;
         match read {
             Ok(()) => self.stops.until_closed(cursor.close()).await,
             Err(error) => match self.stops.stop(&*handle, cursor.close()).await {
@@ -140,6 +143,7 @@ impl Reader<'_> {
         &mut self,
         cursor: &mut dyn ResultCursor,
         handle: &Arc<dyn CancelHandle>,
+        query: &RowQuery,
     ) -> Result<()> {
         let size = PageSize::new(PAGE_ROWS)?;
         let mut count = 0;
@@ -148,7 +152,8 @@ impl Reader<'_> {
             let page = self.stops.interruptible(handle.clone(), page).await?;
             let has_more = page.has_more;
             count += page.rows.len() as u64;
-            let rows = resolved(page.rows, cursor.deferred_reader()).await?;
+            let mut rows = resolved(page.rows, cursor.deferred_reader()).await?;
+            query.restore_empty(&mut rows);
             if !rows.is_empty() {
                 self.send(SourceMessage::Rows(rows)).await?;
             }
@@ -170,8 +175,8 @@ impl Reader<'_> {
         let tables = parents_first(tables);
         self.send(SourceMessage::Tables(tables.clone())).await?;
         for table in &tables {
-            let sql = select_rows(product.driver, table)?;
-            self.rows(&sql)
+            let query = select_rows(product.driver, table)?;
+            self.rows(&query)
                 .await
                 .map_err(|error| with_place(error, &table.label))?;
         }

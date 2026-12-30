@@ -2,7 +2,8 @@ use super::column_kind::{ColumnKind, column_kind};
 use super::literal::WrittenColumn;
 use super::target_type::{TargetType, target_type};
 use choscordb_driver_api::{
-    DriverError, ErrorKind, GridEditDriver, Result, clickhouse_nullable_type, clickhouse_value_type,
+    DriverError, ErrorKind, GridEditDriver, Result, Row, Value, clickhouse_nullable_type,
+    clickhouse_value_type,
 };
 use choscordb_export::{SqlDialect, sql_identifier};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -493,26 +494,66 @@ pub(crate) fn plan_migration(
     })
 }
 
-pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result<String> {
-    let columns = table
-        .columns
-        .iter()
-        .map(|column| {
-            let name = quoted(&column.name, source)?;
-            let instant = source == GridEditDriver::ClickHouse
-                && clickhouse_value_type(&column.database_type).starts_with("DateTime");
-            Ok(if instant {
-                format!("toTimeZone({name}, 'UTC')")
-            } else {
-                name
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(format!(
-        "SELECT {} FROM {}",
-        columns.join(", "),
-        table.qualified_name
-    ))
+pub(crate) struct RowQuery {
+    pub(crate) sql: String,
+    columns: usize,
+    large: Vec<(usize, Value)>,
+}
+
+impl RowQuery {
+    pub(crate) fn restore_empty(&self, rows: &mut [Row]) {
+        for row in rows {
+            for (flag, (index, empty)) in (self.columns..).zip(&self.large) {
+                let is_empty = row.get(flag).is_some_and(|flag| *flag != Value::Null);
+                if let Some(value) = row.get_mut(*index).filter(|_| is_empty) {
+                    *value = empty.clone();
+                }
+            }
+            row.truncate(self.columns);
+        }
+    }
+}
+
+fn read_column(name: &str, database_type: &str, source: GridEditDriver) -> String {
+    let instant = source == GridEditDriver::ClickHouse
+        && clickhouse_value_type(database_type).starts_with("DateTime");
+    if instant {
+        format!("toTimeZone({name}, 'UTC')")
+    } else {
+        name.to_owned()
+    }
+}
+
+fn empty_large_value(source: GridEditDriver, database_type: &str) -> Option<Value> {
+    match database_type {
+        _ if source != GridEditDriver::Oracle => None,
+        "CLOB" | "NCLOB" => Some(Value::Text(String::new())),
+        "BLOB" => Some(Value::Binary(Vec::new())),
+        _ => None,
+    }
+}
+
+pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result<RowQuery> {
+    let mut read = Vec::with_capacity(table.columns.len());
+    let mut flags = Vec::new();
+    let mut large = Vec::new();
+    for (index, column) in table.columns.iter().enumerate() {
+        let name = quoted(&column.name, source)?;
+        read.push(read_column(&name, &column.database_type, source));
+        if let Some(empty) = empty_large_value(source, &column.database_type) {
+            flags.push(format!(
+                "CASE WHEN DBMS_LOB.GETLENGTH({name}) = 0 THEN 1 END"
+            ));
+            large.push((index, empty));
+        }
+    }
+    let columns = read.len();
+    read.extend(flags);
+    Ok(RowQuery {
+        sql: format!("SELECT {} FROM {}", read.join(", "), table.qualified_name),
+        columns,
+        large,
+    })
 }
 
 #[cfg(test)]
@@ -699,5 +740,41 @@ mod tests {
         assert_eq!(refused(D::Sqlite, &empty), "The table a has no columns.");
         let unreadable = [table("a", vec![column("v", "BFILE", false)], &[])];
         assert!(refused(D::Oracle, &unreadable).contains("ChoscorDB cannot read the type BFILE."));
+    }
+    #[test]
+    fn an_empty_large_value_of_oracle_is_not_read_as_null() {
+        let columns = vec![
+            column("a", "CLOB", false),
+            column("b", "NUMBER(10)", false),
+            column("c", "BLOB", false),
+        ];
+        let query = select_rows(D::Oracle, &table("t", columns, &[])).unwrap();
+        assert_eq!(
+            query.sql,
+            "SELECT \"a\", \"b\", \"c\", CASE WHEN DBMS_LOB.GETLENGTH(\"a\") = 0 THEN 1 END, CASE WHEN DBMS_LOB.GETLENGTH(\"c\") = 0 THEN 1 END FROM t"
+        );
+        let (null, one, text) = (Value::Null, Value::Integer(1), Value::Text("x".into()));
+        let mut rows: Vec<Row> = vec![
+            vec![
+                null.clone(),
+                one.clone(),
+                null.clone(),
+                one.clone(),
+                null.clone(),
+            ],
+            vec![
+                text.clone(),
+                null.clone(),
+                null.clone(),
+                null.clone(),
+                one.clone(),
+            ],
+        ];
+        query.restore_empty(&mut rows);
+        let (no_text, no_bytes) = (Value::Text(String::new()), Value::Binary(Vec::new()));
+        assert_eq!(rows[0], [no_text, one, null.clone()]);
+        assert_eq!(rows[1], [text, null, no_bytes]);
+        let plain = select_rows(D::Postgres, &linked("t", &[])).unwrap();
+        assert_eq!(plain.sql, "SELECT \"id\", \"parent\" FROM t");
     }
 }
