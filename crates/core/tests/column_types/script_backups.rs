@@ -216,6 +216,8 @@ fn every_object(product: &'static str, setup: &str, reads: &[&str]) {
     let before: Vec<_> = reads.iter().map(|sql| database.read(sql)).collect();
     let output = database.job(BackupDirection::Backup, "first").unwrap();
     println!("{output:#?}");
+    let names_scope = head(database.folder.path(), "first")["names_scope"] == true;
+    assert_eq!(names_scope, product == "clickhouse");
     database.empty();
     database.job(BackupDirection::Restore, "first").unwrap();
     for (sql, wanted) in reads.iter().zip(before) {

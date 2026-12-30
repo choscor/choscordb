@@ -68,6 +68,70 @@ impl BackupScript {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Escapes {
+    Backslash,
+    Doubled,
+}
+
+fn quoted_length(sql: &str, quote: char, escapes: Escapes) -> usize {
+    let mut escaped = false;
+    for (at, next) in sql.char_indices().skip(1) {
+        if escaped {
+            escaped = false;
+        } else if next == '\\' && escapes == Escapes::Backslash {
+            escaped = true;
+        } else if next == quote {
+            return at + next.len_utf8();
+        }
+    }
+    sql.len()
+}
+
+fn first_token(sql: &str, escapes: Escapes) -> (&str, Option<&str>) {
+    let word = |next: char| next.is_alphanumeric() || next == '_';
+    let Some(first) = sql.chars().next() else {
+        return ("", None);
+    };
+    let length = match first {
+        '\'' | '"' | '`' => quoted_length(sql, first, escapes),
+        first if word(first) => sql.find(|next| !word(next)).unwrap_or(sql.len()),
+        first => first.len_utf8(),
+    };
+    let token = sql.get(..length).unwrap_or(sql);
+    let name = match first {
+        '\'' => None,
+        '"' | '`' => token
+            .strip_prefix(first)
+            .and_then(|name| name.strip_suffix(first)),
+        first => word(first).then_some(token),
+    };
+    (token, name)
+}
+
+pub fn without_scope(sql: &str, scope: &str, own: &HashSet<&str>, escapes: Escapes) -> String {
+    let mut written = String::with_capacity(sql.len());
+    let mut rest = sql;
+    while !rest.is_empty() {
+        let (token, name) = first_token(rest, escapes);
+        let after = rest.get(token.len()..).unwrap_or_default();
+        let qualified = after.strip_prefix('.').filter(|named| {
+            name == Some(scope)
+                && !written.ends_with('.')
+                && first_token(named, escapes)
+                    .1
+                    .is_some_and(|name| own.contains(name))
+        });
+        if let Some(named) = qualified {
+            rest = named;
+        } else {
+            written.push_str(token);
+            rest = after;
+        }
+    }
+    written
+}
+
 pub fn dependencies_first<K: Copy + Eq + Hash>(items: &[K], needs: &HashMap<K, Vec<K>>) -> Vec<K> {
     let known: HashSet<K> = items.iter().copied().collect();
     let mut seen = HashSet::new();
@@ -93,6 +157,38 @@ pub fn dependencies_first<K: Copy + Eq + Hash>(items: &[K], needs: &HashMap<K, V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_names_of_own_objects_lose_their_scope() {
+        let own = HashSet::from(["orders", "it's"]);
+        for (sql, wanted) in [
+            (
+                "CREATE VIEW shop.orders AS SELECT shop.orders.id FROM shop.orders",
+                "CREATE VIEW orders AS SELECT orders.id FROM orders",
+            ),
+            ("FROM `shop`.`it's` x", "FROM `it's` x"),
+            ("FROM \"shop\".\"orders\"", "FROM \"orders\""),
+            (
+                "'shop.orders' 'a\\' shop.orders' shop.orders",
+                "'shop.orders' 'a\\' shop.orders' orders",
+            ),
+            ("'it''s' shop.orders", "'it''s' orders"),
+            ("shop.other workshop.orders", "shop.other workshop.orders"),
+            ("a.shop.orders é.shop", "a.shop.orders é.shop"),
+            ("shop.", "shop."),
+            ("'open shop.orders", "'open shop.orders"),
+        ] {
+            assert_eq!(
+                without_scope(sql, "shop", &own, Escapes::Backslash),
+                wanted,
+                "{sql}"
+            );
+        }
+        assert_eq!(
+            without_scope("'a\\' shop.orders", "shop", &own, Escapes::Doubled),
+            "'a\\' orders"
+        );
+    }
 
     #[test]
     fn each_item_follows_what_it_needs_and_a_loop_ends() {

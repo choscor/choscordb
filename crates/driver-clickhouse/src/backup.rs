@@ -2,10 +2,10 @@ use crate::catalog::{bounded, required};
 use crate::object::quote;
 use crate::session::{Client, Texts};
 use choscordb_driver_api::{
-    BackupColumn, BackupInsert, BackupObject, BackupRows, BackupScript, Result,
-    clickhouse_literal as literal, dependencies_first,
+    BackupColumn, BackupInsert, BackupObject, BackupRows, BackupScript, Escapes, Result,
+    clickhouse_literal as literal, dependencies_first, without_scope,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const SCOPE: &str = "SELECT currentDatabase()";
 const TABLES: &str = "SELECT name, engine, create_table_query FROM system.tables WHERE database = currentDatabase() AND NOT is_temporary ORDER BY name";
@@ -47,20 +47,10 @@ fn written_name(name: &str) -> Vec<String> {
     names
 }
 
-fn without_database(create: &str, database: &str, name: &str) -> String {
-    for database in written_name(database) {
-        for name in written_name(name) {
-            let named = format!(" {database}.{name}");
-            let Some((head, tail)) = create.split_once(&named) else {
-                continue;
-            };
-            let words = ["CREATE", "TABLE", "VIEW", "MATERIALIZED", "DICTIONARY"];
-            if head.split(' ').all(|word| words.contains(&word)) {
-                return format!("{head} {name}{tail}");
-            }
-        }
-    }
-    create.to_owned()
+fn aliases(create: &str, name: &str) -> bool {
+    written_name(name)
+        .iter()
+        .any(|name| create.contains(&format!(" AS {name}")))
 }
 
 fn names_database(create: &str, database: &str) -> bool {
@@ -168,12 +158,22 @@ fn ordered<'a>(items: &'a [Listed<'a>]) -> Vec<&'a Listed<'a>> {
 
 fn object(
     item: &Listed,
-    scope: &str,
+    (scope, own): (&str, &HashSet<&str>),
     columns: &[Texts],
 ) -> std::result::Result<BackupObject, String> {
     if let Some(reason) = reason(item) {
         return Err(reason.to_owned());
     }
+    let create = if aliases(item.create, scope) {
+        without_scope(
+            item.create,
+            scope,
+            &HashSet::from([item.name]),
+            Escapes::Backslash,
+        )
+    } else {
+        without_scope(item.create, scope, own, Escapes::Backslash)
+    };
     let kind = drop_kind(item.engine);
     let holds_rows = kind == "TABLE" && !RULE_ENGINES.contains(&item.engine);
     let rows = if holds_rows {
@@ -187,7 +187,7 @@ fn object(
             "SELECT 1 FROM system.tables WHERE database = currentDatabase() AND name = {}",
             literal(item.name)
         )),
-        create: vec![without_database(item.create, scope, item.name)],
+        create: vec![create],
         drop: Some(format!("DROP {kind} {}", quote(item.name))),
         rows,
         after_rows: kind != "TABLE",
@@ -236,9 +236,10 @@ pub(crate) async fn load(client: &mut Client) -> Result<BackupScript> {
         .into_iter()
         .filter_map(|row| row.into_iter().next()?);
     script.left_out.extend(policies);
+    let own: HashSet<&str> = listed.iter().map(|item| item.name).collect();
     let mut late = Vec::new();
     for item in ordered(&listed) {
-        match object(item, &scope, &columns) {
+        match object(item, (&scope, &own), &columns) {
             Err(reason) => script.left_out.push(format!("{} ({reason})", item.name)),
             Ok(object) => {
                 let mut statements = object.create.iter();

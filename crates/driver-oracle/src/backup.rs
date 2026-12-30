@@ -3,7 +3,7 @@ use crate::object::quote;
 use crate::session::{Guard, call};
 use choscordb_driver_api::{
     BackupColumn, BackupInsert, BackupObject, BackupRows, BackupScript, CancelSignal, DriverError,
-    ErrorKind, Result, dependencies_first,
+    ErrorKind, Escapes, Result, dependencies_first, without_scope,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -264,10 +264,19 @@ impl Writer<'_> {
             "SELECT DBMS_METADATA.GET_DDL(:1, :2) FROM dual",
             &[&kind, &name],
         )?;
-        let ddl = ddl.trim();
+        let own = self.catalog.objects.iter().map(|row| known(row, 1));
+        let ddl = match kind {
+            "TABLE" | "INDEX" | "REF_CONSTRAINT" => without_scope(
+                ddl.trim(),
+                &self.catalog.names.1,
+                &own.collect(),
+                Escapes::Doubled,
+            ),
+            _ => ddl.trim().to_owned(),
+        };
         Ok(match ddl.strip_prefix("CREATE OR REPLACE ") {
             Some(rest) => format!("CREATE {rest}"),
-            None => ddl.to_owned(),
+            None => ddl,
         })
     }
 
