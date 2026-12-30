@@ -350,7 +350,9 @@ class ResultCopyWorkspaceTest : public QObject {
         grid->setFocus();
         QApplication::clipboard()->setText("preserve oversized copy");
         QTest::keySequence(grid, QKeySequence::Copy);
-        QTRY_VERIFY2(toastMessage(&window).contains("8 MiB"), qPrintable(toastMessage(&window)));
+        QTRY_VERIFY2(
+            toastMessage(&window).contains("Complete values exceed the 8 MiB copy loading limit."),
+            qPrintable(toastMessage(&window)));
         QCOMPARE(QApplication::clipboard()->text(), QString("preserve oversized copy"));
     }
     void valuePreviewLoadsTheWholeDeferredValueAsAJsonTree() {

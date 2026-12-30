@@ -68,8 +68,37 @@ fn sql_insert_from_two_tables_is_a_typed_error() {
         "postgres",
     ));
     assert_eq!(result.text, "");
-    assert_eq!(result.error, "invalid_format");
-    assert_eq!(result.reason, CLIPBOARD_SQL_TABLE_REQUIRED);
+    assert_eq!(result.error, CLIPBOARD_SQL_TABLE_REQUIRED);
+}
+
+#[test]
+fn a_copy_failure_carries_the_message_from_rust() {
+    let mut source = request("tsv", ["", ""], "sqlite");
+    source.rows[0].cells[0].original.kind = ffi::CellKindDto::Deferred;
+    assert_eq!(
+        render_copy_policy(source).error,
+        "Large values cannot be copied from the grid. Export the result to copy the complete value."
+    );
+}
+
+#[test]
+fn a_deferred_load_failure_names_its_action() {
+    const OVER: u64 = 8 * 1024 * 1024 + 1;
+    let copy = deferred_assembler_new("blob", false, OVER, 0, false);
+    assert_eq!(
+        deferred_assembler_initial_error(&copy),
+        "Complete values exceed the 8 MiB copy loading limit."
+    );
+    let json = deferred_assembler_new("blob", false, OVER, 0, true);
+    assert_eq!(
+        deferred_assembler_initial_error(&json),
+        "The complete JSON view exceeds the 8 MiB loading limit."
+    );
+    let mut stale = deferred_assembler_new("text", false, 2, 0, false);
+    assert_eq!(deferred_assembler_initial_error(&stale), "");
+    let reply = deferred_assembler_push(&mut stale, "text", 1, 2, b"k", true);
+    assert!(!reply.complete);
+    assert_eq!(reply.error, "Invalid or stale complete value chunk.");
 }
 
 #[test]

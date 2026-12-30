@@ -19,11 +19,17 @@ pub enum CompletedDeferredValue {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DeferredAssemblerError {
-    #[error("complete values exceed the 8 MiB loading limit")]
-    TooLarge,
-    #[error("invalid or stale complete value chunk")]
-    InvalidChunk,
-    #[error("complete text value is not valid UTF-8")]
+    #[error("{}", match .0 {
+        DeferredLoadPolicy::Copy => "Complete values exceed the 8 MiB copy loading limit.",
+        DeferredLoadPolicy::Json => "The complete JSON view exceeds the 8 MiB loading limit.",
+    })]
+    TooLarge(DeferredLoadPolicy),
+    #[error("{}", match .0 {
+        DeferredLoadPolicy::Copy => "Invalid or stale complete value chunk.",
+        DeferredLoadPolicy::Json => "Invalid or oversized value chunk.",
+    })]
+    InvalidChunk(DeferredLoadPolicy),
+    #[error("The complete text value is not valid UTF-8.")]
     InvalidUtf8,
 }
 
@@ -57,10 +63,10 @@ impl DeferredAssembler {
         policy: DeferredLoadPolicy,
     ) -> Result<Self, DeferredAssemblerError> {
         let Some(remaining_budget) = MAX_DEFERRED_LOAD_BYTES.checked_sub(resolved_bytes) else {
-            return Err(DeferredAssemblerError::TooLarge);
+            return Err(DeferredAssemblerError::TooLarge(policy));
         };
         if declared_bytes > remaining_budget {
-            return Err(DeferredAssemblerError::TooLarge);
+            return Err(DeferredAssemblerError::TooLarge(policy));
         }
         let expected_kind = if fallback {
             Some(ChunkKind::Text)
@@ -103,7 +109,7 @@ impl DeferredAssembler {
         let kind = match kind {
             "text" => ChunkKind::Text,
             "binary" => ChunkKind::Binary,
-            _ => return Err(DeferredAssemblerError::InvalidChunk),
+            _ => return Err(DeferredAssemblerError::InvalidChunk(self.policy)),
         };
         let chunk_bytes = chunk.len() as u64;
         if self.complete
@@ -121,7 +127,7 @@ impl DeferredAssembler {
             || chunk_bytes > total_bytes - offset
             || (chunk.is_empty() && offset < total_bytes)
         {
-            return Err(DeferredAssemblerError::InvalidChunk);
+            return Err(DeferredAssemblerError::InvalidChunk(self.policy));
         }
         self.actual_kind = Some(kind);
         self.total_bytes = Some(total_bytes);

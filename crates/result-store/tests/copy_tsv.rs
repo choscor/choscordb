@@ -161,3 +161,40 @@ fn resolves_rows_to_values_with_holes_as_null_and_loaded_values() {
         Err(CopyError::Unavailable { .. })
     ));
 }
+
+#[test]
+fn copy_failures_say_what_the_user_can_do() {
+    let unavailable = CopyError::Unavailable {
+        database_type: "{odd}_type".into(),
+        reason: "décodé {} %1".into(),
+    };
+    for (error, message) in [
+        (CopyError::InvalidInput, "A copied value is invalid."),
+        (
+            CopyError::InvalidResolution,
+            "A loaded copy value is invalid.",
+        ),
+        (
+            CopyError::WrongResolutionType,
+            "A loaded copy value has the wrong type.",
+        ),
+        (
+            CopyError::IncompleteResolution,
+            "A loaded copy value is incomplete.",
+        ),
+        (
+            unavailable,
+            "Cannot copy unavailable {odd}_type value: décodé {} %1",
+        ),
+        (
+            CopyError::Deferred,
+            "Large values cannot be copied from the grid. Export the result to copy the complete value.",
+        ),
+        (
+            CopyError::Limit,
+            "Copied selection exceeds the clipboard size limit.",
+        ),
+    ] {
+        assert_eq!(error.to_string(), message);
+    }
+}

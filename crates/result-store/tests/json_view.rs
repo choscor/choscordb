@@ -1,8 +1,8 @@
 use choscordb_driver_api::{Column, Value};
 use choscordb_result_store::{
     JsonViewError, JsonViewReadiness, JsonViewRow, MAX_JSON_VIEW_BYTES, json_cell_readiness,
-    json_page_readiness, json_row_readiness, json_view_error_message, render_json_cell,
-    render_json_page, render_json_row,
+    json_failure_readiness, json_page_readiness, json_row_readiness, json_view_error_message,
+    render_json_cell, render_json_page, render_json_row,
 };
 use std::collections::BTreeMap;
 
@@ -334,7 +334,10 @@ fn nonfinite_and_unavailable_values_invalidate_row_and_page() {
             &BTreeMap::new(),
             MAX_JSON_VIEW_BYTES
         ),
-        Err(JsonViewError::Unavailable)
+        Err(JsonViewError::UnavailableValue {
+            database_type: "real".into(),
+            reason: "decode failed".into(),
+        })
     );
 }
 
@@ -457,4 +460,45 @@ fn json_view_errors_explain_the_display_budget() {
         json_view_error_message(JsonViewError::Deferred, 0, false),
         "Load every deferred value before viewing this row as JSON."
     );
+}
+
+#[test]
+fn an_unavailable_value_is_named_in_the_error() {
+    assert_eq!(
+        json_view_error_message(
+            JsonViewError::UnavailableValue {
+                database_type: "{odd}_type".into(),
+                reason: "décodé {} %1".into(),
+            },
+            0,
+            false
+        ),
+        "This row contains an unavailable {odd}_type value: décodé {} %1"
+    );
+    assert_eq!(
+        json_view_error_message(JsonViewError::Unavailable, 0, true),
+        "This row contains an unavailable value."
+    );
+}
+
+#[test]
+fn a_failed_view_needs_loading_only_for_an_unloaded_value() {
+    use JsonViewReadiness::{Invalid, NeedsDeferred, Ready, Unavailable};
+    for error in [
+        JsonViewError::Deferred,
+        JsonViewError::DisplayLimit,
+        JsonViewError::InvalidInput,
+    ] {
+        assert_eq!(json_failure_readiness(&error, Unavailable), Unavailable);
+        assert_eq!(json_failure_readiness(&error, Ready), Invalid);
+        assert_eq!(json_failure_readiness(&error, Invalid), Invalid);
+        assert_eq!(
+            json_failure_readiness(&error, NeedsDeferred),
+            if error == JsonViewError::Deferred {
+                NeedsDeferred
+            } else {
+                Invalid
+            }
+        );
+    }
 }

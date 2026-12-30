@@ -29,32 +29,25 @@ pub(crate) fn sql_dialect(driver: &str) -> Option<SqlDialect> {
     GridEditDriver::from_id(driver).map(SqlDialect::from)
 }
 
-enum Rendered {
-    Copy(CopyError),
-    Format(String),
-}
-
-fn render(mut source: ffi::CopyRequestDto) -> Result<String, Rendered> {
+fn render(mut source: ffi::CopyRequestDto) -> Result<String, String> {
     let format = std::mem::take(&mut source.format);
     let columns = std::mem::take(&mut source.columns);
     let sources = std::mem::take(&mut source.source_tables);
     let dialect = sql_dialect(&source.driver);
-    let request = request(source).map_err(Rendered::Copy)?;
+    let request = request(source).map_err(|error| error.to_string())?;
     if format == "tsv" {
-        return render_copy_tsv(request).map_err(Rendered::Copy);
+        return render_copy_tsv(request).map_err(|error| error.to_string());
     }
     let table = match sources.split_first() {
         Some((first, rest)) if rest.iter().all(|source| source == first) => first.as_str(),
         _ => "",
     };
     let budget = request.byte_budget / 2;
-    let format = ClipboardFormat::parse(&format, table, dialect)
-        .map_err(|error| Rendered::Format(error.message))?;
-    let rows = resolve_copy_rows(request).map_err(Rendered::Copy)?;
-    let text = render_clipboard(&format, &columns, &rows)
-        .map_err(|error| Rendered::Format(error.message))?;
+    let format = ClipboardFormat::parse(&format, table, dialect).map_err(|error| error.message)?;
+    let rows = resolve_copy_rows(request).map_err(|error| error.to_string())?;
+    let text = render_clipboard(&format, &columns, &rows).map_err(|error| error.message)?;
     if text.encode_utf16().count() > budget {
-        return Err(Rendered::Copy(CopyError::Limit));
+        return Err(CopyError::Limit.to_string());
     }
     Ok(text)
 }
@@ -114,36 +107,9 @@ pub fn render_copy_policy(source: ffi::CopyRequestDto) -> ffi::CopyResultDto {
             text,
             ..Default::default()
         },
-        Err(Rendered::Format(reason)) => ffi::CopyResultDto {
-            error: "invalid_format".into(),
-            reason,
+        Err(error) => ffi::CopyResultDto {
+            error,
             ..Default::default()
         },
-        Err(Rendered::Copy(error)) => {
-            let (code, database_type, reason) = match error {
-                CopyError::InvalidInput => ("invalid_input", String::new(), String::new()),
-                CopyError::InvalidResolution => {
-                    ("invalid_resolution", String::new(), String::new())
-                }
-                CopyError::WrongResolutionType => {
-                    ("wrong_resolution_type", String::new(), String::new())
-                }
-                CopyError::IncompleteResolution => {
-                    ("incomplete_resolution", String::new(), String::new())
-                }
-                CopyError::Unavailable {
-                    database_type,
-                    reason,
-                } => ("unavailable", database_type, reason),
-                CopyError::Deferred => ("deferred", String::new(), String::new()),
-                CopyError::Limit => ("limit", String::new(), String::new()),
-            };
-            ffi::CopyResultDto {
-                error: code.into(),
-                database_type,
-                reason,
-                ..Default::default()
-            }
-        }
     }
 }

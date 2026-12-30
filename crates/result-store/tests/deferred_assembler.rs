@@ -24,16 +24,16 @@ fn rejects_out_of_order_chunks_and_changed_total_or_kind() {
     let mut value = DeferredAssembler::new("jsonb", false, 4, 0, DeferredLoadPolicy::Json).unwrap();
     assert_eq!(
         value.push("text", 2, 4, b"ab", true).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Json)
     );
     assert!(value.push("text", 0, 4, b"ab", true).unwrap().is_none());
     assert_eq!(
         value.push("text", 2, 5, b"cd", true).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Json)
     );
     assert_eq!(
         value.push("binary", 2, 4, b"cd", true).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Json)
     );
     assert_eq!(
         value.push("text", 2, 4, b"cd", true).unwrap(),
@@ -46,11 +46,11 @@ fn enforces_eight_mib_for_each_value_and_the_sum() {
     const LIMIT: u64 = 8 * 1024 * 1024;
     assert_eq!(
         DeferredAssembler::new("blob", false, LIMIT + 1, 0, DeferredLoadPolicy::Copy).unwrap_err(),
-        DeferredAssemblerError::TooLarge
+        DeferredAssemblerError::TooLarge(DeferredLoadPolicy::Copy)
     );
     assert_eq!(
         DeferredAssembler::new("blob", false, 2, LIMIT - 1, DeferredLoadPolicy::Json).unwrap_err(),
-        DeferredAssemblerError::TooLarge
+        DeferredAssemblerError::TooLarge(DeferredLoadPolicy::Json)
     );
     let mut boundary =
         DeferredAssembler::new("blob", false, 1, LIMIT - 1, DeferredLoadPolicy::Json).unwrap();
@@ -66,11 +66,11 @@ fn rejects_wrong_kind_missing_lease_and_bad_utf8() {
         DeferredAssembler::new("custom", true, 2, 0, DeferredLoadPolicy::Copy).unwrap();
     assert_eq!(
         fallback.push("binary", 0, 2, b"ok", true).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Copy)
     );
     assert_eq!(
         fallback.push("text", 0, 2, b"ok", false).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Copy)
     );
     assert_eq!(
         fallback.push("text", 0, 2, b"ok", true).unwrap(),
@@ -97,7 +97,7 @@ fn rejects_oversized_chunks_and_cannot_continue_after_completion() {
         value
             .push("binary", 0, 65537, &vec![0; 65537], true)
             .unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Copy)
     );
     assert!(
         value
@@ -115,7 +115,7 @@ fn rejects_oversized_chunks_and_cannot_continue_after_completion() {
     );
     assert_eq!(
         value.push("binary", 65537, 65537, &[], true).unwrap_err(),
-        DeferredAssemblerError::InvalidChunk
+        DeferredAssemblerError::InvalidChunk(DeferredLoadPolicy::Copy)
     );
 }
 
@@ -126,4 +126,25 @@ fn value_detail_opens_values_up_to_the_load_limit() {
     assert!(
         value_detail_size_error(MAX_DEFERRED_LOAD_BYTES + 1).is_some_and(|e| e.contains("8 MiB"))
     );
+}
+
+#[test]
+fn failures_name_the_action_that_loads_the_value() {
+    use DeferredAssemblerError::{InvalidChunk, InvalidUtf8, TooLarge};
+    use DeferredLoadPolicy::{Copy, Json};
+    for (error, message) in [
+        (
+            TooLarge(Copy),
+            "Complete values exceed the 8 MiB copy loading limit.",
+        ),
+        (
+            TooLarge(Json),
+            "The complete JSON view exceeds the 8 MiB loading limit.",
+        ),
+        (InvalidChunk(Copy), "Invalid or stale complete value chunk."),
+        (InvalidChunk(Json), "Invalid or oversized value chunk."),
+        (InvalidUtf8, "The complete text value is not valid UTF-8."),
+    ] {
+        assert_eq!(error.to_string(), message);
+    }
 }
