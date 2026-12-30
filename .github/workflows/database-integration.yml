@@ -73,6 +73,8 @@ jobs:
         run: cargo test -p choscordb-driver-mysql --lib --test live --test editing --test driver_contract --locked -- --include-ignored --test-threads=1
       - name: Run MySQL core integration tests
         run: cargo test -p choscordb-core --test mysql --test mysql_features --locked -- --include-ignored --test-threads=1
+      - name: Attack MySQL through assistant access
+        run: cargo test -p choscordb-core --test assistant_servers --locked -- --include-ignored --test-threads=1 mysql
       - name: Show every MySQL column type
         run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 mysql_shows mysql_copies
       - name: Show the MySQL server log
@@ -116,6 +118,8 @@ jobs:
         run: cargo test -p choscordb-driver-mysql --lib --test live --test editing --test driver_contract --test mariadb --locked -- --include-ignored --test-threads=1
       - name: Run MariaDB core integration tests
         run: cargo test -p choscordb-core --test mysql --test mariadb --test mysql_features --locked -- --include-ignored --test-threads=1
+      - name: Attack MariaDB through assistant access
+        run: cargo test -p choscordb-core --test assistant_servers --locked -- --include-ignored --test-threads=1 mysql
       - name: Show every MariaDB column type
         run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 mariadb_shows mariadb_copies
       - name: Show the MariaDB server log

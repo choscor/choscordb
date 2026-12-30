@@ -1,5 +1,6 @@
 use crate::SqlDialect;
 use crate::format::{Kind, Token, lex};
+use crate::side_effects::has_side_effect;
 
 const READ_STARTS: &[&str] = &[
     "SELECT", "WITH", "SHOW", "EXPLAIN", "DESCRIBE", "DESC", "VALUES", "TABLE", "BEGIN", "START",
@@ -119,5 +120,8 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
         return false;
     }
     let code = code_tokens(&tokens);
-    !code.iter().all(ends_statement) && code.split(ends_statement).all(reads)
+    !code.iter().all(ends_statement)
+        && code
+            .split(ends_statement)
+            .all(|statement| reads(statement) && !has_side_effect(statement, dialect))
 }

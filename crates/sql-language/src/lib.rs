@@ -43,6 +43,7 @@ pub use parameters::{
 mod reads_only;
 pub use reads_only::reads_only;
 mod history_preview;
+mod known_functions;
 pub use highlight::{HighlightKind, HighlightSpan, highlight};
 pub use history_preview::{HistoryPreview, history_sql_preview};
 mod safety;
@@ -50,6 +51,7 @@ mod scanner;
 mod script;
 pub use script::{ScriptChunk, ScriptError, split_script};
 mod search;
+mod side_effects;
 pub use search::{
     MAX_SEARCH_PATTERN_BYTES, MAX_SEARCH_SOURCE_BYTES, Replacement, SearchError, SearchMatch,
     SearchOptions, TextFinder, find, find_all, pattern_usable, replace_all, replacement_fits,

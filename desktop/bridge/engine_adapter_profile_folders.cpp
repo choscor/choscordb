@@ -2,6 +2,7 @@
 
 namespace choscordb {
 using engine_adapter_detail::fromRust;
+using engine_adapter_detail::fromRustStrings;
 using engine_adapter_detail::savedProfile;
 using engine_adapter_detail::toRust;
 using engine_adapter_detail::utf8View;
@@ -44,7 +45,14 @@ void EngineAdapter::moveProfileToFolder(const QString& profile, const QString& f
         token);
 }
 
-void EngineAdapter::publishProfiles(const BridgeEvent& event) {
+void EngineAdapter::publishProfiles(const QString& kind, const BridgeEvent& event) {
+    if (kind == "profiles_imported")
+        emit profilesImported(event.request_token, fromRustStrings(event.imported_profiles),
+                              fromRustStrings(event.imported_folders));
+    if (kind != "profiles") {
+        emit profileFoldersChanged(event.request_token);
+        return;
+    }
     QList<SavedProfile> profiles;
     profiles.reserve(static_cast<qsizetype>(event.profiles.size()));
     for (const auto& profile : event.profiles)

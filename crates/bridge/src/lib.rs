@@ -176,6 +176,7 @@ pub use pins::{
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
 mod profile_folders;
+mod profile_import;
 mod profile_url;
 mod recovery;
 mod saved_sql;
@@ -191,6 +192,10 @@ pub use preferences::*;
 pub use profile_folders::{
     profile_folder_collapse, profile_folder_delete, profile_folder_move, profile_folder_name_error,
     profile_folder_save,
+};
+pub use profile_import::{
+    OpenedConnectionImport, connection_import_read, connection_import_shown,
+    connection_import_sources, profile_import, profile_import_undo,
 };
 pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
@@ -747,6 +752,28 @@ pub mod ffi {
         id: String,
         name: String,
         collapsed: bool,
+    }
+    #[derive(Default)]
+    struct ConnectionImportSourceDto {
+        title: String,
+        path: String,
+    }
+    #[derive(Clone, Default)]
+    struct ConnectionImportRowDto {
+        name: String,
+        driver: String,
+        address: String,
+        folder: String,
+        status: String,
+        available: bool,
+        selected: bool,
+    }
+    #[derive(Clone, Default)]
+    struct ConnectionImportDto {
+        rows: Vec<ConnectionImportRowDto>,
+        notes: String,
+        error: String,
+        has_passwords: bool,
     }
     #[derive(Default)]
     struct ProfileUrlDto {
@@ -1796,6 +1823,8 @@ pub mod ffi {
         profile_id: String,
         profiles: Vec<ProfileDto>,
         profile_folders: Vec<ProfileFolderDto>,
+        imported_profiles: Vec<String>,
+        imported_folders: Vec<String>,
         documents: Vec<EditorDocumentDto>,
         workspace_tabs: Vec<WorkspaceTabDto>,
         active_tab: u32,
@@ -3048,6 +3077,26 @@ pub mod ffi {
             engine: &mut BridgeEngine,
             profile: &str,
             folder: &str,
+            token: u64,
+        ) -> Submit;
+        type OpenedConnectionImport;
+        fn connection_import_sources() -> Vec<ConnectionImportSourceDto>;
+        fn connection_import_read(
+            path: &str,
+            saved: Vec<ProfileDto>,
+        ) -> Box<OpenedConnectionImport>;
+        fn connection_import_shown(import: &OpenedConnectionImport) -> ConnectionImportDto;
+        fn profile_import(
+            engine: &mut BridgeEngine,
+            import: &OpenedConnectionImport,
+            rows: Vec<u32>,
+            passwords: bool,
+            token: u64,
+        ) -> Submit;
+        fn profile_import_undo(
+            engine: &mut BridgeEngine,
+            profiles: Vec<String>,
+            folders: Vec<String>,
             token: u64,
         ) -> Submit;
         fn profile_url_detected(text: &str) -> bool;

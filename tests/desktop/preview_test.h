@@ -48,6 +48,8 @@ class PreviewTest final : public QObject {
     void replacingToastShowsLatestNoticeAndCountWithoutQueueing();
     void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();
     void toastCardUsesTokenInsetsWidthAndSharedDismissButton();
+    void toastActionRunsOnceAndClosesTheNotice();
+    void toastActionSpecimenShowsInBothThemes();
     void dismissingPinnedToastPreservesLaterOrdinaryNotice();
     void pinnedToastSpecimenIsPresentInBothThemes();
     void nonmodalDialogSurfaceHasNoOutline();

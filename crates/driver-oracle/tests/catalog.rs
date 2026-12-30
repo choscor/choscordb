@@ -457,6 +457,64 @@ async fn the_catalog_tree_ddl_data_and_graph_cover_every_object_kind() {
     .await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires disposable oracle fixture"]
+async fn result_cells_name_the_source_table_and_the_foreign_key_target() {
+    with_fixture(|prefix| async move {
+        let mut connection = OracleDriver.connect(options()).await.unwrap();
+        for sql in fixture(&prefix) {
+            rows(&mut *connection, &sql, true).await;
+        }
+        let schema = fixture_schema();
+        let object = |id: &str| ObjectId(id.into());
+        let names = |list: &[&str]| list.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
+        let sql = format!(
+            "select c.id, parent_id, upper(note) as loud from {}_child c order by 1 fetch first 1 rows only",
+            prefix.to_lowercase()
+        );
+        let cells = connection
+            .inspect_result_cells(None, &sql, names(&["ID", "PARENT_ID", "LOUD"]))
+            .await
+            .unwrap();
+        assert_eq!(cells.len(), 3);
+        assert_eq!(cells[0].source_column, "ID");
+        assert_eq!(cells[0].nullable, Some(false));
+        assert_eq!(
+            cells[1].source_qualified_name,
+            format!("\"{schema}\".\"{prefix}_CHILD\"")
+        );
+        assert_eq!(cells[1].nullable, Some(true));
+        assert_eq!(cells[1].fk_target_column, "ID");
+        assert_eq!(cells[2], ResultCellMetadata::default());
+
+        let parent = object(&cells[1].fk_target_object);
+        let related = connection.load_object_graph(&parent).await.unwrap();
+        assert_eq!(related.edges.len(), 1);
+        assert_eq!(related.edges[0].target_id, parent);
+        assert_eq!(related.edges[0].source_id.0, cells[1].source_object);
+
+        let child = object(&cells[1].source_object);
+        let opened = connection
+            .inspect_result_cells(Some(&child), "", names(&["ID", "PARENT_ID"]))
+            .await
+            .unwrap();
+        assert_eq!(opened, cells[..2]);
+
+        for sql in [
+            format!("SELECT id FROM {prefix}_V"),
+            format!("SELECT id FROM {prefix}_MISSING"),
+        ] {
+            let cells = connection
+                .inspect_result_cells(None, &sql, names(&["ID"]))
+                .await
+                .unwrap();
+            assert_eq!(cells, [ResultCellMetadata::default()], "{sql}");
+        }
+        connection.close().await.unwrap();
+    })
+    .await;
+}
+
 fn plan_text(rows: &[Row]) -> String {
     format!("{rows:?}")
 }
