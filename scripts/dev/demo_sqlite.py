@@ -8,8 +8,8 @@ import sqlite3
 import tempfile
 
 
-DEFAULT_OUTPUT = Path("build/examples/choscordb-demo.sqlite")
-SCHEMA = Path(__file__).with_name("sqlite.sql")
+DEFAULT_OUTPUT = Path("build/demo/choscordb-demo.sqlite")
+SCHEMA = Path(__file__).with_suffix(".sql")
 
 
 def create_database(output: Path, *, force: bool = False) -> None:
@@ -36,7 +36,7 @@ def create_database(output: Path, *, force: bool = False) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Create the ChoscorDB SQLite example database."
+        description="Create the ChoscorDB SQLite demo database."
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
@@ -47,7 +47,7 @@ def main() -> int:
         create_database(args.output, force=args.force)
     except (FileExistsError, OSError, RuntimeError, sqlite3.Error) as error:
         parser.exit(1, f"error: {error}\n")
-    print(f"SQLite example ready: {args.output.resolve()}")
+    print(f"SQLite demo ready: {args.output.resolve()}")
     return 0
 
 

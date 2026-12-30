@@ -33,6 +33,7 @@ class Syntax:
     multiline_strings: bool = False
     word_start: bool = False
     dialect: str = ""
+    nested: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ class Comment:
     replacement: str = ""
 
 
-RUST = Syntax(("//",), (("/*", "*/"),), "\"'", True, dialect="rust")
+RUST = Syntax(("//",), (("/*", "*/"),), "\"'", True, dialect="rust", nested=True)
 CPP = Syntax(("//",), (("/*", "*/"),), "\"'", True, dialect="cpp")
 QSS = Syntax((), (("/*", "*/"),), "\"'")
 SQL = Syntax(("--",), (("/*", "*/"),), "'\"", True)
@@ -51,6 +52,9 @@ HASH = Syntax(("#",), (), "\"'", word_start=True)
 CMAKE = Syntax(("#",), (), '"', True, word_start=True, dialect="cmake")
 POWERSHELL = Syntax(("#",), (("<#", "#>"),), "\"'", word_start=True)
 NSIS = Syntax((";", "#"), (("/*", "*/"),), "\"'`", word_start=True)
+SWIFT = Syntax(("//",), (("/*", "*/"),), '"', nested=True)
+TLA = Syntax(("\\*",), (("(*", "*)"),), '"', nested=True)
+XML = Syntax((), (("<!--", "-->"),), "")
 PYTHON = Syntax(dialect="python")
 NAMES = {
     "CMakeLists.txt": CMAKE,
@@ -76,6 +80,10 @@ SUFFIXES = {
     ".yaml": HASH,
     ".ps1": POWERSHELL,
     ".nsi": NSIS,
+    ".swift": SWIFT,
+    ".tla": TLA,
+    ".cfg": TLA,
+    **dict.fromkeys((".svg", ".qrc", ".in", ".entitlements"), XML),
 }
 
 
@@ -221,7 +229,7 @@ def scanned_comments(text, syntax):
                 comments.append(Comment(index, end, text[index:end]))
             index = end
         elif block is not None and word_start:
-            end = block_end(text, index, *block, nested=syntax.dialect == "rust")
+            end = block_end(text, index, *block, nested=syntax.nested)
             comments.append(Comment(index, end, text[index:end]))
             index = end
         elif word_start and any(text.startswith(line, index) for line in syntax.line):

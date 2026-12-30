@@ -24,7 +24,7 @@ AX_SOURCE = SKILL / "ax.swift"
 CURRENT = VERIFY / "current"
 APP_ID = "com.choscor.ChoscorDB"
 REAL_DATA = Path.home() / "Library" / "Application Support" / APP_ID
-SEED = REPO / "examples" / "databases" / "setup_sqlite.py"
+SEED = REPO / "scripts" / "dev" / "demo_sqlite.py"
 DATA_OVERRIDE = "CHOSCORDB_TEST_DATA_DIR"
 
 

@@ -9,58 +9,37 @@
   ·
   <a href="https://github.com/choscor/choscordb/releases">Download</a>
   ·
-  <a href="docs/README.md">Documentation</a>
-  ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-    <img src="docs/images/screenshot-light.png" alt="ChoscorDB SQL editor, result grid and schema navigator" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/screenshot-dark.png">
+    <img src=".github/images/screenshot-light.png" alt="ChoscorDB SQL editor, result grid and schema navigator" width="900">
   </picture>
 </p>
 
 ## About
 
-ChoscorDB is a database client that is fast, native and safe.
-Many good SQL clients are available.
-But most of them make you choose between a native app, speed with large results and safety on production databases.
-ChoscorDB gives you all three.
-
-A Rust engine runs each query and reads large results page by page.
-A Qt 6 frontend gives a native window on macOS, Windows and Linux.
-Passwords stay in the credential store of the operating system.
-Each connection has a safety level, from no confirmation to read-only.
-CockroachDB and YugabyteDB work with a PostgreSQL connection, and TiDB works with a MySQL connection.
-In CockroachDB, the rows of a query result with more than 10,000 rows are read-only. Add a `LIMIT` to edit them.
-A ClickHouse connection uses the HTTP interface. It runs SQL, inserts rows, and imports and exports data, but it does not edit existing rows.
-A DuckDB connection opens a local file. ChoscorDB downloads the DuckDB engine one time, when you add the first DuckDB connection.
-The result grid shows the exact value of each column type. If ChoscorDB cannot read a type, the cell tells you that it is unavailable.
-A server connection can use SSL with a check of the server certificate, client certificates and an SSH tunnel.
+ChoscorDB is a fast database client for macOS, Windows and Linux, with a Rust engine and a native Qt 6 window.
+Browse a schema, run SQL and edit data in one window.
+Passwords stay in the credential store of your operating system.
+CockroachDB, YugabyteDB and TiDB also work.
 
 ## Download
 
 Get ChoscorDB from [GitHub Releases](https://github.com/choscor/choscordb/releases).
 
-- macOS 26 or later on Apple silicon: open the signed and notarized `.dmg` file and drag ChoscorDB to `Applications`.
-- Windows x64: start the `-setup.exe` installer. It is not signed, so SmartScreen can show a warning.
-- Linux x86_64: make the `.AppImage` file executable with `chmod +x`, then start it. It is not signed.
+| System | File |
+| --- | --- |
+| macOS 26 or later, Apple silicon | `.dmg` |
+| Windows x64 | `-setup.exe`. It is not signed, so SmartScreen can show a warning. |
+| Linux x86_64 | `.AppImage`. Make it executable with `chmod +x`. |
 
-## Build from source
+## Build and contribute
 
-```sh
-python3 -m pip install -r scripts/ci/requirements.txt
-python3 scripts/ci/quality.py native-dependencies
-python3 scripts/ci/quality.py native-build
-```
-
-[docs/build.md](docs/build.md) gives the full build procedure.
-
-## Contributing
-
-You can create an issue to report a bug or to ask for a change. ChoscorDB does not accept external pull requests.
-[CONTRIBUTING.md](CONTRIBUTING.md) gives the full policy.
+To report a bug or ask for a change, create an issue.
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the build steps and the contribution policy.
 
 ## License
 

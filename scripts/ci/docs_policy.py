@@ -1,20 +1,39 @@
 #!/usr/bin/env python3
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import argparse
 import fnmatch
 import json
-import os
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-ROOT_PAGES = ("README.md", "CONTRIBUTING.md", "CLAUDE.md")
-PAGE_TREES = ("docs",)
-AGENT_GUIDE = "CLAUDE.md"
-SKILL_TREE = ".claude/skills/"
-MAP_PAGE = "docs/README.md"
+KEPT_PAGES = (
+    "README.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "*/CLAUDE.md",
+    ".claude/skills/*",
+    ".github/pull_request_template.md",
+)
+UNCHECKED_PAGES = ("CHANGELOG.md", ".github/pull_request_template.md")
+TOOL_AND_LICENSE_FILES = (
+    "CMakeLists.txt",
+    "requirements.txt",
+    "OFL.txt",
+    "LICENSE*",
+)
+VENDORED_DIRECTORY = "third_party"
+PAGE_SUFFIXES = frozenset(
+    ".md .mdx .mkd .markdown .rst .adoc .asciidoc .txt .text .org .textile .wiki "
+    ".rtf .tex .pdf .doc .docx .odt .pages .htm .html .ipynb".split()
+)
+PAGE_NAMES = frozenset(
+    "README NOTES TODO CHANGES CHANGELOG HISTORY AUTHORS CONTRIBUTING INSTALL "
+    "HACKING FAQ".split()
+)
 STEP_LIMIT = 20
 SENTENCE_LIMIT = 25
 
@@ -22,37 +41,29 @@ MARKER = re.compile(r"<!--\s*docs-ok:(.*?)-->")
 REVIEWED = re.compile(r"<!--\s*docs-ok:\s*\S.*?-->")
 FENCE = re.compile(r"^\s*(```|~~~)")
 FRONT_MATTER_KEY = re.compile(r"^[\w-]+:\s*")
-MAP_FENCE = re.compile(r"^\s*```docs-map\s*$")
 LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 INLINE_CODE = re.compile(r"`[^`]*`")
 BARE_PATH = re.compile(r"(?<![\w./-])(docs/[\w./-]*[\w/])")
 HTML_COMMENT = re.compile(r"<!--.*?--!?>", re.DOTALL)
 SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
-COLOR_SOURCE = "desktop/design_system/colors/colors.cpp"
-COLOR_PAGE = "docs/design-system.md"
-COLOR_TOKEN = re.compile(r'\{QStringLiteral\("([a-z-]+)"\),\s*colors\.')
-COLOR_ROW = re.compile(r"^\|\s*((?:`[a-z-]+`\s*(?:/\s*)?)+)\|")
-ESCAPE = re.compile(r"^Docs: none needed, *(\S.*)$", re.MULTILINE)
 
 
-def agent_page(name):
-    return name.rpartition("/")[2] == AGENT_GUIDE or (
-        name.startswith(SKILL_TREE) and name.endswith(".md")
-    )
+def matches(name, patterns):
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+
+
+def is_page(name):
+    path = PurePosixPath(name)
+    if VENDORED_DIRECTORY in path.parts:
+        return False
+    if matches(path.name, TOOL_AND_LICENSE_FILES):
+        return False
+    return path.suffix.lower() in PAGE_SUFFIXES or path.name in PAGE_NAMES
 
 
 def pages(root):
-    found = [root / name for name in ROOT_PAGES if (root / name).is_file()]
-    for tree in PAGE_TREES:
-        if (root / tree).is_dir():
-            found.extend(sorted((root / tree).rglob("*.md")))
-    found.extend(
-        root / name
-        for name in sorted(tracked(root))
-        if "/" in name and agent_page(name) and (root / name).is_file()
-    )
-    return found
+    return [name for name in repository_files(root) if is_page(name)]
 
 
 def slug(heading):
@@ -69,27 +80,6 @@ def anchors(path):
         elif not fenced and line.startswith("#"):
             found.add(slug(line.lstrip("#")))
     return found
-
-
-def doc_map(root):
-    path = root / MAP_PAGE
-    if not path.is_file():
-        return []
-    rows, inside = [], False
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if MAP_FENCE.match(line):
-            inside = True
-        elif inside and FENCE.match(line):
-            inside = False
-        elif inside and "->" in line:
-            glob, _, targets = line.partition("->")
-            owners = [item.strip() for item in targets.split(",") if item.strip()]
-            rows.append((number, glob.strip(), owners))
-    return rows
-
-
-def matches(glob, name):
-    return fnmatch.fnmatchcase(name, glob)
 
 
 def reviewed(lines, index):
@@ -221,131 +211,44 @@ def marker_findings(relative, lines):
     ]
 
 
-def tracked(root):
-    result = subprocess.run(
-        ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=False
-    )
-    if result.returncode == 0 and result.stdout:
-        return result.stdout.splitlines()
+def repository_files(root):
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    ).stdout.decode("utf-8")
     return [
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file() and ".git" not in path.parts
+        name
+        for name in sorted(set(filter(None, listed.split("\0"))))
+        if (root / name).is_file()
     ]
-
-
-def map_findings(root):
-    rows = doc_map(root)
-    if not rows:
-        return []
-    files = tracked(root)
-    found = [
-        finding(MAP_PAGE, line, "missing map owner", f"{owner} does not exist")
-        for line, _, owners in rows
-        for owner in owners
-        if not (root / owner).is_file()
-    ]
-    return found + [
-        finding(MAP_PAGE, line, "unmatched map glob", f"{glob} matches no file")
-        for line, glob, _ in rows
-        if not any(matches(glob, name) for name in files)
-    ]
-
-
-def color_findings(root):
-    source = root / COLOR_SOURCE
-    page = root / COLOR_PAGE
-    if not source.is_file() or not page.is_file():
-        return []
-    tokens = COLOR_TOKEN.findall(source.read_text(encoding="utf-8"))
-    listed = {}
-    inside = False
-    for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
-        if line.startswith("## "):
-            inside = line == "## Colors"
-            continue
-        row = COLOR_ROW.match(line) if inside else None
-        if row:
-            for name in re.findall(r"`([a-z-]+)`", row.group(1)):
-                listed.setdefault(name, number)
-    found = [
-        finding(
-            COLOR_PAGE,
-            1,
-            "color tokens",
-            f"`{name}` is a color token but the table does not list it",
-        )
-        for name in tokens
-        if name not in listed
-    ]
-    found += [
-        finding(
-            COLOR_PAGE,
-            number,
-            "color tokens",
-            f"`{name}` is in the table but is not a color token",
-        )
-        for name, number in listed.items()
-        if name not in tokens
-    ]
-    return found
 
 
 def violations(root=ROOT):
     found = []
-    for path in pages(root):
-        relative = path.relative_to(root).as_posix()
+    for relative in pages(root):
+        if not matches(relative, KEPT_PAGES):
+            message = "the code is the source of truth; put this in names, types, tests or the commit message"
+            found.append(finding(relative, 1, "loose document", message))
+            continue
+        if matches(relative, UNCHECKED_PAGES) or not relative.endswith(".md"):
+            continue
+        path = root / relative
         lines = path.read_text(encoding="utf-8").splitlines()
         found += marker_findings(relative, lines)
         found += link_findings(root, path, relative, lines)
         found += sentence_findings(relative, lines)
-    found += map_findings(root)
-    found += color_findings(root)
     return sorted(found, key=lambda item: (item["path"], item["line"], item["rule"]))
-
-
-def git(root, *args):
-    return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, check=True
-    ).stdout
-
-
-def changed_violations(root, base, pr_body=""):
-    changed = set(git(root, "diff", "--name-only", f"{base}...HEAD").splitlines())
-    messages = git(root, "log", "--format=%B", f"{base}..HEAD")
-    escapes = HTML_COMMENT.sub("", (pr_body or "") + "\n" + messages)
-    if ESCAPE.search(escapes):
-        return []
-    found = []
-    for line, glob, owners in doc_map(root):
-        code = sorted(name for name in changed if matches(glob, name))
-        if code and not changed.intersection(owners):
-            found.append(
-                finding(
-                    MAP_PAGE,
-                    line,
-                    "doc not updated",
-                    f"{code[0]} changed under {glob}; update {' or '.join(owners)} "
-                    "or add 'Docs: none needed, <reason>' to the PR body or a commit",
-                )
-            )
-    return found
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Keep human documentation linked, short-sentenced, and current with the code."
+        description="Reject loose documents, and keep the few permitted pages linked and short."
     )
     parser.add_argument("--json", action="store_true", help="print findings as JSON")
-    parser.add_argument(
-        "--changed", action="store_true", help="check doc updates for changed code"
-    )
-    parser.add_argument("--base", default="origin/main", help="base ref for --changed")
     args = parser.parse_args(argv)
-    if args.changed:
-        found = changed_violations(ROOT, args.base, os.environ.get("PR_BODY", ""))
-    else:
-        found = violations()
+    found = violations()
     if args.json:
         print(json.dumps({"findings": found}, indent=2))
     for item in found:
@@ -355,8 +258,9 @@ def main(argv=None):
         )
     if found:
         print(
-            "Documentation policy: FAIL. Fix the page, or add a reviewed "
-            "`<!-- docs-ok: <reason> -->` marker on the line or the line above.",
+            "Documentation policy: FAIL. Delete a loose document. For a permitted page, "
+            "fix the text or add a reviewed `<!-- docs-ok: <reason> -->` marker on the "
+            "line or the line above.",
             file=sys.stderr,
         )
         return 1

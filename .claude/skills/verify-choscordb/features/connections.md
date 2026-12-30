@@ -40,5 +40,5 @@ Preconditions:
 ## Gotchas
 
 - After `Save & connect` the status line reads `Run a query to see results.` If it reads `Disconnected`, the connection did not complete.
-- Server profiles need `scripts/integration/postgres_fixture.py`, `mysql_ci_fixture.py` or `examples/databases/compose.yaml`. Do not save credentials; `SKILL.md` gives the keychain rule.
+- Server profiles need `postgres_fixture.py` or `mysql_ci_fixture.py` in `scripts/integration/`. Do not save credentials; `SKILL.md` gives the keychain rule.
 - `Test connection` (`profileTest`) and `Save connection` (`profileSave`) are not yet in this recipe.

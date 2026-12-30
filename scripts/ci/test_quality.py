@@ -1,7 +1,6 @@
 import contextlib
 import io
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
@@ -55,8 +54,8 @@ class QualityCommandTest(unittest.TestCase):
                 [quality.PYTHON, "scripts/ci/source_inventory.py"],
                 [quality.PYTHON, "scripts/ci/docs_policy.py"],
                 [quality.PYTHON, "scripts/ci/comment_policy.py"],
-                ["ruff", "check", "scripts", "examples"],
-                ["ruff", "format", "--check", "scripts", "examples"],
+                ["ruff", "check", "scripts"],
+                ["ruff", "format", "--check", "scripts"],
                 ["actionlint", "-color"],
                 [
                     quality.PYTHON,
@@ -331,7 +330,7 @@ class LightTest(unittest.TestCase):
         return [stage for stage, _ in quality.light_plan(set(names), self.PACKAGES)]
 
     def test_each_static_gate_runs_for_every_change(self):
-        for names in ((), ("docs/ci.md",), ("desktop/app/main_window.cpp",)):
+        for names in ((), ("CONTRIBUTING.md",), ("desktop/app/main_window.cpp",)):
             with self.subTest(names=names):
                 self.assertEqual(self.stages(*names), list(quality.STATIC_STAGES))
         self.assertEqual(
@@ -423,14 +422,6 @@ class LightTest(unittest.TestCase):
             self.assertNotEqual(
                 quality.main(["light", "--base", "refs/heads/no-such-branch"]), 0
             )
-
-
-class StageTableTest(unittest.TestCase):
-    def test_ci_page_lists_the_fast_stages_in_run_order(self):
-        text = (quality.ROOT / "docs/ci.md").read_text(encoding="utf-8")
-        section = text.split("\n## Fast stages\n", 1)[1].split("\n## ", 1)[0]
-        documented = re.findall(r"(?m)^\| `([a-z-]+)` \|", section)
-        self.assertEqual(tuple(documented), quality.FAST_STAGES)
 
 
 class RequirementsTest(unittest.TestCase):
