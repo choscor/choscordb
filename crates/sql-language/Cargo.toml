@@ -8,7 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 choscordb-driver-api = { path = "../driver-api" }
 tree-sitter = "0.27"
 tree-sitter-sequel = "=0.3.13"
