@@ -6,6 +6,7 @@
 #include "design_system/button_group/button_group.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/dialog_shell/dialog_shell.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/fonts/fonts.h"
 #include "design_system/icons.h"
 #include "design_system/metrics/metrics.h"
@@ -118,8 +119,10 @@ void StatusLine::configure(const Fields& fields, bool centered) {
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         label->setAlignment(centered ? Qt::AlignCenter : Qt::AlignLeft | Qt::AlignVCenter);
     }
-    if ((fields.previous || fields.next) && !paging_)
+    if ((fields.previous || fields.next) && !paging_) {
         paging_ = new ButtonGroup(Qt::Horizontal, this);
+        returnLostFocus(paging_, this);
+    }
     if (paging_)
         paging_->layout()->setSpacing(content_->spacing());
     for (auto* button : {fields.previous, fields.next}) {
@@ -225,7 +228,7 @@ bool StatusLine::fitContent(bool reserveDetails) {
     }
     if (property("busy").toBool()) {
         const int loadingWidth = loading_->sizeHint().width();
-        loading_->setGeometry(left, margins.top(), loadingWidth, itemHeight);
+        loading_->move(left, (height() - loading_->height()) / 2);
         left += loadingWidth + gap;
     }
     if (reserveDetails) {
@@ -375,7 +378,8 @@ void StatusLine::refreshDetailsVisibility() {
     }
     const bool shortened = fullMessage_.size() > 240 || fullMessage_.contains(QLatin1Char('\n'));
     const int textHeight = message_->heightForWidth(qMax(1, message_->width()));
-    message_->setMinimumHeight(qMin(textHeight, message_->maximumHeight()));
+    const bool laidOut = message_->testAttribute(Qt::WA_Resized);
+    message_->setMinimumHeight(laidOut ? qMin(textHeight, message_->maximumHeight()) : 0);
     const bool clipped = textHeight > message_->maximumHeight();
     details_->setVisible(shortened || clipped);
 }

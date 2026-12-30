@@ -2,10 +2,6 @@ QDialog[appDialog="true"] {
   border-radius: @radius-xl;
 }
 
-QDialog[appDialog="true"] QLabel[dialogDescription="true"] {
-  color: @text-kumo-subtle;
-}
-
 QDialog[appDialog="true"] QLabel[dialogStatus="true"] {
   border: 1px solid @kumo-hairline;
   border-radius: @radius-md;
