@@ -199,6 +199,17 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn sql_file_counts(
+    e: &mut ffi::BridgeEvent,
+    run: choscordb_core::ExportId,
+    statements: u64,
+    failed: u64,
+) {
+    e.id = pack(run);
+    e.exported_rows = statements;
+    e.exported_tables = failed;
+}
+
 fn request_failed(
     e: &mut ffi::BridgeEvent,
     request_token: u64,
@@ -615,6 +626,11 @@ pub fn event(
             error(&mut e, err);
             "table_export_failed"
         }
+        Event::DataSearch { search, update } => {
+            e.id = pack(search);
+            e.search = crate::data_search::update(*update);
+            "data_search"
+        }
         Event::SqlFileProgress {
             run,
             statements,
@@ -622,9 +638,7 @@ pub fn event(
             bytes,
             total_bytes,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
-            e.exported_tables = failed;
+            sql_file_counts(&mut e, run, statements, failed);
             e.exported_bytes = bytes;
             e.total_bytes = total_bytes;
             "sql_file_progress"
@@ -635,9 +649,7 @@ pub fn event(
             failed,
             errors,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
-            e.exported_tables = failed;
+            sql_file_counts(&mut e, run, statements, failed);
             e.warnings = errors;
             "sql_file_finished"
         }
@@ -646,8 +658,7 @@ pub fn event(
             statements,
             error: err,
         } => {
-            e.id = pack(run);
-            e.exported_rows = statements;
+            sql_file_counts(&mut e, run, statements, 0);
             error(&mut e, err);
             "sql_file_failed"
         }

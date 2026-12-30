@@ -1,3 +1,5 @@
+mod search;
+pub use search::OracleSearch;
 mod conversion;
 mod cursor;
 mod ddl;
@@ -53,6 +55,9 @@ fn capabilities() -> DriverCapabilities {
 impl DatabaseDriver for OracleDriver {
     fn id(&self) -> &'static str {
         "oracle"
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&OracleSearch)
     }
     fn capabilities(&self) -> DriverCapabilities {
         capabilities()

@@ -27,6 +27,8 @@ Unit tests reach only the orders that they script. TLC checks every order of the
 | A new run starts only after the actor ends the open result on the same session (`OneRunPerSession`) | The replaced query never ends. Its spinner and its history entry stay open. |
 | A database switch occurs only outside an open transaction (`SwitchOutsideTransaction`) | The switch closes the old session and silently rolls back the user's work. |
 | A database switch ends each open result first (`SwitchEndsOpenRuns`) | A result of the old database arrives after the switch, or never ends. |
+| A data search is complete only if it searched each table (`CompleteMeansEachTableWasSearched`, `EachTableIsSearchedOrReportedAtTheEnd`) | The user trusts that a value is absent, but a table was not searched. |
+| A data search that the user stops always ends (`AStopEndsASearchEvenWhenTheDatabaseHangs`) | The search keeps its load on the database. |
 
 The other families (`panel`, `grid_edit`, `backup`, `export`, `updater`, `profile_form`, `profile_test`, `pin`, `plan`, `recovery`, `history`, `component`) have the same check.
 Their properties are in `specs/<family>/<Spec>.cfg`. Examples are `OnlyAReadRuns` and `AStoppedRunIsNeverShown` (plan), `NoTransactionDuringApply` and `FailedMeansNotSaved` (grid edit), `TrustNeedsApproval` (profile test) and `FailureNeverSucceeds` (export, updater).
@@ -76,6 +78,7 @@ git diff --name-only 5f1548bb73af6a329fed2ec58531c1042c079a6c -- specs crates/co
 | signal | `specs/signal/Signal.tla`, `transitions.json` | `signal_machine.rs`: `step`. `event_channel.rs`: `EventSignal`, `EventSender`. `crates/bridge/src/event_forwarder.rs`: `send`, `take`. `crates/bridge/src/lib.rs`: `drain_events`. `desktop/bridge/engine_adapter_events.cpp`: `waitForEvents` | Unit tests in `signal_machine.rs` and `event_channel.rs`, `crates/bridge/tests` |
 | pin | `specs/pin/Pin.tla`, `transitions.json` | `pin_machine.rs`: `step`, `present` | `state_machines/operations.rs` |
 | plan | `specs/plan/Plan.tla`, `transitions.json` (`transitions`, `gates`) | `plan_machine.rs`: `step`, `present`, `gate`. `plan_measure.rs`: `measure_plan`, `stop_plan`. `actor/plan.rs`: `answer`, `measured`. The caller is `desktop/app/query_workspace_explain.cpp`. The spec does not model how `reads_only` classifies a statement, or a function with side effects that a `SELECT` calls | `state_machines/plan.rs`, `crates/core/tests/plan_timings.rs` |
+| data_search | `specs/data_search/DataSearch.tla`, `DataSearch.cfg`, `transitions.json`, `faults.json` | `data_search_machine.rs`: `step`. `data_search/ledger.rs`: `Ledger`. `data_search/run.rs`: the search job. `jobs.rs`: `observe`, `Lane::Search`. The spec has a database that can stop to answer at any time | `state_machines/data_search.rs`, `crates/core/tests/data_search_faults.rs` |
 
 The harness is `scripts/ci/tla.py`, `scripts/ci/test_tla.py` and `crates/core/tests/state_machines/table.rs`.
 

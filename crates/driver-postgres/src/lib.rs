@@ -1,3 +1,5 @@
+mod search;
+pub use search::PostgresSearch;
 mod structure;
 pub use structure::PostgresStructure;
 mod graph;
@@ -449,6 +451,9 @@ struct Cursor {
 impl DatabaseDriver for PostgresDriver {
     fn id(&self) -> &'static str {
         "postgres"
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&PostgresSearch)
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&PostgresStructure)

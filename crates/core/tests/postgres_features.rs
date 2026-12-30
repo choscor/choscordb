@@ -1,16 +1,17 @@
 use choscordb_core::{
-    ConnectionProfile, CsvOptions, CsvReadOptions, DatabaseActionKind, DatabaseActionRequest,
-    Engine, Event, ImportEncoding, ImportFile, ImportFileFormat, ImportMapping, MeasureRequest,
-    PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel, SqlFileMode, SqlFileRun,
-    TableExportDestination, TableExportFormat, TableExportObject, TableExportRequest,
-    TableImportRequest, TableImportTarget, TriggerScript, TriggerScriptRequest,
-    plan_database_action, plan_table_export, trigger_script,
+    ConnectionProfile, CsvOptions, CsvReadOptions, DataSearchRequest, DatabaseActionKind,
+    DatabaseActionRequest, Engine, Event, ImportEncoding, ImportFile, ImportFileFormat,
+    ImportMapping, MeasureRequest, PostgresTls, ProfileConfiguration, ProfileSecrets, SafetyLevel,
+    SearchMode, SqlFileMode, SqlFileRun, TableExportDestination, TableExportFormat,
+    TableExportObject, TableExportRequest, TableImportRequest, TableImportTarget, TriggerScript,
+    TriggerScriptRequest, data_search_machine::SearchPhase, plan_database_action,
+    plan_table_export, trigger_script,
 };
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, DatabaseDriver, EditBatch, ErrorKind, GridCellExpression,
     GridEditColumn, GridEditDriver, GridEditRequest, GridEditRow, ImportConflict,
-    MetadataAvailability, ObjectId, ObjectKind, PageSize, QueryOptions, SchemaObject, Secret,
-    SetValueKind, SetValueOutcome, StructureChange, StructureChangeKind, StructureColumn,
+    MetadataAvailability, ObjectId, ObjectKind, PageSize, QueryOptions, SchemaObject, SearchScope,
+    Secret, SetValueKind, SetValueOutcome, StructureChange, StructureChangeKind, StructureColumn,
     StructureTable, TlsMode, Value, grid_set_value, plan_grid_edits, plan_structure,
 };
 use choscordb_driver_postgres::PostgresDriver;
@@ -20,6 +21,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+#[path = "support/search.rs"]
+mod search;
+use search::{Found, contains, hit};
 
 fn options() -> ConnectionOptions {
     let get =
@@ -1430,6 +1435,87 @@ fn set_value_writes_default_and_now_into_updated_and_inserted_rows() {
         ]
     );
     applied(&mut engine, connection, "DROP TABLE set_value_live", 95);
+}
+
+#[test]
+#[ignore = "requires disposable PostgreSQL fixture environment"]
+fn a_data_search_reads_each_type_and_a_table_of_many_windows() {
+    let (mut engine, connection) = connect();
+    for sql in [
+        "DROP SCHEMA IF EXISTS search_fixture CASCADE",
+        "CREATE SCHEMA search_fixture",
+        "SET search_path = search_fixture",
+        "CREATE TYPE mood AS ENUM ('happy', 'sad 42')",
+        "CREATE TABLE typed (id int PRIMARY KEY, small smallint, amount numeric(9,2), ratio real, code uuid, day date, at timestamptz, doc jsonb, tags text[], feeling mood, raw bytea, title varchar(40), fixed char(9))",
+        "INSERT INTO typed VALUES (1, 42, 42.50, 0.1, '00000000-0000-0000-0000-000000000042', '2042-01-01', '2042-01-01 00:00Z', '{\"a\": \"42\"}', '{x,42}', 'sad 42', '42', 'Room \\42''s', 'f42')",
+        "CREATE TABLE split (id int, note text) PARTITION BY RANGE (id)",
+        "CREATE TABLE split_low PARTITION OF split FOR VALUES FROM (0) TO (10)",
+        "INSERT INTO split VALUES (4, 'partition Needle')",
+        "CREATE UNLOGGED TABLE wide (id int PRIMARY KEY, body text STORAGE PLAIN)",
+        "INSERT INTO wide SELECT i, CASE WHEN i = 17900 THEN 'late needle' ELSE repeat('x', 5000) END FROM generate_series(1, 18000) i",
+        "ANALYZE wide",
+        "CREATE VIEW seen AS SELECT note FROM split",
+    ] {
+        rows(&mut engine, connection, sql);
+    }
+    let within = |request: DataSearchRequest| DataSearchRequest {
+        scope: SearchScope {
+            schema: Some("search_fixture".into()),
+            table: None,
+        },
+        ..request
+    };
+    let found = search::run(&mut engine, connection, within(contains("needle")));
+    assert_eq!(
+        found.matches,
+        [
+            hit("search_fixture.split_low", "note", "partition Needle", ""),
+            hit("search_fixture.wide", "body", "late needle", "id = 17900"),
+        ]
+    );
+    assert_eq!(
+        found.status.text,
+        "Searched all 3 tables · 2 matches · 1 table searched in part · 1 view not included"
+    );
+    let found = search::run(&mut engine, connection, within(contains("42")));
+    let columns = |found: &Found| -> Vec<String> {
+        let typed = found.matches.iter().filter(|hit| hit.0.ends_with("typed"));
+        typed.map(|hit| hit.1.clone()).collect()
+    };
+    assert_eq!(
+        columns(&found),
+        [
+            "amount", "at", "code", "day", "doc", "feeling", "fixed", "small", "tags", "title"
+        ]
+    );
+    assert_eq!(found.gaps[0].1, "Binary data is not searched: raw.");
+    for sql in found.sql {
+        assert!(!rows(&mut engine, connection, &sql).is_empty(), "{sql}");
+    }
+    for (text, column) in [
+        ("42", "small"),
+        ("42.5", "amount"),
+        ("0.1", "ratio"),
+        ("sad 42", "feeling"),
+        ("00000000-0000-0000-0000-000000000042", "code"),
+        ("Room \\42's", "title"),
+        ("99999999999999999999", ""),
+    ] {
+        let exact = DataSearchRequest {
+            mode: SearchMode::Exact,
+            ..within(contains(text))
+        };
+        let found = search::run(&mut engine, connection, exact);
+        assert_eq!(found.status.phase, SearchPhase::Complete, "{found:?}");
+        assert_eq!(columns(&found).join(","), column, "{text}");
+    }
+    let settings = rows(&mut engine, connection, "SHOW transaction_read_only");
+    assert_eq!(settings[0][0], Value::Text("off".into()));
+    rows(
+        &mut engine,
+        connection,
+        "DROP SCHEMA search_fixture CASCADE",
+    );
 }
 
 #[test]

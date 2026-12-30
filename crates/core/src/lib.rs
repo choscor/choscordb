@@ -8,6 +8,13 @@ pub use data_directory::{
 pub mod backup_machine;
 pub mod connection_machine;
 pub mod connection_url;
+mod data_search;
+pub mod data_search_machine;
+pub use data_search::{
+    DataSearchGap, DataSearchMatch, DataSearchRequest, DataSearchScope, DataSearchStatus,
+    DataSearchUpdate, MAX_SEARCH_MATCHES, MAX_SEARCH_TEXT_CHARS, SEARCH_ROWS_PER_TABLE,
+    SEARCH_TIME_LIMITS, SearchMode, data_search_scopes,
+};
 mod deferred;
 mod event_channel;
 pub use event_channel::EventSignal;
@@ -179,6 +186,7 @@ struct ConnectionSlot {
     commands: mpsc::Sender<actor::Request>,
     disconnect: watch::Sender<bool>,
     catalog: Arc<catalog::CatalogRoute>,
+    search: Option<&'static dyn SearchDialect>,
 }
 struct QuerySlot {
     connection: ConnectionId,
@@ -370,6 +378,7 @@ impl Engine {
             commands: tx,
             disconnect,
             catalog: route.clone(),
+            search: driver.search_dialect(),
         });
         self.connection_count += 1;
         self.runtime
@@ -531,7 +540,7 @@ impl Engine {
         self.ensure_running()?;
         let slot = self.queries.get(query).ok_or(SubmitError::StaleHandle)?;
         let connection = slot.connection;
-        if self.jobs.is_busy(connection) {
+        if self.jobs.is_busy(connection, jobs::Lane::Session) {
             return Err(SubmitError::ResourceLimit);
         }
         let released = slot.released.subscribe();
@@ -543,10 +552,12 @@ impl Engine {
         let permit = tx.try_reserve().map_err(map_send)?;
         let (id, cancellation) =
             self.jobs
-                .start(connection, move |export, error| Event::ExportFailed {
-                    export,
-                    query,
-                    error,
+                .start((connection, jobs::Lane::Session), move |export, error| {
+                    Event::ExportFailed {
+                        export,
+                        query,
+                        error,
+                    }
                 });
         permit.send(actor::Request {
             command: actor::Command::Export {
@@ -567,7 +578,7 @@ impl Engine {
         command: impl FnOnce(ExportId, choscordb_export::Cancellation) -> actor::Command,
     ) -> std::result::Result<ExportId, SubmitError> {
         self.ensure_running()?;
-        if self.jobs.is_busy(connection) {
+        if self.jobs.is_busy(connection, jobs::Lane::Session) {
             return Err(SubmitError::ResourceLimit);
         }
         let slot = self
@@ -579,7 +590,7 @@ impl Engine {
             .clone()
             .try_reserve_owned()
             .map_err(map_send)?;
-        let (id, cancellation) = self.jobs.start(connection, failed);
+        let (id, cancellation) = self.jobs.start((connection, jobs::Lane::Session), failed);
         permit.send(actor::Request {
             command: command(id, cancellation),
         });
@@ -658,6 +669,62 @@ impl Engine {
                 profile,
             },
         )
+    }
+    pub fn start_data_search(
+        &mut self,
+        connection: ConnectionId,
+        request: DataSearchRequest,
+    ) -> std::result::Result<ExportId, SubmitError> {
+        self.ensure_running()?;
+        request.check().map_err(|_| SubmitError::InvalidInput)?;
+        if self.jobs.is_busy(connection, jobs::Lane::Search) {
+            return Err(SubmitError::ResourceLimit);
+        }
+        let slot = self
+            .connections
+            .get(connection)
+            .ok_or(SubmitError::StaleHandle)?;
+        let route = slot
+            .catalog
+            .search_route()
+            .ok_or(SubmitError::Disconnected)?;
+        let dialect = slot.search;
+        let runtime = self.runtime.as_ref().ok_or(SubmitError::ShuttingDown)?;
+        let ledger = Arc::new(std::sync::Mutex::new(data_search::Ledger::default()));
+        let failing = ledger.clone();
+        let (id, cancellation) =
+            self.jobs
+                .start((connection, jobs::Lane::Search), move |search, error| {
+                    let mut ledger = failing
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    ledger.stop(&error);
+                    Event::DataSearch {
+                        search,
+                        update: Box::new(ledger.take_update()),
+                    }
+                });
+        let following = ledger.clone();
+        self.jobs.follow(id, move || {
+            following
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take_update()
+        });
+        runtime.spawn(data_search::run(data_search::Search {
+            id,
+            dialect,
+            opener: route.opener,
+            request,
+            ledger,
+            stops: operation::Stops {
+                cancellation,
+                shutdown: route.shutdown,
+                grace: route.grace,
+            },
+            events: route.events,
+        }));
+        Ok(id)
     }
     pub fn cancel_export(&self, export: ExportId) -> std::result::Result<(), SubmitError> {
         self.ensure_running()?;
@@ -1275,30 +1342,44 @@ impl Engine {
         ) {
             self.advance_recovery();
         }
-        self.jobs.observe(&event);
+        let event = self.jobs.observe(event)?;
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {
-            if self.connections.remove(*connection).is_some() {
-                self.connection_count -= 1;
-            }
-            self.connection_profiles.remove(connection);
-            self.profile_backups.remove(connection);
-            self.plan_stops.remove(connection);
-            let ids: Vec<_> = self
-                .query_owners
-                .iter()
-                .filter(|(_, owner)| **owner == *connection)
-                .map(|(id, _)| *id)
-                .collect();
-            for id in ids {
-                self.queries.remove(id);
-                self.query_owners.remove(&id);
-                self.query_count -= 1;
-            }
-            return Some(self.jobs.end_before(*connection, event));
+            let connection = *connection;
+            self.forget_connection(connection);
+            let lanes = [jobs::Lane::Session, jobs::Lane::Search];
+            let reason = operation::connection_closing();
+            return Some(self.jobs.end_before(connection, &lanes, &reason, event));
+        }
+        if let Event::DatabaseSwitched { connection, .. } = event {
+            let reason = DriverError::new(
+                ErrorKind::Disconnected,
+                "The connection moved to another database.",
+            );
+            let lanes = [jobs::Lane::Search];
+            return Some(self.jobs.end_before(connection, &lanes, &reason, event));
         }
         Some(event)
+    }
+    fn forget_connection(&mut self, connection: ConnectionId) {
+        if self.connections.remove(connection).is_some() {
+            self.connection_count -= 1;
+        }
+        self.connection_profiles.remove(&connection);
+        self.profile_backups.remove(&connection);
+        self.plan_stops.remove(&connection);
+        let ids: Vec<_> = self
+            .query_owners
+            .iter()
+            .filter(|(_, owner)| **owner == connection)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            self.queries.remove(id);
+            self.query_owners.remove(&id);
+            self.query_count -= 1;
+        }
     }
     pub fn initiate_shutdown(&self) {
         self.shutdown.send_replace(true);
