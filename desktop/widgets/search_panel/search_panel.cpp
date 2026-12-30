@@ -7,6 +7,7 @@
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
+#include "design_system/toolbar/bar_layout.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QCheckBox>
 #include <QFutureWatcher>
@@ -39,7 +40,7 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One),
         design::spacing(design::Spacing::Two), design::spacing(design::Spacing::One));
     layout->setSpacing(design::spacing(design::Spacing::Two));
-    auto* first = new QHBoxLayout;
+    auto* first = new design::BarLayout;
     first->setSpacing(design::spacing(design::Spacing::Two));
     const auto& limits = EngineAdapter::textLimits();
     needle_ = createField("searchNeedle", int(limits.maxSearchPatternBytes) + 1, this);
@@ -80,7 +81,7 @@ SearchPanel::SearchPanel(std::function<SqlEditor*()> currentEditor, QWidget* par
     options->addStretch();
     layout->addLayout(options);
     replacementRow_ = new QWidget(this);
-    auto* second = new QHBoxLayout(replacementRow_);
+    auto* second = new design::BarLayout(replacementRow_);
     second->setSpacing(design::spacing(design::Spacing::Two));
     second->setContentsMargins(0, 0, 0, 0);
     replacement_ = createField("searchReplacement", int(limits.maxDocumentBytes) + 1, this);

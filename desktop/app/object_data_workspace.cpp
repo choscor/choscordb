@@ -9,6 +9,7 @@
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
+#include "design_system/toolbar/bar_layout.h"
 #include <QAction>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -83,7 +84,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
         design::dimension(design::Dimension::TableColumn));
     pane.messages->setMaximumBlockCount(1000);
     footer_ = pane.footer;
-    auto* toolbar = new QHBoxLayout(toolbar_);
+    auto* toolbar = new design::BarLayout(toolbar_);
     toolbar->setContentsMargins(0, 0, 0, 0);
     toolbar->setSpacing(design::spacing(design::Spacing::Two));
     actions_ = new QWidget(this);
@@ -91,7 +92,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     auto* actions = new QHBoxLayout(actions_);
     actions->setContentsMargins(0, 0, 0, 0);
     actions->setSpacing(design::spacing(design::Spacing::Two));
-    auto* header = new QHBoxLayout;
+    auto* header = new design::BarLayout;
     header->setSpacing(design::spacing(design::Spacing::Two));
     header->addWidget(toolbar_, 1);
     header->addWidget(actions_);
