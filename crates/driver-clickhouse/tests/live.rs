@@ -3,7 +3,7 @@ use choscordb_driver_clickhouse::ClickHouseDriver;
 use std::time::{Duration, Instant};
 #[path = "support/server.rs"]
 mod server;
-use server::{BUDGET, connect, drain, failure, rows};
+use server::{BUDGET, connect, drain, failure, options, rows};
 
 struct Database(String);
 
@@ -117,8 +117,11 @@ async fn each_statement_runs_in_the_database_of_the_connection() {
     let mut first = connect().await;
     let database = database(&mut *first, "chosen").await;
     let mut chosen = options();
-    if let ConnectionOptions::ClickHouse { database: name, .. } = &mut chosen {
-        *name = database.0.clone();
+    if let ConnectionOptions::ClickHouse {
+        database: catalog, ..
+    } = &mut chosen
+    {
+        *catalog = database.0.clone();
     }
     let mut connection = ClickHouseDriver.connect(chosen).await.unwrap();
     for _ in 0..3 {
