@@ -219,7 +219,7 @@ void QueryWorkspace::showPlan(const BridgeEvent& event) {
             slowest = item;
         parents.push_back(item);
     }
-    filled[Detail] = filled[Detail] || filled[Cost];
+    filled[Detail] = filled[Detail] || filled[Cost] || filled[EstimatedRows] || filled[Time];
     for (int column = 0; column < PlanColumnCount; ++column) {
         planTree_->setColumnHidden(column, !filled[column]);
         if (filled[column])

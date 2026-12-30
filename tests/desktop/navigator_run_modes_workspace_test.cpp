@@ -336,8 +336,9 @@ void NavigatorSqlWorkspaceTest::runAndMeasureTimesEachStepAndCanStop() {
     measure->click();
     QTRY_VERIFY2(status->text().contains(" Ran in "), qPrintable(status->text()));
     QVERIFY(!tree->isColumnHidden(2) && !tree->isColumnHidden(3));
-    QCOMPARE(tree->topLevelItem(0)->text(0), QString("Statement"));
-    QVERIFY(!tree->topLevelItem(0)->text(2).isEmpty());
+    const auto* other = tree->topLevelItem(tree->topLevelItemCount() - 1);
+    QCOMPARE(other->text(0), QString("Expressions and other work"));
+    QVERIFY(!other->text(2).isEmpty());
     const auto scans = tree->findItems("SCAN n", Qt::MatchStartsWith | Qt::MatchRecursive);
     QVERIFY(!scans.isEmpty());
     QVERIFY(std::any_of(scans.begin(), scans.end(),

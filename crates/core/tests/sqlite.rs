@@ -913,7 +913,10 @@ fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
         choscordb_sql_language::SqlDialect::Standard,
         (&numbers(3), &numbers(10_000_000_000)),
     );
-    assert_eq!(plan.nodes[0].operation, "Statement");
+    assert_eq!(
+        plan.nodes.last().unwrap().operation,
+        "Expressions and other work"
+    );
     assert!(
         plan.summary
             .ends_with("SQLite runs slower while it measures."),
