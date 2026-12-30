@@ -145,7 +145,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     auto* error = design::createFieldError(&dialog);
     error->setObjectName(action + "ObjectError");
     layout->addWidget(error);
-    layout->addWidget(dialog.createDescription(tr("SQL to execute"), &dialog));
+    layout->addWidget(dialog.createDescription(tr("Statement to execute"), &dialog));
     auto* preview = new QPlainTextEdit(&dialog);
     preview->setObjectName(action + "ObjectSql");
     preview->setAccessibleName(tr("SQL preview"));
@@ -214,9 +214,12 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     if (!objectActionReady(connection, objectId, kind, parentObjectId, qualifiedName,
                            relationSubtype))
         return;
-    const auto displayKind = relationKindPhrase(kind, relationSubtype);
+    const auto driver = workspace_->driverForConnection(connection);
+    const auto displayKind = relationKindPhrase(
+        kind == QStringLiteral("table") ? EngineAdapter::driverWorkflow(driver).tableLabel : kind,
+        relationSubtype);
     ObjectActionRequest request{.action = action,
-                                .driver = workspace_->driverForConnection(connection),
+                                .driver = driver,
                                 .kind = kind,
                                 .objectId = objectId,
                                 .qualifiedName = qualifiedName,
@@ -230,7 +233,7 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
             return;
         }
         ConfirmationDialog dialog(QMessageBox::Warning, tr("Drop %1").arg(displayKind),
-                                  tr("Drop %1 %2?\n\nSQL to execute:\n%3")
+                                  tr("Drop %1 %2?\n\nStatement to execute:\n%3")
                                       .arg(displayKind, qualifiedName, statement->sql),
                                   QMessageBox::Cancel, this);
         dialog.setObjectName("dropObjectDialog");

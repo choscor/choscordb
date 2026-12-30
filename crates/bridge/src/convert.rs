@@ -193,6 +193,7 @@ fn capabilities(c: DriverCapabilities) -> u64 {
 fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     e.edit_outcome = match err.kind {
         ErrorKind::OutcomeUnknown => ffi::GridEditEventDto::ApplyUnknown,
+        _ if err.saved_statements > 0 => ffi::GridEditEventDto::ApplyUnknown,
         _ => ffi::GridEditEventDto::ApplyFailed,
     };
     error(e, err);

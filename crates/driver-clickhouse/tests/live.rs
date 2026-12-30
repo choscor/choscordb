@@ -492,7 +492,7 @@ async fn inserted_rows_are_saved_together() {
         .await
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Query);
-    assert!(!error.message.contains("stay in the table"));
+    assert_eq!(error.saved_statements, 0);
     let error = connection
         .apply_edit_batch(EditBatch {
             statements: vec![

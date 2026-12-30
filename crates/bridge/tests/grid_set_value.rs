@@ -16,15 +16,22 @@ fn ask(kind: &str, driver: &str, database_type: &str, inserted: bool) -> ffi::Gr
 
 #[test]
 fn set_value_policy_returns_typed_outcomes_and_errors() {
-    let codes: Vec<String> = set_value_kinds()
+    let codes: Vec<String> = set_value_kinds("postgres")
         .into_iter()
         .map(|kind| kind.code)
         .collect();
     assert_eq!(codes, ["null", "default", "empty", "now"]);
+    assert_eq!(set_value_kinds("postgres")[1].label, "DEFAULT");
+    assert_eq!(set_value_kinds("mongodb")[1].label, "Remove field");
     let now = ask("now", "postgres", "timestamp with time zone", false);
     assert_eq!(
         (now.outcome.as_str(), now.expression.as_str()),
         ("expression", "CURRENT_TIMESTAMP")
+    );
+    let removed = ask("default", "mongodb", "string", false);
+    assert_eq!(
+        (removed.outcome.as_str(), removed.text.as_str()),
+        ("expression", "Remove field")
     );
     let empty = ask("empty", "mysql", "varchar(10)", false);
     assert_eq!((empty.outcome.as_str(), empty.text.as_str()), ("text", ""));

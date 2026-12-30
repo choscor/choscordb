@@ -264,8 +264,12 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
 DriverWorkflow EngineAdapter::driverWorkflow(const QString& driver) {
     const auto bytes = driver.toUtf8();
     const auto dto = driver_workflow_policy(utf8View(bytes));
-    return {dto.inspect_after_result, dto.sql_mode_before_execution, fromRust(dto.columns_label),
-            dto.has_keys, dto.has_diagram};
+    return {dto.inspect_after_result,
+            dto.sql_mode_before_execution,
+            fromRust(dto.columns_label),
+            fromRust(dto.table_label),
+            dto.has_keys,
+            dto.has_diagram};
 }
 const TransactionGuard& EngineAdapter::transactionGuard(bool transactionActive) {
     static const auto guard = [](bool active) {
@@ -792,14 +796,12 @@ const QList<CodeLabel>& EngineAdapter::copyFormats() {
     }();
     return formats;
 }
-const QList<CodeLabel>& EngineAdapter::setValueKinds() {
-    static const QList<CodeLabel> kinds = [] {
-        QList<CodeLabel> output;
-        for (const auto& option : set_value_kinds())
-            output.append({fromRust(option.code), fromRust(option.label)});
-        return output;
-    }();
-    return kinds;
+QList<CodeLabel> EngineAdapter::setValueKinds(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    QList<CodeLabel> output;
+    for (const auto& option : set_value_kinds(utf8View(bytes)))
+        output.append({fromRust(option.code), fromRust(option.label)});
+    return output;
 }
 bool EngineAdapter::gridBinaryColumn(const QString& databaseType) {
     const auto bytes = databaseType.toUtf8();

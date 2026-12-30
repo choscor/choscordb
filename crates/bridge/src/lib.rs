@@ -839,6 +839,7 @@ pub mod ffi {
         inspect_after_result: bool,
         sql_mode_before_execution: bool,
         columns_label: String,
+        table_label: String,
         has_keys: bool,
         has_diagram: bool,
     }
@@ -2291,7 +2292,7 @@ pub mod ffi {
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
         fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
-        fn set_value_kinds() -> Vec<CodeLabelDto>;
+        fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
         fn grid_temporal_text_policy(kind: &str, picked: GridDateTimeDto) -> GridTemporalTextDto;

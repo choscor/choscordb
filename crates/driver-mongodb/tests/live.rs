@@ -363,8 +363,9 @@ async fn edits_change_one_document_or_stop() {
         ]))
         .await
         .unwrap_err();
+    assert_eq!(error.saved_statements, 1);
     assert!(
-        error.message.contains("first 1 changes are saved"),
+        error.message.contains("so the first change is saved."),
         "{}",
         error.message
     );

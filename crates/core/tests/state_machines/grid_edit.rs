@@ -73,7 +73,7 @@ fn an_unknown_outcome_does_not_tell_the_user_to_retry() {
     assert_eq!(unknown.tone, Tone::Error);
     assert_eq!(
         unknown.message,
-        "Could not confirm that the grid changes are saved: The connection was lost. Refresh and check the data before you apply the changes again."
+        "Could not confirm that all grid changes are saved: The connection was lost. Refresh and check the data before you apply the changes again."
     );
 }
 

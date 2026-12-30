@@ -60,12 +60,12 @@ pub fn grid_temporal_text_policy(
     }
 }
 
-pub fn set_value_kinds() -> Vec<ffi::CodeLabelDto> {
+pub fn set_value_kinds(driver: &str) -> Vec<ffi::CodeLabelDto> {
     SetValueKind::ALL
         .into_iter()
         .map(|kind| ffi::CodeLabelDto {
             code: kind.code().into(),
-            label: kind.label().into(),
+            label: kind.label(driver).into(),
         })
         .collect()
 }
@@ -97,6 +97,11 @@ pub fn grid_set_value_policy(request: ffi::GridSetValueRequestDto) -> ffi::GridS
         Ok(SetValueOutcome::Expression(expression)) => ffi::GridSetValueDto {
             outcome: "expression".into(),
             expression: expression.sql().into(),
+            text: match expression {
+                GridCellExpression::Default => SetValueKind::Default.label(&request.driver),
+                _ => expression.sql(),
+            }
+            .into(),
             ..Default::default()
         },
         Ok(SetValueOutcome::Omit) => ffi::GridSetValueDto {

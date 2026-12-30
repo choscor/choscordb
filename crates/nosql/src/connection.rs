@@ -64,23 +64,17 @@ async fn run_all<S: Store>(
     Ok(())
 }
 
-fn with_saved(mut error: DriverError, saved: usize) -> DriverError {
-    if saved > 0 {
-        error.message = format!(
-            "{} The first {saved} changes are saved, because this connection does not use transactions.",
-            error.message
-        );
-    }
-    error
-}
-
-async fn apply<S: Store>(store: &mut S, mut stream: EditStream) -> Result<EditBatchSummary> {
+async fn apply<S: Store>(
+    store: &mut S,
+    mut stream: EditStream,
+    product: &str,
+) -> Result<EditBatchSummary> {
     let mut affected_rows = Vec::new();
     loop {
         let statements = stream
             .next_rows()
             .await
-            .map_err(|error| with_saved(error, affected_rows.len()))?;
+            .map_err(|error| error.after_saved(product, affected_rows.len()))?;
         let Some(statements) = statements else {
             return Ok(EditBatchSummary { affected_rows });
         };
@@ -88,7 +82,7 @@ async fn apply<S: Store>(store: &mut S, mut stream: EditStream) -> Result<EditBa
             let index = affected_rows.len();
             let rows = write(store, &statement)
                 .await
-                .map_err(|error| with_saved(error.at_statement(index), index))?;
+                .map_err(|error| error.at_statement(index).after_saved(product, index))?;
             affected_rows.push(rows);
             stream.progress.advance();
         }
@@ -222,7 +216,7 @@ impl<S: Server> Connection for StoreConnection<S> {
         self.session
             .call(
                 Guard::cancelled_by(CancelSignal::new()),
-                Box::new(move |store| Box::pin(apply(store, stream))),
+                Box::new(move |store| Box::pin(apply(store, stream, S::ENGINE.traits().label))),
             )
             .await
     }

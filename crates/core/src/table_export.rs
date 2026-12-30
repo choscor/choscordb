@@ -244,7 +244,7 @@ pub fn plan_table_export(
             destination,
             drop: drop.then(|| statement.sql.clone()),
             structure,
-            data: data.then(|| TableExportData { select, format }),
+            data: data.then_some(TableExportData { select, format }),
         });
     }
     Ok(targets)

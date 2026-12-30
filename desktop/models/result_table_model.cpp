@@ -609,8 +609,9 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
 bool ResultTableModel::stageNull(int row, int column) {
     return stageCellAt(row, column, Cell{}, {});
 }
-bool ResultTableModel::stageCellAt(int row, int column, Cell value, const QString& expression) {
-    auto display = expression.isEmpty() ? displayText(value) : expression;
+bool ResultTableModel::stageCellAt(int row, int column, Cell value, const QString& expression,
+                                   const QString& shown) {
+    auto display = expression.isEmpty() ? displayText(value) : shown;
     AllocationCounter charge{byteBudget_ - residentBytes_ -
                              (stagedBytes_ - editBytes(row, column))};
     const auto* bytes = std::get_if<QByteArray>(&value);

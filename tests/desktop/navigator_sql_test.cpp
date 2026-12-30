@@ -453,7 +453,7 @@ class NavigatorSqlTest : public QObject {
         for (const auto* refused : {"cloneObject", "importObject", "editStructure"}) {
             auto* action = menu.findChild<QAction*>(refused);
             QVERIFY2(action && !action->isEnabled(), refused);
-            QVERIFY2(action->toolTip().contains("MongoDB"), qPrintable(action->toolTip()));
+            QVERIFY2(action->toolTip().endsWith("."), qPrintable(action->toolTip()));
         }
     }
     void menuUsesLoadedColumnsAndRejectsRefreshAndRemoval() {

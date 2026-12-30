@@ -236,7 +236,7 @@ struct DriverEntry {
 };
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
-    QString columnsLabel;
+    QString columnsLabel, tableLabel;
     bool hasKeys = true, hasDiagram = true;
 };
 struct ProfileTlsMode {
@@ -763,7 +763,7 @@ class EngineAdapter final : public QObject {
     static ObjectKindTraits objectKindTraits(const QString& kind);
     static const NavigatorSearchBudget& navigatorSearchBudget();
     static const QList<CodeLabel>& copyFormats();
-    static const QList<CodeLabel>& setValueKinds();
+    static QList<CodeLabel> setValueKinds(const QString& driver);
     static bool gridBinaryColumn(const QString& databaseType);
     static QString gridTemporalKind(const QString& driver, const QString& databaseType);
     static GridTemporalText gridTemporalText(const QString& kind, const QDateTime& picked);

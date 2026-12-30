@@ -169,7 +169,8 @@ class ResultTableModel final : public QAbstractTableModel {
     std::vector<QString> expressionRow(std::size_t row) const;
     bool cellWritable(int row, int column) const;
     std::optional<bool> columnNullable(int column) const;
-    bool stageCell(const QModelIndex& index, Cell value, const QString& expression = {});
+    bool stageCell(const QModelIndex& index, Cell value, const QString& expression = {},
+                   const QString& shown = {});
     struct StagedCell {
         int row = 0, column = 0;
         Cell value;
@@ -226,7 +227,8 @@ class ResultTableModel final : public QAbstractTableModel {
     bool cellFilterable(int row, int column) const;
     void stageValue(int row, int column, Cell value, QString display, std::size_t bytes);
     bool stageNull(int row, int column);
-    bool stageCellAt(int row, int column, Cell value, const QString& expression);
+    bool stageCellAt(int row, int column, Cell value, const QString& expression,
+                     const QString& shown = {});
     struct CellChange {
         int row = 0, column = 0;
         Cell value;
