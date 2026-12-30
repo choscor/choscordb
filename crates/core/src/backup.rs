@@ -674,15 +674,15 @@ fn check_file(request: &BackupRequest) -> Result<(), String> {
     }
 }
 
-fn tool_names(family: BackupFamily, direction: BackupDirection) -> &'static [&'static str] {
+fn tool_name(family: BackupFamily, direction: BackupDirection) -> &'static str {
     match (family, direction) {
-        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => &[],
-        (BackupFamily::Postgres, BackupDirection::Backup) => &["pg_dump"],
-        (BackupFamily::Postgres, BackupDirection::Restore) => &["pg_restore"],
-        (BackupFamily::Mysql, BackupDirection::Backup) => &["mysqldump"],
-        (BackupFamily::Mysql, BackupDirection::Restore) => &["mysql"],
-        (BackupFamily::Mariadb, BackupDirection::Backup) => &["mariadb-dump", "mysqldump"],
-        (BackupFamily::Mariadb, BackupDirection::Restore) => &["mariadb", "mysql"],
+        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => "The client tool",
+        (BackupFamily::Postgres, BackupDirection::Backup) => "pg_dump",
+        (BackupFamily::Postgres, BackupDirection::Restore) => "pg_restore",
+        (BackupFamily::Mysql, BackupDirection::Backup) => "mysqldump",
+        (BackupFamily::Mysql, BackupDirection::Restore) => "mysql",
+        (BackupFamily::Mariadb, BackupDirection::Backup) => "mariadb-dump",
+        (BackupFamily::Mariadb, BackupDirection::Restore) => "mariadb",
     }
 }
 
@@ -691,24 +691,21 @@ fn find_tool(
     request: &BackupRequest,
     path: Option<&OsStr>,
 ) -> Result<PathBuf, String> {
-    let names = tool_names(family, request.direction);
+    let name = tool_name(family, request.direction);
     let folders: Vec<PathBuf> = match &request.tool_folder {
         Some(folder) => vec![folder.clone()],
         None => path
             .map(|path| std::env::split_paths(path).collect())
             .unwrap_or_default(),
     };
-    for name in names {
-        let file = OsString::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-        if let Some(found) = folders
-            .iter()
-            .map(|folder| folder.join(&file))
-            .find(|candidate| candidate.is_file())
-        {
-            return Ok(found);
-        }
+    let file = OsString::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let found = folders
+        .iter()
+        .map(|folder| folder.join(&file))
+        .find(|candidate| candidate.is_file());
+    if let Some(found) = found {
+        return Ok(found);
     }
-    let name = names.first().copied().unwrap_or("The client tool");
     let client = family.client();
     Err(match &request.tool_folder {
         Some(folder) => format!(
