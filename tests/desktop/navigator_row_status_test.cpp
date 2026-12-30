@@ -6,6 +6,7 @@
 #include "design_system/tree/navigation_tree_view.h"
 #include "ink_checks.h"
 #include "models/navigator_model.h"
+#include "widgets/saved_sql_tree/saved_sql_tree.h"
 #include <QAbstractItemModelTester>
 #include <QLineEdit>
 #include <QMenu>
@@ -201,6 +202,61 @@ class NavigatorRowStatusTest : public QObject {
                     image.pixel(qRound(idle.left() * scale) + x, qRound(idle.top() * scale) + y) !=
                     image.pixel(qRound(busy.left() * scale) + x, qRound(busy.top() * scale) + y);
         QVERIFY2(different == 0, qPrintable(QString("%1 pixels moved").arg(different)));
+    }
+    void savedQueryRowsLookLikeTheNavigatorRows() {
+        for (const auto mode : {design::ThemeMode::Light, design::ThemeMode::Dark}) {
+            QWidget root;
+            design::ThemeManager theme;
+            theme.setMode(mode);
+            theme.applyTo(root);
+            design::NavigationTreeView navigator(&root);
+            SavedSqlTree saved(&root);
+            QStandardItemModel model;
+            auto* folder = new QStandardItem("reports");
+            folder->setData("folder", NavigatorModel::KindRole);
+            auto* file = new QStandardItem("revenue.sql");
+            file->setData("file", NavigatorModel::KindRole);
+            folder->appendRow(file);
+            model.appendRow(folder);
+            navigator.setModel(&model);
+            auto* savedFolder = new QTreeWidgetItem(&saved, {"reports"});
+            savedFolder->setData(0, NavigatorModel::KindRole, "folder");
+            auto* savedFile = new QTreeWidgetItem(savedFolder, {"revenue.sql"});
+            savedFile->setData(0, NavigatorModel::KindRole, "file");
+            for (QTreeView* tree :
+                 {static_cast<QTreeView*>(&navigator), static_cast<QTreeView*>(&saved)}) {
+                tree->setItemDelegate(new main_window_detail::NavigatorIconDelegate(tree));
+                tree->setHeaderHidden(true);
+                tree->setFocusPolicy(Qt::NoFocus);
+                tree->setGeometry(tree == &saved ? 260 : 0, 0, 260, 120);
+            }
+            root.resize(520, 120);
+            root.show();
+            const auto compare = [&](const char* state) {
+                QCoreApplication::processEvents();
+                const auto expected = navigator.viewport()->grab().toImage();
+                const auto actual = saved.viewport()->grab().toImage();
+                QVERIFY2(expected == actual, state);
+            };
+            compare("collapsed");
+            navigator.expandAll();
+            saved.expandAll();
+            compare("expanded");
+            navigator.setCurrentIndex(model.index(0, 0, model.index(0, 0)));
+            saved.setCurrentItem(savedFile);
+            compare("selected");
+            const auto hovered = [&](QTreeView& tree) {
+                const auto row = tree.visualRect(tree.model()->index(0, 0)).center();
+                QTest::mouseMove(tree.viewport(), QPoint(1, tree.viewport()->height() - 2));
+                QTest::mouseMove(tree.viewport(), row);
+                QCoreApplication::processEvents();
+                return tree.viewport()->grab().toImage();
+            };
+            const auto idle = navigator.viewport()->grab().toImage();
+            const auto expected = hovered(navigator);
+            QVERIFY(expected != idle);
+            QVERIFY(expected == hovered(saved));
+        }
     }
     void navigatorDelegatePaintsStatusIconsAndAFailedRowRed() {
         NavigatorModel model;

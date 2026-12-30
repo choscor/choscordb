@@ -27,7 +27,7 @@ venv/
 *.db-*
 
 *.[pP][nN][gG]
-!docs/images/*.png
+!.github/images/*.png
 !tests/desktop/screens/approved/*.png
 
 /fuzz/Cargo.lock
