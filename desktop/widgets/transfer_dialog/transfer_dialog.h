@@ -40,8 +40,8 @@ class TransferDialog : public DialogShell {
     virtual void handleRunEvent(const QString& kind, const BridgeEvent& event) = 0;
     virtual void runEnded();
 
-    [[nodiscard]] bool confirmExecution(const QString& safety, const SqlSelection& range,
-                                        design::FieldValidation* validation);
+    [[nodiscard]] bool confirmJob(const QString& safety, GatedJob job,
+                                  design::FieldValidation* validation);
     bool apply(ExportEvent event, const QString& detail = {});
     void showState(const QString& detail = {});
     void launched(std::optional<quint64> run, const QString& submitError,

@@ -1,0 +1,67 @@
+[
+  {
+    "fault": "A cut file is published.",
+    "find": "/\\ state = \"Publishing\" /\\ temporary = \"Whole\" /\\ Fire(\"Done\")",
+    "replace": "/\\ state = \"Publishing\" /\\ Fire(\"Done\")"
+  },
+  {
+    "fault": "A failed write is saved.",
+    "find": "/\\ e \\in Failures -> \"Unchanged\"",
+    "replace": "/\\ e \\in Failures -> \"Finished\""
+  },
+  {
+    "fault": "The backup writes into the chosen file.",
+    "find": "temporary = \"None\" /\\ temporary' = \"Cut\"\n    /\\ UNCHANGED <<job, state, chosen, database",
+    "replace": "temporary = \"None\" /\\ temporary' = \"Cut\" /\\ chosen' = \"Cut\"\n    /\\ UNCHANGED <<job, state, database"
+  },
+  {
+    "fault": "A lost restore reports no change.",
+    "find": "IF e = \"Lost\" THEN \"AllOrNone\" ELSE \"Unchanged\"",
+    "replace": "\"Unchanged\""
+  },
+  {
+    "fault": "A stopped transaction reports no change.",
+    "find": "safety = \"OneTransaction\" -> \"AllOrNone\"",
+    "replace": "safety = \"OneTransaction\" -> \"Unchanged\""
+  },
+  {
+    "fault": "A partial restore reports no change.",
+    "find": "safety = \"InPlace\" -> \"Partial\"",
+    "replace": "safety = \"InPlace\" -> \"Unchanged\""
+  },
+  {
+    "fault": "A partial restore reports all or none.",
+    "find": "safety = \"InPlace\" -> \"Partial\"",
+    "replace": "safety = \"InPlace\" -> \"AllOrNone\""
+  },
+  {
+    "fault": "The restore starts without the copy.",
+    "find": "IF j \\in Writers THEN \"Writing\" ELSE \"Restoring\"",
+    "replace": "IF j = \"Backup\" THEN \"Writing\" ELSE \"Restoring\""
+  },
+  {
+    "fault": "The restore ends early.",
+    "find": "/\\ database' = \"After\"\n    /\\ UNCHANGED <<job, chosen, temporary, changing",
+    "replace": "/\\ database' = database\n    /\\ UNCHANGED <<job, chosen, temporary, changing"
+  },
+  {
+    "fault": "The temporary file stays.",
+    "find": "/\\ state = \"Writing\" /\\ \\E e \\in Failures : Stops(e) /\\ Fire(e)\n    /\\ temporary' = \"None\"",
+    "replace": "/\\ state = \"Writing\" /\\ \\E e \\in Failures : Stops(e) /\\ Fire(e)\n    /\\ temporary' = temporary"
+  },
+  {
+    "fault": "A failed restore continues.",
+    "find": "e \\in Failures -> AfterFailure(Safety[j], e)",
+    "replace": "e \\in Failures -> \"Restoring\""
+  },
+  {
+    "fault": "An unused copy stays.",
+    "find": "IF state' = \"Unchanged\" THEN \"None\" ELSE chosen",
+    "replace": "chosen"
+  },
+  {
+    "fault": "A needed copy is removed.",
+    "find": "IF state' = \"Unchanged\" THEN \"None\" ELSE chosen",
+    "replace": "\"None\""
+  }
+]

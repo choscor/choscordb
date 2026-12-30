@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 904,
+    "event lines": 901,
     "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
@@ -17,9 +17,6 @@
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
     "run lines": 1607
-  },
-  "crates/core/src/actor/backup.rs": {
-    "run_tool lines": 76
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
@@ -267,7 +264,7 @@
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
     "execute lines": 222,
-    "run lines": 160
+    "run lines": 159
   },
   "crates/export/src/chunked.rs": {
     "deferred lines": 254,

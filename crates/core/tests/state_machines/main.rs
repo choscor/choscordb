@@ -1,3 +1,4 @@
+mod backup;
 mod connection;
 mod grid_edit;
 mod history;

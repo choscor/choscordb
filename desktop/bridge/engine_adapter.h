@@ -496,6 +496,7 @@ struct TextLimits {
     quint64 maxDocumentBytes, maxSearchPatternBytes;
 };
 enum class RunScope { Current, All };
+enum class GatedJob { Backup, Restore, SqlFile };
 struct SqlTextEdit {
     bool valid = false;
     quint64 start = 0;
@@ -891,6 +892,7 @@ class EngineAdapter final : public QObject {
     static StatementPlan statementPlan(const QString& sql, quint64 start, quint64 end,
                                        const QString& driver, const QString& sqlMode);
     static SqlGate executionGate(const QString& safety, const SqlSelection& range);
+    static SqlGate jobGate(const QString& safety, GatedJob job);
   signals:
     void queryPreferencesReady(quint64 token, const choscordb::QueryPreferences& preferences);
     void hiddenColumnsReady(quint64 token, const QString& context, const QStringList& hidden);

@@ -3,6 +3,7 @@ pub use structure::SqliteStructure;
 mod columns;
 mod metadata;
 mod object_data;
+mod restore;
 mod worker;
 use async_trait::async_trait;
 use choscordb_driver_api::*;
@@ -40,6 +41,7 @@ enum Command {
         Reply<Vec<ResultCellMetadata>>,
     ),
     Transaction(bool, Reply<()>),
+    Restore(std::path::PathBuf, Reply<()>),
     Close(Reply<()>),
 }
 fn disconnected() -> DriverError {
@@ -168,6 +170,11 @@ impl DatabaseDriver for SqliteDriver {
 impl Connection for SqliteConnection {
     fn read_only_session_sql(&self) -> Option<&'static str> {
         Some("PRAGMA query_only = ON")
+    }
+    async fn restore_database(&mut self, file: &std::path::Path) -> Result<()> {
+        self.client
+            .request(|r| Command::Restore(file.to_path_buf(), r))
+            .await
     }
     async fn list_databases(&mut self) -> Result<choscordb_driver_api::DatabaseList> {
         let path = self.path.clone();

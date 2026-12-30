@@ -28,7 +28,7 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
                 default_on: option.default,
             })
             .collect(),
-        unavailable: family.unavailable(direction).unwrap_or("").to_owned(),
+        unavailable: String::new(),
         uses_tool: family.uses_tool(),
     }
 }
