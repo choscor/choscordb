@@ -140,6 +140,9 @@ void MainWindow::addTabCommands() {
     });
     auto* quit = addCommand("quit", tr("Quit"), QKeySequence::Quit, "quit", false);
     quit->setMenuRole(QAction::QuitRole);
+#ifdef Q_OS_MACOS
+    quit->setIcon(applicationMenuIcon("xmark.rectangle"));
+#endif
     connect(quit, &QAction::triggered, qApp, &QApplication::closeAllWindows);
 }
 void MainWindow::addScreenCommands() {
@@ -230,6 +233,9 @@ void MainWindow::addHelpCommands() {
     recovery->menuAction()->setVisible(false);
     auto* about = addMenuItem("aboutChoscorDB", tr("About ChoscorDB"));
     about->setMenuRole(QAction::AboutRole);
+#ifdef Q_OS_MACOS
+    about->setIcon(applicationMenuIcon("info.circle"));
+#endif
     connect(about, &QAction::triggered, this, [this] {
         auto* dialog = findChild<ConfirmationDialog*>("aboutChoscorDBDialog");
         if (!dialog) {
@@ -238,6 +244,7 @@ void MainWindow::addHelpCommands() {
             dialog = new ConfirmationDialog(QMessageBox::NoIcon, tr("About ChoscorDB"), text,
                                             QMessageBox::Ok, this);
             dialog->setObjectName("aboutChoscorDBDialog");
+            dialog->showAppMark();
             dialog->setAttribute(Qt::WA_DeleteOnClose);
         }
         dialog->open();

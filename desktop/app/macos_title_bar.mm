@@ -17,6 +17,12 @@ void MainWindow::keepOneFullScreenItem() {
     }];
 }
 
+QIcon MainWindow::applicationMenuIcon(const QString& symbol) {
+    if (@available(macOS 26.0, *))
+        return QIcon::fromTheme(symbol);
+    return {};
+}
+
 void MainWindow::updateNativeTitleBar() {
     if (QApplication::platformName() != QStringLiteral("cocoa") ||
         !testAttribute(Qt::WA_WState_Created)) {

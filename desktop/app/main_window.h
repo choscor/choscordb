@@ -7,6 +7,7 @@
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/toast_region/toast_region.h"
 #include <QHash>
+#include <QIcon>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -65,6 +66,9 @@ class MainWindow final : public QMainWindow {
   public:
     explicit MainWindow(QWidget* parent = nullptr, const QString& storagePath = {},
                         DiagnosticsService* diagnostics = nullptr);
+#ifdef Q_OS_MACOS
+    static QIcon applicationMenuIcon(const QString& symbol);
+#endif
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
