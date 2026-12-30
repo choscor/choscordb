@@ -214,16 +214,13 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     if (!objectActionReady(connection, objectId, kind, parentObjectId, qualifiedName,
                            relationSubtype))
         return;
-    const auto driver = workspace_->driverForConnection(connection);
-    const auto displayKind = relationKindPhrase(
-        kind == QStringLiteral("table") ? EngineAdapter::driverWorkflow(driver).tableLabel : kind,
-        relationSubtype);
     ObjectActionRequest request{.action = action,
-                                .driver = driver,
+                                .driver = workspace_->driverForConnection(connection),
                                 .kind = kind,
                                 .objectId = objectId,
                                 .qualifiedName = qualifiedName,
                                 .relationSubtype = relationSubtype};
+    const auto displayKind = EngineAdapter::relationPhrase(request.driver, kind, relationSubtype);
     std::optional<ObjectActionStatement> statement;
     if (action == QStringLiteral("drop")) {
         statement = ObjectActionSql::prepare(request);

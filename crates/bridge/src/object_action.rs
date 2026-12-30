@@ -173,7 +173,6 @@ pub fn driver_workflow_policy(driver: &str) -> ffi::DriverWorkflowDto {
         inspect_after_result: workflow.inspect_after_result,
         sql_mode_before_execution: workflow.sql_mode_before_execution,
         columns_label: workflow.columns_label.into(),
-        table_label: workflow.table_label.into(),
         has_keys: workflow.has_keys,
         has_diagram: workflow.has_diagram,
     }

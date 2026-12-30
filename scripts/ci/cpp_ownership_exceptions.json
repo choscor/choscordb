@@ -38,7 +38,7 @@
   {
     "path": "desktop/app/object_kind_icon.h",
     "rule": "object-kind-literal",
-    "sha256": "d4172b4784846dc84f0e437401afbae845951309571226f64c2af21394b222e3",
+    "sha256": "724e5e444f77d61b1c6b0e37f85d4091b58bbcbd8401baa158e4b405479c291f",
     "reason": "The shared presentation map from object kinds to icons, navigator row styles and translated labels. It chooses appearance only; behavior that depends on a kind uses Rust ObjectKindTraits through EngineAdapter::objectKindTraits."
   }
 ]

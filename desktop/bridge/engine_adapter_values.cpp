@@ -261,15 +261,18 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
     cache.insert(kind, traits);
     return traits;
 }
+QString EngineAdapter::relationPhrase(const QString& driver, const QString& kind,
+                                      const QString& subtype) {
+    const auto driverBytes = driver.toUtf8(), kindBytes = kind.toUtf8(),
+               subtypeBytes = subtype.toUtf8();
+    return fromRust(
+        relation_phrase(utf8View(driverBytes), utf8View(kindBytes), utf8View(subtypeBytes)));
+}
 DriverWorkflow EngineAdapter::driverWorkflow(const QString& driver) {
     const auto bytes = driver.toUtf8();
     const auto dto = driver_workflow_policy(utf8View(bytes));
-    return {dto.inspect_after_result,
-            dto.sql_mode_before_execution,
-            fromRust(dto.columns_label),
-            fromRust(dto.table_label),
-            dto.has_keys,
-            dto.has_diagram};
+    return {dto.inspect_after_result, dto.sql_mode_before_execution, fromRust(dto.columns_label),
+            dto.has_keys, dto.has_diagram};
 }
 const TransactionGuard& EngineAdapter::transactionGuard(bool transactionActive) {
     static const auto guard = [](bool active) {

@@ -236,7 +236,7 @@ struct DriverEntry {
 };
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
-    QString columnsLabel, tableLabel;
+    QString columnsLabel;
     bool hasKeys = true, hasDiagram = true;
 };
 struct ProfileTlsMode {
@@ -775,6 +775,8 @@ class EngineAdapter final : public QObject {
     static GridPastePlan gridPastePlan(const QString& text, int top, int left, int rows,
                                        int columns, int gridRows, int gridColumns);
     static const ProfileTagOptions& profileTagOptions();
+    static QString relationPhrase(const QString& driver, const QString& kind,
+                                  const QString& subtype);
     static DriverWorkflow driverWorkflow(const QString& driver);
     static const TransactionGuard& transactionGuard(bool transactionActive);
     static RowStatus rowStatus(RowStatusCause cause, const QString& detail = {});

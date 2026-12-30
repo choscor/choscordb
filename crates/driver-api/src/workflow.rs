@@ -3,7 +3,6 @@ pub struct DriverWorkflow {
     pub inspect_after_result: bool,
     pub sql_mode_before_execution: bool,
     pub columns_label: &'static str,
-    pub table_label: &'static str,
     pub has_keys: bool,
     pub has_diagram: bool,
 }
@@ -15,8 +14,37 @@ pub fn driver_workflow(driver: &str) -> DriverWorkflow {
         inspect_after_result: mysql,
         sql_mode_before_execution: mysql,
         columns_label: if document { "Fields" } else { "Columns" },
-        table_label: if document { "collection" } else { "table" },
         has_keys: !document,
         has_diagram: !document,
+    }
+}
+
+pub fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String {
+    match (subtype, kind) {
+        ("materialized_view", _) => "materialized view",
+        ("foreign_table", _) => "foreign table",
+        ("dictionary", _) => "dictionary",
+        (_, "table") if crate::NosqlEngine::from_id(driver).is_some() => "collection",
+        _ => kind,
+    }
+    .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::relation_phrase;
+
+    #[test]
+    fn a_relation_has_the_name_that_its_database_uses() {
+        for (driver, kind, subtype, phrase) in [
+            ("postgres", "table", "", "table"),
+            ("postgres", "table", "foreign_table", "foreign table"),
+            ("postgres", "view", "materialized_view", "materialized view"),
+            ("clickhouse", "table", "dictionary", "dictionary"),
+            ("mongodb", "table", "", "collection"),
+            ("mongodb", "view", "", "view"),
+        ] {
+            assert_eq!(relation_phrase(driver, kind, subtype), phrase);
+        }
     }
 }

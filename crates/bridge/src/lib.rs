@@ -231,6 +231,7 @@ pub use update::{
         real_text,
         recovery_document_id,
         recovery_hint_text,
+        relation_phrase,
         result_columns_context,
         result_export_dialect,
         saved_sql_root,
@@ -839,7 +840,6 @@ pub mod ffi {
         inspect_after_result: bool,
         sql_mode_before_execution: bool,
         columns_label: String,
-        table_label: String,
         has_keys: bool,
         has_diagram: bool,
     }
@@ -2515,6 +2515,7 @@ pub mod ffi {
         fn sidebar_child_visible_policy(parent_kind: &str, kind: &str) -> bool;
         fn relation_subtype_history_policy(relation_subtype: &str) -> bool;
         fn navigator_search_budget() -> NavigatorSearchBudgetDto;
+        fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String;
         fn driver_workflow_policy(driver: &str) -> DriverWorkflowDto;
         fn driver_entries() -> Vec<DriverEntryDto>;
         fn script_keywords(driver: &str) -> Vec<String>;

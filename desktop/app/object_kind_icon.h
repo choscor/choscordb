@@ -53,16 +53,6 @@ inline QString keyKindTitle(const QString& kind) {
     return kind;
 }
 
-inline QString relationKindPhrase(const QString& kind, const QString& relationSubtype) {
-    if (relationSubtype == QLatin1String("materialized_view"))
-        return QCoreApplication::translate("ObjectKind", "materialized view");
-    if (relationSubtype == QLatin1String("foreign_table"))
-        return QCoreApplication::translate("ObjectKind", "foreign table");
-    if (relationSubtype == QLatin1String("dictionary"))
-        return QCoreApplication::translate("ObjectKind", "dictionary");
-    return kind;
-}
-
 inline int objectIconSize() {
     return design::dimension(design::Dimension::IconSmall);
 }
