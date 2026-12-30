@@ -605,6 +605,7 @@ impl PostgresDriver {
         .await
     }
 }
+const PASSWORD_MISSING: &str = "password missing";
 fn inspect<S, T>(
     mut connection: tokio_postgres::Connection<S, T>,
 ) -> (
@@ -623,6 +624,9 @@ where
         futures_util::stream::poll_fn(move |cx| connection.poll_message(cx)).boxed(),
     )
 }
+fn wants_password(error: &tokio_postgres::Error) -> bool {
+    std::error::Error::source(error).is_some_and(|cause| cause.to_string() == PASSWORD_MISSING)
+}
 async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
     let e = &*endpoint;
     let connection_error = |error: tokio_postgres::Error| {
@@ -634,6 +638,8 @@ async fn open_session(endpoint: Arc<Endpoint>) -> Result<PostgresConnection> {
             error
         } else if let Some(failure) = tls::failure(&e.tls_policy, &error) {
             failure
+        } else if wants_password(&error) {
+            e.server.password_missing()
         } else {
             e.server.connection_failure(&error)
         }
