@@ -285,7 +285,7 @@ fn a_refused_table_and_a_time_out_do_not_stop_the_search_and_are_named() {
     );
     assert_eq!(
         found.status.text,
-        "Searched 2 of 4 tables · 2 matches · 2 tables not finished"
+        "Not complete · Searched 2 of 4 tables · 2 matches · 2 tables not finished"
     );
     assert_each_table_has_an_outcome(&found);
     fixture.assert_only_the_first_session_stays_open();

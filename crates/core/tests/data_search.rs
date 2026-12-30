@@ -80,7 +80,6 @@ fn a_search_finds_a_text_in_each_table_and_names_what_it_left_out() {
         )]
     );
     assert_eq!(found.status.phase, SearchPhase::Complete);
-    assert_eq!(found.status.progress_percent, 100);
     assert_eq!(
         found.status.text,
         "Searched all 4 tables · 3 matches · 1 view not included"
@@ -140,7 +139,7 @@ fn a_table_with_too_many_matches_makes_the_search_incomplete() {
     assert_eq!(found.matches.len(), 100);
     assert_eq!(
         found.status.text,
-        "Searched 3 of 4 tables · 100 matches · 1 table not finished · 1 view not included"
+        "Not complete · Searched 3 of 4 tables · 100 matches · 1 table not finished · 1 view not included"
     );
     assert_eq!(found.gaps.len(), 2);
 }

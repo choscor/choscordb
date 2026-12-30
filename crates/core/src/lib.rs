@@ -9,9 +9,9 @@ pub mod connection_machine;
 mod data_search;
 pub mod data_search_machine;
 pub use data_search::{
-    DataSearchGap, DataSearchMatch, DataSearchRequest, DataSearchStatus, DataSearchUpdate,
-    MAX_SEARCH_MATCHES, MAX_SEARCH_TEXT_CHARS, SEARCH_ROWS_PER_TABLE, SEARCH_TIME_LIMITS,
-    SearchMode,
+    DataSearchGap, DataSearchMatch, DataSearchRequest, DataSearchScope, DataSearchStatus,
+    DataSearchUpdate, MAX_SEARCH_MATCHES, MAX_SEARCH_TEXT_CHARS, SEARCH_ROWS_PER_TABLE,
+    SEARCH_TIME_LIMITS, SearchMode, data_search_scopes,
 };
 mod deferred;
 mod event_channel;

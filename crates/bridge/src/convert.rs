@@ -593,6 +593,11 @@ pub fn event(
             error(&mut e, err);
             "table_export_failed"
         }
+        Event::DataSearch { search, update } => {
+            e.id = pack(search);
+            e.search = crate::data_search::update(*update);
+            "data_search"
+        }
         Event::SqlFileProgress {
             run,
             statements,

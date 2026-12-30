@@ -25,6 +25,67 @@ pub enum SearchMode {
     Exact,
 }
 
+impl SearchMode {
+    pub const ALL: [Self; 2] = [Self::Contains, Self::Exact];
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Contains => "contains",
+            Self::Exact => "exact",
+        }
+    }
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Contains => "Contains the text",
+            Self::Exact => "Is exactly the text",
+        }
+    }
+    pub const fn uses_case(self) -> bool {
+        matches!(self, Self::Contains)
+    }
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.code() == code)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataSearchScope {
+    pub label: String,
+    pub scope: SearchScope,
+}
+
+pub fn data_search_scopes(path: &[(String, String)]) -> Vec<DataSearchScope> {
+    let named = |wanted: &[&str]| {
+        path.iter()
+            .find(|(kind, _)| wanted.contains(&kind.as_str()))
+            .map(|(_, name)| name.clone())
+    };
+    let schema = named(&["schema"]);
+    let mut scopes = Vec::new();
+    if let (Some(schema), Some(table)) = (&schema, named(&["table", "view"])) {
+        scopes.push(DataSearchScope {
+            label: format!("{schema}.{table}"),
+            scope: SearchScope {
+                schema: Some(schema.clone()),
+                table: Some(table),
+            },
+        });
+    }
+    if let Some(schema) = schema {
+        scopes.push(DataSearchScope {
+            label: format!("All tables in {schema}"),
+            scope: SearchScope {
+                schema: Some(schema),
+                table: None,
+            },
+        });
+    }
+    scopes.push(DataSearchScope {
+        label: "All tables of the connection".into(),
+        scope: SearchScope::default(),
+    });
+    scopes
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DataSearchRequest {
     pub text: String,
@@ -74,9 +135,9 @@ pub struct DataSearchGap {
 pub struct DataSearchStatus {
     pub phase: SearchPhase,
     pub text: String,
-    pub progress_percent: u8,
     pub tables: usize,
     pub searched: usize,
+    pub searched_in_part: usize,
     pub matches: usize,
 }
 

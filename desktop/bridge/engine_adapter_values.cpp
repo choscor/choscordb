@@ -349,6 +349,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
+CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Warning);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Content);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Empty);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, NoMatch);

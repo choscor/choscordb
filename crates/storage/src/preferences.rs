@@ -68,6 +68,7 @@ shortcut_commands! {
     QuickSearch => "quick_search",
     ExplainStatement => "explain_statement",
     RunSqlFile => "run_sql_file",
+    SearchData => "search_data",
     BackupDatabase => "backup_database",
     RestoreDatabase => "restore_database",
     ManageDatabases => "manage_databases",

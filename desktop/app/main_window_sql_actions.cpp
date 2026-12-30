@@ -60,6 +60,14 @@ void MainWindow::addDatabaseCommands() {
             if (const auto connection = currentConnection(); connection && allowDocumentChange())
                 workspace_->disconnectConnection(*connection);
         });
+    connect(addCommand("search_data", tr("Search data…"),
+                       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), "searchData"),
+            &QAction::triggered, this, [this] {
+                if (const auto connection = currentConnection(); connection)
+                    searchData(*connection, {});
+                else
+                    reportNotice(tr("Connect to a database to search its data."));
+            });
     connect(addCommand("manage_databases", tr("Manage databases…")), &QAction::triggered, this,
             [this] { requestDatabases(true); });
     addCommand("refresh", tr("Refresh sidebar"), QKeySequence(Qt::Key_F5), "refreshSidebar");

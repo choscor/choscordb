@@ -226,6 +226,25 @@ void NavigatorController::addCreateTemplates(QMenu* create, const QModelIndex& i
                 });
     }
 }
+QList<DataSearchPathStep> NavigatorController::dataSearchPath(QModelIndex index) {
+    QList<DataSearchPathStep> path;
+    for (; index.isValid(); index = index.parent())
+        path.append({index.data(NavigatorModel::KindRole).toString(), index.data().toString()});
+    return path;
+}
+void NavigatorController::addDataSearch(QMenu* menu, const QPersistentModelIndex& index) {
+    const auto traits =
+        EngineAdapter::objectKindTraits(index.data(NavigatorModel::KindRole).toString());
+    if (!traits.connection && !traits.container)
+        return;
+    auto* search = menu->addAction(tr("Search data…"));
+    search->setObjectName("navigatorSearchData");
+    connect(search, &QAction::triggered, this, [this, index] {
+        if (index.isValid())
+            emit dataSearchRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
+                                     dataSearchPath(index));
+    });
+}
 bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
     auto parent = proxy_->mapToSource(tree_->currentIndex());
     while (parent.isValid() &&
@@ -582,6 +601,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                 });
         menu->addSeparator();
     }
+    addDataSearch(menu, index);
     if (!retryShown) {
         auto* refresh = menu->addAction(tr("Refresh"));
         connect(refresh, &QAction::triggered, this, [this, index] {

@@ -325,6 +325,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
         fill(menuBar()->addMenu(tr("&Database")), "databaseMenu",
              {{"command_switch_connection", "editConnection", "disconnectConnection"},
               {"command_switch_database", "command_manage_databases", "refreshSidebar"},
+              {"searchData"},
               {"backupDatabase", "restoreDatabase"}});
     auto* window =
         fill(menuBar()->addMenu(tr("&Window")), "windowMenu",
@@ -383,6 +384,7 @@ void MainWindow::arrangeMenus(const Ui& ui) {
                     }},
                    {action("disconnectConnection"), connected},
                    {action("command_manage_databases"), connected},
+                   {action("searchData"), connected},
                    {action("backupDatabase"), connected},
                    {action("restoreDatabase"), connected}});
     enableWhileOpen(window, {{action("command_next_tab"), severalTabs},

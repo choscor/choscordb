@@ -20,8 +20,9 @@ pub(crate) struct Ledger<T> {
     current: Option<(String, ObjectId)>,
     current_percent: u64,
     total: usize,
-    visited: usize,
     searched: usize,
+    searched_in_part: usize,
+    noted: bool,
     matches: usize,
     views_left_out: usize,
     error: Option<String>,
@@ -37,8 +38,9 @@ impl<T> Default for Ledger<T> {
             current: None,
             current_percent: 0,
             total: 0,
-            visited: 0,
             searched: 0,
+            searched_in_part: 0,
+            noted: false,
             matches: 0,
             views_left_out: 0,
             error: None,
@@ -81,6 +83,7 @@ impl<T> Ledger<T> {
         let entry = self.waiting.pop_front()?;
         self.current = Some((entry.name.clone(), entry.object.clone()));
         self.current_percent = 0;
+        self.noted = false;
         Some(entry)
     }
     pub(super) fn found(&mut self, matches: Vec<DataSearchMatch>, percent: u64) {
@@ -92,12 +95,14 @@ impl<T> Ledger<T> {
     }
     pub(super) fn note(&mut self, reason: String) {
         if let Some((table, object)) = self.current.clone() {
+            self.noted = true;
             self.gap(table, object, reason);
         }
     }
     pub(super) fn searched(&mut self) -> Option<()> {
         self.fire(SearchEvent::Searched)?;
         self.searched += 1;
+        self.searched_in_part += usize::from(self.noted);
         self.leave_current(None);
         Some(())
     }
@@ -133,7 +138,6 @@ impl<T> Ledger<T> {
     }
     fn leave_current(&mut self, reason: Option<String>) {
         if let Some((table, object)) = self.current.take() {
-            self.visited += 1;
             if let Some(reason) = reason {
                 self.gap(table, object, reason);
             }
@@ -159,18 +163,12 @@ impl<T> Ledger<T> {
         }
     }
     fn status(&self) -> DataSearchStatus {
-        let done = self.visited as u64 * 100 + self.current_percent;
-        let percent = match done.checked_div(self.total as u64) {
-            _ if self.phase == SearchPhase::Complete => 100,
-            Some(percent) => percent.min(100),
-            None => 0,
-        };
         DataSearchStatus {
             phase: self.phase,
             text: self.text(),
-            progress_percent: u8::try_from(percent).unwrap_or(100),
             tables: self.total,
             searched: self.searched,
+            searched_in_part: self.searched_in_part,
             matches: self.matches,
         }
     }
@@ -182,6 +180,7 @@ impl<T> Ledger<T> {
             SearchPhase::Complete if self.total == 0 => "There are no tables to search".into(),
             SearchPhase::Complete if self.total == 1 => "Searched 1 table".into(),
             SearchPhase::Complete => format!("Searched all {}", counted(self.total, "table")),
+            SearchPhase::Incomplete => format!("Not complete · {}", self.progress()),
             SearchPhase::Cancelled => format!("Cancelled · {}", self.progress()),
             SearchPhase::Failed => {
                 let error = self.error.as_deref().unwrap_or("The search stopped.");
@@ -204,6 +203,10 @@ impl<T> Ledger<T> {
         if self.phase == SearchPhase::Incomplete {
             let open = counted(self.total - self.searched, "table");
             text.push_str(&format!(" · {open} not finished"));
+        }
+        if self.phase.is_ended() && self.searched_in_part > 0 {
+            let part = counted(self.searched_in_part, "table");
+            text.push_str(&format!(" · {part} searched in part"));
         }
         if self.phase.is_ended() && self.views_left_out > 0 {
             let views = counted(self.views_left_out, "view");

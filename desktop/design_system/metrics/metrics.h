@@ -9,7 +9,7 @@
 
 namespace choscordb::design {
 
-enum class DialogSize { Short, Form, Preferences, Profiles, Detail };
+enum class DialogSize { Short, Form, Preferences, Profiles, Results, Detail };
 enum class Spacing { Half, One, OneHalf, Two, TwoHalf, Three, Four, Six, Eight };
 enum class Dimension {
     ControlExtraSmall,

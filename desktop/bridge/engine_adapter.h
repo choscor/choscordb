@@ -1,4 +1,5 @@
 #pragma once
+#include "bridge/data_search.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
@@ -276,7 +277,7 @@ struct RowStatus {
     RowRetry retry = RowRetry::None;
     QString message;
 };
-enum class Tone : uint8_t { Neutral, Success, Error };
+enum class Tone : uint8_t { Neutral, Success, Error, Warning };
 enum class ToastTone : uint8_t { Error, Success, Warning };
 enum class PanelBody : uint8_t { Content, Empty, NoMatch, FailedPlaceholder, None };
 enum class ResultPane : uint8_t { Grid, Messages, Unchanged };
@@ -663,6 +664,12 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
     static QList<CodeLabel> sqlFileModes(const QString& driver);
+    static QList<DataSearchMode> dataSearchModes();
+    static QList<CodeLabel> dataSearchTimeLimits();
+    static QList<DataSearchScope> dataSearchScopes(const QList<DataSearchPathStep>& path);
+    static QString dataSearchError(const DataSearchRequest& request);
+    std::optional<quint64> startDataSearch(quint64 connection, const DataSearchRequest& request,
+                                           QString* error);
     static bool hasTriggers(const QString& driver);
     static ClosingQuestion disconnectQuestion(const QString& driver, const QString& label,
                                               bool transactionOpen, bool active);
