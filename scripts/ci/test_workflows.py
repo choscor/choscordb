@@ -397,7 +397,7 @@ def validate_duckdb(workflow, action):
             "--test driver_engine --locked -- --include-ignored",
             "cargo test -p choscordb-driver-duckdb --locked -- --include-ignored",
             "--test duckdb --locked -- --include-ignored",
-            "--test column_types --locked -- --include-ignored duckdb_shows",
+            "--test column_types --locked -- --include-ignored duckdb_shows duckdb_copies",
         ),
     )
     if re.search(r"retry|rerun-failed", workflow + action, re.IGNORECASE):

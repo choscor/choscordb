@@ -46,6 +46,23 @@ pub(super) async fn run(
             )
             .await
         }
+        Command::MigrateOut {
+            product,
+            request,
+            cancellation,
+            sender,
+        } => {
+            migration_source::run(connection, product, &request, &stops(cancellation), sender).await
+        }
+        Command::MigrateIn {
+            run,
+            products,
+            messages,
+            cancellation,
+        } => {
+            let stops = stops(cancellation);
+            migration_target::run(connection, run, products, messages, &stops, events).await
+        }
         _ => false,
     }
 }

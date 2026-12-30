@@ -35,7 +35,7 @@ jobs:
       - name: Run ignored core integration suite sequentially
         run: cargo test -p choscordb-core --test postgres_disconnect --test postgres_catalog --test postgres_features --locked -- --include-ignored --test-threads=1
       - name: Show every PostgreSQL column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored postgres_shows
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored postgres_shows postgres_copies
       - name: Preserve PostgreSQL failure logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -74,7 +74,7 @@ jobs:
       - name: Run MySQL core integration tests
         run: cargo test -p choscordb-core --test mysql --test mysql_features --locked -- --include-ignored --test-threads=1
       - name: Show every MySQL column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mysql_shows
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mysql_shows mysql_copies
       - name: Show the MySQL server log
         if: failure()
         run: docker logs "${{ job.services.mysql.id }}"
@@ -117,7 +117,7 @@ jobs:
       - name: Run MariaDB core integration tests
         run: cargo test -p choscordb-core --test mysql --test mariadb --test mysql_features --locked -- --include-ignored --test-threads=1
       - name: Show every MariaDB column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mariadb_shows
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mariadb_shows mariadb_copies
       - name: Show the MariaDB server log
         if: failure()
         run: docker logs "${{ job.services.mariadb.id }}"

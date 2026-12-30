@@ -29,7 +29,10 @@ pub use saved_sql::{
 mod hot_cache;
 mod jobs;
 pub use hot_cache::CacheUsage;
+mod migration;
+pub use migration::{MAX_MIGRATION_TABLES, MigrationLimit, MigrationRequest};
 mod memory;
+pub mod migration_machine;
 pub use memory::{LEASE_BOOKKEEPING_BYTES, MemoryUsage, PageLease, PageMemoryConfig, lease_fits};
 mod object_action;
 mod result_export;
@@ -169,6 +172,8 @@ use tokio::{
     runtime::Runtime,
     sync::{mpsc, watch},
 };
+
+const MIGRATION_PAGES: usize = 4;
 
 struct ConnectionSlot {
     driver: &'static str,
@@ -655,6 +660,72 @@ impl Engine {
                 profile,
             },
         )
+    }
+    fn migration_product(
+        &self,
+        connection: ConnectionId,
+    ) -> std::result::Result<migration::plan::Product, SubmitError> {
+        let id = self
+            .connections
+            .get(connection)
+            .ok_or(SubmitError::StaleHandle)?
+            .driver;
+        let driver = choscordb_driver_api::GridEditDriver::from_id(id);
+        Ok(migration::plan::Product {
+            id,
+            driver: driver.ok_or(SubmitError::Unsupported)?,
+        })
+    }
+    pub fn start_migration(
+        &mut self,
+        source: ConnectionId,
+        target: ConnectionId,
+        request: MigrationRequest,
+    ) -> std::result::Result<ExportId, SubmitError> {
+        self.ensure_running()?;
+        if source == target || request.error().is_some() {
+            return Err(SubmitError::InvalidInput);
+        }
+        let products = (
+            self.migration_product(source)?,
+            self.migration_product(target)?,
+        );
+        if self.jobs.is_busy(source) {
+            return Err(SubmitError::ResourceLimit);
+        }
+        let sending = self
+            .connections
+            .get(source)
+            .ok_or(SubmitError::StaleHandle)?
+            .commands
+            .clone()
+            .try_reserve_owned()
+            .map_err(map_send)?;
+        let (sender, messages) = mpsc::channel(MIGRATION_PAGES);
+        let mut stop = None;
+        let run = self.start_transfer(
+            target,
+            |run, error| Event::MigrationFailed { run, error },
+            |run, cancellation| {
+                stop = Some(cancellation.clone());
+                actor::Command::MigrateIn {
+                    run,
+                    products,
+                    messages,
+                    cancellation,
+                }
+            },
+        )?;
+        self.jobs.lend(source, run);
+        sending.send(actor::Request {
+            command: actor::Command::MigrateOut {
+                product: products.0,
+                request,
+                cancellation: stop.unwrap_or_default(),
+                sender,
+            },
+        });
+        Ok(run)
     }
     pub fn cancel_export(&self, export: ExportId) -> std::result::Result<(), SubmitError> {
         self.ensure_running()?;

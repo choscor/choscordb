@@ -15,12 +15,13 @@ struct Job {
 pub(crate) struct Jobs {
     running: Arena<Job>,
     owners: HashMap<ConnectionId, ExportId>,
+    lenders: HashMap<ConnectionId, ExportId>,
     delayed: Option<Event>,
 }
 
 impl Jobs {
     pub(crate) fn is_busy(&self, connection: ConnectionId) -> bool {
-        self.owners.contains_key(&connection)
+        self.owners.contains_key(&connection) || self.lenders.contains_key(&connection)
     }
     pub(crate) fn start(
         &mut self,
@@ -35,6 +36,9 @@ impl Jobs {
         });
         self.owners.insert(connection, id);
         (id, cancellation)
+    }
+    pub(crate) fn lend(&mut self, connection: ConnectionId, job: ExportId) {
+        self.lenders.insert(connection, job);
     }
     pub(crate) fn cancellation(&self, job: ExportId) -> Option<&Cancellation> {
         self.running.get(job).map(|job| &job.cancellation)
@@ -51,14 +55,18 @@ impl Jobs {
         | Event::TableImportFailed { import: id, .. }
         | Event::SqlFileFinished { run: id, .. }
         | Event::SqlFileFailed { run: id, .. }
+        | Event::MigrationFinished { run: id, .. }
+        | Event::MigrationFailed { run: id, .. }
         | Event::BackupFinished { run: id, .. }
         | Event::BackupFailed { run: id, .. } = event
             && let Some(job) = self.running.remove(*id)
         {
             self.owners.remove(&job.connection);
+            self.lenders.retain(|_, lent| lent != id);
         }
     }
     pub(crate) fn end_before(&mut self, connection: ConnectionId, event: Event) -> Event {
+        self.lenders.remove(&connection);
         let unfinished = self
             .owners
             .remove(&connection)
@@ -66,6 +74,7 @@ impl Jobs {
         let Some((id, job)) = unfinished else {
             return event;
         };
+        self.lenders.retain(|_, lent| *lent != id);
         job.cancellation.cancel();
         self.delayed = Some(event);
         (job.failure)(id, connection_closing())

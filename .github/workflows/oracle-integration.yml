@@ -19,7 +19,7 @@ jobs:
       oracle:
         image: gvenzl/oracle-free:slim
         env:
-          ORACLE_RANDOM_PASSWORD: "true"
+          ORACLE_PASSWORD: choscordb_test_password
           APP_USER: choscordb_test
           APP_USER_PASSWORD: choscordb_test_password
         ports:
@@ -31,6 +31,7 @@ jobs:
           --health-retries 60
     env:
       CHOSCORDB_TEST_ORACLE: choscordb_test/choscordb_test_password@127.0.0.1:1521/FREEPDB1
+      CHOSCORDB_TEST_ORACLE_COPIES: system/choscordb_test_password@127.0.0.1:1521/FREEPDB1
       INSTANT_CLIENT_URL: https://download.oracle.com/otn_software/linux/instantclient/2390000/instantclient-basiclite-linux.x64-23.9.0.25.07.zip
       INSTANT_CLIENT_SHA256: 664a88e52f04ca787184a78b90ce09d34b1af919830be6973688219550e079b3
     steps:
@@ -51,4 +52,4 @@ jobs:
       - name: Run Oracle core integration tests
         run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
       - name: Show every Oracle column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored oracle_shows
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored oracle_shows oracle_copies

@@ -2,6 +2,7 @@ mod backup;
 mod connection;
 mod grid_edit;
 mod history;
+mod migration;
 mod operations;
 mod panel;
 mod plan;

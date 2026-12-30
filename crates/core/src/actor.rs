@@ -1,6 +1,9 @@
 mod backup;
 mod edit;
 mod export;
+mod migration_session;
+mod migration_source;
+mod migration_target;
 mod plan;
 mod sql_file;
 mod table_export;
@@ -72,6 +75,21 @@ pub(crate) enum Command {
         request: Box<crate::BackupRequest>,
         cancellation: choscordb_export::Cancellation,
         profile: Option<Arc<crate::profiles::ProfileBackup>>,
+    },
+    MigrateOut {
+        product: crate::migration::plan::Product,
+        request: crate::MigrationRequest,
+        cancellation: choscordb_export::Cancellation,
+        sender: mpsc::Sender<Result<crate::migration::SourceMessage>>,
+    },
+    MigrateIn {
+        run: crate::ExportId,
+        products: (
+            crate::migration::plan::Product,
+            crate::migration::plan::Product,
+        ),
+        messages: mpsc::Receiver<Result<crate::migration::SourceMessage>>,
+        cancellation: choscordb_export::Cancellation,
     },
     Export {
         export: crate::ExportId,
@@ -2185,6 +2203,8 @@ pub(crate) async fn run(
             transfer @ (Command::ExportTables { .. }
             | Command::ImportTable { .. }
             | Command::RunSqlFile { .. }
+            | Command::MigrateOut { .. }
+            | Command::MigrateIn { .. }
             | Command::Backup { .. }) => {
                 close_active(active, &events).await;
                 let session = connection.as_mut();
