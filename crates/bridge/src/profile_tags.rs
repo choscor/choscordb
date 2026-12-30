@@ -1,7 +1,7 @@
 use crate::ffi;
 use choscordb_core::{
-    ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags, ConnectionTone,
-    ExecutionGate, MAX_ENVIRONMENT_LABEL_BYTES, SafetyLevel,
+    AssistantAccess, ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags,
+    ConnectionTone, ExecutionGate, MAX_ENVIRONMENT_LABEL_BYTES, SafetyLevel,
 };
 
 pub(crate) fn parsed<T: Default>(
@@ -15,18 +15,31 @@ pub(crate) fn parsed<T: Default>(
     parse(text).ok_or_else(|| format!("Unknown {field}"))
 }
 
-pub(crate) fn parse(
-    dto: &ffi::ProfileDto,
-) -> Result<(ConnectionEnvironment, ConnectionColor, SafetyLevel), String> {
-    Ok((
-        parsed(
+pub(crate) struct ParsedTags {
+    pub environment: ConnectionEnvironment,
+    pub environment_label: Option<String>,
+    pub color: ConnectionColor,
+    pub safety: SafetyLevel,
+    pub assistant: AssistantAccess,
+}
+
+pub(crate) fn parse(dto: &ffi::ProfileDto) -> Result<ParsedTags, String> {
+    let label = &dto.environment_label;
+    Ok(ParsedTags {
+        environment_label: (!label.is_empty()).then(|| label.clone()),
+        environment: parsed(
             &dto.environment,
             ConnectionEnvironment::from_code,
             "environment",
         )?,
-        parsed(&dto.color, ConnectionColor::from_code, "connection color")?,
-        parsed(&dto.safety, SafetyLevel::from_code, "safety level")?,
-    ))
+        color: parsed(&dto.color, ConnectionColor::from_code, "connection color")?,
+        safety: parsed(&dto.safety, SafetyLevel::from_code, "safety level")?,
+        assistant: parsed(
+            &dto.assistant,
+            AssistantAccess::from_code,
+            "assistant access",
+        )?,
+    })
 }
 
 pub(crate) fn fill_defaults(dto: &mut ffi::ProfileDto) {
@@ -38,6 +51,9 @@ pub(crate) fn fill_defaults(dto: &mut ffi::ProfileDto) {
     }
     if dto.safety.is_empty() {
         dto.safety = SafetyLevel::default().code().into();
+    }
+    if dto.assistant.is_empty() {
+        dto.assistant = AssistantAccess::default().code().into();
     }
 }
 
@@ -57,6 +73,7 @@ pub(crate) fn fill(dto: &mut ffi::ProfileDto, profile: &ConnectionProfile) {
     dto.environment_label = profile.environment_label.clone().unwrap_or_default();
     dto.color = profile.color.code().into();
     dto.safety = profile.safety.code().into();
+    dto.assistant = profile.assistant.code().into();
     let fields = tag_fields(profile.tags());
     (dto.tone, dto.tag_label, dto.chip_label) = fields;
 }
@@ -120,6 +137,11 @@ pub fn profile_tag_options() -> ffi::ProfileTagOptionsDto {
         ),
         safety_levels: choices(&SafetyLevel::ALL, SafetyLevel::code, SafetyLevel::label),
         safety_names: choices(&SafetyLevel::ALL, SafetyLevel::code, SafetyLevel::name),
+        assistant_access: choices(
+            &AssistantAccess::ALL,
+            AssistantAccess::code,
+            AssistantAccess::label,
+        ),
         labelled_environment: ConnectionEnvironment::Custom.code().into(),
         session_safety: SafetyLevel::ALL
             .into_iter()

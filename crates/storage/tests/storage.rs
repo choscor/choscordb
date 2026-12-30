@@ -21,7 +21,28 @@ fn profile() -> ConnectionProfile {
         ssh_credential_ref: None,
         ssh_private_key_ref: None,
         row_limit: 0,
+        assistant: Default::default(),
     }
+}
+
+#[test]
+fn assistant_access_starts_off_and_a_copy_does_not_inherit_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Storage::open(dir.path().join("app.sqlite")).unwrap();
+    let mut old = serde_json::to_value(profile()).unwrap();
+    old.as_object_mut().unwrap().remove("assistant");
+    let old: ConnectionProfile = serde_json::from_value(old).unwrap();
+    assert_eq!(old.assistant, AssistantAccess::Off);
+
+    let mut shared = old;
+    shared.assistant = AssistantAccess::AskBeforeChanges;
+    store.save_profile(&shared).unwrap();
+    assert_eq!(store.profile("p1").unwrap(), Some(shared));
+    store.duplicate_profile("p1", "p2", "Copy").unwrap();
+    assert_eq!(
+        store.profile("p2").unwrap().unwrap().assistant,
+        AssistantAccess::Off
+    );
 }
 
 #[cfg(unix)]
@@ -104,6 +125,7 @@ fn history_retention_disable_and_clear() {
                     duration_ms: 12,
                     status: HistoryStatus::Completed,
                     row_count: Some(1),
+                    assistant: false,
                 },
                 now,
             )
@@ -152,6 +174,7 @@ fn history_search_finds_literal_sql_beyond_first_page_and_reports_limits() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 now,
             )
@@ -224,6 +247,7 @@ fn history_search_continues_past_a_bounded_scan_chunk() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 now,
             )
@@ -249,6 +273,7 @@ fn history_search_continues_past_a_bounded_scan_chunk() {
                 duration_ms: 0,
                 status: HistoryStatus::Completed,
                 row_count: None,
+                assistant: false,
             },
             now,
         )
@@ -285,6 +310,7 @@ fn history_search_reports_expired_continuation_cursor() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 now,
             )
@@ -318,6 +344,7 @@ fn history_search_cursor_preserves_timestamp_order_when_insert_order_differs() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 now,
             )
@@ -355,6 +382,7 @@ fn history_search_returns_large_valid_sql_and_reaches_older_match() {
                         duration_ms: 0,
                         status: HistoryStatus::Completed,
                         row_count: None,
+                        assistant: false,
                     },
                     now
                 )
@@ -380,6 +408,7 @@ fn history_search_returns_large_valid_sql_and_reaches_older_match() {
         duration_ms: 0,
         status: HistoryStatus::Completed,
         row_count: None,
+        assistant: false,
     };
     assert!(matches!(
         store.record_history(&oversized, now),
@@ -485,6 +514,7 @@ fn postgres_profile_persists_only_credential_references() {
         ssh_credential_ref: None,
         ssh_private_key_ref: None,
         row_limit: 0,
+        assistant: Default::default(),
     };
     let mut store = Storage::open(&path).unwrap();
     store.save_profile(&p).unwrap();
@@ -523,6 +553,7 @@ fn policy_setting_is_reserved_and_tightening_prunes_immediately() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 now,
             )
@@ -553,6 +584,7 @@ fn startup_prunes_old_history_without_new_queries() {
                     duration_ms: 0,
                     status: HistoryStatus::Completed,
                     row_count: None,
+                    assistant: false,
                 },
                 0,
             )
@@ -577,6 +609,7 @@ fn recovery_and_history_debug_are_redacted() {
         duration_ms: 0,
         status: HistoryStatus::Completed,
         row_count: None,
+        assistant: false,
     };
     let doc = EditorDocument {
         id: "secret".into(),

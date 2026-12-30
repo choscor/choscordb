@@ -5,6 +5,7 @@ const LOCK_SIGNS: [&str; 3] = [
     "Conflicting lock is held",
     "being used by another process",
 ];
+pub(crate) const OPEN_WITH_OTHER_SETTINGS: &str = "This DuckDB file is already open in ChoscorDB with a different read-only setting. Disconnect the other connection, then connect again.";
 const SETTINGS_SIGN: &str = "different configuration than existing connections";
 
 fn category(message: &str) -> Option<&str> {
@@ -35,11 +36,8 @@ pub(crate) fn from_engine(message: String) -> DriverError {
         .with_code("IO");
     }
     if message.contains(SETTINGS_SIGN) {
-        return DriverError::new(
-            ErrorKind::Connection,
-            "This DuckDB file is already open in ChoscorDB with a different read-only setting. Disconnect the other connection, then connect again.",
-        )
-        .with_code("Connection");
+        return DriverError::new(ErrorKind::Connection, OPEN_WITH_OTHER_SETTINGS)
+            .with_code("Connection");
     }
     let category = category(&message).map(str::to_owned);
     let kind = match category.as_deref() {

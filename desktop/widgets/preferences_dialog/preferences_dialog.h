@@ -5,6 +5,7 @@
 #include <optional>
 class QCheckBox;
 class QFontComboBox;
+class QFormLayout;
 class QKeySequenceEdit;
 class QLabel;
 class QPushButton;
@@ -44,6 +45,7 @@ class PreferencesDialog final : public DialogShell {
     void fill(const EditorPreferences& preferences);
     void updatePreview();
     void fitPreview();
+    void addShortcuts(QFormLayout& keys);
     void updateAppearanceStatus();
     void apply();
     void setBusy(bool busy);
@@ -68,6 +70,7 @@ class PreferencesDialog final : public DialogShell {
     QDoubleSpinBox *historyDays_, *historyRecords_;
     QCheckBox* recordHistory_;
     QCheckBox* showSystemSchemas_;
+    QCheckBox* assistants_;
     QueryPreferences loadedQuery_;
     SqlEditor* preview_;
     QWidget* pages_;
@@ -76,7 +79,7 @@ class PreferencesDialog final : public DialogShell {
     bool forcedContrast_ = false;
     QComboBox* theme_ = nullptr;
     QPushButton *apply_ = nullptr, *reset_ = nullptr, *retryAppearance_ = nullptr;
-    quint64 token_ = 0, queryToken_ = 0, historyToken_ = 0;
+    quint64 token_ = 0, queryToken_ = 0, historyToken_ = 0, assistantToken_ = 0;
     quint64 appearanceRevision_ = 0;
     bool appearancePending_ = false;
     QStringList errors_;

@@ -262,7 +262,7 @@ void MainWindow::initializePins(const Ui& ui) {
         const auto source = pinnedModel_->sourceIndex(index);
         if (source.data(NavigatorModel::KindRole).toString() == QStringLiteral("load_more"))
             navigatorController_->model()->requestNextPage(source);
-        else if (allowDocumentChange())
+        else
             activateNavigatorObject(source);
     };
     connect(ui.pinnedList, &QTreeView::clicked, this, openPinnedRow);

@@ -9,6 +9,8 @@
 #include "design_system/fonts/fonts.h"
 #include "design_system/icons.h"
 #include "design_system/theme_manager.h"
+#include "design_system/toast_region/toast_region.h"
+#include "main_window_ready.h"
 #include "models/navigator_model.h"
 #include <QAction>
 #include <QCoreApplication>
@@ -31,6 +33,7 @@ class SchemaSidebarWorkspaceTest final : public QObject {
   private slots:
     void tableAndViewIconsFollowTheNavigatorAndTabTheme();
     void columnRowsShowDeclaredTypesWithoutLosingTheirNames();
+    void openingTheOpenTableAgainWhileItLoadsShowsNoNotice();
 };
 
 void SchemaSidebarWorkspaceTest::tableAndViewIconsFollowTheNavigatorAndTabTheme() {
@@ -238,6 +241,60 @@ void SchemaSidebarWorkspaceTest::columnRowsShowDeclaredTypesWithoutLosingTheirNa
     auto* pin = menu.findChild<QAction*>("pinObject");
     QVERIFY(pin);
     QCOMPARE(pin->text(), QString("Pin"));
+}
+
+void SchemaSidebarWorkspaceTest::openingTheOpenTableAgainWhileItLoadsShowsNoNotice() {
+    using namespace choscordb;
+    QTemporaryDir storage;
+    MainWindow window(nullptr, storage.filePath("settings.sqlite"));
+    window.show();
+    QTRY_VERIFY(mainWindowReady(window));
+    auto* tree = window.findChild<QTreeView*>("databaseNavigator");
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    auto* navigator = window.findChild<NavigatorController*>();
+    auto* workspace = window.findChild<QueryWorkspace*>();
+    auto* toast = window.findChild<ToastRegion*>("toastRegion");
+    QVERIFY(tree && tabs && navigator && workspace && toast);
+    auto* model = navigator->model();
+    QObject::disconnect(model, &NavigatorModel::childrenRequested, workspace->adapter(),
+                        &EngineAdapter::loadMetadata);
+    navigator->addConnection(929, "Synthetic database");
+    navigator->setSelectedConnection(929);
+    const auto root = model->index(0, 0);
+    model->fetchMore(root);
+    QTRY_VERIFY(model->pendingRequestToken(root) != 0);
+    QVERIFY(model->applyChildren(929, {}, model->pendingRequestToken(root),
+                                 {{"table", "orders", "main.orders", "table", false},
+                                  {"other", "customers", "main.customers", "table", false}}));
+    auto* proxy = qobject_cast<QSortFilterProxyModel*>(tree->model());
+    QVERIFY(proxy);
+    const auto visibleRoot = proxy->mapFromSource(root);
+    tree->expand(visibleRoot);
+    const auto rowCenter = [&](int row) {
+        return tree->visualRect(proxy->index(row, 0, visibleRoot)).center();
+    };
+    const QString notice = "Finish or cancel the active database work";
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, rowCenter(0));
+    const auto* opened = qobject_cast<ObjectExplorer*>(tabs->currentWidget());
+    QVERIFY(opened);
+    const int count = tabs->count();
+
+    workspace->setExternalWork(true);
+    QSignalSpy activated(tree, &QTreeView::activated);
+    QTest::mouseDClick(tree->viewport(), Qt::LeftButton, {}, rowCenter(0));
+    QCOMPARE(activated.count(), 1);
+    QCOMPARE(tabs->currentWidget(), opened);
+    QVERIFY2(!toast->text().contains(notice), qPrintable(toast->text()));
+
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, rowCenter(1));
+    QCOMPARE(tabs->currentWidget(), opened);
+    QCOMPARE(tabs->count(), count);
+    QTRY_VERIFY2(toast->text().contains(notice), qPrintable(toast->text()));
+
+    workspace->setExternalWork(false);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, rowCenter(1));
+    QCOMPARE(tabs->count(), count + 1);
+    QTRY_VERIFY2(!toast->text().contains(notice), qPrintable(toast->text()));
 }
 
 QTEST_MAIN(SchemaSidebarWorkspaceTest)

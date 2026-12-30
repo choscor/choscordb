@@ -23,7 +23,7 @@
   },
   "crates/core/src/profiles.rs": {
     "bindings": 1,
-    "suppressions": 7
+    "suppressions": 6
   },
   "crates/core/src/query_history.rs": {
     "suppressions": 2

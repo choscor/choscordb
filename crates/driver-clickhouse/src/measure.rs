@@ -59,14 +59,17 @@ fn step_time(line: &str) -> Option<f64> {
     milliseconds(time.strip_prefix("time ")?)
 }
 
-fn is_total(line: &str) -> bool {
-    ["Time: step ", "Concurrency: step "]
-        .iter()
-        .any(|start| line.starts_with(start))
-}
-
 fn rows_out(line: &str) -> Option<f64> {
     count(line.strip_prefix("rows ")?.split_once("\u{2192} ")?.1)
+}
+
+fn describes_step(line: &Line, indent: usize) -> bool {
+    line.indent == indent
+        && line
+            .text
+            .split('(')
+            .next()
+            .is_some_and(|name| name.contains(": "))
 }
 
 fn index_texts(lines: &[Line], indent: usize) -> Vec<String> {
@@ -119,11 +122,11 @@ fn read_plan(lines: &[&str]) -> Option<MeasuredSteps> {
             .position(|line| line.indent == node.indent && line.text.starts_with("I/O: "))?;
         let (about, below) = below.split_at(size);
         let (flow, below) = below.split_first()?;
-        let totals = below
+        let described = below
             .iter()
-            .take_while(|line| line.indent == node.indent && is_total(line.text))
+            .take_while(|line| describes_step(line, node.indent))
             .count();
-        let below = below.get(totals..)?;
+        let below = below.get(described..)?;
         let times: Vec<f64> = below
             .iter()
             .map_while(|line| step_time(line.text))
@@ -210,8 +213,6 @@ Union
 I/O: rows 0 \u{2192} 0
   Aggregating (By city)
   I/O: rows 975.10 thousand \u{2192} 2 (0.00%) \u{b7} 19.50 MB \u{2192} 40 B
-  Time: step 8.00 ms (12.9%) \u{b7} branch 1.51 s (99.0%)
-  Concurrency: step 1.63/4 \u{b7} branch 1.00/4
     Stage (partial aggregation): time 7.50 ms (12.9%) \u{b7} parallelism 1.63/4
     Stage (final aggregation): time 500.00 us (0.0%) \u{b7} parallelism 0.99/1
     ReadFromMergeTree (default.orders)
@@ -251,6 +252,56 @@ I/O: rows 0 \u{2192} 0
         assert_eq!(
             read.plan[5],
             Value::Text("PrimaryKey (id in [5001, +Inf)): 12 of 123 granules".into())
+        );
+    }
+
+    #[test]
+    fn more_lines_about_a_step_are_not_steps() {
+        let text = "Query summary:
+  Time:        1.41 ms (planning 675.75 us \u{b7} execution 731.17 us)
+  Execution:   in steps 16.50 us (2.26%) \u{b7} idle 712.39 us (97.43%)
+
+Union
+I/O: rows 0 \u{2192} 0
+Time: step 0.00 ns (0.00%) \u{b7} branch 16.50 us (2.26%)
+Concurrency: step Unknown \u{b7} branch 1.00/2
+  Limit (preliminary LIMIT)
+  I/O: rows 3 \u{2192} 3 \u{b7} 36 B \u{2192} 36 B
+  Time: step 0.00 ns (0.00%) \u{b7} branch 15.08 ms (89.90%)
+  Aggregating
+  Memory: bytes 2.70 KB
+  I/O: rows 3.00 million \u{2192} 3 (0.00%) \u{b7} 3.00 MB \u{2192} 27 B
+  Time: step 3.29 ms (42.68%) \u{b7} branch 6.48 ms (83.94%)
+  Concurrency: step 1.00/4 \u{b7} branch 1.00/4
+    Stage (partial aggregation): time 3.25 ms (42.12%) \u{b7} parallelism 1.00/1
+    Stage (final aggregation): time 50.00 us (0.63%) \u{b7} parallelism 1.00/1
+    ReadFromSystemNumbers
+    I/O: rows 0 \u{2192} 3.00 million \u{b7} 0 B \u{2192} 24.00 MB
+    Time: step 709.96 us (9.20%) \u{b7} branch 709.96 us (9.20%)
+      time 0.75 ms (9.24%) \u{b7} parallelism 0.99/1";
+        let lines: Vec<_> = text.lines().collect();
+        let plan = read_plan(&lines).unwrap();
+        let shown: Vec<_> = plan
+            .steps
+            .iter()
+            .map(|step| {
+                let measured = step.measurement.as_ref();
+                (
+                    step.plan[1].clone(),
+                    measured.and_then(|step| step.own_ms),
+                    measured.and_then(|step| step.rows),
+                )
+            })
+            .collect();
+        let name = |name: &str| Value::Text(name.into());
+        assert_eq!(
+            shown,
+            [
+                (name("Union"), None, None),
+                (name("Limit"), None, Some(3.0)),
+                (name("Aggregating"), Some(3.3), Some(3.0)),
+                (name("ReadFromSystemNumbers"), Some(0.75), Some(3e6)),
+            ]
         );
     }
 

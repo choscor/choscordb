@@ -33,7 +33,7 @@ struct SavedProfile {
     QString sshHost, sshUser, sshAuthentication, sshIdentityFile;
     QString sshIdentitySource;
     quint16 sshPort = 0;
-    QString environment, environmentLabel, color, safety;
+    QString environment, environmentLabel, color, safety, assistant;
     QString tone, tagLabel, chipLabel;
     quint32 rowLimit = 0;
 };
