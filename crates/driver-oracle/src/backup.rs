@@ -174,7 +174,8 @@ impl Catalog {
     fn rows(&self, table: &str) -> std::result::Result<BackupRows, String> {
         let mut columns = Vec::new();
         for row in Self::of(&self.columns, table) {
-            if known(row, 9) == "YES" {
+            let computed = known(row, 9) == "YES" && known(row, 3).is_empty();
+            if computed {
                 continue;
             }
             let name = known(row, 1);

@@ -59,6 +59,12 @@ fn step_time(line: &str) -> Option<f64> {
     milliseconds(time.strip_prefix("time ")?)
 }
 
+fn is_total(line: &str) -> bool {
+    ["Time: step ", "Concurrency: step "]
+        .iter()
+        .any(|start| line.starts_with(start))
+}
+
 fn rows_out(line: &str) -> Option<f64> {
     count(line.strip_prefix("rows ")?.split_once("\u{2192} ")?.1)
 }
@@ -113,6 +119,11 @@ fn read_plan(lines: &[&str]) -> Option<MeasuredSteps> {
             .position(|line| line.indent == node.indent && line.text.starts_with("I/O: "))?;
         let (about, below) = below.split_at(size);
         let (flow, below) = below.split_first()?;
+        let totals = below
+            .iter()
+            .take_while(|line| line.indent == node.indent && is_total(line.text))
+            .count();
+        let below = below.get(totals..)?;
         let times: Vec<f64> = below
             .iter()
             .map_while(|line| step_time(line.text))
@@ -184,7 +195,6 @@ pub(crate) async fn measure(client: &mut Client, statement: &str) -> Result<Meas
         .map(only)
         .collect();
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-    if read_plan(&lines).is_none() { eprintln!("DBG {lines:#?}"); }
     read_plan(&lines).ok_or_else(|| unreadable("a query plan"))
 }
 
@@ -200,6 +210,8 @@ Union
 I/O: rows 0 \u{2192} 0
   Aggregating (By city)
   I/O: rows 975.10 thousand \u{2192} 2 (0.00%) \u{b7} 19.50 MB \u{2192} 40 B
+  Time: step 8.00 ms (12.9%) \u{b7} branch 1.51 s (99.0%)
+  Concurrency: step 1.63/4 \u{b7} branch 1.00/4
     Stage (partial aggregation): time 7.50 ms (12.9%) \u{b7} parallelism 1.63/4
     Stage (final aggregation): time 500.00 us (0.0%) \u{b7} parallelism 0.99/1
     ReadFromMergeTree (default.orders)
