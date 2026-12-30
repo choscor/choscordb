@@ -101,7 +101,7 @@ pub(super) fn run(
     if uri.is_some() {
         flags |= OpenFlags::SQLITE_OPEN_URI;
     }
-    let mut db = match Db::open_with_flags(path, flags) {
+    let mut db = match Db::open_with_flags(path, flags).and_then(choscordb_sqlite_counters::quiet) {
         Ok(db) => db,
         Err(e) => {
             send_reply(ready, Err(normalize(e)));
@@ -217,6 +217,16 @@ pub(super) fn run(
                     break;
                 }
                 send_reply(r, crate::restore::restore(&mut db, &file, &requested));
+            }
+            Command::Measure(sql, r) => {
+                if !next_cancellation(&cancel) {
+                    break;
+                }
+                let stop = requested.clone();
+                hooks.interrupt_when(Some(Box::new(move || stop.load(Ordering::Acquire))));
+                let plan = crate::measure::measure(&db, &sql, &requested);
+                hooks.interrupt_when(None);
+                send_reply(r, plan);
             }
             Command::Close(r) => {
                 send_reply(r, Ok(()));

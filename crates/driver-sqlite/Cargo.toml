@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 workspace = true
 [dependencies]
 choscordb-driver-api = { path = "../driver-api" }
+choscordb-sqlite-counters = { path = "../sqlite-counters" }
 async-trait = "0.1"
 rusqlite = { version = "0.44", features = ["backup", "bundled", "column_decltype", "hooks"] }
 tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }

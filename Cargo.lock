@@ -649,6 +649,7 @@ dependencies = [
  "choscordb-result-cache",
  "choscordb-result-store",
  "choscordb-sql-language",
+ "choscordb-sqlite-counters",
  "choscordb-storage",
  "choscordb-test-inputs",
  "csv",
@@ -794,6 +795,7 @@ dependencies = [
  "async-trait",
  "choscordb-driver-api",
  "oracle",
+ "roxmltree",
  "tokio",
 ]
 
@@ -821,6 +823,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
+ "choscordb-sqlite-counters",
  "rusqlite",
  "serde_json",
  "tempfile",
@@ -918,10 +921,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "choscordb-sqlite-counters"
+version = "0.3.1"
+dependencies = [
+ "rusqlite",
+]
+
+[[package]]
 name = "choscordb-storage"
 version = "0.1.0"
 dependencies = [
  "choscordb-driver-api",
+ "choscordb-sqlite-counters",
  "flate2",
  "rusqlite",
  "serde",

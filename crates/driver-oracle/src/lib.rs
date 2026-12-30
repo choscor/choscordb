@@ -5,6 +5,7 @@ mod descriptor;
 mod error;
 mod explain;
 mod graph;
+mod measure;
 mod metadata;
 mod object;
 mod session;
@@ -14,9 +15,9 @@ mod value;
 use async_trait::async_trait;
 use choscordb_driver_api::{
     CancelHandle, CancelSignal, Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities,
-    DriverError, ErrorKind, MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions,
-    QuerySummary, Result, ResultCursor, Row, SchemaObject, Secret, ServerAddress, SessionOpener,
-    TcpRoute, TcpRouteOptions,
+    DriverError, ErrorKind, MeasuredPlanFormat, MeasuredSteps, MetadataPage, ObjectDataTime,
+    ObjectGraph, ObjectId, QueryOptions, QuerySummary, Result, ResultCursor, Row, SchemaObject,
+    Secret, ServerAddress, SessionOpener, TcpRoute, TcpRouteOptions,
 };
 use cursor::{OracleCursor, Rows, Settings, Shape};
 use error::{closed, from_oracle, worker_failed};
@@ -55,6 +56,9 @@ impl DatabaseDriver for OracleDriver {
     }
     fn capabilities(&self) -> DriverCapabilities {
         capabilities()
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::DriverSteps)
     }
     async fn connect(&self, options: ConnectionOptions) -> Result<Box<dyn Connection>> {
         connect(options, false).await
@@ -417,6 +421,12 @@ impl Connection for OracleConnection {
     async fn explain_plan_rows(&mut self, statement: &str) -> Result<Option<Vec<Row>>> {
         let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
         explain::explain_plan_rows(self.conn()?, &cancel, statement)
+            .await
+            .map(Some)
+    }
+    async fn measure_plan(&mut self, statement: &str) -> Result<Option<MeasuredSteps>> {
+        let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
+        measure::measure(self.conn()?, &cancel, statement)
             .await
             .map(Some)
     }
