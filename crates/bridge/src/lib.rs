@@ -59,11 +59,13 @@ pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
 mod closing_question;
+mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
 pub use closing_question::{close_connections_question, disconnect_question};
+pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -86,12 +88,12 @@ pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
-    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    plan_presentation, plan_transition, profile_form_transition, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
+    panel_observation, panel_presentation, panel_transition, pending_changes_text,
+    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -197,6 +199,7 @@ pub use update::{
         json_cell_readiness_policy,
         json_page_readiness_policy,
         json_row_readiness_policy,
+        migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
@@ -469,6 +472,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        Migration,
         SqlFile,
     }
     #[derive(Debug)]
@@ -2576,6 +2580,7 @@ pub mod ffi {
         ) -> PanelObservationDto;
         fn export_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn import_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
+        fn migration_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn sql_file_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn backup_presentation(
             state: ExportStateDto,
@@ -3144,6 +3149,15 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
+        fn migration_limits() -> Vec<String>;
+        fn migration_copies(object: &TableExportObjectDto) -> bool;
+        fn migration_error(tables: &[TableExportObjectDto]) -> String;
+        fn start_migration(
+            engine: &mut BridgeEngine,
+            source: u64,
+            target: u64,
+            tables: &[TableExportObjectDto],
+        ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(

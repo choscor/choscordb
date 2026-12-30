@@ -123,6 +123,15 @@ const RESTORE_TEXTS: TransferTexts = TransferTexts {
     failed: "The restore failed",
 };
 
+const MIGRATION_TEXTS: TransferTexts = TransferTexts {
+    preparing: "Reading the tables…",
+    running: "Copying…",
+    cancelling: "Stopping the copy and removing the new tables…",
+    complete: "The copy is complete.",
+    cancelled: "The copy stopped. The target database did not change.",
+    failed: "The copy failed",
+};
+
 fn present_transfer(state: &ExportState, detail: &str, texts: &TransferTexts) -> Presentation {
     use ExportState as S;
     match state {
@@ -151,6 +160,10 @@ pub fn present_import(state: &ExportState, detail: &str) -> Presentation {
 
 pub fn present_sql_file(state: &ExportState, detail: &str) -> Presentation {
     present_transfer(state, detail, &SQL_FILE_TEXTS)
+}
+
+pub fn present_migration(state: &ExportState, detail: &str) -> Presentation {
+    present_transfer(state, detail, &MIGRATION_TEXTS)
 }
 
 pub fn present_backup(

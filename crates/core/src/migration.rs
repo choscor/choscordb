@@ -16,6 +16,10 @@ pub struct MigrationRequest {
 }
 
 impl MigrationRequest {
+    pub fn copyable(object: &TableExportObject) -> bool {
+        object.kind == "table"
+    }
+
     pub fn error(&self) -> Option<String> {
         if self.tables.is_empty() {
             return Some("Choose one or more tables to copy.".into());
@@ -25,7 +29,7 @@ impl MigrationRequest {
                 "Copy up to {MAX_MIGRATION_TABLES} tables at a time."
             ));
         }
-        let only_tables = self.tables.iter().all(|table| table.kind == "table");
+        let only_tables = self.tables.iter().all(Self::copyable);
         (!only_tables).then(|| "Only tables can be copied to another connection.".into())
     }
 }

@@ -252,7 +252,7 @@ fn copy_type(pair: &mut Pair, catalog: &Catalog, column: &ColumnType) -> Check<O
         }
         let select = pair.copy_rows.clone();
         return match rows(&mut pair.engine, pair.target, &select) {
-            Ok(_) => Err("a refused copy left its table".into()),
+            Ok(_) => Err(format!("a refused copy left its table: {}", error.message)),
             Err(_) => Ok(Some(error.message.clone())),
         };
     }

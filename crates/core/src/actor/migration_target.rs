@@ -123,7 +123,7 @@ struct Target<'a> {
     sent: Vec<u64>,
     emptied: BTreeMap<String, u64>,
     saved: Option<SavedSession>,
-    reported: tokio::time::Instant,
+    reported: Option<tokio::time::Instant>,
 }
 
 impl Target<'_> {
@@ -308,10 +308,11 @@ impl Target<'_> {
     }
 
     async fn report(&mut self, table: &str, index: usize) {
-        if self.reported.elapsed() < PROGRESS_INTERVAL {
+        let recent = |at: tokio::time::Instant| at.elapsed() < PROGRESS_INTERVAL;
+        if self.reported.is_some_and(recent) {
             return;
         }
-        self.reported = tokio::time::Instant::now();
+        self.reported = Some(tokio::time::Instant::now());
         let event = Event::MigrationProgress {
             run: self.run,
             table: table.to_owned(),
@@ -527,7 +528,7 @@ pub(super) async fn run(
         sent: Vec::new(),
         emptied: BTreeMap::new(),
         saved: None,
-        reported: tokio::time::Instant::now(),
+        reported: None,
     };
     let (phase, failure, undo_failure) = target.perform().await;
     target.messages = None;

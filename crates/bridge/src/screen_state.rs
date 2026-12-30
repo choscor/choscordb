@@ -358,6 +358,12 @@ pub fn import_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::Pre
     }
 }
 
+pub fn migration_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::PresentationDto {
+    transfer_presentation(state, |state| {
+        choscordb_core::export_machine::present_migration(state, detail)
+    })
+}
+
 pub fn sql_file_presentation(state: ffi::ExportStateDto, detail: &str) -> ffi::PresentationDto {
     match export_state(state) {
         Ok(state) => presentation(export_machine::present_sql_file(&state, detail)),

@@ -645,6 +645,37 @@ pub fn event(
             error(&mut e, err);
             "backup_failed"
         }
+        Event::MigrationProgress {
+            run,
+            table,
+            completed,
+            total,
+            rows,
+        } => {
+            e.id = pack(run);
+            e.object = table;
+            e.exported_tables = completed;
+            e.export_table_total = total;
+            e.exported_rows = rows;
+            "migration_progress"
+        }
+        Event::MigrationFinished {
+            run,
+            tables,
+            rows,
+            notes,
+        } => {
+            e.id = pack(run);
+            e.exported_tables = tables;
+            e.exported_rows = rows;
+            e.warnings = notes;
+            "migration_finished"
+        }
+        Event::MigrationFailed { run, error: err } => {
+            e.id = pack(run);
+            error(&mut e, err);
+            "migration_failed"
+        }
         Event::TableImportProgress {
             import,
             rows,
