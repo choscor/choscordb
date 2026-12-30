@@ -147,14 +147,17 @@ class WorkspaceShortcutsTest : public QObject {
         }
         QCOMPARE(titles, QStringList({"File", "Edit", "View", "Query", "Rows", "Database", "Window",
                                       "Help"}));
-        QCOMPARE(menus["File"],
-                 QStringList({"newQuery", "newConnection", "command_open_sql_file", "-", "saveSql",
-                              "saveSqlAs", "-", "command_export_result", "-", "closeWorkspaceTab",
-                              "closeOtherTabs", "-", "preferences", "-", "quit"}));
+        QCOMPARE(menus["File"], QStringList({"newQuery", "newConnection", "newFolder",
+                                             "command_open_sql_file", "-", "saveSql", "saveSqlAs",
+                                             "-", "command_export_result", "-", "closeWorkspaceTab",
+                                             "closeOtherTabs", "-", "preferences", "-", "quit"}));
         QCOMPARE(menus["Edit"],
                  QStringList({"command_undo", "command_redo", "-", "command_cut", "command_copy",
-                              "command_paste", "command_select_all", "-", "command_find",
-                              "command_replace", "command_find_next", "command_find_previous"}));
+                              "command_paste", "command_select_all", "-",
+                              "command_select_next_occurrence", "command_select_all_occurrences",
+                              "command_add_cursor_above", "command_add_cursor_below", "-",
+                              "command_find", "command_replace", "command_find_next",
+                              "command_find_previous"}));
         auto view = menus["View"];
         view.removeAll("openDesignSystemPreview");
         if (view.last() == "-")

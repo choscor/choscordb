@@ -10,6 +10,7 @@
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
 #include "toast_checks.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -22,7 +23,6 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -45,7 +45,7 @@ void ModernUiTest::sidebarConnectionDoesNotColorUnavailableSqlTargetFooter() {
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
     auto* theme = window.findChild<choscordb::design::ThemeManager*>();
     auto* footer = window.findChild<QWidget*>("sqlResultFooter");
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     QVERIFY(editor && workspace && theme && footer && profiles);
     editor->setConnectionTarget(quint64{0xF00D}, "Unavailable target");
     QCOMPARE(footer->palette().color(QPalette::Window),
@@ -59,7 +59,7 @@ void ModernUiTest::sidebarConnectionDoesNotColorUnavailableSqlTargetFooter() {
     QTRY_COMPARE(profiles->count(), 1);
     QSignalSpy opened(workspace, &choscordb::QueryWorkspace::connectionReady);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      profiles->visualItemRect(profiles->item(0)).center());
+                      profiles->visualItemRect(profiles->connectionItem(0)).center());
     QTRY_COMPARE(opened.count(), 1);
     QTRY_VERIFY(window.browsingConnection().has_value());
     QVERIFY(editor->connectionTarget() == quint64{0xF00D});
@@ -111,7 +111,7 @@ void ModernUiTest::savedProfileSelectionKeepsEditorTargetAndShowsMultipleTrees()
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* tree = window.findChild<QTreeView*>("databaseNavigator");
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     QVERIFY(workspace && profiles && tree && tabs);
@@ -131,9 +131,9 @@ void ModernUiTest::savedProfileSelectionKeepsEditorTargetAndShowsMultipleTrees()
     QTRY_COMPARE(profiles->count(), 2);
     auto click = [profiles](const QString& name) {
         for (int row = 0; row < profiles->count(); ++row)
-            if (profiles->item(row)->text().startsWith(name)) {
+            if (profiles->connectionItem(row)->text(0).startsWith(name)) {
                 QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                                  profiles->visualItemRect(profiles->item(row)).center());
+                                  profiles->visualItemRect(profiles->connectionItem(row)).center());
                 return;
             }
     };
@@ -148,29 +148,29 @@ void ModernUiTest::savedProfileSelectionKeepsEditorTargetAndShowsMultipleTrees()
     QTRY_COMPARE(opened.count(), 2);
     QVERIFY(tree->model()->index(0, 0).data().toString().contains("Browse Alpha"));
     QVERIFY(tree->model()->index(1, 0).data().toString().contains("Browse Beta"));
-    QVERIFY(profiles->item(0)->isSelected());
-    QVERIFY(profiles->item(1)->isSelected());
+    QVERIFY(profiles->connectionItem(0)->isSelected());
+    QVERIFY(profiles->connectionItem(1)->isSelected());
     QCOMPARE(currentTarget(), editorTarget);
     click("Browse Alpha");
     QTRY_COMPARE(tree->model()->rowCount(), 1);
     QVERIFY(tree->model()->index(0, 0).data().toString().contains("Browse Beta"));
-    QVERIFY(!profiles->item(0)->isSelected());
-    QVERIFY(profiles->item(1)->isSelected());
+    QVERIFY(!profiles->connectionItem(0)->isSelected());
+    QVERIFY(profiles->connectionItem(1)->isSelected());
     QVERIFY(workspace->liveConnectionLabel(first).has_value());
     click("Browse Alpha");
     QTRY_COMPARE(tree->model()->rowCount(), 2);
     QCOMPARE(opened.count(), 2);
     QVERIFY(workspace->liveConnectionLabel(first).has_value());
-    profiles->setCurrentItem(profiles->item(1), QItemSelectionModel::NoUpdate);
+    profiles->setCurrentItem(profiles->connectionItem(1), 0, QItemSelectionModel::NoUpdate);
     profiles->setFocus();
     QTest::keyClick(profiles, Qt::Key_Return);
     QTRY_COMPARE(tree->model()->rowCount(), 1);
-    QVERIFY(profiles->item(0)->isSelected());
-    QVERIFY(!profiles->item(1)->isSelected());
-    profiles->setCurrentItem(profiles->item(0), QItemSelectionModel::NoUpdate);
+    QVERIFY(profiles->connectionItem(0)->isSelected());
+    QVERIFY(!profiles->connectionItem(1)->isSelected());
+    profiles->setCurrentItem(profiles->connectionItem(0), 0, QItemSelectionModel::NoUpdate);
     QTest::keyClick(profiles, Qt::Key_Space);
     QTRY_COMPARE(tree->model()->rowCount(), 0);
-    QVERIFY(!profiles->item(0)->isSelected());
+    QVERIFY(!profiles->connectionItem(0)->isSelected());
     click("Browse Beta");
     click("Browse Alpha");
     QTRY_COMPARE(tree->model()->rowCount(), 2);
@@ -180,8 +180,8 @@ void ModernUiTest::savedProfileSelectionKeepsEditorTargetAndShowsMultipleTrees()
     QVERIFY(workspace->adapter()->disconnectConnection(first));
     QTRY_COMPARE(tree->model()->rowCount(), 1);
     QVERIFY(tree->model()->index(0, 0).data().toString().contains("Browse Beta"));
-    QVERIFY(!profiles->item(0)->isSelected());
-    QVERIFY(profiles->item(1)->isSelected());
+    QVERIFY(!profiles->connectionItem(0)->isSelected());
+    QVERIFY(profiles->connectionItem(1)->isSelected());
 }
 
 void ModernUiTest::savedProfileSelectionSurvivesRefreshEditAndDeletionOnlyForExistingIds() {
@@ -192,7 +192,7 @@ void ModernUiTest::savedProfileSelectionSurvivesRefreshEditAndDeletionOnlyForExi
         choscordb::MainWindow window(nullptr, store);
         window.show();
         auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-        auto* profiles = window.findChild<QListWidget*>("savedConnections");
+        auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
         auto* tree = window.findChild<QTreeView*>("databaseNavigator");
         QVERIFY(workspace && profiles && tree);
         choscordb::SavedProfile alpha;
@@ -205,10 +205,10 @@ void ModernUiTest::savedProfileSelectionSurvivesRefreshEditAndDeletionOnlyForExi
         workspace->adapter()->saveProfile(alpha, 8120);
         workspace->adapter()->saveProfile(beta, 8121);
         QTRY_COMPARE(profiles->count(), 2);
-        auto find = [profiles](const QString& id) -> QListWidgetItem* {
+        auto find = [profiles](const QString& id) -> QTreeWidgetItem* {
             for (int row = 0; row < profiles->count(); ++row) {
-                auto* item = profiles->item(row);
-                const QVariant data = item->data(Qt::UserRole);
+                auto* item = profiles->connectionItem(row);
+                const QVariant data = item->data(0, Qt::UserRole);
                 if (data.value<choscordb::SavedProfile>().id == id)
                     return item;
             }
@@ -227,23 +227,23 @@ void ModernUiTest::savedProfileSelectionSurvivesRefreshEditAndDeletionOnlyForExi
         QVERIFY(find(beta.id)->isSelected());
         beta.name = "Edited Beta";
         workspace->adapter()->saveProfile(beta, 8122);
-        QTRY_VERIFY(find(beta.id) && find(beta.id)->text() == "Edited Beta");
+        QTRY_VERIFY(find(beta.id) && find(beta.id)->text(0) == "Edited Beta");
         QVERIFY(find(alpha.id)->isSelected());
         QVERIFY(find(beta.id)->isSelected());
         workspace->adapter()->deleteProfile(alpha.id, 8123);
         QTRY_COMPARE(profiles->count(), 1);
-        const QVariant remaining = profiles->item(0)->data(Qt::UserRole);
+        const QVariant remaining = profiles->connectionItem(0)->data(0, Qt::UserRole);
         QCOMPARE(remaining.value<choscordb::SavedProfile>().id, beta.id);
-        QVERIFY(profiles->item(0)->isSelected());
+        QVERIFY(profiles->connectionItem(0)->isSelected());
         QTRY_COMPARE(tree->model()->rowCount(), 1);
         QVERIFY(tree->model()->index(0, 0).data().toString().contains("Edited Beta"));
     }
     choscordb::MainWindow restarted(nullptr, store);
     restarted.show();
-    auto* profiles = restarted.findChild<QListWidget*>("savedConnections");
+    auto* profiles = restarted.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* tree = restarted.findChild<QTreeView*>("databaseNavigator");
     QTRY_COMPARE(profiles->count(), 1);
-    QVERIFY(!profiles->item(0)->isSelected());
+    QVERIFY(!profiles->connectionItem(0)->isSelected());
     QCOMPARE(tree->model()->rowCount(), 0);
 }
 
@@ -251,7 +251,7 @@ void ModernUiTest::failedSidebarOpenShowsReasonAndClearsBrowseSelection() {
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     QVERIFY(workspace && profiles);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -262,19 +262,19 @@ void ModernUiTest::failedSidebarOpenShowsReasonAndClearsBrowseSelection() {
     workspace->adapter()->saveProfile(profile, 8103);
     QTRY_COMPARE(profiles->count(), 1);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      profiles->visualItemRect(profiles->item(0)).center());
+                      profiles->visualItemRect(profiles->connectionItem(0)).center());
     QTRY_VERIFY(toastMessage(&window).contains("Broken Sidebar"));
     QVERIFY(toastMessage(&window).contains("unable to open", Qt::CaseInsensitive));
     QVERIFY(!toastMessage(&window).contains("notices"));
     QVERIFY(!window.browsingConnection().has_value());
-    QVERIFY(!profiles->item(0)->isSelected());
+    QVERIFY(!profiles->connectionItem(0)->isSelected());
 }
 
 void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* tree = window.findChild<QTreeView*>("databaseNavigator");
     QVERIFY(workspace && profiles && tree);
     QTemporaryDir directory;
@@ -292,9 +292,9 @@ void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
     QTRY_COMPARE(profiles->count(), 2);
     auto click = [profiles](const QString& name) {
         for (int row = 0; row < profiles->count(); ++row)
-            if (profiles->item(row)->text().startsWith(name)) {
+            if (profiles->connectionItem(row)->text(0).startsWith(name)) {
                 QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                                  profiles->visualItemRect(profiles->item(row)).center());
+                                  profiles->visualItemRect(profiles->connectionItem(row)).center());
                 return;
             }
     };
@@ -304,9 +304,11 @@ void ModernUiTest::failedSidebarOpenRestoresLastSuccessfulProfile() {
     click("Invalid Browse");
     QTRY_VERIFY(toastMessage(&window).contains("Invalid Browse"));
     QCOMPARE(window.browsingConnection(), std::optional<quint64>(validId));
-    auto* validItem = profiles->item(0)->text().startsWith("Valid Browse") ? profiles->item(0)
-                                                                           : profiles->item(1);
-    auto* invalidItem = validItem == profiles->item(0) ? profiles->item(1) : profiles->item(0);
+    auto* validItem = profiles->connectionItem(0)->text(0).startsWith("Valid Browse")
+                          ? profiles->connectionItem(0)
+                          : profiles->connectionItem(1);
+    auto* invalidItem = validItem == profiles->connectionItem(0) ? profiles->connectionItem(1)
+                                                                 : profiles->connectionItem(0);
     QVERIFY(validItem->isSelected());
     QVERIFY(!invalidItem->isSelected());
     QTRY_COMPARE(tree->model()->rowCount(), 1);
@@ -317,7 +319,7 @@ void ModernUiTest::rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason() {
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* tree = window.findChild<QTreeView*>("databaseNavigator");
     QVERIFY(workspace && profiles && tree);
     QSignalSpy opened(workspace, &choscordb::QueryWorkspace::connectionReady);
@@ -333,9 +335,9 @@ void ModernUiTest::rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason() {
     QTRY_COMPARE(profiles->count(), 2);
     auto click = [profiles](const QString& name) {
         for (int row = 0; row < profiles->count(); ++row)
-            if (profiles->item(row)->text() == name) {
+            if (profiles->connectionItem(row)->text(0) == name) {
                 QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                                  profiles->visualItemRect(profiles->item(row)).center());
+                                  profiles->visualItemRect(profiles->connectionItem(row)).center());
                 return;
             }
     };
@@ -354,8 +356,8 @@ void ModernUiTest::rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason() {
     QCOMPARE(window.browsingConnection(), std::optional<quint64>(first));
     QCOMPARE(tree->model()->rowCount(), 1);
     QCOMPARE(opened.count(), 1);
-    QVERIFY(profiles->item(0)->isSelected());
-    QVERIFY(!profiles->item(1)->isSelected());
+    QVERIFY(profiles->connectionItem(0)->isSelected());
+    QVERIFY(!profiles->connectionItem(1)->isSelected());
     workspace->setExternalWork(false);
 }
 
@@ -366,7 +368,7 @@ void ModernUiTest::removedPendingSidebarOpenCannotRestoreItsRoot() {
     theme->setReducedMotion(false);
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     auto* tree = window.findChild<QTreeView*>("databaseNavigator");
     auto* filter = window.findChild<QLineEdit*>("navigatorFilter");
     auto* section = window.findChild<QWidget*>("sidebarObjectsSection");
@@ -389,7 +391,7 @@ void ModernUiTest::removedPendingSidebarOpenCannotRestoreItsRoot() {
     QSignalSpy opened(workspace, &choscordb::QueryWorkspace::connectionReady);
     auto click = [profiles](int row) {
         QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                          profiles->visualItemRect(profiles->item(row)).center());
+                          profiles->visualItemRect(profiles->connectionItem(row)).center());
     };
     click(0);
     QTRY_COMPARE(opened.count(), 1);
@@ -408,10 +410,10 @@ void ModernUiTest::removedPendingSidebarOpenCannotRestoreItsRoot() {
     QVERIFY(!toast->text().contains("Search", Qt::CaseInsensitive));
     click(1);
     QCOMPARE(tree->model()->rowCount(), 1);
-    QVERIFY(!profiles->item(1)->isSelected());
+    QVERIFY(!profiles->connectionItem(1)->isSelected());
     QTRY_COMPARE(opened.count(), 2);
     QCOMPARE(tree->model()->rowCount(), 1);
-    QVERIFY(!profiles->item(1)->isSelected());
+    QVERIFY(!profiles->connectionItem(1)->isSelected());
     QVERIFY(busy->isHidden());
     click(1);
     QTRY_COMPARE(tree->model()->rowCount(), 2);
@@ -422,7 +424,7 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     choscordb::SavedProfile profile;
     profile.id = "alpha";
     profile.name = "Alpha";
@@ -432,10 +434,10 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
     profile.name = "Beta";
     workspace->adapter()->saveProfile(profile, 992);
     QTRY_COMPARE(profiles->count(), 2);
-    QListWidgetItem* chosen = nullptr;
+    QTreeWidgetItem* chosen = nullptr;
     for (int i = 0; i < profiles->count(); ++i)
-        if (profiles->item(i)->text().startsWith("Beta"))
-            chosen = profiles->item(i);
+        if (profiles->connectionItem(i)->text(0).startsWith("Beta"))
+            chosen = profiles->connectionItem(i);
     QVERIFY(chosen);
     QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
     const auto position = profiles->visualItemRect(chosen).center();
@@ -462,7 +464,7 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
     QTRY_COMPARE(profiles->count(), 3);
     bool found = false;
     for (int i = 0; i < profiles->count(); ++i)
-        found |= profiles->item(i)->text().startsWith("Beta copy");
+        found |= profiles->connectionItem(i)->text(0).startsWith("Beta copy");
     QVERIFY(found);
     QCOMPARE(connected.count(), 0);
     window.findChild<QDialog*>("profileDialog")->reject();
@@ -472,7 +474,7 @@ void ModernUiTest::sidebarFiltersWaitForTypingAndHaveAClearButton() {
     choscordb::MainWindow window;
     window.show();
     auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
-    auto* profiles = window.findChild<QListWidget*>("savedConnections");
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     choscordb::SavedProfile profile;
     profile.id = "filter-session";
     profile.name = "Filter Session";
@@ -481,7 +483,7 @@ void ModernUiTest::sidebarFiltersWaitForTypingAndHaveAClearButton() {
     QTRY_COMPARE(profiles->count(), 1);
     QSignalSpy opened(workspace, &choscordb::QueryWorkspace::connectionReady);
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      profiles->visualItemRect(profiles->item(0)).center());
+                      profiles->visualItemRect(profiles->connectionItem(0)).center());
     QTRY_COMPARE(opened.count(), 1);
     for (const auto* name : {"navigatorFilter", "sidebarSavedSearch", "sidebarHistorySearch"}) {
         auto* field = window.findChild<choscordb::FilterField*>(name);

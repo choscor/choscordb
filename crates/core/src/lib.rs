@@ -7,6 +7,7 @@ pub use data_directory::{
 };
 pub mod backup_machine;
 pub mod connection_machine;
+pub mod connection_url;
 mod data_search;
 pub mod data_search_machine;
 pub use data_search::{
@@ -124,7 +125,7 @@ mod query_history;
 pub mod quick_search;
 mod recovery;
 pub mod text_filter;
-pub use profiles::{CredentialUpdate, CredentialUpdates, ProfileSecrets};
+pub use profiles::{CredentialUpdate, CredentialUpdates, FolderChange, ProfileSecrets};
 pub use recovery::{
     ObjectTabContext, new_document_id, object_tab_context, parse_object_tab_context,
 };
@@ -155,10 +156,11 @@ pub use choscordb_storage::{
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
     MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
-    QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel, ShortcutCommand,
-    ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout,
-    WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
-    displaced_shortcut_defaults, result_columns_context, toggle_hidden_column,
+    ProfileFolder, QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel,
+    ShortcutCommand, ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry,
+    WorkspaceLayout, WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
+    displaced_shortcut_defaults, profile_folder_name_error, result_columns_context,
+    toggle_hidden_column,
 };
 mod store;
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};

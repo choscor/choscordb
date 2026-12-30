@@ -18,6 +18,7 @@
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
 #include "tools/preview/preview_window.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -396,7 +397,7 @@ void ModernUiTest::quickSearchHistoryContextNamesTheConnectionLikeTheSidebar() {
     saveConnect->click();
     QTRY_COMPARE(opened.count(), 1);
     QTRY_VERIFY(!dialog->isVisible());
-    auto* savedConnections = window.findChild<QListWidget*>("savedConnections");
+    auto* savedConnections = window.findChild<choscordb::ConnectionTree*>("savedConnections");
     QTRY_COMPARE(savedConnections->count(), 1);
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
     auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
@@ -423,8 +424,10 @@ void ModernUiTest::quickSearchHistoryContextNamesTheConnectionLikeTheSidebar() {
     QVERIFY2(overlay->results().first().context.startsWith(QStringLiteral("Named history · ")),
              qPrintable(overlay->results().first().context));
     overlay->reject();
-    const auto profileId =
-        savedConnections->item(0)->data(Qt::UserRole).value<choscordb::SavedProfile>().id;
+    const auto profileId = savedConnections->connectionItem(0)
+                               ->data(0, Qt::UserRole)
+                               .value<choscordb::SavedProfile>()
+                               .id;
     QSignalSpy deleted(workspace->adapter(), &choscordb::EngineAdapter::profileDeleted);
     workspace->adapter()->deleteProfile(profileId, 8848);
     QTRY_COMPARE(deleted.count(), 1);

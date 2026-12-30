@@ -163,6 +163,8 @@ pub fn object_kind_traits_policy(kind: &str) -> ffi::ObjectKindTraitsDto {
         initial_pane: traits.initial_pane.unwrap_or_default(),
         repeats_across_parents: traits.repeats_across_parents,
         schema_diagram: traits.schema_diagram,
+        group: traits.group,
+        foreign_key: traits.foreign_key,
         object_actions: traits.object_actions,
     }
 }

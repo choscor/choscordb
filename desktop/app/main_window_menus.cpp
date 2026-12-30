@@ -134,12 +134,18 @@ void MainWindow::addTabCommands() {
     auto* settings =
         addCommand("preferences", tr("Settings…"), QKeySequence("Ctrl+,"), "preferences", false);
     settings->setMenuRole(QAction::PreferencesRole);
+#ifdef Q_OS_MACOS
+    settings->setIcon(applicationMenuIcon("gear"));
+#endif
     connect(settings, &QAction::triggered, this, [this] {
         if (allowDocumentChange())
             preferences_->open(PreferencesPage::Appearance);
     });
     auto* quit = addCommand("quit", tr("Quit"), QKeySequence::Quit, "quit", false);
     quit->setMenuRole(QAction::QuitRole);
+#ifdef Q_OS_MACOS
+    quit->setIcon(applicationMenuIcon("xmark.rectangle"));
+#endif
     connect(quit, &QAction::triggered, qApp, &QApplication::closeAllWindows);
 }
 void MainWindow::addScreenCommands() {
@@ -230,6 +236,9 @@ void MainWindow::addHelpCommands() {
     recovery->menuAction()->setVisible(false);
     auto* about = addMenuItem("aboutChoscorDB", tr("About ChoscorDB"));
     about->setMenuRole(QAction::AboutRole);
+#ifdef Q_OS_MACOS
+    about->setIcon(applicationMenuIcon("info.circle"));
+#endif
     connect(about, &QAction::triggered, this, [this] {
         auto* dialog = findChild<ConfirmationDialog*>("aboutChoscorDBDialog");
         if (!dialog) {
@@ -238,6 +247,7 @@ void MainWindow::addHelpCommands() {
             dialog = new ConfirmationDialog(QMessageBox::NoIcon, tr("About ChoscorDB"), text,
                                             QMessageBox::Ok, this);
             dialog->setObjectName("aboutChoscorDBDialog");
+            dialog->showAppMark();
             dialog->setAttribute(Qt::WA_DeleteOnClose);
         }
         dialog->open();
@@ -282,6 +292,19 @@ void MainWindow::enableNumberedTabs() {
                          [this, number] { return number <= editors_->count(); }});
     enableWhileOpen(numbers, numbered);
 }
+namespace {
+QStringList cursorCommands() {
+    return {"command_select_next_occurrence", "command_select_all_occurrences",
+            "command_add_cursor_above", "command_add_cursor_below"};
+}
+QList<QStringList> editMenuCommands() {
+    return {{"command_undo", "command_redo"},
+            {"command_cut", "command_copy", "command_paste", "command_select_all"},
+            cursorCommands(),
+            {"command_find", "command_replace", "command_find_next", "command_find_previous"}};
+}
+}
+
 void MainWindow::arrangeMenus(const Ui& ui) {
     mirrorMenu(ui.rowLimit, "queryRowLimitMenu", this);
     mirrorMenu(ui.safetyLevel, "querySafetyLevelMenu", this);
@@ -304,17 +327,13 @@ void MainWindow::arrangeMenus(const Ui& ui) {
         return menu;
     };
     auto* file = fill(menuBar()->addMenu(tr("&File")), "fileMenu",
-                      {{"newQuery", "newConnection", "command_open_sql_file"},
+                      {{"newQuery", "newConnection", "newFolder", "command_open_sql_file"},
                        {"saveSql", "saveSqlAs"},
                        {"command_export_result"},
                        {"closeWorkspaceTab", "closeOtherTabs"},
                        {"preferences"},
                        {"quit"}});
-    auto* edit =
-        fill(menuBar()->addMenu(tr("&Edit")), "editMenu",
-             {{"command_undo", "command_redo"},
-              {"command_cut", "command_copy", "command_paste", "command_select_all"},
-              {"command_find", "command_replace", "command_find_next", "command_find_previous"}});
+    auto* edit = fill(menuBar()->addMenu(tr("&Edit")), "editMenu", editMenuCommands());
     auto* view = fill(menuBar()->addMenu(tr("&View")), "viewMenu",
                       {{"quickSwitch", "command_next_area", "command_previous_area"},
                        {"toggleSidebar", "focusConnections", "showSaved", "showHistory"},
@@ -356,6 +375,8 @@ void MainWindow::arrangeMenus(const Ui& ui) {
           "completeSql", "command_format_sql", "command_minify_sql", "command_toggle_line_comment",
           "command_toggle_block_comment", "command_switch_connection", "command_switch_database",
           "toggleResults"})
+        enableInTab(action(name), sqlTab);
+    for (const auto& name : cursorCommands())
         enableInTab(action(name), sqlTab);
     for (const auto* name : {"saveSql", "command_find"})
         enableInTab(action(name), anyTab);

@@ -21,13 +21,17 @@ class EditorCompletionController final : public QObject {
     void requestCompletion(bool requested = true);
   signals:
     void partialCatalog(bool partial);
+    void loadsNeeded(const QStringList& objectIds);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void dismiss();
+    void cancel();
     void launch();
+    void present(const CompletionPage& page, quint64 cursor);
+    void showItems(const CompletionPage& page, quint64 cursor);
     void accept(const QModelIndex& index);
     KindIcon kindIcon_;
     QPointer<SqlEditor> editor_;
@@ -36,8 +40,9 @@ class EditorCompletionController final : public QObject {
     QTimer* timer_;
     CompletionService service_;
     QList<QMetaObject::Connection> editorConnections_;
-    quint64 generation_ = 0, shownGeneration_ = 0, shownRevision_ = 0;
+    quint64 generation_ = 0, launchedGeneration_ = 0, shownGeneration_ = 0, shownRevision_ = 0;
     quint64 shownStart_ = 0, shownEnd_ = 0;
+    quint64 awaitedGeneration_ = std::numeric_limits<quint64>::max();
     quint64 launchedCursor_ = std::numeric_limits<quint64>::max();
     bool busy_ = false, pending_ = false, requested_ = false, inserting_ = false;
 };

@@ -7,6 +7,7 @@
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/toast_region/toast_region.h"
 #include <QHash>
+#include <QIcon>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSet>
@@ -21,6 +22,7 @@ class QTabWidget;
 class QStackedWidget;
 class QListWidget;
 class QTreeView;
+class QTreeWidgetItem;
 class QModelIndex;
 namespace choscordb {
 namespace design {
@@ -34,6 +36,7 @@ class SqlEditor;
 class TextFinder;
 class QueryWorkspace;
 class ObjectExplorer;
+class ConnectionTree;
 class SidebarSection;
 class NavigatorController;
 class PinnedTreeModel;
@@ -66,6 +69,9 @@ class MainWindow final : public QMainWindow {
   public:
     explicit MainWindow(QWidget* parent = nullptr, const QString& storagePath = {},
                         DiagnosticsService* diagnostics = nullptr);
+#ifdef Q_OS_MACOS
+    static QIcon applicationMenuIcon(const QString& symbol);
+#endif
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -124,6 +130,12 @@ class MainWindow final : public QMainWindow {
     void showConnectionPicker();
     void renderConnectionPicker();
     void connectWorkspace(const Ui& ui, const QString& storagePath);
+    void connectConnectionFolders(ConnectionTree* connections);
+    void promptConnectionFolder(const ProfileFolder& folder, const QString& profile);
+    void showConnectionFolderMenu(const ConnectionTree& connections, const QTreeWidgetItem& item,
+                                  const QPoint& position);
+    void addFolderChoices(QMenu* menu, const SavedProfile& profile);
+    quint64 trackFolderChange(const QString& failure, bool relists = true);
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
@@ -175,6 +187,7 @@ class MainWindow final : public QMainWindow {
 #ifdef Q_OS_MACOS
     void updateNativeTitleBar();
     static void keepOneFullScreenItem();
+    static void nameSettingsItem();
 #endif
     quint64 profileListToken_ = 0;
     struct PendingBrowse {
@@ -337,7 +350,12 @@ class MainWindow final : public QMainWindow {
     void searchData(quint64 connection, const QList<DataSearchPathStep>& path);
     QPointer<DataSearchDialog> dataSearch_;
     std::function<bool(const QString&)> reconnectProfile_;
-    QPointer<QListWidget> savedConnectionsList_;
+    struct FolderChange {
+        QString failure;
+        bool relists = true;
+    };
+    QHash<quint64, FolderChange> folderChanges_;
+    QPointer<ConnectionTree> savedConnectionsList_;
     std::function<void()> activateFocusedSavedProfile_;
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
     design::ThemeManager* theme_ = nullptr;

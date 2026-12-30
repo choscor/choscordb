@@ -60,6 +60,14 @@ struct SavedProfile {
     QString tone, tagLabel, chipLabel;
     quint32 rowLimit = 0;
 };
+struct ConnectionUrlFill {
+    SavedProfile profile;
+    QString password, sshSecret, notes, error;
+};
+struct ProfileFolder {
+    QString id, name;
+    bool collapsed = false;
+};
 struct SavedHistoryEntry {
     QString id, profileId, sql;
     qint64 timestamp = 0;
@@ -229,7 +237,7 @@ struct ObjectKindTraits {
     bool connection = false, column = false, diagram = false;
     int initialPane = -1;
     bool repeatsAcrossParents = false;
-    bool objectActions = false, schemaDiagram = false;
+    bool objectActions = false, schemaDiagram = false, group = false, foreignKey = false;
 };
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
@@ -646,6 +654,15 @@ class EngineAdapter final : public QObject {
     static int profileSecretMaxBytes();
     void duplicateProfile(const QString& source, const QString& name, quint64 token);
     void deleteProfile(const QString& id, quint64 token);
+    static bool connectionUrlDetected(const QString& text);
+    static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
+    static QString profileFolderNameError(const QList<ProfileFolder>& folders, const QString& id,
+                                          const QString& name);
+    void saveProfileFolder(const QString& id, const QString& name, const QString& profile,
+                           quint64 token);
+    void deleteProfileFolder(const QString& id, quint64 token);
+    void collapseProfileFolder(const QString& id, bool collapsed, quint64 token);
+    void moveProfileToFolder(const QString& profile, const QString& folder, quint64 token);
     void setProfileRowLimit(const QString& id, quint32 rowLimit, quint64 token);
     std::optional<quint64> connectProfile(const SavedProfile& profile);
     bool refreshSqlMode(quint64 connection, quint64 requestToken);
@@ -921,7 +938,9 @@ class EngineAdapter final : public QObject {
                                quint32 activeIndex);
     void workspaceSaved(quint64 token);
     void recoveryFailed(quint64 token, const QString& error);
-    void profilesReady(quint64 token, const QList<choscordb::SavedProfile>& profiles);
+    void profilesReady(quint64 token, const QList<choscordb::SavedProfile>& profiles,
+                       const QList<choscordb::ProfileFolder>& folders);
+    void profileFoldersChanged(quint64 token);
     void profileSaved(quint64 token, const choscordb::SavedProfile& profile,
                       const QString& warning);
     void profileDeleted(quint64 token, const QString& id, const QString& warning);
@@ -960,6 +979,8 @@ class EngineAdapter final : public QObject {
     void trackHistoryClears();
     bool submitRecovery(quint64 token, const std::function<Submit()>& command,
                         bool duringShutdown = false);
+    void publishProfiles(const BridgeEvent& event);
+    void finishProfileSubmit(const Submit& submitted, quint64 token);
     void finishShutdown();
     struct Private;
     const QObject* commandOwner_ = nullptr;

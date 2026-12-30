@@ -1083,6 +1083,67 @@ fn index_object(
     budget.property(&mut index, index_definition(definition))?;
     Ok(index)
 }
+fn foreign_key_properties(
+    db: &Connection,
+    budget: &mut Budget,
+    obj: &mut SchemaObject,
+    [schema, table, key, column]: [&String; 4],
+) -> Result<()> {
+    let (target, referenced, update, delete): (String, Option<String>, String, String) = db.query_row("SELECT \"table\",\"to\",on_update,on_delete FROM pragma_foreign_key_list(?1,?2) WHERE id=?3 AND \"from\"=?4", params![table,schema,key.parse::<i64>().map_err(|_| DriverError::new(ErrorKind::InvalidInput,"Invalid foreign key identifier"))?,column], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(normalize)?;
+    budget.available(obj, "Columns", quote(&obj.name))?;
+    budget.available(
+        obj,
+        "References",
+        format!(
+            "{}.{} ({})",
+            quote(schema),
+            quote(&target),
+            referenced
+                .map(|v| quote(&v))
+                .unwrap_or_else(|| "Primary key".into())
+        ),
+    )?;
+    budget.available(obj, "On update", update)?;
+    budget.available(obj, "On delete", delete)?;
+    if let Some(definition) = foreign_key_definition(db, schema, table, key)? {
+        budget.available(obj, "Definition", definition)?;
+    }
+    Ok(())
+}
+fn foreign_key_definition(
+    db: &Connection,
+    schema: &str,
+    table: &str,
+    key: &str,
+) -> Result<Option<String>> {
+    let mut statement = db
+        .prepare(
+            "SELECT k.\"table\",k.\"from\",coalesce(k.\"to\",(SELECT name FROM pragma_table_info(k.\"table\",?2) WHERE pk=k.seq+1)) FROM pragma_foreign_key_list(?1,?2) k WHERE CAST(k.id AS TEXT)=?3 ORDER BY k.seq",
+        )
+        .map_err(normalize)?;
+    let mut rows = statement
+        .query(params![table, schema, key])
+        .map_err(normalize)?;
+    let (mut target, mut columns, mut targets) = (String::new(), Vec::new(), Vec::new());
+    while let Some(row) = rows.next().map_err(normalize)? {
+        target = row.get(0).map_err(normalize)?;
+        columns.push(quote(&row.get::<_, String>(1).map_err(normalize)?));
+        let Some(column) = row.get::<_, Option<String>>(2).map_err(normalize)? else {
+            return Ok(None);
+        };
+        targets.push(quote(&column));
+    }
+    if columns.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "FOREIGN KEY ({}) REFERENCES {}.{} ({})",
+        columns.join(", "),
+        quote(schema),
+        quote(&target),
+        targets.join(", ")
+    )))
+}
 fn index_definition(ddl: Option<String>) -> MetadataProperty {
     match ddl {
         Some(ddl) => MetadataProperty::available("Definition", ddl),
@@ -1404,22 +1465,7 @@ fn load_inner(db: &Connection, parent: Option<ObjectId>) -> Result<Vec<SchemaObj
                         budget.property(obj, index_definition(ddl))?;
                     }
                     ObjectKind::ForeignKey => {
-                        let (target, column, update, delete): (String, Option<String>, String, String) = db.query_row("SELECT \"table\",\"to\",on_update,on_delete FROM pragma_foreign_key_list(?1,?2) WHERE id=?3 AND \"from\"=?4", params![table,schema,p[3].parse::<i64>().map_err(|_| DriverError::new(ErrorKind::InvalidInput,"Invalid foreign key identifier"))?,p[4]], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(normalize)?;
-                        budget.available(obj, "Columns", quote(&obj.name))?;
-                        budget.available(
-                            obj,
-                            "References",
-                            format!(
-                                "{}.{} ({})",
-                                quote(schema),
-                                quote(&target),
-                                column
-                                    .map(|v| quote(&v))
-                                    .unwrap_or_else(|| "Primary key".into())
-                            ),
-                        )?;
-                        budget.available(obj, "On update", update)?;
-                        budget.available(obj, "On delete", delete)?;
+                        foreign_key_properties(db, &mut budget, obj, [schema, table, &p[3], &p[4]])?
                     }
                     ObjectKind::PrimaryKey => budget.available(obj, "Columns", quote(&obj.name))?,
                     _ => {}

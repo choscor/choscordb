@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Suggestions in the SQL editor now understand the query. After an alias such as `c.`, they list only the columns of that table. After `JOIN` and `ON`, they write the join condition from the foreign keys.
+- A query can have parameters, such as `WHERE id = :id`. ChoscorDB asks for the values before it runs the query, and it remembers them until you close the app.
+- The SQL editor has several cursors. Edit has Select next occurrence, Select all occurrences, Add cursor above and Add cursor below. Ctrl+click (Command+click on macOS) also adds a cursor.
 - You can now search a value across all tables of a connection: Search data in the Database menu, or Ctrl+Shift+F. The matches show as they arrive, you can cancel at any time, and each table that was not searched is in a list with the reason.
 - On Linux, the app uses about 16% less memory while you work with query results, because it returns unused memory to the system.
 - Rows in Saved queries now look the same as rows in Schema & objects.
