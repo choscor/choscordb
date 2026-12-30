@@ -68,23 +68,41 @@ void QueryWorkspace::setupStopOnFirstError() {
 }
 
 void QueryWorkspace::reportStatement(RunAllState::Event event) {
-    followRun(runAll_.report(event, querySettings_->preferences().stopOnFirstError));
+    followRun(nextRunStep(event));
 }
 
-void QueryWorkspace::followRun(const RunAllStep& step) {
+RunAllStep QueryWorkspace::nextRunStep(RunAllState::Event event) {
+    return runAll_.report(event, querySettings_->preferences().stopOnFirstError);
+}
+
+void QueryWorkspace::followRun(RunAllStep step) {
     using Effect = RunAllState::Effect;
-    if (step.effect == Effect::ReadRest)
-        return readRemainingRows(step.message);
+    while (step.effect == Effect::ReadRest || step.effect == Effect::Submit) {
+        bool accepted = false;
+        if (step.effect == Effect::ReadRest) {
+            accepted = readRemainingRows(step.message);
+            if (!accepted) {
+                showResultFailure(commandError_);
+                step = closeStatement({}, commandError_);
+            }
+        } else {
+            if (!step.message.isEmpty())
+                message(step.message);
+            accepted = submitStatement(step.statement);
+            if (!accepted)
+                step = nextRunStep(RunAllState::Event::Interrupted);
+        }
+        updateActions();
+        if (accepted)
+            return;
+    }
     if (!step.message.isEmpty())
         message(step.message);
-    if (step.effect == Effect::Submit)
-        submitStatement(step.statement);
 }
 
 void QueryWorkspace::reportMoreRows() {
     const bool running = runAll_.active();
-    const auto step = runAll_.report(RunAllState::Event::MoreRows,
-                                     querySettings_->preferences().stopOnFirstError);
+    const auto step = nextRunStep(RunAllState::Event::MoreRows);
     if (running && !runAll_.active()) {
         const auto label = runningStatementLabel_;
         recordStatementResult(tr("Some rows are not loaded."), {});
@@ -93,23 +111,26 @@ void QueryWorkspace::reportMoreRows() {
     followRun(step);
 }
 
-void QueryWorkspace::readRemainingRows(const QString& progress) {
+bool QueryWorkspace::readRemainingRows(const QString& progress) {
     busy_ = true;
     setExecutionState(QueryState::Running, progress);
-    if (!submitOwned([this] { return adapter_->readRemainingRows(*query_); }))
-        failResult(commandError_);
+    return submitOwned([this] { return adapter_->readRemainingRows(*query_); });
 }
 
-void QueryWorkspace::failResult(const QString& reason) {
+void QueryWorkspace::showResultFailure(const QString& reason) {
     busy_ = fetching_ = hasMore_ = false;
     message(reason);
     setExecutionState(QueryState::Failed, reason);
+}
+
+void QueryWorkspace::failResult(const QString& reason) {
+    showResultFailure(reason);
     finishStatement({}, reason);
     updateActions();
 }
 
-void QueryWorkspace::submitStatement(const RunAllStatement& next) {
-    const auto connection = *queryConnection_;
+bool QueryWorkspace::submitStatement(const RunAllStatement& next) {
+    const auto connection = queryConnection_.value_or(0);
     clearViewState();
     const auto limited = EngineAdapter::applyRowLimit(
         next.sql, connectionRowLimits_.value(connection), driverForConnection(connection),
@@ -134,12 +155,10 @@ void QueryWorkspace::submitStatement(const RunAllStatement& next) {
     executionFinished_ = !query_.has_value();
     cancellationPending_ = false;
     applyExecutionEvent(busy_ ? QueryEvent::Submit : QueryEvent::Fail, QString{});
-    if (!busy_) {
+    if (!busy_)
         message(EngineAdapter::failureMessage(tr("Could not submit the query"), commandError_,
                                               RecoveryHint::RetryQuery));
-        reportStatement(RunAllState::Event::Interrupted);
-    }
-    updateActions();
+    return busy_;
 }
 
 QString QueryWorkspace::resultSetLabel() const {
@@ -170,8 +189,7 @@ void QueryWorkspace::continueResultSets(const QString& outcome) {
     const auto query = *query_;
     runningStatementLabel_ = resultSetLabel();
     recordStatementResult(outcome, {});
-    const auto step = runAll_.report(RunAllState::Event::NextResult,
-                                     querySettings_->preferences().stopOnFirstError);
+    const auto step = nextRunStep(RunAllState::Event::NextResult);
     const auto next = step.effect == RunAllState::Effect::OpenNextResult
                           ? adapter_->nextResultSet(query)
                           : std::nullopt;
@@ -196,6 +214,10 @@ void QueryWorkspace::continueResultSets(const QString& outcome) {
 }
 
 void QueryWorkspace::finishStatement(const QString& outcome, const QString& error) {
+    followRun(closeStatement(outcome, error));
+}
+
+RunAllStep QueryWorkspace::closeStatement(const QString& outcome, const QString& error) {
     using Event = RunAllState::Event;
     if (!resultSetStatement_.isEmpty()) {
         if (!runningStatementLabel_.isEmpty())
@@ -205,9 +227,8 @@ void QueryWorkspace::finishStatement(const QString& outcome, const QString& erro
     }
     recordStatementResult(outcome, error);
     if (!queryAvailable())
-        reportStatement(Event::Interrupted);
-    else
-        reportStatement(error.isEmpty() ? Event::Succeeded : Event::Failed);
+        return nextRunStep(Event::Interrupted);
+    return nextRunStep(error.isEmpty() ? Event::Succeeded : Event::Failed);
 }
 
 void QueryWorkspace::showStatementResult(int index) {
