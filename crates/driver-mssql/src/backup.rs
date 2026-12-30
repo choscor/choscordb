@@ -11,7 +11,7 @@ use choscordb_driver_api::{
 };
 use std::collections::{HashMap, HashSet};
 
-const SCOPE: &str = "SELECT DB_NAME(), HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), CASE WHEN EXISTS (SELECT 1 FROM sys.columns c JOIN sys.objects o ON o.object_id = c.object_id WHERE o.type = 'U' AND c.is_masked = 1) THEN HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'UNMASK') ELSE 1 END";
+const SCOPE: &str = "SELECT DB_NAME(), HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), CASE WHEN EXISTS (SELECT 1 FROM sys.columns c JOIN sys.objects o ON o.object_id = c.object_id WHERE o.type = 'U' AND c.is_masked = 1) THEN HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'UNMASK') ELSE 1 END, CASE WHEN EXISTS (SELECT 1 FROM sys.sql_expression_dependencies WHERE referenced_database_name = DB_NAME()) OR EXISTS (SELECT 1 FROM sys.synonyms WHERE PARSENAME(base_object_name, 3) = DB_NAME() AND PARSENAME(base_object_name, 4) IS NULL) THEN 1 ELSE 0 END";
 const SCHEMAS: &str = "SELECT s.name FROM sys.schemas s WHERE s.schema_id > 4 AND s.schema_id < 16384 AND (EXISTS (SELECT 1 FROM sys.objects o WHERE o.schema_id = s.schema_id) OR EXISTS (SELECT 1 FROM sys.types t WHERE t.schema_id = s.schema_id)) ORDER BY s.name";
 const TYPES: &str = "SELECT SCHEMA_NAME(c.schema_id), c.name, c.is_nullable, CASE WHEN c.is_table_type = 1 OR c.is_assembly_type = 1 THEN 1 ELSE 0 END, TYPE_NAME(c.system_type_id), c.max_length, c.precision, c.scale FROM sys.types c WHERE c.is_user_defined = 1 ORDER BY 1, 2";
 const OBJECTS: &str = "SELECT o.object_id, SCHEMA_NAME(o.schema_id), o.name, RTRIM(o.type), CASE WHEN m.object_id IS NOT NULL AND m.definition IS NULL THEN 1 ELSE 0 END, CASE WHEN g.is_disabled = 1 THEN 1 ELSE 0 END, OBJECT_SCHEMA_NAME(NULLIF(o.parent_object_id, 0)), OBJECT_NAME(NULLIF(o.parent_object_id, 0)), y.base_object_name FROM sys.objects o LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id LEFT JOIN sys.triggers g ON g.object_id = o.object_id LEFT JOIN sys.synonyms y ON y.object_id = o.object_id WHERE o.is_ms_shipped = 0 AND o.type NOT IN ('C', 'D', 'F', 'PK', 'UQ', 'IT', 'S', 'SQ', 'TT') ORDER BY CASE RTRIM(o.type) WHEN 'SN' THEN 0 WHEN 'SO' THEN 1 WHEN 'U' THEN 2 WHEN 'V' THEN 3 ELSE 4 END, 2, 3";
@@ -139,6 +139,7 @@ impl Script<'_> {
                 ));
             }
         }
+        self.script.names_scope = yes(values.next());
         Ok(())
     }
 

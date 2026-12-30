@@ -246,6 +246,11 @@ fn backup_column(name: &str, row: &Texts) -> Option<BackupColumn> {
     Some(column)
 }
 
+fn names_schema(sql: &str, schema: &str) -> bool {
+    let plain = format!("{}.", schema.to_uppercase());
+    sql.contains(&format!("{}.", quote(schema))) || sql.to_uppercase().contains(&plain)
+}
+
 struct Writer<'a> {
     conn: &'a oracle::Connection,
     catalog: &'a Catalog,
@@ -467,6 +472,9 @@ fn write(conn: &oracle::Connection, catalog: &Catalog) -> oracle::Result<BackupS
     }
     writer.script.objects.append(&mut writer.late);
     writer.script.objects.extend(catalog.check_synonyms());
+    let schema = &catalog.names.1;
+    let mut statements = writer.script.objects.iter().flat_map(|item| &item.create);
+    writer.script.names_scope = statements.any(|sql| names_schema(sql, schema));
     Ok(writer.script)
 }
 
@@ -488,4 +496,23 @@ pub(crate) async fn load(
     let script = script?;
     reset?;
     Ok(script)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_statement_that_names_its_schema_is_found() {
+        for sql in [
+            "CREATE TABLE \"T\" (\"A\" NUMBER DEFAULT \"SHOP\".\"S\".\"NEXTVAL\")",
+            "CREATE PROCEDURE p AS BEGIN shop.q; END;",
+        ] {
+            assert!(names_schema(sql, "SHOP"), "{sql}");
+        }
+        assert!(!names_schema(
+            "CREATE TABLE \"SHOP\" (\"A\" NUMBER)",
+            "SHOP"
+        ));
+    }
 }

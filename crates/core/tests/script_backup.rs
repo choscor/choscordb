@@ -396,7 +396,7 @@ fn a_backup_goes_only_to_the_same_product_and_place() {
     let error = other.restore(&[]).unwrap_err();
     assert_eq!(
         error.message,
-        "A view or a table in this backup names the database STORE. Connect to a database with that name. The connection uses SHOP. The database did not change."
+        "A part of this backup names the schema STORE. Restore into a schema with that name. The connection uses SHOP. The database did not change."
     );
     std::fs::write(&file, "CREATE TABLE people").unwrap();
     let error = oracle.restore(&[]).unwrap_err();

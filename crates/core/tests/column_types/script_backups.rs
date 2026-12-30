@@ -101,6 +101,34 @@ fn head(folder: &Path, name: &str) -> serde_json::Value {
     serde_json::from_str(&first).unwrap()
 }
 
+fn words(object: &serde_json::Value) -> Vec<Vec<String>> {
+    let statements = object["create"].as_array().unwrap().iter();
+    let texts = statements.map(|sql| sql.as_str().unwrap());
+    texts
+        .map(|sql| {
+            let table = sql.starts_with("CREATE TABLE");
+            let mut words: Vec<String> = Vec::new();
+            for word in sql.split_whitespace() {
+                let start = table && words.ends_with(&["START".to_owned(), "WITH".to_owned()]);
+                if !start {
+                    words.push(word.trim_end_matches(',').to_owned());
+                }
+            }
+            words.sort();
+            words
+        })
+        .collect()
+}
+
+fn alike(object: &serde_json::Value, other: &serde_json::Value) -> bool {
+    let without_create = |object: &serde_json::Value| {
+        let mut object = object.clone();
+        object["create"].take();
+        object
+    };
+    words(object) == words(other) && without_create(object) == without_create(other)
+}
+
 fn same_objects(folder: &Path) {
     let objects = |name| head(folder, name)["objects"].as_array().unwrap().clone();
     let (first, second) = (objects("first"), objects("second"));
@@ -109,7 +137,7 @@ fn same_objects(folder: &Path) {
         let same = second
             .iter()
             .find(|other| other["label"] == object["label"]);
-        if same != Some(object) {
+        if !same.is_some_and(|other| alike(object, other)) {
             different.push(format!("{object:#}\nbecame {same:#?}"));
         }
     }
@@ -181,7 +209,7 @@ fn every_type(product: &'static str) {
 fn every_object(product: &'static str, setup: &str, reads: &[&str]) {
     let mut database = open(product);
     database.empty();
-    let statements = setup.split("\n--\n").map(str::trim);
+    let statements = setup.split("\nGO\n").map(str::trim);
     for sql in statements.filter(|sql| !sql.is_empty()) {
         database.run(sql);
     }

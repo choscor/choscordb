@@ -120,8 +120,13 @@ impl Target<'_, '_> {
         let row = first_row(&mut **connection, scope_query(product.driver), stops).await?;
         let scope = cell_text(row.first())?;
         if self.head.names_scope && scope != self.head.scope {
+            let place = if product.driver == GridEditDriver::Oracle {
+                "schema"
+            } else {
+                "database"
+            };
             return Err(refused(format!(
-                "A view or a table in this backup names the database {}. Connect to a database with that name. The connection uses {scope}.",
+                "A part of this backup names the {place} {}. Restore into a {place} with that name. The connection uses {scope}.",
                 self.head.scope
             )));
         }
