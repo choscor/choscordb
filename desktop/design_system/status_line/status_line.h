@@ -24,7 +24,7 @@ class StatusLine final : public QWidget {
     Q_OBJECT
   public:
     explicit StatusLine(QWidget* parent = nullptr);
-    enum class State { Neutral, Success, Error };
+    enum class State { Neutral, Success, Error, Warning };
     void setState(State state);
     struct Fields {
         QLabel* source = nullptr;

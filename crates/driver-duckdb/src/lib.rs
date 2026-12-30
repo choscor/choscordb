@@ -1,3 +1,5 @@
+mod search;
+pub use search::DuckDbSearch;
 mod catalog;
 mod confined;
 mod copy;
@@ -111,6 +113,9 @@ fn open_database(
 impl DatabaseDriver for DuckDbDriver {
     fn id(&self) -> &'static str {
         "duckdb"
+    }
+    fn search_dialect(&self) -> Option<&'static dyn choscordb_driver_api::SearchDialect> {
+        Some(&DuckDbSearch)
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::DuckDbStructure)

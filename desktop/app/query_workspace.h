@@ -143,6 +143,7 @@ class QueryWorkspace final : public QObject {
     void exportResult();
     bool canStepPage(bool next) const;
     bool canExport() const;
+    void copyTables(quint64 connection, const QList<TableExportObject>& tables);
     void backupDatabase(std::optional<quint64> connection, bool restore);
     void showProfiles(const QString& profileId = {});
     void manageSavedProfile(const QString& profileId, const QString& action);
@@ -198,6 +199,7 @@ class QueryWorkspace final : public QObject {
     void connectionReady(quint64 connection);
     void databaseSwitched(quint64 connection);
     void databaseRestored(quint64 connection);
+    void tablesCopied(quint64 connection);
     void gridShortcutsChanged();
     void connectionNotice(const QString& notice);
     void documentTargetChanged();

@@ -189,6 +189,13 @@ const RESTORE_GATE: GateTexts = GateTexts {
     rejected: "This connection is read-only. A restore can change data.",
 };
 
+const MIGRATION_GATE: GateTexts = GateTexts {
+    title: "Copy tables?",
+    destructive: "The copy creates tables in the target database.",
+    accept: "Copy tables",
+    rejected: "The target connection is read-only. A copy creates tables.",
+};
+
 pub fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> ffi::SqlGateDto {
     gate(safety, reads_only, destructive, &STATEMENT_GATE)
 }
@@ -196,6 +203,7 @@ pub fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> 
 pub fn job_gate(safety: &str, job: ffi::GatedJobDto) -> ffi::SqlGateDto {
     match job {
         ffi::GatedJobDto::Backup => gate(safety, true, false, &BACKUP_GATE),
+        ffi::GatedJobDto::Migration => gate(safety, false, false, &MIGRATION_GATE),
         ffi::GatedJobDto::Restore => gate(safety, false, true, &RESTORE_GATE),
         _ => gate(safety, false, true, &SQL_FILE_GATE),
     }

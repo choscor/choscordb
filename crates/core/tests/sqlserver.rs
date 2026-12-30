@@ -1,12 +1,19 @@
 mod measured_plan;
 
 use choscordb_core::{ConnectionProfile, Engine, Event, ProfileConfiguration};
-use choscordb_driver_api::{PageSize, QueryOptions, Secret, TlsMode};
+use choscordb_driver_api::{PageSize, QueryOptions, SearchScope, Secret, TlsMode};
 use choscordb_sql_language::SqlDialect;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+#[path = "support/search.rs"]
+mod search;
+#[path = "support/search_columns.rs"]
+mod search_columns;
+use choscordb_core::SearchMode::{Contains, Exact};
+use search_columns::{Case, check, statement};
 
 struct Fixture {
     configuration: ProfileConfiguration,
@@ -241,4 +248,50 @@ fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
     };
     assert_eq!(columns.len(), 1);
     assert_eq!(columns[0].name, "one");
+}
+
+#[test]
+#[ignore = "requires a disposable SQL Server named by CHOSCORDB_TEST_SQLSERVER"]
+fn a_data_search_reads_each_type_and_opens_each_match() {
+    let fixture = fixture();
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![Arc::new(choscordb_driver_mssql::SqlServerDriver)],
+    )
+    .unwrap();
+    let connection = engine
+        .connect_profile(profile(fixture.configuration), Some(fixture.password))
+        .unwrap();
+    until(
+        &mut engine,
+        |event| matches!(event, Event::Connected { connection: id, .. } if *id == connection),
+    );
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.search_typed",
+        "CREATE TABLE dbo.search_typed (id int PRIMARY KEY, small smallint, amount decimal(9,2), code uniqueidentifier, day date, moment datetime2(0), doc xml, old_note text COLLATE Latin1_General_100_CI_AS, raw varbinary(9), title nvarchar(max), short varchar(20))",
+        "INSERT INTO dbo.search_typed VALUES (1, 42, 42.50, '00000000-0000-0000-0000-000000000042', '2042-01-01', '2042-01-01 00:00:00', '<a>42</a>', 'old 42', 0x42, N'Room_42''s [é]', 's42')",
+    ] {
+        statement(&mut engine, connection, sql);
+    }
+    let scope = SearchScope {
+        schema: Some("dbo".into()),
+        table: Some("search_typed".into()),
+    };
+    let cases = [
+        Case(
+            Contains,
+            "42",
+            "amount code day doc moment old_note short small title",
+        ),
+        Case(Contains, "[é]", "title"),
+        Case(Exact, "00000000-0000-0000-0000-000000000042", "code"),
+        Case(Exact, "2042-01-01", "day"),
+        Case(Contains, "ROOM_42", "title"),
+        Case(Exact, "42", "small"),
+        Case(Exact, "42.5", "amount"),
+        Case(Exact, "Room_42's", ""),
+        Case(Exact, "Room_42's [é]", "title"),
+        Case(Exact, "99999999999999999999", ""),
+    ];
+    check(&mut engine, connection, scope, &cases);
 }

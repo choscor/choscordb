@@ -6,13 +6,20 @@ use choscordb_core::{
     TableImportTarget,
 };
 use choscordb_driver_api::{
-    GridEditDriver, ImportConflict, PageSize, QueryOptions, Secret, TlsMode,
+    GridEditDriver, ImportConflict, PageSize, QueryOptions, SearchScope, Secret, TlsMode,
 };
 use choscordb_sql_language::SqlDialect;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+#[path = "support/search.rs"]
+mod search;
+#[path = "support/search_columns.rs"]
+mod search_columns;
+use choscordb_core::SearchMode::{Contains, Exact};
+use search_columns::{Case, check, statement};
 
 struct Fixture {
     configuration: ProfileConfiguration,
@@ -383,4 +390,49 @@ fn a_measured_plan_times_each_step_and_a_stop_keeps_the_connection() {
             ),
         );
     }
+}
+
+#[test]
+#[ignore = "requires a disposable ClickHouse server named by CHOSCORDB_TEST_CLICKHOUSE"]
+fn a_data_search_reads_each_type_and_opens_each_match() {
+    let fixture = fixture();
+    let mut engine = Engine::new(
+        Default::default(),
+        vec![Arc::new(choscordb_driver_clickhouse::ClickHouseDriver)],
+    )
+    .unwrap();
+    let connection = engine
+        .connect_profile(profile(fixture.configuration), Some(fixture.password))
+        .unwrap();
+    until(
+        &mut engine,
+        |event| matches!(event, Event::Connected { connection: id, .. } if *id == connection),
+    );
+    for sql in [
+        "DROP TABLE IF EXISTS search_typed",
+        "CREATE TABLE search_typed (id UInt32, small Int16, amount Decimal(9, 2), code UUID, day Date32, moment DateTime, tags Array(String), feeling Enum('happy' = 1, 'sad 42' = 2), title Nullable(String), low LowCardinality(String)) ENGINE = MergeTree ORDER BY id",
+        "INSERT INTO search_typed VALUES (1, 42, 42.5, '00000000-0000-0000-0000-000000000042', '2042-01-01', '2042-01-01 00:00:00', ['x', '42'], 'sad 42', 'Room_42\\'s', 'l42')",
+    ] {
+        statement(&mut engine, connection, sql);
+    }
+    let scope = SearchScope {
+        schema: None,
+        table: Some("search_typed".into()),
+    };
+    let cases = [
+        Case(
+            Contains,
+            "42",
+            "amount code day feeling low moment small tags title",
+        ),
+        Case(Exact, "00000000-0000-0000-0000-000000000042", "code"),
+        Case(Exact, "sad 42", "feeling"),
+        Case(Exact, "l42", "low"),
+        Case(Contains, "ROOM_42", "title"),
+        Case(Exact, "42", "small"),
+        Case(Exact, "42.5", "amount"),
+        Case(Exact, "Room_42's", "title"),
+        Case(Exact, "99999999999999999999", ""),
+    ];
+    check(&mut engine, connection, scope, &cases);
 }

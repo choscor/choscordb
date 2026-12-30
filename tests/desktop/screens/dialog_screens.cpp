@@ -4,6 +4,7 @@
 #include "screens/screen_catalog.h"
 #include "widgets/backup_dialog/backup_dialog.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
+#include "widgets/migration_dialog/migration_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
 #include "widgets/query_parameters_dialog/query_parameters_dialog.h"
@@ -86,6 +87,19 @@ QString openStructureEditor(ScreenStage& stage) {
     table.parentQualified = "main";
     return stage.showDialog(new StructureEditorDialog(
         stage.workspace().adapter(), stage.connection(), table, "main", &stage.window()));
+}
+
+QString openDataSearch(ScreenStage& stage) {
+    if (auto error = openByCommand(stage, "searchData"); !error.isEmpty())
+        return error;
+    stage.find<QLineEdit>("dataSearchText")->setText("acme.test");
+    if (auto error = stage.press("dataSearchStart"); !error.isEmpty())
+        return error;
+    auto* start = stage.find<QPushButton>("dataSearchStart");
+    if (!waitUntil([start] { return start->isEnabled(); }))
+        return "The search did not end";
+    stage.find<QTableView>("dataSearchMatches")->selectRow(0);
+    return {};
 }
 
 QString openHostKeys(ScreenStage& stage) {
@@ -189,6 +203,7 @@ const QList<Screen>& dialogScreens() {
                                                               stage.connection(), "postgres",
                                                               databases, &stage.window()));
          }},
+        {"search-data", openDataSearch},
         {"run-sql-file", [](ScreenStage& stage) { return openByCommand(stage, "runSqlFile"); }},
         {"back-up",
          [](ScreenStage& stage) {
@@ -210,6 +225,16 @@ const QList<Screen>& dialogScreens() {
                   "when it completes, and you cannot undo them here.",
                   "UPDATE orders\nSET status = 'shipped'\nWHERE status = 'paid'"});
              return stage.adoptDialog();
+         }},
+        {"copy-tables",
+         [](ScreenStage& stage) {
+             const MigrationSource source{stage.connection(),
+                                          "Shop",
+                                          {{"customers", "\"main\".\"customers\"", "table", {}},
+                                           {"orders", "\"main\".\"orders\"", "table", {}}}};
+             const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", {}}};
+             return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
+                                                         targets, &stage.window()));
          }},
         {"value-detail", openValueDetail},
         {"text-prompt", openPrompt},

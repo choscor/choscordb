@@ -5,6 +5,7 @@ pub use appearance::{
 };
 mod completion;
 mod data_directory;
+mod data_search;
 mod query_parameters;
 pub use data_directory::application_data_directory;
 mod convert;
@@ -62,11 +63,17 @@ pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
 mod closing_question;
+mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
 pub use closing_question::{close_connections_question, disconnect_question};
+pub use data_search::{
+    data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
+    start_data_search,
+};
+pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -89,12 +96,12 @@ pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
-    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    plan_presentation, plan_transition, profile_form_transition, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
+    panel_observation, panel_presentation, panel_transition, pending_changes_text,
+    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -206,6 +213,7 @@ pub use update::{
 #[choscordb_bridge_guard::guarded(
     error_text(
         create_template_unavailable_reason,
+        data_search_error,
         deferred_assembler_initial_error,
         diagnostics_warning,
         grid_row_insert_error_policy,
@@ -213,6 +221,7 @@ pub use update::{
         json_cell_readiness_policy,
         json_page_readiness_policy,
         json_row_readiness_policy,
+        migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
@@ -486,6 +495,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        Migration,
         SqlFile,
     }
     #[derive(Debug)]
@@ -1061,6 +1071,7 @@ pub mod ffi {
         Success,
         #[default]
         Error,
+        Warning,
     }
     #[derive(Debug, Default)]
     enum BodyDto {
@@ -1799,6 +1810,50 @@ pub mod ffi {
         plan_summary: String,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
         capabilities: u64,
+        search: DataSearchUpdateDto,
+    }
+    #[derive(Default)]
+    struct DataSearchModeDto {
+        code: String,
+        label: String,
+        uses_case: bool,
+    }
+    #[derive(Default)]
+    struct DataSearchScopeDto {
+        label: String,
+        schema: String,
+        table: String,
+    }
+    #[derive(Default)]
+    struct DataSearchRequestDto {
+        text: String,
+        mode: String,
+        match_case: bool,
+        scope: DataSearchScopeDto,
+        include_views: bool,
+        time_limit: String,
+    }
+    #[derive(Default)]
+    struct DataSearchMatchDto {
+        table: String,
+        column: String,
+        value: String,
+        row: String,
+        sql: String,
+    }
+    #[derive(Default)]
+    struct DataSearchGapDto {
+        table: String,
+        reason: String,
+    }
+    #[derive(Default)]
+    struct DataSearchUpdateDto {
+        running: bool,
+        tone: ToneDto,
+        title: String,
+        text: String,
+        matches: Vec<DataSearchMatchDto>,
+        gaps: Vec<DataSearchGapDto>,
     }
     #[derive(Default)]
     struct CacheUsageDto {
@@ -2690,6 +2745,7 @@ pub mod ffi {
         ) -> PanelObservationDto;
         fn export_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn import_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
+        fn migration_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn sql_file_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn backup_presentation(
             state: ExportStateDto,
@@ -3303,6 +3359,24 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
+        fn migration_limits() -> Vec<String>;
+        fn migration_copies(object: &TableExportObjectDto) -> bool;
+        fn migration_error(tables: &[TableExportObjectDto]) -> String;
+        fn start_migration(
+            engine: &mut BridgeEngine,
+            source: u64,
+            target: u64,
+            tables: &[TableExportObjectDto],
+        ) -> Submit;
+        fn data_search_modes() -> Vec<DataSearchModeDto>;
+        fn data_search_time_limits() -> Vec<CodeLabelDto>;
+        fn data_search_scopes(kinds: Vec<String>, names: Vec<String>) -> Vec<DataSearchScopeDto>;
+        fn data_search_error(request: &DataSearchRequestDto) -> String;
+        fn start_data_search(
+            engine: &mut BridgeEngine,
+            connection: u64,
+            request: &DataSearchRequestDto,
+        ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(

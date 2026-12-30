@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/assistant.h"
+#include "bridge/data_search.h"
 #include "bridge/database_action.h"
 #include "bridge/grid_edit_types.h"
 #include "bridge/object_action.h"
@@ -7,6 +8,8 @@
 #include "bridge/query_history.h"
 #include "bridge/recovery_hint.h"
 #include "bridge/result_cell.h"
+#include "bridge/saved_profile.h"
+#include "bridge/sql_text_types.h"
 #include "bridge/structure_types.h"
 #include "bridge/table_transfer.h"
 #include "bridge/trigger_script.h"
@@ -26,49 +29,6 @@ namespace choscordb {
 struct BridgeEvent;
 struct RustDiagnostics;
 struct Submit;
-struct ProfileSecretDrafts {
-    bool saveCredentials = false;
-    QString database;
-    bool databaseModified = false;
-    QString ssh;
-    bool sshModified = false;
-    QString tls;
-    bool tlsModified = false;
-    QString sshPrivateKey;
-    bool sshPrivateKeyModified = false;
-};
-struct ProfileFieldError {
-    QString field, message;
-};
-struct SshHostKeyCandidate {
-    QString originalHost, hostname, hostKeyAlias, keyType, publicKey, sha256, opaqueJson;
-    quint16 port = 22;
-};
-struct SavedProfile {
-    QString id, name, groupId, driver, path, host, database, connectBy, user;
-    QString tls, rootCertificate, credentialRef, sshCredentialRef;
-    QString tlsClientIdentity, tlsClientKey, tlsCredentialRef, sshOptions;
-    QString proxyOptions, proxyCredentialRef;
-    QString sshJumpCredentialRefs;
-    QString sshPrivateKeyRef, sshJumpPrivateKeyRefs;
-    bool readOnly = false, tlsEnabled = false;
-    quint16 port = 0;
-    bool sshEnabled = false;
-    QString sshHost, sshUser, sshAuthentication, sshIdentityFile;
-    QString sshIdentitySource;
-    quint16 sshPort = 0;
-    QString environment, environmentLabel, color, safety, assistant;
-    QString tone, tagLabel, chipLabel;
-    quint32 rowLimit = 0;
-};
-struct ConnectionUrlFill {
-    SavedProfile profile;
-    QString password, sshSecret, notes, error;
-};
-struct ProfileFolder {
-    QString id, name;
-    bool collapsed = false;
-};
 struct SavedSqlMove {
     QString path;
     QStringList openPaths;
@@ -274,7 +234,7 @@ struct RowStatus {
     RowRetry retry = RowRetry::None;
     QString message;
 };
-enum class Tone : uint8_t { Neutral, Success, Error };
+enum class Tone : uint8_t { Neutral, Success, Error, Warning };
 enum class ToastTone : uint8_t { Error, Success, Warning };
 enum class PanelBody : uint8_t { Content, Empty, NoMatch, FailedPlaceholder, None };
 enum class ResultPane : uint8_t { Grid, Messages, Unchanged };
@@ -477,57 +437,8 @@ struct PlanMeasure {
 struct NavigatorSearchBudget {
     int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
 };
-enum class SearchInput : uint8_t { General, Needle, Replacement };
-struct TextMatch {
-    bool valid = false, found = false, wrapped = false;
-    quint64 start = 0, end = 0;
-    QString error;
-    SearchInput errorField = SearchInput::General;
-};
-struct TextReplacement {
-    bool valid = false;
-    QString text, error;
-    SearchInput errorField = SearchInput::General;
-    quint64 count = 0;
-};
-struct TextLimits {
-    quint64 maxDocumentBytes, maxSearchPatternBytes;
-};
 enum class RunScope { Current, All };
-enum class GatedJob { Backup, Restore, SqlFile };
-struct SqlTextEdit {
-    bool valid = false;
-    quint64 start = 0;
-    quint64 end = 0;
-    QString text;
-    QString error;
-};
-struct RowLimitedSql {
-    QString sql;
-    std::optional<quint32> applied;
-};
-struct SqlSelection {
-    bool valid = false;
-    quint64 start = 0;
-    quint64 end = 0;
-    bool confirmation = false;
-    bool readsOnly = false;
-};
-struct PlannedStatement {
-    quint64 start = 0;
-    quint64 end = 0;
-    QString label;
-};
-struct StatementPlan {
-    bool valid = false;
-    QString error;
-    QList<PlannedStatement> statements;
-};
-enum class SqlGateDecision : uint8_t { Run, Confirm, Reject };
-struct SqlGate {
-    SqlGateDecision decision = SqlGateDecision::Reject;
-    QString title, message, accept;
-};
+enum class GatedJob { Backup, Restore, Migration, SqlFile };
 enum class MetadataAvailability { Available, Unsupported, Unavailable };
 struct ObjectProperty {
     QString name, value;
@@ -702,6 +613,12 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
     static QList<CodeLabel> sqlFileModes(const QString& driver);
+    static QList<DataSearchMode> dataSearchModes();
+    static QList<CodeLabel> dataSearchTimeLimits();
+    static QList<DataSearchScope> dataSearchScopes(const QList<DataSearchPathStep>& path);
+    static QString dataSearchError(const DataSearchRequest& request);
+    std::optional<quint64> startDataSearch(quint64 connection, const DataSearchRequest& request,
+                                           QString* error);
     static bool hasTriggers(const QString& driver);
     static ClosingQuestion disconnectQuestion(const QString& driver, const QString& label,
                                               bool transactionOpen, bool active);
@@ -728,6 +645,12 @@ class EngineAdapter final : public QObject {
                                       const QString& driver, const QString& sqlMode,
                                       const QString& mode, QString* error);
     static BackupForm backupForm(const QString& driver, bool restore);
+    static QStringList migrationLimits();
+    static bool migrationCopies(const TableExportObject& object);
+    static QString migrationError(const QList<TableExportObject>& tables);
+    std::optional<quint64> startMigration(quint64 source, quint64 target,
+                                          const QList<TableExportObject>& tables,
+                                          QString* error = nullptr);
     std::optional<quint64> startBackup(quint64 connection, const BackupRequest& request,
                                        QString* error);
     static QString structureUnavailableReason(const QString& kind, const QString& subtype);
@@ -821,6 +744,7 @@ class EngineAdapter final : public QObject {
     static Presentation exportPresentation(ExportState state, const QString& detail = {});
     static Presentation importPresentation(ExportState state, const QString& detail = {});
     static Presentation sqlFilePresentation(ExportState state, const QString& detail = {});
+    static Presentation migrationPresentation(ExportState state, const QString& detail = {});
     static Presentation backupPresentation(ExportState state, bool restore,
                                            const QString& detail = {});
     static Transition<ExportState> exportTransition(ExportState state, ExportEvent event);
