@@ -43,7 +43,8 @@ impl DatabaseDriver for Driver {
             | ConnectionOptions::Postgres { ssh_secret, .. }
             | ConnectionOptions::Oracle { ssh_secret, .. }
             | ConnectionOptions::SqlServer { ssh_secret, .. }
-            | ConnectionOptions::ClickHouse { ssh_secret, .. } => assert!(ssh_secret.is_none()),
+            | ConnectionOptions::ClickHouse { ssh_secret, .. }
+            | ConnectionOptions::Nosql { ssh_secret, .. } => assert!(ssh_secret.is_none()),
             ConnectionOptions::Sqlite { .. } | ConnectionOptions::Duckdb { .. } => (),
         }
         choscordb_driver_sqlite::SqliteDriver

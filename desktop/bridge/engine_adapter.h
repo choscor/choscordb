@@ -230,8 +230,14 @@ struct ObjectKindTraits {
     bool repeatsAcrossParents = false;
     bool objectActions = false, schemaDiagram = false;
 };
+struct DriverEntry {
+    QString id, label, group;
+    bool initial = false;
+};
 struct DriverWorkflow {
     bool inspectAfterResult = false, sqlModeBeforeExecution = false;
+    QString columnsLabel;
+    bool hasKeys = true, hasDiagram = true;
 };
 struct ProfileTlsMode {
     QString code, label, badge, help;
@@ -566,7 +572,9 @@ class EngineAdapter final : public QObject {
     bool getAppearanceLayout(quint64 token);
     bool setAppearanceLayout(const AppearanceLayout& appearance, quint64 token);
     bool resetAppearanceLayout(quint64 token);
-    static QStringList keywordCompletions(const QString& prefix);
+    static QStringList keywordCompletions(const QString& prefix, const QString& driver);
+    static QStringList scriptKeywords(const QString& driver);
+    static const QList<DriverEntry>& driverCatalog();
     static TextMatch findText(const QString& source, const QString& needle, quint64 start,
                               bool backwards, bool caseSensitive, bool wholeWord);
     static TextReplacement replaceAllText(const QString& source, const QString& needle,
@@ -646,7 +654,8 @@ class EngineAdapter final : public QObject {
     static TableExportProblem tableExportError(const TableExportRequest& request);
     std::optional<quint64> exportTables(quint64 connection, const TableExportRequest& request,
                                         QString* error);
-    static QString tableImportUnavailableReason(const QString& kind, const QString& subtype);
+    static QString tableImportUnavailableReason(const QString& driver, const QString& kind,
+                                                const QString& subtype);
     static QList<TableExportFormatChoice> tableImportFormats();
     static QList<CodeLabel> tableImportEncodings();
     static QList<CodeLabel> tableImportConflicts(const QString& driver);
@@ -691,7 +700,8 @@ class EngineAdapter final : public QObject {
     static BackupForm backupForm(const QString& driver, bool restore);
     std::optional<quint64> startBackup(quint64 connection, const BackupRequest& request,
                                        QString* error);
-    static QString structureUnavailableReason(const QString& kind, const QString& subtype);
+    static QString structureUnavailableReason(const QString& driver, const QString& kind,
+                                              const QString& subtype);
     static QList<StructureChangeKindInfo> structureChangeKinds(const QString& driver,
                                                                bool newTable);
     static QStringList structureTypes(const QString& driver);
@@ -744,7 +754,8 @@ class EngineAdapter final : public QObject {
     static quint32 savedObjectPane(quint32 pane);
     static int objectLookupRequestLimit();
     static QString cloneObjectName(const QString& source);
-    static std::optional<Cell> parseGridEditValue(const QString& databaseType, const QString& text,
+    static std::optional<Cell> parseGridEditValue(const QString& driver,
+                                                  const QString& databaseType, const QString& text,
                                                   QString* error = nullptr);
     static const GridCellPolicy& gridCellPolicy(GridCell kind);
     static QString gridRowInsertError(qsizetype rows);
@@ -753,7 +764,7 @@ class EngineAdapter final : public QObject {
     static const QList<CodeLabel>& copyFormats();
     static const QList<CodeLabel>& setValueKinds();
     static bool gridBinaryColumn(const QString& databaseType);
-    static QString gridTemporalKind(const QString& databaseType);
+    static QString gridTemporalKind(const QString& driver, const QString& databaseType);
     static GridTemporalText gridTemporalText(const QString& kind, const QDateTime& picked);
     static GridSetValue gridSetValue(const QString& kind, const QString& driver,
                                      const QString& databaseType, bool inserted,
@@ -852,7 +863,8 @@ class EngineAdapter final : public QObject {
     static RowLimitedSql applyRowLimit(const QString& sql, quint32 limit, const QString& driver,
                                        const QString& sqlMode);
     static const QList<quint32>& rowLimitChoices();
-    static SqlTextEdit toggleSqlComment(const QString& sql, quint64 start, quint64 end, bool block);
+    static SqlTextEdit toggleSqlComment(const QString& sql, quint64 start, quint64 end, bool block,
+                                        const QString& driver);
     static SqlSelection executionRange(const QString& sql, quint64 cursor, quint64 start,
                                        quint64 end, RunScope scope, const QString& driver = {},
                                        const QString& sqlMode = {});

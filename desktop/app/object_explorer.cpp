@@ -133,14 +133,14 @@ class DdlEditor final : public QPlainTextEdit {
 };
 class DdlHighlighter final : public QSyntaxHighlighter {
   public:
-    explicit DdlHighlighter(QPlainTextEdit* editor)
-        : QSyntaxHighlighter(editor->document()), editor_(editor) {
+    DdlHighlighter(QPlainTextEdit* editor, std::function<QString()> driver)
+        : QSyntaxHighlighter(editor->document()), editor_(editor), driver_(std::move(driver)) {
         editor_->installEventFilter(this);
         connect(editor_->document(), &QTextDocument::contentsChange, this,
                 [this](int, int removed, int added) {
                     if (updating_ || (!removed && !added))
                         return;
-                    spans_ = sqlHighlightSpans(editor_->toPlainText());
+                    spans_ = sqlHighlightSpans(editor_->toPlainText(), driver_());
                     updating_ = true;
                     rehighlight();
                     updating_ = false;
@@ -192,6 +192,7 @@ class DdlHighlighter final : public QSyntaxHighlighter {
 
   private:
     QPlainTextEdit* editor_;
+    std::function<QString()> driver_;
     std::vector<SqlHighlightSpan> spans_;
     bool updating_ = false;
 };
@@ -249,7 +250,8 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     ddl_->setObjectName("objectDdl");
     ddl_->setAccessibleName(tr("Object DDL"));
     design::configureCodePreview(*ddl_);
-    new DdlHighlighter(ddl_);
+    new DdlHighlighter(
+        ddl_, [this] { return connection_ ? structure_->driver(*connection_) : QString{}; });
     pages_->addWidget(ddl_);
     erd_ = new ObjectErdWidget(pages_);
     pages_->addWidget(erd_);
@@ -542,8 +544,17 @@ void ObjectExplorer::showPanes() {
     QList<bool> visible;
     for (int pane = 0; pane < tabs_->count(); ++pane)
         visible.append(pane == 0 || paneVisible(kind_, pane));
-    if (connection_ && !EngineAdapter::hasTriggers(structure_->driver(*connection_)))
-        visible[int(ObjectInspectionPane::Triggers)] = false;
+    if (connection_) {
+        const auto driver = structure_->driver(*connection_);
+        const auto workflow = EngineAdapter::driverWorkflow(driver);
+        if (!EngineAdapter::hasTriggers(driver))
+            visible[int(ObjectInspectionPane::Triggers)] = false;
+        if (!workflow.hasKeys)
+            visible[int(ObjectInspectionPane::Keys)] = false;
+        if (!workflow.hasDiagram)
+            visible[4] = false;
+        tabs_->setColumnsLabel(workflow.columnsLabel);
+    }
     tabs_->setPanes(visible, basicObject(kind_));
 }
 void ObjectExplorer::selectPane(int index) {
@@ -940,7 +951,8 @@ void ObjectExplorer::generateSql(const QString& kind) {
         showStatus(reason, Tone::Neutral, false);
         return;
     }
-    const auto result = SqlTemplateService::generate(kind, label_, columns_, columnsLoaded_);
+    const auto result = SqlTemplateService::generate(kind, label_, columns_, columnsLoaded_,
+                                                     structure_->driver(*connection_));
     if (!result.valid) {
         showStatus(result.error, Tone::Error, false);
         return;

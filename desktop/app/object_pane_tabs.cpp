@@ -64,6 +64,9 @@ void ObjectPaneTabs::setCurrentIndex(int pane) {
     show(pane);
     emit currentChanged(pane);
 }
+void ObjectPaneTabs::setColumnsLabel(const QString& label) {
+    structure_->setTabText(structureIndex(int(ObjectInspectionPane::Columns)), label);
+}
 void ObjectPaneTabs::setPanes(const QList<bool>& visible, bool detailsOnly) {
     visible_ = visible;
     detailsOnly_ = detailsOnly;

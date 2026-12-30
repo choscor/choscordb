@@ -93,6 +93,9 @@ pub(crate) fn ends_statement(token: &&Token<'_>) -> bool {
 }
 
 pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
+    if let Some(language) = dialect.language() {
+        return language.reads_only(sql);
+    }
     let reads: fn(&[&Token<'_>]) -> bool = match dialect {
         SqlDialect::Oracle => |tokens| statement_reads_only(tokens, ORACLE_READ_STARTS, &[]),
         SqlDialect::SqlServer => {
@@ -100,7 +103,7 @@ pub fn reads_only(sql: &str, dialect: SqlDialect) -> bool {
         }
         SqlDialect::Duckdb => |tokens| statement_reads_only(tokens, DUCKDB_READ_STARTS, &[]),
         SqlDialect::ClickHouse => crate::clickhouse::statement_reads_only,
-        SqlDialect::Standard | SqlDialect::Mysql(_) => {
+        SqlDialect::Standard | SqlDialect::Mysql(_) | SqlDialect::MongoShell => {
             |tokens| statement_reads_only(tokens, READ_STARTS, &[])
         }
     };

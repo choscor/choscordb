@@ -17,6 +17,7 @@ class ObjectPaneTabs final : public QObject {
     void setCurrentIndex(int pane);
     bool isTabVisible(int pane) const { return visible_.value(pane); }
     QString tabText(int pane) const;
+    void setColumnsLabel(const QString& label);
     void setPanes(const QList<bool>& visible, bool detailsOnly);
     void step(int delta);
   signals:

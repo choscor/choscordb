@@ -26,6 +26,7 @@ class SqlEditor final : public QsciScintilla {
         targetAssigned_ = true;
         emit connectionTargetChanged();
     }
+    void setDriver(const QString& driver);
     QString targetLabel() const { return targetLabel_; }
     void setProfileId(const QString& id);
     void setEditorFont(const QFont& font);
@@ -44,10 +45,12 @@ class SqlEditor final : public QsciScintilla {
 
   private:
     void openFileFrom(const QString& root, const QString& path);
+    void createLexer();
     void applyPalette();
     void updateLineNumberMargin();
     std::optional<quint64> connectionTarget_;
     QString targetLabel_;
+    QString driver_;
     bool targetAssigned_ = false;
     QString path_;
     DocumentIo io_;

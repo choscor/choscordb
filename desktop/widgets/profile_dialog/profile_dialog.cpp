@@ -17,6 +17,7 @@
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGuiApplication>
+#include <QHash>
 #include <QHideEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -32,16 +33,63 @@
 namespace choscordb {
 
 namespace {
-void addDrivers(QComboBox& drivers) {
-    drivers.addItem(ProfileDialog::tr("SQLite"), "sqlite");
-    drivers.addItem(ProfileDialog::tr("PostgreSQL"), "postgres");
-    drivers.addItem(ProfileDialog::tr("MySQL"), "mysql");
-    drivers.addItem(ProfileDialog::tr("MariaDB"), "mariadb");
-    drivers.addItem(ProfileDialog::tr("Oracle"), "oracle");
-    drivers.addItem(ProfileDialog::tr("SQL Server"), "sqlserver");
-    drivers.addItem(ProfileDialog::tr("DuckDB"), "duckdb");
-    drivers.addItem(ProfileDialog::tr("ClickHouse"), "clickhouse");
+QString driverObjectName(const QString& driver) {
+    static const QHash<QString, QString> compound{{"sqlserver", "SqlServer"},
+                                                  {"clickhouse", "ClickHouse"}};
+    const auto name = compound.value(driver, driver.left(1).toUpper() + driver.mid(1));
+    return QStringLiteral("profileDriver") + name;
 }
+}
+QWidget* ProfileDialog::createDriverChoices() {
+    auto* choices = new QWidget(form_);
+    choices->setObjectName("profileDriverChoices");
+    auto* groups = new design::WrapLayout(choices);
+    groups->setContentsMargins(0, 0, 0, 0);
+    groups->setSpacing(design::spacing(design::Spacing::Two));
+    driverChoices_ = new QButtonGroup(this);
+    QString group;
+    QWidget* row = nullptr;
+    const auto addGroup = [&](const QString& label) {
+        auto* block = new QWidget(choices);
+        auto* column = new QVBoxLayout(block);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(design::spacing(design::Spacing::One));
+        auto* caption = new design::Text(label, block);
+        caption->setTextStyle(design::TextStyle::Caption);
+        caption->setProperty("designRole", "description");
+        column->addWidget(caption);
+        auto* buttons = new QWidget(block);
+        buttons->setAccessibleName(label);
+        auto* wrap = new design::WrapLayout(buttons);
+        wrap->setContentsMargins(0, 0, 0, 0);
+        wrap->setSpacing(design::spacing(design::Spacing::Two));
+        column->addWidget(buttons);
+        groups->addWidget(block);
+        row = buttons;
+    };
+    for (const auto& entry : EngineAdapter::driverCatalog()) {
+        if (!row || entry.group != group) {
+            group = entry.group;
+            addGroup(group);
+        }
+        const int index = driver_->count();
+        driver_->addItem(entry.label, entry.id);
+        if (entry.initial)
+            driver_->setCurrentIndex(index);
+        auto* button = new design::Button({}, row);
+        button->setObjectName(driverObjectName(entry.id));
+        button->setToolTip(entry.label);
+        button->setAccessibleName(entry.label);
+        button->setVariant(design::ButtonVariant::Outline);
+        button->setButtonContext(design::ButtonContext::Choice);
+        button->setDesignIcon(design::driverIcon(entry.id));
+        button->setCheckable(true);
+        driverChoices_->addButton(button, index);
+        row->layout()->addWidget(button);
+        connect(button, &QPushButton::clicked, this,
+                [this, index] { driver_->setCurrentIndex(index); });
+    }
+    return choices;
 }
 ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     : DialogShell(parent), adapter_(adapter) {
@@ -80,36 +128,8 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
                                     QMargins(0, 0, 0, formLayout_->verticalSpacing()));
     driver_ = new QComboBox(form_);
     driver_->setObjectName("profileDriver");
-    addDrivers(*driver_);
     driver_->hide();
-    auto* driverRow = new QWidget(form_);
-    driverRow->setObjectName("profileDriverChoices");
-    auto* drivers = new design::WrapLayout(driverRow);
-    drivers->setContentsMargins(0, 0, 0, 0);
-    drivers->setSpacing(design::spacing(design::Spacing::Two));
-    driverChoices_ = new QButtonGroup(this);
-    const auto choice = [&](const QString& title, const char* object, int index) {
-        auto* button = new design::Button({}, driverRow);
-        button->setObjectName(object);
-        button->setToolTip(title);
-        button->setAccessibleName(title);
-        button->setVariant(design::ButtonVariant::Outline);
-        button->setButtonContext(design::ButtonContext::Choice);
-        button->setDesignIcon(design::driverIcon(driver_->itemData(index).toString()));
-        button->setCheckable(true);
-        driverChoices_->addButton(button, index);
-        drivers->addWidget(button);
-        connect(button, &QPushButton::clicked, this,
-                [this, index] { driver_->setCurrentIndex(index); });
-    };
-    choice(tr("PostgreSQL"), "profileDriverPostgres", 1);
-    choice(tr("MySQL"), "profileDriverMysql", 2);
-    choice(tr("MariaDB"), "profileDriverMariadb", 3);
-    choice(tr("Oracle"), "profileDriverOracle", 4);
-    choice(tr("SQL Server"), "profileDriverSqlServer", 5);
-    choice(tr("ClickHouse"), "profileDriverClickHouse", 7);
-    choice(tr("SQLite"), "profileDriverSqlite", 0);
-    choice(tr("DuckDB"), "profileDriverDuckdb", 6);
+    auto* driverRow = createDriverChoices();
     sections->addFormRow(formLayout_, tr("Type"), driverRow);
     auto line = [this](const char* object) {
         auto* edit = new QLineEdit(form_);

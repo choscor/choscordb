@@ -55,6 +55,9 @@ const TSQL_STATEMENT_WORDS: &[&str] = &[
 ];
 
 pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
+    if let Some(language) = dialect.language() {
+        return language.classify(sql);
+    }
     let oracle = dialect == SqlDialect::Oracle;
     let tsql = dialect == SqlDialect::SqlServer;
     let (tokens, mut ends, valid) = scan(sql, dialect);

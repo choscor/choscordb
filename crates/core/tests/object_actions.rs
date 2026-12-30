@@ -831,3 +831,58 @@ fn clickhouse_actions_follow_the_relation_kind() {
     );
     assert!(run(ObjectAction::Drop, "table", "duckdb:table:db:t", "", "").is_err());
 }
+
+#[test]
+fn mongodb_actions_use_shell_statements_with_escaped_names() {
+    let id = "mongodb:table:shop:order\"s";
+    let prepare = |action, kind: &str, name: &str| {
+        let id = id.replace("table", kind);
+        prepare_object_action(action, "mongodb", kind, &id, "ignored", name, "")
+    };
+    let collection = "db.getSiblingDB(\"shop\").getCollection(\"order\\\"s\")";
+    let dropped = prepare(ObjectAction::Drop, "view", "").unwrap();
+    assert_eq!(dropped.sql, format!("{collection}.drop();"));
+    let emptied = prepare(truncate(false, false), "table", "").unwrap();
+    assert_eq!(emptied.sql, format!("{collection}.deleteMany({{}});"));
+    let renamed = prepare(ObjectAction::Rename, "table", "a:b\"").unwrap();
+    assert_eq!(
+        renamed.sql,
+        format!("{collection}.renameCollection(\"a:b\\\"\");")
+    );
+    assert_eq!(renamed.new_qualified_name, "\"shop\".\"a:b\"\"\"");
+    assert_ne!(renamed.new_object_id, "mongodb:table:shop:a:b\"");
+    assert_eq!(
+        prepare(ObjectAction::Rename, "table", "order\"s"),
+        Err("Enter a different object name.")
+    );
+    assert_eq!(
+        prepare(ObjectAction::Rename, "table", " "),
+        Err("Enter a valid unqualified object name.")
+    );
+}
+
+#[test]
+fn mongodb_refuses_actions_that_the_server_does_not_have() {
+    let available = |action, kind| object_action_availability(action, "mongodb", kind, "").is_ok();
+    assert!(available(ObjectAction::Rename, "table"));
+    assert!(!available(ObjectAction::Rename, "view"));
+    assert!(!available(truncate(false, false), "view"));
+    assert!(!available(truncate(true, false), "table"));
+    assert!(!available(truncate(false, true), "table"));
+    assert!(!available(ObjectAction::Clone { with_data: true }, "table"));
+    assert!(!available(ObjectAction::Drop, "sequence"));
+    let rows = object_script(
+        ObjectScript::SelectRows,
+        "mongodb",
+        "table",
+        "mongodb:table:shop:orders",
+        "",
+        "",
+    );
+    assert_eq!(
+        rows,
+        Ok(ObjectScriptText::Sql(
+            "db.getSiblingDB(\"shop\").getCollection(\"orders\").find().limit(100);".into()
+        ))
+    );
+}

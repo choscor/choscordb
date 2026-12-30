@@ -73,7 +73,8 @@ void QueryWorkspace::setCellValue(const QPersistentModelIndex& index, const QStr
         staged = model_->stageCell(index, Cell{});
     } else {
         QString error;
-        auto parsed = EngineAdapter::parseGridEditValue(type, choice.text, &error);
+        auto parsed = EngineAdapter::parseGridEditValue(driverForConnection(*queryConnection_),
+                                                        type, choice.text, &error);
         if (!parsed) {
             reportFailure(tr("Could not change the cell"), error, RecoveryHint::CheckValue);
             return;
@@ -108,6 +109,7 @@ void QueryWorkspace::pasteCells(const QModelIndex& target) {
     for (const auto& cell : plan.cells) {
         QString error;
         auto value = EngineAdapter::parseGridEditValue(
+            driverForConnection(queryConnection_.value_or(0)),
             model_->columns()[static_cast<std::size_t>(cell.column)].databaseType, cell.text,
             &error);
         if (!value) {

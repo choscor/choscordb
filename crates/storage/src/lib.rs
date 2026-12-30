@@ -416,6 +416,18 @@ pub enum ProfileConfiguration {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ssh: Option<SshTunnel>,
     },
+    Nosql {
+        engine: choscordb_driver_api::NosqlEngine,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proxy: Option<choscordb_driver_api::SocksProxy>,
+        host: String,
+        port: u16,
+        database: String,
+        user: String,
+        tls: PostgresTls,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ssh: Option<SshTunnel>,
+    },
     Postgres {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         proxy: Option<choscordb_driver_api::SocksProxy>,
@@ -552,6 +564,7 @@ const ORACLE_PROFILES_SCHEMA: i64 = 5;
 const SQL_SERVER_PROFILES_SCHEMA: i64 = 6;
 const DUCKDB_PROFILES_SCHEMA: i64 = 7;
 const CLICKHOUSE_PROFILES_SCHEMA: i64 = 8;
+const NOSQL_PROFILES_SCHEMA: i64 = 9;
 
 pub struct Storage {
     db: Connection,
@@ -577,7 +590,7 @@ impl Storage {
             [],
             |r| r.get(0),
         )?;
-        if version > CLICKHOUSE_PROFILES_SCHEMA {
+        if version > NOSQL_PROFILES_SCHEMA {
             return Err(StorageError::NewerSchema);
         }
         if version == 0 {
@@ -1112,6 +1125,7 @@ impl ProfileConfiguration {
             Self::Oracle { .. } => "oracle",
             Self::SqlServer { .. } => "sqlserver",
             Self::ClickHouse { .. } => "clickhouse",
+            Self::Nosql { engine, .. } => engine.traits().id,
             Self::Postgres { .. } => "postgres",
         }
     }
@@ -1122,6 +1136,7 @@ impl ProfileConfiguration {
             Self::SqlServer { .. } => Some(SQL_SERVER_PROFILES_SCHEMA),
             Self::Duckdb { .. } => Some(DUCKDB_PROFILES_SCHEMA),
             Self::ClickHouse { .. } => Some(CLICKHOUSE_PROFILES_SCHEMA),
+            Self::Nosql { .. } => Some(NOSQL_PROFILES_SCHEMA),
             Self::Sqlite { .. } | Self::Mysql { .. } | Self::Postgres { .. } => None,
         }
     }
@@ -1133,6 +1148,7 @@ impl ProfileConfiguration {
             | Self::Oracle { ssh, .. }
             | Self::SqlServer { ssh, .. }
             | Self::ClickHouse { ssh, .. }
+            | Self::Nosql { ssh, .. }
             | Self::Postgres { ssh, .. } => ssh.as_ref(),
         }
     }
@@ -1144,6 +1160,7 @@ impl ProfileConfiguration {
             | Self::Oracle { proxy, .. }
             | Self::SqlServer { proxy, .. }
             | Self::ClickHouse { proxy, .. }
+            | Self::Nosql { proxy, .. }
             | Self::Postgres { proxy, .. } => proxy.as_ref(),
         }
     }
@@ -1263,6 +1280,29 @@ impl ProfileConfiguration {
                 ssh,
             } => server_options!(
                 ClickHouse {
+                    proxy,
+                    host,
+                    port,
+                    database,
+                    user
+                },
+                tls,
+                ssh,
+                password,
+                ssh_secret
+            ),
+            Self::Nosql {
+                engine,
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls,
+                ssh,
+            } => server_options!(
+                Nosql {
+                    engine,
                     proxy,
                     host,
                     port,
@@ -1496,11 +1536,24 @@ impl ConnectionProfile {
                 user,
                 tls,
                 ssh,
+            }
+            | ProfileConfiguration::Nosql {
+                proxy,
+                host,
+                port,
+                database,
+                user,
+                tls,
+                ssh,
+                ..
             } => {
                 if let Some(ssh) = ssh {
                     ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
                 }
-                if matches!(self.configuration, ProfileConfiguration::ClickHouse { .. }) {
+                if matches!(
+                    self.configuration,
+                    ProfileConfiguration::ClickHouse { .. } | ProfileConfiguration::Nosql { .. }
+                ) {
                     choscordb_driver_api::tcp_host(host)
                         .map_err(|_| StorageError::InvalidProfile)?;
                 } else {

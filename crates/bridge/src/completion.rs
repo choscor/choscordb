@@ -64,20 +64,25 @@ pub fn complete_sql(
     sql: &str,
     cursor: u64,
     requested: bool,
+    driver: &str,
 ) -> ffi::CompletionReplyDto {
     let Ok(cursor) = usize::try_from(cursor) else {
         return ffi::CompletionReplyDto::default();
     };
-    let Some(range) = language::completion_context(sql, cursor) else {
+    let dialect = crate::sql_edit::sql_dialect(driver, "");
+    let Some(range) = language::completion_context(sql, cursor, dialect) else {
         return ffi::CompletionReplyDto::default();
     };
     let prefix = &sql[range.clone()];
     if !requested && prefix.chars().count() < 2 {
         return ffi::CompletionReplyDto::default();
     }
-    let Ok(page) =
-        language::bounded_completions(prefix, &catalog.items, language::MAX_COMPLETION_RESULTS)
-    else {
+    let Ok(page) = language::bounded_completions(
+        prefix,
+        &catalog.items,
+        language::MAX_COMPLETION_RESULTS,
+        dialect,
+    ) else {
         return ffi::CompletionReplyDto::default();
     };
     ffi::CompletionReplyDto {
@@ -131,14 +136,14 @@ mod tests {
             false,
         );
         let sql = "SELECT * FROM main.é";
-        let result = complete_sql(&catalog, sql, sql.len() as u64, false);
+        let result = complete_sql(&catalog, sql, sql.len() as u64, false, "sqlite");
         assert!(result.valid);
         assert_eq!(&sql[result.start as usize..result.end as usize], "main.é");
         assert_eq!(result.items.len(), 1);
         assert_eq!(result.items[0].insert_text, "\"main\".\"é name\"");
         let comment = "-- main.é";
-        assert!(!complete_sql(&catalog, comment, comment.len() as u64, true).valid);
-        assert!(!complete_sql(&catalog, "s", 1, false).valid);
-        assert!(complete_sql(&catalog, "s", 1, true).valid);
+        assert!(!complete_sql(&catalog, comment, comment.len() as u64, true, "sqlite").valid);
+        assert!(!complete_sql(&catalog, "s", 1, false, "sqlite").valid);
+        assert!(complete_sql(&catalog, "s", 1, true, "sqlite").valid);
     }
 }

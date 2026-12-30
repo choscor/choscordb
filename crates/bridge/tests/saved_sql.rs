@@ -13,7 +13,7 @@ fn keyword_files_become_snippets_in_completion() {
     assert_eq!(listing.error, "");
     assert_eq!(listing.entries[0].keyword, "active_users");
     let catalog = completion_catalog(listing.snippets, false);
-    let reply = complete_sql(&catalog, "act", 3, true);
+    let reply = complete_sql(&catalog, "act", 3, true, "sqlite");
     assert_eq!(reply.items.len(), 1);
     assert_eq!(reply.items[0].label, "active_users");
     assert_eq!(

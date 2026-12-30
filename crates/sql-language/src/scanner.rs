@@ -369,6 +369,9 @@ pub(crate) fn tokens_in(tokens: &[Token], range: Range<usize>) -> &[Token] {
 }
 
 pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
+    if let Some(language) = dialect.language() {
+        return language.statement_ranges(sql);
+    }
     let (tokens, mut ends, _) = scan(sql, dialect);
     if ends.last().copied() != Some(sql.len()) {
         ends.push(sql.len());

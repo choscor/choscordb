@@ -1206,6 +1206,16 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         }
+        | choscordb_core::ProfileConfiguration::Nosql {
+            proxy,
+            host,
+            port,
+            database,
+            user,
+            tls,
+            ssh,
+            ..
+        }
         | choscordb_core::ProfileConfiguration::Postgres {
             proxy,
             host,

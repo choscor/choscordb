@@ -348,7 +348,8 @@ void MainWindow::connectNavigator(const Ui& ui) {
         for (auto& object : snapshot.objects)
             items.append(
                 {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
-        completion_->setCatalog(CompletionService(items, snapshot.partial));
+        completion_->setCatalog(CompletionService(items, snapshot.partial,
+                                                  workspace_->driverForConnection(*connection)));
     };
     rebuildCompletion_ = rebuildCompletion;
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, rebuildCompletion);

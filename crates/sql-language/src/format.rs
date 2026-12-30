@@ -594,6 +594,9 @@ pub fn format_sql(
     options: FormatOptions,
     style: FormatStyle,
 ) -> Result<String, EditError> {
+    if let Some(language) = dialect.language() {
+        return language.format(sql, options, style);
+    }
     let tokens = lex(sql, dialect)?;
     let formatted = render(&tokens, options, style);
     let unchanged = lex(&formatted, dialect)?
@@ -672,7 +675,12 @@ fn line_range(sql: &str, selection: Range<usize>) -> Range<usize> {
     start..end
 }
 
-pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdit, EditError> {
+pub fn toggle_line_comment(
+    sql: &str,
+    selection: Range<usize>,
+    dialect: SqlDialect,
+) -> Result<TextEdit, EditError> {
+    let marker = dialect.line_comment();
     let selection = checked_range(sql, selection.start, selection.end)?;
     let range = line_range(sql, selection);
     let block = &sql[range.clone()];
@@ -684,7 +692,7 @@ pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdi
     let commented = !filled.is_empty()
         && filled
             .iter()
-            .all(|line| line.trim_start().starts_with("--"));
+            .all(|line| line.trim_start().starts_with(marker));
     let indent = filled
         .iter()
         .map(|line| line.len() - line.trim_start_matches([' ', '\t']).len())
@@ -698,11 +706,11 @@ pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdi
             }
             if commented {
                 let lead = line.len() - line.trim_start().len();
-                let rest = &line[lead + 2..];
+                let rest = &line[lead + marker.len()..];
                 let rest = rest.strip_prefix(' ').unwrap_or(rest);
                 format!("{}{rest}", &line[..lead])
             } else {
-                format!("{}-- {}", &line[..indent], &line[indent..])
+                format!("{}{marker} {}", &line[..indent], &line[indent..])
             }
         })
         .collect::<Vec<_>>()
@@ -770,6 +778,9 @@ fn top_level_words(tokens: &[Token<'_>]) -> Option<Vec<(usize, String)>> {
 }
 
 pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
+    if let Some(language) = dialect.language() {
+        return language.apply_row_limit(sql, limit);
+    }
     let unchanged = || RowLimit {
         sql: sql.to_string(),
         applied: None,

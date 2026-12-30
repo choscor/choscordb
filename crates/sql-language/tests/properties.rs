@@ -3,7 +3,7 @@ use choscordb_test_inputs::{config, sql_statement, sql_tokens};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
-const DIALECTS: [SqlDialect; 6] = [
+const DIALECTS: [SqlDialect; 7] = [
     SqlDialect::Standard,
     SqlDialect::Mysql(MysqlSqlMode {
         no_backslash_escapes: false,
@@ -14,6 +14,7 @@ const DIALECTS: [SqlDialect; 6] = [
     SqlDialect::SqlServer,
     SqlDialect::Duckdb,
     SqlDialect::ClickHouse,
+    SqlDialect::MongoShell,
 ];
 const OPTIONS: FormatOptions = FormatOptions {
     indent: 2,
@@ -21,16 +22,18 @@ const OPTIONS: FormatOptions = FormatOptions {
 };
 const STYLES: [FormatStyle; 2] = [FormatStyle::Pretty, FormatStyle::Minify];
 
-fn visible(sql: &str) -> String {
-    sql.chars()
-        .filter(|character| !character.is_ascii_whitespace())
-        .collect()
+fn visible(sql: &str, dialect: SqlDialect) -> String {
+    let blank = |character: &char| match dialect {
+        SqlDialect::MongoShell => character.is_whitespace(),
+        _ => character.is_ascii_whitespace(),
+    };
+    sql.chars().filter(|character| !blank(character)).collect()
 }
 
 fn statements(sql: &str, dialect: SqlDialect) -> Vec<String> {
     statement_ranges(sql, dialect)
         .into_iter()
-        .map(|range| visible(&sql[range]))
+        .map(|range| visible(&sql[range], dialect))
         .collect()
 }
 
@@ -86,6 +89,9 @@ proptest! {
         slash in any::<bool>(),
     ) {
         for dialect in DIALECTS {
+            if dialect == SqlDialect::MongoShell {
+                continue;
+            }
             let script = statements.join(separator(dialect, slash));
             prop_assert_eq!(
                 statement_ranges(&script, dialect).len(),
@@ -94,6 +100,34 @@ proptest! {
                 dialect,
                 script
             );
+        }
+    }
+
+    #[test]
+    fn each_shell_statement_is_found_and_keeps_its_meaning(
+        text in "[a-z;/*' \\n]{0,8}",
+        choices in prop::collection::vec(0..5_usize, 1..5),
+        separator in prop::sample::select(vec!["\n", ";", " ;\n// a; b\n", "\n/* c; */\n"]),
+    ) {
+        let text = mongo_text(&text);
+        let commands = [
+            format!("db.a.find({{ v: {text} }})\n  .limit(1)"),
+            format!("db.a.deleteMany({{\n  v: [{text}, /;a/i]\n}})"),
+            "show dbs".into(),
+            "use shop".into(),
+            format!("db.a.updateOne({{}}, {{ $set: {{ v: {text} }} }})"),
+        ];
+        let script = choices
+            .iter()
+            .map(|choice| commands[*choice].as_str())
+            .collect::<Vec<_>>()
+            .join(separator);
+        let dialect = SqlDialect::MongoShell;
+        prop_assert_eq!(statement_ranges(&script, dialect).len(), choices.len(), "{}", script);
+        for style in STYLES {
+            let formatted = format_sql(&script, dialect, OPTIONS, style);
+            prop_assert!(formatted.is_ok(), "{style:?}: {script}");
+            check_meaning(&script, &formatted.unwrap(), dialect)?;
         }
     }
 
@@ -122,7 +156,7 @@ proptest! {
         for dialect in DIALECTS {
             for style in STYLES {
                 if let Ok(formatted) = format_sql(&sql, dialect, OPTIONS, style) {
-                    prop_assert_eq!(visible(&sql), visible(&formatted));
+                    prop_assert_eq!(visible(&sql, dialect), visible(&formatted, dialect));
                     check_meaning(&sql, &formatted, dialect)?;
                 }
             }
@@ -156,10 +190,10 @@ proptest! {
     ) {
         let offsets: Vec<_> = (0..=sql.len()).filter(|at| sql.is_char_boundary(*at)).collect();
         let (start, end) = (*start.get(&offsets), *end.get(&offsets));
-        let edit = toggle_line_comment(&sql, start.min(end)..start.max(end)).unwrap();
+        let edit = toggle_line_comment(&sql, start.min(end)..start.max(end), SqlDialect::Standard).unwrap();
         let lines = &sql[edit.range.clone()];
         if edit.text.len() > lines.len() {
-            let restored = toggle_line_comment(&edit.text, 0..edit.text.len()).unwrap();
+            let restored = toggle_line_comment(&edit.text, 0..edit.text.len(), SqlDialect::Standard).unwrap();
             prop_assert_eq!(&restored.text, &lines[restored.range.start..]);
         }
     }

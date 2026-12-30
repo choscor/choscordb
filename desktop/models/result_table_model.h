@@ -84,6 +84,7 @@ class ResultTableModel final : public QAbstractTableModel {
     };
     enum class CellEditState { Ready, TypeRejected, ResourceRefused, Ineligible };
     struct CellEditSnapshot {
+        QString driver;
         QString databaseType;
         QString text;
         std::size_t byteBudget = 0;
@@ -130,6 +131,7 @@ class ResultTableModel final : public QAbstractTableModel {
     void setKeyColumns(std::vector<bool> keys);
     Qt::ItemFlags flags(const QModelIndex& index) const override;
     bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
+    void setDriver(const QString& driver) { driver_ = driver; }
     CellEditSnapshot cellEditSnapshot(const QModelIndex& index, const QString& text) const;
     static CellEditEvaluation evaluateCellEdit(const CellEditSnapshot& snapshot);
     CellEditEvaluation stageCellEdit(const QModelIndex& index, CellEditEvaluation evaluation);
@@ -270,6 +272,7 @@ class ResultTableModel final : public QAbstractTableModel {
     void applyCellMetadata(std::vector<ResultCellMetadata> metadata);
     void resetPendingCounts();
     std::vector<ResultColumn> columns_;
+    QString driver_;
     std::vector<ResultCellMetadata> cellMetadata_;
     std::vector<Row> rows_;
     std::map<std::size_t, Row> editedOriginals_;

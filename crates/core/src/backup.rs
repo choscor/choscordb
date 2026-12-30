@@ -349,6 +349,9 @@ impl BackupTarget {
             ConnectionOptions::Oracle { .. } => return Self::Unavailable(NO_ORACLE_BACKUP),
             ConnectionOptions::SqlServer { .. } => return Self::Unavailable(NO_SQL_SERVER_BACKUP),
             ConnectionOptions::ClickHouse { .. } => return Self::Unavailable(NO_CLICKHOUSE_BACKUP),
+            ConnectionOptions::Nosql { engine, .. } => {
+                return Self::Unavailable(engine.traits().backup_help);
+            }
             ConnectionOptions::Postgres {
                 proxy,
                 host,

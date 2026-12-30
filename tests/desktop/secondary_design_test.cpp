@@ -528,7 +528,7 @@ class SecondaryDesignTest final : public QObject {
         dialog.show();
         auto* save = dialog.findChild<QPushButton*>("profileSave");
         QTRY_VERIFY(save->isEnabled());
-        dialog.findChild<QComboBox*>("profileDriver")->setCurrentIndex(1);
+        dialog.findChild<QComboBox*>("profileDriver")->setCurrentText("PostgreSQL");
         dialog.findChild<QLineEdit*>("profileName")->setText("Tunnel UI");
         dialog.findChild<QLineEdit*>("profileDatabase")->setText("app");
         dialog.findChild<QLineEdit*>("profileUser")->setText("dbuser");

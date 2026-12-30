@@ -1,0 +1,11 @@
+{
+  "states": ["Open", "End"],
+  "events": ["Cut", "More", "Last", "Fail", "Read"],
+  "transitions": [
+    ["End", "Read", "End"],
+    ["Open", "Cut", "Open"],
+    ["Open", "Fail", "Open"],
+    ["Open", "Last", "End"],
+    ["Open", "More", "Open"]
+  ]
+}

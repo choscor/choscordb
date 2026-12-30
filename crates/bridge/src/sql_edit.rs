@@ -2,6 +2,9 @@ use crate::ffi;
 use choscordb_sql_language as language;
 
 pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect {
+    if let Some(engine) = choscordb_driver_api::NosqlEngine::from_id(driver) {
+        return engine.into();
+    }
     let mariadb = driver.eq_ignore_ascii_case("mariadb");
     if mariadb || driver.eq_ignore_ascii_case("mysql") {
         return language::SqlDialect::Mysql(language::MysqlSqlMode {
@@ -20,6 +23,14 @@ pub(crate) fn sql_dialect(driver: &str, sql_mode: &str) -> language::SqlDialect 
     } else {
         language::SqlDialect::Standard
     }
+}
+
+pub fn script_keywords(driver: &str) -> Vec<String> {
+    sql_dialect(driver, "")
+        .script_keywords()
+        .iter()
+        .map(|word| (*word).into())
+        .collect()
 }
 
 fn offset(value: u64) -> Result<usize, language::EditError> {
@@ -72,13 +83,14 @@ pub fn sql_toggle_comment(
     selection_start: u64,
     selection_end: u64,
     block: bool,
+    driver: &str,
 ) -> ffi::SqlTextEditDto {
     dto((|| {
         let selection = offset(selection_start)?..offset(selection_end)?;
         if block {
             language::toggle_block_comment(sql, selection)
         } else {
-            language::toggle_line_comment(sql, selection)
+            language::toggle_line_comment(sql, selection, sql_dialect(driver, ""))
         }
     })())
 }

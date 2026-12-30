@@ -29,6 +29,7 @@ fn held(dialect: SqlDialect, rest: &str, end: usize, open_batch: Option<usize>) 
         SqlDialect::Standard
         | SqlDialect::Duckdb
         | SqlDialect::ClickHouse
+        | SqlDialect::MongoShell
         | SqlDialect::Mysql(_) => false,
     }
 }
@@ -39,6 +40,9 @@ pub fn split_script(
     delimiter: &str,
     at_end: bool,
 ) -> Result<ScriptChunk, ScriptError> {
+    if let Some(language) = dialect.language() {
+        return Ok(language.split_script(sql, at_end));
+    }
     let mut delimiter = delimiter.to_owned();
     let mut statements = Vec::new();
     let mut position = 0;

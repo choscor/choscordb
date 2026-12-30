@@ -1,3 +1,4 @@
+use crate::SqlDialect;
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +55,10 @@ fn word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-pub fn highlight(sql: &str) -> Vec<HighlightSpan> {
+pub fn highlight(sql: &str, dialect: SqlDialect) -> Vec<HighlightSpan> {
+    if let Some(language) = dialect.language() {
+        return language.highlight(sql);
+    }
     let bytes = sql.as_bytes();
     let mut spans = Vec::new();
     let mut push = |range: Range<usize>, kind| spans.push(HighlightSpan { range, kind });

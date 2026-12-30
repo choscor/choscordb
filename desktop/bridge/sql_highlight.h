@@ -13,6 +13,6 @@ struct SqlHighlightSpan {
     SqlHighlight kind = SqlHighlight::Keyword;
 };
 
-std::vector<SqlHighlightSpan> sqlHighlightSpans(const QString& sql);
+std::vector<SqlHighlightSpan> sqlHighlightSpans(const QString& sql, const QString& driver);
 
 }

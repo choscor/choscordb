@@ -11,10 +11,13 @@ QString compactText(const rust::String& text) {
 }
 }
 struct CompletionService::Private {
-    explicit Private(rust::Box<CompletionCatalog> value) : catalog(std::move(value)) {}
+    Private(rust::Box<CompletionCatalog> value, const QString& driver)
+        : catalog(std::move(value)), driver(driver.toUtf8()) {}
     rust::Box<CompletionCatalog> catalog;
+    QByteArray driver;
 };
-CompletionService::CompletionService(const QList<CompletionCandidate>& items, bool partial) {
+CompletionService::CompletionService(const QList<CompletionCandidate>& items, bool partial,
+                                     const QString& driver) {
     rust::Vec<SqlCompletionDto> metadata;
     metadata.reserve(static_cast<size_t>(items.size()));
     for (const auto& item : items) {
@@ -29,7 +32,7 @@ CompletionService::CompletionService(const QList<CompletionCandidate>& items, bo
         candidate.kind = toRust(item.kind);
         metadata.push_back(std::move(candidate));
     }
-    d_ = std::make_shared<const Private>(completion_catalog(std::move(metadata), partial));
+    d_ = std::make_shared<const Private>(completion_catalog(std::move(metadata), partial), driver);
 }
 bool CompletionService::sourceSupported(quint64 bytes) {
     return completion_source_supported(bytes);
@@ -47,7 +50,8 @@ CompletionPage CompletionService::complete(const QString& source, quint64 cursor
     const auto bytes = source.toUtf8();
     if (cursor > quint64(bytes.size()))
         return {};
-    const auto result = complete_sql(*d_->catalog, utf8View(bytes), cursor, requested);
+    const auto result =
+        complete_sql(*d_->catalog, utf8View(bytes), cursor, requested, utf8View(d_->driver));
     CompletionPage page;
     page.valid = result.valid;
     page.partial = result.partial;

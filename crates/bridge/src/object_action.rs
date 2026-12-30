@@ -172,7 +172,22 @@ pub fn driver_workflow_policy(driver: &str) -> ffi::DriverWorkflowDto {
     ffi::DriverWorkflowDto {
         inspect_after_result: workflow.inspect_after_result,
         sql_mode_before_execution: workflow.sql_mode_before_execution,
+        columns_label: workflow.columns_label.into(),
+        has_keys: workflow.has_keys,
+        has_diagram: workflow.has_diagram,
     }
+}
+
+pub fn driver_entries() -> Vec<ffi::DriverEntryDto> {
+    choscordb_driver_api::driver_catalog()
+        .into_iter()
+        .map(|entry| ffi::DriverEntryDto {
+            id: entry.id.into(),
+            label: entry.label.into(),
+            group: entry.model.label().into(),
+            initial: entry.initial,
+        })
+        .collect()
 }
 
 pub fn transaction_guard_policy(transaction_active: bool) -> ffi::TransactionGuardDto {

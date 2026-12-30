@@ -415,12 +415,29 @@ QString EngineAdapter::replacementError(quint64 documentBytes, quint64 removedBy
                                         quint64 addedBytes) {
     return fromRust(text_replacement_error(documentBytes, removedBytes, addedBytes));
 }
-QStringList EngineAdapter::keywordCompletions(const QString& prefix) {
-    const auto bytes = prefix.toUtf8();
+QStringList EngineAdapter::keywordCompletions(const QString& prefix, const QString& driver) {
+    const auto bytes = prefix.toUtf8(), driverBytes = driver.toUtf8();
     QStringList result;
-    for (const auto& item : sql_keyword_completions(utf8View(bytes)))
+    for (const auto& item : sql_keyword_completions(utf8View(bytes), utf8View(driverBytes)))
         result.append(fromRust(item));
     return result;
+}
+QStringList EngineAdapter::scriptKeywords(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    QStringList result;
+    for (const auto& word : script_keywords(utf8View(bytes)))
+        result.append(fromRust(word));
+    return result;
+}
+const QList<DriverEntry>& EngineAdapter::driverCatalog() {
+    static const QList<DriverEntry> catalog = [] {
+        QList<DriverEntry> output;
+        for (const auto& entry : driver_entries())
+            output.append(
+                {fromRust(entry.id), fromRust(entry.label), fromRust(entry.group), entry.initial});
+        return output;
+    }();
+    return catalog;
 }
 bool EngineAdapter::submitRecovery(quint64 token, const std::function<Submit()>& command,
                                    bool duringShutdown) {
@@ -842,9 +859,9 @@ const QList<quint32>& EngineAdapter::rowLimitChoices() {
     return choices;
 }
 SqlTextEdit EngineAdapter::toggleSqlComment(const QString& sql, quint64 start, quint64 end,
-                                            bool block) {
-    const auto bytes = sql.toUtf8();
-    return textEdit(sql_toggle_comment(utf8View(bytes), start, end, block));
+                                            bool block, const QString& driver) {
+    const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8();
+    return textEdit(sql_toggle_comment(utf8View(bytes), start, end, block, utf8View(driverBytes)));
 }
 SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, quint64 start,
                                            quint64 end, RunScope scope, const QString& driver,

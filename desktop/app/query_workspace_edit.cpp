@@ -6,6 +6,7 @@
 #include <QFutureWatcher>
 #include <QPointer>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -68,6 +69,7 @@ void QueryWorkspace::configureEditability() {
         return;
     }
     const auto connection = *queryConnection_;
+    model_->setDriver(driverForConnection(connection));
     const auto query = query_;
     const auto targetToken = editTargetToken_;
     const auto qualifiedName = editQualifiedName_;
@@ -145,12 +147,15 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                 if (!usable || workInFlight() || !plan->error.isEmpty() || plan->statements.empty())
                     return finishGridEdit(false);
                 const QPointer<QueryWorkspace> self(this);
+                const bool bound = std::ranges::any_of(
+                    plan->statements, [](const auto& item) { return !item.params.empty(); });
                 const bool accepted = confirmSqlReview(
                     widgets_.dialogParent,
                     {QStringLiteral("gridEdit"), tr("Review grid changes"),
                      tr("Close grid change review"),
-                     tr("Each statement runs with the values below it. $1 binds to its first "
-                        "placeholder, $2 to the second, and so on."),
+                     bound ? tr("Each statement runs with the values below it. $1 binds to its "
+                                "first placeholder, $2 to the second, and so on.")
+                           : tr("The statements run in this order."),
                      plan->review, tr("Apply changes")});
                 if (!self)
                     return;

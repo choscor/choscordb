@@ -25,6 +25,7 @@ const DIALECTS: &[SqlDialect] = &[
     SqlDialect::SqlServer,
     SqlDialect::Duckdb,
     SqlDialect::ClickHouse,
+    SqlDialect::MongoShell,
 ];
 
 const OPTIONS: FormatOptions = FormatOptions {
@@ -39,15 +40,15 @@ fn dialect(input: &mut Unstructured<'_>) -> Result<SqlDialect> {
 pub(crate) fn sql_text(data: &[u8]) -> std::io::Result<()> {
     let text = String::from_utf8_lossy(data);
     let sql = &*text;
-    for span in highlight(sql) {
-        assert!(sql.get(span.range).is_some());
-    }
     history_sql_preview(sql, 80);
     drop(parse(sql));
     drop(tsql_batches(sql));
     drop(quote_identifier(sql));
     drop(template_from_qualified(TemplateKind::Select, sql, &[sql]));
     for dialect in DIALECTS.iter().copied() {
+        for span in highlight(sql, dialect) {
+            assert!(sql.get(span.range).is_some());
+        }
         for range in statement_ranges(sql, dialect) {
             assert!(sql.get(range).is_some());
         }
@@ -84,7 +85,7 @@ fn edit(input: &mut Unstructured<'_>) -> Result<()> {
     let sql = &*rest(input);
     let selection = range(&mut Unstructured::new(&ends), sql)?;
     let cursor = boundary(sql, usize::from(cursor));
-    edited(sql, toggle_line_comment(sql, selection.clone()));
+    edited(sql, toggle_line_comment(sql, selection.clone(), dialect));
     edited(sql, toggle_block_comment(sql, selection.clone()));
     for style in [FormatStyle::Pretty, FormatStyle::Minify] {
         let edit = format_edit(sql, cursor, selection.clone(), dialect, options, style);
@@ -97,11 +98,12 @@ fn edit(input: &mut Unstructured<'_>) -> Result<()> {
             }
         }
     }
-    if let Some(range) = completion_context(sql, cursor) {
+    if let Some(range) = completion_context(sql, cursor, dialect) {
         drop(bounded_completions(
             sql.get(range).unwrap_or_default(),
             &[],
             20,
+            dialect,
         ));
     }
     drop(statement_plan(sql, selection, dialect));

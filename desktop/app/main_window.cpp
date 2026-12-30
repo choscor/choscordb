@@ -509,6 +509,9 @@ SqlEditor* MainWindow::addEditor() {
     editor->setContextActions(editorContextActions_);
     preferences_->addEditor(editor);
     connect(editor, &SqlEditor::connectionTargetChanged, this, [this, editor] {
+        if (workspace_)
+            editor->setDriver(
+                workspace_->driverForConnection(editor->connectionTarget().value_or(0)));
         if (workspace_ && editors_->currentWidget() == editor)
             workspace_->documentChanged();
         if (scheduleTabTags_)

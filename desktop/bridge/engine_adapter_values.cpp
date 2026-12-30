@@ -223,11 +223,13 @@ QString EngineAdapter::cloneObjectName(const QString& source) {
     const auto bytes = source.toUtf8();
     return fromRust(clone_object_name(utf8View(bytes)));
 }
-std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& databaseType,
+std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& driver,
+                                                      const QString& databaseType,
                                                       const QString& text, QString* error) {
-    const auto typeBytes = databaseType.toUtf8();
+    const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
     const auto textBytes = text.toUtf8();
-    const auto parsed = parse_grid_edit_value_policy(utf8View(typeBytes), utf8View(textBytes));
+    const auto parsed = parse_grid_edit_value_policy(utf8View(driverBytes), utf8View(typeBytes),
+                                                     utf8View(textBytes));
     if (error)
         *error = fromRust(parsed.error);
     return parsed.valid ? std::optional<Cell>{gridCell(parsed.cell)} : std::nullopt;
@@ -262,7 +264,8 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
 DriverWorkflow EngineAdapter::driverWorkflow(const QString& driver) {
     const auto bytes = driver.toUtf8();
     const auto dto = driver_workflow_policy(utf8View(bytes));
-    return {dto.inspect_after_result, dto.sql_mode_before_execution};
+    return {dto.inspect_after_result, dto.sql_mode_before_execution, fromRust(dto.columns_label),
+            dto.has_keys, dto.has_diagram};
 }
 const TransactionGuard& EngineAdapter::transactionGuard(bool transactionActive) {
     static const auto guard = [](bool active) {
@@ -802,9 +805,9 @@ bool EngineAdapter::gridBinaryColumn(const QString& databaseType) {
     const auto bytes = databaseType.toUtf8();
     return grid_binary_column_policy(utf8View(bytes));
 }
-QString EngineAdapter::gridTemporalKind(const QString& databaseType) {
-    const auto bytes = databaseType.toUtf8();
-    return fromRust(grid_temporal_kind_policy(utf8View(bytes)));
+QString EngineAdapter::gridTemporalKind(const QString& driver, const QString& databaseType) {
+    const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
+    return fromRust(grid_temporal_kind_policy(utf8View(driverBytes), utf8View(typeBytes)));
 }
 GridTemporalText EngineAdapter::gridTemporalText(const QString& kind, const QDateTime& picked) {
     const auto bytes = kind.toUtf8();

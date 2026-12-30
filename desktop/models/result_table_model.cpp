@@ -534,7 +534,7 @@ ResultTableModel::CellEditSnapshot ResultTableModel::cellEditSnapshot(const QMod
                                                                       const QString& text) const {
     if (index.model() != this || !(flags(index) & Qt::ItemIsEditable))
         return {};
-    return {columns_[index.column()].databaseType, text,
+    return {driver_, columns_[index.column()].databaseType, text,
             byteBudget_ - residentBytes_ - (stagedBytes_ - editBytes(index.row(), index.column())),
             true};
 }
@@ -554,8 +554,8 @@ ResultTableModel::evaluateCellEdit(const CellEditSnapshot& snapshot) {
         return result;
     }
     try {
-        result.value =
-            EngineAdapter::parseGridEditValue(snapshot.databaseType, snapshot.text, &result.error);
+        result.value = EngineAdapter::parseGridEditValue(snapshot.driver, snapshot.databaseType,
+                                                         snapshot.text, &result.error);
     } catch (const std::bad_alloc&) {
         result.state = CellEditState::ResourceRefused;
         result.error =

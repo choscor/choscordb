@@ -80,7 +80,9 @@ pub use table_import::{
     table_import_review, table_import_unavailable_reason,
 };
 mod sql_edit;
-pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_toggle_comment};
+pub use sql_edit::{
+    row_limit_choices, script_keywords, sql_apply_row_limit, sql_format_edit, sql_toggle_comment,
+};
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
@@ -830,6 +832,16 @@ pub mod ffi {
     struct DriverWorkflowDto {
         inspect_after_result: bool,
         sql_mode_before_execution: bool,
+        columns_label: String,
+        has_keys: bool,
+        has_diagram: bool,
+    }
+    #[derive(Debug)]
+    struct DriverEntryDto {
+        id: String,
+        label: String,
+        group: String,
+        initial: bool,
     }
     #[derive(Debug)]
     enum QuickSearchDestinationKind {
@@ -2275,7 +2287,7 @@ pub mod ffi {
         fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
         fn set_value_kinds() -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
-        fn grid_temporal_kind_policy(database_type: &str) -> String;
+        fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
         fn grid_temporal_text_policy(kind: &str, picked: GridDateTimeDto) -> GridTemporalTextDto;
         fn grid_set_value_policy(request: GridSetValueRequestDto) -> GridSetValueDto;
         fn grid_paste_plan(
@@ -2300,7 +2312,11 @@ pub mod ffi {
             target_column: &str,
             value: CellDto,
         ) -> ForeignKeyPredicateDto;
-        fn parse_grid_edit_value_policy(database_type: &str, text: &str) -> ParsedGridEditValueDto;
+        fn parse_grid_edit_value_policy(
+            driver: &str,
+            database_type: &str,
+            text: &str,
+        ) -> ParsedGridEditValueDto;
         fn real_text(value: f64) -> String;
         fn navigator_object_visible_policy(
             driver: &str,
@@ -2481,6 +2497,7 @@ pub mod ffi {
             qualified: &str,
             columns: Vec<String>,
             columns_loaded: bool,
+            driver: &str,
         ) -> SqlTemplateResultDto;
         fn object_kind_traits_policy(kind: &str) -> ObjectKindTraitsDto;
         fn sql_template_unavailable_reason(
@@ -2492,6 +2509,8 @@ pub mod ffi {
         fn relation_subtype_history_policy(relation_subtype: &str) -> bool;
         fn navigator_search_budget() -> NavigatorSearchBudgetDto;
         fn driver_workflow_policy(driver: &str) -> DriverWorkflowDto;
+        fn driver_entries() -> Vec<DriverEntryDto>;
+        fn script_keywords(driver: &str) -> Vec<String>;
         fn transaction_guard_policy(transaction_active: bool) -> TransactionGuardDto;
         fn row_status_policy(cause: RowStatusCauseDto, detail: &str) -> RowStatusDto;
         fn panel_notice_milliseconds() -> u32;
@@ -2596,9 +2615,10 @@ pub mod ffi {
             sql: &str,
             cursor: u64,
             requested: bool,
+            driver: &str,
         ) -> CompletionReplyDto;
-        fn sql_keyword_completions(prefix: &str) -> Vec<String>;
-        fn sql_highlight_spans(sql: &str) -> Vec<SqlHighlightSpanDto>;
+        fn sql_keyword_completions(prefix: &str, driver: &str) -> Vec<String>;
+        fn sql_highlight_spans(sql: &str, driver: &str) -> Vec<SqlHighlightSpanDto>;
         fn text_find(
             source: &str,
             needle: &str,
@@ -2952,7 +2972,7 @@ pub mod ffi {
             sql_mode: &str,
         ) -> StatementPlanDto;
         fn create_templates() -> Vec<CodeLabelDto>;
-        fn create_template_parent_policy(parent_kind: &str) -> bool;
+        fn create_template_parent_policy(driver: &str, parent_kind: &str) -> bool;
         fn create_template_unavailable_reason(object: &str, driver: &str) -> String;
         fn create_template_policy(
             object: &str,
@@ -3016,8 +3036,13 @@ pub mod ffi {
             connection: u64,
             request: &TableExportRequestDto,
         ) -> Submit;
-        fn table_import_unavailable_reason(kind: &str, relation_subtype: &str) -> String;
-        fn structure_unavailable_reason(kind: &str, relation_subtype: &str) -> String;
+        fn table_import_unavailable_reason(
+            driver: &str,
+            kind: &str,
+            relation_subtype: &str,
+        ) -> String;
+        fn structure_unavailable_reason(driver: &str, kind: &str, relation_subtype: &str)
+        -> String;
         fn structure_change_kinds(driver: &str, new_table: bool) -> Vec<StructureChangeKindDto>;
         fn structure_types(driver: &str) -> Vec<String>;
         fn structure_plan(
@@ -3132,6 +3157,7 @@ pub mod ffi {
             selection_start: u64,
             selection_end: u64,
             block: bool,
+            driver: &str,
         ) -> SqlTextEditDto;
         fn sql_execution_range(
             sql: &str,
@@ -3194,6 +3220,7 @@ pub(crate) fn drivers(
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
         Arc::new(engines.duckdb_driver()),
         Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
+        Arc::new(choscordb_driver_mongodb::MongoDbDriver::default()),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -4027,7 +4054,20 @@ fn profile_with_session_timeout(
                     tls: mode,
                 }
             }
-            _ => return Err("Unknown connection driver".into()),
+            driver => {
+                let engine = choscordb_driver_api::NosqlEngine::from_id(driver)
+                    .ok_or("Unknown connection driver")?;
+                ProfileConfiguration::Nosql {
+                    engine,
+                    proxy,
+                    ssh,
+                    host: dto.host,
+                    port: dto.port,
+                    database: dto.database,
+                    user: dto.user,
+                    tls,
+                }
+            }
         }
     };
     if !choscordb_sql_language::ROW_LIMIT_CHOICES.contains(&dto.row_limit) {
@@ -4282,7 +4322,7 @@ pub fn profile_connect_secrets(
     })
 }
 
-pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
+pub fn sql_highlight_spans(sql: &str, driver: &str) -> Vec<ffi::SqlHighlightSpanDto> {
     use choscordb_sql_language::HighlightKind;
     let (mut byte, mut utf16) = (0usize, 0usize);
     let mut advance = |to: usize| {
@@ -4290,7 +4330,7 @@ pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
         byte = to;
         utf16 as u32
     };
-    choscordb_sql_language::highlight(sql)
+    choscordb_sql_language::highlight(sql, sql_edit::sql_dialect(driver, ""))
         .into_iter()
         .map(|span| {
             let start = advance(span.range.start);
@@ -4310,11 +4350,11 @@ pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
         .collect()
 }
 
-pub fn sql_keyword_completions(prefix: &str) -> Vec<String> {
+pub fn sql_keyword_completions(prefix: &str, driver: &str) -> Vec<String> {
     if prefix.len() > 256 {
         return Vec::new();
     }
-    choscordb_sql_language::completions(prefix, &[], 100)
+    choscordb_sql_language::completions(prefix, &[], 100, sql_edit::sql_dialect(driver, ""))
         .into_iter()
         .map(|c| c.insert_text)
         .collect()

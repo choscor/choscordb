@@ -52,8 +52,11 @@ fn set_value_policy_returns_typed_outcomes_and_errors() {
 
 #[test]
 fn temporal_picker_text_comes_from_the_engine() {
-    assert_eq!(grid_temporal_kind_policy("datetime"), "timestamp");
-    assert_eq!(grid_temporal_kind_policy("integer"), "");
+    assert_eq!(
+        grid_temporal_kind_policy("postgres", "datetime"),
+        "timestamp"
+    );
+    assert_eq!(grid_temporal_kind_policy("postgres", "integer"), "");
     let picked = |month| ffi::GridDateTimeDto {
         year: 2026,
         month,

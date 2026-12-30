@@ -522,7 +522,7 @@ fn history_keeps_the_original_rows_before_the_statements() {
         deleted: false,
     });
     let plan = plan_grid_edits(&input).unwrap();
-    let history = grid_edit_history(&input, &plan);
+    let history = grid_edit_history(&input, &plan, "--");
     let (originals, statements) = history.split_once("\n\n").unwrap();
     assert_eq!(
         originals,
@@ -541,7 +541,7 @@ fn history_keeps_the_original_rows_before_the_statements() {
         ..input
     };
     let plan = plan_grid_edits(&inserts_only).unwrap();
-    assert!(grid_edit_history(&inserts_only, &plan).starts_with("INSERT INTO"));
+    assert!(grid_edit_history(&inserts_only, &plan, "--").starts_with("INSERT INTO"));
 }
 
 #[test]

@@ -800,9 +800,9 @@ fn recovery_transport_rejects_invalid_offsets_and_retention_without_losing_snaps
 
 #[test]
 fn keyword_completion_is_bounded_and_uses_shared_catalog() {
-    assert_eq!(sql_keyword_completions("sel"), vec!["SELECT"]);
-    assert!(sql_keyword_completions(&"a".repeat(257)).is_empty());
-    let all = sql_keyword_completions("");
+    assert_eq!(sql_keyword_completions("sel", "sqlite"), vec!["SELECT"]);
+    assert!(sql_keyword_completions(&"a".repeat(257), "sqlite").is_empty());
+    let all = sql_keyword_completions("", "sqlite");
     assert!(all.contains(&"ROLLBACK".to_string()));
     assert!(all.len() <= 100);
 }
@@ -1142,7 +1142,7 @@ fn result_filters_accept_sql_patterns_and_literal_lists() {
 
 #[test]
 fn sql_highlight_spans_use_utf16_offsets_for_qt_text() {
-    let spans = sql_highlight_spans("SELECT 'é', 1 -- 😀\nNULL");
+    let spans = sql_highlight_spans("SELECT 'é', 1 -- 😀\nNULL", "sqlite");
     let found: Vec<_> = spans.iter().map(|s| (s.start, s.length, s.kind)).collect();
     assert_eq!(
         found,

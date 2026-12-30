@@ -26,6 +26,7 @@ enum class Icon {
     SqlServer,
     DuckDb,
     ClickHouse,
+    MongoDb,
     Check,
     CheckCircle,
     Settings,
