@@ -237,7 +237,8 @@ fn a_data_search_reads_each_type_and_opens_each_match() {
         Case(Contains, "ROOM_42", "title"),
         Case(Exact, "42", "small"),
         Case(Exact, "42.5", "amount"),
-        Case(Exact, "Room_42's", "title"),
+        Case(Exact, "Room_42's", ""),
+        Case(Exact, "Room_42's [é]", "title"),
         Case(Exact, "99999999999999999999", ""),
     ];
     check(&mut engine, connection, scope, &cases);
