@@ -112,8 +112,8 @@ impl Jobs {
                 .and_then(|id| Some((id, self.running.remove(id)?)));
             if let Some((id, job)) = unfinished {
                 self.lenders.retain(|_, lent| *lent != id);
-                job.cancellation.cancel();
                 self.delayed.push_back((job.failure)(id, reason.clone()));
+                job.cancellation.cancel();
             }
         }
         match self.delayed.pop_front() {
@@ -122,6 +122,40 @@ impl Jobs {
                 first
             }
             None => event,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use choscordb_driver_api::ErrorKind;
+
+    #[test]
+    fn a_job_learns_why_it_ended_before_it_is_told_to_stop() {
+        let mut arena = Arena::default();
+        let connection = arena.insert(());
+        for lane in [Lane::Session, Lane::Search] {
+            let mut jobs = Jobs::default();
+            let (told, seen) = std::sync::mpsc::channel::<Cancellation>();
+            let (id, cancellation) = jobs.start((connection, lane), move |export, error| {
+                assert!(!seen.recv().unwrap().is_cancelled());
+                Event::ExportFailed {
+                    export,
+                    query: export,
+                    error,
+                }
+            });
+            told.send(cancellation.clone()).unwrap();
+            let reason = DriverError::new(ErrorKind::Disconnected, "The connection moved.");
+            let closed = Event::Disconnected { connection };
+            let first = jobs.end_before(connection, &[lane], &reason, closed);
+            assert!(matches!(
+                first,
+                Event::ExportFailed { export, error, .. }
+                    if export == id && error.message == reason.message
+            ));
+            assert!(cancellation.is_cancelled());
         }
     }
 }
