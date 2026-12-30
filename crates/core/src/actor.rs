@@ -1,10 +1,14 @@
 mod backup;
 mod edit;
 mod export;
+mod insert_batch;
 mod migration_session;
 mod migration_source;
 mod migration_target;
+mod new_objects;
 mod plan;
+mod script_backup;
+mod script_restore;
 mod sql_file;
 mod table_export;
 mod table_import;
@@ -16,6 +20,8 @@ use crate::{
     operation::{Control, perform, wait_capacity},
 };
 use choscordb_driver_api::*;
+pub use script_backup::ScriptBackup;
+pub use script_restore::ScriptRestore;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, watch},

@@ -270,6 +270,7 @@ pub enum Event {
     BackupFinished {
         run: ExportId,
         kept: Option<std::path::PathBuf>,
+        left_out: Vec<String>,
     },
     BackupFailed {
         run: ExportId,

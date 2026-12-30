@@ -1,9 +1,16 @@
+use crate::actor::{ScriptBackup, ScriptRestore};
+use crate::backup_archive::check_archive;
 use crate::backup_machine::{BackupJob, RestoreSafety};
-use choscordb_driver_api::{ConnectionOptions, DriverError, ErrorKind, Secret, TlsMode};
+use crate::migration::plan::Product;
+use choscordb_driver_api::{
+    ConnectionOptions, DriverError, ErrorKind, GridEditDriver, Secret, TlsMode,
+};
+use choscordb_export::Cancellation;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 pub const MAX_BACKUP_OUTPUT_LINES: usize = 2_000;
+const MAX_NAMED_PARTS: usize = 5;
 pub const MAX_BACKUP_LINE_BYTES: usize = 4_096;
 pub const BACKUP_OUTPUT_TRUNCATED: &str =
     "The output is too long. The tool continues, but ChoscorDB does not show more lines.";
@@ -172,6 +179,41 @@ const MYSQL_RESTORE: &[BackupOption] = &[
     option("force", "Continue after an error", false, "--force", ""),
 ];
 
+const LEAVE_OUT: &str = "leave_out";
+const SAME_MOMENT: &str = "same_moment";
+const TABLES_ONLY: &str = "tables_only";
+
+const ONLY_NEW_OBJECTS: &str = "The restore only creates new objects. If the database already has one of them, the restore stops and nothing changes.";
+
+const LEAVE_PARTS_OUT: BackupOption = option(
+    LEAVE_OUT,
+    "Leave out the parts that ChoscorDB cannot back up",
+    false,
+    "",
+    "",
+);
+
+const SCRIPT_BACKUP: &[BackupOption] = &[LEAVE_PARTS_OUT];
+
+const SQL_SERVER_BACKUP: &[BackupOption] = &[
+    option(
+        SAME_MOMENT,
+        "Read all tables at the same moment",
+        true,
+        "",
+        "",
+    ),
+    LEAVE_PARTS_OUT,
+];
+
+const SCRIPT_RESTORE: &[BackupOption] = &[option(
+    TABLES_ONLY,
+    "Restore only the tables",
+    false,
+    "",
+    "",
+)];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupFamily {
     Sqlite,
@@ -179,6 +221,9 @@ pub enum BackupFamily {
     Postgres,
     Mysql,
     Mariadb,
+    Oracle,
+    SqlServer,
+    ClickHouse,
 }
 
 impl BackupFamily {
@@ -189,6 +234,9 @@ impl BackupFamily {
             "postgres" => Some(Self::Postgres),
             "mysql" => Some(Self::Mysql),
             "mariadb" => Some(Self::Mariadb),
+            "oracle" => Some(Self::Oracle),
+            "sqlserver" => Some(Self::SqlServer),
+            "clickhouse" => Some(Self::ClickHouse),
             _ => None,
         }
     }
@@ -200,18 +248,65 @@ impl BackupFamily {
             (Self::Postgres, BackupDirection::Restore) => POSTGRES_RESTORE,
             (Self::Mysql | Self::Mariadb, BackupDirection::Backup) => MYSQL_BACKUP,
             (Self::Mysql | Self::Mariadb, BackupDirection::Restore) => MYSQL_RESTORE,
+            (Self::SqlServer, BackupDirection::Backup) => SQL_SERVER_BACKUP,
+            (Self::Oracle | Self::ClickHouse, BackupDirection::Backup) => SCRIPT_BACKUP,
+            (Self::Oracle | Self::SqlServer | Self::ClickHouse, BackupDirection::Restore) => {
+                SCRIPT_RESTORE
+            }
         }
     }
-    pub fn uses_tool(self) -> bool {
-        !matches!(self, Self::Sqlite | Self::Duckdb)
+    pub fn notes(self, direction: BackupDirection) -> Vec<&'static str> {
+        let (holds, moment) = match self {
+            Self::Oracle => (
+                "The file holds the objects and rows of your own schema. It does not hold users, permissions or storage settings.",
+                None,
+            ),
+            Self::SqlServer => (
+                "The file holds the objects and rows of this database. It does not hold users, permissions, storage settings or database options.",
+                None,
+            ),
+            Self::ClickHouse => (
+                "The file holds the objects and rows of this database. It does not hold users, permissions or functions.",
+                Some(
+                    "ClickHouse reads the tables one after another. A change during the backup can be in one table and not in another.",
+                ),
+            ),
+            _ => return Vec::new(),
+        };
+        match direction {
+            BackupDirection::Backup => std::iter::once(holds).chain(moment).collect(),
+            BackupDirection::Restore => vec![ONLY_NEW_OBJECTS],
+        }
     }
-    fn client(self) -> &'static str {
+    pub fn only_adds(self) -> bool {
+        self.script_product().is_some()
+    }
+    pub fn uses_tool(self) -> bool {
+        !self.is_file() && self.script_product().is_none()
+    }
+    pub(crate) fn is_file(self) -> bool {
+        matches!(self, Self::Sqlite | Self::Duckdb)
+    }
+    pub(crate) fn script_product(self) -> Option<Product> {
+        let id = match self {
+            Self::Oracle => "oracle",
+            Self::SqlServer => "sqlserver",
+            Self::ClickHouse => "clickhouse",
+            _ => return None,
+        };
+        let driver = GridEditDriver::from_id(id)?;
+        Some(Product { id, driver })
+    }
+    pub(crate) fn client(self) -> &'static str {
         match self {
             Self::Sqlite => "SQLite",
             Self::Duckdb => "DuckDB",
             Self::Postgres => "PostgreSQL",
             Self::Mysql => "MySQL",
             Self::Mariadb => "MariaDB",
+            Self::Oracle => "Oracle",
+            Self::SqlServer => "SQL Server",
+            Self::ClickHouse => "ClickHouse",
         }
     }
 }
@@ -284,7 +379,10 @@ impl BackupRequest {
             return BackupJob::Backup;
         }
         let safety = match family {
-            BackupFamily::Sqlite | BackupFamily::Duckdb => RestoreSafety::Undone,
+            BackupFamily::Sqlite | BackupFamily::Duckdb | BackupFamily::SqlServer => {
+                RestoreSafety::Undone
+            }
+            BackupFamily::Oracle | BackupFamily::ClickHouse => RestoreSafety::Removed,
             BackupFamily::Postgres if self.has("single_transaction") => {
                 RestoreSafety::OneTransaction
             }
@@ -402,27 +500,27 @@ pub enum BackupTarget {
     Unavailable(&'static str),
 }
 
-const NO_ORACLE_BACKUP: &str =
-    "ChoscorDB cannot back up or restore Oracle databases. Use Oracle Data Pump.";
-const NO_SQL_SERVER_BACKUP: &str =
-    "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.";
-const NO_CLICKHOUSE_BACKUP: &str =
-    "ChoscorDB cannot back up or restore ClickHouse databases. Use the BACKUP statement.";
 const NO_TUNNEL: &str =
     "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly.";
+const NO_CLIENT_CERTIFICATE: &str = "Backup and restore cannot use a client certificate.";
 const NO_PROXY: &str =
     "Backup and restore cannot use a SOCKS proxy. The client tools connect to the server directly.";
 
-impl BackupTarget {
-    fn unavailable(options: &ConnectionOptions) -> Self {
-        Self::Unavailable(match options {
-            ConnectionOptions::Oracle { .. } => NO_ORACLE_BACKUP,
-            ConnectionOptions::SqlServer { .. } => NO_SQL_SERVER_BACKUP,
-            ConnectionOptions::Nosql { engine, .. } => engine.traits().backup_help,
-            _ => NO_CLICKHOUSE_BACKUP,
-        })
-    }
+fn client_tools_blocked(
+    tunnel: bool,
+    proxy: bool,
+    client_certificate: bool,
+) -> Option<&'static str> {
+    [
+        (tunnel, NO_TUNNEL),
+        (proxy, NO_PROXY),
+        (client_certificate, NO_CLIENT_CERTIFICATE),
+    ]
+    .into_iter()
+    .find_map(|(used, reason)| used.then_some(reason))
+}
 
+impl BackupTarget {
     pub fn family(&self) -> Option<BackupFamily> {
         match self {
             Self::File(family) => Some(*family),
@@ -447,10 +545,12 @@ impl BackupTarget {
         ) = match options {
             ConnectionOptions::Sqlite { .. } => return Self::File(BackupFamily::Sqlite),
             ConnectionOptions::Duckdb { .. } => return Self::File(BackupFamily::Duckdb),
-            ConnectionOptions::Oracle { .. }
-            | ConnectionOptions::SqlServer { .. }
-            | ConnectionOptions::ClickHouse { .. }
-            | ConnectionOptions::Nosql { .. } => return Self::unavailable(options),
+            ConnectionOptions::Oracle { .. } => return Self::File(BackupFamily::Oracle),
+            ConnectionOptions::SqlServer { .. } => return Self::File(BackupFamily::SqlServer),
+            ConnectionOptions::ClickHouse { .. } => return Self::File(BackupFamily::ClickHouse),
+            ConnectionOptions::Nosql { engine, .. } => {
+                return Self::Unavailable(engine.traits().backup_help);
+            }
             ConnectionOptions::Postgres {
                 proxy,
                 host,
@@ -527,14 +627,9 @@ impl BackupTarget {
                 ssh,
             ),
         };
-        if ssh.is_some() {
-            return Self::Unavailable(NO_TUNNEL);
-        }
-        if proxy.is_some() {
-            return Self::Unavailable(NO_PROXY);
-        }
-        if tls_identity.is_some() {
-            return Self::Unavailable("Backup and restore cannot use a client certificate.");
+        let blocked = client_tools_blocked(ssh.is_some(), proxy.is_some(), tls_identity.is_some());
+        if let Some(reason) = blocked {
+            return Self::Unavailable(reason);
         }
         Self::Server(Box::new(ServerTarget {
             family,
@@ -601,6 +696,8 @@ pub enum BackupPlan {
     SqliteVacuum { sql: String },
     DriverCopy { file: PathBuf },
     DriverRestore { file: PathBuf },
+    Script(ScriptBackup),
+    ScriptRestore(ScriptRestore),
     Tool(ToolCommand),
 }
 
@@ -633,6 +730,10 @@ fn plan_server(
 
 fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan, String> {
     request.chosen(family)?;
+    if family.script_product().is_some() {
+        check_file(request)?;
+        return Ok(plan_script(request));
+    }
     if request.direction == BackupDirection::Restore {
         check_file(request)?;
         return Ok(BackupPlan::DriverRestore {
@@ -660,6 +761,20 @@ fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan
     })
 }
 
+fn plan_script(request: &BackupRequest) -> BackupPlan {
+    match request.direction {
+        BackupDirection::Backup => BackupPlan::Script(ScriptBackup {
+            file: request.output().to_path_buf(),
+            leave_out: request.has(LEAVE_OUT),
+            same_moment: request.has(SAME_MOMENT),
+        }),
+        BackupDirection::Restore => BackupPlan::ScriptRestore(ScriptRestore {
+            file: request.file.clone(),
+            tables_only: request.has(TABLES_ONLY),
+        }),
+    }
+}
+
 fn check_file(request: &BackupRequest) -> Result<(), String> {
     match request.direction {
         BackupDirection::Backup => match request.file.parent() {
@@ -676,7 +791,14 @@ fn check_file(request: &BackupRequest) -> Result<(), String> {
 
 fn tool_name(family: BackupFamily, direction: BackupDirection) -> &'static str {
     match (family, direction) {
-        (BackupFamily::Sqlite | BackupFamily::Duckdb, _) => "The client tool",
+        (
+            BackupFamily::Sqlite
+            | BackupFamily::Duckdb
+            | BackupFamily::Oracle
+            | BackupFamily::SqlServer
+            | BackupFamily::ClickHouse,
+            _,
+        ) => "The client tool",
         (BackupFamily::Postgres, BackupDirection::Backup) => "pg_dump",
         (BackupFamily::Postgres, BackupDirection::Restore) => "pg_restore",
         (BackupFamily::Mysql, BackupDirection::Backup) => "mysqldump",
@@ -828,8 +950,12 @@ fn mysql_dump(file: &Path) -> Result<DumpEnd, String> {
 }
 
 pub fn check_written_backup(family: BackupFamily, file: &Path) -> Result<(), String> {
+    if family.script_product().is_some() {
+        return check_archive(file, &Cancellation::default()).map(|_| ());
+    }
     let (head, tail) = file_edges(file)?;
     let complete = match family {
+        BackupFamily::Oracle | BackupFamily::SqlServer | BackupFamily::ClickHouse => false,
         BackupFamily::Sqlite | BackupFamily::Duckdb => !head.is_empty(),
         BackupFamily::Postgres => {
             head.starts_with(b"PGDMP") || contains(&tail, "-- PostgreSQL database dump complete")
@@ -940,6 +1066,19 @@ pub fn backup_output_line(line: &[u8]) -> String {
 
 pub fn kept_copy(file: &Path) -> String {
     format!("The database before the restore is in {}.", file.display())
+}
+
+pub fn saved_without(left_out: &[String]) -> String {
+    let named = left_out.iter().take(MAX_NAMED_PARTS);
+    let named: Vec<&str> = named.map(String::as_str).collect();
+    let more = match left_out.len().saturating_sub(MAX_NAMED_PARTS) {
+        0 => String::new(),
+        count => format!("; and {count} more"),
+    };
+    format!(
+        "The backup is complete, but it does not have these parts: {}{more}.",
+        named.join("; ")
+    )
 }
 
 pub fn restored_with_copy(file: &Path) -> String {

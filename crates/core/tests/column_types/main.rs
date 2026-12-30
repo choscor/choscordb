@@ -1,6 +1,7 @@
 mod catalog;
 mod copies;
 mod documents;
+mod script_backups;
 mod servers;
 
 use catalog::{Catalog, ColumnType, catalog};

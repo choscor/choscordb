@@ -19,7 +19,7 @@ pub(crate) async fn object_ddl(db: &mut Db, object: &ObjectId) -> Result<String>
         SqlServerObject::Relation(name, Relation::View) | SqlServerObject::Module(name, _) => {
             module_ddl(db, &name).await?
         }
-        SqlServerObject::Sequence(name) => sequence_ddl(db, &name).await?,
+        SqlServerObject::Sequence(name) => sequence_ddl(db, &name, None).await?,
         SqlServerObject::Index(table, index) => index_ddl(db, &table, Some(&index))
             .await?
             .pop()
@@ -38,7 +38,7 @@ pub(crate) async fn object_ddl(db: &mut Db, object: &ObjectId) -> Result<String>
     Ok(ddl)
 }
 
-async fn module_ddl(db: &mut Db, name: &TableRef) -> Result<String> {
+pub(crate) async fn module_ddl(db: &mut Db, name: &TableRef) -> Result<String> {
     let row = db
         .first(
             "SELECT m.definition, m.uses_ansi_nulls, m.uses_quoted_identifier FROM sys.all_objects o LEFT JOIN sys.all_sql_modules m ON m.object_id = o.object_id WHERE o.object_id = OBJECT_ID(@P1)",
@@ -60,7 +60,11 @@ async fn module_ddl(db: &mut Db, name: &TableRef) -> Result<String> {
     Ok(format!("{settings}{}", definition.trim()))
 }
 
-async fn sequence_ddl(db: &mut Db, name: &TableRef) -> Result<String> {
+pub(crate) async fn sequence_ddl(
+    db: &mut Db,
+    name: &TableRef,
+    next: Option<&str>,
+) -> Result<String> {
     let row = db
         .first(
             "SELECT TYPE_NAME(q.user_type_id), q.precision, CONVERT(varchar(50), q.start_value), CONVERT(varchar(50), q.increment), CONVERT(varchar(50), q.minimum_value), CONVERT(varchar(50), q.maximum_value), q.is_cycling, q.is_cached, q.cache_size FROM sys.sequences q WHERE q.object_id = OBJECT_ID(@P1)",
@@ -78,7 +82,9 @@ async fn sequence_ddl(db: &mut Db, name: &TableRef) -> Result<String> {
     };
     let mut ddl = format!("CREATE SEQUENCE {}\n  AS {data_type}", qualified(name));
     for clause in ["START WITH", "INCREMENT BY", "MINVALUE", "MAXVALUE"] {
-        ddl.push_str(&format!("\n  {clause} {}", required(values.next())?));
+        let stored = required(values.next())?;
+        let start = next.filter(|_| clause == "START WITH");
+        ddl.push_str(&format!("\n  {clause} {}", start.unwrap_or(&stored)));
     }
     ddl.push_str(if yes(values.next()) {
         "\n  CYCLE"
@@ -165,7 +171,11 @@ fn index_statement(table: &TableRef, name: &str, rows: &[Texts]) -> Result<Strin
     Ok(ddl)
 }
 
-async fn index_ddl(db: &mut Db, table: &TableRef, only: Option<&str>) -> Result<Vec<String>> {
+pub(crate) async fn index_ddl(
+    db: &mut Db,
+    table: &TableRef,
+    only: Option<&str>,
+) -> Result<Vec<String>> {
     let rows = db
         .rows(
             "SELECT i.name, i.type_desc, i.is_unique, i.filter_definition, c.name, ic.is_descending_key, ic.is_included_column FROM sys.indexes i LEFT JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id LEFT JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(@P1) AND i.type > 0 AND i.is_hypothetical = 0 AND ((@P2 = N'' AND i.is_primary_key = 0 AND i.is_unique_constraint = 0) OR i.name = @P2) ORDER BY i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id",
@@ -196,18 +206,7 @@ async fn index_ddl(db: &mut Db, table: &TableRef, only: Option<&str>) -> Result<
 async fn table_ddl(db: &mut Db, table: &TableRef) -> Result<String> {
     relation_exists(db, table).await?;
     let name = qualified(table);
-    let columns = db
-        .rows(
-            format!(
-                "SELECT c.name, CASE WHEN t.is_user_defined = 1 THEN QUOTENAME(SCHEMA_NAME(t.schema_id), '\"') + '.' + QUOTENAME(t.name, '\"') END, x.definition, x.is_persisted, CONVERT(varchar(50), y.seed_value), CONVERT(varchar(50), y.increment_value), CASE WHEN c.collation_name <> CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')) THEN c.collation_name END, c.is_sparse, c.is_rowguidcol, c.generated_always_type, c.is_hidden, d.name, d.is_system_named, d.definition, c.is_nullable, {COLUMN_TYPE} {COLUMN_FROM} LEFT JOIN sys.computed_columns x ON x.object_id = c.object_id AND x.column_id = c.column_id LEFT JOIN sys.identity_columns y ON y.object_id = c.object_id AND y.column_id = c.column_id LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id WHERE c.object_id = OBJECT_ID(@P1) ORDER BY c.column_id"
-            ),
-            &[&name],
-        )
-        .await?;
-    let mut lines = columns
-        .into_iter()
-        .map(column_line)
-        .collect::<Result<Vec<_>>>()?;
+    let mut lines = column_lines(db, &name).await?;
     for key in keys(db.rows(KEYS_SQL, &[&name]).await?)? {
         lines.push(format!(
             "CONSTRAINT {} {}",
@@ -248,6 +247,18 @@ async fn table_ddl(db: &mut Db, table: &TableRef) -> Result<String> {
         }
     }
     Ok(ddl)
+}
+
+pub(crate) async fn column_lines(db: &mut Db, name: &str) -> Result<Vec<String>> {
+    let columns = db
+        .rows(
+            format!(
+                "SELECT c.name, CASE WHEN t.is_user_defined = 1 THEN QUOTENAME(SCHEMA_NAME(t.schema_id), '\"') + '.' + QUOTENAME(t.name, '\"') END, x.definition, x.is_persisted, CONVERT(varchar(50), y.seed_value), CONVERT(varchar(50), y.increment_value), CASE WHEN c.collation_name <> CONVERT(sysname, DATABASEPROPERTYEX(DB_NAME(), 'Collation')) THEN c.collation_name END, c.is_sparse, c.is_rowguidcol, c.generated_always_type, c.is_hidden, d.name, d.is_system_named, d.definition, c.is_nullable, {COLUMN_TYPE} {COLUMN_FROM} LEFT JOIN sys.computed_columns x ON x.object_id = c.object_id AND x.column_id = c.column_id LEFT JOIN sys.identity_columns y ON y.object_id = c.object_id AND y.column_id = c.column_id LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id WHERE c.object_id = OBJECT_ID(@P1) ORDER BY c.column_id"
+            ),
+            &[name],
+        )
+        .await?;
+    columns.into_iter().map(column_line).collect()
 }
 
 fn column_line(row: Texts) -> Result<String> {

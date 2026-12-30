@@ -355,6 +355,8 @@ BackupForm EngineAdapter::backupForm(const QString& driver, bool restore) {
         form.options.append({fromRust(option.code), fromRust(option.label), option.default_on});
     form.unavailable = fromRust(dto.unavailable);
     form.usesTool = dto.uses_tool;
+    form.onlyAdds = dto.only_adds;
+    form.notes = fromRustStrings(dto.notes);
     return form;
 }
 std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,
