@@ -117,7 +117,7 @@ pub enum Event {
     ExplainReady {
         connection: ConnectionId,
         request_token: u64,
-        nodes: Vec<crate::PlanNode>,
+        plan: crate::PlanReport,
     },
     ExplainFailed {
         connection: ConnectionId,

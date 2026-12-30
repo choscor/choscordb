@@ -4,6 +4,7 @@ use choscordb_core::{
     grid_edit_machine::{self, EditPhase, GridEditEvent, GridEditState, TransactionPhase},
     panel_machine::{self, PanelEvent, PanelFacts, PanelKind, PanelState, PanelWork},
     pin_machine::{self, PinEvent, PinState},
+    plan_machine::{self, PlanEvent, PlanPhase},
     profile_form_machine::{self, ProfileFormEvent, ProfileFormState},
     profile_test_machine::{self, ProfileTestEvent, ProfileTestState},
     query_machine::{self, QueryEvent, QueryState},
@@ -436,6 +437,67 @@ pub fn pin_transition(state: ffi::PinStateDto, event: ffi::PinEventDto) -> ffi::
 pub fn pin_presentation(state: ffi::PinStateDto, detail: &str) -> ffi::PresentationDto {
     match pin_state(state) {
         Ok(state) => presentation(pin_machine::present(&state, detail)),
+        Err(error) => invalid(error),
+    }
+}
+
+fn plan_phase(dto: ffi::PlanPhaseDto) -> Result<PlanPhase, String> {
+    PlanPhase::ALL
+        .into_iter()
+        .find(|phase| plan_phase_dto(*phase) == dto)
+        .ok_or_else(|| unknown("plan phase", dto.repr))
+}
+
+fn plan_phase_dto(phase: PlanPhase) -> ffi::PlanPhaseDto {
+    use ffi::PlanPhaseDto as D;
+    match phase {
+        PlanPhase::Closed => D::Closed,
+        PlanPhase::Estimating => D::Estimating,
+        PlanPhase::Estimated => D::Estimated,
+        PlanPhase::Unplanned => D::Unplanned,
+        PlanPhase::Measuring => D::Measuring,
+        PlanPhase::Stopping => D::Stopping,
+        PlanPhase::Measured => D::Measured,
+        PlanPhase::Stopped => D::Stopped,
+        PlanPhase::Failed => D::Failed,
+        PlanPhase::Lost => D::Lost,
+    }
+}
+
+fn plan_event(dto: ffi::PlanEventDto) -> Result<PlanEvent, String> {
+    use ffi::PlanEventDto as D;
+    Ok(match dto {
+        D::Open => PlanEvent::Open,
+        D::Planned => PlanEvent::Planned,
+        D::PlanFailed => PlanEvent::PlanFailed,
+        D::Measure => PlanEvent::Measure,
+        D::Finish => PlanEvent::Finish,
+        D::Fail => PlanEvent::Fail,
+        D::Stop => PlanEvent::Stop,
+        D::Disconnect => PlanEvent::Disconnect,
+        D::Close => PlanEvent::Close,
+        _ => return Err(unknown("plan event", dto.repr)),
+    })
+}
+
+pub fn plan_transition(
+    phase: ffi::PlanPhaseDto,
+    event: ffi::PlanEventDto,
+) -> ffi::PlanTransitionDto {
+    let (allowed, next, error) = match (plan_phase(phase), plan_event(event)) {
+        (Ok(current), Ok(event)) => transition(current, plan_machine::step(&current, &event)),
+        (Err(error), _) | (_, Err(error)) => (false, PlanPhase::Lost, error),
+    };
+    ffi::PlanTransitionDto {
+        allowed,
+        state: plan_phase_dto(next),
+        error,
+    }
+}
+
+pub fn plan_presentation(phase: ffi::PlanPhaseDto, detail: &str) -> ffi::PresentationDto {
+    match plan_phase(phase) {
+        Ok(phase) => presentation(plan_machine::present(&phase, detail)),
         Err(error) => invalid(error),
     }
 }

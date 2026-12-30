@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 906,
+    "event lines": 901,
     "profile lines": 122
   },
   "crates/bridge/src/lib.rs": {
@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1614
+    "run lines": 1607
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
@@ -503,7 +503,7 @@
     "populateDialogSections lines": 86
   },
   "desktop/tools/preview/preview_standard.cpp": {
-    "populateStandard lines": 524
+    "populateStandard lines": 480
   },
   "desktop/tools/preview/preview_states.cpp": {
     "populateInteractionStates lines": 76
@@ -512,8 +512,7 @@
     "PreviewWindow::PreviewWindow lines": 101,
     "PreviewWindow::rebuildSpecimens lines": 190,
     "populateButtons lines": 96,
-    "populateDialog lines": 78,
-    "specimens lines": 71
+    "populateDialog lines": 78
   },
   "desktop/widgets/backup_dialog/backup_dialog.cpp": {
     "BackupDialog::BackupDialog lines": 74

@@ -82,7 +82,7 @@ struct Specimen {
     QString title;
     QString source;
 };
-QList<Specimen> specimens() {
+QList<Specimen> foundationSpecimens() {
     return {
         {"Tokens", "tokens", "Semantic colors and geometry",
          "desktop/design_system/tokens/tokens.cpp"},
@@ -90,6 +90,10 @@ QList<Specimen> specimens() {
          "desktop/design_system/text/text.cpp"},
         {"Icons", "icons", "Phosphor names, sizes and alignment",
          "desktop/design_system/icons.cpp"},
+    };
+}
+QList<Specimen> controlSpecimens() {
+    return {
         {"Components", "buttons", "Buttons: variants, sizes and states",
          "desktop/design_system/button/button.cpp"},
         {"Components", "tool-buttons", "Tool buttons and dropdowns",
@@ -115,10 +119,16 @@ QList<Specimen> specimens() {
          "desktop/design_system/tree/tree_style.cpp"},
         {"Components", "column-row", "Columns with types",
          "desktop/design_system/column_row/column_row.cpp"},
+        {"Components", "meter-cell", "Shares of a total in a table",
+         "desktop/design_system/meter_cell/meter_cell.cpp"},
         {"Components", "navigation-profile-row", "Selected and unselected saved connections",
          "desktop/design_system/navigation_profile_row/navigation_profile_row.cpp"},
         {"Components", "recent-history-row", "Recent query history rows",
          "desktop/design_system/history_row/history_row.cpp"},
+    };
+}
+QList<Specimen> containerSpecimens() {
+    return {
         {"Components", "dock", "Dock panel", "desktop/design_system/dock/dock_style.cpp"},
         {"Components", "tabs", "Compact document tabs with close and overflow",
          "desktop/design_system/tabs/tabs_style.cpp"},
@@ -152,6 +162,9 @@ QList<Specimen> specimens() {
         {"Components", "feedback", "Badges, toasts, pinned failures, and dismiss buttons",
          "desktop/design_system/toast_region/toast_region.cpp"},
     };
+}
+QList<Specimen> specimens() {
+    return foundationSpecimens() + controlSpecimens() + containerSpecimens();
 }
 class StateButton final : public Button {
   public:

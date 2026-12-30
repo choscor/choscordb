@@ -369,6 +369,16 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
     assert_eq!(backup.stdin, None);
 
     let mariadb = BackupTarget::from_options(&server("mariadb", TlsMode::Require, None));
+    let other = request(
+        "mariadb",
+        BackupDirection::Restore,
+        &file,
+        tools.path(),
+        &[],
+    );
+    let error = plan_backup(&mariadb, &other, None).unwrap_err();
+    assert!(error.message.starts_with("mariadb is not in "), "{error}");
+    let native = tool_folder(&["mariadb-dump", "mariadb"]);
     let restore = tool(
         plan_backup(
             &mariadb,
@@ -376,14 +386,14 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
                 "mariadb",
                 BackupDirection::Restore,
                 &file,
-                tools.path(),
+                native.path(),
                 &["force"],
             ),
             None,
         )
         .unwrap(),
     );
-    assert_eq!(restore.program, exe(tools.path(), "mysql"));
+    assert_eq!(restore.program, exe(native.path(), "mariadb"));
     assert_eq!(
         restore.args[4..],
         [
@@ -401,7 +411,6 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
             .ends_with(&format!("< {}", file.display()))
     );
 
-    let native = tool_folder(&["mariadb-dump", "mysqldump"]);
     let dump = tool(
         plan_backup(
             &mariadb,

@@ -13,6 +13,7 @@
 - A backup that fails or that you stop no longer leaves a partial file, and it no longer damages an older backup with the same name.
 - Fixed restores for MySQL and MariaDB that reported success after skipped errors or with a backup file that was cut. They now fail and say why.
 - Fixed MySQL backups that the same server refused to restore when it uses GTIDs.
+- MariaDB backups and restores now use only the MariaDB client tools. The MySQL tools do not know each MariaDB option and object.
 - MySQL and MariaDB backups now include events by default.
 - The sidebar now shows the new tables after a restore.
 - The confirmation before a restore, a backup or a SQL file now says what it does.

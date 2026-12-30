@@ -24,9 +24,9 @@ use async_trait::async_trait;
 use choscordb_driver_api::{
     CallGuard, CancelHandle, CancelSignal, CatalogWindow, Column, Connection, ConnectionOptions,
     DatabaseDriver, DatabaseList, DriverCapabilities, DriverError, EditBatchSummary,
-    EditQueryTarget, EditStream, EditTarget, ErrorKind, IdleTransactionState, MetadataPage,
-    ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata, ResultCursor,
-    SchemaObject, SessionOpener, StructureDialect,
+    EditQueryTarget, EditStream, EditTarget, ErrorKind, IdleTransactionState, MeasuredPlanFormat,
+    MetadataPage, ObjectDataTime, ObjectGraph, ObjectId, QueryOptions, Result, ResultCellMetadata,
+    ResultCursor, SchemaObject, SessionOpener, StructureDialect,
 };
 use error::{cancelled, closed, from_engine, invalid, stopped};
 use ffi::Database;
@@ -103,6 +103,9 @@ impl DatabaseDriver for DuckDbDriver {
     }
     fn structure_dialect(&self) -> Option<&'static dyn StructureDialect> {
         Some(&structure::DuckDbStructure)
+    }
+    fn measured_plan_format(&self) -> Option<MeasuredPlanFormat> {
+        Some(MeasuredPlanFormat::DuckdbJson)
     }
     fn capabilities(&self) -> DriverCapabilities {
         DriverCapabilities {

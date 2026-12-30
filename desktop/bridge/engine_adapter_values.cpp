@@ -9,6 +9,7 @@
 #include <utility>
 
 namespace choscordb {
+using engine_adapter_detail::fromDto;
 using engine_adapter_detail::fromRust;
 using engine_adapter_detail::toRust;
 using engine_adapter_detail::utf8View;
@@ -274,7 +275,6 @@ const TransactionGuard& EngineAdapter::transactionGuard(bool transactionActive) 
     static const TransactionGuard idle = guard(false), open = guard(true);
     return transactionActive ? open : idle;
 }
-#define CHOSCORDB_SAME_ENUMERATOR(cpp, dto, name) static_assert(int(cpp::name) == int(dto::name))
 CHOSCORDB_SAME_ENUMERATOR(CellKind, CellKindDto, Null);
 CHOSCORDB_SAME_ENUMERATOR(CellKind, CellKindDto, Boolean);
 CHOSCORDB_SAME_ENUMERATOR(CellKind, CellKindDto, Integer);
@@ -524,25 +524,6 @@ CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Trusting);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestState, ProfileTestStateDto, Trusted);
 #undef CHOSCORDB_SAME_ENUMERATOR
 namespace {
-Presentation fromDto(const PresentationDto& dto) {
-    Presentation shown{static_cast<Tone>(dto.tone),
-                       dto.busy,
-                       static_cast<PanelBody>(dto.body),
-                       static_cast<ResultPane>(dto.pane),
-                       static_cast<RowRetry>(dto.retry),
-                       fromRust(dto.message),
-                       std::nullopt,
-                       {}};
-    if (dto.has_toast) {
-        shown.toast = fromRust(dto.toast);
-        shown.toastTitle = fromRust(dto.toast_title);
-        shown.toastTone = static_cast<ToastTone>(dto.toast_variant);
-    }
-    return shown;
-}
-template <typename State, typename Dto> Transition<State> fromDto(const Dto& dto) {
-    return {dto.allowed, static_cast<State>(dto.state), fromRust(dto.error)};
-}
 template <typename State, std::size_t Count, typename Load>
 const Presentation& cachedPresentation(State state, Load load) {
     static const auto cache = [load] {
@@ -820,14 +801,6 @@ GridTemporalText EngineAdapter::gridTemporalText(const QString& kind, const QDat
                                 static_cast<uint32_t>(time.second())};
     const auto dto = grid_temporal_text_policy(utf8View(bytes), parts);
     return {fromRust(dto.text), fromRust(dto.error)};
-}
-bool EngineAdapter::explain(quint64 connection, const QString& driver, const QString& statement,
-                            quint64 requestToken, QString* error) {
-    const auto reply = choscordb::explain(*d_->engine, connection, toRust(driver),
-                                          toRust(statement), requestToken);
-    if (!reply.accepted && error)
-        *error = fromRust(reply.error);
-    return reply.accepted;
 }
 GridPastePlan EngineAdapter::gridPastePlan(const QString& text, int top, int left, int rows,
                                            int columns, int gridRows, int gridColumns) {
