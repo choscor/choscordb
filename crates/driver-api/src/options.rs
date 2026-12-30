@@ -122,6 +122,38 @@ pub struct TlsIdentity {
     pub password: Option<Secret>,
 }
 
+macro_rules! server_settings {
+    ($options:ident, $($driver:ident)|+) => {
+        match $options {
+            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
+            $(Self::$driver {
+                ssh,
+                proxy,
+                tls,
+                tls_identity,
+                password,
+                proxy_secret,
+                ssh_secret,
+                ssh_private_key,
+                ssh_jump_secrets,
+                ssh_jump_private_keys,
+                ..
+            })|+ => Some(ServerSettings {
+                ssh,
+                proxy,
+                tls,
+                tls_identity,
+                password,
+                proxy_secret,
+                ssh_secret,
+                ssh_private_key,
+                ssh_jump_secrets,
+                ssh_jump_private_keys,
+            }),
+        }
+    };
+}
+
 impl ConnectionOptions {
     pub fn require_read_only(&mut self) -> bool {
         match self {
@@ -149,111 +181,10 @@ pub struct ServerSettings<'a> {
 
 impl ConnectionOptions {
     pub fn server_settings(&mut self) -> Option<ServerSettings<'_>> {
-        match self {
-            Self::Sqlite { .. } | Self::Duckdb { .. } => None,
-            Self::Postgres {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::Mysql {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::Mariadb {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::Oracle {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::SqlServer {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::ClickHouse {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            }
-            | Self::Nosql {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-                ..
-            } => Some(ServerSettings {
-                ssh,
-                proxy,
-                tls,
-                tls_identity,
-                password,
-                proxy_secret,
-                ssh_secret,
-                ssh_private_key,
-                ssh_jump_secrets,
-                ssh_jump_private_keys,
-            }),
-        }
+        server_settings!(
+            self,
+            Postgres | Mysql | Mariadb | Oracle | SqlServer | ClickHouse | Nosql
+        )
     }
     pub fn ssh(&self) -> Option<&SshTunnel> {
         match self {

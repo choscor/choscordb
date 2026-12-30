@@ -6,12 +6,13 @@ mod driver;
 mod endpoint;
 pub mod error;
 #[cfg(test)]
+#[path = "tests/fake.rs"]
 mod fake;
 mod object;
 mod output;
 mod session;
-mod session_machine;
 mod store;
+mod store_session_machine;
 
 pub use document::{
     Document, DocumentBatch, DocumentRows, DocumentStore, Documents, FieldValue, KeyedDocument,

@@ -108,7 +108,6 @@ pub(crate) fn fields(document: Document) -> choscordb_nosql::Document {
 }
 
 #[cfg(test)]
-#[path = "value_tests.rs"]
 mod tests;
 
 fn date(text: &str) -> Option<DateTime> {

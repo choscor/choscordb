@@ -345,6 +345,28 @@ fn aggregate(target: Bson, call: &Arguments<'_>, rest: &[MongoCall]) -> Result<S
     Ok(step)
 }
 
+fn write_step(collection: &str, name: &str, call: &Arguments<'_>) -> Result<Step> {
+    match name {
+        "insertOne" => insert(
+            collection,
+            vec![Bson::Document(document(
+                call.value(0).unwrap_or(&MongoValue::Null),
+            )?)],
+            call.document(1)?,
+        ),
+        "insertMany" => insert(collection, call.array(0)?, call.document(1)?),
+        "updateOne" => update(collection, call, false, false),
+        "updateMany" => update(collection, call, true, false),
+        "replaceOne" => update(collection, call, false, true),
+        "deleteOne" => delete(collection, call, 1),
+        "deleteMany" => delete(collection, call, 0),
+        "findOneAndUpdate" | "findOneAndReplace" | "findOneAndDelete" => {
+            find_and_modify(collection, call)
+        }
+        _ => Err(unknown(name)),
+    }
+}
+
 fn collection_step(
     database: &str,
     collection: &str,
@@ -380,22 +402,6 @@ fn collection_step(
             ),
             Answer::List("values"),
         )),
-        "insertOne" => insert(
-            collection,
-            vec![Bson::Document(document(
-                call.value(0).unwrap_or(&MongoValue::Null),
-            )?)],
-            call.document(1)?,
-        ),
-        "insertMany" => insert(collection, call.array(0)?, call.document(1)?),
-        "updateOne" => update(collection, &call, false, false),
-        "updateMany" => update(collection, &call, true, false),
-        "replaceOne" => update(collection, &call, false, true),
-        "deleteOne" => delete(collection, &call, 1),
-        "deleteMany" => delete(collection, &call, 0),
-        "findOneAndUpdate" | "findOneAndReplace" | "findOneAndDelete" => {
-            find_and_modify(collection, &call)
-        }
         "createIndex" => create_index(collection, &call),
         "dropIndex" => Ok(drop_index(collection, call.bson(0)?)),
         "dropIndexes" => Ok(drop_index(collection, "*".into())),
@@ -413,7 +419,7 @@ fn collection_step(
             Answer::Nothing,
         )),
         "stats" => Ok(Step::new(doc! { "collStats": collection }, Answer::Whole)),
-        name => Err(unknown(name)),
+        name => write_step(collection, name, &call),
     }
 }
 
@@ -506,5 +512,4 @@ pub(crate) fn compile(command: &MongoCommand, current: &str) -> Result<Step> {
 }
 
 #[cfg(test)]
-#[path = "statement_tests.rs"]
 mod tests;

@@ -32,9 +32,6 @@
   "crates/core/src/grid_paste.rs": {
     "index": 3
   },
-  "crates/core/src/object_action.rs": {
-    "index": 1
-  },
   "crates/core/src/profile_draft.rs": {
     "index": 3
   },

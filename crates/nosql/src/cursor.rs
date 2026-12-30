@@ -135,5 +135,4 @@ impl<S: Server> ResultCursor for ObjectCursor<S> {
 }
 
 #[cfg(test)]
-#[path = "cursor_tests.rs"]
 mod tests;

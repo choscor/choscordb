@@ -1098,7 +1098,7 @@ impl std::fmt::Debug for HistoryEntry {
 }
 
 macro_rules! server_options {
-    ($kind:ident { $($field:ident),+ }, $tls:ident, $ssh:ident, $password:ident, $ssh_secret:ident) => {
+    ($kind:ident($($field:ident),+), [$tls:ident, $ssh:ident, $password:ident, $ssh_secret:ident]) => {
         ConnectionOptions::$kind {
             $($field: $field.clone(),)+
             proxy_secret: None,
@@ -1187,17 +1187,8 @@ impl ProfileConfiguration {
                 tls,
                 ssh,
             } => server_options!(
-                Mysql {
-                    proxy,
-                    host,
-                    port,
-                    database,
-                    user
-                },
-                tls,
-                ssh,
-                password,
-                ssh_secret
+                Mysql(proxy, host, port, database, user),
+                [tls, ssh, password, ssh_secret]
             ),
             Self::Mariadb {
                 proxy,
@@ -1208,17 +1199,8 @@ impl ProfileConfiguration {
                 tls,
                 ssh,
             } => server_options!(
-                Mariadb {
-                    proxy,
-                    host,
-                    port,
-                    database,
-                    user
-                },
-                tls,
-                ssh,
-                password,
-                ssh_secret
+                Mariadb(proxy, host, port, database, user),
+                [tls, ssh, password, ssh_secret]
             ),
             Self::Oracle {
                 proxy,
@@ -1279,17 +1261,8 @@ impl ProfileConfiguration {
                 tls,
                 ssh,
             } => server_options!(
-                ClickHouse {
-                    proxy,
-                    host,
-                    port,
-                    database,
-                    user
-                },
-                tls,
-                ssh,
-                password,
-                ssh_secret
+                ClickHouse(proxy, host, port, database, user),
+                [tls, ssh, password, ssh_secret]
             ),
             Self::Nosql {
                 engine,
@@ -1301,18 +1274,8 @@ impl ProfileConfiguration {
                 tls,
                 ssh,
             } => server_options!(
-                Nosql {
-                    engine,
-                    proxy,
-                    host,
-                    port,
-                    database,
-                    user
-                },
-                tls,
-                ssh,
-                password,
-                ssh_secret
+                Nosql(engine, proxy, host, port, database, user),
+                [tls, ssh, password, ssh_secret]
             ),
             Self::Postgres {
                 proxy,
@@ -1323,17 +1286,8 @@ impl ProfileConfiguration {
                 tls,
                 ssh,
             } => server_options!(
-                Postgres {
-                    proxy,
-                    host,
-                    port,
-                    database,
-                    user
-                },
-                tls,
-                ssh,
-                password,
-                ssh_secret
+                Postgres(proxy, host, port, database, user),
+                [tls, ssh, password, ssh_secret]
             ),
         }
     }
@@ -1559,14 +1513,7 @@ impl ConnectionProfile {
                 } else {
                     validate_server_endpoint(host, &tls.mode, ssh.as_ref())?;
                 }
-                if let Some(proxy) = proxy {
-                    proxy
-                        .validate_transport(host, *port, ssh.is_some())
-                        .map_err(|_| StorageError::InvalidProfile)?;
-                }
-                if *port == 0 {
-                    return Err(StorageError::InvalidProfile);
-                }
+                validate_route(proxy.as_ref(), host, *port, ssh.is_some())?;
                 validate_field(host, 16 * 1024)?;
                 if !user.is_empty() {
                     validate_field(user, 16 * 1024)?;
@@ -1574,15 +1521,7 @@ impl ConnectionProfile {
                 if !database.is_empty() {
                     validate_field(database, 16 * 1024)?;
                 }
-                if let Some(path) = &tls.client_identity_path {
-                    validate_field(path, 16 * 1024)?;
-                }
-                if let Some(path) = &tls.root_certificate_path {
-                    validate_field(path, 16 * 1024)?;
-                }
-                if let Some(path) = &tls.client_key_path {
-                    validate_field(path, 16 * 1024)?;
-                }
+                validate_tls_paths(tls)?;
             }
             ProfileConfiguration::Oracle {
                 proxy,
@@ -1597,14 +1536,7 @@ impl ConnectionProfile {
                     ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
                 }
                 choscordb_driver_api::tcp_host(host).map_err(|_| StorageError::InvalidProfile)?;
-                if let Some(proxy) = proxy {
-                    proxy
-                        .validate_transport(host, *port, ssh.is_some())
-                        .map_err(|_| StorageError::InvalidProfile)?;
-                }
-                if *port == 0 {
-                    return Err(StorageError::InvalidProfile);
-                }
+                validate_route(proxy.as_ref(), host, *port, ssh.is_some())?;
                 validate_field(user, 16 * 1024)?;
                 service
                     .validate()
@@ -1623,14 +1555,7 @@ impl ConnectionProfile {
                     ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
                 }
                 choscordb_driver_api::tcp_host(host).map_err(|_| StorageError::InvalidProfile)?;
-                if let Some(proxy) = proxy {
-                    proxy
-                        .validate_transport(host, *port, ssh.is_some())
-                        .map_err(|_| StorageError::InvalidProfile)?;
-                }
-                if *port == 0 {
-                    return Err(StorageError::InvalidProfile);
-                }
+                validate_route(proxy.as_ref(), host, *port, ssh.is_some())?;
                 validate_field(user, 16 * 1024)?;
                 if !database.is_empty() {
                     validate_field(database, 16 * 1024)?;
@@ -1649,32 +1574,43 @@ impl ConnectionProfile {
                     ssh.validate().map_err(|_| StorageError::InvalidProfile)?;
                 }
                 validate_server_endpoint(host, &tls.mode, ssh.as_ref())?;
-                if let Some(proxy) = proxy {
-                    proxy
-                        .validate_transport(host, *port, ssh.is_some())
-                        .map_err(|_| StorageError::InvalidProfile)?;
-                }
-                if *port == 0 {
-                    return Err(StorageError::InvalidProfile);
-                }
+                validate_route(proxy.as_ref(), host, *port, ssh.is_some())?;
                 validate_field(host, 16 * 1024)?;
                 validate_field(user, 16 * 1024)?;
                 if !database.is_empty() {
                     validate_field(database, 16 * 1024)?;
                 }
-                if let Some(path) = &tls.client_identity_path {
-                    validate_field(path, 16 * 1024)?;
-                }
-                if let Some(path) = &tls.root_certificate_path {
-                    validate_field(path, 16 * 1024)?;
-                }
-                if let Some(path) = &tls.client_key_path {
-                    validate_field(path, 16 * 1024)?;
-                }
+                validate_tls_paths(tls)?;
             }
         }
         Ok(())
     }
+}
+fn validate_route(
+    proxy: Option<&choscordb_driver_api::SocksProxy>,
+    host: &str,
+    port: u16,
+    tunnelled: bool,
+) -> Result<()> {
+    if let Some(proxy) = proxy {
+        proxy
+            .validate_transport(host, port, tunnelled)
+            .map_err(|_| StorageError::InvalidProfile)?;
+    }
+    if port == 0 {
+        return Err(StorageError::InvalidProfile);
+    }
+    Ok(())
+}
+fn validate_tls_paths(tls: &PostgresTls) -> Result<()> {
+    [
+        &tls.client_identity_path,
+        &tls.root_certificate_path,
+        &tls.client_key_path,
+    ]
+    .into_iter()
+    .flatten()
+    .try_for_each(|path| validate_field(path, 16 * 1024))
 }
 fn check_profile_capacity(db: &Connection) -> Result<()> {
     let count: i64 = db.query_row(

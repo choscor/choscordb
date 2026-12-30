@@ -777,6 +777,21 @@ fn top_level_words(tokens: &[Token<'_>]) -> Option<Vec<(usize, String)>> {
     (depth == 0).then_some(words)
 }
 
+fn writes_rows(tokens: &[Token<'_>]) -> bool {
+    let words_anywhere = tokens
+        .iter()
+        .filter(|token| token.kind == Kind::Word)
+        .map(|token| token.text.to_ascii_uppercase())
+        .collect::<Vec<_>>();
+    words_anywhere.iter().enumerate().any(|(index, word)| {
+        matches!(word.as_str(), "INSERT" | "DELETE" | "MERGE")
+            || (word == "UPDATE"
+                && !index.checked_sub(1).is_some_and(|previous| {
+                    matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
+                }))
+    })
+}
+
 pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if let Some(language) = dialect.language() {
         return language.apply_row_limit(sql, limit);
@@ -802,21 +817,9 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     }
     let statement = &words[..terminator.unwrap_or(words.len())];
     let first = statement.first().map(|(_, word)| word.as_str());
-    let words_anywhere = tokens
-        .iter()
-        .filter(|token| token.kind == Kind::Word)
-        .map(|token| token.text.to_ascii_uppercase())
-        .collect::<Vec<_>>();
-    let writes = words_anywhere.iter().enumerate().any(|(index, word)| {
-        matches!(word.as_str(), "INSERT" | "DELETE" | "MERGE")
-            || (word == "UPDATE"
-                && !index.checked_sub(1).is_some_and(|previous| {
-                    matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
-                }))
-    });
     let clickhouse = dialect == SqlDialect::ClickHouse;
     if !(matches!(first, Some("SELECT" | "WITH")) || (clickhouse && first == Some("FROM")))
-        || writes
+        || writes_rows(&tokens)
         || statement
             .iter()
             .any(|(_, word)| word == "FETCH" || (word == "INTO" && !clickhouse))

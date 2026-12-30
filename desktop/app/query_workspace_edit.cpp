@@ -104,6 +104,13 @@ void QueryWorkspace::configureEditability() {
     watcher->setFuture(QtConcurrent::run(
         [request = std::move(request)] { return EngineAdapter::gridEditability(request); }));
 }
+static QString editReviewNote(const GridEditPlan& plan) {
+    const bool bound = std::ranges::any_of(
+        plan.statements, [](const auto& statement) { return !statement.params.empty(); });
+    return bound ? QueryWorkspace::tr("Each statement runs with the values below it. $1 binds to "
+                                      "its first placeholder, $2 to the second, and so on.")
+                 : QueryWorkspace::tr("The statements run in this order.");
+}
 void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     const auto finish = [&done](bool applied) {
         if (done)
@@ -147,16 +154,10 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                 if (!usable || workInFlight() || !plan->error.isEmpty() || plan->statements.empty())
                     return finishGridEdit(false);
                 const QPointer<QueryWorkspace> self(this);
-                const bool bound = std::ranges::any_of(
-                    plan->statements, [](const auto& item) { return !item.params.empty(); });
                 const bool accepted = confirmSqlReview(
-                    widgets_.dialogParent,
-                    {QStringLiteral("gridEdit"), tr("Review grid changes"),
-                     tr("Close grid change review"),
-                     bound ? tr("Each statement runs with the values below it. $1 binds to its "
-                                "first placeholder, $2 to the second, and so on.")
-                           : tr("The statements run in this order."),
-                     plan->review, tr("Apply changes")});
+                    widgets_.dialogParent, {QStringLiteral("gridEdit"), tr("Review grid changes"),
+                                            tr("Close grid change review"), editReviewNote(*plan),
+                                            plan->review, tr("Apply changes")});
                 if (!self)
                     return;
                 if (!accepted || !current() || workInFlight())

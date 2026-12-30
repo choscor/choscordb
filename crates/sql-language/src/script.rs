@@ -34,6 +34,18 @@ fn held(dialect: SqlDialect, rest: &str, end: usize, open_batch: Option<usize>) 
     }
 }
 
+fn chunk(
+    statements: Vec<Range<usize>>,
+    consumed: usize,
+    delimiter: String,
+) -> Result<ScriptChunk, ScriptError> {
+    Ok(ScriptChunk {
+        statements,
+        consumed,
+        delimiter,
+    })
+}
+
 pub fn split_script(
     sql: &str,
     dialect: SqlDialect,
@@ -73,28 +85,16 @@ pub fn split_script(
         }
         let Some(directive) = scan.directive else {
             if !at_end {
-                return Ok(ScriptChunk {
-                    statements,
-                    consumed: position + start,
-                    delimiter,
-                });
+                return chunk(statements, position + start, delimiter);
             }
             push(start, rest.len(), &mut statements);
-            return Ok(ScriptChunk {
-                statements,
-                consumed: sql.len(),
-                delimiter,
-            });
+            return chunk(statements, sql.len(), delimiter);
         };
         let line_end = match rest[directive..].find('\n') {
             Some(offset) => directive + offset,
             None if at_end => rest.len(),
             None => {
-                return Ok(ScriptChunk {
-                    statements,
-                    consumed: position + start,
-                    delimiter,
-                });
+                return chunk(statements, position + start, delimiter);
             }
         };
         let argument = rest[directive + "DELIMITER".len()..line_end]

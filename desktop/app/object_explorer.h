@@ -69,6 +69,7 @@ class ObjectExplorer final : public QWidget {
 
   private:
     void showPanes();
+    std::optional<QString> driver() const;
     void requestPane();
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);

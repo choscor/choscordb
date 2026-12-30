@@ -1,5 +1,6 @@
 use choscordb_driver_api::{
-    Connection, ConnectionOptions, DatabaseDriver, GridEditDriver, OracleService, Secret, TlsMode,
+    Connection, ConnectionOptions, DatabaseDriver, GridEditDriver, NosqlEngine, OracleService,
+    Secret, TlsMode,
 };
 use choscordb_export::SqlDialect;
 
@@ -227,4 +228,30 @@ pub async fn clickhouse() -> Server {
         ssh: None,
     };
     open(&choscordb_driver_clickhouse::ClickHouseDriver, options).await
+}
+
+pub async fn mongodb() -> Box<dyn Connection> {
+    let address = address("CHOSCORDB_TEST_MONGODB");
+    let options = ConnectionOptions::Nosql {
+        engine: NosqlEngine::MongoDb,
+        host: address.host,
+        port: address.port,
+        database: address.database,
+        user: address.user,
+        password: Some(address.secret),
+        tls: TlsMode::Disable,
+        root_certificate: None,
+        proxy: None,
+        proxy_secret: None,
+        ssh_secret: None,
+        ssh_jump_secrets: Default::default(),
+        ssh_private_key: None,
+        ssh_jump_private_keys: Default::default(),
+        tls_identity: None,
+        ssh: None,
+    };
+    choscordb_driver_mongodb::MongoDbDriver::default()
+        .connect(options)
+        .await
+        .unwrap_or_else(|error| panic!("{}", error.message))
 }

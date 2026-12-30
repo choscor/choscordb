@@ -1,7 +1,7 @@
 use crate::{
     error::{cancelled, closed, lost, timed_out, worker_failed},
-    session_machine::{SessionEvent, SessionMode, SessionPhase, step},
     store::{Server, Store},
+    store_session_machine::{SessionEvent, SessionMode, SessionPhase, step},
 };
 use choscordb_driver_api::{CancelSignal, DriverError, Result, ResultSpool};
 use std::{pin::Pin, sync::Arc, time::Duration};
@@ -246,5 +246,4 @@ impl<S: Server> Session<S> {
 }
 
 #[cfg(test)]
-#[path = "session_tests.rs"]
 mod tests;

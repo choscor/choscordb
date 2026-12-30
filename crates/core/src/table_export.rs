@@ -113,6 +113,23 @@ impl TableExportError {
     }
 }
 
+fn read_all(
+    driver: &str,
+    object: &TableExportObject,
+    qualified_name: &str,
+) -> Result<String, &'static str> {
+    match NosqlEngine::from_id(driver) {
+        Some(engine) => nosql_read(
+            engine,
+            &object.kind,
+            &object.object_id,
+            &object.qualified_name,
+            None,
+        ),
+        None => Ok(format!("SELECT * FROM {qualified_name};")),
+    }
+}
+
 pub fn plan_table_export(
     request: &TableExportRequest,
 ) -> Result<Vec<TableExportTarget>, TableExportError> {
@@ -188,17 +205,8 @@ pub fn plan_table_export(
             &object.relation_subtype,
         )
         .map_err(|message| fail(Tables, message.into()))?;
-        let select = match NosqlEngine::from_id(&request.driver) {
-            Some(engine) => nosql_read(
-                engine,
-                &object.kind,
-                &object.object_id,
-                &object.qualified_name,
-                None,
-            )
-            .map_err(|message| fail(Tables, message.into()))?,
-            None => format!("SELECT * FROM {};", statement.new_qualified_name),
-        };
+        let select = read_all(&request.driver, object, &statement.new_qualified_name)
+            .map_err(|message| fail(Tables, message.into()))?;
         let (schema, name) = object_display_identity(&object.object_id, &object.qualified_name);
         let label = match &schema {
             Some(schema) => format!("{schema}.{name}"),

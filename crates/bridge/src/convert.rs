@@ -1145,6 +1145,26 @@ fn fill_ssh(dto: &mut ffi::ProfileDto, ssh: choscordb_driver_api::SshTunnel) {
     dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
 }
 
+fn fill_server(
+    dto: &mut ffi::ProfileDto,
+    proxy: Option<choscordb_driver_api::SocksProxy>,
+    host: String,
+    port: u16,
+    user: String,
+) {
+    dto.proxy_options = proxy_options(proxy);
+    dto.host = host;
+    dto.port = port;
+    dto.user = user;
+}
+
+fn fill_tls(dto: &mut ffi::ProfileDto, tls: choscordb_core::PostgresTls) {
+    dto.tls = tls_code(&tls.mode).into();
+    dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
+    dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
+    dto.tls_client_key = tls.client_key_path.unwrap_or_default();
+}
+
 pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileDto {
     let mut tags = ffi::ProfileDto::default();
     crate::profile_tags::fill(&mut tags, &value);
@@ -1225,15 +1245,9 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.database = database;
-            dto.user = user;
-            dto.tls = tls_code(&tls.mode).into();
-            dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
-            dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
-            dto.tls_client_key = tls.client_key_path.unwrap_or_default();
+            fill_tls(&mut dto, tls);
             ssh
         }
         choscordb_core::ProfileConfiguration::Oracle {
@@ -1245,12 +1259,9 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.connect_by = service.connect_by().into();
             dto.database = service.name().into();
-            dto.user = user;
             dto.tls = tls_code(&tls).into();
             ssh
         }
@@ -1263,11 +1274,8 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.database = database;
-            dto.user = user;
             dto.tls = tls_code(&tls).into();
             ssh
         }

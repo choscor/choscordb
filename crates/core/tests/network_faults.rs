@@ -3,7 +3,7 @@ mod network_support;
 use choscordb_core::{Engine, Event};
 use choscordb_driver_api::{ConnectionId, ErrorKind, QueryOptions, Value};
 use network_support::{
-    Target, live_targets, manifest,
+    Target, live_targets, manifest, ping,
     proxy::{FaultProxy, Link},
     rows,
 };
@@ -13,7 +13,14 @@ use tokio::{
     net::TcpListener,
 };
 
-const DRIVERS: [&str; 5] = ["postgres", "mysql", "mariadb", "sqlserver", "clickhouse"];
+const DRIVERS: [&str; 6] = [
+    "postgres",
+    "mysql",
+    "mariadb",
+    "sqlserver",
+    "clickhouse",
+    "mongodb",
+];
 
 #[derive(Clone, Copy, Debug)]
 enum Peer {
@@ -99,12 +106,31 @@ async fn a_failed_connection_names_its_cause() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+fn wide_rows(driver: &str) -> String {
+    let (recursive, repeat) = match driver {
+        "mongodb" => {
+            return format!(
+                r#"db.aggregate([{{ $documents: {{ $map: {{ input: {{ $range: [0, 90] }}, in: {{ i: "$$this", text: "{}" }} }} }} }}])"#,
+                "x".repeat(400)
+            );
+        }
+        "sqlserver" => ("", "REPLICATE"),
+        _ => ("RECURSIVE", "REPEAT"),
+    };
+    format!(
+        "WITH {recursive} n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 90) SELECT i, {repeat}('x', 400) FROM n"
+    )
+}
+
 fn sleep_sql(driver: &str) -> &'static str {
     match driver {
         "postgres" => "SELECT pg_sleep(30)",
         "sqlserver" => "WAITFOR DELAY '00:00:30'",
         "clickhouse" => {
             "SELECT sleepEachRow(1) FROM numbers(30) SETTINGS max_block_size = 1, function_sleep_max_microseconds_per_block = 60000000"
+        }
+        "mongodb" => {
+            r#"db.aggregate([{ $documents: [{ n: 1 }] }, { $match: { $expr: { $function: { body: "function() { sleep(30000); return true; }", args: [], lang: "js" } } } }])"#
         }
         "oracle" => "BEGIN DBMS_SESSION.SLEEP(30); END;",
         _ => "SELECT SLEEP(30)",
@@ -153,9 +179,13 @@ fn connect(engine: &mut Engine, target: &Target) -> ConnectionId {
     connection
 }
 
-fn next_query(engine: &mut Engine, connection: ConnectionId) -> Result<(), ErrorKind> {
+fn next_query(
+    engine: &mut Engine,
+    connection: ConnectionId,
+    driver: &str,
+) -> Result<(), ErrorKind> {
     let query = engine
-        .execute(connection, "SELECT 1".into(), QueryOptions::default())
+        .execute(connection, ping(driver).into(), QueryOptions::default())
         .map_err(|_| ErrorKind::Disconnected)?;
     wait(engine, Duration::from_secs(10), |event| match event {
         Event::Schema { query: id, .. } if id == query => Some(Ok(())),
@@ -219,10 +249,10 @@ fn observe(
         .is_some();
         proxy.set(Link::Open);
         let again = connect(engine, target);
-        assert_eq!(next_query(engine, again), Ok(()), "{name}");
+        assert_eq!(next_query(engine, again, &target.driver), Ok(()), "{name}");
         engine.disconnect(again).unwrap();
     } else {
-        let next = next_query(engine, connection);
+        let next = next_query(engine, connection, &target.driver);
         let server_ends_killed_session = name == "tidb" && next == Err(ErrorKind::Disconnected);
         assert!(
             next.is_ok() || server_ends_killed_session,
@@ -302,15 +332,7 @@ async fn a_slow_link_delivers_each_row_and_a_silent_server_times_out() {
             through.port = proxy.port();
             let mut connection = through.connect().await.unwrap();
             proxy.set(Link::Slow);
-            let (recursive, repeat) = if target.driver == "sqlserver" {
-                ("", "REPLICATE")
-            } else {
-                ("RECURSIVE", "REPEAT")
-            };
-            let sql = format!(
-                "WITH {recursive} n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 90) SELECT i, {repeat}('x', 400) FROM n"
-            );
-            let received = rows(&mut *connection, &sql)
+            let received = rows(&mut *connection, &wide_rows(&target.driver))
                 .await
                 .unwrap_or_else(|error| panic!("{name}: {}", error.message));
             assert_eq!(received.len(), 90, "{name}");

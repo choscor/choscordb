@@ -690,6 +690,7 @@ dependencies = [
  "choscordb-driver-api",
  "choscordb-driver-clickhouse",
  "choscordb-driver-duckdb",
+ "choscordb-driver-mongodb",
  "choscordb-driver-mssql",
  "choscordb-driver-mysql",
  "choscordb-driver-oracle",

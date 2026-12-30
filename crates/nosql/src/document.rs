@@ -480,5 +480,4 @@ impl<S: DocumentStore> Family<S> for Documents {
 }
 
 #[cfg(test)]
-#[path = "document_tests.rs"]
 mod tests;

@@ -35,6 +35,7 @@ cap = { version = "0.1.2", features = ["stats"] }
 choscordb-test-inputs = { path = "../test-inputs" }
 proptest = { version = "1", default-features = false, features = ["std"] }
 choscordb-driver-clickhouse = { path = "../driver-clickhouse" }
+choscordb-driver-mongodb = { path = "../driver-mongodb" }
 choscordb-driver-mysql = { path = "../driver-mysql" }
 choscordb-driver-duckdb = { path = "../driver-duckdb" }
 choscordb-driver-mssql = { path = "../driver-mssql" }

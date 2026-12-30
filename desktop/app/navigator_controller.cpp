@@ -645,8 +645,6 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                                       request, index.data(Qt::DisplayRole).toString(),
                                       index.data(NavigatorModel::ObjectIdRole).toString());
         });
-    }
-    if (SqlTemplateService::createParent(driver, objectKind)) {
         auto* createTable = menu->addAction(tr("Design new table…"));
         createTable->setObjectName("designNewTable");
         connect(createTable, &QAction::triggered, this, [this, index] {
@@ -660,9 +658,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
             emit tableDesignRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
                                       table, index.data(Qt::DisplayRole).toString(), parent);
         });
-    }
-    if (SqlTemplateService::createParent(driver, objectKind))
         addCreateTemplates(menu->addMenu(tr("New")), index);
+    }
     if (!traits.objectActions)
         return;
     const auto connection = index.data(NavigatorModel::ConnectionRole).toULongLong();

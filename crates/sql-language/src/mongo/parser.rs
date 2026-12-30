@@ -80,7 +80,7 @@ impl Parser<'_> {
         }
         false
     }
-    fn expect(&mut self, character: char) -> Parsed<()> {
+    fn require(&mut self, character: char) -> Parsed<()> {
         if self.take(character) {
             return Ok(());
         }
@@ -117,7 +117,7 @@ impl Parser<'_> {
         while !self.take(close) {
             items.push(item(self)?);
             if !self.take(',') {
-                self.expect(close)?;
+                self.require(close)?;
                 break;
             }
         }
@@ -138,7 +138,7 @@ impl Parser<'_> {
         let Some(name) = number.or_else(|| self.word()).or_else(|| self.text_token()) else {
             return self.fail("Write a field name here.");
         };
-        self.expect(':')?;
+        self.require(':')?;
         Ok((name, self.value()?))
     }
 
@@ -264,7 +264,7 @@ impl Parser<'_> {
                 let Some(name) = self.text_token() else {
                     return self.fail("Write a collection name in quotes here.");
                 };
-                self.expect(']')?;
+                self.require(']')?;
                 path.push(name);
             } else if self.take('.') {
                 let start = self.offset();

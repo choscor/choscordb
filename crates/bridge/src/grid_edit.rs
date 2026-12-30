@@ -110,6 +110,37 @@ pub fn grid_set_value_policy(request: ffi::GridSetValueRequestDto) -> ffi::GridS
     }
 }
 
+fn edit_row(row: ffi::GridEditRowDto) -> Result<GridEditRow, GridEditError> {
+    Ok(GridEditRow {
+        current: row
+            .current
+            .into_iter()
+            .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
+            .collect::<Result<_, _>>()?,
+        original: row
+            .original
+            .into_iter()
+            .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
+            .collect::<Result<_, _>>()?,
+        touched: row.touched.into_iter().map(|value| value != 0).collect(),
+        expressions: row
+            .expressions
+            .iter()
+            .map(|sql| {
+                if sql.is_empty() {
+                    Ok(None)
+                } else {
+                    GridCellExpression::from_sql(sql)
+                        .map(Some)
+                        .ok_or(GridEditError::InvalidShape)
+                }
+            })
+            .collect::<Result<_, _>>()?,
+        inserted: row.inserted,
+        deleted: row.deleted,
+    })
+}
+
 fn request<D>(
     driver: D,
     source: ffi::GridEditRequestDto,
@@ -130,36 +161,7 @@ fn request<D>(
     let rows = source
         .rows
         .into_iter()
-        .map(|row| {
-            Ok(GridEditRow {
-                current: row
-                    .current
-                    .into_iter()
-                    .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
-                    .collect::<Result<_, _>>()?,
-                original: row
-                    .original
-                    .into_iter()
-                    .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
-                    .collect::<Result<_, _>>()?,
-                touched: row.touched.into_iter().map(|value| value != 0).collect(),
-                expressions: row
-                    .expressions
-                    .iter()
-                    .map(|sql| {
-                        if sql.is_empty() {
-                            Ok(None)
-                        } else {
-                            GridCellExpression::from_sql(sql)
-                                .map(Some)
-                                .ok_or(GridEditError::InvalidShape)
-                        }
-                    })
-                    .collect::<Result<_, _>>()?,
-                inserted: row.inserted,
-                deleted: row.deleted,
-            })
-        })
+        .map(edit_row)
         .collect::<Result<_, GridEditError>>()?;
     Ok(GridEditRequest {
         driver,

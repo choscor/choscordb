@@ -6,7 +6,7 @@ use choscordb_driver_api::{
     approve_ssh_host_key, inspect_ssh_host_keys,
 };
 use network_support::{
-    Target, live_targets, manifest,
+    Target, live_targets, manifest, ping,
     proxy::{FaultProxy, Link},
     rows,
 };
@@ -120,14 +120,22 @@ async fn only_a_trusted_host_key_and_a_valid_key_open_a_tunnel() {
             .connect()
             .await
             .unwrap_or_else(|error| panic!("{}: {}", target.driver, error.message));
-        assert_eq!(rows(&mut *connection, "SELECT 1").await.unwrap().len(), 1);
+        assert_eq!(
+            rows(&mut *connection, ping(&target.driver))
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
 
         proxy.set(Link::Reset);
-        let lost =
-            tokio::time::timeout(Duration::from_secs(10), rows(&mut *connection, "SELECT 1"))
-                .await
-                .expect("a dropped tunnel must not hang")
-                .unwrap_err();
+        let lost = tokio::time::timeout(
+            Duration::from_secs(10),
+            rows(&mut *connection, ping(&target.driver)),
+        )
+        .await
+        .expect("a dropped tunnel must not hang")
+        .unwrap_err();
         assert_eq!(lost.kind, ErrorKind::Disconnected, "{}", lost.message);
         drop(connection);
 
@@ -136,7 +144,10 @@ async fn only_a_trusted_host_key_and_a_valid_key_open_a_tunnel() {
             .connect()
             .await
             .unwrap_or_else(|error| panic!("{}: {}", target.driver, error.message));
-        assert_eq!(rows(&mut *again, "SELECT 1").await.unwrap().len(), 1);
+        assert_eq!(
+            rows(&mut *again, ping(&target.driver)).await.unwrap().len(),
+            1
+        );
         again.close().await.unwrap();
 
         let mut nobody = target.clone();

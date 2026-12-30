@@ -3951,6 +3951,23 @@ fn hop_references(
     serde_json::from_str(text).map_err(|_| problem.to_owned())
 }
 
+fn profile_tls(dto: &ffi::ProfileDto) -> std::result::Result<choscordb_core::PostgresTls, String> {
+    let given = |text: &String| (!text.is_empty()).then(|| text.clone());
+    Ok(choscordb_core::PostgresTls {
+        client_identity_path: given(&dto.tls_client_identity),
+        client_key_path: given(&dto.tls_client_key),
+        root_certificate_path: given(&dto.root_certificate),
+        mode: match dto.tls.as_str() {
+            "disable" => TlsMode::Disable,
+            "verify_full" => TlsMode::VerifyFull,
+            "verify_ca" => TlsMode::VerifyCa,
+            "require" => TlsMode::Require,
+            "prefer" => TlsMode::Prefer,
+            _ => return Err("Invalid TLS mode".into()),
+        },
+    })
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
@@ -3958,7 +3975,7 @@ fn profile_with_session_timeout(
     let (environment, color, safety) = profile_tags::parse(&dto)?;
     let environment_label =
         (!dto.environment_label.is_empty()).then(|| dto.environment_label.clone());
-    use choscordb_core::{ConnectionProfile, PostgresTls, ProfileConfiguration};
+    use choscordb_core::{ConnectionProfile, ProfileConfiguration};
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
         ProfileConfiguration::Sqlite {
@@ -3972,22 +3989,8 @@ fn profile_with_session_timeout(
         }
     } else {
         let ssh = ssh_tunnel(&dto, session_timeout)?;
-        let mode = match dto.tls.as_str() {
-            "disable" => TlsMode::Disable,
-            "verify_full" => TlsMode::VerifyFull,
-            "verify_ca" => TlsMode::VerifyCa,
-            "require" => TlsMode::Require,
-            "prefer" => TlsMode::Prefer,
-            _ => return Err("Invalid TLS mode".into()),
-        };
-        let tls = PostgresTls {
-            client_identity_path: (!dto.tls_client_identity.is_empty())
-                .then(|| dto.tls_client_identity.clone()),
-            client_key_path: (!dto.tls_client_key.is_empty()).then(|| dto.tls_client_key.clone()),
-            mode: mode.clone(),
-            root_certificate_path: (!dto.root_certificate.is_empty())
-                .then(|| dto.root_certificate.clone()),
-        };
+        let tls = profile_tls(&dto)?;
+        let mode = tls.mode.clone();
         let proxy = proxy_options(&dto.proxy_options)?;
         match dto.driver.as_str() {
             "mysql" => ProfileConfiguration::Mysql {

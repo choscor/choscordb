@@ -328,8 +328,21 @@ const NO_SQL_SERVER_BACKUP: &str =
     "ChoscorDB cannot back up or restore SQL Server databases. Use the BACKUP DATABASE statement.";
 const NO_CLICKHOUSE_BACKUP: &str =
     "ChoscorDB cannot back up or restore ClickHouse databases. Use the BACKUP statement.";
+const NO_TUNNEL: &str =
+    "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly.";
+const NO_PROXY: &str =
+    "Backup and restore cannot use a SOCKS proxy. The client tools connect to the server directly.";
 
 impl BackupTarget {
+    fn unavailable(options: &ConnectionOptions) -> Self {
+        Self::Unavailable(match options {
+            ConnectionOptions::Oracle { .. } => NO_ORACLE_BACKUP,
+            ConnectionOptions::SqlServer { .. } => NO_SQL_SERVER_BACKUP,
+            ConnectionOptions::Nosql { engine, .. } => engine.traits().backup_help,
+            _ => NO_CLICKHOUSE_BACKUP,
+        })
+    }
+
     pub fn from_options(options: &ConnectionOptions) -> Self {
         let (
             family,
@@ -346,12 +359,10 @@ impl BackupTarget {
         ) = match options {
             ConnectionOptions::Sqlite { .. } => return Self::File(BackupFamily::Sqlite),
             ConnectionOptions::Duckdb { .. } => return Self::File(BackupFamily::Duckdb),
-            ConnectionOptions::Oracle { .. } => return Self::Unavailable(NO_ORACLE_BACKUP),
-            ConnectionOptions::SqlServer { .. } => return Self::Unavailable(NO_SQL_SERVER_BACKUP),
-            ConnectionOptions::ClickHouse { .. } => return Self::Unavailable(NO_CLICKHOUSE_BACKUP),
-            ConnectionOptions::Nosql { engine, .. } => {
-                return Self::Unavailable(engine.traits().backup_help);
-            }
+            ConnectionOptions::Oracle { .. }
+            | ConnectionOptions::SqlServer { .. }
+            | ConnectionOptions::ClickHouse { .. }
+            | ConnectionOptions::Nosql { .. } => return Self::unavailable(options),
             ConnectionOptions::Postgres {
                 proxy,
                 host,
@@ -429,14 +440,10 @@ impl BackupTarget {
             ),
         };
         if ssh.is_some() {
-            return Self::Unavailable(
-                "Backup and restore cannot use an SSH tunnel. The client tools connect to the server directly.",
-            );
+            return Self::Unavailable(NO_TUNNEL);
         }
         if proxy.is_some() {
-            return Self::Unavailable(
-                "Backup and restore cannot use a SOCKS proxy. The client tools connect to the server directly.",
-            );
+            return Self::Unavailable(NO_PROXY);
         }
         if tls_identity.is_some() {
             return Self::Unavailable("Backup and restore cannot use a client certificate.");

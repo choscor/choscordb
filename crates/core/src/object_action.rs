@@ -274,6 +274,39 @@ impl ObjectAction {
     }
 }
 
+fn renamed_id(object_id: &str, name: &str) -> String {
+    let owner = object_id.rsplit_once(':').map_or("", |(owner, _)| owner);
+    format!("{owner}:{}", escape_object_part(name))
+}
+
+fn qualified(schema: &str, name: &str, driver: &str) -> String {
+    let (schema, name) = (identifier(schema, driver), identifier(name, driver));
+    format!("{schema}.{name}")
+}
+
+fn relation_keyword(driver: &str, kind: &str, relation_subtype: &str) -> &'static str {
+    match relation_subtype {
+        "dictionary" => "DICTIONARY",
+        "materialized_view" if driver == "clickhouse" => "VIEW",
+        "materialized_view" => "MATERIALIZED VIEW",
+        "foreign_table" => "FOREIGN TABLE",
+        _ if kind == "table" => "TABLE",
+        _ if kind == "sequence" => "SEQUENCE",
+        _ => "VIEW",
+    }
+}
+
+fn supported_relation(driver: &str, kind: &str, relation_subtype: &str) -> bool {
+    matches!(
+        (driver, kind, relation_subtype),
+        (_, _, "")
+            | ("postgres", "view", "materialized_view")
+            | ("postgres", "table", "foreign_table")
+            | ("mariadb", "table", "system_versioned")
+            | ("clickhouse", "view", "materialized_view" | "dictionary")
+    )
+}
+
 fn nosql_statement(
     engine: NosqlEngine,
     action: NosqlAction<'_>,
@@ -291,20 +324,10 @@ fn nosql_statement(
         NosqlAction::Rename(new_name) if new_name == name => {
             return Err("Enter a different object name.");
         }
-        NosqlAction::Rename(new_name) => {
-            let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
-            (
-                format!("{owner}:{}", escape_object_part(new_name)),
-                new_name,
-            )
-        }
+        NosqlAction::Rename(new_name) => (renamed_id(object_id, new_name), new_name),
         _ => (String::new(), name.as_str()),
     };
-    let target = format!(
-        "{}.{}",
-        identifier(&schema, driver),
-        identifier(new_name, driver)
-    );
+    let target = qualified(&schema, new_name, driver);
     let statement = nosql_action(engine, action, kind == "view", &[schema, name.clone()])?;
     Ok(ObjectActionStatement::new(vec![statement], object, target))
 }
@@ -332,6 +355,15 @@ fn nosql_availability(
     nosql_action(engine, action.nosql("c")?, kind == "view", &target).map(drop)
 }
 
+fn clone_availability(driver: &str) -> Result<(), &'static str> {
+    match driver {
+        "sqlite" => Err("SQLite cannot clone a table with its keys and indexes."),
+        "duckdb" => Err("DuckDB cannot clone a table with its keys and indexes."),
+        "sqlserver" => Err("SQL Server cannot clone a table with its keys and indexes."),
+        _ => Ok(()),
+    }
+}
+
 pub fn object_action_availability(
     action: ObjectAction,
     driver: &str,
@@ -353,14 +385,7 @@ pub fn object_action_availability(
     if kind == "sequence" && !matches!(driver, "mariadb" | "sqlserver" | "duckdb") {
         return Err("This connection does not support sequence actions.");
     }
-    if !matches!(
-        (driver, kind, relation_subtype),
-        (_, _, "")
-            | ("postgres", "view", "materialized_view")
-            | ("postgres", "table", "foreign_table")
-            | ("mariadb", "table", "system_versioned")
-            | ("clickhouse", "view", "materialized_view" | "dictionary")
-    ) {
+    if !supported_relation(driver, kind, relation_subtype) {
         return Err("The selected relation type is not supported.");
     }
     match action {
@@ -378,15 +403,7 @@ pub fn object_action_availability(
         {
             Err("Only tables support this action.")
         }
-        ObjectAction::Clone { .. } if driver == "sqlite" => {
-            Err("SQLite cannot clone a table with its keys and indexes.")
-        }
-        ObjectAction::Clone { .. } if driver == "duckdb" => {
-            Err("DuckDB cannot clone a table with its keys and indexes.")
-        }
-        ObjectAction::Clone { .. } if driver == "sqlserver" => {
-            Err("SQL Server cannot clone a table with its keys and indexes.")
-        }
+        ObjectAction::Clone { .. } => clone_availability(driver),
         _ => Ok(()),
     }
 }
@@ -465,20 +482,8 @@ pub fn prepare_object_action(
         .ok_or("The selected object has an invalid identity.")?;
     let mysql = matches!(driver, "mysql" | "mariadb");
     let clickhouse = driver == "clickhouse";
-    let original = format!(
-        "{}.{}",
-        identifier(&schema, driver),
-        identifier(&old_name, driver)
-    );
-    let keyword = match relation_subtype {
-        "dictionary" => "DICTIONARY",
-        "materialized_view" if clickhouse => "VIEW",
-        "materialized_view" => "MATERIALIZED VIEW",
-        "foreign_table" => "FOREIGN TABLE",
-        _ if kind == "table" => "TABLE",
-        _ if kind == "sequence" => "SEQUENCE",
-        _ => "VIEW",
-    };
+    let original = qualified(&schema, &old_name, driver);
+    let keyword = relation_keyword(driver, kind, relation_subtype);
     let truncate = truncate_traits(driver);
     let target_name = match action {
         ObjectAction::Drop => {
@@ -513,15 +518,8 @@ pub fn prepare_object_action(
     if target_name == old_name {
         return Err("Enter a different object name.");
     }
-    let target = format!(
-        "{}.{}",
-        identifier(&schema, driver),
-        identifier(target_name, driver)
-    );
-    let named_id = || {
-        let owner = object_id.rfind(':').map_or("", |end| &object_id[..end]);
-        format!("{owner}:{}", escape_object_part(target_name))
-    };
+    let target = qualified(&schema, target_name, driver);
+    let named_id = || renamed_id(object_id, target_name);
     let json_id = || serde_json::json!([schema, target_name]).to_string();
     if let ObjectAction::Clone { with_data } = action {
         let new_object_id = if mysql {

@@ -4,6 +4,23 @@ use std::ops::Range;
 pub fn completion_source_supported(bytes: usize) -> bool {
     bytes <= crate::MAX_SEARCH_SOURCE_BYTES
 }
+fn block_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start + 2;
+    let mut depth = 1usize;
+    while i < bytes.len() && depth > 0 {
+        if bytes[i..].starts_with(b"/*") {
+            depth += 1;
+            i += 2;
+        } else if bytes[i..].starts_with(b"*/") {
+            depth -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    (depth == 0).then_some(i)
+}
+
 pub fn completion_context(sql: &str, cursor: usize, dialect: SqlDialect) -> Option<Range<usize>> {
     if !completion_source_supported(sql.len()) || !sql.is_char_boundary(cursor) {
         return None;
@@ -28,22 +45,7 @@ pub fn completion_context(sql: &str, cursor: usize, dialect: SqlDialect) -> Opti
             start = None;
             after_dot = false;
         } else if bytes[i..].starts_with(b"/*") {
-            i += 2;
-            let mut depth = 1usize;
-            while i < bytes.len() && depth > 0 {
-                if bytes[i..].starts_with(b"/*") {
-                    depth += 1;
-                    i += 2;
-                } else if bytes[i..].starts_with(b"*/") {
-                    depth -= 1;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            if depth != 0 {
-                return None;
-            }
+            i = block_comment_end(bytes, i)?;
             start = None;
             after_dot = false;
         } else if bytes[i] == b'\'' {

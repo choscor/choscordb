@@ -219,6 +219,21 @@ class SqlTextCommandsTest : public QObject {
         window.findChild<QAction*>("command_toggle_block_comment")->trigger();
         QCOMPARE(editor->text(), QString("select 1\nfrom /* t */"));
     }
+    void commentTogglesFollowTheLanguageOfTheConnection() {
+        choscordb::MainWindow window;
+        auto* editor = openEditor(window);
+        QVERIFY(editor);
+        editor->setDriver("mongodb");
+        editor->setText("db.orders.find()\ndb.users.find()");
+        editor->setSelection(0, 2, 1, 2);
+        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
+        QCOMPARE(editor->text(), QString("// db.orders.find()\n// db.users.find()"));
+        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
+        QCOMPARE(editor->text(), QString("db.orders.find()\ndb.users.find()"));
+        editor->setDriver("sqlite");
+        window.findChild<QAction*>("command_toggle_line_comment")->trigger();
+        QCOMPARE(editor->text(), QString("-- db.orders.find()\n-- db.users.find()"));
+    }
     void rowLimitCapsSelectAndShowsInTheFooter() {
         choscordb::MainWindow window;
         auto* editor = openEditor(window);

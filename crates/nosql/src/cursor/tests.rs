@@ -131,8 +131,10 @@ async fn every_page_order_shows_each_row_once_and_follows_the_spec_table() {
             }
         }
     }
-    let table: serde_json::Value =
-        serde_json::from_str(include_str!("../../../specs/store_paging/transitions.json")).unwrap();
+    let table: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../specs/store_paging/transitions.json"
+    ))
+    .unwrap();
     let expected: BTreeSet<String> = table["transitions"]
         .as_array()
         .unwrap()

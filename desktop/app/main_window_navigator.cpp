@@ -340,8 +340,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
             completion_->setCatalog(CompletionService(savedSnippets_));
             return;
         }
-        const auto limits = CompletionService::limits();
-        auto snapshot = model->completionSnapshot(*connection, limits);
+        auto snapshot = model->completionSnapshot(*connection, CompletionService::limits());
         *catalogSize = static_cast<qsizetype>(snapshot.objects.size());
         QList<CompletionCandidate> items = savedSnippets_;
         items.reserve(*catalogSize + savedSnippets_.size());

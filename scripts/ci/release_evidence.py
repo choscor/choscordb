@@ -9,6 +9,7 @@ import sys
 MAIN_WORKFLOWS = (
     "ci.yml",
     "clickhouse-integration.yml",
+    "mongodb-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",

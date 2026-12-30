@@ -1,7 +1,7 @@
-use crate::error::{NAME, checked};
+use crate::error::checked;
 use bson::Document;
 use choscordb_driver_api::{DriverError, ErrorKind, Result};
-use choscordb_nosql::{Endpoint, Stream, error::unreadable};
+use choscordb_nosql::{Endpoint, Stream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const HEADER: usize = 16;
@@ -89,7 +89,7 @@ impl Channel {
         self.next_request = self.next_request.wrapping_add(1);
         let body = match self.exchange(&message).await {
             Ok(Some(body)) => body,
-            Ok(None) => return Ok(Answer::Broken(unreadable(NAME))),
+            Ok(None) => return Ok(Answer::Broken(endpoint.unreadable())),
             Err(error) => return Ok(Answer::Broken(endpoint.exchange_failure(&error))),
         };
         match reply(&body) {
@@ -97,7 +97,7 @@ impl Channel {
                 endpoint.answered();
                 Ok(Answer::Reply(checked(document)))
             }
-            None => Ok(Answer::Broken(unreadable(NAME))),
+            None => Ok(Answer::Broken(endpoint.unreadable())),
         }
     }
 }

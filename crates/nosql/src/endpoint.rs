@@ -1,4 +1,4 @@
-use crate::error::{invalid, lost};
+use crate::error::{invalid, lost, unreadable};
 use choscordb_driver_api::{
     ConnectionOptions, DriverError, ErrorKind, NosqlEngine, Result, Secret, ServerAddress,
     TcpRoute, TcpRouteOptions, TlsMode,
@@ -74,11 +74,7 @@ impl Target {
         };
         let connector = match tls {
             TlsMode::Disable => None,
-            _ => Some(
-                native_connector(tls.clone(), root_certificate, tls_identity)
-                    .await?
-                    .into(),
-            ),
+            _ => Some(native_connector(tls.clone(), root_certificate, tls_identity).await?),
         };
         Ok(Self {
             route: TcpRouteOptions {
@@ -100,7 +96,7 @@ impl Target {
             },
             tls,
             policy,
-            connector,
+            connector: connector.map(Into::into),
         })
     }
 
@@ -168,10 +164,11 @@ impl Endpoint {
 
     fn handshake_failure(&self, detail: &str) -> DriverError {
         let lower = detail.to_lowercase();
-        if lower.contains("unexpected eof")
-            || lower.contains("wrong version number")
-            || lower.contains("connection reset")
-        {
+        let ended = lower.contains("unexpected eof") || lower.contains("connection reset");
+        if ended && self.route.forwarded() {
+            return self.server.closed_early();
+        }
+        if ended || lower.contains("wrong version number") {
             return ssl_unavailable();
         }
         self.policy.handshake_failure(detail)
@@ -200,6 +197,13 @@ impl Endpoint {
 
     pub fn answered(&self) {
         self.answered.get_or_init(|| ());
+    }
+
+    pub fn unreadable(&self) -> DriverError {
+        match self.answered.get() {
+            Some(()) => unreadable(self.engine.traits().label),
+            None => self.failure(&std::io::ErrorKind::InvalidData.into()),
+        }
     }
 
     pub fn exchange_failure(&self, error: &std::io::Error) -> DriverError {
