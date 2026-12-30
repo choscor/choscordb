@@ -67,7 +67,7 @@ This section is the one copy of the input rules. The feature files refer to it.
 - Name each artifact `<feature-id>-<entry-point>-<nn>-<state>`.
 - A visible result plus the stored row is the proof. A toast alone is not.
 - Report an entry point that you did not drive as not verified, with the reason.
-- A server journey needs a fixture from `docs/testing.md`. If none is available, report the journey as not run.
+- A server journey needs a fixture from `scripts/integration/`. If none is available, report the journey as not run.
 
 ## Not isolated
 

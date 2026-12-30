@@ -2,9 +2,9 @@
 
 This page tells you how to build, sign, verify and publish the macOS package of ChoscorDB.
 It also gives the GitHub Release and Pages feed procedure for all three platforms.
-For the Windows and Linux packages, read [Windows and Linux release](release-windows-linux.md).
-For the rules that come from earlier release failures, read [Release rules and lessons](release-lessons.md).
-The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) uses these pages as its procedure.
+For the Windows and Linux packages, read [Windows and Linux release](windows-linux.md).
+For the rules that come from earlier release failures, read [Release rules and lessons](lessons.md).
+The [release-new-version skill](SKILL.md) uses these pages as its procedure.
 
 ## Release scope
 
@@ -179,7 +179,7 @@ The output directory contains these files:
 The source archive includes these directories:
 
 ```text
-.github cmake crates desktop docs scripts tests
+.github cmake crates desktop scripts tests
 ```
 
 The source candidate has the label of a working-tree snapshot.
@@ -221,7 +221,7 @@ Sparkle uses these production URLs:
 The signed app contains the feed URL.
 The appcast enclosure refers to the immutable versioned DMG.
 The Pages site must serve the feed before you build a package that contains its URL.
-For the Pages bootstrap, read [Windows and Linux release](release-windows-linux.md#pages-site).
+For the Pages bootstrap, read [Windows and Linux release](windows-linux.md#pages-site).
 See also the [GitHub releases API](https://docs.github.com/en/rest/releases/releases) and the [Sparkle publication guide](https://sparkle-project.org/documentation/publishing/).
 
 ### Tag the source commit
@@ -238,7 +238,7 @@ git push "$CHOSCORDB_RELEASE_REMOTE" "refs/tags/$CHOSCORDB_RELEASE_TAG:refs/tags
 
 If an existing tag points to the same commit, use it again.
 If it points to a different commit, stop.
-For a replacement of an unpublished tag, read [Release rules and lessons](release-lessons.md#tags-and-assets).
+For a replacement of an unpublished tag, read [Release rules and lessons](lessons.md#tags-and-assets).
 Packaging and `publish.py` never create a tag.
 
 ### Run the release gate
@@ -250,11 +250,11 @@ gh workflow run release-gate.yml --ref "$CHOSCORDB_RELEASE_TAG"
 ```
 
 The job `Release gate passed` must be green. If a check fails, find the cause before you continue.
-[Release gate](ci.md#release-gate) gives its rules.
+[Release gate](SKILL.md#release-gate) gives its rules.
 
 ### Release notes
 
-The [release-new-version skill](../.claude/skills/release-new-version/SKILL.md) gives the layout and the source of the notes.
+The [release-new-version skill](SKILL.md) gives the layout and the source of the notes.
 `publish.py` does not check the text of the notes.
 
 ### Run the publisher
@@ -276,7 +276,7 @@ The publisher uploads exactly the three assets that [Release scope](#release-sco
 It refuses these conditions:
 
 - A remote tag that is not the manifest `source_commit`.
-- A source commit without a green [release gate](ci.md#release-gate).
+- A source commit without a green [release gate](SKILL.md#release-gate).
 - A candidate without its checksum or source receipt, or with a different commit.
 - An unexpected or conflicting remote asset, or conflicting notes.
 - A version older than the latest stable Release.
@@ -290,7 +290,7 @@ To fix a faulty public release, publish a higher version.
 Do not upload files with `gh release upload` or `attach_platforms.py`.
 
 After the publisher completes, fetch the three public versioned URLs.
-Then deploy the feeds as [Publish and deploy the feeds](release-windows-linux.md#publish-and-deploy-the-feeds) tells you.
+Then deploy the feeds as [Publish and deploy the feeds](windows-linux.md#publish-and-deploy-the-feeds) tells you.
 
 ## Installations of 0.1.7 and older
 

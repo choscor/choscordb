@@ -95,7 +95,8 @@ These model steps map to code:
 
 ## Run the check
 
-`docs/ci.md` (section "tla-check, tla-traces and tla-faults") gives the TLC install command and the exit codes of `tla.py`.
+Install TLC one time with `python3 scripts/ci/tla.py install`.
+Exit code 2 of `tla.py` means that Java or the jar is missing. Exit code 1 means a violation, a different table or a rejected trace.
 Run the full check from the repository root. It takes about one minute after a build.
 
 ```sh
@@ -139,8 +140,7 @@ Change the Rust code, the table and the spec in one commit.
 6. If the actor emits a new event, map it in `Recorder::record` in `connection_traces.rs`. Add an action to `Connection.tla`, and add a trace test.
 7. Run the full check.
 8. If a property fails, stop. Report the path to the user. Do not change the property to make it pass.
-9. Update `docs/architecture.md` (section "State machines") if a machine, a property or a rule changes.
-10. Run `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked`.
+9. Run `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked`.
 
 To add a property, add it to the spec and add an `INVARIANT` or `PROPERTY` line to the `.cfg`.
 Then show it fail on a broken variant of the code. A property that you never saw fail proves nothing.

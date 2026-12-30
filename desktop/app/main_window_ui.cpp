@@ -250,7 +250,6 @@ MainWindow::Ui MainWindow::buildUi() {
     savedFiles->setAccessibleName(tr("Saved queries"));
     savedFiles->setHeaderHidden(true);
     savedFiles->setItemDelegate(new NavigatorIconDelegate(savedFiles));
-    savedFiles->setProperty("designSurface", "sidebar");
     savedSection->contentLayout()->addWidget(savedFiles, 1);
     sidebarPanels->addWidget(savedPanel);
     auto* historyPanel = new QWidget(sidebarPanels);

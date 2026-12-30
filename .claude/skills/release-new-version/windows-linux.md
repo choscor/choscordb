@@ -2,16 +2,16 @@
 
 This page tells you how to build, check and publish the Windows and Linux packages of ChoscorDB.
 It also tells you how to deploy the signed update feeds on GitHub Pages.
-For the macOS package, the tag and the GitHub Release, read [macOS release](release-macos.md).
-For the rules that come from earlier release failures, read [Release rules and lessons](release-lessons.md).
+For the macOS package, the tag and the GitHub Release, read [macOS release](macos.md).
+For the rules that come from earlier release failures, read [Release rules and lessons](lessons.md).
 
 ## Packages
 
-The [cross-platform workflow](../.github/workflows/cross-platform-release.yml) has the name `Windows and Linux release assets`.
+The [cross-platform workflow](../../../.github/workflows/cross-platform-release.yml) has the name `Windows and Linux release assets`.
 It builds and packages native Windows x64 and Linux x86_64 binaries.
 `windows.yml` and `linux.yml` run the native tests of the same commit on `main`.
 It runs on each pull request into `main`.
-It also runs when you start it manually with a stable `vX.Y.Z` tag, and when the [release gate](ci.md#release-gate) calls it with the release tag.
+It also runs when you start it manually with a stable `vX.Y.Z` tag, and when the [release gate](SKILL.md#release-gate) calls it with the release tag.
 Use the candidates from the gate run for a release. Then the packages and the checks come from one run.
 
 A tagged run makes two candidate packages:
@@ -199,8 +199,8 @@ A manual update check shows an error, and a background check stays quiet.
 ## Build the candidates
 
 1. Verify the macOS manifest.
-2. Push the exact-commit tag as described in [macOS release](release-macos.md#tag-the-source-commit).
-3. Start the [release gate](ci.md#release-gate) on the tag.
+2. Push the exact-commit tag as described in [macOS release](macos.md#tag-the-source-commit).
+3. Start the [release gate](SKILL.md#release-gate) on the tag.
 4. Make sure that `Release gate passed` is green.
 5. Download the two candidate artifacts of that run to an ignored local directory.
 
@@ -275,7 +275,7 @@ On Linux:
 
 ## Publish and deploy the feeds
 
-1. Run `publish.py` as described in [macOS release](release-macos.md#run-the-publisher).
+1. Run `publish.py` as described in [macOS release](macos.md#run-the-publisher).
 2. Run the `deploy` dry run, then `deploy`.
 3. Fetch the three live feeds and make sure that each one shows version `X.Y.Z`.
 

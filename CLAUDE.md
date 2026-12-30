@@ -2,15 +2,20 @@
 
 ChoscorDB is a native SQL client. The Rust engine owns all behavior. The Qt 6 Widgets frontend in C++ owns only presentation.
 The gates in `scripts/ci/` enforce the mechanical rules. This file gives only the rules that a gate cannot check.
-Write this file in ASD-STE100 Simplified Technical English, as `docs/style-guide.md` specifies.
+Write this file in ASD-STE100 Simplified Technical English.
 
 ## Done
 
 - Run `python3 scripts/ci/quality.py light`. Fix each finding that your change adds or touches. Report the older findings.
 - For a native change, also build and run the applicable CTest targets.
 - Before you push, run `python3 scripts/ci/commit_policy.py --base origin/next`.
-- Open the pull request into `next`. `docs/ci.md` gives the test levels for `next`, `main` and a release.
-- Update the owning page that `docs/README.md` maps. Or write `Docs: none needed, <reason>` in the commit message.
+- Open the pull request into `next`. `CONTRIBUTING.md` gives the test levels for `next`, `main` and a release.
+
+## Source of truth
+
+- The code is the only source of truth. Do not write documentation pages or code comments.
+- Put the meaning in names, types, error messages and tests. Put the reason for a change in the commit message.
+- `docs_policy.py` permits only the pages in its `KEPT_PAGES`. `comment_policy.py` permits only the directives that a tool reads.
 
 ## Ownership
 
