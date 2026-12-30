@@ -1,6 +1,8 @@
 use crate::SqlDialect;
 use crate::format::{Kind, Token, lex};
+use crate::known_functions::{functions_can_change_data, only_reads, table_stays_in_clickhouse};
 use crate::reads_only::{code_tokens, ends_statement, reads_only, runs_as_code};
+use crate::side_effects::{before, kind_after, listed, quoted_name};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssistantStatement {
@@ -83,19 +85,6 @@ const STANDARD_ROUTINES: &[&str] = &[
     "writefile",
 ];
 
-const MYSQL_ROUTINES: &[&str] = &[
-    "benchmark",
-    "get_lock",
-    "load_file",
-    "master_*",
-    "release_all_locks",
-    "release_lock",
-    "sleep",
-    "source_*",
-    "sys_*",
-    "wait_*",
-];
-
 const ORACLE_ROUTINES: &[&str] = &[
     "apex_*",
     "bfilename",
@@ -110,20 +99,28 @@ const ORACLE_ROUTINES: &[&str] = &[
 ];
 
 const CLICKHOUSE_ROUTINES: &[&str] = &[
+    "ai*",
     "arrowflight*",
     "azure*",
+    "bigquery",
+    "cosn",
     "delta*",
+    "elasticsearch",
+    "eval",
     "executable",
     "file*",
     "gcs*",
     "hdfs*",
+    "hive",
     "hudi*",
     "iceberg*",
     "input",
     "jdbc",
     "mongodb",
+    "mssql",
     "mysql",
     "odbc",
+    "oracle",
     "oss*",
     "paimon*",
     "postgresql",
@@ -158,51 +155,81 @@ const DUCKDB_ROUTINES: &[&str] = &[
 fn outside_routines(dialect: SqlDialect) -> &'static [&'static str] {
     match dialect {
         SqlDialect::Standard => STANDARD_ROUTINES,
-        SqlDialect::Mysql(_) => MYSQL_ROUTINES,
         SqlDialect::Oracle => ORACLE_ROUTINES,
-        SqlDialect::SqlServer => &[],
+        SqlDialect::Mysql(_) | SqlDialect::SqlServer => &[],
         SqlDialect::Duckdb => DUCKDB_ROUTINES,
         SqlDialect::ClickHouse => CLICKHOUSE_ROUTINES,
     }
 }
 
-fn listed(name: &str, routines: &[&str]) -> bool {
-    let name = name.to_ascii_lowercase();
-    routines
-        .iter()
-        .any(|routine| match routine.strip_suffix('*') {
-            Some(prefix) => name.starts_with(prefix),
-            None => name == *routine,
+fn follows(tokens: &[&Token<'_>], index: usize, words: &[&str]) -> bool {
+    before(tokens, index).is_some_and(|previous| {
+        words
+            .iter()
+            .any(|word| previous.text.eq_ignore_ascii_case(word))
+    })
+}
+
+fn names_columns(tokens: &[&Token<'_>], index: usize) -> bool {
+    if follows(tokens, index, &["AS"]) {
+        return true;
+    }
+    let columns = tokens.iter().skip(index + 2);
+    let mut rest = columns.skip_while(|token| {
+        matches!(token.kind, Kind::Word | Kind::Comma) || quoted_name(token).is_some()
+    });
+    rest.next().is_some_and(|token| token.kind == Kind::Close)
+        && rest
+            .next()
+            .is_some_and(|token| token.text.eq_ignore_ascii_case("AS"))
+        && rest.next().is_some_and(|token| token.kind == Kind::Open)
+}
+
+fn outer_join(tokens: &[&Token<'_>], index: usize) -> bool {
+    tokens.get(index + 2).is_some_and(|token| token.text == "+")
+        && kind_after(tokens, index + 2) == Some(Kind::Close)
+}
+
+fn calls_unknown_code(tokens: &[&Token<'_>], dialect: SqlDialect) -> bool {
+    if !functions_can_change_data(dialect) {
+        return false;
+    }
+    let remote = |token: &&Token<'_>| {
+        dialect == SqlDialect::Oracle && token.kind != Kind::Literal && token.text.contains('@')
+    };
+    tokens.iter().any(remote)
+        || tokens.iter().enumerate().any(|(index, token)| {
+            let member = before(tokens, index).is_some_and(|token| token.kind == Kind::Dot);
+            let known = token.kind == Kind::Word && !member && only_reads(token.text, dialect);
+            (token.kind == Kind::Word || quoted_name(token).is_some())
+                && kind_after(tokens, index) == Some(Kind::Open)
+                && !known
+                && !names_columns(tokens, index)
+                && !outer_join(tokens, index)
         })
 }
 
-fn quoted_name<'a>(token: &Token<'a>) -> Option<&'a str> {
-    let text = token.text;
-    let inner = match text.as_bytes() {
-        [b'"', .., b'"'] | [b'`', .., b'`'] | [b'[', .., b']'] => text.get(1..text.len() - 1),
-        _ => None,
-    };
-    inner.filter(|_| token.kind == Kind::Literal)
+fn reads_another_system(tokens: &[&Token<'_>], dialect: SqlDialect) -> bool {
+    dialect == SqlDialect::ClickHouse
+        && tokens.iter().enumerate().any(|(index, token)| {
+            let name = match token.kind {
+                Kind::Word => Some(token.text),
+                _ => quoted_name(token),
+            };
+            kind_after(tokens, index) == Some(Kind::Open)
+                && follows(tokens, index, &["FROM", "JOIN", "IN"])
+                && name.is_some_and(|name| !table_stays_in_clickhouse(name))
+        })
 }
 
 fn leaves_the_database(tokens: &[&Token<'_>], dialect: SqlDialect) -> bool {
     let routines = outside_routines(dialect);
     tokens.iter().enumerate().any(|(index, token)| {
-        let called = tokens
-            .get(index + 1)
-            .is_some_and(|next| next.kind == Kind::Open);
+        let called = kind_after(tokens, index) == Some(Kind::Open);
         if token.kind == Kind::Word {
             return listed(token.text, routines) && (called || dialect == SqlDialect::Oracle);
         }
-        let after_source = index
-            .checked_sub(1)
-            .and_then(|previous| tokens.get(previous))
-            .is_some_and(|previous| {
-                previous.kind == Kind::Comma
-                    || ["FROM", "JOIN"]
-                        .iter()
-                        .any(|word| previous.text.eq_ignore_ascii_case(word))
-            });
+        let after_source = follows(tokens, index, &["FROM", "JOIN", ","]);
         let file = dialect == SqlDialect::Duckdb
             && token.kind == Kind::Literal
             && after_source
@@ -252,7 +279,12 @@ pub fn assistant_statement(
     }) {
         return Err(AssistantStatementError::TransactionControl);
     }
-    if runs_comments || !reads_only(sql, dialect) || leaves_the_database(statement, dialect) {
+    if runs_comments
+        || !reads_only(sql, dialect)
+        || leaves_the_database(statement, dialect)
+        || calls_unknown_code(statement, dialect)
+        || reads_another_system(statement, dialect)
+    {
         return Ok(AssistantStatement::Change);
     }
     Ok(AssistantStatement::Read)

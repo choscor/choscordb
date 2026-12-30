@@ -57,9 +57,11 @@ jobs:
             docker exec -i "$ORACLE_CONTAINER" sqlplus -s / as sysdba
       - name: Run Oracle core integration tests
         run: cargo test -p choscordb-core --test oracle --locked -- --include-ignored --test-threads=1
+      - name: Attack Oracle through assistant access
+        run: cargo test -p choscordb-core --test assistant_servers --locked -- --include-ignored --test-threads=1 oracle
       - name: Create the user that receives the copies
         env:
           ORACLE_CONTAINER: ${{ job.services.oracle.id }}
         run: docker exec "$ORACLE_CONTAINER" createAppUser choscordb_copies choscordb_test_password FREEPDB1
       - name: Show every Oracle column type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 oracle_shows oracle_copies
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 oracle_shows oracle_copies oracle_backs_up

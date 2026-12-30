@@ -36,6 +36,12 @@ fn each_job_asks_and_refuses_in_its_own_words() {
         "The restore can replace or delete the data that this database has now."
     );
     assert_eq!(restore.accept, "Restore");
+    let adds = job_gate("", ffi::GatedJobDto::RestoreNew);
+    assert_eq!(adds.title, restore.title);
+    assert_eq!(
+        adds.message,
+        "The restore creates objects and rows in this database. It does not change the objects that exist."
+    );
     let refused = job_gate("read_only", ffi::GatedJobDto::Restore);
     assert_eq!(refused.decision, "reject");
     assert_eq!(

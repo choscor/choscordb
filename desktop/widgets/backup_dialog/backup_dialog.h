@@ -3,6 +3,7 @@
 #include "widgets/transfer_dialog/transfer_dialog.h"
 
 class QCheckBox;
+class QFormLayout;
 class QLineEdit;
 class QPlainTextEdit;
 namespace choscordb {
@@ -27,6 +28,7 @@ class BackupDialog final : public TransferDialog {
     void restoreEnded(quint64 connection);
 
   private:
+    void addOptions(QFormLayout* form, QWidget* body);
     Presentation presentation(ExportState state, const QString& detail) const override;
     QList<QWidget*> inputs() const override;
     void start() override;

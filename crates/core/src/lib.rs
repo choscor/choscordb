@@ -5,7 +5,9 @@ mod data_directory;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };
+mod backup_archive;
 pub mod backup_machine;
+pub mod connection_import;
 pub mod connection_machine;
 pub mod connection_url;
 mod data_search;
@@ -103,7 +105,7 @@ mod backup;
 pub use backup::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, kept_copy, plan_backup, restored_with_copy,
+    backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_without,
 };
 mod run_all;
 pub use run_all::{RunAllStep, run_all_step};
@@ -131,6 +133,7 @@ mod query_history;
 pub mod quick_search;
 mod recovery;
 pub mod text_filter;
+pub use profile_import::{ImportedIds, ProfileImport};
 pub use profiles::{CredentialUpdate, CredentialUpdates, FolderChange, ProfileSecrets};
 pub use recovery::{
     ObjectTabContext, new_document_id, object_tab_context, parse_object_tab_context,
@@ -141,6 +144,7 @@ pub mod panel_machine;
 pub mod pin_machine;
 pub mod plan_machine;
 pub mod profile_form_machine;
+mod profile_import;
 pub mod profile_test_machine;
 mod protocol;
 pub mod query_machine;

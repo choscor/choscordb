@@ -195,6 +195,10 @@ pub enum Event {
     ProfileFoldersChanged {
         request_token: u64,
     },
+    ProfilesImported {
+        request_token: u64,
+        imported: crate::ImportedIds,
+    },
     ProfileSaved {
         warning: Option<String>,
         request_token: u64,
@@ -266,6 +270,7 @@ pub enum Event {
     BackupFinished {
         run: ExportId,
         kept: Option<std::path::PathBuf>,
+        left_out: Vec<String>,
     },
     BackupFailed {
         run: ExportId,

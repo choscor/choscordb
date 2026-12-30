@@ -1,4 +1,5 @@
 use crate::assistant::{Opened, Policy};
+use crate::profile_import::ImportCommand;
 use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
 use choscordb_driver_api::{
@@ -24,7 +25,7 @@ pub struct CredentialUpdates {
     pub ssh_jump_private_keys: std::collections::BTreeMap<String, CredentialUpdate>,
 }
 impl CredentialUpdates {
-    fn database(update: CredentialUpdate) -> Self {
+    pub(crate) fn database(update: CredentialUpdate) -> Self {
         Self {
             database: update,
             ssh: CredentialUpdate::Keep,
@@ -62,6 +63,7 @@ pub(crate) enum Command {
     SetRowLimit(String, u32, u64),
     AssistantPolicy(oneshot::Sender<Result<(), DriverError>>),
     Folder(FolderChange, u64),
+    Import(ImportCommand, u64),
 }
 pub enum FolderChange {
     Save {
@@ -87,7 +89,8 @@ impl Command {
             | Self::Duplicate(_, _, _, t)
             | Self::Delete(_, t)
             | Self::SetRowLimit(_, _, t)
-            | Self::Folder(_, t) => *t,
+            | Self::Folder(_, t)
+            | Self::Import(_, t) => *t,
             Self::Resolve(..)
             | Self::HistoryWrite(_)
             | Self::MetadataCache(_)
@@ -95,9 +98,13 @@ impl Command {
             Self::Recovery(command) => command.token(),
         }
     }
-    fn changes_assistant_policy(&self) -> bool {
+    pub(crate) fn changes_assistant_policy(&self) -> bool {
         match self {
-            Self::Save(..) | Self::Duplicate(..) | Self::Delete(..) | Self::SetRowLimit(..) => true,
+            Self::Import(..)
+            | Self::Save(..)
+            | Self::Duplicate(..)
+            | Self::Delete(..)
+            | Self::SetRowLimit(..) => true,
             Self::Recovery(command) => command.changes_assistant_policy(),
             _ => false,
         }
@@ -260,7 +267,7 @@ pub(crate) fn start(
 fn credential_error(error: choscordb_credentials::CredentialError) -> DriverError {
     DriverError::new(ErrorKind::Io, error.to_string())
 }
-fn storage_error(error: StorageError) -> DriverError {
+pub(crate) fn storage_error(error: StorageError) -> DriverError {
     let (kind, message) = match &error {
         StorageError::InvalidProfile => (ErrorKind::InvalidInput, "Connection fields are invalid"),
         StorageError::ResourceLimit => {
@@ -334,7 +341,7 @@ fn list(
     let _ = cleanup(storage, credentials);
     list_profiles(storage, request_token)
 }
-fn execute(
+pub(crate) fn execute(
     storage: &mut Storage,
     credentials: &dyn CredentialStore,
     command: Command,
@@ -350,13 +357,8 @@ fn execute(
                 previous.as_ref().and_then(|p| p.credential_ref.clone()),
                 updates.database,
             );
-            let database = match database {
-                Ok((reference, new_reference)) => {
-                    created.extend(new_reference);
-                    reference
-                }
-                Err(error) => return Err(error),
-            };
+            let (database, new_reference) = database?;
+            created.extend(new_reference);
             let ssh = prepare_credential_update(
                 storage,
                 credentials,
@@ -546,6 +548,9 @@ fn execute(
             })
         }
         Command::Folder(change, token) => change_folder(storage, change, token),
+        Command::Import(command, token) => {
+            crate::profile_import::run(storage, credentials, command, token)
+        }
         Command::Resolve(..)
         | Command::Recovery(_)
         | Command::HistoryWrite(_)
@@ -788,7 +793,7 @@ impl Engine {
     ) -> Result<(), SubmitError> {
         self.submit_profile(Command::Folder(change, token))
     }
-    fn submit_profile(&self, command: Command) -> Result<(), SubmitError> {
+    pub(crate) fn submit_profile(&self, command: Command) -> Result<(), SubmitError> {
         self.ensure_running()?;
         match &command {
             Command::Save(profile, _, _) => validate(profile)?,
@@ -811,7 +816,17 @@ impl Engine {
                 bounded(profile)?;
                 folder.as_deref().map_or(Ok(()), bounded)?;
             }
-            Command::List(_)
+            Command::Import(ImportCommand::Import(imports), _) => {
+                for import in imports {
+                    validate(&import.profile)?;
+                    [&import.password, &import.ssh_secret]
+                        .into_iter()
+                        .flatten()
+                        .try_for_each(validate_secret)?;
+                }
+            }
+            Command::Import(ImportCommand::Undo(_), _)
+            | Command::List(_)
             | Command::Resolve(..)
             | Command::Recovery(_)
             | Command::HistoryWrite(_)

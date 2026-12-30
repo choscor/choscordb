@@ -1,6 +1,6 @@
 use super::{ffi, pack};
 use choscordb_core::related_rows::related_tables;
-use choscordb_core::{Event, restored_with_copy};
+use choscordb_core::{Event, restored_with_copy, saved_without};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -253,6 +253,21 @@ fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     "edit_failed"
 }
 
+fn settled(event: &mut ffi::BridgeEvent, request_token: u64, kind: &'static str) -> &'static str {
+    event.request_token = request_token;
+    kind
+}
+
+fn profiles_imported(
+    event: &mut ffi::BridgeEvent,
+    request_token: u64,
+    imported: choscordb_core::ImportedIds,
+) -> &'static str {
+    event.imported_profiles = imported.profiles;
+    event.imported_folders = imported.folders;
+    settled(event, request_token, "profiles_imported")
+}
+
 fn host_key_candidate(
     candidate: choscordb_driver_api::SshHostKeyCandidate,
 ) -> ffi::SshHostKeyCandidateDto {
@@ -313,9 +328,14 @@ fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
     kept: Option<&std::path::Path>,
+    left_out: &[String],
 ) -> &'static str {
     e.id = pack(run);
-    e.object = kept.map(restored_with_copy).unwrap_or_default();
+    e.object = match kept {
+        Some(file) => restored_with_copy(file),
+        None if left_out.is_empty() => String::new(),
+        None => saved_without(left_out),
+    };
     "backup_finished"
 }
 
@@ -326,7 +346,11 @@ fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
             e.object = line;
             "backup_output"
         }
-        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFinished {
+            run,
+            kept,
+            left_out,
+        } => backup_finished(e, run, kept.as_deref(), &left_out),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(e, err);
@@ -626,8 +650,7 @@ pub fn event(
             "history_searched"
         }
         Event::HistoryCleared { request_token } => {
-            e.request_token = request_token;
-            "history_cleared"
+            settled(&mut e, request_token, "history_cleared")
         }
         Event::HistoryPolicy {
             request_token,
@@ -664,9 +687,12 @@ pub fn event(
             "profiles"
         }
         Event::ProfileFoldersChanged { request_token } => {
-            e.request_token = request_token;
-            "profile_folders_changed"
+            settled(&mut e, request_token, "profile_folders_changed")
         }
+        Event::ProfilesImported {
+            request_token,
+            imported,
+        } => profiles_imported(&mut e, request_token, imported),
         Event::ProfileSaved {
             request_token,
             profile: value,
@@ -687,10 +713,7 @@ pub fn event(
             e.warnings = warning.into_iter().collect();
             "profile_deleted"
         }
-        Event::ProfileTested { request_token } => {
-            e.request_token = request_token;
-            "profile_tested"
-        }
+        Event::ProfileTested { request_token } => settled(&mut e, request_token, "profile_tested"),
         Event::ProfileFailed {
             request_token,
             error: err,

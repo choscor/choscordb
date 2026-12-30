@@ -2,8 +2,8 @@ use super::column_kind::{ColumnKind, column_kind};
 use super::literal::WrittenColumn;
 use super::target_type::{TargetType, target_type};
 use choscordb_driver_api::{
-    DriverError, ErrorKind, GridEditDriver, Result, Row, Value, clickhouse_nullable_type,
-    clickhouse_value_type,
+    BackupColumn, BackupRows, DriverError, ErrorKind, GridEditDriver, Result, Row, Value,
+    clickhouse_nullable_type, clickhouse_value_type,
 };
 use choscordb_export::{SqlDialect, sql_identifier};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -533,14 +533,22 @@ fn empty_large_value(source: GridEditDriver, database_type: &str) -> Option<Valu
     }
 }
 
-pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result<RowQuery> {
-    let mut read = Vec::with_capacity(table.columns.len());
+fn row_query<'a>(
+    source: GridEditDriver,
+    from: &str,
+    columns: impl Iterator<Item = (&'a str, &'a str, Option<&'a str>)>,
+) -> Result<RowQuery> {
+    let mut read = Vec::new();
     let mut flags = Vec::new();
     let mut large = Vec::new();
-    for (index, column) in table.columns.iter().enumerate() {
-        let name = quoted(&column.name, source)?;
-        read.push(read_column(&name, &column.database_type, source));
-        if let Some(empty) = empty_large_value(source, &column.database_type) {
+    for (index, (name, database_type, expression)) in columns.enumerate() {
+        let name = quoted(name, source)?;
+        if let Some(expression) = expression {
+            read.push(expression.to_owned());
+            continue;
+        }
+        read.push(read_column(&name, database_type, source));
+        if let Some(empty) = empty_large_value(source, database_type) {
             flags.push(format!(
                 "CASE WHEN DBMS_LOB.GETLENGTH({name}) = 0 THEN 1 END"
             ));
@@ -550,10 +558,35 @@ pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result
     let columns = read.len();
     read.extend(flags);
     Ok(RowQuery {
-        sql: format!("SELECT {} FROM {}", read.join(", "), table.qualified_name),
+        sql: format!("SELECT {} FROM {from}", read.join(", ")),
         columns,
         large,
     })
+}
+
+pub(crate) fn select_rows(source: GridEditDriver, table: &SourceTable) -> Result<RowQuery> {
+    let columns = table.columns.iter();
+    let columns = columns.map(|column| (column.name.as_str(), column.database_type.as_str(), None));
+    row_query(source, &table.qualified_name, columns)
+}
+
+pub(crate) fn select_backup_rows(source: GridEditDriver, rows: &BackupRows) -> Result<RowQuery> {
+    let columns = rows.columns.iter().map(|column| {
+        let read = column.read.as_deref();
+        (column.name.as_str(), column.database_type.as_str(), read)
+    });
+    row_query(source, &rows.source, columns)
+}
+
+pub(crate) fn same_column(driver: GridEditDriver, column: &BackupColumn) -> WrittenColumn {
+    let kind = column_kind(driver, &column.database_type);
+    let read_as_text = column.read.is_some();
+    WrittenColumn {
+        name: column.name.clone(),
+        sql_type: column.database_type.clone(),
+        stored: same_kind(driver, kind).filter(|_| !read_as_text),
+        required: false,
+    }
 }
 
 #[cfg(test)]

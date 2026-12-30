@@ -13,7 +13,9 @@
 - Rows in Saved queries now look the same as rows in Schema & objects.
 - Settings opens about two times faster.
 - You can now restore a backup into an open SQLite or DuckDB database. If the restore fails, the database does not change.
-- Each restore first saves a copy of the database beside the backup file and tells you where it is, so you can go back. You can turn this off.
+- You can now back up and restore Oracle, SQL Server and ClickHouse from the Database menu, without a client tool. The backup has the tables, their rows and the other objects. If ChoscorDB cannot save an object, it names it before it writes a file.
+- An Oracle, SQL Server or ClickHouse restore only creates new objects. If it fails or you stop it, ChoscorDB removes what it created, or names what it could not remove.
+- Each restore for SQLite, DuckDB, PostgreSQL, MySQL and MariaDB first saves a copy of the database beside the backup file and tells you where it is, so you can go back. You can turn this off.
 - A backup that fails or that you stop no longer leaves a partial file, and it no longer damages an older backup with the same name.
 - Fixed restores for MySQL and MariaDB that reported success after skipped errors or with a backup file that was cut. They now fail and say why.
 - Fixed MySQL backups that the same server refused to restore when it uses GTIDs.
@@ -23,6 +25,7 @@
 - The confirmation before a restore, a backup or a SQL file now says what it does.
 - AI assistants such as Claude Code can now read data from connections that you choose. Access is off until you turn it on in Settings > Connections, and each connection starts with no access. An assistant runs a change only after you approve that statement. It never gets your saved passwords.
 - A read-only connection to MySQL or MariaDB now also rejects a statement that hides a write in an executable comment.
+- A read-only connection now also rejects a query that moves a sequence forward or runs an administrative function of MySQL.
 
 ## [0.3.1]
 

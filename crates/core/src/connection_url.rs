@@ -164,7 +164,7 @@ pub fn fill_draft(current: &ProfileDraft, filled: ProfileDraft) -> ProfileDraft 
     with_defaults(draft)
 }
 
-fn finished(mut details: ConnectionDetails) -> ConnectionDetails {
+pub(crate) fn finished(mut details: ConnectionDetails) -> ConnectionDetails {
     details.draft = with_defaults(details.draft);
     if CLICKHOUSE_NATIVE_PORTS.contains(&details.draft.port) && details.draft.driver == "clickhouse"
     {
@@ -344,7 +344,7 @@ fn ignored(details: &mut ConnectionDetails, key: &str) {
         .push(format!("ChoscorDB does not use the option {key}."));
 }
 
-fn tls_mode(value: &str) -> Option<&'static str> {
+pub(crate) fn tls_mode(value: &str) -> Option<&'static str> {
     Some(
         match value.to_ascii_lowercase().replace('-', "_").as_str() {
             "disable" | "disabled" | "false" | "0" | "none" | "no" => "disable",

@@ -15,14 +15,14 @@ const MAX_VALUE_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(super) type SourceSender = Sender<Result<SourceMessage>>;
 
-fn with_place(error: DriverError, place: &str) -> DriverError {
+pub(super) fn with_place(error: DriverError, place: &str) -> DriverError {
     DriverError {
         message: format!("{place}: {}", error.message),
         ..error
     }
 }
 
-fn read_transaction(driver: GridEditDriver) -> Option<&'static str> {
+pub(super) fn read_transaction(driver: GridEditDriver) -> Option<&'static str> {
     match driver {
         GridEditDriver::Postgres => {
             Some("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -105,14 +105,14 @@ async fn describe(
     })
 }
 
-struct Reader<'a> {
-    connection: &'a mut dyn Connection,
-    stops: &'a Stops,
-    sender: &'a SourceSender,
+pub(super) struct Reader<'a> {
+    pub(super) connection: &'a mut dyn Connection,
+    pub(super) stops: &'a Stops,
+    pub(super) sender: &'a SourceSender,
 }
 
 impl Reader<'_> {
-    async fn send(&mut self, message: SourceMessage) -> Result<()> {
+    pub(super) async fn send(&mut self, message: SourceMessage) -> Result<()> {
         tokio::select! {
             biased;
             () = self.stops.closed() => Err(connection_closing()),
@@ -125,13 +125,16 @@ impl Reader<'_> {
         }
     }
 
-    async fn rows(&mut self, query: &RowQuery) -> Result<()> {
+    pub(super) async fn rows(&mut self, query: &RowQuery) -> Result<u64> {
         let handle = self.connection.cancellation_handle();
         let cursor = self.connection.execute(&query.sql, QueryOptions::default());
         let mut cursor = self.stops.interruptible(handle.clone(), cursor).await?;
         let read = self.pages(cursor.as_mut(), &handle, query).await;
         match read {
-            Ok(()) => self.stops.until_closed(cursor.close()).await,
+            Ok(count) => {
+                self.stops.until_closed(cursor.close()).await?;
+                Ok(count)
+            }
             Err(error) => match self.stops.stop(&*handle, cursor.close()).await {
                 Err(lost) if session_lost(&lost) => Err(lost),
                 _ => Err(error),
@@ -144,7 +147,7 @@ impl Reader<'_> {
         cursor: &mut dyn ResultCursor,
         handle: &Arc<dyn CancelHandle>,
         query: &RowQuery,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let size = PageSize::new(PAGE_ROWS)?;
         let mut count = 0;
         loop {
@@ -158,7 +161,8 @@ impl Reader<'_> {
                 self.send(SourceMessage::Rows(rows)).await?;
             }
             if !has_more {
-                return self.send(SourceMessage::TableEnd(count)).await;
+                self.send(SourceMessage::TableEnd(count)).await?;
+                return Ok(count);
             }
         }
     }
@@ -260,7 +264,7 @@ async fn read(
 ) -> (Result<()>, bool) {
     let checked = async {
         stops.check(CANCELLED)?;
-        check_no_transaction(connection, "source", stops).await
+        check_no_transaction(connection, ("source connection", "copy tables"), stops).await
     };
     if let Err(error) = checked.await {
         let lost = session_lost(&error);
