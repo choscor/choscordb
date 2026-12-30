@@ -6,26 +6,26 @@
 
 namespace choscordb::design {
 
-NavigationTreeView::NavigationTreeView(QWidget* parent) : QTreeView(parent) {
-    setProperty("designSurface", "sidebar");
-    setProperty("designNavigationTree", true);
-    setMouseTracking(true);
+template <class Tree> NavigationTree<Tree>::NavigationTree(QWidget* parent) : Tree(parent) {
+    this->setProperty("designSurface", "sidebar");
+    this->setProperty("designNavigationTree", true);
+    this->setMouseTracking(true);
 }
 
-void NavigationTreeView::mouseMoveEvent(QMouseEvent* event) {
+template <class Tree> void NavigationTree<Tree>::mouseMoveEvent(QMouseEvent* event) {
     hoveredPosition_ = event->position().toPoint();
     updateHoveredIndex();
-    QTreeView::mouseMoveEvent(event);
+    Tree::mouseMoveEvent(event);
 }
 
-void NavigationTreeView::scrollContentsBy(int dx, int dy) {
-    QTreeView::scrollContentsBy(dx, dy);
+template <class Tree> void NavigationTree<Tree>::scrollContentsBy(int dx, int dy) {
+    Tree::scrollContentsBy(dx, dy);
     updateHoveredIndex();
 }
 
-void NavigationTreeView::updateHoveredIndex() {
+template <class Tree> void NavigationTree<Tree>::updateHoveredIndex() {
     const QModelIndex hovered =
-        hoveredPosition_.x() >= 0 ? indexAt(hoveredPosition_) : QModelIndex{};
+        hoveredPosition_.x() >= 0 ? this->indexAt(hoveredPosition_) : QModelIndex{};
     if (hoveredIndex_ != hovered) {
         updateRow(hoveredIndex_);
         hoveredIndex_ = hovered;
@@ -33,13 +33,13 @@ void NavigationTreeView::updateHoveredIndex() {
     }
 }
 
-void NavigationTreeView::updateRow(const QModelIndex& index) {
-    const QRect item = index.isValid() ? visualRect(index) : QRect{};
+template <class Tree> void NavigationTree<Tree>::updateRow(const QModelIndex& index) {
+    const QRect item = index.isValid() ? this->visualRect(index) : QRect{};
     if (item.isValid())
-        viewport()->update(QRect(0, item.top(), viewport()->width(), item.height()));
+        this->viewport()->update(QRect(0, item.top(), this->viewport()->width(), item.height()));
 }
 
-bool NavigationTreeView::viewportEvent(QEvent* event) {
+template <class Tree> bool NavigationTree<Tree>::viewportEvent(QEvent* event) {
     if (event->type() == QEvent::Leave) {
         hoveredPosition_ = {-1, -1};
         if (hoveredIndex_.isValid()) {
@@ -47,17 +47,22 @@ bool NavigationTreeView::viewportEvent(QEvent* event) {
             hoveredIndex_ = QModelIndex{};
         }
     }
-    return QTreeView::viewportEvent(event);
+    return Tree::viewportEvent(event);
 }
 
-void NavigationTreeView::paintHighlight(QPainter* painter, int top, int height, bool selected,
-                                        bool hovered, bool outline) const {
+template <class Tree> QRectF NavigationTree<Tree>::highlightRect(int top, int height) const {
+    const qreal gap = layoutMetrics().navigationHighlightGap;
+    return {0, top + gap / 2, qreal(this->viewport()->width() - spacing(Spacing::One)),
+            height - gap};
+}
+
+template <class Tree>
+void NavigationTree<Tree>::paintHighlight(QPainter* painter, int top, int height, bool selected,
+                                          bool hovered, bool outline) const {
     const auto theme = resolvedThemeForWidget(*this);
     const auto& colors = theme.colors;
-    const qreal gap = layoutMetrics().navigationHighlightGap;
     const int rounding = radius(Radius::Large);
-    const QRectF highlight(0, top + gap / 2, viewport()->width() - spacing(Spacing::One),
-                           height - gap);
+    const auto highlight = highlightRect(top, height);
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(outline && theme.forcedContrast && selected
@@ -69,23 +74,25 @@ void NavigationTreeView::paintHighlight(QPainter* painter, int top, int height, 
     painter->restore();
 }
 
-void NavigationTreeView::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
-                                 const QModelIndex& index) const {
-    const bool selected = selectionModel() && selectionModel()->isSelected(index);
+template <class Tree>
+void NavigationTree<Tree>::drawRow(QPainter* painter, const QStyleOptionViewItem& option,
+                                   const QModelIndex& index) const {
+    const bool selected = this->selectionModel() && this->selectionModel()->isSelected(index);
     const bool hovered = hoveredIndex_ == index;
     if (!selected && !hovered) {
-        QTreeView::drawRow(painter, option, index);
+        Tree::drawRow(painter, option, index);
         return;
     }
     paintHighlight(painter, option.rect.top(), option.rect.height(), selected, hovered, true);
     QStyleOptionViewItem unselected(option);
     unselected.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
-    QTreeView::drawRow(painter, unselected, index);
+    Tree::drawRow(painter, unselected, index);
 }
 
-void NavigationTreeView::drawBranches(QPainter* painter, const QRect& rect,
-                                      const QModelIndex& index) const {
-    const bool selected = selectionModel() && selectionModel()->isSelected(index);
+template <class Tree>
+void NavigationTree<Tree>::drawBranches(QPainter* painter, const QRect& rect,
+                                        const QModelIndex& index) const {
+    const bool selected = this->selectionModel() && this->selectionModel()->isSelected(index);
     const bool hovered = hoveredIndex_ == index;
     if (selected || hovered) {
         painter->save();
@@ -93,7 +100,10 @@ void NavigationTreeView::drawBranches(QPainter* painter, const QRect& rect,
         paintHighlight(painter, rect.top(), rect.height(), selected, hovered, false);
         painter->restore();
     }
-    QTreeView::drawBranches(painter, rect, index);
+    Tree::drawBranches(painter, rect, index);
 }
+
+template class NavigationTree<QTreeView>;
+template class NavigationTree<QTreeWidget>;
 
 }

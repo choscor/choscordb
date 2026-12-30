@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - On Linux, the app uses about 16% less memory while you work with query results, because it returns unused memory to the system.
+- Rows in Saved queries now look the same as rows in Schema & objects.
 - Settings opens about two times faster.
 
 ## [0.3.1]
