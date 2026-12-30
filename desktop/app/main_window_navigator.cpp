@@ -13,6 +13,7 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "models/navigator_model.h"
+#include "widgets/data_search_dialog/data_search_dialog.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/screen_state/screen_state.h"
 #include "widgets/sidebar_section/sidebar_section.h"
@@ -40,6 +41,21 @@
 #include <vector>
 
 namespace choscordb {
+namespace {
+CompletionService completionCatalog(QList<CompletionCandidate> items, CompletionSnapshot snapshot,
+                                    const QueryWorkspace& workspace, quint64 connection) {
+    const auto offset = static_cast<quint64>(items.size());
+    items.reserve(items.size() + static_cast<qsizetype>(snapshot.objects.size()));
+    for (auto& object : snapshot.objects)
+        items.append(
+            {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
+    for (auto& relation : snapshot.structure.relations)
+        relation.item += offset;
+    snapshot.structure.driver = workspace.driverForConnection(connection);
+    snapshot.structure.sqlMode = workspace.sqlModeForConnection(connection);
+    return CompletionService(items, snapshot.partial, snapshot.structure);
+}
+}
 
 void MainWindow::connectNavigator(const Ui& ui) {
     const auto newConnection = ui.newConnection;
@@ -292,39 +308,13 @@ void MainWindow::connectNavigator(const Ui& ui) {
             });
     connect(navigatorController, &NavigatorController::loadFailed, this, &MainWindow::reportError);
     const auto openGeneratedSql = [this](quint64 connection, const QString& sql) {
-        if (databaseClosePending_ || !editors_->isEnabled() ||
-            (recovery_ && (!recovery_->isReady() || recovery_->isClosing())))
-            return;
-        const auto label = workspace_->liveConnectionLabel(connection);
-        if (!label) {
-            reportFailure(tr("The selected connection is no longer available"), {},
-                          RecoveryHint::ReconnectAndRefreshNavigator);
-            return;
-        }
-        const auto bytes = sql.toUtf8();
-        auto* editor = addEditor();
-        if (!editor)
-            return;
-        if (!editor->restoreDocument(bytes, {}, 0, 0, true)) {
-            editors_->removeTab(editors_->indexOf(editor));
-            editor->deleteLater();
-            reportFailure(tr("Could not open the generated SQL"), {},
-                          RecoveryHint::RetryFromNavigator);
-            return;
-        }
-        editor->setConnectionTarget(connection, *label);
-        workspace_->documentChanged();
-        editor->setProfileId(workspace_->profileIdForConnection(connection));
-        editor->setProperty("documentTitle", tr("Generated SQL %1").arg(nextDocumentNumber_));
-        editors_->setTabText(editors_->indexOf(editor),
-                             editor->property("documentTitle").toString() + " •");
-        editor->setFocus();
-        toast_->showToast(tr("SQL generated"), tr("Review the draft before running."),
-                          ToastVariant::Success);
-        if (recovery_)
-            recovery_->changed();
+        if (openConnectedSql(connection, sql, tr("Generated SQL %1").arg(nextDocumentNumber_ + 1)))
+            toast_->showToast(tr("SQL generated"), tr("Review the draft before running."),
+                              ToastVariant::Success);
     };
     connect(navigatorController, &NavigatorController::sqlGenerated, this, openGeneratedSql);
+    connect(navigatorController, &NavigatorController::dataSearchRequested, this,
+            &MainWindow::searchData);
     openGeneratedSql_ = openGeneratedSql;
 
     auto catalogSize = std::make_shared<qsizetype>(0);
@@ -340,17 +330,17 @@ void MainWindow::connectNavigator(const Ui& ui) {
             completion_->setCatalog(CompletionService(savedSnippets_));
             return;
         }
-        const auto limits = CompletionService::limits();
-        auto snapshot = model->completionSnapshot(*connection, limits);
+        auto snapshot = model->completionSnapshot(*connection, CompletionService::limits());
         *catalogSize = static_cast<qsizetype>(snapshot.objects.size());
-        QList<CompletionCandidate> items = savedSnippets_;
-        items.reserve(*catalogSize + savedSnippets_.size());
-        for (auto& object : snapshot.objects)
-            items.append(
-                {std::move(object.name), std::move(object.qualifiedName), std::move(object.kind)});
-        completion_->setCatalog(CompletionService(items, snapshot.partial));
+        completion_->setCatalog(
+            completionCatalog(savedSnippets_, std::move(snapshot), *workspace_, *connection));
     };
     rebuildCompletion_ = rebuildCompletion;
+    connect(completion_, &EditorCompletionController::loadsNeeded, navigatorController->model(),
+            [completionConnection, model = navigatorController->model()](const QStringList& ids) {
+                if (const auto connection = completionConnection())
+                    model->loadObjects(*connection, ids);
+            });
     connect(workspace_, &QueryWorkspace::documentTargetChanged, this, rebuildCompletion);
     scheduleTabTags_ = coalescedCall(this, [this] {
         syncDocumentTabTones();
@@ -383,9 +373,60 @@ void MainWindow::connectNavigator(const Ui& ui) {
     connect(workspace_, &QueryWorkspace::connectionReady, this,
             &MainWindow::attachTabsToConnection);
 }
+SqlEditor* MainWindow::openConnectedSql(quint64 connection, const QString& sql,
+                                        const QString& title) {
+    if (databaseClosePending_ || !editors_->isEnabled() ||
+        (recovery_ && (!recovery_->isReady() || recovery_->isClosing())))
+        return nullptr;
+    const auto label = workspace_->liveConnectionLabel(connection);
+    if (!label) {
+        reportFailure(tr("The selected connection is no longer available"), {},
+                      RecoveryHint::ReconnectAndRefreshNavigator);
+        return nullptr;
+    }
+    const auto bytes = sql.toUtf8();
+    auto* editor = addEditor();
+    if (!editor)
+        return nullptr;
+    if (!editor->restoreDocument(bytes, {}, 0, 0, true)) {
+        editors_->removeTab(editors_->indexOf(editor));
+        editor->deleteLater();
+        reportFailure(tr("Could not open the generated SQL"), {}, RecoveryHint::RetryFromNavigator);
+        return nullptr;
+    }
+    editor->setConnectionTarget(connection, *label);
+    workspace_->documentChanged();
+    editor->setProfileId(workspace_->profileIdForConnection(connection));
+    editor->setProperty("documentTitle", title);
+    editors_->setTabText(editors_->indexOf(editor), title + " •");
+    editor->setFocus();
+    if (recovery_)
+        recovery_->changed();
+    return editor;
+}
+void MainWindow::searchData(quint64 connection, const QList<DataSearchPathStep>& path) {
+    const auto label = workspace_->liveConnectionLabel(connection);
+    if (!label)
+        return;
+    if (!dataSearch_ || dataSearch_->connection() != connection) {
+        delete dataSearch_;
+        dataSearch_ = new DataSearchDialog(workspace_->adapter(), {connection, *label}, this);
+        connect(dataSearch_, &DataSearchDialog::openRequested, this,
+                [this](quint64 source, const QString& sql, const QString& title) {
+                    if (openConnectedSql(source, sql, title))
+                        findChild<QAction*>("runStatement")->trigger();
+                });
+    }
+    dataSearch_->showScopes(EngineAdapter::dataSearchScopes(path));
+}
 void MainWindow::connectDatabaseJobs() {
     connect(workspace_, &QueryWorkspace::databaseRestored, this, [this](quint64 connection) {
         refreshNavigatorAfterChange(connection, {}, tr("Restore ended"));
+    });
+    connect(navigatorController_, &NavigatorController::tableCopyRequested, workspace_,
+            &QueryWorkspace::copyTables);
+    connect(workspace_, &QueryWorkspace::tablesCopied, this, [this](quint64 connection) {
+        refreshNavigatorAfterChange(connection, {}, tr("Copy ended"));
     });
 }
 void MainWindow::attachTabsToConnection(quint64 connection) {

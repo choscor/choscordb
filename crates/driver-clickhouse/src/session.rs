@@ -3,6 +3,7 @@ use crate::error::{
     session_ended, timed_out,
 };
 use crate::http::{Channel, Endpoint, ROWS_FORMAT, Reply};
+use crate::object::quote;
 use crate::value::fields;
 use bytes::Bytes;
 use choscordb_driver_api::{
@@ -88,11 +89,15 @@ impl Client {
             }
             if session.opened {
                 query.append_pair("session_check", "1");
-            } else if !session.database.is_empty() {
-                query.append_pair("database", &session.database);
             }
         }
         query.finish()
+    }
+
+    fn opening_statement(&self) -> Option<Bytes> {
+        let session = self.session.as_ref()?;
+        let needed = !session.opened && !session.database.is_empty();
+        needed.then(|| format!("USE {}", quote(&session.database)).into())
     }
 
     pub(crate) async fn send(&mut self, sql: impl Into<String>) -> Result<Reply> {
@@ -109,16 +114,26 @@ impl Client {
         loop {
             let id = uuid::Uuid::new_v4().to_string();
             let query = self.parameters(&id, wait);
+            let opening = self.opening_statement();
             self.running = Some(id);
             let reply = self
                 .endpoint
-                .post(&mut self.channel, &query, sql.clone())
+                .post(
+                    &mut self.channel,
+                    &query,
+                    opening.clone().unwrap_or_else(|| sql.clone()),
+                )
                 .await;
             let error = match reply {
-                Ok(reply) => {
+                Ok(mut reply) => {
                     if let Some(session) = &mut self.session {
                         session.opened = true;
-                        session.changed |= changes;
+                        session.changed |= changes && opening.is_none();
+                    }
+                    if opening.is_some() {
+                        reply.finish().await?;
+                        self.settled();
+                        continue;
                     }
                     return Ok(reply);
                 }

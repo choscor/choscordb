@@ -1,11 +1,15 @@
 mod backup;
 mod connection;
+mod data_search;
 mod grid_edit;
 mod history;
+mod migration;
 mod operations;
 mod panel;
 mod plan;
 mod query;
 mod recovery;
+mod related_rows;
+mod row_panel;
 mod sql_file;
 mod table;

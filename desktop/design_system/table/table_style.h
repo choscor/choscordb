@@ -9,6 +9,7 @@
 #include <QStyledItemDelegate>
 #include <optional>
 #include <vector>
+class QFont;
 class QTableView;
 class QAction;
 class QItemSelectionModel;
@@ -69,6 +70,9 @@ void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const 
                          const Colors& colors);
 void paintCellChangeMark(QPainter& painter, const QRect& cell, const QModelIndex& index,
                          const Colors& colors);
+enum class RejectedDraft { KeepOpen, Close };
+const QFont& nullValueFont();
+bool commitCellEditor(QTableView& table, RejectedDraft rejected);
 void configureDataTable(QTableView& table);
 void fitColumnsToContents(QTableView& table);
 ResultTableDelegate* configureResultTable(QTableView& table);

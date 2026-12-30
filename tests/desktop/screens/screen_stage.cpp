@@ -11,6 +11,7 @@
 #include "design_system/theme_manager.h"
 #include "main_window_ready.h"
 #include "screen_state_checks.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QApplication>
@@ -102,7 +103,7 @@ QString ScreenStage::saveProfiles() {
     profile.name = "Analytics staging";
     profile.path = "analytics.sqlite";
     workspace().adapter()->saveProfile(profile, 702);
-    auto* profiles = window_->findChild<QListWidget*>("savedConnections");
+    auto* profiles = window_->findChild<ConnectionTree*>("savedConnections");
     if (!waitUntil([profiles] { return profiles->count() == 2; }))
         return "The saved connections did not appear";
     return {};
@@ -127,11 +128,12 @@ QString ScreenStage::prepare() {
     if (auto error = saveProfiles(); !error.isEmpty())
         return error;
     QSignalSpy connected(&workspace(), &QueryWorkspace::connectionReady);
-    auto* profiles = window_->findChild<QListWidget*>("savedConnections");
-    QListWidgetItem* commerce = nullptr;
+    auto* profiles = window_->findChild<ConnectionTree*>("savedConnections");
+    QTreeWidgetItem* commerce = nullptr;
     for (int row = 0; row < profiles->count(); ++row)
-        if (profiles->item(row)->data(Qt::UserRole).value<SavedProfile>().id == "commerce")
-            commerce = profiles->item(row);
+        if (profiles->connectionItem(row)->data(0, Qt::UserRole).value<SavedProfile>().id ==
+            "commerce")
+            commerce = profiles->connectionItem(row);
     if (!commerce)
         return "The saved connection is missing";
     QTest::mouseClick(profiles->viewport(), Qt::LeftButton, Qt::NoModifier,

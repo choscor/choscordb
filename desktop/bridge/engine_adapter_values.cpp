@@ -256,7 +256,9 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
                             dto.has_initial_pane ? int(dto.initial_pane) : -1,
                             dto.repeats_across_parents,
                             dto.object_actions,
-                            dto.schema_diagram};
+                            dto.schema_diagram,
+                            dto.group,
+                            dto.foreign_key};
     cache.insert(kind, traits);
     return traits;
 }
@@ -349,6 +351,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
+CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Warning);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Content);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, Empty);
 CHOSCORDB_SAME_ENUMERATOR(PanelBody, BodyDto, NoMatch);
@@ -394,6 +397,7 @@ CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, QuickSearch);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, Connections);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, Welcome);
 CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, ObjectSelection);
+CHOSCORDB_SAME_ENUMERATOR(PanelKind, PanelKindDto, RelatedRows);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, None);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, Loading);
 CHOSCORDB_SAME_ENUMERATOR(PanelWork, PanelWorkDto, Clearing);
@@ -566,7 +570,7 @@ PanelObservation EngineAdapter::panelObservation(PanelKind kind, const PanelFact
 }
 const Presentation& EngineAdapter::panelPresentation(PanelKind kind, PanelState state) {
     constexpr auto states = std::size_t(PanelState::Unsupported) + 1;
-    constexpr auto kinds = std::size_t(PanelKind::ObjectSelection) + 1;
+    constexpr auto kinds = std::size_t(PanelKind::RelatedRows) + 1;
     static const auto cache = [] {
         std::array<Presentation, states * kinds> loaded;
         for (std::size_t i = 0; i < loaded.size(); ++i)
@@ -591,6 +595,10 @@ Presentation EngineAdapter::importPresentation(ExportState state, const QString&
 Presentation EngineAdapter::sqlFilePresentation(ExportState state, const QString& detail) {
     const auto bytes = detail.toUtf8();
     return fromDto(sql_file_presentation(static_cast<ExportStateDto>(state), utf8View(bytes)));
+}
+Presentation EngineAdapter::migrationPresentation(ExportState state, const QString& detail) {
+    const auto bytes = detail.toUtf8();
+    return fromDto(migration_presentation(static_cast<ExportStateDto>(state), utf8View(bytes)));
 }
 Presentation EngineAdapter::backupPresentation(ExportState state, bool restore,
                                                const QString& detail) {

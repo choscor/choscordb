@@ -61,12 +61,18 @@ bool TransferDialog::isRunning() const {
 bool TransferDialog::canStart() const {
     return true;
 }
+bool TransferDialog::staysOpen() const {
+    return false;
+}
 void TransferDialog::updateActions() {
     const bool running = isRunning();
+    cancel_->setEnabled(state_ != ExportState::Cancelling);
+    if (running)
+        (cancel_->isEnabled() ? static_cast<QWidget*>(cancel_) : this)->setFocus();
     for (auto* field : inputs())
         field->setEnabled(!running);
     start_->setEnabled(adapter_ && !running && canStart());
-    cancel_->setEnabled(state_ != ExportState::Cancelling);
+    cancel_->setText(state_ == ExportState::Succeeded ? tr("Close") : tr("Cancel"));
 }
 bool TransferDialog::confirmJob(const QString& safety, GatedJob job,
                                 design::FieldValidation* validation) {
@@ -142,7 +148,7 @@ void TransferDialog::settle(ExportEvent event, const QString& detail) {
     updateActions();
     const bool closing = std::exchange(closeAfter_, false);
     const auto settled = state_;
-    if (settled == ExportState::Succeeded) {
+    if (settled == ExportState::Succeeded && (closing || !staysOpen())) {
         runEnded();
         closeWithSuccess(successTitle_,
                          detail.isEmpty() ? presentation(settled, {}).message : detail);

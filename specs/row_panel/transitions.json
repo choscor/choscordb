@@ -1,0 +1,40 @@
+{
+  "states": ["Closed", "Empty", "Showing", "Editing"],
+  "events": ["OpenWithRow", "OpenWithoutRow", "Close", "RowChosen", "RowLost", "EditStarted", "EditEnded"],
+  "transitions": [
+    ["Closed", "OpenWithRow", "Showing"],
+    ["Closed", "OpenWithoutRow", "Empty"],
+    ["Closed", "Close", "Closed"],
+    ["Closed", "RowChosen", "Closed"],
+    ["Closed", "RowLost", "Closed"],
+    ["Empty", "Close", "Closed"],
+    ["Empty", "RowChosen", "Showing"],
+    ["Empty", "RowLost", "Empty"],
+    ["Showing", "Close", "Closed"],
+    ["Showing", "RowChosen", "Showing"],
+    ["Showing", "RowLost", "Empty"],
+    ["Showing", "EditStarted", "Editing"],
+    ["Editing", "Close", "Closed"],
+    ["Editing", "RowChosen", "Showing"],
+    ["Editing", "RowLost", "Empty"],
+    ["Editing", "EditEnded", "Showing"]
+  ],
+  "effects": [
+    ["Closed", "OpenWithRow", "ShowRow"],
+    ["Closed", "OpenWithoutRow", "ShowEmpty"],
+    ["Closed", "Close", "None"],
+    ["Closed", "RowChosen", "None"],
+    ["Closed", "RowLost", "None"],
+    ["Empty", "Close", "Hide"],
+    ["Empty", "RowChosen", "ShowRow"],
+    ["Empty", "RowLost", "None"],
+    ["Showing", "Close", "Hide"],
+    ["Showing", "RowChosen", "ShowRow"],
+    ["Showing", "RowLost", "ShowEmpty"],
+    ["Showing", "EditStarted", "None"],
+    ["Editing", "Close", "SaveDraftThenHide"],
+    ["Editing", "RowChosen", "SaveDraftThenShowRow"],
+    ["Editing", "RowLost", "DropDraftThenShowEmpty"],
+    ["Editing", "EditEnded", "None"]
+  ]
+}

@@ -11,6 +11,9 @@ MAX_LINES = 60
 MAX_COMPLEXITY = 15
 DATA_SAFETY_FILES = (
     "crates/core/src/actor/backup.rs",
+    "crates/core/src/actor/migration_session.rs",
+    "crates/core/src/actor/migration_source.rs",
+    "crates/core/src/actor/migration_target.rs",
     "crates/core/src/actor/table_import.rs",
     "crates/core/src/backup.rs",
     "crates/core/src/backup_machine.rs",
@@ -20,6 +23,10 @@ DATA_SAFETY_FILES = (
     "crates/core/src/grid_edit_machine.rs",
     "crates/core/src/grid_history.rs",
     "crates/core/src/grid_paste.rs",
+    "crates/core/src/jobs.rs",
+    "crates/core/src/migration.rs",
+    "crates/core/src/migration/*.rs",
+    "crates/core/src/migration_machine.rs",
     "crates/core/src/object_action.rs",
     "crates/core/src/recovery.rs",
     "crates/core/src/recovery_machine.rs",

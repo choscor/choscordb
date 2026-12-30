@@ -1,4 +1,5 @@
 mod catalog;
+mod copies;
 mod servers;
 
 use catalog::{Catalog, ColumnType, catalog};
@@ -449,68 +450,72 @@ async fn show_every_type(product: &str, mut server: Server) {
 
 #[tokio::test]
 async fn sqlite_shows_every_column_type() {
-    show_every_type("sqlite", servers::sqlite().await).await;
+    show_every_type("sqlite", servers::open(servers::sqlite()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL fixture"]
 async fn postgres_shows_every_column_type() {
-    let server = servers::postgres("CHOSCORDB_TEST_POSTGRES").await;
+    let server = servers::open(servers::postgres("CHOSCORDB_TEST_POSTGRES")).await;
     show_every_type("postgres", server).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable CockroachDB server"]
 async fn cockroachdb_shows_every_column_type() {
-    let server = servers::postgres("CHOSCORDB_TEST_COCKROACHDB").await;
+    let server = servers::open(servers::postgres("CHOSCORDB_TEST_COCKROACHDB")).await;
     show_every_type("cockroachdb", server).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable YugabyteDB server"]
 async fn yugabytedb_shows_every_column_type() {
-    let server = servers::postgres("CHOSCORDB_TEST_YUGABYTEDB").await;
+    let server = servers::open(servers::postgres("CHOSCORDB_TEST_YUGABYTEDB")).await;
     show_every_type("yugabytedb", server).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable MySQL fixture"]
 async fn mysql_shows_every_column_type() {
-    show_every_type("mysql", servers::mysql().await).await;
+    show_every_type("mysql", servers::open(servers::mysql()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable MariaDB fixture"]
 async fn mariadb_shows_every_column_type() {
-    show_every_type("mariadb", servers::mariadb().await).await;
+    show_every_type("mariadb", servers::open(servers::mariadb()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable TiDB server"]
 async fn tidb_shows_every_column_type() {
-    show_every_type("tidb", servers::tidb().await).await;
+    show_every_type("tidb", servers::open(servers::tidb()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable SQL Server fixture"]
 async fn sqlserver_shows_every_column_type() {
-    show_every_type("sqlserver", servers::sqlserver().await).await;
+    show_every_type("sqlserver", servers::open(servers::sqlserver()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable Oracle fixture"]
 async fn oracle_shows_every_column_type() {
-    show_every_type("oracle", servers::oracle().await).await;
+    show_every_type(
+        "oracle",
+        servers::open(servers::oracle("CHOSCORDB_TEST_ORACLE")).await,
+    )
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires the DuckDB engine"]
 async fn duckdb_shows_every_column_type() {
-    show_every_type("duckdb", servers::duckdb().await).await;
+    show_every_type("duckdb", servers::open(servers::duckdb()).await).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable ClickHouse server"]
 async fn clickhouse_shows_every_column_type() {
-    show_every_type("clickhouse", servers::clickhouse().await).await;
+    show_every_type("clickhouse", servers::open(servers::clickhouse()).await).await;
 }

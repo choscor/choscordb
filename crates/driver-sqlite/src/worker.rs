@@ -75,23 +75,11 @@ fn sync_idle(db: &Db, state: &mut IdleTransactionState, write: bool) {
         state.write_pending |= write;
     }
 }
-pub(super) fn run(
-    path: std::path::PathBuf,
-    read_only: bool,
-    mut rx: mpsc::Receiver<Command>,
-    ready: oneshot::Sender<Result<Arc<CancelSignal>>>,
-) {
+fn open(path: std::path::PathBuf, read_only: bool) -> Result<Db> {
     let uri = path.to_str().filter(|path| path.starts_with("file:"));
-    let read_only = if let Some(uri) = uri {
-        match validate_sqlite_uri(uri, read_only) {
-            Ok(read_only) => read_only,
-            Err(error) => {
-                send_reply(ready, Err(error));
-                return;
-            }
-        }
-    } else {
-        read_only
+    let read_only = match uri {
+        Some(uri) => validate_sqlite_uri(uri, read_only)?,
+        None => read_only,
     };
     let mut flags = if read_only {
         OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -101,10 +89,20 @@ pub(super) fn run(
     if uri.is_some() {
         flags |= OpenFlags::SQLITE_OPEN_URI;
     }
-    let mut db = match Db::open_with_flags(path, flags) {
+    Db::open_with_flags(path, flags)
+        .and_then(choscordb_sqlite_counters::quiet)
+        .map_err(normalize)
+}
+pub(super) fn run(
+    path: std::path::PathBuf,
+    read_only: bool,
+    mut rx: mpsc::Receiver<Command>,
+    ready: oneshot::Sender<Result<Arc<CancelSignal>>>,
+) {
+    let mut db = match open(path, read_only) {
         Ok(db) => db,
-        Err(e) => {
-            send_reply(ready, Err(normalize(e)));
+        Err(error) => {
+            send_reply(ready, Err(error));
             return;
         }
     };
@@ -217,6 +215,16 @@ pub(super) fn run(
                     break;
                 }
                 send_reply(r, crate::restore::restore(&mut db, &file, &requested));
+            }
+            Command::Measure(sql, r) => {
+                if !next_cancellation(&cancel) {
+                    break;
+                }
+                let stop = requested.clone();
+                hooks.interrupt_when(Some(Box::new(move || stop.load(Ordering::Acquire))));
+                let plan = crate::measure::measure(&db, &sql, &requested);
+                hooks.interrupt_when(None);
+                send_reply(r, plan);
             }
             Command::Close(r) => {
                 send_reply(r, Ok(()));

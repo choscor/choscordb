@@ -111,6 +111,7 @@ class NavigatorController final : public QObject {
     void browsingVisibilityChanged();
     void disconnectRequested(quint64 connection);
     void sqlGenerated(quint64 connection, const QString& sql);
+    void dataSearchRequested(quint64 connection, const QList<choscordb::DataSearchPathStep>& path);
     void ddlRequested(quint64 connection, const QString& objectId, const QString& label,
                       const QString& kind, const QVariantList& properties);
     void diagramRequested(quint64 connection, const QString& objectId, const QString& label,
@@ -128,6 +129,7 @@ class NavigatorController final : public QObject {
                                const QString& kind, const QString& qualifiedName,
                                const QString& relationSubtype);
     void pinRequested(const QModelIndex& sourceIndex, bool unpin);
+    void tableCopyRequested(quint64 connection, const QList<TableExportObject>& tables);
     void tableExportRequested(quint64 connection, const QList<TableExportObject>& objects);
     void tableImportRequested(quint64 connection, const TableImportRequest& request,
                               const QString& targetName, const QString& refreshObjectId);
@@ -137,7 +139,10 @@ class NavigatorController final : public QObject {
                                 const QString& kind, const QVariantList& properties);
 
   private:
+    void addTableListActions(QMenu* menu, const QPersistentModelIndex& index);
     void addCreateTemplates(QMenu* create, const QModelIndex& index);
+    void addDataSearch(QMenu* menu, const QPersistentModelIndex& index);
+    static QList<DataSearchPathStep> dataSearchPath(QModelIndex index);
     QList<TableExportObject> loadedRelations(const QModelIndex& parent) const;
     NavigatorModel* model_;
     QTreeView* tree_;

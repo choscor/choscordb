@@ -5,6 +5,8 @@ pub use appearance::{
 };
 mod completion;
 mod data_directory;
+mod data_search;
+mod query_parameters;
 pub use data_directory::application_data_directory;
 mod convert;
 mod deferred_assembler;
@@ -30,6 +32,12 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod related_rows;
+pub use related_rows::{
+    RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
+};
+mod row_panel;
+pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
 mod workspace_recovery;
 pub use workspace_recovery::{
     RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
@@ -59,11 +67,17 @@ pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
 mod closing_question;
+mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
 pub use closing_question::{close_connections_question, disconnect_question};
+pub use data_search::{
+    data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
+    start_data_search,
+};
+pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -86,12 +100,12 @@ pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, panel_observation,
-    panel_presentation, panel_transition, pending_changes_text, pin_presentation, pin_transition,
-    plan_presentation, plan_transition, profile_form_transition, profile_operation_presentation,
-    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
-    query_transition, sql_file_presentation, ssh_trust_note, updater_presentation,
-    updater_transition,
+    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
+    panel_observation, panel_presentation, panel_transition, pending_changes_text,
+    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
+    profile_operation_presentation, profile_test_presentation, profile_test_transition,
+    query_presentation, query_result_state, query_transition, sql_file_presentation,
+    ssh_trust_note, updater_presentation, updater_transition,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -114,6 +128,7 @@ pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
 pub use object_action::object_lookup_request_limit;
+pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{
     json_cell_readiness_policy, json_page_readiness_policy, json_row_readiness_policy,
@@ -153,6 +168,8 @@ pub use pins::{
 };
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
+mod profile_folders;
+mod profile_url;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
@@ -164,6 +181,11 @@ mod update;
 use choscordb_core::{Engine, EngineConfig};
 use choscordb_driver_api::*;
 pub use preferences::*;
+pub use profile_folders::{
+    profile_folder_collapse, profile_folder_delete, profile_folder_move, profile_folder_name_error,
+    profile_folder_save,
+};
+pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -190,6 +212,7 @@ pub use update::{
 #[choscordb_bridge_guard::guarded(
     error_text(
         create_template_unavailable_reason,
+        data_search_error,
         deferred_assembler_initial_error,
         diagnostics_warning,
         grid_row_insert_error_policy,
@@ -197,9 +220,11 @@ pub use update::{
         json_cell_readiness_policy,
         json_page_readiness_policy,
         json_row_readiness_policy,
+        migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
+        profile_folder_name_error,
         saved_sql_create_folder,
         saved_sql_import,
         saved_sql_prepare_directory,
@@ -469,6 +494,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        Migration,
         SqlFile,
     }
     #[derive(Debug)]
@@ -707,6 +733,20 @@ pub mod ffi {
         chip_label: String,
         row_limit: u32,
     }
+    #[derive(Default)]
+    struct ProfileFolderDto {
+        id: String,
+        name: String,
+        collapsed: bool,
+    }
+    #[derive(Default)]
+    struct ProfileUrlDto {
+        profile: ProfileDto,
+        password: String,
+        ssh_secret: String,
+        notes: String,
+        error: String,
+    }
     struct ProfileChoiceDto {
         code: String,
         label: String,
@@ -797,6 +837,42 @@ pub mod ffi {
         start: u64,
         end: u64,
         items: Vec<SqlCompletionDto>,
+        loads: Vec<String>,
+    }
+    struct SqlParameterKindDto {
+        code: String,
+        label: String,
+        takes_value: bool,
+    }
+    struct SqlParameterDto {
+        name: String,
+        kind: String,
+        text: String,
+    }
+    #[derive(Default)]
+    struct SqlParameterResultDto {
+        sql: String,
+        parameter: String,
+        error: String,
+    }
+    struct CompletionRelationDto {
+        item: u64,
+        id: String,
+        loaded: bool,
+        keys: Vec<String>,
+    }
+    struct CompletionContainerDto {
+        id: String,
+        name: String,
+        group: String,
+        loaded: bool,
+    }
+    #[derive(Default)]
+    struct CompletionStructureDto {
+        relations: Vec<CompletionRelationDto>,
+        containers: Vec<CompletionContainerDto>,
+        driver: String,
+        sql_mode: String,
     }
     struct TextRangeDto {
         start: u64,
@@ -840,6 +916,8 @@ pub mod ffi {
         repeats_across_parents: bool,
         object_actions: bool,
         schema_diagram: bool,
+        group: bool,
+        foreign_key: bool,
     }
     #[derive(Default)]
     struct DriverWorkflowDto {
@@ -990,6 +1068,7 @@ pub mod ffi {
         Success,
         #[default]
         Error,
+        Warning,
     }
     #[derive(Debug, Default)]
     enum BodyDto {
@@ -1075,6 +1154,7 @@ pub mod ffi {
         Connections,
         Welcome,
         ObjectSelection,
+        RelatedRows,
     }
     #[derive(Debug, Default)]
     enum PanelStateDto {
@@ -1627,12 +1707,43 @@ pub mod ffi {
         source_columns: Vec<String>,
         target_columns: Vec<String>,
     }
+    #[derive(Default)]
+    struct RelatedTableDto {
+        object: String,
+        qualified_name: String,
+        name: String,
+        source_columns: Vec<String>,
+        target_columns: Vec<String>,
+    }
+    #[derive(Default)]
+    struct RelatedRowsDto {
+        filter: String,
+        summary: String,
+        gap: String,
+    }
+    #[derive(Debug)]
+    enum RelatedRowsEffectDto {
+        None,
+        Request,
+        ShowTables,
+        ShowRow,
+        ShowFailure,
+        Hide,
+    }
+    struct RelatedRowsStepDto {
+        effect: RelatedRowsEffectDto,
+        token: u64,
+        error: String,
+    }
     struct ObjectGraphDto {
         availability: GraphAvailabilityDto,
         reason: String,
         warnings: Vec<String>,
         tables: Vec<GraphTableDto>,
         edges: Vec<GraphEdgeDto>,
+        related: Vec<RelatedTableDto>,
+        related_state: PanelStateDto,
+        related_detail: String,
     }
     #[derive(Default)]
     struct BridgeEvent {
@@ -1651,6 +1762,7 @@ pub mod ffi {
         request_token: u64,
         profile_id: String,
         profiles: Vec<ProfileDto>,
+        profile_folders: Vec<ProfileFolderDto>,
         documents: Vec<EditorDocumentDto>,
         workspace_tabs: Vec<WorkspaceTabDto>,
         active_tab: u32,
@@ -1712,6 +1824,50 @@ pub mod ffi {
         plan_summary: String,
         result_cell_metadata: Vec<ResultCellMetadataDto>,
         capabilities: u64,
+        search: DataSearchUpdateDto,
+    }
+    #[derive(Default)]
+    struct DataSearchModeDto {
+        code: String,
+        label: String,
+        uses_case: bool,
+    }
+    #[derive(Default)]
+    struct DataSearchScopeDto {
+        label: String,
+        schema: String,
+        table: String,
+    }
+    #[derive(Default)]
+    struct DataSearchRequestDto {
+        text: String,
+        mode: String,
+        match_case: bool,
+        scope: DataSearchScopeDto,
+        include_views: bool,
+        time_limit: String,
+    }
+    #[derive(Default)]
+    struct DataSearchMatchDto {
+        table: String,
+        column: String,
+        value: String,
+        row: String,
+        sql: String,
+    }
+    #[derive(Default)]
+    struct DataSearchGapDto {
+        table: String,
+        reason: String,
+    }
+    #[derive(Default)]
+    struct DataSearchUpdateDto {
+        running: bool,
+        tone: ToneDto,
+        title: String,
+        text: String,
+        matches: Vec<DataSearchMatchDto>,
+        gaps: Vec<DataSearchGapDto>,
     }
     #[derive(Default)]
     struct CacheUsageDto {
@@ -1797,6 +1953,30 @@ pub mod ffi {
         editable: bool,
         closing: bool,
         can_close: bool,
+    }
+    enum RowPanelEventDto {
+        OpenWithRow,
+        OpenWithoutRow,
+        Close,
+        RowChosen,
+        RowLost,
+        EditStarted,
+        EditEnded,
+    }
+    #[derive(Debug)]
+    enum RowPanelEffectDto {
+        None,
+        ShowRow,
+        ShowEmpty,
+        Hide,
+        SaveDraftThenShowRow,
+        SaveDraftThenHide,
+        DropDraftThenShowEmpty,
+    }
+    struct RowPanelStepDto {
+        allowed: bool,
+        effect: RowPanelEffectDto,
+        error: String,
     }
     enum GridHistoryActionDto {
         EditCell,
@@ -2497,6 +2677,28 @@ pub mod ffi {
         fn grid_history_redo(history: &mut RustGridHistory) -> u64;
         fn grid_history_labels(history: &RustGridHistory) -> GridHistoryLabelsDto;
         fn grid_history_clear(history: &mut RustGridHistory);
+        type RustRelatedRows;
+        fn related_rows_new() -> Box<RustRelatedRows>;
+        fn related_rows_choose(
+            panel: &mut RustRelatedRows,
+            connection: u64,
+            object: &str,
+            result: u64,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_reply(
+            panel: &mut RustRelatedRows,
+            token: u64,
+            loaded: bool,
+        ) -> RelatedRowsStepDto;
+        fn related_rows_policy(
+            tables: Vec<RelatedTableDto>,
+            stored: bool,
+            columns: Vec<String>,
+            cells: Vec<CellDto>,
+        ) -> Vec<RelatedRowsDto>;
+        type RustRowPanel;
+        fn row_panel_new() -> Box<RustRowPanel>;
+        fn row_panel_step(panel: &mut RustRowPanel, event: RowPanelEventDto) -> RowPanelStepDto;
         type RustWorkspaceRecovery;
         fn workspace_recovery_new() -> Box<RustWorkspaceRecovery>;
         fn workspace_recovery_step(
@@ -2576,6 +2778,7 @@ pub mod ffi {
         ) -> PanelObservationDto;
         fn export_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn import_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
+        fn migration_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn sql_file_presentation(state: ExportStateDto, detail: &str) -> PresentationDto;
         fn backup_presentation(
             state: ExportStateDto,
@@ -2640,11 +2843,20 @@ pub mod ffi {
             qualified_name: &str,
             relation_subtype: &str,
         ) -> ObjectScriptDto;
+        fn sql_parameter_kinds() -> Vec<SqlParameterKindDto>;
+        fn sql_parameters(sql: &str, driver: &str, sql_mode: &str) -> Vec<SqlParameterDto>;
+        fn sql_apply_parameters(
+            sql: &str,
+            values: Vec<SqlParameterDto>,
+            driver: &str,
+            sql_mode: &str,
+        ) -> SqlParameterResultDto;
         type CompletionCatalog;
         fn completion_limits() -> CompletionLimitsDto;
         fn completion_source_supported(bytes: u64) -> bool;
         fn completion_catalog(
             items: Vec<SqlCompletionDto>,
+            structure: CompletionStructureDto,
             partial: bool,
         ) -> Box<CompletionCatalog>;
         fn complete_sql(
@@ -2761,6 +2973,33 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn profile_list(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn profile_folder_name_error(
+            folders: Vec<ProfileFolderDto>,
+            id: &str,
+            name: &str,
+        ) -> String;
+        fn profile_folder_save(
+            engine: &mut BridgeEngine,
+            id: &str,
+            name: &str,
+            profile: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn profile_folder_collapse(
+            engine: &mut BridgeEngine,
+            id: &str,
+            collapsed: bool,
+            token: u64,
+        ) -> Submit;
+        fn profile_folder_move(
+            engine: &mut BridgeEngine,
+            profile: &str,
+            folder: &str,
+            token: u64,
+        ) -> Submit;
+        fn profile_url_detected(text: &str) -> bool;
+        fn profile_draft_from_url(current: ProfileDto, url: &str) -> ProfileUrlDto;
         fn profile_tag_options() -> ProfileTagOptionsDto;
         fn validate_connection_profile(profile: ProfileDto) -> String;
         fn profile_draft_defaults(profile: ProfileDto) -> ProfileDto;
@@ -3144,6 +3383,24 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
+        fn migration_limits() -> Vec<String>;
+        fn migration_copies(object: &TableExportObjectDto) -> bool;
+        fn migration_error(tables: &[TableExportObjectDto]) -> String;
+        fn start_migration(
+            engine: &mut BridgeEngine,
+            source: u64,
+            target: u64,
+            tables: &[TableExportObjectDto],
+        ) -> Submit;
+        fn data_search_modes() -> Vec<DataSearchModeDto>;
+        fn data_search_time_limits() -> Vec<CodeLabelDto>;
+        fn data_search_scopes(kinds: Vec<String>, names: Vec<String>) -> Vec<DataSearchScopeDto>;
+        fn data_search_error(request: &DataSearchRequestDto) -> String;
+        fn start_data_search(
+            engine: &mut BridgeEngine,
+            connection: u64,
+            request: &DataSearchRequestDto,
+        ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn start_backup(
@@ -5126,6 +5383,9 @@ impl Default for ffi::ObjectGraphDto {
             warnings: Vec::new(),
             tables: Vec::new(),
             edges: Vec::new(),
+            related: Vec::new(),
+            related_state: ffi::PanelStateDto::Idle,
+            related_detail: String::new(),
         }
     }
 }

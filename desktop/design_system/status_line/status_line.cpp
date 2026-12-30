@@ -161,6 +161,7 @@ void StatusLine::refreshContentDescription() {
     setAccessibleDescription(summary);
     setAccessibleName(state_ == State::Error     ? tr("Error")
                       : state_ == State::Success ? tr("Success")
+                      : state_ == State::Warning ? tr("Warning")
                                                  : tr("Status"));
     const std::array<QLabel*, 5> labels{fields_.source, fields_.outcome, fields_.duration,
                                         fields_.page, fields_.rows};
@@ -512,7 +513,10 @@ void StatusLine::refreshAppearance() {
     const auto state = property("busy").toBool() ? State::Neutral : state_;
     auto colorsForLine = palette();
     const bool error = state == State::Error;
-    const auto banner = secondaryBanner(colors);
+    const auto banner =
+        state == State::Warning
+            ? BannerColors{composite(colors.warningTint, colors.base), colors.textWarning}
+            : secondaryBanner(colors);
     colorsForLine.setColor(QPalette::Window,
                            error ? composite(colors.dangerTint, colors.base) : banner.fill);
     colorsForLine.setColor(QPalette::WindowText, error ? colors.textDanger : banner.text);
@@ -539,9 +543,10 @@ void StatusLine::refreshAppearance() {
 }
 
 void setStatusTone(QWidget* label, StatusLine::State state) {
-    const char* tone = state == StatusLine::State::Success ? "success"
-                       : state == StatusLine::State::Error ? "error"
-                                                           : "";
+    const char* tone = state == StatusLine::State::Success   ? "success"
+                       : state == StatusLine::State::Error   ? "error"
+                       : state == StatusLine::State::Warning ? "warning"
+                                                             : "";
     if (label->property("state").toString() == QLatin1String(tone))
         return;
     label->setProperty("state", tone);

@@ -3,6 +3,7 @@
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/theme_manager.h"
 #include "models/navigator_model.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -67,8 +68,7 @@ class EditorCompletionTest : public QObject {
         QTRY_VERIFY(popup->isVisible());
         QVERIFY2(!popup->isWindow(), "SQL suggestions must be part of the editor window");
         QCOMPARE(popup->window(), editor.window());
-        QCOMPARE(popup->model()->index(0, 0).data(Qt::UserRole).toString(),
-                 QString("\"main\".\"users\""));
+        QCOMPARE(popup->model()->index(0, 0).data(Qt::UserRole).toString(), QString("main.users"));
         QTest::keyClick(popup, Qt::Key_Escape);
         QCOMPARE(editor.text(), QString("us"));
     }
@@ -183,6 +183,34 @@ class EditorCompletionTest : public QObject {
         QVERIFY(first.contains("audit") || second.contains("audit"));
         QVERIFY(first.contains("public") || second.contains("public"));
     }
+    void suggestionsFollowAThemeChange() {
+        choscordb::SqlEditor editor;
+        editor.show();
+        choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
+        controller.setEditor(&editor);
+        controller.setCatalog(choscordb::CompletionService({{"users", "users", "table"}}));
+        editor.setText("us");
+        auto* popup = controller.findChild<QCompleter*>()->popup();
+        const auto open = [&] {
+            editor.setFocus();
+            QTRY_VERIFY(editor.hasFocus());
+            editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 2);
+            QCoreApplication::processEvents();
+            controller.requestCompletion();
+            QTRY_VERIFY(popup->isVisible());
+        };
+        choscordb::design::ThemeManager theme;
+        theme.installOn(qApp);
+        theme.setMode(choscordb::design::ThemeMode::Light);
+        open();
+        const auto light = popup->palette().color(QPalette::Base);
+        QTest::keyClick(popup, Qt::Key_Escape);
+        theme.setMode(choscordb::design::ThemeMode::Dark);
+        open();
+        const auto dark = popup->palette().color(QPalette::Base);
+        QVERIFY(dark.lightnessF() < light.lightnessF());
+        theme.setMode(choscordb::design::ThemeMode::Light);
+    }
     void suggestionsShowKindIconsInTheSharedPopoverLook() {
         choscordb::SqlEditor editor;
         editor.show();
@@ -288,7 +316,7 @@ class EditorCompletionTest : public QObject {
         QTRY_VERIFY(completer->popup()->isVisible());
         QCOMPARE(completer->completionModel()->rowCount(), 1);
         QCOMPARE(completer->completionModel()->index(0, 0).data(Qt::UserRole).toString(),
-                 QString("\"main\".\"users\".\"name\""));
+                 QString("main.users.name"));
         QCOMPARE(metadataRequests, beforeTyping);
         workspace->connectSqlite(":memory:");
         QTRY_COMPARE(connected.count(), 2);
@@ -337,9 +365,50 @@ class EditorCompletionTest : public QObject {
         QCOMPARE(completer->completionModel()->rowCount(), 1);
         completer->popup()->setCurrentIndex(completer->completionModel()->index(0, 0));
         QTest::keyClick(completer->popup(), Qt::Key_Return);
-        QTRY_COMPARE(editor.text(), QString("SELECT * FROM \"main\".\"é name\""));
+        QTRY_COMPARE(editor.text(), QString("SELECT * FROM main.\"é name\""));
         editor.undo();
         QCOMPARE(editor.text(), QString("SELECT * FROM main.é"));
+    }
+    void missingColumnsLoadAndThenAppear() {
+        choscordb::SqlEditor editor;
+        editor.show();
+        editor.setFocus();
+        QTRY_VERIFY(editor.hasFocus());
+        choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
+        controller.setEditor(&editor);
+        QSignalSpy loads(&controller, &choscordb::EditorCompletionController::loadsNeeded);
+        choscordb::CompletionStructure structure;
+        structure.relations = {{0, "users-id", false, {}}};
+        QList<choscordb::CompletionCandidate> items = {{"users", R"("main"."users")", "table"}};
+        controller.setCatalog(choscordb::CompletionService(items, false, structure));
+        QTest::keyClicks(&editor, "UPDATE users u SET u.");
+        QTRY_VERIFY(!loads.isEmpty());
+        QTRY_COMPARE(loads.last().first().toStringList(), QStringList("users-id"));
+        auto* popup = controller.findChild<QCompleter*>()->popup();
+        structure.relations.first().loaded = true;
+        items.append({"name", R"("main"."users"."name")", "column"});
+        controller.setCatalog(choscordb::CompletionService(items, false, structure));
+        QTRY_VERIFY(popup->isVisible());
+        QCOMPARE(popup->model()->index(0, 0).data(Qt::UserRole).toString(), QString("u.name"));
+        QTest::keyClick(&editor, Qt::Key_Escape);
+        controller.setCatalog(choscordb::CompletionService(items, false, structure));
+        QTest::qWait(150);
+        QVERIFY(!popup->isVisible());
+    }
+    void severalCursorsDoNotOpenSuggestions() {
+        choscordb::SqlEditor editor;
+        editor.show();
+        editor.setFocus();
+        QTRY_VERIFY(editor.hasFocus());
+        choscordb::EditorCompletionController controller(choscordb::objectKindIcon);
+        controller.setEditor(&editor);
+        editor.setText("a\nb");
+        editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
+        editor.addCursors(choscordb::SqlEditor::CursorCommand::Below);
+        QTest::keyClicks(&editor, "sel");
+        QTest::qWait(150);
+        QVERIFY(!controller.findChild<QCompleter*>()->popup()->isVisible());
+        QCOMPARE(editor.text(), QString("sela\nselb"));
     }
     void catalogRefreshKeepsTheRequestedCompletion() {
         choscordb::SqlEditor editor;

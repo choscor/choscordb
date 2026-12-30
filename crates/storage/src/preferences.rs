@@ -68,6 +68,7 @@ shortcut_commands! {
     QuickSearch => "quick_search",
     ExplainStatement => "explain_statement",
     RunSqlFile => "run_sql_file",
+    SearchData => "search_data",
     BackupDatabase => "backup_database",
     RestoreDatabase => "restore_database",
     ManageDatabases => "manage_databases",
@@ -80,6 +81,7 @@ shortcut_commands! {
     ExportResult => "export_result",
     ToggleResults => "toggle_results",
     GridPasteCells => "grid_paste_cells",
+    GridRowPanel => "grid_row_panel",
     NextTab => "next_tab",
     PreviousTab => "previous_tab",
     ToggleFullScreen => "toggle_full_screen",
@@ -95,6 +97,10 @@ shortcut_commands! {
     SelectTab7 => "select_tab_7",
     SelectTab8 => "select_tab_8",
     SelectTab9 => "select_tab_9",
+    SelectNextOccurrence => "select_next_occurrence",
+    SelectAllOccurrences => "select_all_occurrences",
+    AddCursorAbove => "add_cursor_above",
+    AddCursorBelow => "add_cursor_below",
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

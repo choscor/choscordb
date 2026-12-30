@@ -1,4 +1,5 @@
 use crate::explain::{PlanReport, Step, step_count};
+use choscordb_driver_api::StepMeasurement;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -8,16 +9,6 @@ pub struct StepTiming {
     pub slowest: bool,
     pub rows: String,
     pub description: String,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct RawTiming {
-    pub own_ms: Option<f64>,
-    pub with_children_ms: Option<f64>,
-    pub rows: Option<f64>,
-    pub loops: f64,
-    pub defines: Option<String>,
-    pub reads: Option<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -145,7 +136,7 @@ fn expected_rows(estimate: &str, loops: f64) -> String {
 }
 
 fn step_timing(
-    raw: &RawTiming,
+    raw: &StepMeasurement,
     time: Measured,
     share: impl Fn(f64) -> f64,
     slowest: bool,

@@ -72,12 +72,12 @@ pub(crate) async fn row(
             "INSERT INTO {} ({}) VALUES (",
             table
                 .iter()
-                .map(|v| identifier(v, *dialect))
+                .map(|v| sql_identifier(v, *dialect))
                 .collect::<Result<Vec<_>>>()?
                 .join("."),
             columns
                 .iter()
-                .map(|v| identifier(&v.name, *dialect))
+                .map(|v| sql_identifier(&v.name, *dialect))
                 .collect::<Result<Vec<_>>>()?
                 .join(", ")
         ),
@@ -156,7 +156,7 @@ pub(crate) async fn row(
             let encoded = match format {
                 ExportFormat::Csv(options) => options.value(value)?,
                 ExportFormat::Json | ExportFormat::JsonLines => json(value)?,
-                ExportFormat::SqlInsert { dialect, .. } => sql(value, *dialect)?,
+                ExportFormat::SqlInsert { dialect, .. } => sql_literal(value, *dialect)?,
                 ExportFormat::Xlsx => crate::xlsx::cell(value)?,
             };
             write(sink, &encoded, &mut count).await?;

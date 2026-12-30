@@ -1,7 +1,12 @@
 mod clickhouse;
 mod completion;
+mod completion_catalog;
+mod completion_scope;
 mod create_templates;
 mod statement_plan;
+pub use completion_catalog::{
+    CompletionCatalog, CompletionContainer, CompletionRelation, CompletionReply,
+};
 pub use create_templates::{
     CreateTemplate, create_template, create_template_parent, create_template_unavailable,
 };
@@ -18,6 +23,10 @@ pub use format::{
     format_edit, format_sql, toggle_block_comment, toggle_line_comment,
 };
 mod highlight;
+mod parameters;
+pub use parameters::{
+    Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
+};
 mod reads_only;
 pub use reads_only::reads_only;
 mod history_preview;

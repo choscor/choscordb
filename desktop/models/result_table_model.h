@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bridge/grid_edit_types.h"
+#include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
 #include <QAbstractTableModel>
 #include <QByteArray>
@@ -123,6 +124,16 @@ class ResultTableModel final : public QAbstractTableModel {
     bool setPage(std::vector<ResultColumn> columns, std::vector<Row> rows, quint64 firstRow,
                  std::vector<ResultCellMetadata> metadata = {});
     bool setCellMetadata(std::vector<ResultCellMetadata> metadata);
+    struct RowIdentity {
+        QStringList columns;
+        std::vector<int> fields;
+        std::vector<std::optional<QString>> values;
+        int row = 0, column = 0;
+    };
+    RowIdentity rowIdentity(int row, int column) const;
+    std::optional<int> findRow(const RowIdentity& identity) const;
+    QString sourceObject(int column) const;
+    SourceRow sourceRow(int row, const QString& object, const QStringList& columns) const;
     std::optional<ResultCellMetadata> linkedColumn(const QModelIndex& index) const;
     std::optional<Cell> cellValue(const QModelIndex& index) const;
     void setEditableColumns(std::vector<bool> editable, bool canInsert, bool canDelete,
@@ -217,6 +228,7 @@ class ResultTableModel final : public QAbstractTableModel {
     std::size_t editBytes(int row, int column) const;
     static std::size_t editCharge(const Cell& value, const QString& display);
     static QString cellDisplay(const Cell& value);
+    std::optional<QString> identityValue(int row, int column) const;
     bool validIndex(const QModelIndex& index) const;
     QVariant cellData(int row, int column, int role) const;
     const GridCellPolicy& cellPolicy(const Cell& cell) const;

@@ -388,10 +388,10 @@ class ObjectDataWorkspaceTest : public QObject {
             for (auto* action : actions)
                 if (!action->isSeparator())
                     labels << action->text();
-            QCOMPARE(labels,
-                     QStringList({"Edit cell…", "Set value", "Quick filter", "Copy", "Copy as",
-                                  "Paste", "Add row", "Duplicate row", "Delete rows",
-                                  "Restore rows", "View as JSON", "Save value to file…"}));
+            QCOMPARE(labels, QStringList({"Edit cell…", "Set value", "Quick filter", "Copy",
+                                          "Copy as", "Paste", "Add row", "Duplicate row",
+                                          "Delete rows", "Restore rows", "Row panel",
+                                          "Related rows", "View as JSON", "Save value to file…"}));
             for (const char* name : {"viewCellJson", "viewRowJson", "viewTableJson",
                                      "copySelectedRows", "copyCurrentPage", "objectDataSetNull"})
                 QVERIFY2(menuAction(menu, name), name);
@@ -449,7 +449,7 @@ class ObjectDataWorkspaceTest : public QObject {
         }
         int right = explorer.findChild<QPushButton*>("objectRefresh")->geometry().right();
         QVERIFY(explorer.findChild<QWidget*>("objectDataEditBar")->isHidden());
-        for (const char* name : {"objectDataExport"}) {
+        for (const char* name : {"objectDataRowPanelToggle", "objectDataExport"}) {
             auto* action = explorer.findChild<QPushButton*>(name);
             QVERIFY(header->isAncestorOf(action));
             QVERIFY(action->isVisible());

@@ -10,6 +10,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/theme_manager.h"
 #include "models/navigator_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QAbstractItemModel>
 #include <QAction>
@@ -18,7 +19,7 @@
 #include <QItemSelectionModel>
 #include <QLineEdit>
 #include <QList>
-#include <QListWidget>
+
 #include <QMenu>
 #include <QSet>
 #include <QSignalBlocker>
@@ -244,14 +245,8 @@ void MainWindow::initializePins(const Ui& ui) {
                     return;
                 }
                 QString profileName;
-                for (int row = 0; row < savedConnectionsList_->count(); ++row) {
-                    const auto* item = savedConnectionsList_->item(row);
-                    const auto profile = item->data(Qt::UserRole).value<SavedProfile>();
-                    if (profile.id == profileId) {
-                        profileName = profile.name;
-                        break;
-                    }
-                }
+                if (const auto* item = savedConnectionsList_->connectionItem(profileId))
+                    profileName = ConnectionTree::profile(*item).name;
                 auto updated =
                     PinStore::toggled(pins_, recordFor(index, profileId, profileName), unpin);
                 if (updated)
@@ -356,10 +351,8 @@ void MainWindow::initializePins(const Ui& ui) {
                 if (!parent.isValid())
                     scheduleContinue();
             });
-    connect(savedConnectionsList_, &QListWidget::itemClicked, this,
-            [this](QListWidgetItem*) { renderPins(); });
-    connect(savedConnectionsList_, &QListWidget::itemActivated, this,
-            [this](QListWidgetItem*) { renderPins(); });
+    connect(savedConnectionsList_, &ConnectionTree::connectionChosen, this,
+            [this] { renderPins(); });
     connect(
         workspace_->adapter(), &EngineAdapter::eventReady, this, [this](const BridgeEvent& event) {
             if (event.kind == "connection_failed") {
@@ -392,7 +385,7 @@ QHash<QString, QString> MainWindow::savedProfileNames() const {
     if (savedConnectionsList_)
         for (int row = 0; row < savedConnectionsList_->count(); ++row) {
             const auto profile =
-                savedConnectionsList_->item(row)->data(Qt::UserRole).value<SavedProfile>();
+                ConnectionTree::profile(*savedConnectionsList_->connectionItem(row));
             if (!names.contains(profile.id))
                 names.insert(profile.id, profile.name);
         }

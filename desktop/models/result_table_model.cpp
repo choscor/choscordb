@@ -188,10 +188,41 @@ void ResultTableModel::resetPendingCounts() {
     insertedCount_ = deletedCount_ = 0;
 }
 
-std::optional<ResultCellMetadata> ResultTableModel::linkedColumn(const QModelIndex& index) const {
-    if (!index.isValid() || index.model() != this || !linkable(index.row(), index.column()))
+std::optional<QString> ResultTableModel::identityValue(int row, int column) const {
+    const auto& cell = rows_[std::size_t(row)][std::size_t(column)];
+    if (std::holds_alternative<std::monostate>(cell))
         return std::nullopt;
-    return cellMetadata_[index.column()];
+    return valueText(cell);
+}
+ResultTableModel::RowIdentity ResultTableModel::rowIdentity(int row, int current) const {
+    RowIdentity identity;
+    identity.row = row;
+    identity.column = current;
+    for (const auto& column : columns_)
+        identity.columns.append(column.name);
+    const bool keyed = std::ranges::contains(keyColumns_, true);
+    for (int column = 0; column < columnCount(); ++column)
+        if (!keyed || keyColumns_[std::size_t(column)]) {
+            identity.fields.push_back(column);
+            identity.values.push_back(identityValue(row, column));
+        }
+    return identity;
+}
+std::optional<int> ResultTableModel::findRow(const RowIdentity& identity) const {
+    if (!std::ranges::equal(identity.columns, columns_, {}, {}, &ResultColumn::name))
+        return std::nullopt;
+    const auto matches = [&](int row) {
+        for (std::size_t field = 0; field < identity.fields.size(); ++field)
+            if (identityValue(row, identity.fields[field]) != identity.values[field])
+                return false;
+        return true;
+    };
+    if (identity.row < rowCount() && matches(identity.row))
+        return identity.row;
+    for (int row = 0; row < rowCount(); ++row)
+        if (matches(row))
+            return row;
+    return std::nullopt;
 }
 
 int ResultTableModel::rowCount(const QModelIndex& parent) const {
@@ -249,12 +280,7 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
     if (role == Qt::FontRole) {
         if (!std::holds_alternative<std::monostate>(cell))
             return {};
-        static const auto nullFont = [] {
-            auto font = design::resolveTypography(design::TextStyle::Callout);
-            font.setItalic(true);
-            return font;
-        }();
-        return nullFont;
+        return design::nullValueFont();
     }
     if (role == Qt::TextAlignmentRole &&
         (std::holds_alternative<qint64>(cell) || std::holds_alternative<double>(cell) ||

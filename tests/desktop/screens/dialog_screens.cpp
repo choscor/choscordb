@@ -4,8 +4,10 @@
 #include "screens/screen_catalog.h"
 #include "widgets/backup_dialog/backup_dialog.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
+#include "widgets/migration_dialog/migration_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/profile_dialog/ssh_host_key_dialog.h"
+#include "widgets/query_parameters_dialog/query_parameters_dialog.h"
 #include "widgets/sql_file_dialog/sql_file_dialog.h"
 #include "widgets/structure_editor_dialog/structure_editor_dialog.h"
 #include "widgets/table_export_dialog/table_export_dialog.h"
@@ -84,6 +86,19 @@ QString openStructureEditor(ScreenStage& stage) {
         stage.workspace().adapter(), stage.connection(), table, "main", &stage.window()));
 }
 
+QString openDataSearch(ScreenStage& stage) {
+    if (auto error = openByCommand(stage, "searchData"); !error.isEmpty())
+        return error;
+    stage.find<QLineEdit>("dataSearchText")->setText("acme.test");
+    if (auto error = stage.press("dataSearchStart"); !error.isEmpty())
+        return error;
+    auto* start = stage.find<QPushButton>("dataSearchStart");
+    if (!waitUntil([start] { return start->isEnabled(); }))
+        return "The search did not end";
+    stage.find<QTableView>("dataSearchMatches")->selectRow(0);
+    return {};
+}
+
 QString openHostKeys(ScreenStage& stage) {
     SshHostKeyCandidate candidate;
     candidate.originalHost = "jump.example";
@@ -109,6 +124,12 @@ QString openPrompt(ScreenStage& stage) {
         {"savedKeywordPrompt", "Set keyword", "Type the keyword in the editor to insert the query.",
          "Keyword", "newest", "Set keyword"},
         [](const QString&) { return QString(); }, &stage.window()));
+}
+
+QString openQueryParameters(ScreenStage& stage) {
+    return stage.showDialog(new QueryParametersDialog(
+        {{"city", "text", "Da Nang"}, {"rows", "number", "10"}, {"note", "null", {}}}, "Run",
+        [](const QList<QueryParameter>&) { return ParameterizedSql{}; }, &stage.window()));
 }
 
 QString openConfirmation(ScreenStage& stage) {
@@ -179,6 +200,7 @@ const QList<Screen>& dialogScreens() {
                                                               stage.connection(), "postgres",
                                                               databases, &stage.window()));
          }},
+        {"search-data", openDataSearch},
         {"run-sql-file", [](ScreenStage& stage) { return openByCommand(stage, "runSqlFile"); }},
         {"back-up",
          [](ScreenStage& stage) {
@@ -192,8 +214,19 @@ const QList<Screen>& dialogScreens() {
                  stage.workspace().adapter(), {stage.connection(), "mysql", {}, "shop", true},
                  &stage.window()));
          }},
+        {"copy-tables",
+         [](ScreenStage& stage) {
+             const MigrationSource source{stage.connection(),
+                                          "Shop",
+                                          {{"customers", "\"main\".\"customers\"", "table", {}},
+                                           {"orders", "\"main\".\"orders\"", "table", {}}}};
+             const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", {}}};
+             return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
+                                                         targets, &stage.window()));
+         }},
         {"value-detail", openValueDetail},
         {"text-prompt", openPrompt},
+        {"query-parameters", openQueryParameters},
         {"confirmation", openConfirmation},
         {"diagnostics",
          [](ScreenStage& stage) -> QString {

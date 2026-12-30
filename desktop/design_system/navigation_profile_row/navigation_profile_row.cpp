@@ -22,6 +22,8 @@ void NavigationProfileDelegate::paint(QPainter* painter, const QStyleOptionViewI
     const auto highlight = QRectF(bounds).adjusted(0, gap / 2, 0, -gap / 2);
     const int rowRadius = radius(Radius::Large);
     const int inset = spacing(Spacing::Three);
+    const bool inTree = option.widget->property("designNavigationTree").toBool();
+    const int leading = option.rect.left() > 0 ? 0 : inset - (inTree ? sideInset : 0);
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     const bool enabled = option.state & QStyle::State_Enabled;
@@ -31,9 +33,11 @@ void NavigationProfileDelegate::paint(QPainter* painter, const QStyleOptionViewI
         painter->drawRoundedRect(highlight, rowRadius, rowRadius);
     }
     const int iconSize = dimension(Dimension::Icon);
-    const QRect icon(bounds.left() + inset, bounds.center().y() - iconSize / 2 + 1, iconSize,
+    const QRect icon(bounds.left() + leading, bounds.center().y() - iconSize / 2 + 1, iconSize,
                      iconSize);
-    themedIcon(driverIcon(index.data(DriverRole).toString()), colors.textDefault, iconSize)
+    const bool folder = index.data(FolderRole).toBool();
+    themedIcon(folder ? Icon::Folder : driverIcon(index.data(DriverRole).toString()),
+               folder ? colors.textSubtle : colors.textDefault, iconSize)
         .paint(painter, icon);
     const auto title = index.data(Qt::DisplayRole).toString().section('\n', 0, 0);
     const int textLeft = icon.right() + 1 + spacing(Spacing::TwoHalf);

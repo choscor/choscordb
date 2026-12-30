@@ -7,6 +7,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include "models/navigator_model.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QApplication>
@@ -18,7 +19,6 @@
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QList>
-#include <QListWidget>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QPointer>
@@ -132,65 +132,63 @@ class SidebarWidthObserver final : public QObject {
     std::function<void()> widthChanged_;
 };
 
-class SidebarConnectionListScroll final : public QObject {
+class SidebarConnectionTreeScroll final : public QObject {
   public:
-    SidebarConnectionListScroll(QListWidget* list, QScrollArea* scroll)
-        : QObject(list), list_(list), scroll_(scroll) {
-        list->installEventFilter(this);
-        const auto updateHeight = [list] {
-            int height = 0;
-            for (int row = 0; row < list->count(); ++row)
-                height += list->sizeHintForRow(row) + 2 * list->spacing();
-            list->setFixedHeight(list->count() == 0 ? 0 : height + 2 * list->frameWidth());
-        };
-        const auto scheduleHeight = [this, updateHeight] {
-            QTimer::singleShot(0, this, updateHeight);
-        };
-        auto* model = list->model();
-        connect(model, &QAbstractItemModel::rowsInserted, this, scheduleHeight);
-        connect(model, &QAbstractItemModel::rowsRemoved, this, scheduleHeight);
-        connect(model, &QAbstractItemModel::modelReset, this, scheduleHeight);
-        connect(model, &QAbstractItemModel::layoutChanged, this, scheduleHeight);
-        connect(model, &QAbstractItemModel::dataChanged, this, scheduleHeight);
-        scheduleHeight();
-        const auto revealCurrent = [list, scroll] {
-            auto* item = list->currentItem();
-            if (!item)
-                return;
-            const auto row = list->visualItemRect(item);
-            const auto point = list->viewport()->mapTo(scroll->widget(), row.center());
-            scroll->ensureVisible(point.x(), point.y(), 0, row.height());
-        };
-        connect(list, &QListWidget::currentItemChanged, this,
-                [this, revealCurrent] { QTimer::singleShot(0, this, revealCurrent); });
+    SidebarConnectionTreeScroll(ConnectionTree* tree, QScrollArea* scroll)
+        : QObject(tree), tree_(tree), scroll_(scroll) {
+        tree->installEventFilter(this);
+        connect(tree, &ConnectionTree::contentsReplaced, this, [this] { updateHeight(); });
+        connect(tree, &QTreeWidget::itemExpanded, this, [this] { updateHeight(); });
+        connect(tree, &QTreeWidget::itemCollapsed, this, [this] { updateHeight(); });
+        updateHeight();
+        connect(tree, &QTreeWidget::currentItemChanged, this,
+                [this] { QTimer::singleShot(0, this, [this] { revealCurrent(); }); });
     }
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (watched != list_ || event->type() != QEvent::KeyPress || !list_->currentItem())
+        if (watched != tree_ || event->type() != QEvent::KeyPress || !tree_->currentItem())
             return QObject::eventFilter(watched, event);
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() != Qt::Key_PageDown && key->key() != Qt::Key_PageUp)
             return QObject::eventFilter(watched, event);
         const int direction = key->key() == Qt::Key_PageDown ? 1 : -1;
-        const auto current = list_->visualItemRect(list_->currentItem());
+        auto* target = tree_->currentItem();
+        const auto current = tree_->visualItemRect(target);
         const int distance =
             std::max(current.height(), scroll_->viewport()->height() - current.height());
         const int targetY = current.center().y() + direction * distance;
-        int targetRow = list_->currentRow();
-        for (int row = targetRow + direction; row >= 0 && row < list_->count(); row += direction) {
-            const int centerY = list_->visualItemRect(list_->item(row)).center().y();
-            if (direction * (centerY - targetY) > 0)
+        const auto next = [this, direction](const QTreeWidgetItem* item) {
+            return direction > 0 ? tree_->itemBelow(item) : tree_->itemAbove(item);
+        };
+        for (auto* item = next(target); item; item = next(item)) {
+            if (direction * (tree_->visualItemRect(item).center().y() - targetY) > 0)
                 break;
-            targetRow = row;
+            target = item;
         }
-        list_->setCurrentRow(targetRow, QItemSelectionModel::NoUpdate);
+        tree_->setCurrentItem(target, 0, QItemSelectionModel::NoUpdate);
         key->accept();
         return true;
     }
 
   private:
-    QListWidget* list_;
+    void updateHeight() {
+        int height = 0;
+        for (const auto* item = tree_->topLevelItem(0); item; item = tree_->itemBelow(item))
+            height += tree_->visualItemRect(item).height();
+        tree_->setFixedHeight(height);
+    }
+
+    void revealCurrent() {
+        auto* item = tree_->currentItem();
+        if (!item)
+            return;
+        const auto row = tree_->visualItemRect(item);
+        const auto point = tree_->viewport()->mapTo(scroll_->widget(), row.center());
+        scroll_->ensureVisible(point.x(), point.y(), 0, row.height());
+    }
+
+    ConnectionTree* tree_;
     QScrollArea* scroll_;
 };
 

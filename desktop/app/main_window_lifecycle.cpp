@@ -18,6 +18,7 @@
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/filter_field/filter_field.h"
 #include "widgets/history_dock/history_dock.h"
 #include "widgets/screen_state/screen_state.h"
@@ -250,14 +251,10 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                     QString profileName =
                         entry.profileId.isEmpty() ? tr("Unsaved connection") : entry.profileId;
                     QString driver;
-                    for (int i = 0; i < savedConnections->count(); ++i) {
-                        const auto profileData = savedConnections->item(i)->data(Qt::UserRole);
-                        const auto profile = profileData.value<SavedProfile>();
-                        if (profile.id == entry.profileId) {
-                            profileName = profile.name;
-                            driver = profile.driver;
-                            break;
-                        }
+                    if (const auto* saved = savedConnections->connectionItem(entry.profileId)) {
+                        const auto profile = ConnectionTree::profile(*saved);
+                        profileName = profile.name;
+                        driver = profile.driver;
                     }
                     auto* item =
                         new QListWidgetItem(QStringLiteral("%1\n%2 · %3 · %4")

@@ -123,6 +123,17 @@ impl ServerAddress {
         self.explain(Cause::Closed)
     }
 
+    pub fn password_missing(&self) -> DriverError {
+        DriverError::new(
+            ErrorKind::Authentication,
+            format!(
+                "{} at {} requires a password, and the connection has none.",
+                self.product,
+                self.endpoint()
+            ),
+        )
+    }
+
     pub fn timed_out(&self) -> DriverError {
         self.explain(Cause::TimedOut)
     }

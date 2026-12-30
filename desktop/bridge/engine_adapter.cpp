@@ -276,13 +276,11 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             emit workspaceSaved(event.request_token);
         else if (kind == "recovery_failed")
             emit recoveryFailed(event.request_token, fromRust(event.error));
-        else if (kind == "profiles") {
-            QList<SavedProfile> profiles;
-            profiles.reserve(static_cast<qsizetype>(event.profiles.size()));
-            for (const auto& profile : event.profiles)
-                profiles.push_back(savedProfile(profile));
-            emit profilesReady(event.request_token, profiles);
-        } else if (kind == "profile_saved" && event.profiles.size() == 1) {
+        else if (kind == "profiles")
+            publishProfiles(event);
+        else if (kind == "profile_folders_changed")
+            emit profileFoldersChanged(event.request_token);
+        else if (kind == "profile_saved" && event.profiles.size() == 1) {
             emit profileSaved(event.request_token, savedProfile(event.profiles[0]),
                               event.warnings.empty() ? QString{} : fromRust(event.warnings[0]));
         } else if (kind == "profile_deleted")
@@ -865,8 +863,6 @@ SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& 
 }
 SqlGate EngineAdapter::jobGate(const QString& safety, GatedJob job) {
     const auto bytes = safety.toUtf8();
-    return gateFrom(job_gate(utf8View(bytes), job == GatedJob::Backup    ? GatedJobDto::Backup
-                                              : job == GatedJob::Restore ? GatedJobDto::Restore
-                                                                         : GatedJobDto::SqlFile));
+    return gateFrom(job_gate(utf8View(bytes), static_cast<GatedJobDto>(job)));
 }
 }
