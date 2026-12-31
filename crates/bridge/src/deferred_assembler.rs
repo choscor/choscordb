@@ -10,18 +10,11 @@ pub struct RustDeferredAssembler {
 impl Default for RustDeferredAssembler {
     fn default() -> Self {
         Self {
-            inner: Err(DeferredAssemblerError::InvalidChunk),
+            inner: Err(DeferredAssemblerError::InvalidChunk(
+                DeferredLoadPolicy::Copy,
+            )),
         }
     }
-}
-
-fn error_code(error: DeferredAssemblerError) -> String {
-    match error {
-        DeferredAssemblerError::TooLarge => "too_large",
-        DeferredAssemblerError::InvalidChunk => "invalid_chunk",
-        DeferredAssemblerError::InvalidUtf8 => "invalid_utf8",
-    }
-    .into()
 }
 
 pub fn deferred_assembler_new(
@@ -51,8 +44,7 @@ pub fn deferred_assembler_initial_error(assembler: &RustDeferredAssembler) -> St
         .inner
         .as_ref()
         .err()
-        .copied()
-        .map_or_else(String::new, error_code)
+        .map_or_else(String::new, ToString::to_string)
 }
 
 pub fn deferred_assembler_push(
@@ -67,7 +59,7 @@ pub fn deferred_assembler_push(
     let inner = match assembler.inner.as_mut() {
         Ok(inner) => inner,
         Err(error) => {
-            reply.error = error_code(*error);
+            reply.error = error.to_string();
             return reply;
         }
     };
@@ -92,7 +84,7 @@ pub fn deferred_assembler_push(
             reply.bytes = bytes;
         }
         Ok(None) => {}
-        Err(error) => reply.error = error_code(error),
+        Err(error) => reply.error = error.to_string(),
     }
     reply.received_bytes = inner.received_bytes();
     reply

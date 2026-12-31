@@ -34,13 +34,6 @@
 namespace choscordb {
 using query_workspace_detail::text;
 namespace {
-QString jsonAssemblyError(const QString& code) {
-    if (code == QLatin1String("too_large"))
-        return QObject::tr("The complete JSON view exceeds the 8 MiB loading limit.");
-    if (code == QLatin1String("invalid_utf8"))
-        return QObject::tr("The complete text value is not valid UTF-8.");
-    return QObject::tr("Invalid or oversized value chunk.");
-}
 QSemaphore& jsonMenuSlots() {
     static QSemaphore permits(2);
     return permits;
@@ -367,7 +360,7 @@ void QueryWorkspace::requestRowJsonChunk() {
                     return;
                 rowJsonAssemblyPending_ = false;
                 if (!error.isEmpty())
-                    return failRowJson(jsonAssemblyError(error));
+                    return failRowJson(error);
                 rowJsonAssembler_ = job;
                 QTimer::singleShot(0, this, &QueryWorkspace::requestRowJsonChunk);
             });
@@ -442,7 +435,7 @@ void QueryWorkspace::handleRowJsonEvent(const BridgeEvent& event) {
                 if (!queryAvailable() || query_ != rowJsonQuery_)
                     return failRowJson(tr("The result page is no longer available."));
                 if (!result.error.isEmpty())
-                    return failRowJson(jsonAssemblyError(result.error));
+                    return failRowJson(result.error);
                 rowJsonLoadingOffset_ = result.receivedBytes;
                 if (result.complete) {
                     if (result.kind == QLatin1String("fallback_text"))

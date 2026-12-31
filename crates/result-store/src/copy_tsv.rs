@@ -16,22 +16,24 @@ pub struct CopyRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CopyError {
-    #[error("invalid copied value")]
+    #[error("A copied value is invalid.")]
     InvalidInput,
-    #[error("invalid loaded copy value")]
+    #[error("A loaded copy value is invalid.")]
     InvalidResolution,
-    #[error("loaded copy value has the wrong type")]
+    #[error("A loaded copy value has the wrong type.")]
     WrongResolutionType,
-    #[error("loaded copy value is incomplete")]
+    #[error("A loaded copy value is incomplete.")]
     IncompleteResolution,
-    #[error("unavailable value: {database_type}: {reason}")]
+    #[error("Cannot copy unavailable {database_type} value: {reason}")]
     Unavailable {
         database_type: String,
         reason: String,
     },
-    #[error("deferred value must be loaded")]
+    #[error(
+        "Large values cannot be copied from the grid. Export the result to copy the complete value."
+    )]
     Deferred,
-    #[error("copied selection exceeds the clipboard size limit")]
+    #[error("Copied selection exceeds the clipboard size limit.")]
     Limit,
 }
 
