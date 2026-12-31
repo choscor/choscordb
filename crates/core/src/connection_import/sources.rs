@@ -29,6 +29,8 @@ impl ImportLocations {
                 Some(mac.clone()),
                 variable("XDG_DATA_HOME").or(Some(local)),
                 variable("APPDATA"),
+                Some(home.join("snap/dbeaver-ce/current/.local/share")),
+                Some(home.join(".var/app/io.dbeaver.DBeaverCommunity/data")),
             ]
             .into_iter()
             .flatten()
@@ -43,6 +45,13 @@ impl ImportLocations {
             .collect(),
             home,
         })
+    }
+
+    pub(super) fn jetbrains(&self) -> Vec<PathBuf> {
+        self.settings
+            .iter()
+            .flat_map(|settings| folders(&settings.join("JetBrains")))
+            .collect()
     }
 }
 
@@ -78,11 +87,7 @@ pub fn import_sources(locations: &ImportLocations) -> Vec<ImportSource> {
             );
         }
     }
-    for ide in locations
-        .settings
-        .iter()
-        .flat_map(|settings| folders(&settings.join("JetBrains")))
-    {
+    for ide in locations.jetbrains() {
         for file in [
             "options/dataSources.xml",
             "projects/default/.idea/dataSources.xml",

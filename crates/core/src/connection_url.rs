@@ -4,7 +4,7 @@ use percent_encoding::percent_decode_str;
 
 pub const MAX_CONNECTION_URL_BYTES: usize = 16 * 1024;
 
-const SCHEMES: [(&str, &str); 15] = [
+const SCHEMES: [(&str, &str); 20] = [
     ("postgres", "postgres"),
     ("postgresql", "postgres"),
     ("cockroachdb", "postgres"),
@@ -20,6 +20,11 @@ const SCHEMES: [(&str, &str); 15] = [
     ("sqlite", "sqlite"),
     ("sqlite3", "sqlite"),
     ("duckdb", "duckdb"),
+    ("mongo", "mongodb"),
+    ("cql", "cassandra"),
+    ("es", "elasticsearch"),
+    ("influxdb2", "influxdb"),
+    ("arrow-flight-sql", "influxdb"),
 ];
 const ENCRYPTED_SCHEMES: [(&str, NosqlEngine); 2] = [
     ("rediss", NosqlEngine::Redis),
@@ -48,6 +53,8 @@ const NOT_A_URL: &str = "Start the URL with the database type, such as postgresq
 const NOT_AN_ADDRESS: &str =
     "The address is not valid. In a username or password, write @ as %40 and / as %2F.";
 const MANY_HOSTS: &str = "The URL has more than one host. Keep only the host to connect to.";
+const SRV_ADDRESS: &str = "ChoscorDB cannot look up an SRV address such as the one of MongoDB Atlas. Use the host and port of one server.";
+const CLOUD_LOGIN: &str = "ChoscorDB cannot sign in to Redshift with AWS IAM.";
 const NO_FILE: &str = "The URL has no database file.";
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -130,6 +137,12 @@ pub fn parse_connection_url(text: &str) -> Result<ConnectionDetails, String> {
         .and_then(|end| scheme.split_at_checked(end))
         .filter(|(_, tail)| tail.eq_ignore_ascii_case("+ssh"))
         .map_or((scheme, false), |(start, _)| (start, true));
+    if scheme.eq_ignore_ascii_case("mongodb+srv") {
+        return Err(SRV_ADDRESS.into());
+    }
+    if let Some(rest) = jdbc.and_then(|url| strip_prefix_ignore_case(url, "jtds:sqlserver://")) {
+        return jtds_url(rest);
+    }
     let Some(driver) = driver_for_scheme(scheme) else {
         return Err(
             if scheme.is_empty() || scheme.contains(['/', '@', ' ', '.']) {
@@ -149,6 +162,8 @@ pub fn parse_connection_url(text: &str) -> Result<ConnectionDetails, String> {
             sql_server_jdbc(&mut details, rest)?;
         } else if jdbc.is_some() && driver == "oracle" {
             oracle_jdbc(&mut details, rest)?;
+        } else if jdbc.is_some() {
+            jdbc_url(&mut details, scheme, rest)?;
         } else {
             server_url(
                 &mut details,
@@ -353,6 +368,9 @@ fn option(details: &mut ConnectionDetails, key: &str, value: String) {
             Ok(port) => draft.port = port,
             Err(_) => ignored(details, key),
         },
+        "instance" | "instancename" if draft.driver == "sqlserver" => named_instance(details),
+        "region" if draft.driver == "dynamodb" => draft.database = value,
+        "useencryption" if draft.driver == "influxdb" => {}
         "database" | "databasename" | "dbname" if draft.database.is_empty() => {
             draft.database = value;
         }
@@ -410,18 +428,74 @@ pub(crate) fn set_tls(draft: &mut ProfileDraft, mode: &str) {
     };
 }
 
+fn jdbc_url(details: &mut ConnectionDetails, scheme: &str, rest: &str) -> Result<(), String> {
+    let driver = details.draft.driver.clone();
+    let rest = match driver.as_str() {
+        "redis" => rest.strip_prefix("cluster:").unwrap_or(rest),
+        "postgres" if rest.starts_with("iam:") => return Err(CLOUD_LOGIN.into()),
+        _ => rest,
+    };
+    let Some(mut address) = rest.strip_prefix("//") else {
+        if driver != "postgres" {
+            return Err(NOT_A_URL.into());
+        }
+        return server_url(details, &format!("/{rest}"), false);
+    };
+    let secure = strip_prefix_ignore_case(address, "https://");
+    if let Some(inner) = secure.or_else(|| strip_prefix_ignore_case(address, "http://")) {
+        address = inner;
+    }
+    server_url(details, address, false)?;
+    let encrypts_first = scheme.eq_ignore_ascii_case("arrow-flight-sql")
+        && !rest.to_ascii_lowercase().contains("useencryption=false");
+    if secure.is_some() || encrypts_first {
+        set_tls(&mut details.draft, "verify_full");
+    }
+    match driver.as_str() {
+        "redis" if details.password.is_empty() => {
+            details.password = std::mem::take(&mut details.draft.user);
+        }
+        "dynamodb" if details.draft.host.is_empty() => amazon_host(details),
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn amazon_host(details: &mut ConnectionDetails) {
+    let draft = &mut details.draft;
+    if !draft.database.is_empty() {
+        draft.host = format!("dynamodb.{}.amazonaws.com", draft.database);
+        set_tls(draft, "verify_full");
+    }
+}
+
+fn jtds_url(rest: &str) -> Result<ConnectionDetails, String> {
+    let (address, properties) = rest.split_once(';').unwrap_or((rest, ""));
+    let (address, database) = address.split_once('/').unwrap_or((address, ""));
+    let mut details = ConnectionDetails::default();
+    details.draft.driver = "sqlserver".into();
+    (details.draft.host, details.draft.port) = host_and_port(address)?;
+    details.draft.database = decoded(database)?;
+    options(&mut details, pairs(properties, ';')?);
+    Ok(finished(details))
+}
+
 fn sql_server_jdbc(details: &mut ConnectionDetails, rest: &str) -> Result<(), String> {
     let rest = rest.strip_prefix("//").ok_or(NOT_A_URL)?;
     let (address, properties) = rest.split_once(';').unwrap_or((rest, ""));
     let (address, instance) = address.split_once('\\').unwrap_or((address, ""));
     (details.draft.host, details.draft.port) = host_and_port(address)?;
     if !instance.is_empty() {
-        details
-            .notes
-            .push("Enter the port of the SQL Server instance. ChoscorDB does not find it by the instance name.".into());
+        named_instance(details);
     }
     options(details, pairs(properties, ';')?);
     Ok(())
+}
+
+fn named_instance(details: &mut ConnectionDetails) {
+    details
+        .notes
+        .push("Enter the port of the SQL Server instance. ChoscorDB does not find it by the instance name.".into());
 }
 
 fn oracle_jdbc(details: &mut ConnectionDetails, rest: &str) -> Result<(), String> {

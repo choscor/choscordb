@@ -2,7 +2,7 @@ use choscordb_bridge::*;
 use std::time::{Duration, Instant};
 
 const DBEAVER: &str = r##"{"connections": {
-  "a": {"provider": "postgresql", "driver": "postgres-jdbc", "name": "Orders", "folder": "Shop",
+  "a": {"provider": "postgresql", "driver": "postgres-jdbc", "name": "Orders", "folder": "Shop", "read-only": true,
     "configuration": {"host": "db.example.com", "port": "5433", "database": "orders", "user": "ada",
       "password": "s3cret", "type": "prod"}},
   "b": {"provider": "mysql", "driver": "mariaDB", "name": "Known",
@@ -33,7 +33,7 @@ fn rows_show_what_is_ready_saved_and_skipped() {
         user: "shop".into(),
         ..Default::default()
     };
-    let import = connection_import_read(file.to_str().unwrap(), vec![saved]);
+    let import = connection_import_read(file.to_str().unwrap(), "", vec![saved]);
     let shown = connection_import_shown(&import);
     assert_eq!(shown.error, "");
     assert!(shown.has_passwords);
@@ -45,7 +45,7 @@ fn rows_show_what_is_ready_saved_and_skipped() {
     assert_eq!(
         rows,
         [
-            ("Orders", "Ready.", true),
+            ("Orders", "Ready. It opens read-only.", true),
             ("Known", "Already saved.", false),
             (
                 "Main",
@@ -74,6 +74,7 @@ fn rows_show_what_is_ready_saved_and_skipped() {
     assert!(profile_list(&mut engine, 3).accepted);
     let listed = event(&mut engine);
     assert_eq!(listed.profiles[0].environment, "production");
+    assert_eq!(listed.profiles[0].safety, "read_only");
     assert_eq!(listed.profiles[0].credential_ref, "");
     assert_eq!(listed.profiles[0].group_id, imported.imported_folders[0]);
 }
@@ -81,7 +82,7 @@ fn rows_show_what_is_ready_saved_and_skipped() {
 #[test]
 fn an_unknown_file_gives_the_error() {
     let folder = tempfile::tempdir().unwrap();
-    let import = connection_import_read(folder.path().to_str().unwrap(), vec![]);
+    let import = connection_import_read(folder.path().to_str().unwrap(), "", vec![]);
     assert!(
         connection_import_shown(&import)
             .error
@@ -100,8 +101,48 @@ fn a_row_shows_the_name_of_each_database_without_sql() {
             "configuration": {"host": "localhost", "port": "1234"}
         }}});
         std::fs::write(&file, source.to_string()).unwrap();
-        let import = connection_import_read(file.to_str().unwrap(), vec![]);
+        let import = connection_import_read(file.to_str().unwrap(), "", vec![]);
         let shown = connection_import_shown(&import);
         assert_eq!(shown.rows[0].driver, traits.label);
     }
+}
+
+#[test]
+fn a_tunnel_without_its_password_is_ready_to_import() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("data-sources.json");
+    std::fs::write(
+        &file,
+        r#"{"connections": {"a": {"provider": "postgresql", "driver": "postgres-jdbc", "name": "Orders",
+          "configuration": {"host": "db", "user": "ada", "handlers": {"ssh_tunnel": {"enabled": true,
+            "properties": {"host": "bastion", "port": 22.0, "authType": "PASSWORD"}, "user": "jump"}}}}}}"#,
+    )
+    .unwrap();
+    let import = connection_import_read(file.to_str().unwrap(), "", vec![]);
+    let shown = connection_import_shown(&import);
+    assert_eq!(
+        shown.rows[0].status,
+        "Ready. Enter the SSH password after the import."
+    );
+    assert!(shown.password_note.contains("Passwords are not imported."));
+    let mut engine = new_engine();
+    assert!(profile_import(&mut engine, &import, vec![0], true, 2).accepted);
+    assert_eq!(event(&mut engine).kind, "profiles_imported");
+}
+
+#[test]
+fn a_file_with_a_password_asks_for_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.tableplusconnection");
+    std::fs::write(&file, [[3_u8, 1].as_slice(), &[0; 80]].concat()).unwrap();
+    let read = |password| {
+        connection_import_shown(&connection_import_read(
+            file.to_str().unwrap(),
+            password,
+            vec![],
+        ))
+    };
+    let first = read("");
+    assert!(first.locked && first.error.contains("Enter the password"));
+    assert!(read("no").error.contains("does not open"));
 }

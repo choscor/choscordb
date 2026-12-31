@@ -5,6 +5,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QStandardItemModel;
@@ -15,6 +16,7 @@ namespace design {
 class Button;
 class FieldValidation;
 class StatusLine;
+class Text;
 }
 class ConnectionImportDialog final : public DialogShell {
     Q_OBJECT
@@ -33,6 +35,7 @@ class ConnectionImportDialog final : public DialogShell {
     void browse();
     void readFile();
     void showRows(const ConnectionImport& import);
+    void keepRoomForStatus();
     void fitRows();
     void selectAll(bool selected);
     void start();
@@ -49,11 +52,15 @@ class ConnectionImportDialog final : public DialogShell {
     QComboBox* source_;
     QLineEdit* path_;
     QWidget* sourceFields_ = nullptr;
+    QFormLayout* sourceForm_ = nullptr;
+    QLineEdit* filePassword_;
+    design::FieldValidation* passwordValidation_ = nullptr;
     QStandardItemModel* rows_;
     QTableView* table_;
     QLabel* notes_ = nullptr;
     QCheckBox* passwords_;
     QLabel* passwordHelp_ = nullptr;
+    design::Text* passwordNote_ = nullptr;
     design::FieldValidation* validation_ = nullptr;
     design::StatusLine* statusLine_ = nullptr;
     design::Button* selectAll_ = nullptr;

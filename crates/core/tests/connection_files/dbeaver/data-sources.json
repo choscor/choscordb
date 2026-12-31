@@ -1,0 +1,604 @@
+{
+	"folders": {
+		"Client A": {},
+		"Local": {},
+		"Client A/Production": {},
+		"Client A": {},
+		"Client A/Production": {},
+		"Local": {}
+	},
+	"connections": {
+		"postgres-jdbc-1a2c9d9ea96-7c8fe2c37853c91": {
+			"provider": "postgresql",
+			"driver": "postgres-jdbc",
+			"name": "pg",
+			"save-password": true,
+			"folder": "Client A/Production",
+			"configuration": {
+				"host": "db.example.test",
+				"port": "5433",
+				"database": "app",
+				"url": "jdbc:postgresql://db.example.test:5433/app",
+				"configurationType": "MANUAL",
+				"type": "prod",
+				"auth-model": "native",
+				"handlers": {
+					"ssh_tunnel": {
+						"type": "TUNNEL",
+						"enabled": true,
+						"save-password": true,
+						"properties": {
+							"host": "bastion.example.test",
+							"port": 2222.0,
+							"authType": "PASSWORD"
+						}
+					},
+					"postgre_ssl": {
+						"type": "CONFIG",
+						"enabled": true,
+						"save-password": false,
+						"properties": {
+							"ssl.method": "CERTIFICATES",
+							"sslMode": "verify-full",
+							"ssl.ca.cert": "/certs/ca.pem",
+							"ssl.client.cert": "/certs/c.pem",
+							"ssl.client.key": "/certs/c.key"
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"mysql8-1a2c9d9ead6-64e72fbeb45177ac": {
+			"provider": "mysql",
+			"driver": "mysql8",
+			"name": "mysql",
+			"save-password": true,
+			"folder": "Local",
+			"configuration": {
+				"host": "db.example.test",
+				"port": "3306",
+				"database": "app",
+				"url": "jdbc:mysql://db.example.test:3306/app",
+				"configurationType": "MANUAL",
+				"type": "test",
+				"auth-model": "native",
+				"handlers": {
+					"ssh_tunnel": {
+						"type": "TUNNEL",
+						"enabled": true,
+						"save-password": true,
+						"properties": {
+							"host": "bastion.example.test",
+							"port": 2222.0,
+							"authType": "PUBLIC_KEY",
+							"keyPath": "/keys/id_ed25519"
+						}
+					},
+					"mysql_ssl": {
+						"type": "CONFIG",
+						"enabled": true,
+						"save-password": false,
+						"properties": {
+							"ssl.method": "CERTIFICATES",
+							"ssl.require": true,
+							"ssl.verify.server": true,
+							"ssl.ca.cert": "/certs/ca.pem"
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"mysql8-1a2c9d9eae3-61ada38d93693ff4": {
+			"provider": "mysql",
+			"driver": "mysql8",
+			"name": "mysql tls no verify",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "3306",
+				"database": "app",
+				"url": "jdbc:mysql://db.example.test:3306/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"handlers": {
+					"mysql_ssl": {
+						"type": "CONFIG",
+						"enabled": true,
+						"save-password": false,
+						"properties": {
+							"ssl.method": "CERTIFICATES",
+							"ssl.require": false,
+							"ssl.verify.server": false
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"mariaDB-1a2c9d9eaed-624e41d18b390697": {
+			"provider": "mysql",
+			"driver": "mariaDB",
+			"name": "maria",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "3306",
+				"database": "app",
+				"url": "jdbc:mariadb://db.example.test:3306/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"handlers": {
+					"ssh_tunnel": {
+						"type": "TUNNEL",
+						"enabled": true,
+						"save-password": true,
+						"properties": {
+							"host": "bastion.example.test",
+							"port": 2222.0,
+							"authType": "AGENT"
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"oracle_thin-1a2c9d9eaf5-342ff0fd229523f8": {
+			"provider": "oracle",
+			"driver": "oracle_thin",
+			"name": "oracle sid",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "1521",
+				"database": "ORCL",
+				"url": "jdbc:oracle:thin:@db.example.test:1521:ORCL",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"provider-properties": {
+					"@dbeaver-sid-service@": "SID"
+				},
+				"auth-model": "oracle_native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"oracle_thin-1a2c9d9eb05-2815ed4af97c3c21": {
+			"provider": "oracle",
+			"driver": "oracle_thin",
+			"name": "oracle service",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "1521",
+				"database": "FREEPDB1",
+				"url": "jdbc:oracle:thin:@//db.example.test:1521/FREEPDB1",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "oracle_native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"microsoft-1a2c9d9eb10-7c30df264df421b3": {
+			"provider": "sqlserver",
+			"driver": "microsoft",
+			"name": "mssql",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "1433",
+				"database": "app",
+				"url": "jdbc:sqlserver://;serverName\u003ddb.example.test;databaseName\u003dapp",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "sqlserver_database",
+				"handlers": {
+					"mssql_ssl": {
+						"type": "CONFIG",
+						"enabled": true,
+						"save-password": false,
+						"properties": {
+							"ssl.method": "CERTIFICATES"
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"microsoft-1a2c9d9eb20-4579c3a6b0c8477e": {
+			"provider": "sqlserver",
+			"driver": "microsoft",
+			"name": "mssql windows",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "1433",
+				"database": "app",
+				"url": "jdbc:sqlserver://;serverName\u003ddb.example.test;databaseName\u003dapp",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "sqlserver_windows",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"azure-1a2c9d9eb2c-1c10f7ec48d7c1bb": {
+			"provider": "sqlserver",
+			"driver": "azure",
+			"name": "azure",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "1433",
+				"database": "app",
+				"url": "jdbc:sqlserver://;serverName\u003ddb.example.test;databaseName\u003dapp;encrypt\u003dtrue",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "sqlserver_database",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"com_clickhouse-1a2c9d9eb37-701ae44079ba3f39": {
+			"provider": "clickhouse",
+			"driver": "com_clickhouse",
+			"name": "click",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "8123",
+				"database": "app",
+				"url": "jdbc:clickhouse://db.example.test:8123/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"handlers": {
+					"clickhouse-ssl": {
+						"type": "CONFIG",
+						"enabled": true,
+						"save-password": false,
+						"properties": {
+							"ssl.method": "CERTIFICATES",
+							"ssl.mode": "strict"
+						}
+					}
+				},
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"postgres-redshift-jdbc-1a2c9d9eb45-2e4fd7f1fcd1e337": {
+			"provider": "postgresql",
+			"driver": "postgres-redshift-jdbc",
+			"name": "redshift",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "5439",
+				"database": "app",
+				"url": "jdbc:redshift://db.example.test:5439/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"postgres-cockroach-jdbc-1a2c9d9eb55-514615175810adc9": {
+			"provider": "postgresql",
+			"driver": "postgres-cockroach-jdbc",
+			"name": "cockroach",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "26257",
+				"database": "app",
+				"url": "jdbc:postgresql://db.example.test:26257/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"postgres-timescale-jdbc-1a2c9d9eb5d-2a1ce24cd958cc5c": {
+			"provider": "postgresql",
+			"driver": "postgres-timescale-jdbc",
+			"name": "timescale",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "5432",
+				"database": "app",
+				"url": "jdbc:postgresql://db.example.test:5432/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"postgres-yugabytedb-jdbc-1a2c9d9eb66-239f72c9e3e17f72": {
+			"provider": "postgresql",
+			"driver": "postgres-yugabytedb-jdbc",
+			"name": "yugabyte",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "5433",
+				"database": "app",
+				"url": "jdbc:postgresql://db.example.test:5433/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"elastic_search_jdbc-1a2c9d9eb6d-5004d8209bd7c607": {
+			"provider": "elasticsearch",
+			"driver": "elastic_search_jdbc",
+			"name": "elastic",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "9200",
+				"database": "app",
+				"url": "jdbc:es://db.example.test:9200/",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"opensearch-1a2c9d9eb76-69c36d3a5cb1ed88": {
+			"provider": "generic",
+			"driver": "opensearch",
+			"name": "opensearch",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "443",
+				"database": "app",
+				"url": "jdbc:opensearch://db.example.test:443",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"alipay_oceanbase_oracle-1a2c9d9eb7d-a6b3f169c1dfbd4": {
+			"provider": "oceanbase_oracle",
+			"driver": "alipay_oceanbase_oracle",
+			"name": "oceanbase",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "2881",
+				"database": "app",
+				"url": "jdbc:oceanbase://db.example.test:2881/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"sypase_jconn-1a2c9d9eb85-4821000b88a2d9ac": {
+			"provider": "mssql",
+			"driver": "sypase_jconn",
+			"name": "sap",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "5000",
+				"database": "app",
+				"url": "jdbc:sybase:Tds:db.example.test:5000?ServiceName\u003dapp",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"tidb-1a2c9d9eb8e-77670129c8b30c42": {
+			"provider": "tidb",
+			"driver": "tidb",
+			"name": "tidb",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"port": "4000",
+				"database": "app",
+				"url": "jdbc:mysql://db.example.test:4000/app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"h2_embedded_v2-1a2c9d9eb98-2fe88ef69f2723e5": {
+			"provider": "h2",
+			"driver": "h2_embedded_v2",
+			"name": "h2",
+			"save-password": true,
+			"configuration": {
+				"host": "db.example.test",
+				"database": "app",
+				"url": "jdbc:h2:app",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"sqlite_jdbc-1a2c9d9eba1-5012fae72ab02be3": {
+			"provider": "sqlite",
+			"driver": "sqlite_jdbc",
+			"name": "sqlite",
+			"save-password": true,
+			"configuration": {
+				"database": "/data/app.db",
+				"url": "jdbc:sqlite:/data/app.db",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"libsql_jdbc-1a2c9d9eba9-2fc0adba35c71f3e": {
+			"provider": "sqlite",
+			"driver": "libsql_jdbc",
+			"name": "libsql",
+			"save-password": true,
+			"configuration": {
+				"host": "http://localhost:8080",
+				"database": "x",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"duckdb_jdbc-1a2c9d9ebb1-4d38d90c89f2f39a": {
+			"provider": "duckdb",
+			"driver": "duckdb_jdbc",
+			"name": "duck",
+			"save-password": true,
+			"configuration": {
+				"database": "/data/a.duckdb",
+				"url": "jdbc:duckdb:/data/a.duckdb",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"motherduck_jdbc-1a2c9d9ebb8-f8aa6c007e3fb0f": {
+			"provider": "duckdb",
+			"driver": "motherduck_jdbc",
+			"name": "motherduck",
+			"save-password": true,
+			"configuration": {
+				"database": "x",
+				"url": "jdbc:duckdb:md:x",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		},
+		"postgres-jdbc-1a2c9d9ebbf-7867172c4a95527d": {
+			"provider": "postgresql",
+			"driver": "postgres-jdbc",
+			"name": "pg by url",
+			"save-password": true,
+			"configuration": {
+				"url": "jdbc:postgresql://u.example.test:5444/shop?sslmode\u003drequire",
+				"configurationType": "URL",
+				"type": "dev",
+				"auth-model": "native",
+				"bootstrap": {
+					"autocommit": true
+				}
+			}
+		}
+	},
+	"connection-types": {
+		"prod": {
+			"name": "Production",
+			"color": "250,207,207",
+			"colorDark": "97,61,63",
+			"description": "Production database",
+			"auto-commit": false,
+			"confirm-execute": true,
+			"confirm-data-change": true,
+			"smart-commit": false,
+			"smart-commit-recover": false,
+			"auto-close-transactions": true,
+			"close-transactions-period": 600,
+			"auto-close-connections": true,
+			"close-connections-period": 3600,
+			"security": {
+				"permission-restrictions": []
+			}
+		},
+		"test": {
+			"name": "Test",
+			"color": "214,250,207",
+			"colorDark": "64,89,66",
+			"description": "Test (QA) database",
+			"auto-commit": true,
+			"confirm-execute": false,
+			"confirm-data-change": true,
+			"smart-commit": false,
+			"smart-commit-recover": true,
+			"auto-close-transactions": true,
+			"close-transactions-period": 900,
+			"auto-close-connections": true,
+			"close-connections-period": 7200,
+			"security": {
+				"permission-restrictions": []
+			}
+		},
+		"dev": {
+			"name": "Development",
+			"color": "255,255,255",
+			"colorDark": "255,255,255",
+			"description": "Regular development database",
+			"auto-commit": true,
+			"confirm-execute": false,
+			"confirm-data-change": false,
+			"smart-commit": false,
+			"smart-commit-recover": true,
+			"auto-close-transactions": true,
+			"close-transactions-period": 1800,
+			"auto-close-connections": true,
+			"close-connections-period": 14400,
+			"security": {
+				"permission-restrictions": []
+			}
+		}
+	}
+}

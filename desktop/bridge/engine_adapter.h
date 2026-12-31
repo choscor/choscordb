@@ -487,7 +487,8 @@ class EngineAdapter final : public QObject {
     static bool connectionUrlDetected(const QString& text);
     static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
     static QList<ConnectionImportSource> connectionImportSources();
-    ConnectionImport readConnectionImport(const QString& path, const QList<SavedProfile>& saved);
+    ConnectionImport readConnectionImport(const QString& path, const QString& password,
+                                          const QList<SavedProfile>& saved);
     void importConnections(const QList<quint32>& rows, bool passwords, quint64 token);
     void undoConnectionImport(const QStringList& profiles, const QStringList& folders,
                               quint64 token);

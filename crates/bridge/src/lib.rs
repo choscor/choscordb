@@ -794,6 +794,8 @@ pub mod ffi {
         notes: String,
         error: String,
         has_passwords: bool,
+        password_note: String,
+        locked: bool,
     }
     #[derive(Default)]
     struct ProfileUrlDto {
@@ -3239,6 +3241,7 @@ pub mod ffi {
         fn connection_import_sources() -> Vec<ConnectionImportSourceDto>;
         fn connection_import_read(
             path: &str,
+            password: &str,
             saved: Vec<ProfileDto>,
         ) -> Box<OpenedConnectionImport>;
         fn connection_import_shown(import: &OpenedConnectionImport) -> ConnectionImportDto;

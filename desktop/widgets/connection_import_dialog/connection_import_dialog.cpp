@@ -23,15 +23,17 @@
 namespace choscordb {
 namespace {
 enum Column { Name, Type, Address, Folder, Status, ColumnCount };
+constexpr int StatusWidth = 220;
 }
 ConnectionImportDialog::ConnectionImportDialog(EngineAdapter* adapter, QWidget* parent)
     : DialogShell(parent), adapter_(adapter), source_(new QComboBox(this)),
-      path_(new QLineEdit(this)), rows_(new QStandardItemModel(this)), table_(new QTableView(this)),
+      path_(new QLineEdit(this)), filePassword_(new QLineEdit(this)),
+      rows_(new QStandardItemModel(this)), table_(new QTableView(this)),
       passwords_(design::createSwitch(tr("Import saved passwords"), this)) {
     setObjectName("connectionImportDialog");
     setWindowTitle(tr("Import connections"));
     setAppModal();
-    resize(design::dialogInitialSize(design::DialogSize::Profiles));
+    resize(design::dialogInitialSize(design::DialogSize::Results));
     auto* sections = createSections();
     auto* heading = new design::Text(windowTitle(), sections->headerLayout()->parentWidget());
     heading->setTextStyle(design::TextStyle::Headline);
@@ -52,8 +54,11 @@ ConnectionImportDialog::ConnectionImportDialog(EngineAdapter* adapter, QWidget* 
         const QSignalBlocker blocker(source_);
         source_->setCurrentIndex(known < 0 ? source_->count() - 1 : known);
         validation_->setError({});
+        const QSignalBlocker passwordBlocker(filePassword_);
+        filePassword_->clear();
         readTimer_.start();
     });
+    connect(filePassword_, &QLineEdit::textChanged, &readTimer_, qOverload<>(&QTimer::start));
     connect(rows_, &QStandardItemModel::itemChanged, this, [this] {
         if (!changingAll_)
             updateActions();
@@ -111,10 +116,16 @@ void ConnectionImportDialog::buildSource(design::DialogSections* sections) {
     pathRow->browse()->setObjectName("connectionImportBrowse");
     connect(pathRow->browse(), &QPushButton::clicked, this, &ConnectionImportDialog::browse);
     validation_ = pathRow->validation();
-    auto* form = sections->addForm();
-    sections->addFormRow(form, tr("App"), source_);
-    form->setRowVisible(source_, !sources.isEmpty());
-    sections->addFormRow(form, tr("File"), pathRow);
+    filePassword_->setObjectName("connectionImportFilePassword");
+    filePassword_->setEchoMode(QLineEdit::Password);
+    filePassword_->setMaxLength(EngineAdapter::profileSecretMaxBytes());
+    passwordValidation_ = new design::FieldValidation(filePassword_, this);
+    sourceForm_ = sections->addForm();
+    sections->addFormRow(sourceForm_, tr("App"), source_);
+    sourceForm_->setRowVisible(source_, !sources.isEmpty());
+    sections->addFormRow(sourceForm_, tr("File"), pathRow);
+    sections->addFormRow(sourceForm_, tr("File password"), passwordValidation_);
+    sourceForm_->setRowVisible(passwordValidation_, false);
     sourceFields_ = pathRow;
 }
 
@@ -127,6 +138,7 @@ void ConnectionImportDialog::buildReview(design::DialogSections* sections) {
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    table_->setTextElideMode(Qt::ElideMiddle);
     table_->verticalHeader()->hide();
     table_->horizontalHeader()->setResizeContentsPrecision(50);
     design::configureDataTable(*table_);
@@ -146,6 +158,10 @@ void ConnectionImportDialog::buildReview(design::DialogSections* sections) {
                           body->parentWidget());
     passwordHelp_->setWordWrap(true);
     body->addWidget(passwordHelp_);
+    passwordNote_ = new design::Text(QString(), body->parentWidget());
+    passwordNote_->setObjectName("connectionImportPasswordNote");
+    passwordNote_->setWordWrap(true);
+    body->addWidget(passwordNote_);
 }
 
 void ConnectionImportDialog::buildFooter(design::DialogSections* sections) {
@@ -169,9 +185,9 @@ void ConnectionImportDialog::followSource() {
 }
 
 void ConnectionImportDialog::browse() {
-    const auto path =
-        QFileDialog::getOpenFileName(this, tr("Choose a connection file"), path_->text(),
-                                     tr("Connection files (*.plist *.json *.xml);;All files (*)"));
+    const auto path = QFileDialog::getOpenFileName(
+        this, tr("Choose a connection file"), path_->text(),
+        tr("Connection files (*.plist *.json *.xml *.tableplusconnection);;All files (*)"));
     if (!path.isEmpty())
         path_->setText(path);
 }
@@ -180,8 +196,9 @@ void ConnectionImportDialog::readFile() {
     readTimer_.stop();
     if (!listed_)
         return;
-    showRows(path_->text().isEmpty() ? ConnectionImport{}
-                                     : adapter_->readConnectionImport(path_->text(), saved_));
+    showRows(path_->text().isEmpty()
+                 ? ConnectionImport{}
+                 : adapter_->readConnectionImport(path_->text(), filePassword_->text(), saved_));
 }
 
 void ConnectionImportDialog::showRows(const ConnectionImport& import) {
@@ -201,24 +218,59 @@ void ConnectionImportDialog::showRows(const ConnectionImport& import) {
         }
         rows_->appendRow(items);
     }
-    validation_->setError(import.error);
+    sourceForm_->setRowVisible(passwordValidation_, import.locked);
+    validation_->setError(import.locked ? QString() : import.error);
+    passwordValidation_->setError(import.locked ? import.error : QString());
+    passwordNote_->setText(import.passwordNote);
+    passwordNote_->setVisible(!import.passwordNote.isEmpty());
     notes_->setText(import.notes);
     notes_->setVisible(!import.notes.isEmpty());
     passwords_->setVisible(import.hasPasswords);
     passwordHelp_->setVisible(import.hasPasswords);
     design::fitColumnsToContents(*table_);
+    keepRoomForStatus();
     table_->horizontalHeader()->setSectionResizeMode(Status, QHeaderView::Stretch);
     fitRows();
     updateActions();
 }
 
+void ConnectionImportDialog::keepRoomForStatus() {
+    int excess = StatusWidth - table_->viewport()->width();
+    int widest = 0;
+    for (int column = Name; column < Status; ++column) {
+        excess += table_->columnWidth(column);
+        widest = qMax(widest, table_->columnWidth(column));
+    }
+    while (excess > 0 && --widest > 0)
+        for (int column = Name; column < Status; ++column)
+            if (excess > 0 && table_->columnWidth(column) > widest) {
+                table_->setColumnWidth(column, widest);
+                --excess;
+            }
+}
+
 void ConnectionImportDialog::fitRows() {
-    // perf-ok: the engine refuses a file with more than 1000 connections
-    table_->resizeRowsToContents();
     const int single = table_->verticalHeader()->defaultSectionSize();
-    for (int row = 0; row < rows_->rowCount(); ++row)
-        if (const int height = table_->rowHeight(row); height > single)
-            table_->setRowHeight(row, height + 2 * design::spacing(design::Spacing::Two));
+    const int checkbox = design::dimension(design::Dimension::Checkbox);
+    const QFontMetrics metrics(table_->font());
+    // perf-ok: the engine refuses a file with more than 1000 connections
+    for (int row = 0; row < rows_->rowCount(); ++row) {
+        int text = 0;
+        for (const int column : {Name, Folder, Status}) {
+            const int taken =
+                design::spacing(design::Spacing::Six) +
+                (column == Name ? checkbox + design::spacing(design::Spacing::Two) : 0);
+            const QRect space(0, 0, table_->columnWidth(column) - taken, QWIDGETSIZE_MAX);
+            text =
+                qMax(text,
+                     metrics.boundingRect(space, Qt::TextWordWrap, rows_->item(row, column)->text())
+                         .height());
+        }
+        table_->setRowHeight(row,
+                             text <= metrics.height()
+                                 ? single
+                                 : qMax(single, text + 4 * design::spacing(design::Spacing::Two)));
+    }
 }
 
 QList<quint32> ConnectionImportDialog::selectedRows() const {
@@ -247,7 +299,8 @@ void ConnectionImportDialog::updateActions() {
     import_->setEnabled(count > 0 && !busy);
     selectAll_->setText(count == 0 ? tr("Select all") : tr("Select none"));
     selectAll_->setEnabled(rows_->rowCount() > 0 && !busy);
-    for (QWidget* field : QList<QWidget*>{source_, sourceFields_, table_, passwords_})
+    for (QWidget* field :
+         QList<QWidget*>{source_, sourceFields_, filePassword_, table_, passwords_})
         field->setEnabled(!busy);
 }
 
