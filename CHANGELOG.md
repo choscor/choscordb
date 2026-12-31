@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Fixed a data loss: Back up database and Export tables replaced an existing file without a question. Each export and backup now asks one time before it replaces a file.
+- A file name from Browse now gets the ending of its format when you do not type one.
+- When you close a dialog that you opened from the menu bar, the keyboard focus goes back to the SQL editor.
+
 ## [0.4.0]
 
 - Added connections for MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB, with their own profile choices and logos. Browse their data, run statements in the language of the database, and edit data in the grid. The grid shows InfluxDB data but does not edit it.

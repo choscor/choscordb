@@ -28,6 +28,7 @@ class DialogPresentation final : public QObject {
     void center();
     [[nodiscard]] bool contains(const QWidget* widget) const;
     void scheduleCenter();
+    void takeFocusFrom(QWidget* outside);
     QDialog& dialog_;
     Placement placement_;
     int sheetWidth_ = dimension(Dimension::SheetWidth);

@@ -5,18 +5,23 @@
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "confirmation_checks.h"
+#include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "models/navigator_model.h"
+#include "toast_checks.h"
 #include "widgets/backup_dialog/backup_dialog.h"
 #include <QAction>
 #include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <vector>
@@ -114,6 +119,60 @@ class BackupDialogTest : public QObject {
         QTRY_VERIFY(alive.isNull());
         QVERIFY2(shown.startsWith("VACUUM INTO '"), qPrintable(shown));
         QVERIFY(QFileInfo(target).isFile());
+    }
+    void theResultTakesTheUsualToastPlaceWhenTheDialogCloses() {
+        QTemporaryDir folder;
+        QFile file(folder.filePath("main.sqlite"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(connectSqlite(window, folder.filePath("main.sqlite")));
+        window.resize(960, 600);
+        QPointer<choscordb::BackupDialog> dialog(openDialog(window, "backupDatabase"));
+        QVERIFY(dialog);
+        dialog->findChild<QLineEdit*>("backupPath")->setText(folder.filePath("copy.sqlite"));
+        dialog->findChild<QPushButton*>("backupStart")->click();
+        QTRY_VERIFY(dialog.isNull());
+        QVERIFY(toastMessage(&window).startsWith("Backup complete"));
+        auto* toast = window.findChild<choscordb::ToastRegion*>("toastRegion");
+        const int bottom = toast->geometry().bottom();
+        QVERIFY(dismissToast(&window));
+        toast->showToast("Saved", {}, choscordb::ToastVariant::Success);
+        QCOMPARE(bottom, toast->geometry().bottom());
+    }
+    void theFocusReturnsToTheEditorAfterTheDialog() {
+        QTemporaryDir folder;
+        QFile file(folder.filePath("main.sqlite"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(connectSqlite(window, folder.filePath("main.sqlite")));
+        auto* editor = window.findChild<QTabWidget*>("editorTabs")->currentWidget();
+        window.activateWindow();
+        for (const auto& [menu, action] : {std::pair{"databaseMenu", "backupDatabase"},
+                                           {"databaseMenu", "restoreDatabase"},
+                                           {"databaseMenu", "searchData"},
+                                           {"helpMenu", "exportDiagnostics"},
+                                           {"queryMenu", "runSqlFile"}}) {
+            editor->setFocus();
+            QCOMPARE(window.focusWidget(), editor);
+            auto* list = window.findChild<QMenu*>(menu);
+            QVERIFY2(list, menu);
+            auto* bar = window.menuBar();
+            QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
+                              bar->actionGeometry(list->menuAction()).center());
+            QTRY_VERIFY(list->isVisible());
+            auto* command = window.findChild<QAction*>(action);
+            QTest::mouseClick(list, Qt::LeftButton, Qt::NoModifier,
+                              list->actionGeometry(command).center());
+            QTRY_VERIFY2(choscordb::design::DialogPresentation::activeDialog(&window), action);
+            auto* dialog = choscordb::design::DialogPresentation::activeDialog(&window);
+            QVERIFY(dialog->isAncestorOf(window.focusWidget()));
+            dialog->reject();
+            QVERIFY2(window.focusWidget() == editor,
+                     qPrintable(QString("%1 left the focus on %2")
+                                    .arg(action, window.focusWidget()->objectName())));
+        }
     }
     void aRefusedFileChangesNothingAndLeavesNoCopy() {
         QTemporaryDir folder;

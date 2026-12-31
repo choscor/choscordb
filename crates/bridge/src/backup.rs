@@ -1,6 +1,8 @@
 use crate::{BridgeEngine, ffi, pack, submit, unpack};
 use choscordb_core::{BackupDirection, BackupFamily, BackupField, BackupRequest};
 
+const NO_BACKUP: &str = "This driver does not support backup and restore.";
+
 fn direction(restore: bool) -> BackupDirection {
     if restore {
         BackupDirection::Restore
@@ -14,7 +16,7 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
     let Some(family) = BackupFamily::from_driver(driver) else {
         return ffi::BackupFormDto {
             options: Vec::new(),
-            unavailable: "This driver does not support backup and restore.".into(),
+            unavailable: NO_BACKUP.into(),
             uses_tool: false,
             only_adds: false,
             notes: Vec::new(),
@@ -41,8 +43,22 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
     }
 }
 
-pub fn backup_problem(request: &ffi::BackupRequestDto) -> ffi::BackupProblemDto {
+pub fn backup_extension(driver: &str, options: Vec<String>) -> String {
+    BackupFamily::from_driver(driver)
+        .map(|family| family.extension(&options))
+        .unwrap_or_default()
+        .into()
+}
+
+pub fn backup_problem(driver: &str, request: &ffi::BackupRequestDto) -> ffi::BackupProblemDto {
+    let Some(family) = BackupFamily::from_driver(driver) else {
+        return ffi::BackupProblemDto {
+            file: NO_BACKUP.into(),
+            ..Default::default()
+        };
+    };
     match BackupRequest::problem(
+        family,
         direction(request.restore),
         &request.file,
         &request.tool_folder,

@@ -5,7 +5,7 @@
 
 namespace choscordb {
 struct TableExportFormatChoice {
-    QString code, label;
+    QString code, label, extension;
     bool csvOptions = false, sqlOptions = false;
 };
 struct ResultExportErrors {

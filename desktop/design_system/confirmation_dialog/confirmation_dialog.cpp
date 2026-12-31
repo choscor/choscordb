@@ -100,6 +100,10 @@ bool ConfirmationDialog::confirm(QWidget* parent, const QString& title, const QS
     dialog.exec();
     return dialog.clickedButton() == accept;
 }
+bool ConfirmationDialog::confirmReplace(QWidget* parent, const QString& path) {
+    return confirm(parent, tr("Replace file"), tr("Replace the existing file?\n%1").arg(path),
+                   tr("Replace"), Consequence::Destructive);
+}
 QStringList ConfirmationDialog::contentState() const {
     const auto room =
         parentWidget() ? parentWidget()->window()->size() : screen()->availableGeometry().size();

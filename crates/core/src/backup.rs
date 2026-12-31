@@ -67,9 +67,11 @@ const KEEP_A_COPY: BackupOption = option(
 
 const FILE_RESTORE: &[BackupOption] = &[KEEP_A_COPY];
 
+const CUSTOM_FORMAT: &str = "custom_format";
+
 const POSTGRES_BACKUP: &[BackupOption] = &[
     option(
-        "custom_format",
+        CUSTOM_FORMAT,
         "Custom archive format (needed by restore)",
         true,
         "--format=custom",
@@ -303,6 +305,15 @@ impl BackupFamily {
     pub fn uses_tool(self) -> bool {
         !self.is_file() && self.script_product().is_none()
     }
+    pub fn extension(self, selected: &[String]) -> &'static str {
+        match self {
+            Self::Sqlite => "sqlite",
+            Self::Duckdb => "duckdb",
+            Self::Postgres if selected.iter().any(|code| code == CUSTOM_FORMAT) => "dump",
+            Self::Postgres | Self::Mysql | Self::Mariadb => "sql",
+            Self::Oracle | Self::SqlServer | Self::ClickHouse | Self::Store(_) => "backup",
+        }
+    }
     pub(crate) fn is_file(self) -> bool {
         matches!(self, Self::Sqlite | Self::Duckdb)
     }
@@ -413,13 +424,14 @@ impl BackupRequest {
     }
 
     pub fn problem(
+        family: BackupFamily,
         direction: BackupDirection,
         file: &str,
         tool_folder: &str,
     ) -> Option<(BackupField, String)> {
         let request = Self::unchecked(direction, file, tool_folder, &[]);
         request.path_problem().or_else(|| {
-            check_file(&request)
+            check_file(family, &request)
                 .err()
                 .map(|message| (BackupField::File, message))
         })
@@ -829,7 +841,7 @@ fn plan_server(
     folders: &[PathBuf],
 ) -> Result<BackupPlan, String> {
     let chosen = request.chosen(server.family)?;
-    check_file(request)?;
+    check_file(server.family, request)?;
     let program = find_tool(server.family, request, folders)?;
     Ok(BackupPlan::Tool(match server.family {
         BackupFamily::Postgres => postgres_command(server, request, &chosen, program)?,
@@ -839,23 +851,15 @@ fn plan_server(
 
 fn plan_file(family: BackupFamily, request: &BackupRequest) -> Result<BackupPlan, String> {
     request.chosen(family)?;
+    check_file(family, request)?;
     if family.script_product().is_some() {
-        check_file(request)?;
         return Ok(plan_script(request));
     }
     if request.direction == BackupDirection::Restore {
-        check_file(request)?;
         return Ok(BackupPlan::DriverRestore {
             file: request.file.clone(),
         });
     }
-    if request.file.exists() {
-        return Err(format!(
-            "Choose a new file. {} cannot back up into an existing file.",
-            family.client()
-        ));
-    }
-    check_file(request)?;
     if family == BackupFamily::Duckdb {
         return Ok(BackupPlan::DriverCopy {
             file: request.output().to_path_buf(),
@@ -884,8 +888,12 @@ fn plan_script(request: &BackupRequest) -> BackupPlan {
     }
 }
 
-fn check_file(request: &BackupRequest) -> Result<(), String> {
+fn check_file(family: BackupFamily, request: &BackupRequest) -> Result<(), String> {
     match request.direction {
+        BackupDirection::Backup if family.is_file() && request.file.exists() => Err(format!(
+            "Choose a new file. {} cannot back up into an existing file.",
+            family.client()
+        )),
         BackupDirection::Backup => match request.file.parent() {
             Some(folder) if folder.is_dir() => Ok(()),
             _ => Err(format!(

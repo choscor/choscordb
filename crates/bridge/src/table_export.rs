@@ -6,18 +6,27 @@ use choscordb_core::{
 };
 
 pub fn table_export_formats() -> Vec<ffi::TableExportFormatDto> {
-    let format = |code: &str, label: &str| ffi::TableExportFormatDto {
+    let format = |code: &str, label: &str, format: TableExportFormat| ffi::TableExportFormatDto {
         code: code.into(),
         label: label.into(),
+        extension: format.extension().into(),
         csv_options: code == "csv",
         sql_options: code == "sql",
     };
     vec![
-        format("csv", "CSV"),
-        format("json", "JSON"),
-        format("jsonl", "JSON Lines"),
-        format("xlsx", "Excel"),
-        format("sql", "SQL"),
+        format("csv", "CSV", TableExportFormat::Csv(CsvOptions::default())),
+        format("json", "JSON", TableExportFormat::Json),
+        format("jsonl", "JSON Lines", TableExportFormat::JsonLines),
+        format("xlsx", "Excel", TableExportFormat::Xlsx),
+        format(
+            "sql",
+            "SQL",
+            TableExportFormat::Sql {
+                structure: true,
+                drop: false,
+                data: true,
+            },
+        ),
     ]
 }
 

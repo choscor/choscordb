@@ -4,11 +4,11 @@
 #include "design_system/field/field.h"
 #include "design_system/field/path_row.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
 #include "design_system/theme.h"
 #include "design_system/toast_region/toast_region.h"
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -81,9 +81,8 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     connect(browse, &QPushButton::clicked, this, [this] {
         if (pending_ || approved_ || !valid_)
             return;
-        const auto path =
-            QFileDialog::getSaveFileName(this, tr("Select known-hosts file"), path_->text(), {},
-                                         nullptr, QFileDialog::DontConfirmOverwrite);
+        const auto path = design::chooseSaveFile(this, tr("Select known-hosts file"), path_->text(),
+                                                 {}, design::ReplaceQuestion::LeftToCaller);
         if (!path.isEmpty())
             path_->setText(path);
     });
