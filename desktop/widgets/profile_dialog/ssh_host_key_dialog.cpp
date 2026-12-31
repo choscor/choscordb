@@ -59,7 +59,6 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     fingerprint_ = field("sshHostKeyFingerprint", tr("SHA256 fingerprint"));
     path_ = new QLineEdit(this);
     path_->setObjectName("sshHostKeyKnownHosts");
-    path_->setMaxLength(16385);
     path_->setText(knownHostsPath);
     auto* pathRow = new design::PathRow(path_, this);
     pathValidation_ = pathRow->validation();

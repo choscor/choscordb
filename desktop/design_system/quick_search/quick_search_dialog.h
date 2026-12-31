@@ -47,7 +47,7 @@ class QuickSearchResultRow final : public QWidget {
 class QuickSearchDialog final : public QDialog {
     Q_OBJECT
   public:
-    explicit QuickSearchDialog(QWidget* parent);
+    explicit QuickSearchDialog(QWidget* parent, int maxQueryCharacters = 128);
     ~QuickSearchDialog() override;
 
     [[nodiscard]] QString query() const;

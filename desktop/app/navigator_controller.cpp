@@ -1,6 +1,6 @@
 #include "app/navigator_controller.h"
-#include "app/object_action_sql.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/object_action_sql.h"
 #include "bridge/rust_text.h"
 #include "bridge/template_service.h"
 #include "bridge/text_filter.h"

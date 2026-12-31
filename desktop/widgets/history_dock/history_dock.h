@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/history_pages.h"
 #include <QPointer>
 #include <QWidget>
 class QAction;
@@ -32,7 +33,7 @@ class HistoryDock final : public QWidget {
     void noticeRequested(const QString& message);
 
   private:
-    void loadPage(quint32 offset);
+    void loadPage(HistoryPages::Request request);
     void applyFilter();
     void selectEntry();
     void renderPreview();
@@ -55,10 +56,8 @@ class HistoryDock final : public QWidget {
     design::Text* placeholder_ = nullptr;
     HistoryPolicy policy_;
     quint64 listToken_ = 0, policyToken_ = 0, clearToken_ = 0, profilesToken_ = 0;
-    quint32 offset_ = 0, pendingOffset_ = 0;
-    QList<quint32> visitedOffsets_;
-    QList<qsizetype> previewOffsets_;
-    qsizetype previewOffset_ = 0, previewLength_ = 0;
+    HistoryPages pages_;
+    quint32 previewPart_ = 0;
     bool havePolicy_ = false;
     QString statusText_;
     bool failed_ = false;

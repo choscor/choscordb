@@ -41,6 +41,7 @@ pub use saved_sql::{
     create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, saved_sql_tree,
     set_saved_sql_keyword,
 };
+pub mod history_pages;
 mod hot_cache;
 mod jobs;
 pub use hot_cache::CacheUsage;
@@ -171,7 +172,9 @@ pub mod shutdown_machine;
 pub use shutdown::{Shutdown, ShutdownSignal, ShutdownStep};
 mod signal_machine;
 mod ssh_trust;
+pub mod updater_flow;
 pub mod updater_machine;
+pub mod value_window;
 pub use choscordb_storage::{
     APPEARANCE_LAYOUT_VERSION, AppearanceLayout, AssistantAccess, AssistantPreferences,
     ColumnLayoutError, ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags,
@@ -181,7 +184,8 @@ pub use choscordb_storage::{
     MAX_APPEARANCE_LAYOUT_BYTES, MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS,
     MAX_EDITOR_FONT_SIZE, MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
-    MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
+    MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_CONNECTION_TIMEOUT_SECONDS,
+    MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, MIN_HISTORY_DAYS, MIN_HISTORY_RECORDS,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
     ProfileFolder, QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel,
     ShortcutCommand, ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry,

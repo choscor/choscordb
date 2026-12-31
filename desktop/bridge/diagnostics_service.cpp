@@ -1,4 +1,4 @@
-#include "app/diagnostics_service.h"
+#include "bridge/diagnostics_service.h"
 #include "bridge/rust_text.h"
 #include <algorithm>
 #include <chrono>
@@ -8,6 +8,23 @@ namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
 using bridge_detail::utf8View;
+
+DiagnosticSummary readSummary(const RustDiagnostics& service) {
+    const auto source = diagnostics_preview(service);
+    DiagnosticSummary result;
+    result.estimatedBytes = static_cast<qint64>(source.estimated_bytes);
+    for (const auto& count : source.category_counts)
+        result.categoryCounts.insert(fromRust(count.name), static_cast<int>(count.count));
+    for (const auto& count : source.duration_bucket_counts)
+        result.durationBucketCounts.insert(fromRust(count.name), static_cast<int>(count.count));
+    result.fromUtc = QDateTime::fromString(fromRust(source.from_utc), Qt::ISODateWithMs);
+    result.toUtc = QDateTime::fromString(fromRust(source.to_utc), Qt::ISODateWithMs);
+    for (const auto& name : source.unavailable_categories)
+        result.unavailableCategories.append(fromRust(name));
+    result.droppedRecords = source.dropped_records;
+    result.hasHistory = source.has_history;
+    return result;
+}
 }
 
 struct DiagnosticsService::State {
@@ -55,20 +72,7 @@ void DiagnosticsService::flush() {
     diagnostics_flush(*state_->service);
 }
 DiagnosticSummary DiagnosticsService::preview() {
-    const auto source = diagnostics_preview(*state_->service);
-    DiagnosticSummary result;
-    result.estimatedBytes = static_cast<qint64>(source.estimated_bytes);
-    for (const auto& count : source.category_counts)
-        result.categoryCounts.insert(fromRust(count.name), static_cast<int>(count.count));
-    for (const auto& count : source.duration_bucket_counts)
-        result.durationBucketCounts.insert(fromRust(count.name), static_cast<int>(count.count));
-    result.fromUtc = QDateTime::fromString(fromRust(source.from_utc), Qt::ISODateWithMs);
-    result.toUtc = QDateTime::fromString(fromRust(source.to_utc), Qt::ISODateWithMs);
-    for (const auto& name : source.unavailable_categories)
-        result.unavailableCategories.append(fromRust(name));
-    result.droppedRecords = source.dropped_records;
-    result.hasHistory = source.has_history;
-    return result;
+    return readSummary(*state_->service);
 }
 DiagnosticExportResult DiagnosticsService::exportZip(const QString& destination,
                                                      const std::atomic_bool* cancel) {
@@ -118,5 +122,49 @@ const RustDiagnostics& DiagnosticsService::backend() const {
 }
 void DiagnosticsService::observeCommandFailure() {
     diagnostics_observe_command_failure(*state_->service);
+}
+
+struct DiagnosticsExportCancellation::State {
+    rust::Box<DiagnosticCancellation> token = diagnostics_new_cancellation();
+};
+DiagnosticsExportCancellation::DiagnosticsExportCancellation()
+    : state_(std::make_unique<State>()) {}
+DiagnosticsExportCancellation::~DiagnosticsExportCancellation() = default;
+void DiagnosticsExportCancellation::cancel() {
+    diagnostics_cancel(*state_->token);
+}
+
+struct DiagnosticsWorker::State {
+    rust::Box<RustDiagnostics> service;
+};
+DiagnosticsWorker::DiagnosticsWorker(const DiagnosticsService& service)
+    : state_(std::unique_ptr<State>(new State{diagnostics_clone(service.backend())})) {}
+DiagnosticsWorker::~DiagnosticsWorker() = default;
+DiagnosticSummary DiagnosticsWorker::preview() const {
+    return readSummary(*state_->service);
+}
+DiagnosticsClearResult DiagnosticsWorker::clearThenPreview() const {
+    const auto source = diagnostics_clear(*state_->service);
+    DiagnosticsClearResult result{source.success, fromRust(source.error), {}};
+    if (result.success)
+        result.summary = preview();
+    return result;
+}
+DiagnosticExportResult
+DiagnosticsWorker::exportZip(const QString& destination,
+                             const DiagnosticsExportCancellation& cancellation) const {
+    const auto path = destination.toUtf8();
+    const auto source =
+        diagnostics_export_zip(*state_->service, utf8View(path), *cancellation.state_->token);
+    return {
+        .success = source.success, .cancelled = source.cancelled, .error = fromRust(source.error)};
+}
+
+QString diagnosticsExportDestination(const QString& chosen) {
+    const auto bytes = chosen.toUtf8();
+    return fromRust(diagnostics_export_destination(utf8View(bytes)));
+}
+std::chrono::seconds diagnosticsMemorySampleInterval() {
+    return std::chrono::seconds(diagnostics_memory_sample_interval_seconds());
 }
 }

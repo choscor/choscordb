@@ -26,10 +26,10 @@
   "crates/update/src/readiness.rs": {
     "delay": 1
   },
-  "desktop/app/diagnostics_service.cpp": {
+  "desktop/bridge/diagnostics_service.cpp": {
     "delay": 1
   },
-  "desktop/app/diagnostics_watchdog.cpp": {
+  "desktop/bridge/diagnostics_watchdog.cpp": {
     "delay": 1
   },
   "desktop/app/main.cpp": {

@@ -1,6 +1,6 @@
 use choscordb_driver_api::{RecoveryHint, recovery_hint};
 
-const MAX_QUERY_CHARS: usize = 128;
+pub const MAX_QUERY_CHARS: usize = 128;
 const MAX_NAME_CHARS: usize = 1024;
 
 #[derive(Clone, Debug, Default)]

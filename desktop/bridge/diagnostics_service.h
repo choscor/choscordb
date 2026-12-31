@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 class QObject;
@@ -97,6 +98,45 @@ class DiagnosticsService {
     struct State;
     std::unique_ptr<State> state_;
 };
+
+struct DiagnosticsClearResult {
+    bool success = false;
+    QString error;
+    DiagnosticSummary summary;
+};
+
+class DiagnosticsExportCancellation final {
+  public:
+    DiagnosticsExportCancellation();
+    ~DiagnosticsExportCancellation();
+    DiagnosticsExportCancellation(const DiagnosticsExportCancellation&) = delete;
+    DiagnosticsExportCancellation& operator=(const DiagnosticsExportCancellation&) = delete;
+    void cancel();
+
+  private:
+    friend class DiagnosticsWorker;
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+class DiagnosticsWorker final {
+  public:
+    explicit DiagnosticsWorker(const DiagnosticsService& service);
+    ~DiagnosticsWorker();
+    DiagnosticsWorker(const DiagnosticsWorker&) = delete;
+    DiagnosticsWorker& operator=(const DiagnosticsWorker&) = delete;
+    DiagnosticSummary preview() const;
+    DiagnosticsClearResult clearThenPreview() const;
+    DiagnosticExportResult exportZip(const QString& destination,
+                                     const DiagnosticsExportCancellation& cancellation) const;
+
+  private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+QString diagnosticsExportDestination(const QString& chosen);
+std::chrono::seconds diagnosticsMemorySampleInterval();
 
 class DiagnosticsWatchdog {
   public:

@@ -4,11 +4,11 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 
 #include "app/appearance_controller.h"
-#include "app/application_data.h"
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "app/updater.h"
 #include "app/workspace_recovery.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/field/field.h"

@@ -59,3 +59,7 @@ pub fn write_cell_file(path: &str, bytes: &[u8]) -> DocumentIoResultDto {
         error,
     }
 }
+
+pub fn path_not_unicode_text() -> String {
+    "Path is not valid Unicode.".into()
+}

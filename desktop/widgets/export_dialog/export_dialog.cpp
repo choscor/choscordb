@@ -1,4 +1,5 @@
 #include "widgets/export_dialog/export_dialog.h"
+#include "bridge/document_io.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
@@ -168,18 +169,18 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
     emit exportRunningChanged(true);
     if (!adapter() || query_ != query || submissionToken_ != token)
         return;
-    auto* watcher = new QFutureWatcher<DocumentPathStatusDto>(this);
+    auto* watcher = new QFutureWatcher<DocumentPathStatus>(this);
     connect(
-        watcher, &QFutureWatcher<DocumentPathStatusDto>::finished, this,
+        watcher, &QFutureWatcher<DocumentPathStatus>::finished, this,
         [this, watcher, query, token, path, format, table, dialect] {
             const auto result = watcher->result();
             watcher->deleteLater();
             if (!adapter() || query_ != query || submissionToken_ != token ||
                 state() != ExportState::Submitting)
                 return;
-            if (!result.error.empty()) {
-                settle(ExportEvent::Fail, destinationFailure(tr("Could not check the destination"),
-                                                             fromRust(result.error)));
+            if (!result.error.isEmpty()) {
+                settle(ExportEvent::Fail,
+                       destinationFailure(tr("Could not check the destination"), result.error));
                 return;
             }
             if (result.exists) {
@@ -209,10 +210,7 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
             launched(started, EngineAdapter::failureMessage(tr("Could not start the export"),
                                                             submissionError_, RecoveryHint::Retry));
         });
-    watcher->setFuture(QtConcurrent::run([path] {
-        const auto bytes = path.toUtf8();
-        return document_path_status(bridge_detail::utf8View(bytes));
-    }));
+    watcher->setFuture(QtConcurrent::run([path] { return documentPathStatus(path); }));
 }
 
 void ExportDialog::cancel() {

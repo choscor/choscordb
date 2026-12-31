@@ -1,4 +1,4 @@
-#include "app/diagnostics_service.h"
+#include "bridge/diagnostics_service.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include <QMetaObject>
 #include <QObject>

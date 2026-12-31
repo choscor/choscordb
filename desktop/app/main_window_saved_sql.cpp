@@ -1,10 +1,10 @@
 #include "app/main_window.h"
 
-#include "app/application_data.h"
 #include "app/main_window_ui.h"
 #include "app/workspace_recovery.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
-#include "bridge/rust_text.h"
+#include "bridge/saved_sql.h"
 #include "bridge/text_filter.h"
 #include "design_system/menu/menu.h"
 #include "models/navigator_model.h"
@@ -32,62 +32,8 @@
 
 namespace choscordb {
 namespace {
-using bridge_detail::fromRust;
-using bridge_detail::utf8View;
-
 constexpr int PathRole = SavedSqlTree::PathRole;
 constexpr int RelativePathRole = SavedSqlTree::RelativePathRole;
-
-struct SavedSqlEntry {
-    QString path;
-    QString relativePath;
-    bool folder = false;
-    QString keyword;
-};
-
-struct SavedSqlListing {
-    QList<SavedSqlEntry> entries;
-    QList<CompletionCandidate> snippets;
-    QStringList errors;
-    QString error;
-    bool hasMore = false;
-    quint32 limit = 0;
-};
-
-SavedSqlListing loadSavedSql(const QString& root, const QString& sort) {
-    SavedSqlListing result;
-    if (!root.isValidUtf16()) {
-        result.error = QObject::tr("Path is not valid Unicode.");
-        return result;
-    }
-    const auto encoded = root.toUtf8();
-    const auto sortBytes = sort.toUtf8();
-    const auto dto = saved_sql_list_directory(utf8View(encoded), utf8View(sortBytes));
-    result.error = fromRust(dto.error);
-    result.hasMore = dto.has_more;
-    result.limit = dto.limit;
-    result.errors = bridge_detail::fromRustStrings(dto.errors);
-    for (const auto& entry : dto.entries)
-        result.entries.append({fromRust(entry.path), fromRust(entry.relative_path), entry.folder,
-                               fromRust(entry.keyword)});
-    for (const auto& snippet : dto.snippets)
-        result.snippets.append(
-            {fromRust(snippet.label), fromRust(snippet.insert_text), fromRust(snippet.kind)});
-    return result;
-}
-
-struct SavedSqlIdentity {
-    QString path;
-    QString error;
-};
-
-SavedSqlIdentity documentIdentity(const QString& path) {
-    if (!path.isValidUtf16())
-        return {{}, QObject::tr("Path is not valid Unicode.")};
-    const auto encoded = path.toUtf8();
-    const auto dto = saved_sql_document_identity(utf8View(encoded));
-    return {fromRust(dto.path), fromRust(dto.error)};
-}
 
 bool filterSavedTree(const QTreeWidget& tree, const TextFilter& query) {
     struct Visit {
@@ -126,10 +72,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     const auto savedStatus = ui.savedStatus;
     const auto savedSection = ui.savedSection;
     const auto savedFiles = ui.savedFiles;
-    const auto storageBytes = storagePath.toUtf8();
-    const auto defaultDataBytes = platformDataDirectory().toUtf8();
-    const auto savedDirectory =
-        fromRust(saved_sql_root(utf8View(storageBytes), utf8View(defaultDataBytes)));
+    const auto savedDirectory = savedSqlRoot(storagePath, platformDataDirectory());
     auto filterSavedFiles = [savedFiles, savedSearch, savedStatus] {
         const TextFilter query(savedSearch->text());
         const bool anyMatch = filterSavedTree(*savedFiles, query);
@@ -296,9 +239,9 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
         watcher->setFuture(QtConcurrent::run([path, openPaths] {
             QList<SavedSqlIdentity> identities;
             identities.reserve(openPaths.size() + 1);
-            identities.append(documentIdentity(path));
+            identities.append(savedSqlIdentity(path));
             for (const auto& openPath : openPaths)
-                identities.append(documentIdentity(openPath));
+                identities.append(savedSqlIdentity(openPath));
             return identities;
         }));
     };

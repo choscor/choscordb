@@ -7,12 +7,12 @@ using Scope = ResultTableModel::JsonViewScope;
 using State = ResultTableModel::JsonViewState;
 using Failure = std::pair<State, QString>;
 ResultTableModel::CopyEvaluation evaluated(std::optional<ResultTableModel::CopySnapshot> snapshot) {
-    return snapshot ? ResultTableModel::evaluateCopy(std::move(*snapshot))
+    return snapshot ? choscordb::renderCopy(std::move(*snapshot))
                     : ResultTableModel::CopyEvaluation{{}, "no copy snapshot"};
 }
 ResultTableModel::JsonViewEvaluation
 evaluated(std::optional<ResultTableModel::JsonViewSnapshot> snapshot) {
-    return snapshot ? ResultTableModel::evaluateJsonView(std::move(*snapshot))
+    return snapshot ? choscordb::renderJsonView(std::move(*snapshot))
                     : ResultTableModel::JsonViewEvaluation{State::Invalid, {}, "no JSON snapshot"};
 }
 ResultColumn column(const QString& name, const QString& databaseType) {
@@ -56,15 +56,14 @@ class ResultFailureTextTest : public QObject {
         QVERIFY(snapshot);
         auto unknown = *snapshot;
         unknown.format = QStringLiteral("bogus");
-        QCOMPARE(ResultTableModel::evaluateCopy(std::move(unknown)).error,
-                 QString("Unknown copy format"));
+        QCOMPARE(choscordb::renderCopy(std::move(unknown)).error, QString("Unknown copy format"));
         auto narrow = *snapshot;
         narrow.byteBudget = 2;
-        QCOMPARE(ResultTableModel::evaluateCopy(std::move(narrow)).error,
+        QCOMPARE(choscordb::renderCopy(std::move(narrow)).error,
                  QString("Copied selection exceeds the clipboard size limit."));
         auto lone = *snapshot;
         lone.rows[0][0]->original = QString(QChar(0xd800));
-        QCOMPARE(ResultTableModel::evaluateCopy(std::move(lone)).error,
+        QCOMPARE(choscordb::renderCopy(std::move(lone)).error,
                  QString("A copied value is invalid."));
     }
     void jsonFailuresKeepTheirExactMessages() {

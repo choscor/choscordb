@@ -346,10 +346,10 @@
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
-    "MainWindow::showDiagnosticsExport lines": 211
+    "MainWindow::showDiagnosticsExport lines": 206
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 396
+    "MainWindow::connectLifecycle lines": 386
   },
   "desktop/app/main_window_menus.cpp": {
     "MainWindow::arrangeMenus lines": 108
@@ -373,7 +373,7 @@
     "MainWindow::updateQuickSearch lines": 117
   },
   "desktop/app/main_window_saved_sql.cpp": {
-    "MainWindow::connectSavedSql lines": 323
+    "MainWindow::connectSavedSql lines": 320
   },
   "desktop/app/main_window_ui.cpp": {
     "MainWindow::buildUi lines": 626
@@ -392,7 +392,7 @@
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 246,
     "ObjectExplorer::render lines": 94,
-    "ObjectExplorer::requestPane lines": 82
+    "ObjectExplorer::requestPane lines": 78
   },
   "desktop/app/pinned_tree_model.cpp": {
     "PinnedTreeModel::PinnedTreeModel lines": 75
@@ -420,7 +420,7 @@
     "QueryWorkspace::requestRowJsonChunk lines": 75
   },
   "desktop/app/updater_windows_linux.cpp": {
-    "NativeUpdater::NativeUpdater lines": 83
+    "NativeUpdater::NativeUpdater lines": 80
   },
   "desktop/bridge/engine_adapter.cpp": {
     "EngineAdapter::EngineAdapter lines": 206
@@ -473,7 +473,7 @@
     "ResultTableModel::cellData lines": 72
   },
   "desktop/tools/preview/preview_capture.cpp": {
-    "PreviewWindow::exportCapture lines": 219
+    "PreviewWindow::exportCapture lines": 216
   },
   "desktop/tools/preview/preview_dialogs.cpp": {
     "populateDialogSections lines": 86
@@ -486,7 +486,7 @@
   },
   "desktop/tools/preview/preview_window.cpp": {
     "PreviewWindow::PreviewWindow lines": 101,
-    "PreviewWindow::rebuildSpecimens lines": 190,
+    "PreviewWindow::rebuildSpecimens lines": 189,
     "populateButtons lines": 96,
     "populateDialog lines": 78
   },
@@ -498,10 +498,10 @@
   },
   "desktop/widgets/export_dialog/export_dialog.cpp": {
     "ExportDialog::ExportDialog lines": 64,
-    "ExportDialog::startExportToDialect lines": 72
+    "ExportDialog::startExportToDialect lines": 69
   },
   "desktop/widgets/history_dock/history_dock.cpp": {
-    "HistoryDock::HistoryDock lines": 278
+    "HistoryDock::HistoryDock lines": 262
   },
   "desktop/widgets/object_erd_widget.cpp": {
     "ObjectErdWidget::ObjectErdWidget lines": 70,
@@ -509,7 +509,7 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 345
+    "PreferencesDialog::PreferencesDialog lines": 340
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
     "ProfileDialog::ProfileDialog lines": 262
@@ -518,7 +518,7 @@
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 100
+    "SshHostKeyDialog::SshHostKeyDialog lines": 99
   },
   "desktop/widgets/result_column_header/result_column_header.h": {
     "ResultColumnHeader::paintSection lines": 118
@@ -536,9 +536,6 @@
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134
-  },
-  "desktop/widgets/value_detail_dialog/value_detail_dialog.cpp": {
-    "ValueDetailDialog::handleEvent lines": 61
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
     "ValuePreviewDialog::ValuePreviewDialog lines": 81

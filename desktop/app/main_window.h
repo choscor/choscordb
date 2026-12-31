@@ -1,9 +1,9 @@
 #pragma once
-#include "app/object_action_sql.h"
-#include "app/pin_store.h"
 #include "app/result_column_widths.h"
 #include "bridge/completion_service.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/object_action_sql.h"
+#include "bridge/pin_store.h"
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/toast_region/toast_region.h"
 #include <QHash>

@@ -1334,15 +1334,20 @@ fn a_failed_panel_shows_its_error_only_in_the_placeholder() {
 
 #[test]
 fn updater_state_crosses_the_bridge() {
-    let checking = updater_transition(
-        ffi::UpdaterStateDto::ReadyToInstall,
-        ffi::UpdaterEventDto::Check,
-    );
+    let mut flow = update_flow_new();
+    let checking = update_flow_step(&mut flow, ffi::UpdateFlowEventDto::Check);
     assert!(checking.allowed && checking.state == ffi::UpdaterStateDto::Checking);
-    let staged = updater_transition(checking.state, ffi::UpdaterEventDto::Staged);
-    assert!(staged.allowed && staged.state == ffi::UpdaterStateDto::ReadyToInstall);
-    let refused = updater_transition(ffi::UpdaterStateDto::Idle, ffi::UpdaterEventDto::Install);
-    assert!(!refused.allowed);
+    assert!(update_flow_step(&mut flow, ffi::UpdateFlowEventDto::Found).allowed);
+    let refused = update_flow_step(&mut flow, ffi::UpdateFlowEventDto::Install);
+    assert!(!refused.allowed && !refused.error.is_empty());
+    assert!(update_flow_download(&mut flow, "2.0.0").allowed);
+    assert_eq!(
+        update_flow_downloaded(&mut flow, true, false),
+        ffi::UpdateDownloadEndDto::Ready
+    );
+    let ready = update_flow_step(&mut flow, ffi::UpdateFlowEventDto::AskToInstall);
+    assert!(ready.allowed && ready.staged && ready.state == ffi::UpdaterStateDto::ReadyToInstall);
+    assert_eq!(update_flow_baseline(&flow, "1.0.0"), "2.0.0");
     let failed = updater_presentation(ffi::UpdaterStateDto::Failed, "feed signature is invalid");
     assert_eq!(
         failed.message,
@@ -1406,7 +1411,7 @@ fn row_status_policy_carries_kind_retry_and_message() {
     assert_eq!(update_startup_check_delay_milliseconds(), 5_000);
     assert_eq!(signal_coalesce_milliseconds(), 200);
     assert_eq!(startup_poll_milliseconds(), 10);
-    assert_eq!(history_page_rows(), 100);
+    assert_eq!(history_pages_first(&mut history_pages_new()).limit, 100);
     assert_eq!(recent_history_rows(), 50);
     assert_eq!(
         recovery_hint_text(ffi::RecoveryHintDto::RefineOrRetry),

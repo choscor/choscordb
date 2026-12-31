@@ -137,7 +137,7 @@ pub use screen_state::{
     pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
     profile_operation_presentation, profile_test_presentation, profile_test_transition,
     query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation, updater_transition,
+    ssh_trust_note, updater_presentation,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -146,8 +146,8 @@ pub use choscordb_driver_api::{real_text, saved_object_pane};
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
-    document_path_status, read_cell_file, read_sql_document_file, write_cell_file,
-    write_sql_document_file,
+    document_path_status, path_not_unicode_text, read_cell_file, read_sql_document_file,
+    write_cell_file, write_sql_document_file,
 };
 pub use edit_value::parse_grid_edit_value_policy;
 pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_filterable_policy};
@@ -216,7 +216,15 @@ pub use saved_sql::{
     saved_sql_import, saved_sql_list_directory, saved_sql_move, saved_sql_prepare_directory,
     saved_sql_read_file, saved_sql_root, saved_sql_set_keyword, saved_sql_sorts,
 };
+mod history_pages;
+pub use history_pages::{
+    RustHistoryPages, history_pages_first, history_pages_following, history_pages_loaded,
+    history_pages_new, history_pages_previous, history_pages_show_rows, history_pages_view,
+    history_sql_part, history_statuses,
+};
 mod update;
+mod update_flow;
+mod value_window;
 use choscordb_core::{Engine, EngineConfig};
 use choscordb_driver_api::*;
 pub use preferences::*;
@@ -244,6 +252,18 @@ pub use update::{
     update_session_new, update_session_new_failure_fixture, update_session_progress,
     update_startup_check_delay_milliseconds, update_take_windows_failure_marker,
     update_write_readiness,
+};
+pub use update_flow::{
+    RustUpdateConsent, RustUpdateFlow, update_consent_begin, update_consent_failed,
+    update_consent_loaded, update_consent_saved, update_consent_state_new, update_flow_baseline,
+    update_flow_download, update_flow_downloaded, update_flow_new, update_flow_offered_version,
+    update_flow_state, update_flow_step,
+};
+pub use value_window::{
+    RustValueCollection, RustValueWindow, value_collection_new, value_collection_received,
+    value_window_current, value_window_failed, value_window_following, value_window_new,
+    value_window_preceding, value_window_preceding_within, value_window_received,
+    value_window_show, value_window_view,
 };
 // SAFETY: cxx generates the unsafe ABI glue for this one declarative boundary. The bridge's
 // generated static assertions validate the shared layouts and signatures, while transport tests
@@ -304,6 +324,7 @@ pub use update::{
         metadata_relation_subtype_name,
         object_lookup_expected_id,
         object_tab_context,
+        path_not_unicode_text,
         pending_changes_text,
         pin_identity_key,
         profile_tls_off_help,
@@ -317,6 +338,8 @@ pub use update::{
         saved_sql_root,
         ssh_known_hosts_path_rule,
         ssh_trust_note,
+        update_flow_baseline,
+        update_flow_offered_version,
         value_preview_row_text
     )
 )]
@@ -1050,6 +1073,7 @@ pub mod ffi {
         editor_rows: u32,
         recent_objects: u32,
         history_rows: u32,
+        query_characters: u32,
     }
     struct QuickSearchStatusDto {
         editor_incomplete: bool,
@@ -1343,26 +1367,6 @@ pub mod ffi {
         Cancelling,
         Cancelled,
         Failed,
-    }
-    #[derive(Debug)]
-    enum UpdaterEventDto {
-        Check,
-        NoUpdate,
-        Found,
-        Download,
-        Downloaded,
-        Install,
-        Cancel,
-        CancelSettled,
-        Fail,
-        Dismiss,
-        Staged,
-    }
-    #[derive(Default)]
-    struct UpdaterTransitionDto {
-        allowed: bool,
-        state: UpdaterStateDto,
-        error: String,
     }
     #[derive(Default)]
     struct ExportTransitionDto {
@@ -1728,7 +1732,10 @@ pub mod ffi {
         default_page_size: u32,
         max_timeout_seconds: u32,
         default_connection_timeout_seconds: u32,
+        min_connection_timeout_seconds: u32,
         max_connection_timeout_seconds: u32,
+        min_history_days: u32,
+        min_history_records: u32,
         default_stop_on_first_error: bool,
     }
     enum RunAllEventDto {
@@ -2746,9 +2753,85 @@ pub mod ffi {
     }
     #[derive(Default)]
     struct UpdateProgressDto {
-        received: u64,
-        total: u64,
+        known: bool,
+        permille: u32,
         verifying: bool,
+    }
+    #[derive(Debug)]
+    enum UpdateFlowEventDto {
+        Check,
+        NothingFound,
+        Found,
+        CheckFailed,
+        Declined,
+        Cancel,
+        Discarded,
+        AskToInstall,
+        Install,
+        InstallFailed,
+        PackageRejected,
+    }
+    #[derive(Debug)]
+    enum UpdateDownloadEndDto {
+        Ready,
+        Cancelled,
+        DiscardStaged,
+        Failed,
+    }
+    #[derive(Default)]
+    struct UpdateFlowStepDto {
+        allowed: bool,
+        state: UpdaterStateDto,
+        staged: bool,
+        error: String,
+    }
+    #[derive(Default)]
+    struct UpdateConsentRestoreDto {
+        restore: bool,
+        value: bool,
+    }
+    #[derive(Default)]
+    struct HistoryPageRequestDto {
+        valid: bool,
+        offset: u32,
+        limit: u32,
+    }
+    #[derive(Default)]
+    struct HistoryPagesViewDto {
+        has_previous: bool,
+        has_next: bool,
+        range: String,
+    }
+    #[derive(Default)]
+    struct HistorySqlPartDto {
+        text: String,
+        more: bool,
+    }
+    #[derive(Default)]
+    struct ValueRequestDto {
+        valid: bool,
+        offset: u64,
+        max_bytes: u32,
+    }
+    #[derive(Default)]
+    struct ValueWindowViewDto {
+        offset: u64,
+        total: u64,
+        loading: bool,
+        has_previous: bool,
+        has_next: bool,
+        range: String,
+    }
+    #[derive(Default)]
+    struct ValueChunkStepDto {
+        next: ValueRequestDto,
+        error: String,
+    }
+    #[derive(Default)]
+    struct ValueCollectionStepDto {
+        complete: bool,
+        offset: u64,
+        error: String,
     }
     #[derive(Default)]
     struct UpdateInstallDto {
@@ -2852,6 +2935,69 @@ pub mod ffi {
             invoked: &str,
         ) -> UpdateHelperDto;
         fn update_write_readiness(path: &str) -> bool;
+        fn path_not_unicode_text() -> String;
+        type RustUpdateFlow;
+        type RustUpdateConsent;
+        fn update_flow_new() -> Box<RustUpdateFlow>;
+        fn update_flow_baseline(flow: &RustUpdateFlow, installed: &str) -> String;
+        fn update_flow_offered_version(flow: &RustUpdateFlow) -> String;
+        fn update_flow_step(
+            flow: &mut RustUpdateFlow,
+            event: UpdateFlowEventDto,
+        ) -> UpdateFlowStepDto;
+        fn update_flow_state(flow: &RustUpdateFlow) -> UpdateFlowStepDto;
+        fn update_flow_download(flow: &mut RustUpdateFlow, version: &str) -> UpdateFlowStepDto;
+        fn update_flow_downloaded(
+            flow: &mut RustUpdateFlow,
+            success: bool,
+            cancelled: bool,
+        ) -> UpdateDownloadEndDto;
+        fn update_consent_state_new() -> Box<RustUpdateConsent>;
+        fn update_consent_loaded(consent: &mut RustUpdateConsent, value: bool);
+        fn update_consent_begin(consent: &mut RustUpdateConsent) -> u64;
+        fn update_consent_saved(consent: &mut RustUpdateConsent, generation: u64, value: bool);
+        fn update_consent_failed(
+            consent: &RustUpdateConsent,
+            generation: u64,
+        ) -> UpdateConsentRestoreDto;
+        type RustHistoryPages;
+        fn history_pages_new() -> Box<RustHistoryPages>;
+        fn history_pages_view(pages: &RustHistoryPages) -> HistoryPagesViewDto;
+        fn history_pages_first(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
+        fn history_pages_previous(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
+        fn history_pages_following(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
+        fn history_pages_loaded(pages: &mut RustHistoryPages);
+        fn history_pages_show_rows(pages: &mut RustHistoryPages, rows: u32);
+        fn history_statuses() -> Vec<CodeLabelDto>;
+        fn history_sql_part(sql: &str, part: u32) -> HistorySqlPartDto;
+        type RustValueWindow;
+        type RustValueCollection;
+        fn value_window_new(total: u64) -> Box<RustValueWindow>;
+        fn value_window_view(window: &RustValueWindow) -> ValueWindowViewDto;
+        fn value_window_current(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_following(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_preceding(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_preceding_within(
+            window: &mut RustValueWindow,
+            value: &[u8],
+            text: bool,
+        ) -> ValueRequestDto;
+        fn value_window_failed(window: &mut RustValueWindow);
+        fn value_window_received(
+            window: &mut RustValueWindow,
+            offset: u64,
+            total: u64,
+            bytes: &[u8],
+            text: bool,
+        ) -> ValueChunkStepDto;
+        fn value_window_show(window: &mut RustValueWindow, next: u64);
+        fn value_collection_new() -> Box<RustValueCollection>;
+        fn value_collection_received(
+            collection: &mut RustValueCollection,
+            offset: u64,
+            length: u64,
+            total: u64,
+        ) -> ValueCollectionStepDto;
         fn pin_valid(pin: PinRecordDto) -> bool;
         fn pin_identity_key(pin: PinRecordDto) -> String;
         fn pin_toggle(
@@ -3196,7 +3342,6 @@ pub mod ffi {
         fn trust_validity_poll_milliseconds() -> u32;
         fn signal_coalesce_milliseconds() -> u32;
         fn startup_poll_milliseconds() -> u32;
-        fn history_page_rows() -> u32;
         fn recent_history_rows() -> u32;
         fn query_presentation(state: QueryStateDto, detail: &str) -> PresentationDto;
         fn query_transition(state: QueryStateDto, event: QueryEventDto) -> QueryTransitionDto;
@@ -3223,10 +3368,6 @@ pub mod ffi {
         ) -> PresentationDto;
         fn export_transition(state: ExportStateDto, event: ExportEventDto) -> ExportTransitionDto;
         fn updater_presentation(state: UpdaterStateDto, detail: &str) -> PresentationDto;
-        fn updater_transition(
-            state: UpdaterStateDto,
-            event: UpdaterEventDto,
-        ) -> UpdaterTransitionDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
         fn change_count_text(count: u64) -> String;
@@ -3328,11 +3469,8 @@ pub mod ffi {
             bytes: &[u8],
             binary: bool,
             more_follows: bool,
-            row_bytes: u32,
         ) -> ValuePreviewRowsDto;
         fn value_preview_row_text(bytes: &[u8], binary: bool) -> String;
-        fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64;
-        fn value_text_char_start(text: &[u8], target: u64) -> u64;
         fn value_preview_error(bytes: u64) -> String;
         fn value_preview(bytes: &[u8], binary: bool, database_type: &str) -> ValuePreviewDto;
         fn pdf_page_image(bytes: &[u8], number: usize) -> PdfPageDto;
@@ -4631,10 +4769,9 @@ pub fn value_preview_rows(
     bytes: &[u8],
     binary: bool,
     more_follows: bool,
-    row_bytes: u32,
 ) -> ffi::ValuePreviewRowsDto {
-    let rows =
-        choscordb_result_store::preview_rows(bytes, binary, more_follows, row_bytes as usize);
+    let row_bytes = choscordb_result_store::preview_row_bytes(binary);
+    let rows = choscordb_result_store::preview_rows(bytes, binary, more_follows, row_bytes);
     ffi::ValuePreviewRowsDto {
         end: rows.end as u32,
         boundaries: rows.boundaries,
@@ -4642,14 +4779,6 @@ pub fn value_preview_rows(
 }
 pub fn value_preview_row_text(bytes: &[u8], binary: bool) -> String {
     choscordb_result_store::preview_row_text(bytes, binary)
-}
-pub fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64 {
-    choscordb_result_store::text_boundary_after(window, window_offset, target)
-}
-pub fn value_text_char_start(text: &[u8], target: u64) -> u64 {
-    usize::try_from(target).map_or(target, |target| {
-        choscordb_result_store::text_char_start(text, target) as u64
-    })
 }
 pub fn value_detail_error(bytes: u64) -> String {
     choscordb_result_store::value_detail_size_error(bytes)

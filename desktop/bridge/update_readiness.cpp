@@ -1,4 +1,4 @@
-#include "app/update_readiness.h"
+#include "bridge/update_readiness.h"
 
 #include "bridge/rust_text.h"
 

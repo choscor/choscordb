@@ -19,7 +19,10 @@ pub fn query_preference_limits() -> ffi::QueryPreferenceLimitsDto {
         default_page_size: choscordb_driver_api::DEFAULT_PAGE_SIZE,
         max_timeout_seconds: choscordb_core::MAX_QUERY_TIMEOUT_SECONDS,
         default_connection_timeout_seconds: choscordb_core::DEFAULT_CONNECTION_TIMEOUT_SECONDS,
+        min_connection_timeout_seconds: choscordb_core::MIN_CONNECTION_TIMEOUT_SECONDS,
         max_connection_timeout_seconds: choscordb_core::MAX_CONNECTION_TIMEOUT_SECONDS,
+        min_history_days: choscordb_core::MIN_HISTORY_DAYS,
+        min_history_records: choscordb_core::MIN_HISTORY_RECORDS,
         default_stop_on_first_error: choscordb_core::DEFAULT_STOP_ON_FIRST_ERROR,
     }
 }

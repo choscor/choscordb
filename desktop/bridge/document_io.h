@@ -8,6 +8,11 @@ struct DocumentIoResult {
     QByteArray bytes;
     QString error;
 };
+struct DocumentPathStatus {
+    bool exists = false;
+    QString error;
+};
+DocumentPathStatus documentPathStatus(const QString& path);
 class DocumentIo final : public QObject {
     Q_OBJECT
   public:

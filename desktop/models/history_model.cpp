@@ -1,7 +1,11 @@
 #include "history_model.h"
+#include "bridge/engine_adapter.h"
 #include <QDateTime>
 namespace choscordb {
-HistoryModel::HistoryModel(QObject* parent) : QAbstractTableModel(parent) {}
+HistoryModel::HistoryModel(QObject* parent) : QAbstractTableModel(parent) {
+    for (const auto& status : EngineAdapter::historyStatuses())
+        statusLabels_.insert(status.code, status.label);
+}
 int HistoryModel::rowCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : int(entries_.size());
 }
@@ -76,15 +80,7 @@ QString HistoryModel::displayText(const SavedHistoryEntry& value, int column) co
     case 3:
         return tr("%1 ms").arg(value.durationMs);
     case 4:
-        if (value.status == "completed")
-            return tr("Completed");
-        if (value.status == "failed")
-            return tr("Failed");
-        if (value.status == "cancelled")
-            return tr("Cancelled");
-        if (value.status == "disconnected")
-            return tr("Disconnected");
-        return value.status;
+        return statusLabels_.value(value.status, value.status);
     case 5:
         return value.hasRowCount ? QString::number(value.rowCount) : QString(QChar(0x2014));
     default:

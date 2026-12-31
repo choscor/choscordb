@@ -20,9 +20,6 @@
   "desktop/app/query_workspace.h": {
     "flags": 29
   },
-  "desktop/app/updater_windows_linux.cpp": {
-    "flags": 4
-  },
   "desktop/design_system/menu/embedded_popup.h": {
     "flags": 6
   },
@@ -43,8 +40,5 @@
   },
   "desktop/widgets/structure_editor/structure_editor.h": {
     "flags": 4
-  },
-  "desktop/widgets/value_detail_dialog/value_detail_dialog.h": {
-    "flags": 5
   }
 }

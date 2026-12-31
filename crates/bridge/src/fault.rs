@@ -115,7 +115,7 @@ returns_the_fault!(error:
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
     TextReplacementDto, UpdateCheckDto, UpdateConsentDto, UpdateDownloadDto, UpdateHelperDto,
-    UpdateInstallDto, UpdaterTransitionDto,
+    UpdateInstallDto, UpdateFlowStepDto, ValueChunkStepDto, ValueCollectionStepDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
 returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto);
@@ -171,7 +171,13 @@ reports_the_fault!(
     ffi::TableImportRequestDto,
     ffi::TextLimitsDto,
     ffi::TruncateTraitsDto,
+    ffi::UpdateConsentRestoreDto,
     ffi::UpdateProgressDto,
+    ffi::HistoryPageRequestDto,
+    ffi::HistoryPagesViewDto,
+    ffi::HistorySqlPartDto,
+    ffi::ValueRequestDto,
+    ffi::ValueWindowViewDto,
     ffi::ValuePreviewDto,
     ffi::ValuePreviewRowsDto,
 );
@@ -205,6 +211,11 @@ boxes_a_default_after_reporting!(
     RustGridHistory,
     RustAppearanceSession,
     RustEditorScan,
+    RustHistoryPages,
+    RustUpdateConsent,
+    RustUpdateFlow,
+    RustValueCollection,
+    RustValueWindow,
     RustNavigatorSearch,
     RustObjectLookup,
     TextFilterQuery,
@@ -263,6 +274,13 @@ impl AfterFault for ffi::AppearanceStepDto {
             warning: fault.message,
             ..Default::default()
         }
+    }
+}
+
+impl AfterFault for ffi::UpdateDownloadEndDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::Failed
     }
 }
 

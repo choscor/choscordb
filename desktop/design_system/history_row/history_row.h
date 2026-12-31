@@ -13,7 +13,14 @@ struct StatusTint final {
 
 class RecentHistoryRowDelegate final : public QStyledItemDelegate {
   public:
-    enum { SqlRole = Qt::UserRole + 72, ConnectionRole, WhenRole, StatusRole, DriverRole };
+    enum {
+        SqlRole = Qt::UserRole + 72,
+        ConnectionRole,
+        WhenRole,
+        StatusRole,
+        StatusLabelRole,
+        DriverRole
+    };
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override;
     void paint(QPainter*, const QStyleOptionViewItem&, const QModelIndex&) const override;

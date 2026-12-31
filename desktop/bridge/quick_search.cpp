@@ -72,6 +72,9 @@ QString quickSearchStatus(const QuickSearchStatus& facts) {
     return bridge_detail::fromRust(quick_search_status(dto));
 }
 
+int maxQuickSearchCharacters() {
+    return int(quick_search_limits().query_characters);
+}
 const QuickSearchLimits& QuickSearchNeedle::limits() {
     static const QuickSearchLimits cached = [] {
         const auto limits = quick_search_limits();

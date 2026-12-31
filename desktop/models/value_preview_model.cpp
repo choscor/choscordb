@@ -1,7 +1,6 @@
 #include "value_preview_model.h"
 #include "bridge/engine_adapter.h"
-#include "bridge/rust_text.h"
-#include "choscordb-bridge/src/lib.rs.h"
+#include "bridge/value_preview.h"
 namespace choscordb {
 bool ValuePreviewModel::setChunk(const QByteArray& bytes, quint64 offset, quint64 totalBytes,
                                  bool binary) {
@@ -9,16 +8,13 @@ bool ValuePreviewModel::setChunk(const QByteArray& bytes, quint64 offset, quint6
         static_cast<quint64>(bytes.size()) > totalBytes - offset)
         return false;
     QByteArray owned(bytes.constData(), bytes.size());
-    const auto rows = value_preview_rows(bridge_detail::byteView(owned), binary,
-                                         offset + static_cast<quint64>(owned.size()) < totalBytes,
-                                         binary ? 16 : 256);
-    std::vector<quint32> boundaries(rows.boundaries.begin(), rows.boundaries.end());
-    const auto end = static_cast<qsizetype>(rows.end);
+    auto rows =
+        valuePreviewRows(owned, binary, offset + static_cast<quint64>(owned.size()) < totalBytes);
     beginResetModel();
     bytes_ = std::move(owned);
-    boundaries_ = std::move(boundaries);
+    boundaries_ = std::move(rows.boundaries);
     offset_ = offset;
-    nextOffset_ = offset + static_cast<quint64>(end);
+    nextOffset_ = offset + static_cast<quint64>(rows.end);
     binary_ = binary;
     endResetModel();
     return true;
@@ -48,9 +44,7 @@ QVariant ValuePreviewModel::data(const QModelIndex& index, int role) const {
     if (index.column() == 0)
         return QVariant::fromValue(offset_ + start);
     const auto size = boundaries_[static_cast<std::size_t>(index.row()) + 1] - start;
-    return bridge_detail::fromRust(value_preview_row_text(
-        bridge_detail::byteView(QByteArray::fromRawData(bytes_.constData() + start, size)),
-        binary_));
+    return valuePreviewRowText(QByteArrayView(bytes_.constData() + start, size), binary_);
 }
 QVariant ValuePreviewModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (role != Qt::DisplayRole || orientation != Qt::Horizontal)

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub const QUERY_PREFERENCES_VERSION: u32 = 1;
 pub const MAX_QUERY_TIMEOUT_SECONDS: u32 = 86_400;
 pub const DEFAULT_CONNECTION_TIMEOUT_SECONDS: u32 = 20;
+pub const MIN_CONNECTION_TIMEOUT_SECONDS: u32 = 1;
 pub const MAX_CONNECTION_TIMEOUT_SECONDS: u32 = 300;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +42,8 @@ impl QueryPreferences {
     pub fn validate(&self) -> Result<()> {
         if self.version != QUERY_PREFERENCES_VERSION
             || self.timeout_seconds > MAX_QUERY_TIMEOUT_SECONDS
-            || !(1..=MAX_CONNECTION_TIMEOUT_SECONDS).contains(&self.connection_timeout_seconds)
+            || !(MIN_CONNECTION_TIMEOUT_SECONDS..=MAX_CONNECTION_TIMEOUT_SECONDS)
+                .contains(&self.connection_timeout_seconds)
         {
             return Err(StorageError::InvalidQueryPreferences);
         }

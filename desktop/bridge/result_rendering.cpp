@@ -1,11 +1,11 @@
+#include "bridge/result_rendering.h"
 #include "bridge/cell_transport.h"
 #include "bridge/rust_text.h"
-#include "models/result_table_model.h"
-#include <algorithm>
+#include <QObject>
 #include <cstdint>
 
 namespace choscordb {
-std::size_t ResultTableModel::defaultBytes() {
+std::size_t resultViewBytes() {
     static const auto bytes = static_cast<std::size_t>(result_view_byte_budget());
     return bytes;
 }
@@ -42,8 +42,8 @@ rust::Vec<ColumnDto> transportColumns(const std::vector<ResultColumn>& columns,
     return result;
 }
 
-JsonViewRowDto transportRow(const ResultTableModel::Row& row, const std::vector<bool>& touched,
-                            bool inserted, bool& validUnicode) {
+JsonViewRowDto transportRow(const ResultRow& row, const std::vector<bool>& touched, bool inserted,
+                            bool& validUnicode) {
     JsonViewRowDto result;
     result.inserted = inserted;
     for (const auto& cell : row)
@@ -53,7 +53,7 @@ JsonViewRowDto transportRow(const ResultTableModel::Row& row, const std::vector<
     return result;
 }
 
-rust::Vec<JsonViewRowDto> transportRows(const std::vector<ResultTableModel::Row>& rows,
+rust::Vec<JsonViewRowDto> transportRows(const std::vector<ResultRow>& rows,
                                         const std::vector<std::vector<bool>>& touched,
                                         const std::vector<bool>& inserted, bool& validUnicode) {
     rust::Vec<JsonViewRowDto> result;
@@ -62,7 +62,7 @@ rust::Vec<JsonViewRowDto> transportRows(const std::vector<ResultTableModel::Row>
     return result;
 }
 
-rust::Vec<JsonResolvedCellDto> transportResolved(const ResultTableModel::ResolvedCells& resolved,
+rust::Vec<JsonResolvedCellDto> transportResolved(const ResolvedCells& resolved,
                                                  bool& validUnicode) {
     rust::Vec<JsonResolvedCellDto> result;
     for (const auto& [position, value] : resolved) {
@@ -76,37 +76,7 @@ rust::Vec<JsonResolvedCellDto> transportResolved(const ResultTableModel::Resolve
 }
 }
 
-std::optional<ResultTableModel::JsonViewSnapshot>
-ResultTableModel::jsonViewSnapshot(JsonViewScope scope, int row, int column,
-                                   const ResolvedCells& resolved) const {
-    if (rows_.empty() || (scope != JsonViewScope::Page && (row < 0 || row >= rowCount())) ||
-        (scope == JsonViewScope::Cell && (column < 0 || column >= columnCount())))
-        return std::nullopt;
-    JsonViewSnapshot snapshot;
-    snapshot.scope = scope;
-    snapshot.columns = columns_;
-    snapshot.byteBudget = byteBudget_;
-    snapshot.column = column;
-    if (scope == JsonViewScope::Page) {
-        snapshot.rows = rows_;
-        snapshot.touched.reserve(rows_.size());
-        for (std::size_t index = 0; index < rows_.size(); ++index)
-            snapshot.touched.push_back(touchedRow(index));
-        snapshot.inserted = inserted_;
-        snapshot.resolved = resolved;
-    } else {
-        snapshot.rows.push_back(rows_[row]);
-        snapshot.touched.push_back(touchedRow(row));
-        snapshot.inserted.push_back(inserted_[row]);
-        for (const auto& [position, value] : resolved)
-            if (position.first == row &&
-                (scope != JsonViewScope::Cell || position.second == column))
-                snapshot.resolved.emplace(std::pair{0, position.second}, value);
-    }
-    return snapshot;
-}
-
-ResultTableModel::JsonViewEvaluation ResultTableModel::evaluateJsonView(JsonViewSnapshot snapshot) {
+JsonViewEvaluation renderJsonView(const JsonViewSnapshot& snapshot) {
     JsonViewEvaluation evaluation;
     if (snapshot.rows.empty() || snapshot.touched.size() != snapshot.rows.size() ||
         snapshot.inserted.size() != snapshot.rows.size()) {
@@ -144,5 +114,48 @@ ResultTableModel::JsonViewEvaluation ResultTableModel::evaluateJsonView(JsonView
     evaluation.json = fromRust(result.json);
     evaluation.error = fromRust(result.error);
     return evaluation;
+}
+
+CopyEvaluation renderCopy(const CopySnapshot& snapshot) {
+    CopyRequestDto request;
+    request.byte_budget = snapshot.byteBudget;
+    request.valid_unicode = true;
+    request.format = bridge_detail::toRust(snapshot.format);
+    request.driver = bridge_detail::toRust(snapshot.driver);
+    for (const auto& column : snapshot.columns)
+        request.columns.push_back(bridge_detail::toRust(column));
+    for (const auto& source : snapshot.sourceTables)
+        request.source_tables.push_back(bridge_detail::toRust(source));
+    for (const auto& row : snapshot.rows) {
+        CopyRowDto rowDto;
+        for (const auto& selected : row) {
+            CopyCellDto cellDto;
+            cellDto.selected = selected.has_value();
+            if (selected) {
+                cellDto.original =
+                    bridge_detail::cellDto(selected->original, false, &request.valid_unicode);
+                cellDto.has_resolved = selected->resolved.has_value();
+                if (selected->resolved)
+                    cellDto.resolved =
+                        bridge_detail::cellDto(*selected->resolved, false, &request.valid_unicode);
+                cellDto.inserted_omitted = selected->insertedOmitted;
+            }
+            rowDto.cells.push_back(std::move(cellDto));
+        }
+        request.rows.push_back(std::move(rowDto));
+    }
+    for (const auto& resolution : snapshot.resolutions) {
+        CopyResolutionDto resolutionDto;
+        resolutionDto.has_original = resolution.original.has_value();
+        if (resolution.original)
+            resolutionDto.original =
+                bridge_detail::cellDto(*resolution.original, false, &request.valid_unicode);
+        resolutionDto.resolved =
+            bridge_detail::cellDto(resolution.resolved, false, &request.valid_unicode);
+        request.resolutions.push_back(std::move(resolutionDto));
+    }
+    const auto result = render_copy_policy(std::move(request));
+    return {.text = bridge_detail::fromRust(result.text),
+            .error = bridge_detail::fromRust(result.error)};
 }
 }

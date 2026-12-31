@@ -116,9 +116,9 @@ void QueryWorkspace::appendJsonViewActions(QMenu& menu, const QPersistentModelIn
                 [cell = std::move(*cell), row = std::move(*row), cancelled]() mutable {
                     Evaluations result;
                     if (!cancelled->load(std::memory_order_relaxed))
-                        result.first = ResultTableModel::evaluateJsonView(std::move(cell));
+                        result.first = renderJsonView(std::move(cell));
                     if (!cancelled->load(std::memory_order_relaxed))
-                        result.second = ResultTableModel::evaluateJsonView(std::move(row));
+                        result.second = renderJsonView(std::move(row));
                     jsonMenuSlots().release();
                     return result;
                 }));
@@ -252,7 +252,7 @@ void QueryWorkspace::scheduleJsonViewEvaluation(bool afterDeferred) {
                 }
             });
     watcher->setFuture(QtConcurrent::run([snapshot = std::move(*snapshot)]() mutable {
-        return ResultTableModel::evaluateJsonView(std::move(snapshot));
+        return renderJsonView(std::move(snapshot));
     }));
 }
 void QueryWorkspace::openJsonView(JsonViewMode mode, int row, int column) {

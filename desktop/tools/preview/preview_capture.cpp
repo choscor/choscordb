@@ -1,6 +1,6 @@
 #include "tools/preview/preview_window.h"
 
-#include "bridge/rust_text.h"
+#include "bridge/preview_capture_file.h"
 
 #include "design_system/text/text.h"
 #include "design_system/theme_manager.h"
@@ -238,13 +238,10 @@ bool PreviewWindow::exportCapture(const QString& path, bool comparison, QSize lo
     QObject::connect(&watcher, &QFutureWatcher<std::pair<bool, QString>>::finished, &loop,
                      &QEventLoop::quit);
     QObject::connect(owner.data(), &QObject::destroyed, &loop, &QEventLoop::quit);
-    watcher.setFuture(QtConcurrent::run([path, png = std::move(png),
-                                         metadata = std::move(metadata)]() mutable {
-        const auto utf8 = path.toUtf8();
-        const auto result = write_preview_capture_file(
-            bridge_detail::utf8View(utf8), bridge_detail::byteView(png), std::move(metadata));
-        return std::pair<bool, QString>{result.png_written, bridge_detail::fromRust(result.error)};
-    }));
+    watcher.setFuture(
+        QtConcurrent::run([path, png = std::move(png), metadata = std::move(metadata)]() mutable {
+            return writePreviewCapture(path, png, std::move(metadata));
+        }));
     if (!watcher.isFinished())
         loop.exec(QEventLoop::ExcludeUserInputEvents);
     if (!owner)

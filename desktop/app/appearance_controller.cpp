@@ -122,8 +122,8 @@ AppearanceLayout AppearanceController::current() const {
         std::max(navigator_->width(), design::layoutMetrics().minimumNavigatorWidth));
     const auto sizes = workspace_->sizes();
     if (sizes.size() >= 2)
-        result.editorResultsSplit = appearance_editor_split(quint32(sizes[0]), quint32(sizes[1]),
-                                                            result.editorResultsSplit);
+        result.editorResultsSplit =
+            AppearanceSession::editorSplit(sizes[0], sizes[1], result.editorResultsSplit);
     result.navigatorVisible = sidebar_.visible->isChecked();
     result.sidebarTab = static_cast<quint8>(sidebar_.panels->currentIndex());
     result.resultColumnWidths = columnWidths_->user;

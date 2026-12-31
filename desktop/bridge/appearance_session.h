@@ -27,6 +27,10 @@ class AppearanceSession final {
         return appearance_session_failed(*session_, bridge_detail::utf8View(error.toUtf8()));
     }
 
+    static quint32 editorSplit(int editor, int results, quint32 current) {
+        return appearance_editor_split(quint32(editor), quint32(results), current);
+    }
+
   private:
     rust::Box<RustAppearanceSession> session_;
 };

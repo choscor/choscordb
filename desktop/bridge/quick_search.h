@@ -20,6 +20,7 @@ struct QuickSearchPlan {
 struct QuickSearchLimits {
     qsizetype editorRows = 0, recentObjects = 0, historyRows = 0;
 };
+int maxQuickSearchCharacters();
 struct QuickSearchStatus {
     bool editorIncomplete = false, historyIncomplete = false, historyClearing = false;
     bool historyEmpty = false, noResults = false, filtered = false, recordingOff = false;

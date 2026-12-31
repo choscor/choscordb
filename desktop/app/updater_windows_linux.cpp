@@ -1,9 +1,9 @@
-#include "app/application_data.h"
 #include "app/main_window.h"
-#include "app/update_metadata.h"
 #include "app/updater.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
-#include "bridge/rust_text.h"
+#include "bridge/update_flow.h"
+#include "bridge/update_session.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/dialog_sections/dialog_sections.h"
@@ -41,17 +41,6 @@ constexpr auto architecture = "x64";
 constexpr auto platform = "linux";
 constexpr auto architecture = "x86_64";
 #endif
-
-using bridge_detail::byteView;
-using bridge_detail::fromRust;
-using bridge_detail::utf8View;
-
-UpdateRecord recordFromDto(const UpdateRecordDto& dto) {
-    return {
-        fromRust(dto.version), QUrl(fromRust(dto.url)), qint64(dto.size),
-        QByteArray(reinterpret_cast<const char*>(dto.sha256.data()), qsizetype(dto.sha256.size())),
-        fromRust(dto.notes)};
-}
 
 QByteArray updatePublicKey() {
     return QByteArray::fromBase64(QByteArray(CHOSCORDB_UPDATE_PUBLIC_KEY));
@@ -114,11 +103,12 @@ class UpdateProgressDialog final : public DialogShell {
 class NativeUpdater final : public QObject {
   public:
     explicit NativeUpdater(MainWindow& window) : QObject(&window), window_(&window) {
-        const auto feedBase = QByteArray(CHOSCORDB_UPDATE_BASE_URL);
-        const auto repository = QByteArray(CHOSCORDB_UPDATE_REPOSITORY);
-        const auto key = updatePublicKey();
-        session_ = std::make_shared<rust::Box<RustUpdateSession>>(update_session_new(
-            utf8View(feedBase), byteView(key), platform, architecture, utf8View(repository)));
+        session_ = std::make_shared<UpdateSession>(
+            UpdateSource{.feedBase = CHOSCORDB_UPDATE_BASE_URL,
+                         .publicKey = updatePublicKey(),
+                         .platform = platform,
+                         .architecture = architecture,
+                         .repository = CHOSCORDB_UPDATE_REPOSITORY});
         consentDirectory_ = platformDataDirectory();
 #ifdef CHOSCORDB_TEST_UPDATER_MENU
         const auto testDataDirectory = qEnvironmentVariable("CHOSCORDB_TEST_UPDATE_DATA_DIR");
@@ -137,8 +127,7 @@ class NativeUpdater final : public QObject {
                            tr("The installer could not complete the upgrade. Your previous version "
                               "remains available. Please try again or install manually."));
             });
-            watcher->setFuture(
-                QtConcurrent::run([] { return update_take_windows_failure_marker(); }));
+            watcher->setFuture(QtConcurrent::run([] { return takeWindowsUpdateFailure(); }));
         });
 #endif
         auto* menu = window.findChild<QMenu*>(QStringLiteral("helpMenu"));
@@ -177,83 +166,82 @@ class NativeUpdater final : public QObject {
                 timer_.stop();
             }
         });
-        timer_.setInterval(std::chrono::seconds(update_check_interval_seconds()));
+        timer_.setInterval(updateCheckInterval());
         connect(&timer_, &QTimer::timeout, this, [this] { checkForUpdates(false); });
-        progressTimer_.setInterval(int(update_progress_poll_milliseconds()));
+        progressTimer_.setInterval(updateProgressPollInterval());
         connect(&progressTimer_, &QTimer::timeout, this, [this] {
             if (!progress_)
                 return;
-            const auto progress = update_session_progress(**session_);
-            if (progress.verifying) {
-                if (!showingVerification_) {
-                    showingVerification_ = true;
-                    progress_->setVerifying();
-                }
-            } else if (progress.total > 0 && !showingVerification_) {
-                progress_->setProgress(
-                    int(std::min<uint64_t>(999, progress.received * 1000 / progress.total)));
-            }
+            const auto progress = session_->progress();
+            if (progress.verifying)
+                showingVerification_ = true;
+            if (showingVerification_)
+                progress_->setVerifying();
+            else if (progress.permille)
+                progress_->setProgress(*progress.permille);
         });
         loadConsent();
     }
 
     ~NativeUpdater() override {
         auto session = std::move(session_);
-        update_session_cancel(**session);
+        session->cancel();
         (void)QtConcurrent::run(&consentPool_, [session = std::move(session)] { (void)session; });
     }
 
 #ifdef CHOSCORDB_TEST_UPDATER_MENU
     void markDownloadedReadyForTest() {
-        readyToInstall_ = true;
-        installAction_->setEnabled(true);
-        step(UpdaterEvent::Check);
-        step(UpdaterEvent::Staged);
+        step(UpdateFlow::Event::Check);
+        step(UpdateFlow::Event::Found);
+        flow_.download(QStringLiteral("99.0.0"));
+        flow_.downloaded(true, false);
+        showInstallAction();
     }
 #endif
 
   private:
-    bool step(UpdaterEvent event) {
-        const auto next = EngineAdapter::updaterTransition(state_, event);
-        if (next.allowed)
-            state_ = next.state;
+    UpdateFlow::Step step(UpdateFlow::Event event) {
+        auto result = flow_.step(event);
+        showFlow();
+        return result;
+    }
+    void showFlow() {
         if (status_ &&
-            EngineAdapter::updaterPresentation(state_).body != PanelBody::FailedPlaceholder)
+            EngineAdapter::updaterPresentation(flow_.state()).body != PanelBody::FailedPlaceholder)
             status_->setVisible(false);
-        return next.allowed;
+        showInstallAction();
+    }
+    void showInstallAction() {
+        if (installAction_)
+            installAction_->setEnabled(flow_.staged());
     }
     void presentFailure(const QString& detail) {
         const auto shown = EngineAdapter::updaterPresentation(UpdaterState::Failed, detail);
         if (status_) {
             status_->setText(shown.message);
-            status_->setVisible(shown.body == PanelBody::FailedPlaceholder);
+            status_->setVisible(flow_.state() == UpdaterState::Failed);
         }
         if (window_)
             showPresentationToast(window_, shown);
     }
-    void settleStaged() {
-        if (readyToInstall_)
-            step(UpdaterEvent::Staged);
-    }
-
     void loadConsent() {
         const auto directory = consentDirectory_;
-        auto* watcher = new QFutureWatcher<UpdateConsentDto>(this);
-        connect(watcher, &QFutureWatcher<UpdateConsentDto>::finished, this, [this, watcher] {
+        auto* watcher = new QFutureWatcher<SavedUpdateConsent>(this);
+        connect(watcher, &QFutureWatcher<SavedUpdateConsent>::finished, this, [this, watcher] {
             const auto result = watcher->result();
             watcher->deleteLater();
             if (!window_ || !automaticAction_)
                 return;
             automaticAction_->setEnabled(true);
-            if (!result.error.empty())
-                report(window_, tr("Automatic update checks"), fromRust(result.error));
-            if (result.has_value) {
-                persistedConsent_ = result.value;
+            if (!result.error.isEmpty())
+                report(window_, tr("Automatic update checks"), result.error);
+            if (result.value) {
+                consent_.loaded(*result.value);
                 const QSignalBlocker blocker(automaticAction_);
-                automaticAction_->setChecked(result.value);
-                if (result.value) {
+                automaticAction_->setChecked(*result.value);
+                if (*result.value) {
                     timer_.start();
-                    QTimer::singleShot(int(update_startup_check_delay_milliseconds()), this,
+                    QTimer::singleShot(updateStartupCheckDelay(), this,
                                        [this] { checkForUpdates(false); });
                 }
                 return;
@@ -273,59 +261,49 @@ class NativeUpdater final : public QObject {
             });
         });
         watcher->setFuture(QtConcurrent::run(&consentPool_, [directory] {
-            const auto path = directory.toUtf8();
 #ifdef CHOSCORDB_TEST_UPDATER_MENU
-            const auto legacyIni =
-                qEnvironmentVariable("CHOSCORDB_TEST_UPDATE_LEGACY_INI").toUtf8();
-            if (!legacyIni.isEmpty()) {
-                rust::Vec<rust::String> legacyPaths;
-                legacyPaths.push_back(
-                    rust::String(legacyIni.constData(), size_t(legacyIni.size())));
-                return update_consent_load_legacy_ini(utf8View(path), std::move(legacyPaths));
-            }
+            const auto legacyIni = qEnvironmentVariable("CHOSCORDB_TEST_UPDATE_LEGACY_INI");
+#else
+            const QString legacyIni;
 #endif
-            return update_consent_load_native(utf8View(path));
+            return loadUpdateConsent(directory, legacyIni);
         }));
     }
 
     void persistConsent(bool enabled) {
-        const auto generation = ++consentGeneration_;
+        const auto generation = consent_.begin();
         const auto directory = consentDirectory_;
-        auto* watcher = new QFutureWatcher<rust::String>(this);
-        connect(watcher, &QFutureWatcher<rust::String>::finished, this,
+        auto* watcher = new QFutureWatcher<QString>(this);
+        connect(watcher, &QFutureWatcher<QString>::finished, this,
                 [this, watcher, generation, enabled] {
                     const auto error = watcher->result();
                     watcher->deleteLater();
-                    if (error.empty()) {
-                        if (generation > persistedConsentGeneration_) {
-                            persistedConsentGeneration_ = generation;
-                            persistedConsent_ = enabled;
-                        }
-                    } else if (generation == consentGeneration_ && automaticAction_) {
-                        const QSignalBlocker blocker(automaticAction_);
-                        automaticAction_->setChecked(persistedConsent_);
-                        if (persistedConsent_)
-                            timer_.start();
-                        else
-                            timer_.stop();
-                        if (window_)
-                            report(window_, tr("Automatic update checks"), fromRust(error));
+                    if (error.isEmpty()) {
+                        consent_.saved(generation, enabled);
+                        return;
                     }
+                    const auto restored = consent_.failed(generation);
+                    if (!restored || !automaticAction_)
+                        return;
+                    const QSignalBlocker blocker(automaticAction_);
+                    automaticAction_->setChecked(*restored);
+                    if (*restored)
+                        timer_.start();
+                    else
+                        timer_.stop();
+                    if (window_)
+                        report(window_, tr("Automatic update checks"), error);
                 });
-        watcher->setFuture(QtConcurrent::run(&consentPool_, [directory, enabled] {
-            const auto path = directory.toUtf8();
-            return update_consent_save(utf8View(path), enabled);
-        }));
+        watcher->setFuture(QtConcurrent::run(
+            &consentPool_, [directory, enabled] { return saveUpdateConsent(directory, enabled); }));
     }
 
     void promptToInstall() {
-        if (!readyToInstall_ || !window_)
+        if (!flow_.staged() || !window_)
             return;
-        const auto message = record_ ? tr("Install ChoscorDB %1 and restart now? Open work will be "
-                                          "saved or confirmed before installation.")
-                                           .arg(record_->version)
-                                     : tr("Install the downloaded update and restart now? Open "
-                                          "work will be saved or confirmed before installation.");
+        const auto message = tr("Install ChoscorDB %1 and restart now? Open work will be saved or "
+                                "confirmed before installation.")
+                                 .arg(flow_.offeredVersion());
         if (ConfirmationDialog::confirm(window_, tr("Install update"), message,
                                         tr("Install and restart"),
                                         ConfirmationDialog::Consequence::Safe))
@@ -333,140 +311,104 @@ class NativeUpdater final : public QObject {
     }
 
     void checkForUpdates(bool manual) {
-        if (!step(UpdaterEvent::Check))
+        if (!step(UpdateFlow::Event::Check).allowed)
             return;
         manual_ = manual;
 #ifdef CHOSCORDB_TEST_UPDATER_MENU
         const auto testUrl = qEnvironmentVariable("CHOSCORDB_TEST_UPDATE_FEED_URL");
-        if (!testUrl.isEmpty()) {
-            const auto url = testUrl.toUtf8();
-            session_ = std::make_shared<rust::Box<RustUpdateSession>>(
-                update_session_new_failure_fixture(utf8View(url)));
-        }
+        if (!testUrl.isEmpty())
+            session_ = std::make_shared<UpdateSession>(testUrl);
 #endif
         const auto session = session_;
-        update_session_begin_check(**session);
-        const auto baseline =
-            readyToInstall_ && record_ ? record_->version : QCoreApplication::applicationVersion();
-        auto* watcher = new QFutureWatcher<UpdateCheckDto>(this);
-        connect(watcher, &QFutureWatcher<UpdateCheckDto>::finished, this, [this, watcher] {
+        session->beginCheck();
+        const auto baseline = flow_.baseline(QCoreApplication::applicationVersion());
+        auto* watcher = new QFutureWatcher<UpdateCheck>(this);
+        connect(watcher, &QFutureWatcher<UpdateCheck>::finished, this, [this, watcher] {
             const auto result = watcher->result();
             watcher->deleteLater();
-            if (!result.error.empty()) {
-                step(UpdaterEvent::Fail);
-                presentFailure(fromRust(result.error));
-                settleStaged();
+            if (!result.error.isEmpty()) {
+                step(UpdateFlow::Event::CheckFailed);
+                presentFailure(result.error);
                 return;
             }
-            if (!result.found) {
-                step(UpdaterEvent::NoUpdate);
-                settleStaged();
+            if (!result.record) {
+                step(UpdateFlow::Event::NothingFound);
                 if (manual_ && window_)
                     report(window_, tr("Updates"),
-                           EngineAdapter::updaterPresentation(state_).message);
+                           EngineAdapter::updaterPresentation(UpdaterState::UpToDate).message);
                 return;
             }
-            step(UpdaterEvent::Found);
+            step(UpdateFlow::Event::Found);
             if (!window_)
                 return;
-            const auto offered = recordFromDto(result.record);
             if (ConfirmationDialog::confirm(
-                    window_, tr("ChoscorDB %1 is available").arg(offered.version),
-                    tr("Release notes:\n%1\n\nDownload this update?").arg(offered.notes),
-                    tr("Download update"), ConfirmationDialog::Consequence::Safe)) {
-                if (readyToInstall_) {
-                    readyToInstall_ = false;
-                    installAction_->setEnabled(false);
-                }
-                record_ = offered;
-                download();
-            } else {
-                settleStaged();
-            }
+                    window_, tr("ChoscorDB %1 is available").arg(result.record->version),
+                    tr("Release notes:\n%1\n\nDownload this update?").arg(result.record->notes),
+                    tr("Download update"), ConfirmationDialog::Consequence::Safe))
+                download(*result.record);
+            else
+                step(UpdateFlow::Event::Declined);
         });
-        watcher->setFuture(QtConcurrent::run([session, baseline] {
-            const auto version = baseline.toUtf8();
-            return update_session_check(**session, utf8View(version));
-        }));
+        watcher->setFuture(
+            QtConcurrent::run([session, baseline] { return session->check(baseline); }));
     }
 
-    void download() {
-        if (!record_ || !window_ || !step(UpdaterEvent::Download))
+    void download(const UpdateRecord& record) {
+        if (!window_ || !flow_.download(record.version).allowed)
             return;
+        showFlow();
         showingVerification_ = false;
         auto* progress = new UpdateProgressDialog(window_);
         progress_ = progress;
         progress->open();
         connect(progress, &QDialog::rejected, this, [this, session = session_] {
-            if (step(UpdaterEvent::Cancel))
-                update_session_cancel(**session);
+            if (step(UpdateFlow::Event::Cancel).allowed)
+                session->cancel();
         });
         progressTimer_.start();
         const auto session = session_;
-        const auto appimage = QString::fromLocal8Bit(qgetenv("APPIMAGE"));
-        const auto invoked = QString::fromLocal8Bit(qgetenv("ARGV0"));
-        auto* watcher = new QFutureWatcher<UpdateDownloadDto>(this);
-        connect(watcher, &QFutureWatcher<UpdateDownloadDto>::finished, this, [this, watcher] {
-            progressTimer_.stop();
-            const auto result = watcher->result();
-            watcher->deleteLater();
-            const bool cancelled = state_ == UpdaterState::Cancelling;
-            if (cancelled && result.success) {
-                const auto session = session_;
-                auto* cleanup = new QFutureWatcher<void>(this);
-                connect(cleanup, &QFutureWatcher<void>::finished, this, [this, cleanup] {
-                    cleanup->deleteLater();
-                    step(UpdaterEvent::CancelSettled);
-                    finishDownload(false, {});
+        auto* watcher = new QFutureWatcher<UpdateDownload>(this);
+        connect(watcher, &QFutureWatcher<UpdateDownload>::finished, this,
+                [this, watcher, page = record.url] {
+                    progressTimer_.stop();
+                    const auto result = watcher->result();
+                    watcher->deleteLater();
+                    const auto end = flow_.downloaded(result.success, result.cancelled);
+                    showFlow();
+                    if (end == UpdateFlow::DownloadEnd::DiscardStaged) {
+                        auto* cleanup = new QFutureWatcher<void>(this);
+                        connect(cleanup, &QFutureWatcher<void>::finished, this, [this, cleanup] {
+                            cleanup->deleteLater();
+                            step(UpdateFlow::Event::Discarded);
+                            closeProgress();
+                        });
+                        cleanup->setFuture(
+                            QtConcurrent::run([session = session_] { session->discardStaged(); }));
+                        return;
+                    }
+                    closeProgress();
+                    if (end == UpdateFlow::DownloadEnd::Failed) {
+                        if (!result.stagingUnavailable)
+                            presentFailure(result.error);
+                        else if (window_)
+                            manualDownload(page);
+                    } else if (end == UpdateFlow::DownloadEnd::Ready) {
+                        promptToInstall();
+                    }
                 });
-                cleanup->setFuture(
-                    QtConcurrent::run([session] { update_session_discard_staged(**session); }));
-                return;
-            }
-            if (!result.success) {
-                if (cancelled || result.cancelled) {
-                    step(UpdaterEvent::Cancel);
-                    step(UpdaterEvent::CancelSettled);
-                    finishDownload(false, {});
-                    return;
-                }
-                step(UpdaterEvent::Fail);
-                finishDownload(false,
-                               result.staging_unavailable ? QString() : fromRust(result.error));
-                if (result.staging_unavailable && window_)
-                    manualDownload();
-                return;
-            }
-            step(UpdaterEvent::Downloaded);
-            finishDownload(true, {});
-            if (window_)
-                promptToInstall();
-        });
-        watcher->setFuture(QtConcurrent::run([session, appimage, invoked] {
-            const auto target = appimage.toUtf8(), invocation = invoked.toUtf8();
-            return update_session_download(**session, utf8View(target), utf8View(invocation));
-        }));
+        watcher->setFuture(QtConcurrent::run([session = session_] { return session->download(); }));
     }
 
-    void finishDownload(bool success, const QString& error) {
-        if (progress_) {
-            const QSignalBlocker blocker(progress_);
-            progress_->close();
-            progress_->deleteLater();
-            progress_ = nullptr;
-        }
-        if (!success) {
-            if (!error.isEmpty())
-                presentFailure(error);
-        } else {
-            readyToInstall_ = true;
-            installAction_->setEnabled(true);
-        }
-    }
-
-    void manualDownload() {
-        if (!record_)
+    void closeProgress() {
+        if (!progress_)
             return;
+        const QSignalBlocker blocker(progress_);
+        progress_->close();
+        progress_->deleteLater();
+        progress_ = nullptr;
+    }
+
+    void manualDownload(const QUrl& page) {
         if (ConfirmationDialog::confirm(
                 window_, tr("Manual update required"),
 #ifdef Q_OS_LINUX
@@ -477,14 +419,13 @@ class NativeUpdater final : public QObject {
                    "download page?"),
 #endif
                 tr("Open download page"), ConfirmationDialog::Consequence::Safe))
-            QDesktopServices::openUrl(record_->url);
+            QDesktopServices::openUrl(page);
     }
 
     void requestInstall() {
-        if (!readyToInstall_ || !record_ || !window_)
+        if (!window_)
             return;
-        const auto allowed = EngineAdapter::updaterTransition(state_, UpdaterEvent::Install);
-        if (!allowed.allowed) {
+        if (const auto allowed = step(UpdateFlow::Event::AskToInstall); !allowed.allowed) {
             presentFailure(allowed.error);
             return;
         }
@@ -492,19 +433,13 @@ class NativeUpdater final : public QObject {
         window_->requestUpdateRestart([this, window] {
             if (!window)
                 return;
-            const auto next = EngineAdapter::updaterTransition(state_, UpdaterEvent::Install);
-            if (!next.allowed) {
+            if (const auto next = step(UpdateFlow::Event::Install); !next.allowed) {
                 window->setEnabled(true);
                 presentFailure(next.error);
                 return;
             }
-            state_ = next.state;
-            const auto session = session_;
-            const auto appimage = QString::fromLocal8Bit(qgetenv("APPIMAGE"));
-            const auto invoked = QString::fromLocal8Bit(qgetenv("ARGV0"));
-            const auto parentPid = uint32_t(QCoreApplication::applicationPid());
-            auto* watcher = new QFutureWatcher<UpdateInstallDto>(this);
-            connect(watcher, &QFutureWatcher<UpdateInstallDto>::finished, this,
+            auto* watcher = new QFutureWatcher<UpdateInstall>(this);
+            connect(watcher, &QFutureWatcher<UpdateInstall>::finished, this,
                     [this, watcher, window] {
                         const auto result = watcher->result();
                         watcher->deleteLater();
@@ -512,22 +447,17 @@ class NativeUpdater final : public QObject {
                             qApp->quit();
                             return;
                         }
-                        step(UpdaterEvent::Fail);
-                        if (result.invalid_package) {
-                            readyToInstall_ = false;
-                            installAction_->setEnabled(false);
-                        }
-                        settleStaged();
+                        step(result.invalidPackage ? UpdateFlow::Event::PackageRejected
+                                                   : UpdateFlow::Event::InstallFailed);
                         if (!window)
                             return;
                         window->setEnabled(true);
-                        presentFailure(fromRust(result.error));
+                        presentFailure(result.error);
                     });
-            watcher->setFuture(QtConcurrent::run([session, appimage, invoked, parentPid] {
-                const auto target = appimage.toUtf8(), invocation = invoked.toUtf8();
-                return update_session_install(**session, utf8View(target), utf8View(invocation),
-                                              parentPid);
-            }));
+            watcher->setFuture(
+                QtConcurrent::run([session = session_, pid = QCoreApplication::applicationPid()] {
+                    return session->install(pid);
+                }));
         });
     }
 
@@ -536,19 +466,15 @@ class NativeUpdater final : public QObject {
     QPointer<QAction> automaticAction_;
     QPointer<QAction> status_;
     QPointer<UpdateProgressDialog> progress_;
-    std::shared_ptr<rust::Box<RustUpdateSession>> session_;
+    std::shared_ptr<UpdateSession> session_;
     QThreadPool consentPool_;
     QString consentDirectory_;
     QTimer timer_;
     QTimer progressTimer_;
-    std::optional<UpdateRecord> record_;
     bool manual_ = false;
-    UpdaterState state_ = UpdaterState::Idle;
-    bool readyToInstall_ = false;
+    UpdateFlow flow_;
+    UpdateConsentState consent_;
     bool showingVerification_ = false;
-    bool persistedConsent_ = false;
-    quint64 consentGeneration_ = 0;
-    quint64 persistedConsentGeneration_ = 0;
 };
 }
 
@@ -568,24 +494,15 @@ void installNativeUpdaterForTest(MainWindow& window, bool downloadedReady) {
 
 int runNativeUpdateHelper(const QStringList& arguments) {
 #ifdef Q_OS_LINUX
-    rust::Vec<rust::String> values;
-    values.reserve(size_t(arguments.size()));
-    for (const auto& argument : arguments)
-        values.push_back(bridge_detail::toRust(argument));
-    const auto key = updatePublicKey();
-    const auto version = QCoreApplication::applicationVersion().toUtf8();
-    const auto repo = QByteArray(CHOSCORDB_UPDATE_REPOSITORY);
-    const auto target = QString::fromLocal8Bit(qgetenv("APPIMAGE")).toUtf8();
-    const auto invoked = QString::fromLocal8Bit(qgetenv("ARGV0")).toUtf8();
     const auto result =
-        update_run_linux_helper(std::move(values), byteView(key), utf8View(version), utf8View(repo),
-                                utf8View(target), utf8View(invoked));
+        runLinuxUpdateHelper(arguments, updatePublicKey(), QCoreApplication::applicationVersion(),
+                             CHOSCORDB_UPDATE_REPOSITORY);
     if (result.success)
         return 0;
-    if (!result.manual_url.empty())
-        offerManualUpdate(QUrl(fromRust(result.manual_url)), fromRust(result.error));
+    if (!result.manualUrl.isEmpty())
+        offerManualUpdate(result.manualUrl, result.error);
     else
-        report(nullptr, QObject::tr("Update could not be installed"), fromRust(result.error));
+        report(nullptr, QObject::tr("Update could not be installed"), result.error);
     return 1;
 #else
     Q_UNUSED(arguments)

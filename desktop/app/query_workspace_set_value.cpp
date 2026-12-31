@@ -1,9 +1,9 @@
 #include "app/query_workspace.h"
 #include "app/query_workspace_p.h"
+#include "bridge/document_io.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "models/result_table_model.h"
-#include "widgets/document_io/document_io.h"
 
 #include <QAction>
 #include <QClipboard>

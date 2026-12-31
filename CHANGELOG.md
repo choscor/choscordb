@@ -29,6 +29,7 @@
 - A read-only connection to MySQL or MariaDB now also rejects a statement that hides a write in an executable comment.
 - A read-only connection now also rejects a query that moves a sequence forward or runs an administrative function of MySQL.
 - You can now import connections from TablePlus, DBeaver and DataGrip, with their folders, SSH and SSL settings. An encrypted TablePlus export opens with its password. Before the import, the app says which passwords you must enter again.
+- Previous in Value detail now goes back a full part from the last part. Before, it went back only by the length of the last part.
 
 ## [0.3.1]
 
