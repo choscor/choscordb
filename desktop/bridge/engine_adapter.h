@@ -276,6 +276,13 @@ struct GridEditState {
     TransactionPhase transaction = TransactionPhase::Inactive;
     bool operator==(const GridEditState&) const = default;
 };
+struct AppliedChanges {
+    bool shown = false, connected = false, busy = false, staged = false, transactionActive = false;
+};
+struct GridUndoRule {
+    bool offered = false;
+    QString refusal;
+};
 enum class GridEditNote : uint8_t { PlanUnfinished, WorkspaceClosed, ReadOnly };
 enum class SshTrustNote : uint8_t {
     Inspecting,
@@ -296,6 +303,7 @@ enum class GridEditEvent : uint8_t {
     ApplyFailed,
     ApplyUnknown,
     Discard,
+    Undo,
     Begin,
     Commit,
     Rollback,
@@ -729,6 +737,7 @@ class EngineAdapter final : public QObject {
     static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }
+    static GridUndoRule gridUndoRule(const AppliedChanges& applied);
     static QString gridEditNote(GridEditNote note);
     static QString changeCountText(quint64 count);
     static QString counted(quint64 count, const QString& one);

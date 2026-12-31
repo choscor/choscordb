@@ -1,6 +1,6 @@
 use choscordb_core::grid_edit_machine::{
-    EditPhase, GridEditEvent, GridEditState, TransactionPhase, change_count_text,
-    pending_changes_text, present, step,
+    AppliedChanges, EditPhase, GridEditEvent, GridEditState, TransactionPhase, change_count_text,
+    pending_changes_text, present, step, undo_rule,
 };
 use choscordb_driver_api::{EDITS_NEED_NO_TRANSACTION, Tone};
 
@@ -105,4 +105,55 @@ fn the_unsaved_changes_text_gives_the_total_and_only_the_kinds_that_exist() {
     assert_eq!(change_count_text(0), "No changes yet");
     assert_eq!(change_count_text(1), "1 change");
     assert_eq!(change_count_text(4), "4 changes");
+}
+
+fn every_applied_changes() -> impl Iterator<Item = AppliedChanges> {
+    (0u8..32).map(|bits| AppliedChanges {
+        shown: bits & 1 != 0,
+        connected: bits & 2 != 0,
+        busy: bits & 4 != 0,
+        staged: bits & 8 != 0,
+        transaction_active: bits & 16 != 0,
+    })
+}
+
+#[test]
+fn an_undo_names_the_first_thing_that_blocks_it() {
+    for applied in every_applied_changes() {
+        let expected = if !applied.connected || applied.busy {
+            Some("Finish the active work, then undo the applied changes.")
+        } else if applied.staged {
+            Some("Apply or discard the staged changes, then undo.")
+        } else if applied.transaction_active {
+            Some(EDITS_NEED_NO_TRANSACTION)
+        } else {
+            None
+        };
+        assert_eq!(undo_rule(applied).refusal, expected, "{applied:?}");
+    }
+}
+
+#[test]
+fn an_undo_is_offered_only_for_the_shown_live_connection_without_staged_changes() {
+    for applied in every_applied_changes() {
+        let expected = applied.shown && applied.connected && !applied.staged;
+        assert_eq!(undo_rule(applied).offered, expected, "{applied:?}");
+    }
+}
+
+#[test]
+fn an_undo_starts_with_a_review_and_a_declined_undo_leaves_nothing_pending() {
+    let idle = |edits| state(edits, TransactionPhase::Inactive);
+    let undo = |edits| step(&idle(edits), &GridEditEvent::Undo).ok();
+    for edits in [EditPhase::Clean, EditPhase::Pending, EditPhase::Failed] {
+        assert_eq!(undo(edits), Some(idle(EditPhase::Reviewing)));
+    }
+    assert_eq!(undo(EditPhase::Applying), None);
+    assert_eq!(undo(EditPhase::Unknown), None);
+    assert_eq!(
+        step(&idle(EditPhase::Reviewing), &GridEditEvent::Discard),
+        Ok(idle(EditPhase::Clean))
+    );
+    let open = state(EditPhase::Clean, TransactionPhase::Active);
+    assert!(step(&open, &GridEditEvent::Undo).is_err());
 }

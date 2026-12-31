@@ -299,6 +299,7 @@ class QueryWorkspace final : public QObject {
                               const std::function<bool()>& current);
     void applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits);
     void undoAppliedEdits();
+    [[nodiscard]] GridUndoRule undoRule(quint64 connection) const;
     [[nodiscard]] bool canUndoAppliedEdits() const;
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);

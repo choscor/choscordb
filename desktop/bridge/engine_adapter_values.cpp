@@ -486,6 +486,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Applied);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyFailed);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyUnknown);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Discard);
+CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Undo);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Begin);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Commit);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Rollback);
@@ -674,6 +675,11 @@ RowStatus EngineAdapter::rowStatus(RowStatusCause cause, const QString& detail) 
     if (const auto found = cache.constFind(cause); found != cache.cend())
         return *found;
     return *cache.insert(cause, load());
+}
+GridUndoRule EngineAdapter::gridUndoRule(const AppliedChanges& applied) {
+    const auto rule = grid_undo_rule({applied.shown, applied.connected, applied.busy,
+                                      applied.staged, applied.transactionActive});
+    return {rule.offered, fromRust(rule.refusal)};
 }
 QString EngineAdapter::gridEditNote(GridEditNote note) {
     return fromRust(grid_edit_note(static_cast<GridEditNoteDto>(note)));

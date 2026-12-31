@@ -694,6 +694,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::ApplyFailed => GridEditEvent::ApplyFailed,
         D::ApplyUnknown => GridEditEvent::ApplyUnknown,
         D::Discard => GridEditEvent::Discard,
+        D::Undo => GridEditEvent::Undo,
         D::Begin => GridEditEvent::Begin,
         D::Commit => GridEditEvent::Commit,
         D::Rollback => GridEditEvent::Rollback,
@@ -770,6 +771,20 @@ pub fn updater_presentation(state: ffi::UpdaterStateDto, detail: &str) -> ffi::P
     match updater_state(state) {
         Ok(state) => presentation(updater_machine::present(&state, detail)),
         Err(error) => invalid(error),
+    }
+}
+
+pub fn grid_undo_rule(applied: ffi::AppliedChangesDto) -> ffi::GridUndoRuleDto {
+    let rule = grid_edit_machine::undo_rule(grid_edit_machine::AppliedChanges {
+        shown: applied.shown,
+        connected: applied.connected,
+        busy: applied.busy,
+        staged: applied.staged,
+        transaction_active: applied.transaction_active,
+    });
+    ffi::GridUndoRuleDto {
+        offered: rule.offered,
+        refusal: rule.refusal.unwrap_or_default().to_owned(),
     }
 }
 

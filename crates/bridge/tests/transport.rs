@@ -1431,6 +1431,35 @@ fn open_transactions_explain_which_actions_wait_for_commit() {
 }
 
 #[test]
+fn the_undo_of_applied_changes_crosses_the_bridge_with_its_refusal() {
+    let live = ffi::AppliedChangesDto {
+        shown: true,
+        connected: true,
+        ..Default::default()
+    };
+    let free = grid_undo_rule(live);
+    assert!(free.offered && free.refusal.is_empty());
+    let staged = grid_undo_rule(ffi::AppliedChangesDto {
+        staged: true,
+        ..live
+    });
+    assert!(!staged.offered);
+    assert_eq!(
+        staged.refusal,
+        "Apply or discard the staged changes, then undo."
+    );
+    let transaction = grid_undo_rule(ffi::AppliedChangesDto {
+        transaction_active: true,
+        ..live
+    });
+    assert!(transaction.offered);
+    assert_eq!(
+        transaction.refusal,
+        transaction_guard_policy(true).apply_edits
+    );
+}
+
+#[test]
 fn list_filters_match_labels_through_the_core_filter() {
     let filter = text_filter_query(" Order ");
     assert!(!text_filter_blank(&filter));

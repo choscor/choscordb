@@ -400,6 +400,15 @@ impl AfterFault for ffi::TransactionGuardDto {
     }
 }
 
+impl AfterFault for ffi::GridUndoRuleDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            offered: false,
+            refusal: fault.message,
+        }
+    }
+}
+
 impl AfterFault for ffi::ClosingQuestionDto {
     fn after_fault(fault: Fault) -> Self {
         Self {

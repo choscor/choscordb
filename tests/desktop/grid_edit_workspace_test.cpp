@@ -12,6 +12,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "dialog_layout_guard.h"
 #include "dialog_sections_checks.h"
+#include "grid_review_checks.h"
 #include "held_thread_pool.h"
 #include "menu_actions.h"
 #include "models/result_table_model.h"
@@ -139,50 +140,6 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(model->index(1, 1).data(choscordb::design::CellNullRole).toBool());
     }
 
-    static QString answerDialog(const std::function<void()>& press, const QString& choice = {}) {
-        QString seen;
-        QTimer poll;
-        QObject::connect(&poll, &QTimer::timeout, [&] {
-            auto* dialog =
-                qobject_cast<QDialog*>(choscordb::design::DialogPresentation::activeDialog());
-            if (!dialog || !seen.isEmpty())
-                return;
-            if (auto* review = dialog->findChild<QPlainTextEdit*>("gridEditReview")) {
-                seen = review->objectName();
-                dialog->reject();
-                return;
-            }
-            auto* box = qobject_cast<QMessageBox*>(dialog);
-            seen = box ? box->text() : dialog->objectName();
-            if (box)
-                for (auto* button : box->buttons())
-                    if (button->text() == choice) {
-                        button->click();
-                        return;
-                    }
-            dialog->reject();
-        });
-        poll.start(10);
-        press();
-        if (!QTest::qWaitFor([&] { return !seen.isEmpty(); }, 1000))
-            return {};
-        return seen;
-    }
-    static void acceptReview(const QString& name, const std::function<void()>& press) {
-        bool accepted = false;
-        QTimer poll;
-        QObject::connect(&poll, &QTimer::timeout, [&] {
-            auto* dialog = choscordb::design::DialogPresentation::activeDialog();
-            auto* accept = dialog ? dialog->findChild<QPushButton*>(name + "Apply") : nullptr;
-            if (accepted || !accept)
-                return;
-            accepted = true;
-            accept->click();
-        });
-        poll.start(10);
-        press();
-        QTRY_VERIFY(accepted);
-    }
     static void checkEditAndDiscardKeys(QTableView* grid) {
         auto* model = editablePage(grid);
         QVERIFY(model);
@@ -305,16 +262,7 @@ class GridEditWorkspaceTest : public QObject {
         auto* editor = qobject_cast<choscordb::SqlEditor*>(
             window.findChild<QTabWidget*>("editorTabs")->currentWidget());
         auto* run = window.findChild<QAction*>("runStatement");
-        auto* messages = window.findChild<QPlainTextEdit*>("queryMessages");
-        for (const auto* statement :
-             {"CREATE TABLE keyed_rows (id INTEGER PRIMARY KEY, name TEXT);",
-              "INSERT INTO keyed_rows VALUES (1, 'before');"}) {
-            QTRY_VERIFY(run->isEnabled());
-            messages->clear();
-            editor->setText(statement);
-            run->trigger();
-            QTRY_VERIFY(messages->toPlainText().contains("Completed"));
-        }
+        createKeyedRows(window, editor);
         QTRY_VERIFY(run->isEnabled());
         auto* save = window.findChild<QAction*>("saveSql");
         QVERIFY(save);
@@ -326,20 +274,10 @@ class GridEditWorkspaceTest : public QObject {
         QCOMPARE(saved.count(), 1);
         choscordb::ObjectExplorer explorer(sql->adapter());
         auto& data = *new choscordb::ObjectDataWorkspace(sql);
-        explorer.installDataWidget(&data);
-        connect(&explorer, &choscordb::ObjectExplorer::dataRequested, &data,
-                &choscordb::ObjectDataWorkspace::openObject);
-        explorer.restoreObject(editor->connectionTarget().value_or(0), R"(["main","keyed_rows"])",
-                               "keyed_rows", "table");
-        explorer.selectPane(5);
-        explorer.resize(960, 640);
-        explorer.show();
-        explorer.activateRestoredObject();
+        openKeyedRows(explorer, data, *editor);
         auto* grid = data.findChild<QTableView*>("objectDataResults");
         auto* model = grid->model();
-        QTRY_COMPARE(model->rowCount(), 1);
         const auto cell = model->index(0, 1);
-        QTRY_VERIFY(model->flags(cell) & Qt::ItemIsEditable);
         focusGrid(grid);
         const auto applyKey = [grid] {
             QTest::keyClick(grid, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
