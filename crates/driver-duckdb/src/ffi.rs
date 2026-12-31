@@ -1,7 +1,7 @@
+use crate::library::VerifiedEngine;
 use libloading::{Library, Symbol};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ops::Range;
-use std::path::Path;
 use std::ptr;
 use std::sync::Arc;
 
@@ -164,10 +164,10 @@ fn c_text(text: &str) -> Result<CString, String> {
 }
 
 impl Api {
-    pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        // SAFETY: the caller verified the content of this file against the pinned
-        // DuckDB release, whose initializers have no precondition.
-        let library = unsafe { Library::new(path) }.map_err(|error| error.to_string())?;
+    pub(crate) fn load(engine: &VerifiedEngine) -> Result<Self, String> {
+        // SAFETY: the content of a verified engine matches the pinned DuckDB release,
+        // whose initializers have no precondition.
+        let library = unsafe { Library::new(engine.path()) }.map_err(|error| error.to_string())?;
         let mut api = Self::bind(library)?;
         // SAFETY: the function takes no argument and returns an owned handle.
         api.cache = unsafe { (api.create_instance_cache)() };
@@ -303,7 +303,7 @@ pub(crate) enum Native {
     Interval,
     Uuid,
     Null,
-    Enum(Vec<String>),
+    Enum(Arc<[String]>),
     List(Box<ColumnType>),
     Array(Box<ColumnType>, u64),
     Map(Box<ColumnType>, Box<ColumnType>),
@@ -794,7 +794,76 @@ impl Answer {
     }
 }
 
+enum Layout {
+    Boolean,
+    TinyInt,
+    SmallInt,
+    Integer,
+    BigInt,
+    UTinyInt,
+    USmallInt,
+    UInteger,
+    UBigInt,
+    HugeInt,
+    UHugeInt,
+    Float,
+    Double,
+    Bytes,
+    Interval,
+    Enum(Arc<[String]>),
+    Entries,
+    Array(usize),
+    Struct,
+    Union,
+    Unreadable,
+}
+
+impl Layout {
+    fn of(native: &Native) -> Self {
+        match native {
+            Native::Boolean => Self::Boolean,
+            Native::TinyInt => Self::TinyInt,
+            Native::SmallInt => Self::SmallInt,
+            Native::Integer | Native::Date => Self::Integer,
+            Native::BigInt
+            | Native::Time
+            | Native::TimeNs
+            | Native::Timestamp
+            | Native::TimestampS
+            | Native::TimestampMs
+            | Native::TimestampNs
+            | Native::TimestampTz
+            | Native::TimestampTzNs => Self::BigInt,
+            Native::UTinyInt => Self::UTinyInt,
+            Native::USmallInt => Self::USmallInt,
+            Native::UInteger => Self::UInteger,
+            Native::UBigInt | Native::TimeTz => Self::UBigInt,
+            Native::HugeInt | Native::Uuid => Self::HugeInt,
+            Native::UHugeInt => Self::UHugeInt,
+            Native::Float => Self::Float,
+            Native::Double => Self::Double,
+            Native::Decimal { width, .. } => match width {
+                0..=4 => Self::SmallInt,
+                5..=9 => Self::Integer,
+                10..=18 => Self::BigInt,
+                _ => Self::HugeInt,
+            },
+            Native::Varchar | Native::Blob | Native::Bit | Native::Bignum | Native::Geometry => {
+                Self::Bytes
+            }
+            Native::Interval => Self::Interval,
+            Native::Enum(labels) => Self::Enum(labels.clone()),
+            Native::List(_) | Native::Map(..) => Self::Entries,
+            Native::Array(_, size) => Self::Array(*size as usize),
+            Native::Struct(_) => Self::Struct,
+            Native::Union(_) => Self::Union,
+            Native::Null | Native::Other(_) => Self::Unreadable,
+        }
+    }
+}
+
 pub(crate) struct Vector {
+    layout: Layout,
     data: *const c_void,
     validity: *const u64,
     rows: usize,
@@ -844,6 +913,7 @@ impl Api {
                 _ => Vec::new(),
             };
             Vector {
+                layout: Layout::of(native),
                 data: (self.vector_get_data)(vector).cast_const(),
                 validity: (self.vector_get_validity)(vector).cast_const(),
                 rows,
@@ -924,7 +994,7 @@ impl RawInterval {
 }
 
 impl Vector {
-    pub(crate) fn cell<'a>(&'a self, native: &'a Native, row: usize) -> Cell<'a> {
+    pub(crate) fn cell(&self, row: usize) -> Cell<'_> {
         if row >= self.rows {
             return Cell::Unreadable;
         }
@@ -934,11 +1004,10 @@ impl Vector {
         if !valid {
             return Cell::Null;
         }
-        match native {
-            Native::Struct(_) => return Cell::Fields(&self.children),
-            Native::Union(_) => return self.member(row),
-            Native::Array(_, size) => {
-                let size = *size as usize;
+        match &self.layout {
+            Layout::Struct => return Cell::Fields(&self.children),
+            Layout::Union => return self.member(row),
+            Layout::Array(size) => {
                 return self
                     .children
                     .first()
@@ -952,44 +1021,26 @@ impl Vector {
         if self.data.is_null() {
             return Cell::Unreadable;
         }
-        // SAFETY: the row is in range, and the C header fixes the element type of
-        // each logical type that this function reads.
+        // SAFETY: the row is in range, and the layout comes from the logical type of
+        // this vector, whose element type the C header fixes.
         unsafe {
-            match native {
-                Native::Boolean => Cell::Boolean(self.at::<u8>(row) != 0),
-                Native::TinyInt => Cell::Integer(self.at::<i8>(row).into()),
-                Native::SmallInt => Cell::Integer(self.at::<i16>(row).into()),
-                Native::Integer | Native::Date => Cell::Integer(self.at::<i32>(row).into()),
-                Native::BigInt
-                | Native::Time
-                | Native::TimeNs
-                | Native::Timestamp
-                | Native::TimestampS
-                | Native::TimestampMs
-                | Native::TimestampNs
-                | Native::TimestampTz
-                | Native::TimestampTzNs => Cell::Integer(self.at::<i64>(row).into()),
-                Native::UTinyInt => Cell::Integer(self.at::<u8>(row).into()),
-                Native::USmallInt => Cell::Integer(self.at::<u16>(row).into()),
-                Native::UInteger => Cell::Integer(self.at::<u32>(row).into()),
-                Native::UBigInt | Native::TimeTz => Cell::Integer(self.at::<u64>(row).into()),
-                Native::HugeInt | Native::Uuid => Cell::Integer(self.huge(row)),
-                Native::UHugeInt => Cell::Unsigned(self.huge(row).cast_unsigned()),
-                Native::Float => Cell::Float(self.at::<f32>(row)),
-                Native::Double => Cell::Double(self.at::<f64>(row)),
-                Native::Decimal { width, .. } => Cell::Integer(match width {
-                    0..=4 => self.at::<i16>(row).into(),
-                    5..=9 => self.at::<i32>(row).into(),
-                    10..=18 => self.at::<i64>(row).into(),
-                    _ => self.huge(row),
-                }),
-                Native::Varchar
-                | Native::Blob
-                | Native::Bit
-                | Native::Bignum
-                | Native::Geometry => Cell::Bytes(self.bytes(row)),
-                Native::Interval => self.at::<RawInterval>(row).cell(),
-                Native::Enum(labels) => {
+            match &self.layout {
+                Layout::Boolean => Cell::Boolean(self.at::<u8>(row) != 0),
+                Layout::TinyInt => Cell::Integer(self.at::<i8>(row).into()),
+                Layout::SmallInt => Cell::Integer(self.at::<i16>(row).into()),
+                Layout::Integer => Cell::Integer(self.at::<i32>(row).into()),
+                Layout::BigInt => Cell::Integer(self.at::<i64>(row).into()),
+                Layout::UTinyInt => Cell::Integer(self.at::<u8>(row).into()),
+                Layout::USmallInt => Cell::Integer(self.at::<u16>(row).into()),
+                Layout::UInteger => Cell::Integer(self.at::<u32>(row).into()),
+                Layout::UBigInt => Cell::Integer(self.at::<u64>(row).into()),
+                Layout::HugeInt => Cell::Integer(self.huge(row)),
+                Layout::UHugeInt => Cell::Unsigned(self.huge(row).cast_unsigned()),
+                Layout::Float => Cell::Float(self.at::<f32>(row)),
+                Layout::Double => Cell::Double(self.at::<f64>(row)),
+                Layout::Bytes => Cell::Bytes(self.bytes(row)),
+                Layout::Interval => self.at::<RawInterval>(row).cell(),
+                Layout::Enum(labels) => {
                     let position = match labels.len() {
                         0..=0xFF => self.at::<u8>(row).into(),
                         0x100..=0xFFFF => self.at::<u16>(row).into(),
@@ -999,12 +1050,10 @@ impl Vector {
                         .get(position)
                         .map_or(Cell::Unreadable, |label| Cell::Bytes(label.as_bytes()))
                 }
-                Native::List(_) | Native::Map(..) => self.entries(self.at(row)),
-                Native::Null
-                | Native::Struct(_)
-                | Native::Union(_)
-                | Native::Array(..)
-                | Native::Other(_) => Cell::Unreadable,
+                Layout::Entries => self.entries(self.at(row)),
+                Layout::Array(_) | Layout::Struct | Layout::Union | Layout::Unreadable => {
+                    Cell::Unreadable
+                }
             }
         }
     }
@@ -1026,7 +1075,7 @@ impl Vector {
         let Some((tag, members)) = self.children.split_first() else {
             return Cell::Unreadable;
         };
-        let Cell::Integer(tag) = tag.cell(&Native::UTinyInt, row) else {
+        let Cell::Integer(tag) = tag.cell(row) else {
             return Cell::Unreadable;
         };
         usize::try_from(tag)

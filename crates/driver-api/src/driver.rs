@@ -58,6 +58,14 @@ impl MetadataProperty {
     pub fn flag(name: &str, value: bool) -> Self {
         Self::available(name, Self::flag_text(value))
     }
+    pub fn unavailable(name: &str, reason: &str) -> Self {
+        Self {
+            name: name.into(),
+            value: String::new(),
+            availability: MetadataAvailability::Unavailable,
+            reason: reason.into(),
+        }
+    }
     pub fn available(name: &str, value: impl ToString) -> Self {
         Self {
             name: name.into(),
@@ -66,6 +74,15 @@ impl MetadataProperty {
             reason: String::new(),
         }
     }
+}
+pub fn column_inspection(column: &Column) -> Vec<MetadataProperty> {
+    vec![
+        MetadataProperty::available("Type", &column.database_type),
+        column.nullable.map_or_else(
+            || MetadataProperty::unavailable("Nullable", "The driver cannot determine nullability"),
+            |nullable| MetadataProperty::flag("Nullable", nullable),
+        ),
+    ]
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SchemaObject {

@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/navigator_rules.h"
 #include "models/navigator_model.h"
 #include "widgets/filter_field/filter_field.h"
 #include <QHash>
@@ -85,9 +86,9 @@ class NavigatorController final : public QObject {
                                 std::optional<quint64> connection = std::nullopt, int delayMs = 0);
     void cancelQuickObjectSearch();
     QList<QuickObjectResult> quickObjectResults() const { return quickObjectResults_; }
-    QString quickObjectSearchStatus() const { return quickObjectStatus_; }
-    bool quickObjectSearchIncomplete() const { return quickObjectIncomplete_; }
-    bool quickObjectSearching() const { return quickObjectSearching_; }
+    QString quickObjectSearchStatus() const { return quickObjectSummary_.message; }
+    bool quickObjectSearchIncomplete() const { return quickObjectSummary_.incomplete; }
+    bool quickObjectSearching() const { return quickObjectSummary_.searching; }
     void setDriverResolver(std::function<QString(quint64)> resolver);
     void setPinStateResolver(std::function<std::optional<bool>(const QModelIndex&)> resolver);
     void setShowSystemSchemas(bool show);
@@ -154,21 +155,18 @@ class NavigatorController final : public QObject {
     std::function<QString(quint64)> driverResolver_;
     std::function<std::optional<bool>(const QModelIndex&)> pinStateResolver_;
     quint64 searchGeneration_ = 0;
-    int searchRequests_ = 0;
+    std::optional<NavigatorSearch> search_;
     bool searchPending_ = false;
     quint64 searchPendingConnection_ = 0;
     QPersistentModelIndex searchPendingIndex_;
     quint64 searchPendingToken_ = 0;
-    QString searchError_;
     struct SearchEntry {
         QPersistentModelIndex index;
-        bool expandOnly = false;
+        bool resumed = false;
     };
     std::vector<SearchEntry> searchStack_;
     std::vector<QPersistentModelIndex> searchMatches_;
     quint64 searchStateGeneration_ = 0;
-    int searchVisited_ = 0;
-    bool searchIncomplete_ = false;
     bool searchFinished_ = false;
     struct UserLoad {
         quint64 connection = 0;
@@ -179,8 +177,6 @@ class NavigatorController final : public QObject {
         searchStack_.clear();
         searchMatches_.clear();
         searchStateGeneration_ = 0;
-        searchVisited_ = 0;
-        searchIncomplete_ = false;
         searchFinished_ = false;
     }
     void searchRequestFinished(bool accepted, bool failed, const QString& error = {});
@@ -192,18 +188,19 @@ class NavigatorController final : public QObject {
     void revealSearchMatches();
     bool matchesSearchRequest(quint64 connection, const QString& parent, quint64 token) const;
     QList<QuickObjectResult> quickObjectResults_;
-    QString quickObjectStatus_;
-    QString quickObjectQuery_;
+    std::optional<NavigatorSearch> quickObjectSearch_;
+    NavigatorSearchSummary quickObjectSummary_;
     quint64 quickObjectGeneration_ = 0;
     quint64 quickObjectConnection_ = 0;
-    bool quickObjectConnectionValid_ = false;
-    int quickObjectRequests_ = 0;
-    bool quickObjectIncomplete_ = false;
-    bool quickObjectSearching_ = false;
     bool quickObjectAwaiting_ = false;
     const QList<quint64>& visibleConnections() const;
     void advanceSearch(quint64 generation, bool resume = false);
     void advanceQuickObjectSearch(quint64 generation);
+    void advanceQuickObjectSearchLater(int delayMs);
+    void rescanQuickObjects();
+    QModelIndex childWithId(const QModelIndex& parent, const QString& id) const;
+    ObjectLookupParent lookupParent(const QModelIndex& parent, bool visible) const;
+    static std::optional<ObjectIdentity> lookupIdentity(const QModelIndex& child);
     bool
     lookupObject(quint64 connection, const QStringList& ancestryIds, const QString& objectId,
                  const QString& kind, const QString& qualifiedName, const QString& relationSubtype,

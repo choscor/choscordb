@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 825,
+    "event lines": 823,
     "profile lines": 113
   },
   "crates/bridge/src/lib.rs": {
@@ -183,7 +183,7 @@
     "result_cells lines": 63
   },
   "crates/driver-duckdb/src/ffi.rs": {
-    "Vector::cell lines": 84
+    "Vector::cell lines": 63
   },
   "crates/driver-mssql/src/editing.rs": {
     "result_cells lines": 68
@@ -386,13 +386,9 @@
     "MainWindow::connectWorkspace lines": 425
   },
   "desktop/app/navigator_controller.cpp": {
-    "NavigatorController::NavigatorController lines": 121,
-    "NavigatorController::lookupObject lines": 151,
+    "NavigatorController::NavigatorController lines": 110,
+    "NavigatorController::lookupObject lines": 89,
     "NavigatorController::populateContextMenu lines": 295
-  },
-  "desktop/app/navigator_controller_search.cpp": {
-    "NavigatorController::advanceQuickObjectSearch lines": 122,
-    "NavigatorController::advanceSearch lines": 77
   },
   "desktop/app/object_data_workspace.cpp": {
     "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
@@ -431,7 +427,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 231
+    "EngineAdapter::EngineAdapter lines": 206
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -473,7 +469,7 @@
     "TooltipSurface::TooltipSurface lines": 66
   },
   "desktop/models/navigator_model.cpp": {
-    "NavigatorModel::completionSnapshot lines": 89,
+    "NavigatorModel::completionSnapshot lines": 67,
     "NavigatorModel::insertChildren lines": 79,
     "NavigatorModel::reconcileSaved lines": 81
   },

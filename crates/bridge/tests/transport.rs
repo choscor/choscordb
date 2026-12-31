@@ -1248,7 +1248,20 @@ fn object_kind_policy_crosses_the_bridge() {
     assert!(!object_kind_traits_policy("view").has_detail_pane);
     assert!(!sidebar_child_visible_policy("table", "index"));
     assert!(object_kind_traits_policy("schema").search_descends);
-    assert_eq!(navigator_search_budget().filter_requests, 256);
+    let mut search = navigator_filter_search("orders");
+    let node = |kind: &str, has_more| ffi::NavigatorSearchNodeDto {
+        kind: kind.into(),
+        name: "orders".into(),
+        qualified_name: String::new(),
+        error: String::new(),
+        loading: false,
+        has_more,
+        resumed: false,
+    };
+    let visit = navigator_search_visit(&mut search, &node("schema", true));
+    assert!(visit.matches && visit.step == ffi::NavigatorStepDto::Load);
+    let visit = navigator_search_visit(&mut search, &node("function", true));
+    assert!(visit.matches && visit.step == ffi::NavigatorStepDto::Skip);
     assert!(object_action_unavailable_reason("drop", "sqlite", "view", "").is_empty());
     assert!(object_action_unavailable_reason("rename", "sqlite", "view", "").contains("SQLite"));
 }

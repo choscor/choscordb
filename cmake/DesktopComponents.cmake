@@ -79,6 +79,7 @@ target_link_libraries(choscordb-diagnostics PUBLIC choscordb-rust Qt6::Core)
 choscordb_add_library(choscordb-desktop-services
   desktop/app/appearance_controller.cpp
   desktop/bridge/template_service.cpp
+  desktop/bridge/navigator_rules.cpp
   desktop/bridge/quick_search.cpp
   desktop/bridge/text_filter.cpp
   desktop/bridge/sql_highlight.cpp
