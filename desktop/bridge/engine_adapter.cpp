@@ -159,7 +159,6 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
             }
         }
         if (kind == "disconnected" || kind == "connection_failed") {
-            d_->connections.remove(event.id);
             for (auto it = d_->graphs.begin(); it != d_->graphs.end();) {
                 if (it->connection == event.id) {
                     const auto request = std::move(it.value());
@@ -178,26 +177,13 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                 } else
                     ++it;
             }
-            if (d_->closing)
-                QTimer::singleShot(0, this, &EngineAdapter::finishShutdown);
         }
-        if (kind == "history_write_failed") {
-            if (d_->closing)
-                d_->shutdownHistoryError = fromRust(event.error);
+        if (kind == "history_write_failed")
             emit historyWriteFailed(event.id, fromRust(event.error));
-        }
-        if (kind == "history_flushed" && d_->shutdownToken == event.request_token) {
-            d_->shutdownToken.reset();
-            const auto historyError = std::exchange(d_->shutdownHistoryError, QString());
-            if (!historyError.isEmpty()) {
-                d_->closing = false;
-                emit shutdownFailed(tr("Some query history was not saved: %1").arg(historyError),
-                                    false);
-            } else {
-                shutdown();
-                emit shutdownReady();
-            }
-        }
+        else if (kind == "shutdown_ready")
+            emit shutdownReady();
+        else if (kind == "shutdown_failed")
+            emit shutdownFailed(fromRust(event.error), event.retryable);
         deliverAssistant(event);
         if (kind == "query_preferences") {
             const auto preferences = queryPreferences(event.query_preferences);
@@ -305,14 +291,6 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
         else if (kind == "ssh_host_key_failed")
             emit sshHostKeyOperationFailed(event.request_token, fromRust(event.error));
     });
-    connect(this, &EngineAdapter::recoveryFailed, this,
-            [this](quint64 token, const QString& error) {
-                if (d_->shutdownToken == token) {
-                    d_->shutdownToken.reset();
-                    d_->closing = false;
-                    emit shutdownFailed(error, true);
-                }
-            });
     waitForEvents();
     const auto error = fromRust(initialization_error(*d_->engine));
     if (!error.isEmpty())
@@ -327,26 +305,17 @@ void EngineAdapter::attachDiagnostics(const RustDiagnostics& service) {
     diagnostics_attach_engine(*d_->engine, service);
 }
 std::optional<quint64> EngineAdapter::connectSqlite(const QString& path, bool readOnly) {
-    if (d_->closing || d_->stopping) {
-        emit commandFailed(tr("Workspace is closing."));
-        return std::nullopt;
-    }
     const auto bytes = path.toUtf8();
     auto reply = connect_sqlite(*d_->engine, utf8View(bytes), readOnly);
     if (!reply.accepted) {
         emit commandFailed(fromRust(reply.error));
         return std::nullopt;
     }
-    d_->connections.insert(reply.id);
     return reply.id;
 }
 std::optional<quint64> EngineAdapter::execute(quint64 connection, const QString& sql,
                                               const QString& profileId,
                                               const QueryPreferences& preferences) {
-    if (d_->closing || d_->stopping) {
-        emit commandFailed(tr("Workspace is closing."));
-        return std::nullopt;
-    }
     const auto bytes = sql.toUtf8(), profileBytes = profileId.toUtf8();
     auto reply = choscordb::execute_with_profile(
         *d_->engine, connection, utf8View(bytes), preferences.pageSize,
@@ -441,12 +410,7 @@ const QList<DriverEntry>& EngineAdapter::driverCatalog() {
     }();
     return catalog;
 }
-bool EngineAdapter::submitRecovery(quint64 token, const std::function<Submit()>& command,
-                                   bool duringShutdown) {
-    if (d_->stopping || (d_->closing && !duringShutdown)) {
-        emit recoveryFailed(token, tr("Workspace is closed."));
-        return false;
-    }
+bool EngineAdapter::submitRecovery(quint64 token, const std::function<Submit()>& command) {
     const auto result = command();
     if (!result.accepted)
         emit recoveryFailed(token, fromRust(result.error));
@@ -464,10 +428,6 @@ void EngineAdapter::saveProfile(const SavedProfile& profile, quint64 token) {
 }
 void EngineAdapter::saveProfileDraft(const SavedProfile& profile,
                                      const ProfileSecretDrafts& secrets, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit profileFailed(token, tr("Workspace is closing."));
-        return;
-    }
     auto dto = profileDto(profile);
     auto credentials = profile_draft_credentials(dto, secretDraftsDto(secrets), true);
     auto result =
@@ -476,30 +436,18 @@ void EngineAdapter::saveProfileDraft(const SavedProfile& profile,
         emit profileFailed(token, fromRust(result.error));
 }
 void EngineAdapter::duplicateProfile(const QString& source, const QString& name, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit profileFailed(token, tr("Workspace is closing."));
-        return;
-    }
     const auto sourceBytes = source.toUtf8(), nameBytes = name.toUtf8();
     auto result = profile_duplicate(*d_->engine, utf8View(sourceBytes), utf8View(nameBytes), token);
     if (!result.accepted)
         emit profileFailed(token, fromRust(result.error));
 }
 void EngineAdapter::deleteProfile(const QString& id, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit profileFailed(token, tr("Workspace is closing."));
-        return;
-    }
     const auto bytes = id.toUtf8();
     auto result = profile_delete(*d_->engine, utf8View(bytes), token);
     if (!result.accepted)
         emit profileFailed(token, fromRust(result.error));
 }
 void EngineAdapter::setProfileRowLimit(const QString& id, quint32 rowLimit, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit profileFailed(token, tr("Workspace is closing."));
-        return;
-    }
     const auto bytes = id.toUtf8();
     auto result = profile_set_row_limit(*d_->engine, utf8View(bytes), rowLimit, token);
     if (!result.accepted)
@@ -520,10 +468,6 @@ std::optional<quint64> EngineAdapter::connectProfile(const SavedProfile& profile
 }
 std::optional<quint64> EngineAdapter::connectProfileDraft(const SavedProfile& profile,
                                                           const ProfileSecretDrafts& secrets) {
-    if (d_->closing || d_->stopping) {
-        emit profileConnectFailed(tr("Workspace is closing."));
-        return std::nullopt;
-    }
     auto credentials =
         profile_draft_credentials(profileDto(profile), secretDraftsDto(secrets), false);
     auto result = profile_connect_credentials(
@@ -533,7 +477,6 @@ std::optional<quint64> EngineAdapter::connectProfileDraft(const SavedProfile& pr
         emit profileConnectFailed(fromRust(result.error));
         return std::nullopt;
     }
-    d_->connections.insert(result.id);
     return result.id;
 }
 ProfileDatabase EngineAdapter::profileWithDatabase(const SavedProfile& profile,
@@ -676,10 +619,6 @@ ObjectDataTimeMode rustTimeMode(ObjectDataTime::Mode mode) {
 std::optional<quint64> EngineAdapter::openObjectData(quint64 connection, const QString& object,
                                                      const QueryPreferences& preferences,
                                                      const ObjectDataTime& time) {
-    if (d_->closing || d_->stopping) {
-        emit commandFailed(tr("Workspace is closing."));
-        return std::nullopt;
-    }
     const auto bytes = object.toUtf8();
     const auto asOf = time.asOf.toUtf8();
     auto reply = open_object_data(*d_->engine, connection, utf8View(bytes), rustTimeMode(time.mode),
@@ -759,24 +698,11 @@ void EngineAdapter::releaseQuery(quint64 query) {
         emit commandFailed(fromRust(reply.error));
 }
 void EngineAdapter::beginShutdown() {
-    if (d_->closing || d_->stopping)
-        return;
-    d_->closing = true;
-    const auto connections = d_->connections;
-    for (const auto id : connections)
-        choscordb::disconnect(*d_->engine, id);
-    finishShutdown();
-}
-void EngineAdapter::finishShutdown() {
-    if (!d_->closing || !d_->connections.isEmpty() || d_->shutdownToken || d_->stopping)
-        return;
-    d_->shutdownToken = nextRequestToken();
-    submitRecovery(
-        *d_->shutdownToken,
-        [this, token = *d_->shutdownToken] { return history_flush(*d_->engine, token); }, true);
+    const auto error = fromRust(begin_shutdown(*d_->engine));
+    if (!error.isEmpty())
+        emit shutdownFailed(error, true);
 }
 void EngineAdapter::shutdown() {
-    d_->stopping = true;
     choscordb::shutdown(*d_->engine);
 }
 bool EngineAdapter::retainTransfer(quint64 lease, quint64 payloadBytes) {

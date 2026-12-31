@@ -837,11 +837,9 @@ class EngineAdapter final : public QObject {
     void requestMetadataPage(quint64 connection, const QString& parent, quint64 requestToken,
                              quint64 offset, bool fresh);
     void trackHistoryClears();
-    bool submitRecovery(quint64 token, const std::function<Submit()>& command,
-                        bool duringShutdown = false);
+    bool submitRecovery(quint64 token, const std::function<Submit()>& command);
     void publishProfiles(const QString& kind, const BridgeEvent& event);
     void finishProfileSubmit(const Submit& submitted, quint64 token);
-    void finishShutdown();
     struct Private;
     const QObject* commandOwner_ = nullptr;
     void deliverAssistant(const BridgeEvent& event);

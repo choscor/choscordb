@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit_open};
 use choscordb_core::QueryPreferences;
 use choscordb_driver_api::PageSize;
 pub(crate) fn dto(value: QueryPreferences) -> ffi::QueryPreferencesDto {
@@ -24,7 +24,7 @@ pub fn query_preference_limits() -> ffi::QueryPreferenceLimitsDto {
     }
 }
 pub fn query_preferences_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.query_preferences_get(token)
             .map(|()| token)
             .map_err(|error| error.to_string())
@@ -35,7 +35,7 @@ pub fn query_preferences_set(
     value: ffi::QueryPreferencesDto,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let page_size = PageSize::new(value.page_size).map_err(|error| error.to_string())?;
         e.query_preferences_set(
             QueryPreferences {
