@@ -1,3 +1,5 @@
+import contextlib
+import ctypes
 import hashlib
 import os
 from pathlib import Path
@@ -9,6 +11,33 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parent
+UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+
+@contextlib.contextmanager
+def account_without_installed_apps():
+    import winreg
+
+    aside = "ChoscorDB-test-saved-uninstall"
+
+    def rename(path, name):
+        status = ctypes.WinDLL("advapi32").RegRenameKey(
+            ctypes.c_void_p(winreg.HKEY_CURRENT_USER),
+            ctypes.c_wchar_p(path),
+            ctypes.c_wchar_p(name),
+        )
+        if status not in (0, 2):
+            raise ctypes.WinError(status)
+        return status == 0
+
+    moved = rename(UNINSTALL, aside)
+    try:
+        yield
+    finally:
+        if moved:
+            with contextlib.suppress(FileNotFoundError):
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL)
+            rename(UNINSTALL.rpartition("\\")[0] + "\\" + aside, "Uninstall")
 
 
 @unittest.skipUnless(os.name == "nt", "requires a disposable Windows runner")
@@ -31,7 +60,7 @@ class WindowsInstallerIntegration(unittest.TestCase):
             / "Microsoft/Windows/Start Menu/Programs"
             / "ChoscorDB.lnk"
         )
-        registration = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ChoscorDB"
+        registration = UNINSTALL + r"\ChoscorDB"
 
         def registered():
             try:
@@ -156,6 +185,20 @@ int main(void) {
                 "CHOSCORDB_TEST_OLD_LAUNCHED": str(old_launched),
                 "CHOSCORDB_TEST_NEW_LAUNCHED": str(new_launched),
             }
+            with account_without_installed_apps():
+                clean = subprocess.run(
+                    [good_setup, "/S"], env=installer_env, timeout=90
+                )
+                self.assertEqual(clean.returncode, 0)
+                self.assertTrue(registered())
+                time.sleep(5)
+                subprocess.run([root / "Uninstall.exe", "/S"], check=True, timeout=60)
+                for _ in range(20):
+                    if not root.exists():
+                        break
+                    time.sleep(0.5)
+                self.assertFalse(root.exists())
+                self.assertFalse(registered())
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, registration):
                 pass
             blocked = subprocess.run([bad_setup, "/S"], env=installer_env, timeout=15)

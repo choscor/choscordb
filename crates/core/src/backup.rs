@@ -7,6 +7,7 @@ use choscordb_driver_api::{
 use choscordb_export::Cancellation;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::slice;
 
 pub const MAX_BACKUP_OUTPUT_LINES: usize = 2_000;
 const MAX_NAMED_PARTS: usize = 5;
@@ -812,24 +813,24 @@ pub enum BackupPlan {
 pub fn plan_backup(
     target: &BackupTarget,
     request: &BackupRequest,
-    path: Option<&OsStr>,
+    folders: &[PathBuf],
 ) -> Result<BackupPlan, DriverError> {
     let invalid = |message: String| DriverError::new(ErrorKind::InvalidInput, message);
     match target {
         BackupTarget::Unavailable(reason) => Err(DriverError::new(ErrorKind::Unsupported, *reason)),
         BackupTarget::File(family) => plan_file(*family, request).map_err(invalid),
-        BackupTarget::Server(server) => plan_server(server, request, path).map_err(invalid),
+        BackupTarget::Server(server) => plan_server(server, request, folders).map_err(invalid),
     }
 }
 
 fn plan_server(
     server: &ServerTarget,
     request: &BackupRequest,
-    path: Option<&OsStr>,
+    folders: &[PathBuf],
 ) -> Result<BackupPlan, String> {
     let chosen = request.chosen(server.family)?;
     check_file(request)?;
-    let program = find_tool(server.family, request, path)?;
+    let program = find_tool(server.family, request, folders)?;
     Ok(BackupPlan::Tool(match server.family {
         BackupFamily::Postgres => postgres_command(server, request, &chosen, program)?,
         _ => mysql_command(server, request, &chosen, program)?,
@@ -920,15 +921,13 @@ fn tool_name(family: BackupFamily, direction: BackupDirection) -> &'static str {
 fn find_tool(
     family: BackupFamily,
     request: &BackupRequest,
-    path: Option<&OsStr>,
+    folders: &[PathBuf],
 ) -> Result<PathBuf, String> {
     let name = tool_name(family, request.direction);
-    let folders: Vec<PathBuf> = match &request.tool_folder {
-        Some(folder) => vec![folder.clone()],
-        None => path
-            .map(|path| std::env::split_paths(path).collect())
-            .unwrap_or_default(),
-    };
+    let folders = request
+        .tool_folder
+        .as_ref()
+        .map_or(folders, slice::from_ref);
     let file = OsString::from(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let found = folders
         .iter()
@@ -944,7 +943,7 @@ fn find_tool(
             folder.display()
         ),
         None => format!(
-            "{name} is not on PATH. Install the {client} client tools, or choose the folder that contains them."
+            "{name} was not found. Install the {client} client tools, or choose the folder that contains them."
         ),
     })
 }

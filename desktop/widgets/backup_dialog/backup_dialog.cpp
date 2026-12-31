@@ -53,7 +53,7 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
     if (form_.usesTool) {
         sections->addFormRow(form, tr("Tool folder"), toolRow, design::FieldNeed::Optional);
         form->addRow(QString(), createDescription(tr("Leave the folder empty to find the "
-                                                     "client tools on PATH."),
+                                                     "installed client tools."),
                                                   body));
     } else {
         toolRow->hide();

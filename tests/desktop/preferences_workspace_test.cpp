@@ -509,14 +509,25 @@ class PreferencesWorkspaceTest : public QObject {
         QCOMPARE(theme->mode(), choscordb::design::ThemeMode::System);
     }
 
+    void aNewWindowFitsAScreenThatIsNarrowerThanItsDefault() {
+        using namespace choscordb;
+        MainWindow window;
+        const auto available = window.screen()->availableGeometry();
+        QVERIFY(available.width() < static_cast<int>(AppearanceLayout{}.width));
+        window.show();
+        QTRY_VERIFY(window.findChild<AppearanceController*>()->isReady());
+        QCOMPARE(window.width(), std::max(available.width(), window.minimumWidth()));
+        QCOMPARE(window.x(), available.left());
+    }
+
     void themeOnlyApplyRetainsGeometry() {
         using namespace choscordb;
         QTemporaryDir directory;
         const auto path = directory.filePath("legacy.sqlite");
         AppearanceLayout legacy;
         legacy.theme = "dark";
-        legacy.width = 1100;
-        legacy.height = 760;
+        legacy.width = 960;
+        legacy.height = 740;
         legacy.navigatorWidth = 300;
         legacy.editorResultsSplit = 600;
         {
@@ -532,7 +543,7 @@ class PreferencesWorkspaceTest : public QObject {
             auto* theme = window.findChild<design::ThemeManager*>();
             QTRY_VERIFY(appearance->isReady());
             QCOMPARE(appearance->persisted().editorResultsSplit, quint16(600));
-            QCOMPARE(window.size(), QSize(1100, 760));
+            QCOMPARE(window.size(), QSize(960, 740));
             window.findChild<QAction*>("preferences")->trigger();
             auto* dialog = window.findChild<QDialog*>("preferencesDialog");
             auto* apply = dialog->findChild<QPushButton*>("preferencesApply");
@@ -564,8 +575,8 @@ class PreferencesWorkspaceTest : public QObject {
         QTRY_COMPARE(loaded.count(), 1);
         const auto value = qvariant_cast<AppearanceLayout>(loaded.first().at(2));
         QCOMPARE(value.theme, QString("light"));
-        QCOMPARE(value.width, quint32(1100));
-        QCOMPARE(value.height, quint32(760));
+        QCOMPARE(value.width, quint32(960));
+        QCOMPARE(value.height, quint32(740));
     }
 
     void appearanceReadinessDuringPreviewKeepsSaveEnabled() {
