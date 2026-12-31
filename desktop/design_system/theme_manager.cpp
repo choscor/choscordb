@@ -3,9 +3,19 @@
 
 #include <QApplication>
 #include <QGuiApplication>
+#include <QStyleHints>
 #include <QWidget>
 
 namespace choscordb::design {
+namespace {
+Qt::ColorScheme nativeColorScheme(ThemeMode mode) {
+    if (mode == ThemeMode::Dark)
+        return Qt::ColorScheme::Dark;
+    if (mode == ThemeMode::Light)
+        return Qt::ColorScheme::Light;
+    return Qt::ColorScheme::Unknown;
+}
+}
 
 ThemeManager::ThemeManager(QObject* parent) : QObject(parent) {
     resolvedTheme_ = resolveTheme();
@@ -29,6 +39,8 @@ void ThemeManager::setMode(ThemeMode mode) {
         return;
     }
     mode_ = mode;
+    if (application_ != nullptr)
+        application_->styleHints()->setColorScheme(nativeColorScheme(mode_));
     refreshTheme();
 }
 
@@ -94,6 +106,7 @@ void ThemeManager::installOn(QApplication* application) {
         application_->setProperty("designControlStyleInstalled", true);
     }
     if (application_ != nullptr) {
+        application_->styleHints()->setColorScheme(nativeColorScheme(mode_));
         applyTo(*application_);
     }
 }

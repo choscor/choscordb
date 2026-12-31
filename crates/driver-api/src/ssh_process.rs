@@ -7,10 +7,9 @@ pub(crate) struct OwnedChild {
 }
 impl OwnedChild {
     pub(crate) fn spawn(command: &mut Command) -> std::io::Result<Self> {
-        command.kill_on_drop(true);
         #[cfg(unix)]
         command.process_group(0);
-        let child = command.spawn()?;
+        let child = crate::spawn_without_window(command)?;
         #[cfg(unix)]
         let group = child
             .id()

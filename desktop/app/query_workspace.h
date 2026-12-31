@@ -5,6 +5,7 @@
 #include "design_system/toast_region/toast_region.h"
 #include "models/result_table_model.h"
 #include "models/shortcut_catalog.h"
+#include "widgets/row_panel/row_panel.h"
 #include <QHash>
 #include <QObject>
 #include <QPersistentModelIndex>
@@ -45,7 +46,6 @@ class PendingBar;
 class QuerySettingsController;
 class ResultFilterBar;
 class RelatedRowsController;
-class RowPanel;
 class EngineAdapter;
 class DeferredAssemblerJob;
 struct BridgeEvent;
@@ -92,7 +92,7 @@ class QueryWorkspace final : public QObject {
         ResultFilterBar* filter = nullptr;
         QString rowCommands = QStringLiteral("result");
         QWidget* header = nullptr;
-        RowPanel* rowPanel = nullptr;
+        QPointer<RowPanel> rowPanel = nullptr;
         QPushButton* rowPanelToggle = nullptr;
     };
     struct LiveConnection {

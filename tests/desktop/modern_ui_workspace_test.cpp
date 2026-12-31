@@ -85,7 +85,7 @@ void ModernUiTest::newLayoutUsesReferenceProportionsAndPreservesSavedPlacement()
         choscordb::AppearanceLayout saved;
         saved.navigatorWidth = 312;
         saved.editorResultsSplit = 610;
-        saved.width = 1180;
+        saved.width = 960;
         saved.height = 780;
         QVERIFY(adapter.setAppearanceLayout(saved, 41));
         QTRY_COMPARE(loaded.count(), 1);
@@ -96,7 +96,7 @@ void ModernUiTest::newLayoutUsesReferenceProportionsAndPreservesSavedPlacement()
     QTRY_VERIFY(appearance->isReady());
     QCOMPARE(appearance->persisted().navigatorWidth, quint32(312));
     QCOMPARE(appearance->persisted().editorResultsSplit, quint16(610));
-    QCOMPARE(restored.size(), QSize(1180, 780));
+    QCOMPARE(restored.size(), QSize(960, 780));
     restored.resize(960, 640);
     QTRY_COMPARE(restored.findChild<QDockWidget*>("navigator")->width(), 312);
     appearance->resetLayout();

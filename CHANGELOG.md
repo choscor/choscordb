@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- Added connections for MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB, with their own profile choices and logos. Browse their data, run statements in the language of the database, and edit data in the grid. The grid shows InfluxDB data but does not edit it.
+- Saving the first connection of one of these databases upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
+- You can now open a CSV or Parquet file from the File menu, or drop it on the window, and query it as a read-only table. ChoscorDB reads the file in place with the DuckDB engine.
+- Press Space on a row to open the row panel. It shows each field on its own line, and you can edit the row there. It also lists the rows of other tables that point to this row.
+- The query plan now has Run and measure, which runs a query that reads data and shows the time, the rows and the share of each step.
+- Folders group the saved connections in the sidebar. A pasted connection URL fills the connection form.
+- Fixed Run all, which could stop after a result with more than one page of rows and still say that it completed. A run that ends early now says how many statements did not run.
+- When a database without transactions saves only a part of your grid changes, the app now tells you to check the data. Before, it offered a retry.
+- On macOS, each item of the app menu has an icon, the menu says Settings, and the About window shows the app logo.
 - After you apply changes to rows, you can undo them from the message or with Undo. ChoscorDB shows the statements first, and it does not overwrite a row that changed after that.
 - The structure editor now has undo and redo, and its tab shows a dot while changes are not applied.
 - You can undo when you delete a saved connection. The saved password comes back too.
@@ -51,6 +62,11 @@
 - The date picker for a cell now starts at the date in the cell.
 - A cancelled export, copy or backup now says so. A lost connection and a normal close no longer show an extra warning.
 - Reloading a diagram no longer moves it.
+- Fixed the Windows installer, which stopped on an account that had no other app installed for that account only.
+- Backup and restore for PostgreSQL, MySQL and MariaDB now find the client tools that you installed, also when they are not on PATH. Before, you had to choose the tool folder on Windows, and on macOS with Homebrew.
+- On Windows, a backup, a restore or an SSH tunnel no longer opens a black console window over the app.
+- The title bar and the file dialogs now follow the theme that you choose in Settings, not only the theme of the system.
+- On a small screen, the window no longer opens wider than the screen.
 
 ## [0.3.1]
 
