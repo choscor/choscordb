@@ -62,6 +62,11 @@
 - The date picker for a cell now starts at the date in the cell.
 - A cancelled export, copy or backup now says so. A lost connection and a normal close no longer show an extra warning.
 - Reloading a diagram no longer moves it.
+- Fixed the Windows installer, which stopped on an account that had no other app installed for that account only.
+- Backup and restore for PostgreSQL, MySQL and MariaDB now find the client tools that you installed, also when they are not on PATH. Before, you had to choose the tool folder on Windows, and on macOS with Homebrew.
+- On Windows, a backup, a restore or an SSH tunnel no longer opens a black console window over the app.
+- The title bar and the file dialogs now follow the theme that you choose in Settings, not only the theme of the system.
+- On a small screen, the window no longer opens wider than the screen.
 
 ## [0.3.1]
 

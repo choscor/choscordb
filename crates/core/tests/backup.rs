@@ -1,6 +1,6 @@
 use choscordb_core::{
     BackupDirection, BackupFamily, BackupField, BackupPlan, BackupRequest, BackupTarget, Engine,
-    Event, backup_next_step, plan_backup,
+    Event, ToolLocations, backup_next_step, plan_backup,
 };
 use choscordb_driver_api::{ConnectionOptions, ErrorKind, Secret, SshTunnel, TlsMode};
 use std::path::{Path, PathBuf};
@@ -194,7 +194,7 @@ fn options_are_checked_against_the_connected_database() {
         plan_backup(
             &BackupTarget::from_options(&server(driver, TlsMode::Prefer, None)),
             &request(driver, BackupDirection::Backup, &file, tools.path(), codes),
-            None,
+            &[],
         )
         .unwrap_err()
     };
@@ -223,7 +223,7 @@ fn postgres_backup_runs_pg_dump_with_the_connection_settings() {
                 Path::new(""),
                 &["no_owner", "custom_format"],
             ),
-            Some(tools.path().as_os_str()),
+            &[tools.path().to_path_buf()],
         )
         .unwrap(),
     );
@@ -264,7 +264,7 @@ fn postgres_backup_runs_pg_dump_with_the_connection_settings() {
                 Path::new(""),
                 &[],
             ),
-            Some(tools.path().as_os_str()),
+            &[tools.path().to_path_buf()],
         )
         .unwrap(),
     );
@@ -286,12 +286,12 @@ fn a_missing_tool_names_the_tool_and_the_fix() {
             Path::new(""),
             &[],
         ),
-        Some(empty.path().as_os_str()),
+        &[empty.path().to_path_buf()],
     )
     .unwrap_err();
     assert_eq!(
         error.message,
-        "pg_dump is not on PATH. Install the PostgreSQL client tools, or choose the folder that contains them."
+        "pg_dump was not found. Install the PostgreSQL client tools, or choose the folder that contains them."
     );
     let error = plan_backup(
         &target,
@@ -302,7 +302,7 @@ fn a_missing_tool_names_the_tool_and_the_fix() {
             empty.path(),
             &[],
         ),
-        None,
+        &[],
     )
     .unwrap_err();
     assert_eq!(
@@ -311,6 +311,68 @@ fn a_missing_tool_names_the_tool_and_the_fix() {
             "pg_dump is not in {}. Choose the folder that contains the PostgreSQL client tools.",
             empty.path().display()
         )
+    );
+}
+
+#[test]
+fn the_newest_installed_client_is_found_without_path() {
+    let computer = tempfile::tempdir().unwrap();
+    let file_name = |name: &str| format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let install = |folder: &str, tool: &str| {
+        let bin = computer.path().join(folder);
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(file_name(tool)), "").unwrap();
+        bin
+    };
+    let programs = computer.path().join("Program Files");
+    let locations = ToolLocations {
+        root: computer.path().to_path_buf(),
+        programs: Some(programs),
+    };
+    let found = |family, tool: &str, path: Option<&Path>| {
+        locations
+            .folders(family, path.map(Path::as_os_str))
+            .into_iter()
+            .find(|folder| folder.join(file_name(tool)).is_file())
+    };
+    assert_eq!(found(BackupFamily::Postgres, "pg_dump", None), None);
+
+    let shared = install("opt/homebrew/bin", "pg_dump");
+    assert_eq!(found(BackupFamily::Postgres, "pg_dump", None), Some(shared));
+    for (family, tool, older, newest) in [
+        (
+            BackupFamily::Postgres,
+            "pg_dump",
+            "Program Files/PostgreSQL/9.6/bin",
+            "Program Files/PostgreSQL/17/bin",
+        ),
+        (
+            BackupFamily::Postgres,
+            "pg_dump",
+            "Applications/Postgres.app/Contents/Versions/latest/bin",
+            "opt/homebrew/opt/postgresql@18/bin",
+        ),
+        (
+            BackupFamily::Mysql,
+            "mysqldump",
+            "Program Files/MySQL/MySQL Server 8.0/bin",
+            "Program Files/MySQL/MySQL Server 8.4/bin",
+        ),
+        (
+            BackupFamily::Mariadb,
+            "mariadb-dump",
+            "opt/homebrew/opt/mariadb/bin",
+            "Program Files/MariaDB 11.4/bin",
+        ),
+    ] {
+        install(older, tool);
+        let newest = install(newest, tool);
+        assert_eq!(found(family, tool, None), Some(newest), "{tool}");
+    }
+    let chosen = install("chosen", "pg_dump");
+    assert_eq!(
+        found(BackupFamily::Postgres, "pg_dump", Some(&chosen)),
+        Some(chosen)
     );
 }
 
@@ -333,7 +395,7 @@ fn pg_restore_accepts_only_archives() {
                 tools.path(),
                 &["single_transaction", "clean"],
             ),
-            None,
+            &[],
         )
     };
     assert_eq!(
@@ -377,7 +439,7 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
                 tools.path(),
                 &["triggers", "schema_only"],
             ),
-            None,
+            &[],
         )
         .unwrap(),
     );
@@ -415,7 +477,7 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
         tools.path(),
         &[],
     );
-    let error = plan_backup(&mariadb, &other, None).unwrap_err();
+    let error = plan_backup(&mariadb, &other, &[]).unwrap_err();
     assert!(error.message.starts_with("mariadb is not in "), "{error}");
     let native = tool_folder(&["mariadb-dump", "mariadb"]);
     let restore = tool(
@@ -428,7 +490,7 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
                 native.path(),
                 &["force"],
             ),
-            None,
+            &[],
         )
         .unwrap(),
     );
@@ -460,7 +522,7 @@ fn mysql_and_mariadb_use_their_own_tools_and_tls_flags() {
                 native.path(),
                 &[],
             ),
-            None,
+            &[],
         )
         .unwrap(),
     );
@@ -489,7 +551,7 @@ fn tunnels_and_proxies_are_unavailable() {
             Path::new(""),
             &[],
         ),
-        None,
+        &[],
     )
     .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Unsupported);
@@ -507,7 +569,7 @@ fn a_connection_without_a_client_tool_writes_a_script() {
     let plan = |codes: &[&str]| {
         let backup = BackupDirection::Backup;
         let request = request("clickhouse", backup, &file, Path::new(""), codes);
-        plan_backup(&target, &request, None)
+        plan_backup(&target, &request, &[])
     };
     let BackupPlan::Script(script) = plan(&["leave_out"]).unwrap() else {
         panic!("a ClickHouse backup uses no tool");
@@ -630,7 +692,7 @@ fn local_mysql_uses_tcp_and_postgres_quotes_the_database() {
                     None,
                 )),
                 &request(driver, BackupDirection::Backup, &file, tools.path(), &[]),
-                None,
+                &[],
             )
             .unwrap(),
         )

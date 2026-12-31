@@ -688,8 +688,10 @@ void NavigatorSqlWorkspaceTest::workspaceTabsUseContentWidth() {
     QVERIFY(tabs->tabBar()->tabRect(0).width() < tabs->tabBar()->width() / 2);
     QCoreApplication::processEvents();
     const auto addPosition = [tabs, addButton] { return addButton->mapTo(tabs, QPoint(0, 0)); };
-    const auto barRight = tabs->tabBar()->mapTo(tabs, QPoint(tabs->tabBar()->width(), 0)).x();
-    QVERIFY(addPosition().x() < barRight);
+    const auto barRight = [tabs] {
+        return tabs->tabBar()->mapTo(tabs, QPoint(tabs->tabBar()->width(), 0)).x();
+    };
+    QVERIFY(addPosition().x() < barRight());
     QVERIFY(addPosition().x() - tabs->tabBar()->tabRect(0).right() >=
             choscordb::design::spacing(choscordb::design::Spacing::One));
     QVERIFY(addPosition().x() - tabs->tabBar()->tabRect(0).right() <= 6);
@@ -716,7 +718,7 @@ void NavigatorSqlWorkspaceTest::workspaceTabsUseContentWidth() {
              stripColor);
     const int headerY = stripTop + tabs->tabBar()->height() - 10;
     QCOMPARE(stripImage.pixelColor(tabs->width() - 2, headerY),
-             stripImage.pixelColor(barRight - 2, headerY));
+             stripImage.pixelColor(barRight() - 2, headerY));
     for (int index = 0; index < 20; ++index)
         add->trigger();
     QCoreApplication::processEvents();

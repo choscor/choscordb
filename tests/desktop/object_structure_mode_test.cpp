@@ -1,3 +1,4 @@
+#include "app/appearance_controller.h"
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/object_explorer.h"
@@ -143,6 +144,8 @@ void ObjectStructureModeTest::open(Fixture& fixture) {
         std::make_unique<MainWindow>(nullptr, fixture.storage.filePath("settings.sqlite"));
     fixture.window->show();
     auto* workspace = fixture.window->findChild<QueryWorkspace*>();
+    QTRY_VERIFY(fixture.window->findChild<AppearanceController*>()->isReady());
+    fixture.window->resize(1280, fixture.window->height());
     QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
     workspace->connectSqlite(":memory:");
     QTRY_COMPARE(connected.count(), 1);
