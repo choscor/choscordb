@@ -21,7 +21,6 @@
 #include "models/navigator_model.h"
 #include "models/result_table_model.h"
 #include "sharded_test_main.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -44,6 +43,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
@@ -802,6 +802,25 @@ void NavigatorSqlWorkspaceTest::historySearchAppliesToRefreshedFullSql() {
     QVERIFY(list->item(0)->isHidden());
     search->clear();
     QVERIFY(!list->item(0)->isHidden());
+    QList<choscordb::SavedHistoryEntry> entries;
+    for (int row = 0; row < 80; ++row) {
+        choscordb::SavedHistoryEntry entry;
+        entry.id = QString("entry-%1").arg(row);
+        entry.sql = QString("SELECT %1;").arg(row);
+        entries.append(entry);
+    }
+    emit adapter->historyListed(token, entries);
+    list->doItemsLayout();
+    list->setCurrentRow(60);
+    list->scrollToItem(list->item(60), QAbstractItemView::PositionAtTop);
+    const int scrolled = list->verticalScrollBar()->value();
+    QVERIFY(scrolled > 0);
+    emit adapter->historyListed(token, entries);
+    QCOMPARE(list->currentRow(), 60);
+    QCOMPARE(list->verticalScrollBar()->value(), scrolled);
+    window.findChild<QPushButton*>("sidebarConnections")->click();
+    window.findChild<QPushButton*>("sidebarHistory")->click();
+    QCOMPARE(list->count(), 80);
 }
 
 void NavigatorSqlWorkspaceTest::historySidebarFormatsSqlAndShowsEntryDetails() {
@@ -928,10 +947,6 @@ void NavigatorSqlWorkspaceTest::historySidebarReusesRecordIdAndKeepsDistinctIden
     auto* reopened = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     QVERIFY(reopened && reopened != firstEditor);
     QCOMPARE(reopened->text(), QString("SELECT 17;"));
-    auto* fullHistory = window.findChild<choscordb::HistoryDock*>();
-    QVERIFY(fullHistory);
-    emit fullHistory->openRequested(first);
-    QCOMPARE(tabs->count(), 3);
 }
 
 void NavigatorSqlWorkspaceTest::historyNavigationStaysInSidebar() {

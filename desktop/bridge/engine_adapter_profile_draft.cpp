@@ -72,6 +72,10 @@ ProfileFieldError EngineAdapter::validateProfileDraft(const SavedProfile& profil
     const auto error = profile_draft_validate(profileDto(profile), secretDraftsDto(secrets));
     return {fromRust(error.field), fromRust(error.message)};
 }
+QString EngineAdapter::profileHostForDriver(const QString& host, const QString& driver) {
+    const auto hostBytes = host.toUtf8(), driverBytes = driver.toUtf8();
+    return fromRust(profile_host_for_driver(utf8View(hostBytes), utf8View(driverBytes)));
+}
 quint16 EngineAdapter::profilePortForDriver(quint16 port, const QString& driver) {
     const auto bytes = driver.toUtf8();
     return profile_port_for_driver(port, utf8View(bytes));
@@ -110,6 +114,22 @@ QString EngineAdapter::profileTlsOffHelp(const QString& driver, const QString& t
     const auto driverBytes = driver.toUtf8();
     const auto tlsBytes = tls.toUtf8();
     return fromRust(profile_tls_off_help(utf8View(driverBytes), utf8View(tlsBytes)));
+}
+std::optional<ProfileSecretDrafts>
+EngineAdapter::heldProfileSecrets(const SavedProfile& profile, const ProfileSecretDrafts& secrets) {
+    const auto held = profile_held_secrets(profileDto(profile), secretDraftsDto(secrets));
+    if (!held.held)
+        return std::nullopt;
+    const auto& kept = held.secrets;
+    return ProfileSecretDrafts{kept.save_credentials,
+                               fromRust(kept.database),
+                               kept.database_modified,
+                               fromRust(kept.ssh),
+                               kept.ssh_modified,
+                               fromRust(kept.tls),
+                               kept.tls_modified,
+                               fromRust(kept.ssh_private_key),
+                               kept.ssh_private_key_modified};
 }
 bool EngineAdapter::profileHasSavedCredentials(const SavedProfile& profile) {
     return profile_has_saved_credentials(profileDto(profile));

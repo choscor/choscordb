@@ -1,6 +1,6 @@
 use choscordb_core::{
-    BackupDirection, BackupFamily, BackupPlan, BackupRequest, BackupTarget, Engine, Event,
-    plan_backup,
+    BackupDirection, BackupFamily, BackupField, BackupPlan, BackupRequest, BackupTarget, Engine,
+    Event, backup_next_step, plan_backup,
 };
 use choscordb_driver_api::{ConnectionOptions, ErrorKind, Secret, SshTunnel, TlsMode};
 use std::path::{Path, PathBuf};
@@ -122,6 +122,44 @@ fn each_driver_lists_its_options_with_defaults() {
         [("backup_first", true)]
     );
     assert!(codes("sqlite", BackupDirection::Backup).is_empty());
+}
+
+#[test]
+fn a_path_problem_names_its_field_before_the_backup_starts() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("shop.dump");
+    let file = file.to_str().unwrap();
+    let missing = folder.path().join("none/shop.dump");
+    let field = |direction, file: &str, tools: &str| {
+        BackupRequest::problem(direction, file, tools).map(|(field, _)| field)
+    };
+    let backup = BackupDirection::Backup;
+    assert_eq!(field(backup, "", ""), Some(BackupField::File));
+    assert_eq!(field(backup, file, ""), None);
+    assert_eq!(field(backup, file, "bin"), Some(BackupField::ToolFolder));
+    assert_eq!(
+        field(backup, missing.to_str().unwrap(), ""),
+        Some(BackupField::File)
+    );
+    assert_eq!(
+        field(BackupDirection::Restore, file, ""),
+        Some(BackupField::File)
+    );
+}
+
+#[test]
+fn a_client_tool_failure_gives_the_step_that_solves_it() {
+    let version = backup_next_step(
+        "pg_dump stopped with exit code 1: aborting because of server version mismatch.",
+    );
+    assert!(version.unwrap().starts_with("Choose a tool folder"));
+    let exists =
+        backup_next_step("pg_restore stopped with exit code 1: relation \"t\" already exists.");
+    assert!(exists.unwrap().starts_with("Turn on"));
+    assert_eq!(
+        backup_next_step("mysql stopped with exit code 1: denied."),
+        None
+    );
 }
 
 #[test]
@@ -308,6 +346,7 @@ fn pg_restore_accepts_only_archives() {
         [
             "--single-transaction".to_owned(),
             "--clean".into(),
+            "--if-exists".into(),
             archive.to_str().unwrap().into(),
         ]
     );

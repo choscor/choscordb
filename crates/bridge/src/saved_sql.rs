@@ -105,6 +105,16 @@ pub fn saved_sql_drag_expand_milliseconds() -> u32 {
     choscordb_core::SAVED_SQL_DRAG_EXPAND_MILLISECONDS
 }
 
+pub fn next_document_number(titles: Vec<String>, last: u32) -> u32 {
+    choscordb_core::next_document_number(&titles, last)
+}
+
+pub fn saved_sql_suggested_path(folder: &str, title: &str) -> String {
+    choscordb_core::saved_sql_suggested_path(Path::new(folder), title)
+        .to_string_lossy()
+        .into_owned()
+}
+
 pub fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String {
     choscordb_core::saved_sql_root(Path::new(storage_path), Path::new(default_data_directory))
         .to_string_lossy()
@@ -131,7 +141,7 @@ pub fn saved_sql_document_identity(path: &str) -> SavedSqlPathDto {
 }
 
 pub fn saved_sql_read_file(root: &str, path: &str) -> DocumentIoResultDto {
-    match choscordb_core::read_saved_sql_document(Path::new(root), Path::new(path)) {
+    match choscordb_core::open_saved_sql_document(Path::new(root), Path::new(path)) {
         Ok(bytes) => DocumentIoResultDto {
             bytes,
             error: String::new(),

@@ -14,7 +14,8 @@ struct ConnectionImportRow {
 };
 struct ConnectionImport {
     QList<ConnectionImportRow> rows;
-    QString notes, error;
+    QString notes, error, passwordNote;
     bool hasPasswords = false;
+    bool locked = false;
 };
 }

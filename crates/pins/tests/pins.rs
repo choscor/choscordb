@@ -1,5 +1,6 @@
 use choscordb_pins::{
-    PinError, PinRecord, PinStore, identity_key, remove_pin, remove_profile_pins, toggle_pin, valid,
+    ObjectChange, PinError, PinRecord, PinStore, PinnedObject, follow_object_change, identity_key,
+    mark_pin_unavailable, remove_pin, remove_profile_pins, toggle_pin, valid,
 };
 use std::fs;
 
@@ -65,10 +66,7 @@ fn load_skips_malformed_and_duplicate_entries_but_keeps_first_valid_pin() {
     assert_eq!(loaded.pins.len(), 1);
     assert_eq!(loaded.pins[0].object_id, "pg:relation:42");
     assert_eq!(loaded.pins[0].parent_object_id, "pg:group:3:table");
-    assert_eq!(
-        loaded.error,
-        "Skipped 2 invalid or duplicate pin record(s)."
-    );
+    assert_eq!(loaded.error, "Skipped 2 pin records: invalid or duplicate.");
 
     fs::write(&file, b"{\"version\":99,\"pins\":[]}").unwrap();
     assert_eq!(
@@ -313,4 +311,56 @@ fn each_kind_of_pin_from_the_first_versions_loads() {
     assert_eq!(loaded.error, "");
     let loaded: Vec<_> = loaded.pins.into_iter().map(|pin| pin.kind).collect();
     assert_eq!(loaded, kinds);
+}
+
+#[test]
+fn only_the_pin_of_the_missing_object_becomes_unavailable() {
+    let available = |id: &str| PinRecord {
+        unavailable: false,
+        ..pin("profile-a", id)
+    };
+    let pins = vec![available("one"), available("two")];
+    let marked = mark_pin_unavailable(&pins, &identity_key(&pins[1])).unwrap();
+    assert!(!marked[0].unavailable && marked[1].unavailable);
+    assert_eq!(mark_pin_unavailable(&marked, &identity_key(&pins[1])), None);
+    assert_eq!(mark_pin_unavailable(&pins, "missing"), None);
+}
+
+#[test]
+fn a_pin_follows_its_renamed_object_and_no_other_object() {
+    let pins = vec![pin("profile-a", "one"), pin("profile-b", "one")];
+    let object = PinnedObject {
+        profile_id: "profile-a",
+        object_id: "one",
+        kind: "table",
+        qualified_name: &pins[0].qualified_name,
+    };
+    let renamed = ObjectChange::Renamed {
+        object_id: "new",
+        qualified_name: "\"main\".\"new\"",
+        name: "new",
+    };
+    let updated = follow_object_change(&pins, object, renamed).unwrap();
+    assert_eq!(updated[0].object_id, "new");
+    assert_eq!(updated[0].name, "new");
+    assert!(!updated[0].unavailable);
+    assert_eq!(updated[1], pins[1]);
+
+    let dropped = follow_object_change(&updated, object, ObjectChange::Dropped);
+    assert_eq!(dropped, None, "the old object no longer has a pin");
+    let mut available = pins.clone();
+    available[0].unavailable = false;
+    let dropped = follow_object_change(&available, object, ObjectChange::Dropped).unwrap();
+    assert!(dropped[0].unavailable);
+
+    let unsaved = PinnedObject {
+        profile_id: "",
+        ..object
+    };
+    let mut without_profile = pins.clone();
+    without_profile[0].profile_id.clear();
+    assert_eq!(
+        follow_object_change(&without_profile, unsaved, ObjectChange::Dropped),
+        None
+    );
 }

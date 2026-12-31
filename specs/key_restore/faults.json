@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "The ledger gets a key only after the answer of the server.",
+    "find": "/\\ Record(batch, \"Send\") /\\ flight' = batch",
+    "replace": "/\\ ledger' = ledger /\\ flight' = batch"
+  },
+  {
+    "fault": "A key that the server refused stays in the ledger.",
+    "find": "/\\ Record(refused, \"Refuse\")",
+    "replace": "/\\ ledger' = ledger"
+  },
+  {
+    "fault": "The restore replaces a key that exists.",
+    "find": "\\/ k \\notin theirs /\\ stored' = stored \\cup {k}",
+    "replace": "\\/ stored' = stored \\cup {k}"
+  },
+  {
+    "fault": "The undo starts before each answer is read.",
+    "find": "/\\ phase = \"Writing\" /\\ flight = {}",
+    "replace": "/\\ phase = \"Writing\""
+  },
+  {
+    "fault": "A lost connection reports no change.",
+    "find": "\"Undoing\"} /\\ phase' = \"Partial\"",
+    "replace": "\"Undoing\"} /\\ phase' = \"Unchanged\""
+  },
+  {
+    "fault": "The undo stops before the ledger is empty.",
+    "find": "phase = \"Undoing\" /\\ Ours = {} /\\ phase' = \"Unchanged\"",
+    "replace": "phase = \"Undoing\" /\\ phase' = \"Unchanged\""
+  },
+  {
+    "fault": "A restore ends before the last batch.",
+    "find": "phase = \"Checking\" /\\ left = {} /\\ phase' = \"Finished\"",
+    "replace": "phase = \"Checking\" /\\ phase' = \"Finished\""
+  }
+]

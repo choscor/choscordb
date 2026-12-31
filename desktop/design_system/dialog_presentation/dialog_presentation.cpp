@@ -1,6 +1,7 @@
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
+#include "design_system/toast_region/toast_region.h"
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
@@ -33,6 +34,11 @@ bool belongsToDialog(QWidget* widget, const QDialog& dialog) {
         widget = origin ? origin : widget->parentWidget();
     }
     return false;
+}
+bool belongsToToast(const QWidget* widget) {
+    while (widget && !qobject_cast<const ToastRegion*>(widget))
+        widget = widget->parentWidget();
+    return widget;
 }
 QWidget* tabStop(QWidget* candidate, QWidget* start) {
     if (candidate->focusProxy())
@@ -148,7 +154,7 @@ void DialogPresentation::makeModal() {
     }
     dialog_.setAttribute(Qt::WA_TranslucentBackground);
     dialog_.setProperty("embeddedModal", parent != nullptr);
-    outsideFocus_ = QApplication::focusWidget();
+    outsideFocus_ = parent ? parent->window()->focusWidget() : QApplication::focusWidget();
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* now) {
         for (auto* widget : {old, now})
             if (widget && !contains(widget))
@@ -184,6 +190,7 @@ void DialogPresentation::center() {
         dialog_.setGeometry(owner_->width() - width, 0, width, owner_->height());
     } else if (!dialog_.isWindow()) {
         const auto available = (owner_->size() - QSize(32, 32)).expandedTo(QSize(1, 1));
+        dialog_.setMinimumHeight(qMin(dialog_.minimumHeight(), available.height()));
         dialog_.setMaximumSize(available);
         dialog_.resize(dialog_.size().boundedTo(available));
     }
@@ -291,7 +298,7 @@ bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
         }
         const bool inside = belongsToDialog(widget, dialog_);
         const bool sameWindow = widget && widget->window() == owner_;
-        if (sameWindow && !inside && widget != backdrop_) {
+        if (sameWindow && !inside && widget != backdrop_ && !belongsToToast(widget)) {
             switch (event->type()) {
             case QEvent::MouseButtonPress:
             case QEvent::MouseButtonRelease:

@@ -1,4 +1,5 @@
 use crate::assistant::{Opened, Policy};
+use crate::deleted_profile::DeletedProfile;
 use crate::profile_import::ImportCommand;
 use crate::{ConnectionProfile, Engine, Event, SubmitError};
 use choscordb_credentials::{CredentialStore, MAX_SECRET_BYTES};
@@ -60,6 +61,7 @@ pub(crate) enum Command {
     Resolve(String, oneshot::Sender<Result<Secret, DriverError>>),
     Duplicate(String, String, String, u64),
     Delete(String, u64),
+    UndoDelete(String, u64),
     SetRowLimit(String, u32, u64),
     AssistantPolicy(oneshot::Sender<Result<(), DriverError>>),
     Folder(FolderChange, u64),
@@ -88,6 +90,7 @@ impl Command {
             | Self::Save(_, _, t)
             | Self::Duplicate(_, _, _, t)
             | Self::Delete(_, t)
+            | Self::UndoDelete(_, t)
             | Self::SetRowLimit(_, _, t)
             | Self::Folder(_, t)
             | Self::Import(_, t) => *t,
@@ -104,6 +107,7 @@ impl Command {
             | Self::Save(..)
             | Self::Duplicate(..)
             | Self::Delete(..)
+            | Self::UndoDelete(..)
             | Self::SetRowLimit(..) => true,
             Self::Recovery(command) => command.changes_assistant_policy(),
             _ => false,
@@ -164,6 +168,7 @@ pub(crate) fn start(
             let mut storage = open_storage(path.clone());
             finish_cleanup(&mut storage, credentials.as_ref(), &shutdown);
             publish_policy(&storage, &policy);
+            let mut deleted = None;
             loop {
                 let command = runtime.block_on(async {
                     tokio::select! { biased;
@@ -218,7 +223,9 @@ pub(crate) fn start(
                             }
                             continue;
                         }
-                        guard.and_then(|_guard| execute(storage, credentials.as_ref(), command))
+                        guard.and_then(|_guard| {
+                            execute(storage, credentials.as_ref(), &mut deleted, command)
+                        })
                     }
                     Err(error) => {
                         let error = DriverError::new(
@@ -252,19 +259,24 @@ pub(crate) fn start(
                 if changes_policy {
                     publish_policy(&storage, &policy);
                 }
-                if !runtime.block_on(async {
-                    tokio::select! { biased;
-                        _ = shutdown.wait_for(|s| *s) => false,
-                        result = events.send(event) => result.is_ok(),
-                    }
-                }) {
+                if !runtime.block_on(delivered(&mut shutdown, &events, event)) {
                     break;
                 }
             }
         })?;
     Ok(sender)
 }
-fn credential_error(error: choscordb_credentials::CredentialError) -> DriverError {
+async fn delivered(
+    shutdown: &mut watch::Receiver<bool>,
+    events: &crate::event_channel::EventSender,
+    event: Event,
+) -> bool {
+    tokio::select! { biased;
+        _ = shutdown.wait_for(|stop| *stop) => false,
+        result = events.send(event) => result.is_ok(),
+    }
+}
+pub(crate) fn credential_error(error: choscordb_credentials::CredentialError) -> DriverError {
     DriverError::new(ErrorKind::Io, error.to_string())
 }
 pub(crate) fn storage_error(error: StorageError) -> DriverError {
@@ -291,19 +303,7 @@ fn cleanup(storage: &mut Storage, credentials: &dyn CredentialStore) -> Result<(
         .profiles()
         .map_err(storage_error)?
         .into_iter()
-        .flat_map(|p| {
-            [
-                p.credential_ref,
-                p.ssh_credential_ref,
-                p.ssh_private_key_ref,
-                p.tls_credential_ref,
-                p.proxy_credential_ref,
-            ]
-            .into_iter()
-            .chain(p.ssh_jump_credential_refs.into_values().map(Some))
-            .chain(p.ssh_jump_private_key_refs.into_values().map(Some))
-        })
-        .flatten()
+        .flat_map(|profile| profile.credential_references())
         .collect();
     for reference in storage
         .pending_credential_cleanup()
@@ -341,9 +341,54 @@ fn list(
     let _ = cleanup(storage, credentials);
     list_profiles(storage, request_token)
 }
+fn undo_delete(
+    storage: &mut Storage,
+    credentials: &dyn CredentialStore,
+    deleted: &mut Option<DeletedProfile>,
+    id: &str,
+    request_token: u64,
+) -> Result<Event, DriverError> {
+    let kept = deleted.take_if(|kept| kept.is(id)).ok_or_else(|| {
+        DriverError::new(
+            ErrorKind::InvalidInput,
+            "The deleted connection is no longer kept. Create the connection again.",
+        )
+    })?;
+    match kept.restore(storage, credentials) {
+        Ok(profile) => Ok(Event::ProfileSaved {
+            request_token,
+            profile: Box::new(profile),
+            warning: None,
+        }),
+        Err(error) => {
+            *deleted = Some(kept);
+            Err(error)
+        }
+    }
+}
+fn delete(
+    storage: &mut Storage,
+    credentials: &dyn CredentialStore,
+    deleted: &mut Option<DeletedProfile>,
+    id: String,
+    request_token: u64,
+) -> Result<Event, DriverError> {
+    let kept = DeletedProfile::read(storage, credentials, &id)?;
+    storage.delete_profile(&id).map_err(storage_error)?;
+    *deleted = kept;
+    let warning = cleanup(storage, credentials)
+        .err()
+        .map(|_| "Credential cleanup will be retried".into());
+    Ok(Event::ProfileDeleted {
+        request_token,
+        id,
+        warning,
+    })
+}
 pub(crate) fn execute(
     storage: &mut Storage,
     credentials: &dyn CredentialStore,
+    deleted: &mut Option<DeletedProfile>,
     command: Command,
 ) -> Result<Event, DriverError> {
     match command {
@@ -536,16 +581,11 @@ pub(crate) fn execute(
                 warning: None,
             })
         }
+        Command::UndoDelete(id, request_token) => {
+            undo_delete(storage, credentials, deleted, &id, request_token)
+        }
         Command::Delete(id, request_token) => {
-            storage.delete_profile(&id).map_err(storage_error)?;
-            let warning = cleanup(storage, credentials)
-                .err()
-                .map(|_| "Connection deleted; credential cleanup will be retried".into());
-            Ok(Event::ProfileDeleted {
-                request_token,
-                id,
-                warning,
-            })
+            delete(storage, credentials, deleted, id, request_token)
         }
         Command::Folder(change, token) => change_folder(storage, change, token),
         Command::Import(command, token) => {
@@ -786,6 +826,9 @@ impl Engine {
     pub fn profile_delete(&self, id: String, token: u64) -> Result<(), SubmitError> {
         self.submit_profile(Command::Delete(id, token))
     }
+    pub fn profile_undo_delete(&self, id: String, token: u64) -> Result<(), SubmitError> {
+        self.submit_profile(Command::UndoDelete(id, token))
+    }
     pub fn profile_change_folder(
         &self,
         change: FolderChange,
@@ -802,7 +845,9 @@ impl Engine {
                 bounded(id)?;
                 bounded(name)?;
             }
-            Command::Delete(id, _) | Command::SetRowLimit(id, _, _) => bounded(id)?,
+            Command::Delete(id, _)
+            | Command::UndoDelete(id, _)
+            | Command::SetRowLimit(id, _, _) => bounded(id)?,
             Command::Folder(FolderChange::Save { id, name, profile }, _) => {
                 bounded(name)?;
                 for id in [id, profile].into_iter().flatten() {
@@ -899,9 +944,8 @@ impl Engine {
             let result = tokio::select! { biased;
                 _ = shutdown.wait_for(|s| *s) => return,
                 result = tokio::time::timeout(test_timeout, async {
-                    let mut options = profile_options(&profile, secrets);
-                    open_own_tunnel(&mut options);
-                    resolve_options(&commands, references, &mut options).await?;
+                    let options = profile_options(&profile, secrets);
+                    let options = tested_options(&commands, references, options).await?;
                     open_connection(driver.as_ref(), options, read_only)
                         .await?
                         .close()
@@ -916,6 +960,37 @@ impl Engine {
         });
         Ok(())
     }
+}
+
+async fn tested_options(
+    commands: &mpsc::Sender<Command>,
+    references: CredentialReferences,
+    mut options: ConnectionOptions,
+) -> Result<ConnectionOptions, DriverError> {
+    open_own_tunnel(&mut options);
+    resolve_options(commands, references, &mut options).await?;
+    require_database_file(&options)?;
+    Ok(options)
+}
+
+fn require_database_file(options: &ConnectionOptions) -> Result<(), DriverError> {
+    let (ConnectionOptions::Sqlite { path, .. } | ConnectionOptions::Duckdb { path, .. }) = options
+    else {
+        return Ok(());
+    };
+    let named = path.to_str().is_none_or(|path| {
+        !path.is_empty() && !path.starts_with(':') && !path.starts_with("file:")
+    });
+    if named && !path.exists() {
+        return Err(DriverError::new(
+            ErrorKind::InvalidInput,
+            format!(
+                "{} does not exist. Check the path, or use Save & connect to create a new database.",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn credential_hop_ids(profile: &ConnectionProfile) -> Vec<&str> {

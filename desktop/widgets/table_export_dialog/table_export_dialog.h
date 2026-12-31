@@ -4,12 +4,15 @@
 
 class QCheckBox;
 class QComboBox;
+class QFormLayout;
 class QLineEdit;
 class QWidget;
 namespace choscordb {
 namespace design {
 class Button;
+class DialogSections;
 class FieldValidation;
+class PathRow;
 }
 class TableChecklist;
 struct BridgeEvent;
@@ -25,26 +28,26 @@ class TableExportDialog final : public TransferDialog {
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     void updateActions() override;
+    void createForm(design::DialogSections& sections, design::PathRow& pathRow);
     TableExportRequest request() const;
     quint64 connection_;
     TableExportRequest base_;
     QComboBox* format_;
-    QWidget* csvFields_;
     QLineEdit* delimiter_;
     QLineEdit* quote_;
     QComboBox* lineBreak_;
     QLineEdit* nullText_;
     QCheckBox* header_;
-    QWidget* sqlFields_;
     QCheckBox* structure_;
     QCheckBox* drop_;
     QCheckBox* data_;
     QComboBox* target_;
     QLineEdit* path_;
     design::Button* browse_ = nullptr;
-    QWidget* patternRow_;
     QLineEdit* pattern_;
     TableChecklist* tables_;
+    QFormLayout* form_ = nullptr;
+    QWidget* patternHelp_ = nullptr;
     design::FieldValidation* tablesValidation_ = nullptr;
     design::FieldValidation* optionsValidation_ = nullptr;
     design::FieldValidation* validation_ = nullptr;

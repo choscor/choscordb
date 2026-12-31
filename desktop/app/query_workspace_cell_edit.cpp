@@ -198,55 +198,57 @@ static QString pickerFormat(const QString& temporalKind) {
            : temporalKind == QLatin1String("time") ? QStringLiteral("HH:mm:ss")
                                                    : QStringLiteral("yyyy-MM-dd HH:mm:ss");
 }
+void QueryWorkspace::buildCellEditSheet() {
+    cellEditSheet_ = new design::RightSheet(widgets_.dialogParent);
+    cellEditSheet_->setObjectName("cellEditSheet");
+    cellEditSheet_->setTitle(tr("Edit cell"));
+    auto* body = new QWidget(cellEditSheet_);
+    auto* bodyLayout = new QVBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(design::spacing(design::Spacing::Two));
+    cellEditPicker_ = new QDateTimeEdit(body);
+    cellEditPicker_->setObjectName("cellEditDateTime");
+    cellEditPicker_->setAccessibleName(tr("Pick date and time"));
+    bodyLayout->addWidget(cellEditPicker_);
+    cellEditText_ = new CellDraftTextEdit(body);
+    cellEditText_->setObjectName("cellEditText");
+    cellEditText_->setAccessibleName(tr("Cell value"));
+    bodyLayout->addWidget(cellEditText_);
+    cellEditSheet_->setBody(body);
+    connect(cellEditPicker_, &QDateTimeEdit::dateTimeChanged, this,
+            [this](const QDateTime& picked) {
+                const auto text = EngineAdapter::gridTemporalText(cellEditTemporal_, picked);
+                if (!text.error.isEmpty()) {
+                    cellEditError(text.error);
+                    return;
+                }
+                cellEditText_->setPlainText(text.text);
+            });
+    cellEditStatus_ = cellEditSheet_->sections()->addStatusLine();
+    cellEditStatus_->setObjectName("cellEditStatusLine");
+    cellEditStatus_->findChild<QLabel*>("statusMessage")->setObjectName("cellEditStatus");
+    auto* cancel =
+        cellEditSheet_->sections()->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
+    cancel->setObjectName("cellEditCancel");
+    cellEditSave_ =
+        cellEditSheet_->sections()->addAction(design::DialogActionRole::Primary, tr("Set value"));
+    cellEditSave_->setObjectName("cellEditSave");
+    connect(cancel, &QPushButton::clicked, cellEditSheet_, &QDialog::reject);
+    connect(cellEditSave_, &QPushButton::clicked, this, &QueryWorkspace::saveCellEditor);
+    connect(cellEditSheet_, &QDialog::finished, this, [this] { clearCellEditor(); });
+    connect(cellEditText_, &QPlainTextEdit::textChanged, this, [this] {
+        if (cellEditSheet_->isVisible()) {
+            cellDraftEdited_ = true;
+            ++cellDraftGeneration_;
+        }
+    });
+}
 void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     if (!cellEditEligible(index))
         return;
     clearCellEditor();
-    if (!cellEditSheet_) {
-        cellEditSheet_ = new design::RightSheet(widgets_.dialogParent);
-        cellEditSheet_->setObjectName("cellEditSheet");
-        cellEditSheet_->setTitle(tr("Edit cell"));
-        auto* body = new QWidget(cellEditSheet_);
-        auto* bodyLayout = new QVBoxLayout(body);
-        bodyLayout->setContentsMargins(0, 0, 0, 0);
-        bodyLayout->setSpacing(design::spacing(design::Spacing::Two));
-        cellEditPicker_ = new QDateTimeEdit(body);
-        cellEditPicker_->setObjectName("cellEditDateTime");
-        cellEditPicker_->setAccessibleName(tr("Pick date and time"));
-        bodyLayout->addWidget(cellEditPicker_);
-        cellEditText_ = new CellDraftTextEdit(body);
-        cellEditText_->setObjectName("cellEditText");
-        cellEditText_->setAccessibleName(tr("Cell value"));
-        bodyLayout->addWidget(cellEditText_);
-        cellEditSheet_->setBody(body);
-        connect(cellEditPicker_, &QDateTimeEdit::dateTimeChanged, this,
-                [this](const QDateTime& picked) {
-                    const auto text = EngineAdapter::gridTemporalText(cellEditTemporal_, picked);
-                    if (!text.error.isEmpty()) {
-                        cellEditError(text.error);
-                        return;
-                    }
-                    cellEditText_->setPlainText(text.text);
-                });
-        cellEditStatus_ = cellEditSheet_->sections()->addStatusLine();
-        cellEditStatus_->setObjectName("cellEditStatusLine");
-        cellEditStatus_->findChild<QLabel*>("statusMessage")->setObjectName("cellEditStatus");
-        auto* cancel =
-            cellEditSheet_->sections()->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
-        cancel->setObjectName("cellEditCancel");
-        cellEditSave_ = cellEditSheet_->sections()->addAction(design::DialogActionRole::Primary,
-                                                              tr("Set value"));
-        cellEditSave_->setObjectName("cellEditSave");
-        connect(cancel, &QPushButton::clicked, cellEditSheet_, &QDialog::reject);
-        connect(cellEditSave_, &QPushButton::clicked, this, &QueryWorkspace::saveCellEditor);
-        connect(cellEditSheet_, &QDialog::finished, this, [this] { clearCellEditor(); });
-        connect(cellEditText_, &QPlainTextEdit::textChanged, this, [this] {
-            if (cellEditSheet_->isVisible()) {
-                cellDraftEdited_ = true;
-                ++cellDraftGeneration_;
-            }
-        });
-    }
+    if (!cellEditSheet_)
+        buildCellEditSheet();
     cellEditIndex_ = index;
     if (auto rows = model_->selectedRows(widgets_.grid->selectionModel()->selection());
         rows.size() > 1 && std::find(rows.begin(), rows.end(), index.row()) != rows.end())
@@ -267,7 +269,9 @@ void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     {
         const QSignalBlocker blocker(cellEditPicker_);
         cellEditPicker_->setDisplayFormat(pickerFormat(cellEditTemporal_));
-        cellEditPicker_->setDateTime(QDateTime::currentDateTime());
+        cellEditPicker_->setDateTime(
+            EngineAdapter::gridTemporalStart(cellEditTemporal_, cellEditText_->toPlainText())
+                .value_or(QDateTime::currentDateTime()));
     }
     cellEditPicker_->setVisible(!cellEditTemporal_.isEmpty());
     cellEditText_->setReadOnly(false);
@@ -279,7 +283,8 @@ void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
             .toString();
     cellEditStatus_->showInfo(
         !cellEditRows_.empty()
-            ? tr("Sets %1 in %n selected row(s).", nullptr, int(cellEditRows_.size())).arg(column)
+            ? tr("Sets %1 in %2.")
+                  .arg(column, EngineAdapter::counted(cellEditRows_.size(), tr("selected row")))
         : omitted ? tr("Database default (omitted)")
         : null    ? tr("SQL NULL")
                   : column);
@@ -299,7 +304,7 @@ void QueryWorkspace::saveCellEditor() {
     if (!cellEditEligible(cellEditIndex_) || cellOpenResultGeneration_ != cellResultGeneration_ ||
         cellOpenTargetToken_ != editTargetToken_ || cellOpenQuery_ != query_ ||
         cellOpenConnection_ != queryConnection_) {
-        cellEditError(tr("This cell is no longer editable. Cancel and reload the result."));
+        cellEditError(EngineAdapter::gridEditRefusal(GridEditRefusal::ResultChanged));
         return;
     }
     if (!cellDraftEdited_) {

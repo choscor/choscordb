@@ -145,9 +145,13 @@ pub fn update_session_discard_staged(session: &RustUpdateSession) {
 }
 
 pub fn update_session_progress(session: &RustUpdateSession) -> UpdateProgressDto {
+    let permille = choscordb_core::updater_flow::download_permille(
+        session.received.load(Ordering::Relaxed),
+        session.total.load(Ordering::Relaxed),
+    );
     UpdateProgressDto {
-        received: session.received.load(Ordering::Relaxed),
-        total: session.total.load(Ordering::Relaxed),
+        known: permille.is_some(),
+        permille: permille.unwrap_or_default(),
         verifying: session.verifying.load(Ordering::Relaxed),
     }
 }

@@ -7,9 +7,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/tabs/tab_add_corner.h"
 #include "design_system/theme_manager.h"
-#include "models/history_model.h"
 #include "widgets/export_dialog/export_dialog.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/preferences_dialog/preferences_dialog.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/search_panel/search_panel.h"
@@ -227,40 +225,6 @@ class SecondaryDesignTest final : public QObject {
         close->click();
         QVERIFY(!panel.isVisible());
         QTRY_VERIFY(editor.hasFocus());
-    }
-
-    void historyActionsKeepTheSelectedSqlAndSharedHierarchy() {
-        using namespace choscordb;
-        EngineAdapter adapter;
-        QSignalSpy listed(&adapter, &EngineAdapter::historyListed);
-        HistoryDock dock(&adapter);
-        QSignalSpy opened(&dock, &HistoryDock::openRequested);
-        design::ThemeManager theme;
-        theme.applyTo(dock);
-        dock.show();
-        auto* clear = dock.findChild<design::Button*>("clearHistory");
-        auto* open = dock.findChild<design::Button*>("openHistoryQuery");
-        auto* paging = dock.findChild<design::ButtonGroup*>("historyPaging");
-        QVERIFY(clear);
-        QVERIFY(open);
-        QVERIFY(paging);
-        QCOMPARE(clear->variant(), design::ButtonVariant::Destructive);
-        QCOMPARE(open->variant(), design::ButtonVariant::Default);
-        QCOMPARE(paging->findChildren<design::Button*>().size(), 2);
-        QTRY_COMPARE(listed.count(), 1);
-        auto* table = dock.findChild<QTableView*>("historyTable");
-        auto* model = qobject_cast<HistoryModel*>(table->model());
-        QVERIFY(model);
-        SavedHistoryEntry entry;
-        entry.id = "shared-action";
-        entry.sql = "SELECT 'Việt Nam';";
-        entry.status = "completed";
-        model->setEntries({entry});
-        table->selectRow(0);
-        QVERIFY(open->isEnabled());
-        open->click();
-        QCOMPARE(opened.count(), 1);
-        QCOMPARE(qvariant_cast<SavedHistoryEntry>(opened.first().first()).sql, entry.sql);
     }
 
     void postgresProfileFormUsesCompactSingleFormAndKeepsActionsReachable() {

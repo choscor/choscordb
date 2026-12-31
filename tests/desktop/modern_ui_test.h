@@ -71,6 +71,9 @@ class ModernUiTest final : public QObject {
     void rejectedSidebarOpenKeepsOtherRootsAndShowsOneReason();
     void removedPendingSidebarOpenCannotRestoreItsRoot();
     void savedConnectionMenuDuplicatesTheChosenProfileWithoutConnecting();
+    void deletedConnectionComesBackWithUndo();
+    void aNewQueryTabSkipsTheNumbersOfOpenTabs();
+    void closingAChangedQueryCanSaveIt();
     void appearanceSaveDuringLayoutWriteReturnsRetryAndKeepsPreview();
     void activeWorkKeepsSqlVisibleAndRejectsPreferences();
     void sqlCompositionKeepsTabsFirstAndPinsResultActions();

@@ -29,6 +29,7 @@ namespace {
 class ElidedLabel final : public QLabel {
   public:
     using QLabel::QLabel;
+    QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
 
   protected:
     void paintEvent(QPaintEvent*) override {
@@ -60,7 +61,7 @@ QuickSearchResultRow::QuickSearchResultRow(const QuickSearchResult& result, QWid
     auto* text = new QHBoxLayout;
     text->setContentsMargins(0, 0, 0, 0);
     text->setSpacing(spacing(Spacing::Two));
-    titleLabel_ = new QLabel(result.title, this);
+    titleLabel_ = new ElidedLabel(result.title, this);
     titleLabel_->setObjectName("quickSearchResultTitle");
     titleLabel_->setTextFormat(Qt::PlainText);
     titleLabel_->setFont(resolveTypography(TextStyle::Body));
@@ -78,6 +79,19 @@ QuickSearchResultRow::QuickSearchResultRow(const QuickSearchResult& result, QWid
     text->addWidget(detailLabel_, 1);
     layout->addLayout(text, 1);
     refreshAppearance();
+}
+
+void QuickSearchResultRow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (detailLabel_->text().isEmpty()) {
+        titleLabel_->setMaximumWidth(QWIDGETSIZE_MAX);
+        return;
+    }
+    const int free = contentsRect().width() - 2 * spacing(Spacing::Two) - iconLabel_->width() -
+                     spacing(Spacing::Three) - separatorLabel_->sizeHint().width() -
+                     2 * spacing(Spacing::Two);
+    titleLabel_->setMaximumWidth(
+        std::max({0, free * 2 / 3, free - detailLabel_->sizeHint().width()}));
 }
 
 void QuickSearchResultRow::changeEvent(QEvent* event) {
@@ -109,7 +123,7 @@ void QuickSearchResultRow::refreshAppearance() {
     refreshing_ = false;
 }
 
-QuickSearchDialog::QuickSearchDialog(QWidget* parent)
+QuickSearchDialog::QuickSearchDialog(QWidget* parent, int maxQueryCharacters)
     : QDialog(parent), presentation_(*this, DialogPresentation::Placement::TopCenter) {
     presentation_.makeModal();
     setAttribute(Qt::WA_TranslucentBackground);
@@ -125,24 +139,7 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     layout->setContentsMargins(1, 1, 1, 1);
     layout->setSpacing(0);
 
-    auto* header = new QWidget(this);
-    header->setObjectName("quickSearchHeader");
-    auto* headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(spacing(Spacing::Four), spacing(Spacing::Three),
-                                     spacing(Spacing::Four), spacing(Spacing::Three));
-    headerLayout->setSpacing(spacing(Spacing::Three));
-    searchIcon_ = new QLabel(header);
-    searchIcon_->setObjectName("quickSearchIcon");
-    searchIcon_->setFixedSize(dimension(Dimension::IconSmall), dimension(Dimension::IconSmall));
-    headerLayout->addWidget(searchIcon_);
-    input_ = new QLineEdit(header);
-    input_->setObjectName("quickSearchInput");
-    input_->setAccessibleName(tr("Search destinations"));
-    input_->setPlaceholderText(tr("Search screens, tabs, objects, and SQL…"));
-    input_->setMaxLength(128);
-    input_->installEventFilter(this);
-    headerLayout->addWidget(input_, 1);
-    layout->addWidget(header);
+    layout->addWidget(createHeader(maxQueryCharacters));
 
     list_ = new QListWidget(this);
     list_->setObjectName("quickSearchResults");
@@ -163,14 +160,40 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     layout->addWidget(footerSeparator);
     layout->addWidget(createFooter());
 
-    connect(input_, &QLineEdit::textChanged, this, &QuickSearchDialog::queryChanged);
+    connect(input_, &QLineEdit::textChanged, this, [this](const QString& text) {
+        choseRow_ = false;
+        emit queryChanged(text);
+    });
     connect(list_, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
-    connect(list_, &QListWidget::currentRowChanged, this,
-            [this] { updateSelectedAccessibility(); });
+    connect(list_, &QListWidget::currentRowChanged, this, [this] {
+        choseRow_ = choseRow_ || !filling_;
+        updateSelectedAccessibility();
+    });
     updateStatus();
 }
 
 QuickSearchDialog::~QuickSearchDialog() = default;
+
+QWidget* QuickSearchDialog::createHeader(int maxQueryCharacters) {
+    auto* header = new QWidget(this);
+    header->setObjectName("quickSearchHeader");
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(spacing(Spacing::Four), spacing(Spacing::Three),
+                                     spacing(Spacing::Four), spacing(Spacing::Three));
+    headerLayout->setSpacing(spacing(Spacing::Three));
+    searchIcon_ = new QLabel(header);
+    searchIcon_->setObjectName("quickSearchIcon");
+    searchIcon_->setFixedSize(dimension(Dimension::IconSmall), dimension(Dimension::IconSmall));
+    headerLayout->addWidget(searchIcon_);
+    input_ = new QLineEdit(header);
+    input_->setObjectName("quickSearchInput");
+    input_->setAccessibleName(tr("Search destinations"));
+    input_->setPlaceholderText(tr("Search screens, tabs, objects, and SQL…"));
+    input_->setMaxLength(maxQueryCharacters);
+    input_->installEventFilter(this);
+    headerLayout->addWidget(input_, 1);
+    return header;
+}
 
 QWidget* QuickSearchDialog::createFooter() {
     auto* footer = new QWidget(this);
@@ -227,7 +250,8 @@ void QuickSearchDialog::setResults(const QList<QuickSearchResult>& results) {
         updateStatus();
         return;
     }
-    const QString selectedId = selectedResultId();
+    const QString selectedId = choseRow_ ? selectedResultId() : QString();
+    filling_ = true;
     results_ = results;
     list_->clear();
     for (const auto& result : results_) {
@@ -250,13 +274,14 @@ void QuickSearchDialog::setResults(const QList<QuickSearchResult>& results) {
     }
     if (!results_.isEmpty())
         list_->setCurrentRow(selectedRow);
+    filling_ = false;
     updateSelectedAccessibility();
     updateStatus();
 }
 
 void QuickSearchDialog::updateSelectedAccessibility() {
     list_->setAccessibleDescription(
-        tr("%1 results. %2")
+        (results_.size() == 1 ? tr("%1 result. %2") : tr("%1 results. %2"))
             .arg(results_.size())
             .arg(list_->currentItem()
                      ? list_->currentItem()->data(Qt::AccessibleTextRole).toString()

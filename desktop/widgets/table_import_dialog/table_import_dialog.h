@@ -33,6 +33,7 @@ class TableImportDialog final : public TransferDialog {
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     bool canStart() const override;
+    RecoveryHint recovery() const override;
     void updateActions() override;
     void handleEvent(const BridgeEvent& event) override;
     struct MappingRow {

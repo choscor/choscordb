@@ -168,6 +168,21 @@ class GridEditWorkspaceTest : public QObject {
             return {};
         return seen;
     }
+    static void acceptReview(const QString& name, const std::function<void()>& press) {
+        bool accepted = false;
+        QTimer poll;
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            auto* dialog = choscordb::design::DialogPresentation::activeDialog();
+            auto* accept = dialog ? dialog->findChild<QPushButton*>(name + "Apply") : nullptr;
+            if (accepted || !accept)
+                return;
+            accepted = true;
+            accept->click();
+        });
+        poll.start(10);
+        press();
+        QTRY_VERIFY(accepted);
+    }
     static void checkEditAndDiscardKeys(QTableView* grid) {
         auto* model = editablePage(grid);
         QVERIFY(model);
@@ -253,13 +268,11 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(data.findChild<QWidget*>("objectDataEditBar")
                     ->isAncestorOf(data.findChild<QPushButton*>("objectDataApply")));
         choscordb::ObjectExplorer explorer(sql->adapter());
-        for (auto* button : explorer.findChildren<choscordb::design::Button*>()) {
-            if (button->objectName().startsWith("objectGenerate") ||
-                button->objectName() == "objectRefresh" ||
-                button->objectName() == "objectOpenQuery")
-                QCOMPARE(button->variant(), choscordb::design::ButtonVariant::Outline);
+        for (const char* name : {"objectRefresh", "objectTriggerSql"}) {
+            auto* button = explorer.findChild<choscordb::design::Button*>(name);
+            QVERIFY(button);
+            QCOMPARE(button->variant(), choscordb::design::ButtonVariant::Outline);
         }
-        QVERIFY(explorer.findChild<choscordb::design::Button*>("objectGenerateSql"));
     }
     void gridKeysStageRowEditsInBothGrids() {
         choscordb::MainWindow window;
@@ -368,6 +381,20 @@ class GridEditWorkspaceTest : public QObject {
         QTRY_VERIFY(applyAction->isEnabled());
         focusGrid(grid);
         QCOMPARE(answerDialog(applyKey), QString("gridEditReview"));
+        acceptReview("gridEdit", applyKey);
+        QTRY_VERIFY(!data.results()->hasPendingEdits());
+        const auto shows = [model](const QString& value) {
+            return model->rowCount() == 1 && model->index(0, 1).data().toString() == value;
+        };
+        QTRY_VERIFY(shows("before!"));
+        auto* undo = grid->findChild<QAction*>("objectDataUndoEdit");
+        QTRY_VERIFY(undo->isEnabled());
+        QCOMPARE(undo->text(), QString("Undo applied changes…"));
+        acceptReview("gridUndo", [undo] { undo->trigger(); });
+        QTRY_VERIFY(shows("before"));
+        QTRY_VERIFY(undo->isEnabled());
+        acceptReview("gridUndo", [undo] { undo->trigger(); });
+        QTRY_VERIFY(shows("before!"));
     }
     void menuShowsGridKeysAndApplyTooltipShowsItsKey() {
         choscordb::MainWindow window;
@@ -686,33 +713,28 @@ class GridEditWorkspaceTest : public QObject {
         const auto eligibility = choscordb::EngineAdapter::gridEditability(request);
         QCOMPARE(eligibility.editable, (std::vector<bool>{false, true}));
         QVERIFY(eligibility.canDelete);
-        const auto plan = choscordb::EngineAdapter::planGridEdits(request);
+        const auto plan = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
-        QCOMPARE(plan.statements.size(), size_t(1));
-        QCOMPARE(plan.statements[0].sql, QString("UPDATE \"main\".\"orders\" SET \"label\" = ? "
-                                                 "WHERE \"id\" IS ? AND \"label\" IS ?"));
-        QCOMPARE(plan.statements[0].params.size(), size_t(3));
-        QCOMPARE(std::get<QString>(plan.statements[0].params[0]), QString("after"));
-        QCOMPARE(plan.statements[0].expectedRows, std::optional<quint64>(1));
+        QCOMPARE(plan.text, QString("UPDATE \"main\".\"orders\" SET \"label\" = ? "
+                                    "WHERE \"id\" IS ? AND \"label\" IS ?\n"
+                                    "  $1 = text \"after\"\n  $2 = 7\n  $3 = text \"before\"\n"));
 
         request.driver = "postgres";
         request.qualifiedName = R"("public"."orders")";
         request.parameterStyle = "$";
-        const auto postgres = choscordb::EngineAdapter::planGridEdits(request);
+        const auto postgres = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(postgres.error.isEmpty(), qPrintable(postgres.error));
-        QCOMPARE(
-            postgres.statements[0].sql,
-            QString("UPDATE \"public\".\"orders\" SET \"label\" = $1 WHERE \"id\" IS NOT DISTINCT "
-                    "FROM $2 AND \"label\" IS NOT DISTINCT FROM $3"));
+        QVERIFY(postgres.text.startsWith(
+            "UPDATE \"public\".\"orders\" SET \"label\" = $1 WHERE \"id\" IS NOT DISTINCT "
+            "FROM $2 AND \"label\" IS NOT DISTINCT FROM $3\n"));
 
         request.driver = "mysql";
         request.qualifiedName = "`shop`.`orders`";
         request.parameterStyle = "?";
-        const auto mysql = choscordb::EngineAdapter::planGridEdits(request);
+        const auto mysql = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(mysql.error.isEmpty(), qPrintable(mysql.error));
-        QCOMPARE(
-            mysql.statements[0].sql,
-            QString("UPDATE `shop`.`orders` SET `label` = ? WHERE `id` <=> ? AND `label` <=> ?"));
+        QVERIFY(mysql.text.startsWith(
+            "UPDATE `shop`.`orders` SET `label` = ? WHERE `id` <=> ? AND `label` <=> ?\n"));
 
         request.rows[0].current[1] = choscordb::DeferredValue{4, 100, "text"};
         const auto deferred = choscordb::EngineAdapter::gridEditability(request);
@@ -721,15 +743,15 @@ class GridEditWorkspaceTest : public QObject {
         request.rows[0].current[1] = QString("after");
         request.rows[0].deleted = true;
         request.rows[0].original[1] = choscordb::FallbackText{"opaque", "text"};
-        const auto opaque = choscordb::EngineAdapter::planGridEdits(request);
+        const auto opaque = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY(!opaque.error.isEmpty());
-        QVERIFY(opaque.statements.empty());
+        QVERIFY(opaque.text.isEmpty());
 
         request.rows[0] = row;
         request.qualifiedName = "main.orders";
-        const auto unsafe = choscordb::EngineAdapter::planGridEdits(request);
+        const auto unsafe = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY(!unsafe.error.isEmpty());
-        QVERIFY(unsafe.statements.empty());
+        QVERIFY(unsafe.text.isEmpty());
     }
 
     void gridPlanPreservesRustTypedDateTimeAndJsonParameters() {
@@ -755,16 +777,11 @@ class GridEditWorkspaceTest : public QObject {
                        QString("{\"new\":true}")};
         row.touched = {false, true, true, true};
         request.rows.push_back(std::move(row));
-        const auto plan = choscordb::EngineAdapter::planGridEdits(request);
+        const auto plan = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
-        QCOMPARE(plan.statements.size(), size_t(1));
-        const auto& statement = plan.statements[0];
-        QCOMPARE(statement.paramKinds.size(), statement.params.size());
-        QCOMPARE(statement.paramKinds[0], choscordb::CellKind::Date);
-        QCOMPARE(statement.paramKinds[1], choscordb::CellKind::Time);
-        QCOMPARE(statement.paramKinds[2], choscordb::CellKind::Json);
-        QCOMPARE(std::get<QString>(statement.params[0]), QString("2026-09-29"));
-        QCOMPARE(std::get<QString>(statement.params[2]), QString("{\"new\":true}"));
+        QVERIFY(plan.text.contains("$1 = date \"2026-09-29\"\n"));
+        QVERIFY(plan.text.contains("$2 = time \"13:00:00\"\n"));
+        QVERIFY(plan.text.contains("$3 = json \"{\\\"new\\\":true}\"\n"));
     }
     void keyedTableEditsStageAndApplyWithReview() {
         choscordb::MainWindow window;

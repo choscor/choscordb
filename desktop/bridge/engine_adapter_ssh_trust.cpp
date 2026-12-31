@@ -22,10 +22,6 @@ QList<SshHostKeyCandidate> hostKeyCandidates(const rust::Vec<SshHostKeyCandidate
 }
 
 void EngineAdapter::inspectSshHostKeys(const SavedProfile& profile, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit sshHostKeyOperationFailed(token, tr("Workspace is closing."));
-        return;
-    }
     const auto submitted =
         profile_inspect_ssh_host_keys(*d_->engine, engine_adapter_detail::profileDto(profile),
                                       ProfileCredentialsDto{}, "target", "", 0, token);
@@ -53,10 +49,6 @@ QString EngineAdapter::sshKnownHostsPathError(const QString& path) {
 
 void EngineAdapter::approveSshHostKey(const SshHostKeyCandidate& candidate,
                                       const QString& knownHostsPath, quint64 token) {
-    if (d_->closing || d_->stopping) {
-        emit sshHostKeyOperationFailed(token, tr("Workspace is closing."));
-        return;
-    }
     const auto candidateBytes = candidate.opaqueJson.toUtf8();
     const auto fingerprintBytes = candidate.sha256.toUtf8();
     const auto pathBytes = knownHostsPath.toUtf8();

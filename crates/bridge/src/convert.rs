@@ -1,6 +1,6 @@
 use super::{ffi, pack};
 use choscordb_core::related_rows::related_tables;
-use choscordb_core::{Event, restored_with_copy, saved_without};
+use choscordb_core::{Event, restored_with_copy, saved_as, saved_without};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -110,6 +110,14 @@ fn column(c: Column) -> ffi::ColumnDto {
         scale: c.scale.unwrap_or_default(),
         timezone: c.timezone.unwrap_or_default(),
         nullability: c.nullable.map(i8::from).unwrap_or(-1),
+    }
+}
+fn property(property: choscordb_driver_api::MetadataProperty) -> ffi::MetadataPropertyDto {
+    ffi::MetadataPropertyDto {
+        name: property.name,
+        value: property.value,
+        availability: format!("{:?}", property.availability).to_lowercase(),
+        reason: property.reason,
     }
 }
 pub(crate) fn cell(value: Value) -> ffi::CellDto {
@@ -328,14 +336,16 @@ fn profile_folder(folder: choscordb_core::ProfileFolder) -> ffi::ProfileFolderDt
 fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
+    saved: Option<&std::path::Path>,
     kept: Option<&std::path::Path>,
     left_out: &[String],
 ) -> &'static str {
     e.id = pack(run);
-    e.object = match kept {
-        Some(file) => restored_with_copy(file),
-        None if left_out.is_empty() => String::new(),
-        None => saved_without(left_out),
+    e.object = match (kept, saved) {
+        (Some(file), _) => restored_with_copy(file),
+        (None, _) if !left_out.is_empty() => saved_without(left_out),
+        (None, Some(file)) => saved_as(file),
+        (None, None) => String::new(),
     };
     "backup_finished"
 }
@@ -349,9 +359,10 @@ fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
         }
         Event::BackupFinished {
             run,
+            saved,
             kept,
             left_out,
-        } => backup_finished(e, run, kept.as_deref(), &left_out),
+        } => backup_finished(e, run, saved.as_deref(), kept.as_deref(), &left_out),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(e, err);
@@ -1143,18 +1154,16 @@ pub fn event(
                     kind: format!("{:?}", o.kind).to_lowercase(),
                     has_children: o.has_children,
                     has_column: metadata.is_some(),
+                    inspection: metadata
+                        .as_ref()
+                        .map(choscordb_driver_api::column_inspection)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(property)
+                        .collect(),
                     column: metadata.map(column).unwrap_or_default(),
                     primary_key: choscordb_driver_api::primary_key_column(&o.properties),
-                    properties: o
-                        .properties
-                        .into_iter()
-                        .map(|p| ffi::MetadataPropertyDto {
-                            name: p.name,
-                            value: p.value,
-                            availability: format!("{:?}", p.availability).to_lowercase(),
-                            reason: p.reason,
-                        })
-                        .collect(),
+                    properties: o.properties.into_iter().map(property).collect(),
                 })
                 .collect();
             "metadata"

@@ -1,9 +1,8 @@
 use crate::actor::{ScriptBackup, ScriptRestore};
 use crate::backup_archive::check_archive;
 use crate::backup_machine::{BackupJob, RestoreSafety};
-use crate::migration::plan::Product;
 use choscordb_driver_api::{
-    ConnectionOptions, DriverError, ErrorKind, GridEditDriver, Secret, TlsMode,
+    ConnectionOptions, DriverError, ErrorKind, GridEditDriver, NosqlEngine, Secret, TlsMode,
 };
 use choscordb_export::Cancellation;
 use std::ffi::{OsStr, OsString};
@@ -122,7 +121,7 @@ const POSTGRES_RESTORE: &[BackupOption] = &[
         "clean",
         "Drop objects before they are created",
         false,
-        "--clean",
+        "--clean --if-exists",
         "",
     ),
     option(
@@ -185,6 +184,8 @@ const TABLES_ONLY: &str = "tables_only";
 
 const ONLY_NEW_OBJECTS: &str = "The restore only creates new objects. If the database already has one of them, the restore stops and nothing changes.";
 
+const ONLY_NEW_KEYS: &str = "The restore only creates new keys. If the database already has one of them, the restore stops and removes the keys that it created.";
+
 const LEAVE_PARTS_OUT: BackupOption = option(
     LEAVE_OUT,
     "Leave out the parts that ChoscorDB cannot back up",
@@ -224,6 +225,13 @@ pub enum BackupFamily {
     Oracle,
     SqlServer,
     ClickHouse,
+    Store(NosqlEngine),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ScriptProduct {
+    pub(crate) id: &'static str,
+    pub(crate) sql: Option<GridEditDriver>,
 }
 
 impl BackupFamily {
@@ -237,7 +245,7 @@ impl BackupFamily {
             "oracle" => Some(Self::Oracle),
             "sqlserver" => Some(Self::SqlServer),
             "clickhouse" => Some(Self::ClickHouse),
-            _ => None,
+            other => NosqlEngine::from_id(other).map(Self::Store),
         }
     }
     pub fn options(self, direction: BackupDirection) -> &'static [BackupOption] {
@@ -249,7 +257,10 @@ impl BackupFamily {
             (Self::Mysql | Self::Mariadb, BackupDirection::Backup) => MYSQL_BACKUP,
             (Self::Mysql | Self::Mariadb, BackupDirection::Restore) => MYSQL_RESTORE,
             (Self::SqlServer, BackupDirection::Backup) => SQL_SERVER_BACKUP,
-            (Self::Oracle | Self::ClickHouse, BackupDirection::Backup) => SCRIPT_BACKUP,
+            (Self::Oracle | Self::ClickHouse | Self::Store(_), BackupDirection::Backup) => {
+                SCRIPT_BACKUP
+            }
+            (Self::Store(_), BackupDirection::Restore) => &[],
             (Self::Oracle | Self::SqlServer | Self::ClickHouse, BackupDirection::Restore) => {
                 SCRIPT_RESTORE
             }
@@ -271,11 +282,18 @@ impl BackupFamily {
                     "ClickHouse reads the tables one after another. A change during the backup can be in one table and not in another.",
                 ),
             ),
+            Self::Store(engine) => {
+                let traits = engine.traits();
+                (traits.backup_holds, Some(traits.backup_moment))
+            }
             _ => return Vec::new(),
         };
         match direction {
             BackupDirection::Backup => std::iter::once(holds).chain(moment).collect(),
-            BackupDirection::Restore => vec![ONLY_NEW_OBJECTS],
+            BackupDirection::Restore => vec![match self {
+                Self::Store(NosqlEngine::Redis | NosqlEngine::Valkey) => ONLY_NEW_KEYS,
+                _ => ONLY_NEW_OBJECTS,
+            }],
         }
     }
     pub fn only_adds(self) -> bool {
@@ -287,15 +305,33 @@ impl BackupFamily {
     pub(crate) fn is_file(self) -> bool {
         matches!(self, Self::Sqlite | Self::Duckdb)
     }
-    pub(crate) fn script_product(self) -> Option<Product> {
-        let id = match self {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Sqlite => "sqlite",
+            Self::Duckdb => "duckdb",
+            Self::Postgres => "postgres",
+            Self::Mysql => "mysql",
+            Self::Mariadb => "mariadb",
             Self::Oracle => "oracle",
             Self::SqlServer => "sqlserver",
             Self::ClickHouse => "clickhouse",
-            _ => return None,
-        };
-        let driver = GridEditDriver::from_id(id)?;
-        Some(Product { id, driver })
+            Self::Store(engine) => engine.traits().id,
+        }
+    }
+    pub(crate) fn script_product(self) -> Option<ScriptProduct> {
+        let id = self.id();
+        let sql = GridEditDriver::from_id(id);
+        matches!(
+            self,
+            Self::Oracle | Self::SqlServer | Self::ClickHouse | Self::Store(_)
+        )
+        .then_some(ScriptProduct { id, sql })
+    }
+    pub(crate) fn reads_backup_of(self, saved: Self) -> bool {
+        match (self, saved) {
+            (Self::Store(own), Self::Store(saved)) => own.format() == saved.format(),
+            _ => self == saved,
+        }
     }
     pub(crate) fn client(self) -> &'static str {
         match self {
@@ -307,6 +343,7 @@ impl BackupFamily {
             Self::Oracle => "Oracle",
             Self::SqlServer => "SQL Server",
             Self::ClickHouse => "ClickHouse",
+            Self::Store(engine) => engine.traits().label,
         }
     }
 }
@@ -320,6 +357,12 @@ pub struct BackupRequest {
     staged: Option<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupField {
+    File,
+    ToolFolder,
+}
+
 impl BackupRequest {
     pub fn new(
         direction: BackupDirection,
@@ -327,24 +370,57 @@ impl BackupRequest {
         tool_folder: &str,
         selected: &[String],
     ) -> Result<Self, String> {
-        let file = PathBuf::from(file.trim());
-        if file.as_os_str().is_empty() {
-            return Err(format!("Choose a {} file.", direction.noun()));
+        let request = Self::unchecked(direction, file, tool_folder, selected);
+        match request.path_problem() {
+            Some((_, message)) => Err(message),
+            None => Ok(request),
         }
-        if !file.is_absolute() {
-            return Err("Enter the full path of the file.".to_owned());
-        }
-        let tool_folder = match tool_folder.trim() {
-            "" => None,
-            folder if Path::new(folder).is_absolute() => Some(PathBuf::from(folder)),
-            _ => return Err("Enter the full path of the tool folder.".to_owned()),
-        };
-        Ok(Self {
+    }
+
+    fn unchecked(
+        direction: BackupDirection,
+        file: &str,
+        tool_folder: &str,
+        selected: &[String],
+    ) -> Self {
+        Self {
             direction,
-            file,
-            tool_folder,
+            file: PathBuf::from(file.trim()),
+            tool_folder: Some(tool_folder.trim())
+                .filter(|folder| !folder.is_empty())
+                .map(PathBuf::from),
             selected: selected.to_vec(),
             staged: None,
+        }
+    }
+
+    fn path_problem(&self) -> Option<(BackupField, String)> {
+        let file = |message: String| Some((BackupField::File, message));
+        if self.file.as_os_str().is_empty() {
+            return file(format!("Choose a {} file.", self.direction.noun()));
+        }
+        if !self.file.is_absolute() {
+            return file("Enter the full path of the file.".to_owned());
+        }
+        let folder = self.tool_folder.as_ref();
+        folder.filter(|folder| !folder.is_absolute()).map(|_| {
+            (
+                BackupField::ToolFolder,
+                "Enter the full path of the tool folder.".to_owned(),
+            )
+        })
+    }
+
+    pub fn problem(
+        direction: BackupDirection,
+        file: &str,
+        tool_folder: &str,
+    ) -> Option<(BackupField, String)> {
+        let request = Self::unchecked(direction, file, tool_folder, &[]);
+        request.path_problem().or_else(|| {
+            check_file(&request)
+                .err()
+                .map(|message| (BackupField::File, message))
         })
     }
 
@@ -382,7 +458,9 @@ impl BackupRequest {
             BackupFamily::Sqlite | BackupFamily::Duckdb | BackupFamily::SqlServer => {
                 RestoreSafety::Undone
             }
-            BackupFamily::Oracle | BackupFamily::ClickHouse => RestoreSafety::Removed,
+            BackupFamily::Oracle | BackupFamily::ClickHouse | BackupFamily::Store(_) => {
+                RestoreSafety::Removed
+            }
             BackupFamily::Postgres if self.has("single_transaction") => {
                 RestoreSafety::OneTransaction
             }
@@ -458,7 +536,7 @@ fn flags(table: &[BackupOption], chosen: &[BackupOption]) -> Vec<String> {
                 option.off
             }
         })
-        .filter(|flag| !flag.is_empty())
+        .flat_map(str::split_whitespace)
         .map(str::to_owned)
         .collect()
 }
@@ -549,7 +627,7 @@ impl BackupTarget {
             ConnectionOptions::SqlServer { .. } => return Self::File(BackupFamily::SqlServer),
             ConnectionOptions::ClickHouse { .. } => return Self::File(BackupFamily::ClickHouse),
             ConnectionOptions::Nosql { engine, .. } => {
-                return Self::Unavailable(engine.traits().backup_help);
+                return Self::File(BackupFamily::Store(*engine));
             }
             ConnectionOptions::Postgres {
                 proxy,
@@ -672,11 +750,41 @@ impl ToolCommand {
         self.error_prefix
             .is_some_and(|prefix| line.starts_with(prefix))
     }
+    pub fn failure_cause<'a>(&self, line: &'a str) -> Option<&'a str> {
+        if self.reports_error(line) {
+            return Some(line.trim());
+        }
+        let said = line.trim().strip_prefix(&self.name())?.strip_prefix(':')?;
+        let said = said.trim_start();
+        ["error: ", "fatal: ", "Error: ", "Got error: "]
+            .into_iter()
+            .find_map(|label| said.strip_prefix(label))
+    }
+    pub fn failure_detail<'a>(&self, line: &'a str) -> Option<&'a str> {
+        let said = line.trim().strip_prefix(&self.name())?;
+        said.strip_prefix(": detail: ")
+    }
     pub fn name(&self) -> String {
         self.program
             .file_stem()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
+}
+
+pub fn backup_next_step(failure: &str) -> Option<&'static str> {
+    [
+        (
+            "server version mismatch",
+            "Choose a tool folder with client tools that are as new as the server.",
+        ),
+        (
+            "already exists",
+            "Turn on “Drop objects before they are created” to replace the objects.",
+        ),
+    ]
+    .into_iter()
+    .find(|(marker, _)| failure.starts_with("pg_") && failure.contains(marker))
+    .map(|(_, step)| step)
 }
 
 fn shell_word(word: &str) -> String {
@@ -796,7 +904,8 @@ fn tool_name(family: BackupFamily, direction: BackupDirection) -> &'static str {
             | BackupFamily::Duckdb
             | BackupFamily::Oracle
             | BackupFamily::SqlServer
-            | BackupFamily::ClickHouse,
+            | BackupFamily::ClickHouse
+            | BackupFamily::Store(_),
             _,
         ) => "The client tool",
         (BackupFamily::Postgres, BackupDirection::Backup) => "pg_dump",
@@ -955,7 +1064,10 @@ pub fn check_written_backup(family: BackupFamily, file: &Path) -> Result<(), Str
     }
     let (head, tail) = file_edges(file)?;
     let complete = match family {
-        BackupFamily::Oracle | BackupFamily::SqlServer | BackupFamily::ClickHouse => false,
+        BackupFamily::Oracle
+        | BackupFamily::SqlServer
+        | BackupFamily::ClickHouse
+        | BackupFamily::Store(_) => false,
         BackupFamily::Sqlite | BackupFamily::Duckdb => !head.is_empty(),
         BackupFamily::Postgres => {
             head.starts_with(b"PGDMP") || contains(&tail, "-- PostgreSQL database dump complete")
@@ -1066,6 +1178,10 @@ pub fn backup_output_line(line: &[u8]) -> String {
 
 pub fn kept_copy(file: &Path) -> String {
     format!("The database before the restore is in {}.", file.display())
+}
+
+pub fn saved_as(file: &Path) -> String {
+    format!("Saved the backup as {}.", file.display())
 }
 
 pub fn saved_without(left_out: &[String]) -> String {

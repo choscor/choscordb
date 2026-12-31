@@ -104,13 +104,6 @@ void QueryWorkspace::configureEditability() {
     watcher->setFuture(QtConcurrent::run(
         [request = std::move(request)] { return EngineAdapter::gridEditability(request); }));
 }
-static QString editReviewNote(const GridEditPlan& plan) {
-    const bool bound = std::ranges::any_of(
-        plan.statements, [](const auto& statement) { return !statement.params.empty(); });
-    return bound ? QueryWorkspace::tr("Each statement runs with the values below it. $1 binds to "
-                                      "its first placeholder, $2 to the second, and so on.")
-                 : QueryWorkspace::tr("The statements run in this order.");
-}
 void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     const auto finish = [&done](bool applied) {
         if (done)
@@ -118,17 +111,18 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     };
     if (!model_->hasPendingEdits())
         return finish(true);
-    if (!queryConnection_ || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
+    const auto editConnection = queryConnection_;
+    if (!editConnection || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
         editQualifiedName_.isEmpty())
         return finish(false);
     if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty()) {
         reportBlocked(blocked);
         return finish(false);
     }
-    auto request = editRequest(driverForConnection(*queryConnection_), editQualifiedName_,
+    auto request = editRequest(driverForConnection(*editConnection), editQualifiedName_,
                                editParameterStyle_, editReason_, widgets_.objectReadOnly, columns_,
                                cellMetadata_, editColumnNames_, editKey_, editGenerated_, *model_);
-    const auto current = [this, generation = editPolicyGeneration_, connection = *queryConnection_,
+    const auto current = [this, generation = editPolicyGeneration_, connection = *editConnection,
                           query = query_, target = editTargetToken_, name = editQualifiedName_] {
         return generation == editPolicyGeneration_ && queryConnection_ == connection &&
                query_ == query && editTargetToken_ == target && editQualifiedName_ == name &&
@@ -139,46 +133,104 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     editDone_ = std::move(done);
     emit gridEditPlanningChanged(true);
     updateActions();
-    auto* planner = new QFutureWatcher<std::shared_ptr<GridEditPlan>>(this);
-    connect(planner, &QFutureWatcher<std::shared_ptr<GridEditPlan>>::finished, this,
-            [this, planner, current, connection = queryConnection_.value_or(0)] {
-                const auto plan = planner->result();
+    auto* planner = new QFutureWatcher<std::shared_ptr<AppliedEdits>>(this);
+    connect(planner, &QFutureWatcher<std::shared_ptr<AppliedEdits>>::finished, this,
+            [this, planner, current] {
+                const auto edits = planner->result();
+                const auto& review = edits->change;
                 planner->deleteLater();
                 const bool usable = current();
-                if (gridEditBusy())
-                    stepGridEdit(plan->error.isEmpty() ? GridEditEvent::Planned
-                                                       : GridEditEvent::PlanFailed,
-                                 usable ? plan->error : QString());
+                const bool reviewing =
+                    gridEditBusy() &&
+                    stepGridEdit(review.error.isEmpty() ? GridEditEvent::Planned
+                                                        : GridEditEvent::PlanFailed,
+                                 usable ? review.error : QString()) &&
+                    review.error.isEmpty();
                 emit gridEditPlanningChanged(false);
                 updateActions();
-                if (!usable || workInFlight() || !plan->error.isEmpty() || plan->statements.empty())
+                if (!reviewing)
                     return finishGridEdit(false);
-                const QPointer<QueryWorkspace> self(this);
-                const bool accepted = confirmSqlReview(
-                    widgets_.dialogParent, {QStringLiteral("gridEdit"), tr("Review grid changes"),
-                                            tr("Close grid change review"), editReviewNote(*plan),
-                                            plan->review, tr("Apply changes")});
-                if (!self)
-                    return;
-                if (!accepted || !current() || workInFlight())
-                    return finishGridEdit(false);
-                applyEditPlan(*plan, connection);
+                if (!usable || workInFlight())
+                    return declineGridEdit();
+                confirmReviewedEdits(edits, current);
             });
-    planner->setFuture(QtConcurrent::run([request = std::move(request)] {
-        return std::make_shared<GridEditPlan>(EngineAdapter::planGridEdits(request));
+    planner->setFuture(QtConcurrent::run([request = std::move(request),
+                                          connection = *editConnection,
+                                          revision = editPolicyGeneration_] {
+        return std::make_shared<AppliedEdits>(AppliedEdits{
+            EngineAdapter::reviewGridEdits(request, connection, revision),
+            EngineAdapter::reviewGridUndo(request, connection, revision), connection, revision});
     }));
 }
-void QueryWorkspace::applyEditPlan(const GridEditPlan& plan, quint64 connection) {
+void QueryWorkspace::confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
+                                          const std::function<bool()>& current) {
+    const QPointer<QueryWorkspace> self(this);
+    const auto& review = edits->change;
+    const bool accepted = confirmSqlReview(widgets_.dialogParent,
+                                           {QStringLiteral("gridEdit"), tr("Review grid changes"),
+                                            tr("Close grid change review"), review.note,
+                                            review.text, tr("Apply changes")});
+    if (!self)
+        return;
+    if (!accepted || !current() || workInFlight())
+        return declineGridEdit();
+    applyReviewedEdits(edits);
+}
+void QueryWorkspace::declineGridEdit() {
+    if (gridEdit_.edits == EditPhase::Reviewing)
+        stepGridEdit(GridEditEvent::Decline);
+    finishGridEdit(false);
+}
+bool QueryWorkspace::canUndoAppliedEdits() const {
+    return appliedEdits_ && queryConnection_ == appliedEdits_->connection &&
+           connectionAvailable(appliedEdits_->connection) && !model_->hasPendingEdits();
+}
+void QueryWorkspace::undoAppliedEdits() {
+    if (!appliedEdits_)
+        return;
+    const auto edits = appliedEdits_;
+    if (!connectionAvailable(edits->connection) || workInFlight() || gridEditBusy())
+        return reportBlocked(tr("Finish the active work, then undo the applied changes."));
+    if (model_->hasPendingEdits())
+        return reportBlocked(tr("Apply or discard the staged changes, then undo."));
+    if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty())
+        return reportBlocked(blocked);
+    if (!stepGridEdit(GridEditEvent::Edit) || !stepGridEdit(GridEditEvent::Plan) ||
+        !stepGridEdit(GridEditEvent::Planned))
+        return;
+    const QPointer<QueryWorkspace> self(this);
+    const bool accepted = confirmSqlReview(widgets_.dialogParent,
+                                           {QStringLiteral("gridUndo"), tr("Undo applied changes"),
+                                            tr("Close undo review"), edits->undo.note,
+                                            edits->undo.text, tr("Undo changes")});
+    if (!self)
+        return;
+    if (!accepted || workInFlight() || model_->hasPendingEdits() ||
+        !connectionAvailable(edits->connection)) {
+        declineGridEdit();
+        if (!model_->hasPendingEdits())
+            stepGridEdit(GridEditEvent::Discard);
+        return;
+    }
+    applyReviewedEdits(std::make_shared<AppliedEdits>(
+        AppliedEdits{edits->undo, edits->change, edits->connection, edits->revision}));
+}
+void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits) {
     if (!stepGridEdit(GridEditEvent::Apply))
         return finishGridEdit(false);
     editApplyToken_ = nextEditRequestToken();
     editApplied_ = false;
+    applyingEdits_ = edits;
+    appliedEdits_.reset();
     updateActions();
-    const EditHistoryRecord history{plan.history, connectionProfiles_.value(connection)};
-    if (adapter_ && adapter_->applyEditBatch(connection, plan.statements, history, editApplyToken_))
+    const auto refused =
+        adapter_ ? adapter_->applyReviewedEdits(edits->change, edits->connection, edits->revision,
+                                                connectionProfiles_.value(edits->connection),
+                                                editApplyToken_)
+                 : EngineAdapter::gridEditNote(GridEditNote::WorkspaceClosed);
+    if (refused.isEmpty())
         return;
-    stepGridEdit(GridEditEvent::ApplyFailed,
-                 EngineAdapter::gridEditNote(GridEditNote::SubmitFailed));
+    stepGridEdit(GridEditEvent::ApplyFailed, refused);
     updateActions();
 }
 void QueryWorkspace::finishGridEdit(bool applied) {

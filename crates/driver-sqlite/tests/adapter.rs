@@ -607,6 +607,7 @@ async fn timed_write_reports_timeout_and_rolls_back_statement() {
     run(&mut c, "CREATE TABLE t(x)", false).await;
     let e=match c.execute("INSERT INTO t WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100000000) SELECT x FROM n",QueryOptions{timeout:Some(std::time::Duration::from_millis(5)),..Default::default()}).await {Ok(_)=>panic!("write should time out"),Err(e)=>e};
     assert_eq!(e.kind, ErrorKind::Timeout);
+    assert_eq!(e.message, "Query timed out");
     let mut r = c
         .execute("SELECT count(*) FROM t", Default::default())
         .await

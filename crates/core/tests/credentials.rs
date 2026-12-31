@@ -95,6 +95,46 @@ fn database_and_ssh_secrets_have_independent_secure_references() {
 }
 
 #[test]
+fn an_undone_delete_brings_back_the_connection_and_its_password() {
+    let vault = Arc::new(Vault::default());
+    let mut engine =
+        Engine::new_with_credentials(EngineConfig::default(), vec![], vault.clone()).unwrap();
+    engine
+        .profile_save_with_secret(
+            profile(),
+            CredentialUpdate::Replace(Secret::new("database-secret")),
+            1,
+        )
+        .unwrap();
+    let Event::ProfileSaved { profile: saved, .. } = event(&mut engine) else {
+        panic!("save failed")
+    };
+    engine.profile_delete(saved.id.clone(), 2).unwrap();
+    assert!(matches!(
+        event(&mut engine),
+        Event::ProfileDeleted { warning: None, .. }
+    ));
+    assert!(vault.items.lock().unwrap().is_empty());
+    engine.profile_undo_delete(saved.id.clone(), 3).unwrap();
+    let Event::ProfileSaved {
+        profile: restored, ..
+    } = event(&mut engine)
+    else {
+        panic!("undo failed")
+    };
+    assert_eq!(restored, saved);
+    let reference = restored.credential_ref.unwrap();
+    assert_eq!(vault.get(&reference).unwrap().expose(), "database-secret");
+    engine.profile_undo_delete(saved.id.clone(), 4).unwrap();
+    assert!(matches!(event(&mut engine), Event::ProfileFailed { .. }));
+    engine.profile_list(5).unwrap();
+    let Event::Profiles { profiles, .. } = event(&mut engine) else {
+        panic!("list failed")
+    };
+    assert_eq!(profiles.len(), 1);
+}
+
+#[test]
 fn unchecked_profile_policy_clears_every_saved_secret_even_with_draft_replacements() {
     let vault = Arc::new(Vault::default());
     let mut engine =

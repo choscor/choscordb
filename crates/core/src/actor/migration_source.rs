@@ -105,6 +105,23 @@ async fn describe(
     })
 }
 
+pub(super) async fn send_message(
+    stops: &Stops,
+    sender: &SourceSender,
+    message: SourceMessage,
+) -> Result<()> {
+    tokio::select! {
+        biased;
+        () = stops.closed() => Err(connection_closing()),
+        () = stops.cancellation.cancelled() => {
+            Err(DriverError::new(ErrorKind::Cancelled, CANCELLED))
+        }
+        sent = sender.send(Ok(message)) => sent.map_err(|_| {
+            DriverError::new(ErrorKind::Cancelled, "The target connection stopped the copy.")
+        }),
+    }
+}
+
 pub(super) struct Reader<'a> {
     pub(super) connection: &'a mut dyn Connection,
     pub(super) stops: &'a Stops,
@@ -113,16 +130,7 @@ pub(super) struct Reader<'a> {
 
 impl Reader<'_> {
     pub(super) async fn send(&mut self, message: SourceMessage) -> Result<()> {
-        tokio::select! {
-            biased;
-            () = self.stops.closed() => Err(connection_closing()),
-            () = self.stops.cancellation.cancelled() => {
-                Err(DriverError::new(ErrorKind::Cancelled, CANCELLED))
-            }
-            sent = self.sender.send(Ok(message)) => sent.map_err(|_| {
-                DriverError::new(ErrorKind::Cancelled, "The target connection stopped the copy.")
-            }),
-        }
+        send_message(self.stops, self.sender, message).await
     }
 
     pub(super) async fn rows(&mut self, query: &RowQuery) -> Result<u64> {
@@ -290,14 +298,7 @@ async fn read(
     (outcome, lost)
 }
 
-pub(super) async fn run(
-    connection: &mut dyn Connection,
-    product: Product,
-    request: &MigrationRequest,
-    stops: &Stops,
-    sender: SourceSender,
-) -> bool {
-    let (outcome, lost) = read(connection, product, request, stops, &sender).await;
+pub(super) async fn report(outcome: Result<()>, stops: &Stops, sender: &SourceSender) {
     if let Err(error) = outcome {
         let closed = async { sender.send(Err(error)).await.is_err() };
         tokio::select! {
@@ -306,5 +307,16 @@ pub(super) async fn run(
             _ = closed => {}
         }
     }
+}
+
+pub(super) async fn run(
+    connection: &mut dyn Connection,
+    product: Product,
+    request: &MigrationRequest,
+    stops: &Stops,
+    sender: SourceSender,
+) -> bool {
+    let (outcome, lost) = read(connection, product, request, stops, &sender).await;
+    report(outcome, stops, &sender).await;
     lost
 }

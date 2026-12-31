@@ -17,6 +17,13 @@
 #include <QtConcurrent>
 #include <cstdint>
 namespace choscordb {
+namespace {
+void fitWholeRows(QAbstractItemView& popup, int rows) {
+    const int missing = popup.sizeHintForRow(0) * rows - popup.viewport()->height();
+    if (missing > 0)
+        popup.resize(popup.width(), popup.height() + missing);
+}
+}
 EditorCompletionController::EditorCompletionController(KindIcon kindIcon, QObject* parent)
     : QObject(parent), kindIcon_(std::move(kindIcon)), completer_(new QCompleter(this)),
       model_(new QStandardItemModel(this)), timer_(new QTimer(this)) {
@@ -239,6 +246,7 @@ void EditorCompletionController::showItems(const CompletionPage& page, quint64 c
         design::detail::prepareEmbeddedPopup(completer_->popup());
         completer_->complete(
             QRect(x, y, design::dimension(design::Dimension::CompletionPopupWidth), height));
+        fitWholeRows(*completer_->popup(), qMin(model_->rowCount(), completer_->maxVisibleItems()));
         completer_->popup()->installEventFilter(this);
         completer_->popup()->setCurrentIndex(completer_->completionModel()->index(selected, 0));
     }

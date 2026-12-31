@@ -6,8 +6,11 @@
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
+#include "design_system/toast_region/toast_region.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCloseEvent>
+#include <QMetaMethod>
+#include <QMetaProperty>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <utility>
@@ -32,15 +35,7 @@ design::DialogSections* TransferDialog::createFrame(const QString& namePrefix, c
     setWindowTitle(title);
     setAppModal();
     resize(design::dialogInitialSize(size));
-    auto* heading = new design::Text(title, sections_->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections_->headerLayout()->addWidget(heading);
-    auto* dismiss = sections_->addDismissButton(dismissLabel);
-    dismiss->setObjectName(namePrefix_ + QStringLiteral("Dismiss"));
-    connect(dismiss, &QPushButton::clicked, this, [this] { reject(); });
-    auto* body = sections_->bodyLayout()->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
+    sections_->addHeader(title, dismissLabel, namePrefix_ + QStringLiteral("Dismiss"));
     return sections_;
 }
 void TransferDialog::createFooter(const QString& startLabel, const QString& successTitle) {
@@ -54,6 +49,22 @@ void TransferDialog::createFooter(const QString& startLabel, const QString& succ
     start_->setObjectName(namePrefix_ + QStringLiteral("Start"));
     connect(start_, &QPushButton::clicked, this, [this] { start(); });
     connect(cancel_, &QPushButton::clicked, this, [this] { reject(); });
+    followInputs();
+}
+void TransferDialog::followInputs() {
+    const auto changed = metaObject()->method(metaObject()->indexOfSlot("forgetFailure()"));
+    QList<QWidget*> fields = inputs();
+    for (const auto* container : inputs())
+        fields.append(container->findChildren<QWidget*>());
+    for (auto* field : std::as_const(fields))
+        if (const auto value = field->metaObject()->userProperty(); value.hasNotifySignal())
+            connect(field, value.notifySignal(), this, changed, Qt::UniqueConnection);
+}
+void TransferDialog::forgetFailure() {
+    if (state_ != ExportState::Failed || !apply(ExportEvent::Reset))
+        return;
+    start_->setText(startLabel_);
+    updateActions();
 }
 bool TransferDialog::isRunning() const {
     return presentation(state_, {}).busy;
@@ -61,14 +72,15 @@ bool TransferDialog::isRunning() const {
 bool TransferDialog::canStart() const {
     return true;
 }
+RecoveryHint TransferDialog::recovery() const {
+    return RecoveryHint::Retry;
+}
 bool TransferDialog::staysOpen() const {
     return false;
 }
 void TransferDialog::updateActions() {
     const bool running = isRunning();
     cancel_->setEnabled(state_ != ExportState::Cancelling);
-    if (running)
-        (cancel_->isEnabled() ? static_cast<QWidget*>(cancel_) : this)->setFocus();
     for (auto* field : inputs())
         field->setEnabled(!running);
     start_->setEnabled(adapter_ && !running && canStart());
@@ -131,9 +143,8 @@ void TransferDialog::showState(const QString& detail) {
 void TransferDialog::settleFailure(const BridgeEvent& event, const QString& failure,
                                    const QString& cancelled) {
     if (fromRust(event.error_kind) != "Cancelled") {
-        settle(ExportEvent::Fail,
-               EngineAdapter::failureMessage(
-                   failure, {}, EngineAdapter::failureHint(event, RecoveryHint::Retry)));
+        settle(ExportEvent::Fail, EngineAdapter::failureMessage(
+                                      failure, {}, EngineAdapter::failureHint(event, recovery())));
         return;
     }
     if (state_ != ExportState::Cancelling)
@@ -154,8 +165,12 @@ void TransferDialog::settle(ExportEvent event, const QString& detail) {
                          detail.isEmpty() ? presentation(settled, {}).message : detail);
         return;
     }
-    if (closing && settled != ExportState::Failed)
+    if (closing && settled != ExportState::Failed) {
         hide();
+        if (auto* toast = windowToast(parentWidget()))
+            toast->showToast(windowTitle(), presentation(settled, detail).message,
+                             ToastVariant::Warning);
+    }
     runEnded();
 }
 void TransferDialog::runEnded() {}

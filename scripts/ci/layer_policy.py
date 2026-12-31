@@ -21,6 +21,12 @@ INCLUDE_EXCEPTIONS = {
     ): "debt: the preferences dialog drives the main-window AppearanceController directly",
 }
 
+BRIDGE_SOURCE = "crates/bridge/src/lib.rs"
+BRIDGE_BLOCK = re.compile(r'extern "Rust" \{(.*?)\n    \}', re.S)
+BRIDGE_FUNCTION = re.compile(r"^\s*fn (\w+_\w+)\(", re.M)
+CALL = re.compile(r"(?<![\w.>])(\w+_\w+)\s*\(")
+RUST_TYPE = re.compile(r"\brust::(?:Box|Vec|String|Str|Slice)\b")
+
 CRATE_PREFIX = "choscordb-"
 CONTRACTS, SERVICES, COMPOSITION, COMPOSITION_ROOT = range(4)
 CRATE_LAYERS = {
@@ -97,6 +103,46 @@ def include_findings(root):
                 f"the include of {target} is gone; delete its INCLUDE_EXCEPTIONS entry",
             )
         )
+    return found
+
+
+def bridge_functions(root):
+    source = root / BRIDGE_SOURCE
+    if not source.is_file():
+        return set()
+    return {
+        name
+        for block in BRIDGE_BLOCK.findall(source.read_text(encoding="utf-8"))
+        for name in BRIDGE_FUNCTION.findall(block)
+    }
+
+
+def adapter_findings(root):
+    functions = bridge_functions(root)
+    found = []
+    desktop = root / "desktop"
+    if not desktop.is_dir():
+        return found
+    for path in sorted(desktop.rglob("*")):
+        if path.suffix not in CPP_SUFFIXES or not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if desktop_layer(relative) == "bridge":
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for number, line in enumerate(lines, 1):
+            called = [name for name in CALL.findall(line) if name in functions]
+            if not called and not RUST_TYPE.search(line):
+                continue
+            used = called[0] if called else "a rust:: type"
+            found.append(
+                finding(
+                    relative,
+                    number,
+                    "engine use outside desktop/bridge",
+                    f"{used} belongs behind a wrapper in desktop/bridge; call the wrapper",
+                )
+            )
     return found
 
 
@@ -236,7 +282,12 @@ def cycle_findings(graph):
 
 def violations(root=ROOT):
     graph = crate_graph(root)
-    return include_findings(root) + crate_findings(graph) + cycle_findings(graph)
+    return (
+        include_findings(root)
+        + adapter_findings(root)
+        + crate_findings(graph)
+        + cycle_findings(graph)
+    )
 
 
 def main(argv=None):

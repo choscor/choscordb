@@ -27,6 +27,9 @@ inline QStringList fromRustStrings(const rust::Vec<rust::String>& values) {
         output.append(fromRust(value));
     return output;
 }
+inline QString invalidPathText() {
+    return fromRust(path_not_unicode_text());
+}
 inline rust::Str utf8View(const QByteArray& bytes) {
     return rust::Str(bytes.constData(), static_cast<size_t>(bytes.size()));
 }

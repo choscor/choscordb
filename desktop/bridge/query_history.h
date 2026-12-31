@@ -10,6 +10,10 @@ struct SavedHistoryEntry {
     bool hasRowCount = false, assistant = false;
     QString profileName = {};
 };
+struct HistorySqlPreview {
+    QString text;
+    bool truncated = false;
+};
 struct HistoryPolicy {
     HistoryPolicy();
     bool enabled;

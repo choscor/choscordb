@@ -4,7 +4,9 @@ pub use backup_script::*;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
+mod counted;
 pub use cancellation::{CancelRepeat, CancelSignal};
+pub use counted::counted;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
@@ -36,6 +38,7 @@ mod foreign_key_filter;
 mod geometry;
 mod grid_edit;
 mod grid_set_value;
+mod grid_undo;
 mod hex;
 mod ids;
 pub use hex::lowercase_hex;
@@ -46,7 +49,7 @@ pub use measured_plan::{
 mod metadata_policy;
 mod nosql;
 mod options;
-pub use nosql::{DataModel, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
+pub use nosql::{DataModel, Dataset, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
 mod oracle_service;
 mod presentation;
 mod real_text;
@@ -97,13 +100,13 @@ mod tsql;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,
-    failure_message,
+    failure_message, message_with_note,
 };
 pub use row_status::{
-    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
-    JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
-    RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
-    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, JSON_MENU_RETRY_MILLISECONDS,
+    LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS, RECENT_HISTORY_ROWS,
+    RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus, RowStatusCause,
+    RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
     TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
     row_status,
 };
@@ -128,6 +131,7 @@ pub use error::*;
 pub use foreign_key_filter::*;
 pub use grid_edit::*;
 pub use grid_set_value::*;
+pub use grid_undo::*;
 pub use row_import::*;
 pub use structure_edit::*;
 pub use structure_grid::*;
@@ -137,8 +141,8 @@ pub use ids::*;
 pub use metadata_policy::*;
 pub use object_data_time::*;
 pub use object_kind::{
-    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_traits,
-    saved_object_pane, sidebar_child_visible,
+    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_label,
+    object_kind_traits, saved_object_pane, sidebar_child_visible,
 };
 pub use options::*;
 pub use oracle_service::*;

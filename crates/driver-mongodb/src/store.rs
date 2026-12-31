@@ -4,6 +4,7 @@ use crate::{
     plan,
     scram::{Mechanism, Scram},
     statement::{Answer, Step, compile, show},
+    transfer::Reading,
     wire::{self, Channel},
 };
 use async_trait::async_trait;
@@ -35,6 +36,7 @@ pub struct MongoStore {
     channel: Option<Channel>,
     connection: Option<i64>,
     pub(crate) database: String,
+    pub(crate) reading: Reading,
 }
 
 struct SignedIn {
@@ -264,6 +266,7 @@ impl Server for MongoServer {
             channel: Some(channel),
             connection,
             database: database.to_owned(),
+            reading: None,
         };
         if self.login.user.is_empty() {
             let probe =

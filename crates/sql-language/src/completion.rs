@@ -55,6 +55,44 @@ pub const MAX_COMPLETION_PREFIX_BYTES: usize = 256;
 pub const MAX_COMPLETION_METADATA_ENTRIES: usize = 10_000;
 pub const MAX_COMPLETION_METADATA_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_COMPLETION_METADATA_VISITS: usize = MAX_COMPLETION_METADATA_ENTRIES * 8 + 64;
+
+#[derive(Default)]
+pub struct CompletionBudget {
+    entries: u64,
+    bytes: u64,
+    visits: u64,
+}
+
+impl CompletionBudget {
+    pub fn new(entries: u64, bytes: u64, visits: u64) -> Self {
+        Self {
+            entries,
+            bytes,
+            visits,
+        }
+    }
+
+    pub fn visit(&mut self) -> bool {
+        match self.visits.checked_sub(1) {
+            Some(left) => {
+                self.visits = left;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn keep(&mut self, bytes: u64) -> bool {
+        match (self.entries.checked_sub(1), self.bytes.checked_sub(bytes)) {
+            (Some(entries), Some(left)) => {
+                self.entries = entries;
+                self.bytes = left;
+                true
+            }
+            _ => false,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompletionError {
     PrefixTooLong,

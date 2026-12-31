@@ -87,7 +87,6 @@ struct EngineAdapter::Private {
     rust::Box<EventWaiter> waiter;
     std::unique_ptr<QThread> waiting;
     QSet<quint64> pendingHistoryClears;
-    QSet<quint64> connections;
     quint32 connectionTimeoutSeconds;
     struct InspectionRequest {
         quint64 connection, token;
@@ -101,9 +100,6 @@ struct EngineAdapter::Private {
     };
     QHash<quint64, GraphRequest> graphs;
     quint64 nextInspectionToken = quint64(1) << 63;
-    bool closing = false, stopping = false;
-    std::optional<quint64> shutdownToken;
-    QString shutdownHistoryError;
     struct Transfer {
         quint64 reserved = 0;
         std::optional<quint64> retainedPayload;

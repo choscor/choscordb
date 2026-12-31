@@ -2,7 +2,7 @@
 #include "app/object_explorer.h"
 #include "bridge/engine_adapter.h"
 #include "main_window_ready.h"
-#include "models/history_model.h"
+#include "models/history_label.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QDialog>
@@ -96,10 +96,9 @@ class DataFilesTest final : public QObject {
         choscordb::SavedHistoryEntry entry;
         entry.profileId = file.profile.id;
         entry.profileName = choscordb::EngineAdapter::unsavedProfileName(file.profile.id);
-        QCOMPARE(choscordb::HistoryModel::connectionLabel(entry, {}), QString("sales.csv"));
+        QCOMPARE(choscordb::historyConnectionLabel(entry, {}), QString("sales.csv"));
         entry.profileId = "saved";
-        QCOMPARE(choscordb::HistoryModel::connectionLabel(entry, {{"saved", "Shop"}}),
-                 QString("Shop"));
+        QCOMPARE(choscordb::historyConnectionLabel(entry, {{"saved", "Shop"}}), QString("Shop"));
     }
 
     void droppedFilesOpenInOrderAndADamagedFileOpensNothing() {

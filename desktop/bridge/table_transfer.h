@@ -50,6 +50,10 @@ struct TableImportReview {
     bool valid = false;
     QString error, sql;
 };
+struct MigrationForm {
+    QString one, many, label;
+    QStringList limits;
+};
 struct BackupOption {
     QString code, label;
     bool defaultOn = false;
@@ -60,6 +64,9 @@ struct BackupForm {
     bool usesTool = false;
     bool onlyAdds = false;
     QStringList notes;
+};
+struct BackupProblem {
+    QString file, toolFolder;
 };
 struct BackupRequest {
     bool restore = false;

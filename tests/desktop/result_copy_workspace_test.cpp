@@ -44,7 +44,7 @@ QString copyScope(const choscordb::ResultTableModel& model, const QModelIndexLis
     auto snapshot = model.copySnapshot(selection, scope);
     if (!snapshot)
         return {};
-    auto evaluated = choscordb::ResultTableModel::evaluateCopy(std::move(*snapshot));
+    auto evaluated = choscordb::renderCopy(*snapshot);
     *error = evaluated.error;
     return evaluated.text;
 }
@@ -440,7 +440,7 @@ class ResultCopyWorkspaceTest : public QObject {
         choscordb::ValuePreviewDialog* preview = nullptr;
         QTRY_VERIFY((preview = detail.findChild<choscordb::ValuePreviewDialog*>()));
         QCOMPARE(preview->findChild<QLabel*>("valuePreviewSummary")->text(),
-                 QStringLiteral("PDF document, version 1.4, 2 page(s), %1 bytes.").arg(pdf.size()));
+                 QStringLiteral("PDF document, version 1.4, 2 pages, %1 bytes.").arg(pdf.size()));
         auto* picture = preview->findChild<QLabel*>("valuePreviewImage");
         auto* status = preview->findChild<QLabel*>("valuePreviewPageStatus");
         auto* previous = preview->findChild<QPushButton*>("valuePreviewPreviousPage");
@@ -496,7 +496,7 @@ class ResultCopyWorkspaceTest : public QObject {
         QCOMPARE(status->palette().color(QPalette::WindowText), colors.textSubtle);
         preview.findChild<QPushButton*>("valuePreviewNextPage")->click();
         QTRY_VERIFY(!status->text().startsWith("Page 1"));
-        QCOMPARE(status->palette().color(QPalette::WindowText), colors.textDanger);
+        QTRY_COMPARE(status->palette().color(QPalette::WindowText), colors.textDanger);
     }
     void repeatedNextNeverClosesTheValueDetail() {
         choscordb::EngineAdapter adapter;
@@ -768,8 +768,7 @@ class ResultCopyWorkspaceTest : public QObject {
         selection.select(model.index(1, 1), model.index(2, 1));
         auto snapshot = model.copySnapshot(selection, 0);
         QVERIFY(snapshot);
-        QCOMPARE(ResultTableModel::evaluateCopy(std::move(*snapshot)).text,
-                 QString("1\t2\n4\t5\n\t8"));
+        QCOMPARE(choscordb::renderCopy(*snapshot).text, QString("1\t2\n4\t5\n\t8"));
         snapshot = model.copySnapshot(selection, 1);
         QVERIFY(snapshot);
         QCOMPARE(snapshot->rows.size(), std::size_t(3));

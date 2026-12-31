@@ -66,7 +66,10 @@ QueryPreferenceLimits EngineAdapter::queryPreferenceLimits() {
             limits.default_page_size,
             limits.max_timeout_seconds,
             limits.default_connection_timeout_seconds,
-            limits.max_connection_timeout_seconds};
+            limits.min_connection_timeout_seconds,
+            limits.max_connection_timeout_seconds,
+            limits.min_history_days,
+            limits.min_history_records};
 }
 bool EngineAdapter::listHistory(quint32 limit, quint32 offset, quint64 token) {
     return submitRecovery(token, [this, limit, offset, token] {
@@ -94,6 +97,10 @@ void EngineAdapter::trackHistoryClears() {
             [this](quint64 token) { d_->pendingHistoryClears.remove(token); });
     connect(this, &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString&) { d_->pendingHistoryClears.remove(token); });
+}
+QString EngineAdapter::historyRecordingOffNote() {
+    static const QString note = fromRust(history_recording_off_note());
+    return note;
 }
 bool EngineAdapter::getHistoryPolicy(quint64 token) {
     return submitRecovery(token, [this, token] { return history_policy_get(*d_->engine, token); });

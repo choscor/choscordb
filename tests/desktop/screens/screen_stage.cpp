@@ -1,12 +1,13 @@
 #include "screens/screen_stage.h"
 
 #include "app/appearance_controller.h"
-#include "app/diagnostics_service.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
+#include "bridge/diagnostics_service.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/history_row/history_row.h"
+#include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/spinner/spinner.h"
 #include "design_system/theme_manager.h"
 #include "main_window_ready.h"
@@ -245,6 +246,18 @@ void ScreenStage::fixTimes() {
             if (auto* item = list->item(row);
                 item->data(RecentHistoryRowDelegate::WhenRole).isValid())
                 item->setData(RecentHistoryRowDelegate::WhenRole, "2026-10-02 09:30");
+    static const QRegularExpression when(R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2})");
+    if (auto* search = qobject_cast<design::QuickSearchDialog*>(dialog_)) {
+        auto rows = search->results();
+        bool changed = false;
+        for (auto& row : rows) {
+            const auto context = row.context;
+            row.context.replace(when, "2026-10-02 09:30");
+            changed = changed || row.context != context;
+        }
+        if (changed)
+            search->setResults(rows);
+    }
     static const QRegularExpression elapsed(R"(\b\d+(?:\.\d+)? (ms|s)\b)");
     for (auto* label : window_->findChildren<QLabel*>())
         if (label->text().contains(elapsed))

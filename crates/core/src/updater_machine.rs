@@ -1,7 +1,8 @@
 use choscordb_driver_api::{Presentation, RecoveryHint, Tone, TransitionError, detail_or};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UpdaterState {
+    #[default]
     Idle,
     Checking,
     UpToDate,

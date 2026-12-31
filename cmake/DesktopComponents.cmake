@@ -14,6 +14,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/control_style.cpp
   desktop/design_system/dialog_presentation/dialog_presentation.cpp
   desktop/design_system/dialog_shell/dialog_shell.cpp
+  desktop/design_system/dialog_shell/text_details_dialog.cpp
   desktop/design_system/dialog_sections/dialog_sections.cpp
   desktop/design_system/dock/dock_style.cpp
   desktop/design_system/field/field.cpp
@@ -37,6 +38,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/select/select_popup.cpp
   desktop/design_system/separator/separator.cpp
   desktop/design_system/toolbar/bar_layout.cpp
+  desktop/design_system/save_file_dialog/save_file_dialog.cpp
   desktop/design_system/wrap_layout/wrap_layout.cpp
   desktop/design_system/panel_state/panel_state.cpp
   desktop/design_system/spinner/spinner.cpp
@@ -70,8 +72,8 @@ if(APPLE)
 endif()
 
 choscordb_add_library(choscordb-diagnostics
-  desktop/app/diagnostics_service.cpp
-  desktop/app/diagnostics_watchdog.cpp
+  desktop/bridge/diagnostics_service.cpp
+  desktop/bridge/diagnostics_watchdog.cpp
 )
 target_include_directories(choscordb-diagnostics PUBLIC desktop)
 target_link_libraries(choscordb-diagnostics PUBLIC choscordb-rust Qt6::Core)
@@ -79,12 +81,15 @@ target_link_libraries(choscordb-diagnostics PUBLIC choscordb-rust Qt6::Core)
 choscordb_add_library(choscordb-desktop-services
   desktop/app/appearance_controller.cpp
   desktop/bridge/template_service.cpp
+  desktop/bridge/navigator_rules.cpp
   desktop/bridge/quick_search.cpp
   desktop/bridge/text_filter.cpp
   desktop/bridge/sql_highlight.cpp
   desktop/bridge/completion_service.cpp
   desktop/bridge/query_parameters.cpp
   desktop/bridge/result_column_adapter.cpp
+  desktop/bridge/result_rendering.cpp
+  desktop/bridge/saved_sql.cpp
   desktop/bridge/engine_adapter.cpp
   desktop/bridge/engine_adapter_assistant.cpp
   desktop/bridge/engine_adapter_events.cpp
@@ -102,16 +107,15 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_table_transfer.cpp
   desktop/bridge/engine_adapter_data_search.cpp
   desktop/models/shortcut_catalog.cpp
-  desktop/models/history_model.cpp
+  desktop/models/history_label.cpp
   desktop/models/data_search_model.cpp
   desktop/models/related_rows_model.cpp
   desktop/models/row_field_model.cpp
   desktop/models/result_table_model.cpp
-  desktop/models/result_table_model_copy_bridge.cpp
   desktop/models/result_table_model_set_value.cpp
   desktop/models/result_table_model_source.cpp
   desktop/models/result_table_model_history.cpp
-  desktop/models/result_table_model_json_bridge.cpp
+  desktop/models/result_table_model_json.cpp
   desktop/models/navigator_model.cpp
   desktop/models/value_preview_model.cpp
 )
@@ -133,10 +137,9 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/folder_tree/folder_tree.cpp
   desktop/widgets/connection_tree/connection_tree.cpp
   desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
-  desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/sql_editor/sql_editor_cursors.cpp
-  desktop/widgets/document_io/document_io.cpp
+  desktop/bridge/document_io.cpp
   desktop/widgets/value_detail_dialog/value_detail_dialog.cpp
   desktop/widgets/transfer_dialog/transfer_dialog.cpp
   desktop/widgets/export_dialog/export_dialog.cpp
@@ -204,10 +207,11 @@ choscordb_add_library(choscordb-desktop
   desktop/app/main_window_workspace.cpp
   desktop/app/main_window_saved_sql.cpp
   desktop/app/main_window_connection_folders.cpp
+  desktop/app/main_window_history.cpp
   desktop/app/main_window_lifecycle.cpp
   desktop/app/main_window_navigator.cpp
   desktop/app/main_window_object_actions.cpp
-  desktop/app/pin_store.cpp
+  desktop/bridge/pin_store.cpp
   desktop/app/pinned_tree_model.cpp
   desktop/app/main_window_pins.cpp
   desktop/app/workspace_recovery.cpp
@@ -237,7 +241,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/object_explorer.cpp
   desktop/app/object_pane_tabs.cpp
   desktop/app/object_structure_mode.cpp
-  desktop/app/object_action_sql.cpp
+  desktop/bridge/object_action_sql.cpp
   desktop/app/navigator_controller.cpp
   desktop/app/navigator_controller_search.cpp
 )

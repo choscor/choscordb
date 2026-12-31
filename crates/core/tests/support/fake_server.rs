@@ -211,6 +211,35 @@ impl Connection for Session {
         let script = self.0.lock().unwrap().script.clone();
         script.map_or_else(BackupScript::unsupported, Ok)
     }
+    async fn copy_script(&mut self, objects: &[ObjectId]) -> Result<BackupScript> {
+        let mut script = self.backup_script().await?;
+        script.objects.retain(|object| {
+            let mut chosen = objects.iter();
+            chosen.any(|chosen| chosen.0.ends_with(&format!(":{}", object.label)))
+        });
+        Ok(script)
+    }
+    async fn read_records(&mut self, source: &str, after: Option<String>) -> Result<RecordChunk> {
+        let first: usize = after.map_or(0, |after| after.parse().unwrap());
+        let rows = self.step(&format!("SELECT \"id\" FROM {source}")).await?;
+        let end = rows.len().min(first + 2);
+        let values: Vec<_> = (first..end).map(|id| format!("({id})")).collect();
+        Ok(RecordChunk {
+            step: format!("INSERT INTO {source} (id) VALUES {}", values.join(", ")),
+            records: values.len() as u64,
+            next: (end < rows.len()).then(|| end.to_string()),
+        })
+    }
+    async fn backup_step(&mut self, step: &str) -> Result<Option<String>> {
+        let rows = self.step(step).await?;
+        Ok(rows.first().map(|row| match row.first() {
+            Some(Value::Integer(number)) => number.to_string(),
+            other => panic!("unexpected value {other:?}"),
+        }))
+    }
+    async fn keep_restored(&mut self) -> Result<()> {
+        self.step("SET KEEP").await.map(drop)
+    }
     async fn commit(&mut self) -> Result<()> {
         self.step("COMMIT").await.map(|_| ())
     }

@@ -1,18 +1,16 @@
 #include "app/appearance_controller.h"
-#include "app/application_data.h"
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "app/updater.h"
 #include "app/workspace_recovery.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "confirmation_checks.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/field/field.h"
 #include "design_system/toast_region/toast_region.h"
-#include "models/history_model.h"
 #include "widgets/export_dialog/export_dialog.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/search_panel/search_panel.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -170,7 +168,8 @@ void WorkspaceTest::profileFailuresKeepDraftAndShowConnectionCodes() {
     QVERIFY(pathValidation && pathValidation->error().contains("database file path"));
     profile.path = directory.filePath("missing/data.sqlite");
     dialog->testDraft(profile);
-    QTRY_VERIFY(status->text().contains("[Code: 14]"));
+    QTRY_VERIFY2(status->text().contains("does not exist. Check the path"),
+                 qPrintable(status->text()));
     QCOMPARE(f.workspace.liveConnections().size(), 1);
     dialog->saveDraft(profile);
     QTRY_VERIFY(save->isEnabled());

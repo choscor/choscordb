@@ -48,7 +48,6 @@ pub const JSON_MENU_RETRY_MILLISECONDS: u32 = 20;
 pub const TRUST_VALIDITY_POLL_MILLISECONDS: u32 = 50;
 pub const SIGNAL_COALESCE_MILLISECONDS: u32 = 200;
 pub const STARTUP_POLL_MILLISECONDS: u32 = 10;
-pub const HISTORY_PAGE_ROWS: u32 = 100;
 pub const RECENT_HISTORY_ROWS: u32 = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,11 +82,15 @@ pub enum RecoveryHint {
     ReduceWork,
     CorrectQuery,
     CheckDataFirst,
+    CheckProfile,
+    CorrectChanges,
+    CorrectImport,
+    ReconnectThenRetry,
     ReportFault,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 35] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -118,6 +121,10 @@ impl RecoveryHint {
         Self::ReduceWork,
         Self::CorrectQuery,
         Self::CheckDataFirst,
+        Self::CheckProfile,
+        Self::CorrectChanges,
+        Self::CorrectImport,
+        Self::ReconnectThenRetry,
         Self::ReportFault,
     ];
 }
@@ -160,6 +167,10 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::CheckDataFirst => {
             "Refresh and check the data before you apply the changes again."
         }
+        RecoveryHint::CheckProfile => "Check the connection details, then try again.",
+        RecoveryHint::CorrectChanges => "Correct the changes, then apply them again.",
+        RecoveryHint::CorrectImport => "Correct the file or the settings, then import again.",
+        RecoveryHint::ReconnectThenRetry => "Reconnect, then try again.",
         RecoveryHint::ReportFault => "Retry, or export the diagnostics from Help.",
     }
 }
@@ -169,13 +180,16 @@ pub fn failure_hint(kind: ErrorKind, action: RecoveryHint) -> RecoveryHint {
         ErrorKind::Authentication => RecoveryHint::CheckCredentials,
         ErrorKind::Tls => RecoveryHint::CheckSsl,
         ErrorKind::Timeout => RecoveryHint::CheckNetwork,
-        ErrorKind::Connection | ErrorKind::Disconnected => RecoveryHint::CheckConnection,
+        ErrorKind::Connection => RecoveryHint::CheckConnection,
+        ErrorKind::Disconnected => RecoveryHint::ReconnectThenRetry,
         ErrorKind::Unsupported => RecoveryHint::ChooseSupported,
         ErrorKind::StaleHandle => RecoveryHint::Refresh,
         ErrorKind::ResourceLimit => RecoveryHint::ReduceWork,
         ErrorKind::OutcomeUnknown => RecoveryHint::CheckDataFirst,
         ErrorKind::Internal => RecoveryHint::ReportFault,
-        ErrorKind::InvalidInput | ErrorKind::Query | ErrorKind::Cancelled | ErrorKind::Io => action,
+        ErrorKind::Io => RecoveryHint::CheckFile,
+        ErrorKind::InvalidInput if action == RecoveryHint::Retry => RecoveryHint::CheckValue,
+        ErrorKind::InvalidInput | ErrorKind::Query | ErrorKind::Cancelled => action,
     }
 }
 

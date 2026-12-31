@@ -25,6 +25,7 @@ class TransferDialog : public DialogShell {
                                                       const QString& title,
                                                       const QString& dismissLabel,
                                                       design::DialogSize size);
+    void followInputs();
     void createFooter(const QString& startLabel, const QString& successTitle);
     void closeEvent(QCloseEvent* event) override;
     void reject() override;
@@ -34,6 +35,7 @@ class TransferDialog : public DialogShell {
     [[nodiscard]] virtual QList<QWidget*> inputs() const = 0;
     [[nodiscard]] virtual bool canStart() const;
     [[nodiscard]] virtual bool staysOpen() const;
+    [[nodiscard]] virtual RecoveryHint recovery() const;
     virtual void start() = 0;
     virtual void cancel();
     virtual void updateActions();
@@ -56,6 +58,9 @@ class TransferDialog : public DialogShell {
     [[nodiscard]] std::optional<quint64> run() const { return run_; }
     [[nodiscard]] design::StatusLine* statusLine() const { return statusLine_; }
     void closeWhenSettled() { closeAfter_ = true; }
+
+  private slots:
+    void forgetFailure();
 
   private:
     bool cancelBeforeClose();

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="SshConfigs">
+    <configs>
+<sshConfig authType="PASSWORD" host="bastion2.example.test" id="22222222-2222-4222-8222-222222222222" keyPath="" localPort="" port="22" nameFormat="DESCRIPTIVE" username="jump" useOpenSSHConfig="">
+  <option name="customName" />
+</sshConfig>
+    </configs>
+  </component>
+</project>

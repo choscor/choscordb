@@ -154,6 +154,12 @@ void ProfileDialog::setDraft(const SavedProfile& profile) {
     updateDriver();
 }
 
+void ProfileDialog::adoptDriverDefaults() {
+    const auto driver = driver_->currentData().toString();
+    port_->setValue(
+        EngineAdapter::profilePortForDriver(static_cast<quint16>(port_->value()), driver));
+    host_->setText(EngineAdapter::profileHostForDriver(host_->text(), driver));
+}
 void ProfileDialog::updateDriver() {
     const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
     sections_->relabelFormRow(formLayout_, validationFor(user_), tr("Username"),
@@ -182,22 +188,7 @@ void ProfileDialog::saveDraft(const SavedProfile& profile, bool connectAfter) {
     restoreSecrets(secrets);
     dirty_ = true;
     ++revision_;
-    heldSecrets_.reset();
-    if (!secrets.saveCredentials) {
-        heldSecrets_ = secrets;
-        if (profile.sshAuthentication == "agent") {
-            heldSecrets_->ssh.clear();
-            heldSecrets_->sshModified = false;
-        }
-        if (profile.tlsClientIdentity.isEmpty()) {
-            heldSecrets_->tls.clear();
-            heldSecrets_->tlsModified = false;
-        }
-        if (!profile.sshEnabled || profile.sshIdentitySource != "inline") {
-            heldSecrets_->sshPrivateKey.clear();
-            heldSecrets_->sshPrivateKeyModified = false;
-        }
-    }
+    heldSecrets_ = EngineAdapter::heldProfileSecrets(profile, secrets);
     stepForm(connectAfter ? ProfileFormEvent::ChangeToConnect : ProfileFormEvent::Change);
     present(ProfileOperation::Saving);
     adapter_->saveProfileDraft(profile, secrets, ++token_);

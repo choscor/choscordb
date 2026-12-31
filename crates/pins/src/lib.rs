@@ -55,6 +55,16 @@ pub struct PinStore {
     path: PathBuf,
 }
 
+fn skipped_records(rejected: usize) -> String {
+    if rejected == 0 {
+        return String::new();
+    }
+    format!(
+        "Skipped {}: invalid or duplicate.",
+        choscordb_driver_api::counted(rejected, "pin record")
+    )
+}
+
 impl PinStore {
     pub fn for_profile_storage(path: &Path) -> Self {
         let mut file = path.as_os_str().to_os_string();
@@ -164,11 +174,7 @@ impl PinStore {
         }
         LoadResult {
             pins,
-            error: if rejected == 0 {
-                String::new()
-            } else {
-                format!("Skipped {rejected} invalid or duplicate pin record(s).")
-            },
+            error: skipped_records(rejected),
         }
     }
 
@@ -388,4 +394,67 @@ pub fn remove_profile_pins(pins: &[PinRecord], profile_id: &str) -> Option<Vec<P
         .cloned()
         .collect();
     (updated.len() != pins.len()).then_some(updated)
+}
+
+pub fn mark_pin_unavailable(pins: &[PinRecord], key: &str) -> Option<Vec<PinRecord>> {
+    let mut updated = pins.to_vec();
+    let mut changed = false;
+    for pin in &mut updated {
+        if !pin.unavailable && identity_key(pin) == key {
+            pin.unavailable = true;
+            changed = true;
+        }
+    }
+    changed.then_some(updated)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PinnedObject<'a> {
+    pub profile_id: &'a str,
+    pub object_id: &'a str,
+    pub kind: &'a str,
+    pub qualified_name: &'a str,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ObjectChange<'a> {
+    Dropped,
+    Renamed {
+        object_id: &'a str,
+        qualified_name: &'a str,
+        name: &'a str,
+    },
+}
+
+pub fn follow_object_change(
+    pins: &[PinRecord],
+    object: PinnedObject<'_>,
+    change: ObjectChange<'_>,
+) -> Option<Vec<PinRecord>> {
+    let mut updated = pins.to_vec();
+    let mut changed = false;
+    for pin in &mut updated {
+        let same = pin.profile_id == object.profile_id
+            && pin.object_id == object.object_id
+            && pin.kind == object.kind
+            && pin.qualified_name == object.qualified_name;
+        if !same || object.profile_id.is_empty() {
+            continue;
+        }
+        match change {
+            ObjectChange::Dropped => pin.unavailable = true,
+            ObjectChange::Renamed {
+                object_id,
+                qualified_name,
+                name,
+            } => {
+                pin.object_id = object_id.into();
+                pin.qualified_name = qualified_name.into();
+                pin.name = name.into();
+                pin.unavailable = false;
+            }
+        }
+        changed = true;
+    }
+    changed.then_some(updated)
 }

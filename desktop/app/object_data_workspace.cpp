@@ -75,8 +75,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
          .rowCommands = "objectData",
          .edits = {"objectDataEditBar", "objectDataEditSummary", "objectDataUndoEdit",
                    "objectDataRedoEdit", "objectDataDiscardEdits", "objectDataApply"}},
-        {tr("Object data"), tr("Object data messages"), tr("Open Data to read an object.")}, this,
-        toolbar_);
+        {tr("Object data"), tr("Object data messages"), tr("No rows loaded.")}, this, toolbar_);
     auto* table = pane.grid;
     setFocusProxy(table);
     table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
@@ -229,6 +228,7 @@ ObjectDataTime ObjectDataWorkspace::time() const {
 }
 void ObjectDataWorkspace::read(const QString& filter, const std::function<void(bool)>& done) {
     result_->setDriverForConnection(connection_, sql_->driverForConnection(connection_));
+    result_->setProfileForConnection(connection_, sql_->profileIdForConnection(connection_));
     result_->setColumnContext(
         EngineAdapter::resultColumnsContext(sql_->profileIdForConnection(connection_), object_));
     result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false, filter,

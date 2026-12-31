@@ -16,7 +16,15 @@ struct PinnedTreeModel::Entry {
     RowStatus status;
     QPersistentModelIndex source;
     bool sidebarChild = true;
+    QString displayName;
+    QString kindLabel;
     std::vector<std::unique_ptr<Entry>> children;
+    void setPin(const PinRecord& record) {
+        pin = record;
+        sidebarChild = EngineAdapter::sidebarChildVisible({}, record.kind);
+        displayName = EngineAdapter::objectDisplayName(record.qualifiedName);
+        kindLabel = EngineAdapter::objectKindLabel(pin.kind);
+    }
 };
 namespace {
 template <typename Entries> void renumber(Entries& entries, std::size_t from) {
@@ -147,14 +155,14 @@ QVariant PinnedTreeModel::data(const QModelIndex& index, int role) const {
         if (!ancestor.isEmpty() && ancestor != pin.profileName)
             context += QStringLiteral(" / ") + ancestor;
     if (!pin.qualifiedName.isEmpty())
-        context += QStringLiteral(" · ") + pin.qualifiedName;
+        context += QStringLiteral(" · ") + value->displayName;
     if (!pin.relationSubtype.isEmpty())
         context += QStringLiteral(" · ") + pin.relationSubtype;
     if (role == Qt::ToolTipRole)
-        return tr("%1 · %2\n%3 · %4").arg(pin.name, pin.kind, context, status);
+        return tr("%1 · %2\n%3 · %4").arg(pin.name, value->kindLabel, context, status);
     if (role == Qt::AccessibleDescriptionRole)
         return tr("%1 %2 in %3. %4. Activate to reveal the original object.")
-            .arg(pin.kind, pin.name, context, status);
+            .arg(value->kindLabel, pin.name, context, status);
     return value->source.isValid() ? value->source.data(role) : QVariant();
 }
 bool PinnedTreeModel::hasChildren(const QModelIndex& parent) const {
@@ -199,8 +207,7 @@ void PinnedTreeModel::setPins(const QList<PinRecord>& pins) {
             if (roots_[row]->pin.parentObjectId != pins[row].parentObjectId ||
                 roots_[row]->pin.ancestryIds != pins[row].ancestryIds || pins[row].unavailable)
                 clearResolution(roots_[row].get());
-            roots_[row]->pin = pins[row];
-            roots_[row]->sidebarChild = EngineAdapter::sidebarChildVisible({}, pins[row].kind);
+            roots_[row]->setPin(pins[row]);
             markAvailability(*roots_[row]);
         }
         if (!pins.isEmpty())
@@ -214,8 +221,7 @@ void PinnedTreeModel::setPins(const QList<PinRecord>& pins) {
     roots_.reserve(static_cast<size_t>(pins.size()));
     for (qsizetype row = 0; row < pins.size(); ++row) {
         auto root = std::make_unique<Entry>();
-        root->pin = pins[row];
-        root->sidebarChild = EngineAdapter::sidebarChildVisible({}, pins[row].kind);
+        root->setPin(pins[row]);
         root->key = keys[row];
         root->row = static_cast<int>(row);
         markAvailability(*root);

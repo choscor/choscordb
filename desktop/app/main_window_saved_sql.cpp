@@ -1,10 +1,10 @@
 #include "app/main_window.h"
 
-#include "app/application_data.h"
 #include "app/main_window_ui.h"
 #include "app/workspace_recovery.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
-#include "bridge/rust_text.h"
+#include "bridge/saved_sql.h"
 #include "bridge/text_filter.h"
 #include "design_system/menu/menu.h"
 #include "models/navigator_model.h"
@@ -22,9 +22,11 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
+#include <QScrollBar>
 #include <QSet>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QTreeWidgetItemIterator>
 #include <QtConcurrentRun>
 #include <memory>
 #include <ranges>
@@ -32,62 +34,8 @@
 
 namespace choscordb {
 namespace {
-using bridge_detail::fromRust;
-using bridge_detail::utf8View;
-
 constexpr int PathRole = SavedSqlTree::PathRole;
 constexpr int RelativePathRole = SavedSqlTree::RelativePathRole;
-
-struct SavedSqlEntry {
-    QString path;
-    QString relativePath;
-    bool folder = false;
-    QString keyword;
-};
-
-struct SavedSqlListing {
-    QList<SavedSqlEntry> entries;
-    QList<CompletionCandidate> snippets;
-    QStringList errors;
-    QString error;
-    bool hasMore = false;
-    quint32 limit = 0;
-};
-
-SavedSqlListing loadSavedSql(const QString& root, const QString& sort) {
-    SavedSqlListing result;
-    if (!root.isValidUtf16()) {
-        result.error = QObject::tr("Path is not valid Unicode.");
-        return result;
-    }
-    const auto encoded = root.toUtf8();
-    const auto sortBytes = sort.toUtf8();
-    const auto dto = saved_sql_list_directory(utf8View(encoded), utf8View(sortBytes));
-    result.error = fromRust(dto.error);
-    result.hasMore = dto.has_more;
-    result.limit = dto.limit;
-    result.errors = bridge_detail::fromRustStrings(dto.errors);
-    for (const auto& entry : dto.entries)
-        result.entries.append({fromRust(entry.path), fromRust(entry.relative_path), entry.folder,
-                               fromRust(entry.keyword)});
-    for (const auto& snippet : dto.snippets)
-        result.snippets.append(
-            {fromRust(snippet.label), fromRust(snippet.insert_text), fromRust(snippet.kind)});
-    return result;
-}
-
-struct SavedSqlIdentity {
-    QString path;
-    QString error;
-};
-
-SavedSqlIdentity documentIdentity(const QString& path) {
-    if (!path.isValidUtf16())
-        return {{}, QObject::tr("Path is not valid Unicode.")};
-    const auto encoded = path.toUtf8();
-    const auto dto = saved_sql_document_identity(utf8View(encoded));
-    return {fromRust(dto.path), fromRust(dto.error)};
-}
 
 bool filterSavedTree(const QTreeWidget& tree, const TextFilter& query) {
     struct Visit {
@@ -118,6 +66,54 @@ bool filterSavedTree(const QTreeWidget& tree, const TextFilter& query) {
     }
     return anyMatch;
 }
+
+struct SavedTreePlace {
+    QSet<QString> expanded;
+    QString current;
+    int scroll = 0;
+};
+
+SavedTreePlace savedTreePlace(QTreeWidget& tree) {
+    SavedTreePlace place;
+    for (QTreeWidgetItemIterator it(&tree); *it; ++it)
+        if ((*it)->isExpanded())
+            place.expanded.insert((*it)->data(0, RelativePathRole).toString());
+    if (const auto* current = tree.currentItem())
+        place.current = current->data(0, RelativePathRole).toString();
+    place.scroll = tree.verticalScrollBar()->value();
+    return place;
+}
+
+void showSavedEntries(QTreeWidget& tree, const QList<SavedSqlEntry>& entries) {
+    const auto place = savedTreePlace(tree);
+    tree.clear();
+    QHash<QString, QTreeWidgetItem*> folders;
+    for (const auto& entry : entries) {
+        const auto relative = QDir::fromNativeSeparators(entry.relativePath);
+        const auto split = relative.lastIndexOf('/');
+        auto* parent =
+            folders.value(split < 0 ? QString() : relative.left(split), tree.invisibleRootItem());
+        auto* item = new QTreeWidgetItem(parent, {relative.mid(split + 1)});
+        item->setData(0, RelativePathRole, relative);
+        item->setToolTip(0, entry.keyword.isEmpty()
+                                ? relative
+                                : QObject::tr("%1\nKeyword: %2").arg(relative, entry.keyword));
+        if (entry.folder) {
+            item->setData(0, NavigatorModel::KindRole, "folder");
+            folders.insert(relative, item);
+        } else {
+            item->setData(0, PathRole, entry.path);
+            item->setData(0, NavigatorModel::KindRole, "file");
+        }
+        if (relative == place.current)
+            tree.setCurrentItem(item);
+    }
+    for (const auto& path : place.expanded)
+        if (auto* folder = folders.value(path))
+            folder->setExpanded(true);
+    tree.doItemsLayout();
+    tree.verticalScrollBar()->setValue(place.scroll);
+}
 }
 
 QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
@@ -126,10 +122,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     const auto savedStatus = ui.savedStatus;
     const auto savedSection = ui.savedSection;
     const auto savedFiles = ui.savedFiles;
-    const auto storageBytes = storagePath.toUtf8();
-    const auto defaultDataBytes = platformDataDirectory().toUtf8();
-    const auto savedDirectory =
-        fromRust(saved_sql_root(utf8View(storageBytes), utf8View(defaultDataBytes)));
+    const auto savedDirectory = savedSqlRoot(storagePath, platformDataDirectory());
     auto filterSavedFiles = [savedFiles, savedSearch, savedStatus] {
         const TextFilter query(savedSearch->text());
         const bool anyMatch = filterSavedTree(*savedFiles, query);
@@ -144,8 +137,6 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     auto refreshSavedFiles = [this, savedFiles, savedStatus, savedSection, savedDirectory,
                               filterSavedFiles, savedRefreshGeneration, savedSort] {
         const auto generation = ++*savedRefreshGeneration;
-        savedFiles->clear();
-        savedStatus->hide();
         savedSection->setBusy(
             true,
             EngineAdapter::panelPresentation(PanelKind::SavedSql, PanelState::Loading).message);
@@ -163,26 +154,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                                      result.error);
                         return;
                     }
-                    QHash<QString, QTreeWidgetItem*> folders;
-                    for (const auto& entry : result.entries) {
-                        const auto relative = QDir::fromNativeSeparators(entry.relativePath);
-                        const auto split = relative.lastIndexOf('/');
-                        auto* parent = folders.value(split < 0 ? QString() : relative.left(split),
-                                                     savedFiles->invisibleRootItem());
-                        auto* item = new QTreeWidgetItem(parent, {relative.mid(split + 1)});
-                        item->setData(0, RelativePathRole, relative);
-                        item->setToolTip(0,
-                                         entry.keyword.isEmpty()
-                                             ? relative
-                                             : tr("%1\nKeyword: %2").arg(relative, entry.keyword));
-                        if (entry.folder) {
-                            item->setData(0, NavigatorModel::KindRole, "folder");
-                            folders.insert(relative, item);
-                        } else {
-                            item->setData(0, PathRole, entry.path);
-                            item->setData(0, NavigatorModel::KindRole, "file");
-                        }
-                    }
+                    showSavedEntries(*savedFiles, result.entries);
                     savedSnippets_ = result.snippets;
                     if (rebuildCompletion_)
                         rebuildCompletion_();
@@ -191,7 +163,9 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
                     filterSavedFiles();
                     QStringList notes = result.errors;
                     if (result.hasMore)
-                        notes.prepend(QObject::tr("Showing the first %1 files.").arg(result.limit));
+                        notes.prepend(
+                            QObject::tr("Showing the first %1.")
+                                .arg(EngineAdapter::counted(result.limit, QObject::tr("file"))));
                     if (!notes.isEmpty()) {
                         savedStatus->setText(notes.join('\n'));
                         savedStatus->show();
@@ -207,9 +181,8 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     });
     const auto pendingSavedOpens = std::make_shared<QSet<QString>>();
     const auto savedOpenGeneration = std::make_shared<quint64>(0);
-    auto openSavedItem = [this, savedDirectory, pendingSavedOpens,
-                          savedOpenGeneration](QTreeWidgetItem* item) {
-        const auto path = item->data(0, PathRole).toString();
+    const auto openSavedPath = [this, savedDirectory, pendingSavedOpens,
+                                savedOpenGeneration](const QString& path) {
         if (path.isEmpty() || pendingSavedOpens->contains(path))
             return;
         if (!allowDocumentChange() || databaseClosePending_ ||
@@ -296,11 +269,14 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
         watcher->setFuture(QtConcurrent::run([path, openPaths] {
             QList<SavedSqlIdentity> identities;
             identities.reserve(openPaths.size() + 1);
-            identities.append(documentIdentity(path));
+            identities.append(savedSqlIdentity(path));
             for (const auto& openPath : openPaths)
-                identities.append(documentIdentity(openPath));
+                identities.append(savedSqlIdentity(openPath));
             return identities;
         }));
+    };
+    const auto openSavedItem = [openSavedPath](QTreeWidgetItem* item) {
+        openSavedPath(item->data(0, PathRole).toString());
     };
     connect(savedFiles, &QTreeWidget::itemClicked, this, openSavedItem);
     connect(savedFiles, &QTreeWidget::itemActivated, this, openSavedItem);
@@ -314,7 +290,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
     };
     connect(
         savedFiles, &QWidget::customContextMenuRequested, this,
-        [this, savedFiles, openSavedItem, savedDirectory, savedSort, sorts, refreshSavedFiles,
+        [this, savedFiles, openSavedPath, savedDirectory, savedSort, sorts, refreshSavedFiles,
          prompt](const QPoint& point) {
             auto* item = savedFiles->itemAt(point);
             const auto path = item ? item->data(0, PathRole).toString() : QString();
@@ -323,7 +299,7 @@ QString MainWindow::connectSavedSql(const Ui& ui, const QString& storagePath) {
             menu.setObjectName("sidebarSavedMenu");
             if (!path.isEmpty()) {
                 connect(menu.addAction(tr("Open")), &QAction::triggered, savedFiles,
-                        [item, openSavedItem] { openSavedItem(item); });
+                        [path, openSavedPath] { openSavedPath(path); });
                 connect(menu.addAction(tr("Copy path")), &QAction::triggered, savedFiles,
                         [path] { QGuiApplication::clipboard()->setText(path); });
                 auto* keyword = menu.addAction(tr("Set keyword…"));

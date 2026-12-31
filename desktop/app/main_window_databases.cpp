@@ -2,6 +2,7 @@
 #include "app/main_window.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
+#include "bridge/quick_search.h"
 #include "bridge/request_token.h"
 #include "bridge/text_filter.h"
 #include "design_system/quick_search/quick_search_dialog.h"
@@ -29,7 +30,7 @@ void MainWindow::syncDocumentTabTones() {
 
 void MainWindow::requestDatabases(bool forActions) {
     if (!databasePicker_) {
-        databasePicker_ = new design::QuickSearchDialog(this);
+        databasePicker_ = new design::QuickSearchDialog(this, maxQuickSearchCharacters());
         databasePicker_->setObjectName("databasePicker");
         databasePicker_->setPurpose(tr("Switch database"), tr("Search databases…"));
         connect(databasePicker_, &design::QuickSearchDialog::queryChanged, this,
@@ -63,6 +64,14 @@ void MainWindow::requestDatabases(bool forActions) {
         reportNotice(tr("Connect this tab to a saved connection or a SQLite file before you "
                         "switch or manage databases."));
         return;
+    }
+    if (forActions) {
+        const auto reason =
+            EngineAdapter::databaseActionsUnavailable(workspace_->driverForConnection(*connection));
+        if (!reason.isEmpty()) {
+            reportNotice(reason);
+            return;
+        }
     }
     databaseListForActions_ = forActions;
     databaseListConnection_ = *connection;

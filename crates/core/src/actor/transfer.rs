@@ -1,5 +1,5 @@
 use super::*;
-use crate::migration::{SourceMessage, plan::Product};
+use crate::migration::{MigrationPair, SourceMessage};
 
 pub(crate) enum Transfer {
     ExportTables {
@@ -28,14 +28,14 @@ pub(crate) enum Transfer {
 
 pub(crate) enum Migration {
     Out {
-        product: Product,
+        pair: MigrationPair,
         request: crate::MigrationRequest,
         cancellation: choscordb_export::Cancellation,
         sender: mpsc::Sender<Result<SourceMessage>>,
     },
     In {
         run: crate::ExportId,
-        products: (Product, Product),
+        pair: MigrationPair,
         messages: mpsc::Receiver<Result<SourceMessage>>,
         cancellation: choscordb_export::Cancellation,
     },
@@ -49,21 +49,37 @@ async fn migrate(
 ) -> bool {
     match side {
         Migration::Out {
-            product,
+            pair,
             request,
             cancellation,
             sender,
         } => {
-            migration_source::run(connection, product, &request, &stops(cancellation), sender).await
+            let stops = stops(cancellation);
+            match pair {
+                MigrationPair::Sql(product, _) => {
+                    migration_source::run(connection, product, &request, &stops, sender).await
+                }
+                MigrationPair::Store(product, _) => {
+                    store_backup::run_copy(connection, product.id, &request, &stops, sender).await
+                }
+            }
         }
         Migration::In {
             run,
-            products,
+            pair,
             messages,
             cancellation,
         } => {
             let stops = stops(cancellation);
-            migration_target::run(connection, run, products, messages, &stops, events).await
+            match pair {
+                MigrationPair::Sql(source, target) => {
+                    let products = (source, target);
+                    migration_target::run(connection, run, products, messages, &stops, events).await
+                }
+                MigrationPair::Store(_, product) => {
+                    store_copy::run(connection, run, product, messages, &stops, events).await
+                }
+            }
         }
     }
 }

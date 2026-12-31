@@ -273,7 +273,7 @@ void SchemaSidebarWorkspaceTest::openingTheOpenTableAgainWhileItLoadsShowsNoNoti
     const auto rowCenter = [&](int row) {
         return tree->visualRect(proxy->index(row, 0, visibleRoot)).center();
     };
-    const QString notice = "Finish or cancel the active database work";
+    const QString notice = "Database work is running in this workspace.";
     QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, rowCenter(0));
     const auto* opened = qobject_cast<ObjectExplorer*>(tabs->currentWidget());
     QVERIFY(opened);

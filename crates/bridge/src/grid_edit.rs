@@ -1,8 +1,10 @@
 use crate::{convert, ffi};
+use choscordb_core::ReviewedEdits;
 use choscordb_driver_api::{
-    GridCellExpression, GridEditColumn, GridEditDriver, GridEditError, GridEditPlan,
-    GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind, SetValueOutcome,
-    grid_edit_history, grid_editability, grid_set_value, plan_grid_edits, review_text,
+    ConnectionId, EditBatch, GridCellExpression, GridEditColumn, GridEditDriver, GridEditError,
+    GridEditPlan, GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind,
+    SetValueOutcome, grid_edit_history, grid_editability, grid_set_value, grid_undo_request,
+    plan_grid_edits,
 };
 use choscordb_sql_language::{
     SqlDialect, nosql_editability, nosql_set_value, nosql_temporal_kind, plan_nosql_edits,
@@ -58,6 +60,25 @@ pub fn grid_temporal_text_policy(
             error: "The picked date or time is invalid.".into(),
         },
     }
+}
+
+pub fn grid_temporal_start_policy(kind: &str, text: &str) -> ffi::GridTemporalStartDto {
+    choscordb_driver_api::GridTemporalKind::from_code(kind)
+        .and_then(|kind| kind.parts(text))
+        .map_or_else(
+            ffi::GridTemporalStartDto::default,
+            |((year, month, day), (hour, minute, second))| ffi::GridTemporalStartDto {
+                known: true,
+                picked: ffi::GridDateTimeDto {
+                    year,
+                    month,
+                    day,
+                    hour,
+                    minute,
+                    second,
+                },
+            },
+        )
 }
 
 pub fn set_value_kinds(driver: &str) -> Vec<ffi::CodeLabelDto> {
@@ -227,6 +248,19 @@ fn planned<D>(
     Ok((history, plan))
 }
 
+fn undo_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
+    match Editor::of(&source.driver)? {
+        Editor::Relational(driver) => {
+            let request = grid_undo_request(&request(driver, source)?)?;
+            planned(&request, SqlDialect::Standard, plan_grid_edits(&request))
+        }
+        Editor::Nosql(engine) => {
+            let request = grid_undo_request(&request(engine, source)?)?;
+            planned(&request, engine.into(), plan_nosql_edits(&request))
+        }
+    }
+}
+
 fn edit_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
     match Editor::of(&source.driver)? {
         Editor::Relational(driver) => {
@@ -254,33 +288,61 @@ pub fn grid_editability_policy(source: ffi::GridEditRequestDto) -> ffi::GridEdit
     }
 }
 
-pub fn plan_grid_edits_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditPlanDto {
-    match edit_plan(source) {
-        Ok((history, plan)) => ffi::GridEditPlanDto {
-            review: review_text(&plan),
-            history,
-            statements: plan
-                .statements
-                .into_iter()
-                .map(|planned| ffi::PlannedGridEditDto {
-                    statement: ffi::EditStatementDto {
-                        sql: planned.statement.sql,
-                        params: planned
-                            .statement
-                            .params
-                            .into_iter()
-                            .map(convert::cell)
-                            .collect(),
-                        has_expected_rows: planned.statement.expected_rows.is_some(),
-                        expected_rows: planned.statement.expected_rows.unwrap_or_default(),
-                    },
-                    parameter_types: planned.parameter_types,
-                })
-                .collect(),
+pub struct RustReviewedEdits(Result<ReviewedEdits, String>);
+
+impl RustReviewedEdits {
+    pub(crate) fn failed(error: String) -> Self {
+        Self(Err(error))
+    }
+
+    pub(crate) fn approved(
+        &self,
+        connection: ConnectionId,
+        revision: u64,
+    ) -> Result<(EditBatch, String), String> {
+        self.0
+            .as_ref()
+            .map_err(Clone::clone)?
+            .approved(connection, revision)
+            .map_err(|error| error.to_string())
+    }
+}
+
+pub fn review_grid_edits(
+    source: ffi::GridEditRequestDto,
+    connection: u64,
+    revision: u64,
+) -> Box<RustReviewedEdits> {
+    let reviewed = edit_plan(source)
+        .map(|(history, plan)| {
+            ReviewedEdits::new(plan, history, crate::unpack(connection), revision)
+        })
+        .map_err(|error| error.to_string());
+    Box::new(RustReviewedEdits(reviewed))
+}
+
+pub fn review_grid_undo(
+    source: ffi::GridEditRequestDto,
+    connection: u64,
+    revision: u64,
+) -> Box<RustReviewedEdits> {
+    let reviewed = undo_plan(source)
+        .map(|(history, plan)| {
+            ReviewedEdits::undoing(plan, history, crate::unpack(connection), revision)
+        })
+        .map_err(|error| error.to_string());
+    Box::new(RustReviewedEdits(reviewed))
+}
+
+pub fn grid_edit_review(reviewed: &RustReviewedEdits) -> ffi::GridEditReviewDto {
+    match &reviewed.0 {
+        Ok(edits) => ffi::GridEditReviewDto {
+            text: edits.review_text(),
+            note: edits.note().into(),
             error: String::new(),
         },
-        Err(error) => ffi::GridEditPlanDto {
-            error: error.to_string(),
+        Err(error) => ffi::GridEditReviewDto {
+            error: error.clone(),
             ..Default::default()
         },
     }
@@ -315,4 +377,35 @@ pub fn grid_paste_plan(
             texts: Vec::new(),
         },
     }
+}
+
+pub fn grid_row_duplicate_error_policy(facts: ffi::GridRowDuplicateDto) -> String {
+    choscordb_driver_api::grid_row_duplicate_error(&choscordb_driver_api::GridRowDuplicate {
+        can_insert: facts.can_insert,
+        rows: usize::try_from(facts.rows).unwrap_or(usize::MAX),
+        has_partial_value: facts.has_partial_value,
+        has_unloaded_value: facts.has_unloaded_value,
+        needed_bytes: facts.needed_bytes,
+        free_bytes: facts.free_bytes,
+    })
+    .unwrap_or_default()
+    .into()
+}
+
+pub fn grid_edit_refusal_text(refusal: ffi::GridEditRefusalDto) -> String {
+    use choscordb_driver_api::GridEditRefusal as Refusal;
+    use ffi::GridEditRefusalDto as Dto;
+    match refusal {
+        Dto::ResultChanged => Refusal::ResultChanged,
+        Dto::ValueTooLarge => Refusal::ValueTooLarge,
+        Dto::ValuesTooLarge => Refusal::ValuesTooLarge,
+        Dto::OutOfMemory => Refusal::OutOfMemory,
+        _ => Refusal::CellClosed,
+    }
+    .message()
+    .into()
+}
+
+pub fn grid_cell_locked_error(row: u64, column: &str) -> String {
+    choscordb_driver_api::grid_cell_locked_error(row, column)
 }

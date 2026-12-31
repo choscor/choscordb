@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit, submit_open};
 use choscordb_core::{WorkspaceTab, WorkspaceTabUpdate};
 pub fn workspace_tabs_save(
     engine: &mut BridgeEngine,
@@ -6,7 +6,7 @@ pub fn workspace_tabs_save(
     active_tab: u32,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let tabs = tabs
             .into_iter()
             .map(|tab| {
@@ -37,7 +37,7 @@ pub fn workspace_tabs_save(
     })
 }
 pub fn workspace_tabs_restore(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.workspace_tabs_restore(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -73,7 +73,7 @@ pub(crate) fn workspace_tab(tab: choscordb_core::WorkspaceTab) -> ffi::Workspace
     }
 }
 pub fn history_list(engine: &mut BridgeEngine, limit: u32, offset: u32, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_list(limit, offset, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -86,14 +86,14 @@ pub fn history_search(
     offset: u64,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_search(query.to_owned(), limit, offset, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
 }
 pub fn history_clear(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_clear(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -108,7 +108,7 @@ pub fn history_policy_default() -> ffi::HistoryPolicyDto {
     }
 }
 pub fn history_policy_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_policy_get(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -119,7 +119,7 @@ pub fn history_policy_set(
     policy: ffi::HistoryPolicyDto,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_policy_set(
             choscordb_core::HistoryPolicy {
                 enabled: policy.enabled,
@@ -148,7 +148,6 @@ pub(crate) fn document(d: choscordb_core::EditorDocument) -> ffi::EditorDocument
     }
 }
 pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntryDto {
-    use choscordb_core::HistoryStatus;
     ffi::HistoryEntryDto {
         id: h.id,
         has_profile: h.profile_id.is_some(),
@@ -161,13 +160,7 @@ pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntr
         sql: h.sql,
         timestamp: h.timestamp,
         duration_ms: h.duration_ms,
-        status: match h.status {
-            HistoryStatus::Completed => "completed",
-            HistoryStatus::Failed => "failed",
-            HistoryStatus::Cancelled => "cancelled",
-            HistoryStatus::Disconnected => "disconnected",
-        }
-        .into(),
+        status: h.status.code().into(),
         has_row_count: h.row_count.is_some(),
         row_count: h.row_count.unwrap_or_default(),
         assistant: h.assistant,
@@ -211,4 +204,14 @@ pub fn history_sql_preview(sql: &str, max_chars: u32) -> ffi::HistoryPreviewDto 
         text: preview.text,
         truncated: preview.truncated,
     }
+}
+
+pub fn history_statuses() -> Vec<ffi::CodeLabelDto> {
+    choscordb_core::HistoryStatus::ALL
+        .into_iter()
+        .map(|status| ffi::CodeLabelDto {
+            code: status.code().into(),
+            label: status.label().into(),
+        })
+        .collect()
 }

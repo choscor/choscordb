@@ -5,6 +5,7 @@
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "confirmation_checks.h"
+#include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "models/navigator_model.h"
 #include "widgets/backup_dialog/backup_dialog.h"
@@ -173,7 +174,7 @@ class BackupDialogTest : public QObject {
     }
     void serverDialogsShowToolOptionsAndRequestErrors() {
         choscordb::EngineAdapter adapter;
-        choscordb::BackupDialog dialog(&adapter, {1, "postgres", {}, "shop", false});
+        choscordb::BackupDialog dialog(&adapter, {1, "postgres", {}, "shop", false, {}});
         dialog.show();
         QVERIFY(dialog.findChild<QLineEdit*>("backupToolFolder")->isVisibleTo(&dialog));
         auto* custom = dialog.findChild<QCheckBox*>("backupOption_custom_format");
@@ -185,10 +186,14 @@ class BackupDialogTest : public QObject {
         QVERIFY(!dialog.findChild<QCheckBox*>("backupOption_schema_only")->isChecked());
         dialog.findChild<QLineEdit*>("backupPath")->setText("shop.dump");
         dialog.findChild<QPushButton*>("backupStart")->click();
-        QVERIFY(status(&dialog).contains("Enter the full path of the file."));
-        QCOMPARE(dialog.findChild<QPushButton*>("backupStart")->text(), QString("Retry"));
+        auto* validation = dynamic_cast<choscordb::design::FieldValidation*>(
+            dialog.findChild<QLineEdit*>("backupPath")->parentWidget());
+        QVERIFY(validation);
+        QCOMPARE(validation->error(), QString("Enter the full path of the file."));
+        dialog.findChild<QLineEdit*>("backupPath")->setText("/tmp/shop.dump");
+        QVERIFY(validation->error().isEmpty());
 
-        choscordb::BackupDialog restore(&adapter, {1, "mysql", {}, "shop", true});
+        choscordb::BackupDialog restore(&adapter, {1, "mysql", {}, "shop", true, {}});
         QCOMPARE(restore.findChildren<QCheckBox*>().size(), 2);
         QCOMPARE(restore.findChild<QPushButton*>("backupStart")->text(), QString("Restore"));
     }

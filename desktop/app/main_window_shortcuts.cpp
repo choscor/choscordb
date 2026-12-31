@@ -5,9 +5,11 @@
 #include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "app/window_areas.h"
+#include "bridge/quick_search.h"
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/quick_search/quick_search_dialog.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/search_panel/search_panel.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -17,6 +19,9 @@
 #include <QWidget>
 
 namespace choscordb {
+namespace {
+constexpr QLatin1StringView reconnectChoice("reconnect");
+}
 QueryWorkspace* MainWindow::currentGridWorkspace() const {
     if (!editors_)
         return nullptr;
@@ -137,13 +142,25 @@ void MainWindow::addTableViewMenu() {
         }
     });
 }
+QString MainWindow::reconnectName(const SqlEditor& editor) const {
+    const auto target = editor.connectionTarget();
+    if (target && workspace_->liveConnectionLabel(*target))
+        return {};
+    const auto* item =
+        savedConnectionsList_
+            ? savedConnectionsList_->connectionItem(editor.property("profileId").toString())
+            : nullptr;
+    return item ? ConnectionTree::profile(*item).name : QString();
+}
 void MainWindow::syncConnectionButton() {
     const auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());
     if (!editor)
         return;
     const auto target = editor->connectionTarget();
     const auto label = target ? workspace_->liveConnectionLabel(*target) : std::nullopt;
-    const auto text = label.value_or(tr("Choose connection"));
+    const auto lost = label ? QString() : reconnectName(*editor);
+    const auto text = !lost.isEmpty() ? tr("Reconnect to %1…").arg(lost)
+                                      : label.value_or(tr("Choose connection"));
     if (connectionButton_->text() == text)
         return;
     connectionButton_->setText(text);
@@ -155,7 +172,7 @@ void MainWindow::showConnectionPicker() {
     if (!editor)
         return;
     if (!connectionPicker_) {
-        connectionPicker_ = new design::QuickSearchDialog(this);
+        connectionPicker_ = new design::QuickSearchDialog(this, maxQuickSearchCharacters());
         connectionPicker_->setObjectName("connectionPicker");
         connectionPicker_->setPurpose(tr("Switch connection"), tr("Search connections…"));
         connect(connectionPicker_, &design::QuickSearchDialog::queryChanged, this,
@@ -163,7 +180,12 @@ void MainWindow::showConnectionPicker() {
         connect(connectionPicker_, &design::QuickSearchDialog::activated, this,
                 [this](const QString& id) {
                     connectionPicker_->close();
-                    if (auto* target = qobject_cast<SqlEditor*>(editors_->currentWidget()))
+                    auto* target = qobject_cast<SqlEditor*>(editors_->currentWidget());
+                    if (target && id == reconnectChoice) {
+                        reconnectProfile_(target->property("profileId").toString());
+                        return;
+                    }
+                    if (target)
                         workspace_->changeDocumentConnection(target, id.toULongLong());
                 });
     }
@@ -175,6 +197,13 @@ void MainWindow::renderConnectionPicker() {
     const auto* current = qobject_cast<SqlEditor*>(editors_->currentWidget());
     const auto& live = workspace_->liveConnections();
     QList<design::QuickSearchResult> rows;
+    const auto lost = current ? reconnectName(*current) : QString();
+    if (!lost.isEmpty() && filter.matches(lost))
+        rows.append({tr("Connection"),
+                     tr("Reconnect to %1").arg(lost),
+                     {},
+                     QString(reconnectChoice),
+                     design::Icon::Refresh});
     for (const auto& connection : live)
         if (filter.matches(connection.label))
             rows.append({tr("Connection"), connection.label,

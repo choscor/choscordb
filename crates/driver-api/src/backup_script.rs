@@ -59,8 +59,15 @@ pub struct BackupScript {
     pub left_out: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordChunk {
+    pub step: String,
+    pub records: u64,
+    pub next: Option<String>,
+}
+
 impl BackupScript {
-    pub fn unsupported() -> Result<Self> {
+    pub fn unsupported<T>() -> Result<T> {
         Err(DriverError::new(
             ErrorKind::Unsupported,
             "This driver cannot write its database as a backup script.",

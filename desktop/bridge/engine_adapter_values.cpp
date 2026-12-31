@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <memory>
 #include <utility>
 
 namespace choscordb {
@@ -73,37 +74,13 @@ Cell gridCell(const CellDto& value) {
     }
 }
 }
-bool EngineAdapter::applyEditBatch(quint64 connection,
-                                   const std::vector<ReviewedEditStatement>& statements,
-                                   const EditHistoryRecord& history, quint64 token) {
-    rust::Vec<EditStatementDto> batch;
-    for (const auto& statement : statements) {
-        EditStatementDto dto;
-        dto.sql = toRust(statement.sql);
-        dto.has_expected_rows = statement.expectedRows.has_value();
-        dto.expected_rows = statement.expectedRows.value_or(0);
-        if (statement.params.size() != statement.paramKinds.size()) {
-            emit commandFailed(tr("The reviewed edit values changed before application."));
-            return false;
-        }
-        for (size_t i = 0; i < statement.params.size(); ++i) {
-            auto cell = bridge_detail::cellDto(statement.params[i]);
-            if (cell.kind == CellKindDto::InvalidUnicode || cell.kind == CellKindDto::Deferred ||
-                cell.kind == CellKindDto::DeferredFallback ||
-                cell.kind == CellKindDto::FallbackText || cell.kind == CellKindDto::Unavailable) {
-                emit commandFailed(tr("Deferred values cannot be bound to grid edits."));
-                return false;
-            }
-            cell.kind = static_cast<CellKindDto>(statement.paramKinds[i]);
-            dto.params.push_back(std::move(cell));
-        }
-        batch.push_back(std::move(dto));
-    }
-    auto reply = apply_edit_batch(*d_->engine, connection, std::move(batch), toRust(history.text),
-                                  toRust(history.profileId), token);
-    if (!reply.accepted)
-        emit commandFailed(fromRust(reply.error));
-    return reply.accepted;
+QString EngineAdapter::applyReviewedEdits(const GridEditReview& review, quint64 connection,
+                                          quint64 revision, const QString& profileId,
+                                          quint64 token) {
+    const auto profileBytes = profileId.toUtf8();
+    const auto reply = apply_reviewed_edits(*d_->engine, **review.edits, connection, revision,
+                                            utf8View(profileBytes), token);
+    return reply.accepted ? QString() : fromRust(reply.error);
 }
 GridEditEligibility EngineAdapter::gridEditability(const GridEditRequest& request) {
     const auto source = grid_editability_policy(gridRequestDto(request, true));
@@ -119,24 +96,18 @@ GridEditEligibility EngineAdapter::gridEditability(const GridEditRequest& reques
     result.reason = fromRust(source.reason);
     return result;
 }
-GridEditPlan EngineAdapter::planGridEdits(const GridEditRequest& request) {
-    auto source = plan_grid_edits_policy(gridRequestDto(request, false));
-    GridEditPlan result;
-    result.error = fromRust(source.error);
-    result.review = fromRust(source.review);
-    result.history = fromRust(source.history);
-    for (const auto& planned : source.statements) {
-        ReviewedEditStatement statement;
-        statement.sql = fromRust(planned.statement.sql);
-        if (planned.statement.has_expected_rows)
-            statement.expectedRows = planned.statement.expected_rows;
-        for (const auto& param : planned.statement.params) {
-            statement.params.push_back(gridCell(param));
-            statement.paramKinds.push_back(static_cast<CellKind>(param.kind));
-        }
-        result.statements.push_back(std::move(statement));
-    }
-    return result;
+static GridEditReview gridEditReview(rust::Box<RustReviewedEdits> reviewed) {
+    auto edits = std::make_shared<rust::Box<RustReviewedEdits>>(std::move(reviewed));
+    const auto review = grid_edit_review(**edits);
+    return {std::move(edits), fromRust(review.text), fromRust(review.note), fromRust(review.error)};
+}
+GridEditReview EngineAdapter::reviewGridEdits(const GridEditRequest& request, quint64 connection,
+                                              quint64 revision) {
+    return gridEditReview(review_grid_edits(gridRequestDto(request, false), connection, revision));
+}
+GridEditReview EngineAdapter::reviewGridUndo(const GridEditRequest& request, quint64 connection,
+                                             quint64 revision) {
+    return gridEditReview(review_grid_undo(gridRequestDto(request, false), connection, revision));
 }
 QList<CellFilterOption> EngineAdapter::quickFilterOptions(const QString& column,
                                                           const Cell& value) {
@@ -197,6 +168,33 @@ QString EngineAdapter::gridRowInsertError(qsizetype rows) {
     return fromRust(grid_row_insert_error_policy(
         static_cast<quint32>(std::clamp<qsizetype>(rows, 0, std::numeric_limits<quint32>::max()))));
 }
+QString EngineAdapter::gridRowDuplicateError(const GridRowDuplicate& facts) {
+    return fromRust(grid_row_duplicate_error_policy({facts.canInsert, facts.rows,
+                                                     facts.hasPartialValue, facts.hasUnloadedValue,
+                                                     facts.neededBytes, facts.freeBytes}));
+}
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, CellClosed);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ResultChanged);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ValueTooLarge);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ValuesTooLarge);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, OutOfMemory);
+QString EngineAdapter::gridEditRefusal(GridEditRefusal refusal) {
+    return fromRust(grid_edit_refusal_text(static_cast<GridEditRefusalDto>(refusal)));
+}
+QString EngineAdapter::gridCellLockedError(int row, const QString& column) {
+    return fromRust(
+        grid_cell_locked_error(static_cast<quint64>(std::max(0, row)), utf8View(column.toUtf8())));
+}
+ObjectActionRefusal EngineAdapter::objectActionRefusal(const ObjectActionGate& gate) {
+    const auto refusal =
+        object_action_gate({gate.anotherActionActive, gate.connectionAvailable, gate.objectCurrent,
+                            gate.databaseWorkActive, gate.inspectionActive, gate.objectDataActive});
+    return {fromRust(refusal.message), refusal.failed};
+}
+SqlFileReport EngineAdapter::sqlFileReport(const BridgeEvent& event) {
+    const auto report = sql_file_report(event);
+    return {report.failed, fromRust(report.message)};
+}
 QString EngineAdapter::realText(double value) {
     return fromRust(real_text(value));
 }
@@ -216,10 +214,6 @@ ResultFilterDraft EngineAdapter::resultFilterDraft(const QString& expression) {
 quint32 EngineAdapter::savedObjectPane(quint32 pane) {
     return saved_object_pane(pane);
 }
-int EngineAdapter::objectLookupRequestLimit() {
-    static const int limit = int(object_lookup_request_limit());
-    return limit;
-}
 QString EngineAdapter::cloneObjectName(const QString& source) {
     const auto bytes = source.toUtf8();
     return fromRust(clone_object_name(utf8View(bytes)));
@@ -234,6 +228,10 @@ std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& driver,
     if (error)
         *error = fromRust(parsed.error);
     return parsed.valid ? std::optional<Cell>{gridCell(parsed.cell)} : std::nullopt;
+}
+QString EngineAdapter::objectKindLabel(const QString& kind) {
+    const auto bytes = kind.toUtf8();
+    return fromRust(object_kind_label_policy(utf8View(bytes)));
 }
 ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
     static QMutex mutex;
@@ -349,6 +347,10 @@ CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ChooseSupported);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReduceWork);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectQuery);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckDataFirst);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckProfile);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectChanges);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectImport);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectThenRetry);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReportFault);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, EditCell);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, SetNull);
@@ -358,6 +360,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DuplicateRow)
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DeleteRows);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, RestoreRows);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, ChangeStructure);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
@@ -454,17 +457,6 @@ CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Installing);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Cancelling);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Cancelled);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Failed);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Check);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, NoUpdate);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Found);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Download);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Downloaded);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Install);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Cancel);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, CancelSettled);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Fail);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Dismiss);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Staged);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Test);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Passed);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, TestFailed);
@@ -477,6 +469,7 @@ CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Edit);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Clean);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Pending);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Planning);
+CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Reviewing);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Applying);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Failed);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Unknown);
@@ -487,6 +480,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Edit);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Plan);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Planned);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, PlanFailed);
+CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Decline);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Apply);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Applied);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyFailed);
@@ -630,10 +624,6 @@ Presentation EngineAdapter::updaterPresentation(UpdaterState state, const QStrin
     const auto bytes = detail.toUtf8();
     return fromDto(updater_presentation(static_cast<UpdaterStateDto>(state), utf8View(bytes)));
 }
-Transition<UpdaterState> EngineAdapter::updaterTransition(UpdaterState state, UpdaterEvent event) {
-    return fromDto<UpdaterState>(updater_transition(static_cast<UpdaterStateDto>(state),
-                                                    static_cast<UpdaterEventDto>(event)));
-}
 Presentation EngineAdapter::gridEditPresentation(GridEditState state, const QString& detail) {
     const auto bytes = detail.toUtf8();
     return fromDto(grid_edit_presentation(toDto(state), utf8View(bytes)));
@@ -688,6 +678,15 @@ RowStatus EngineAdapter::rowStatus(RowStatusCause cause, const QString& detail) 
 QString EngineAdapter::gridEditNote(GridEditNote note) {
     return fromRust(grid_edit_note(static_cast<GridEditNoteDto>(note)));
 }
+QString EngineAdapter::objectDisplayName(const QString& qualifiedName) {
+    const auto name = qualifiedName.toUtf8();
+    return fromRust(object_display_name(bridge_detail::utf8View(name)));
+}
+
+QString EngineAdapter::counted(quint64 count, const QString& one) {
+    const auto noun = one.toUtf8();
+    return fromRust(counted_text(count, bridge_detail::utf8View(noun)));
+}
 QString EngineAdapter::changeCountText(quint64 count) {
     return fromRust(change_count_text(count));
 }
@@ -715,6 +714,12 @@ const QString& EngineAdapter::recoveryHint(RecoveryHint hint) {
 RecoveryHint EngineAdapter::failureHint(const BridgeEvent& event, RecoveryHint action) {
     return static_cast<RecoveryHint>(
         failure_next_step(rust::Str(event.error_kind), static_cast<RecoveryHintDto>(action)));
+}
+QString EngineAdapter::connectionFailure(const BridgeEvent& event) {
+    auto reason = fromRust(event.error);
+    if (!event.vendor_code.empty())
+        reason += tr(" [Code: %1]").arg(fromRust(event.vendor_code));
+    return failureMessage(reason, {}, failureHint(event, RecoveryHint::CheckProfile));
 }
 QString EngineAdapter::failureMessage(const QString& failure, const QString& detail,
                                       RecoveryHint hint) {
@@ -771,9 +776,23 @@ ApplicationDataDirectory EngineAdapter::applicationDataDirectory(const QString& 
     const auto dto = application_data_directory(toRust(platformDefault));
     return {fromRust(dto.path), dto.overridden, fromRust(dto.error)};
 }
-quint32 EngineAdapter::historyPageRows() {
-    static const quint32 rows = history_page_rows();
-    return rows;
+QString EngineAdapter::diagnosticCategoryLabel(const QString& category) {
+    const auto bytes = category.toUtf8();
+    return fromRust(diagnostic_category_label(utf8View(bytes)));
+}
+HistorySqlPreview EngineAdapter::historySqlPreview(const QString& sql, quint32 maxChars) {
+    const auto bytes = sql.toUtf8();
+    const auto preview = history_sql_preview(utf8View(bytes), maxChars);
+    return {fromRust(preview.text), preview.truncated};
+}
+ValuePreviewRows valuePreviewRows(const QByteArray& bytes, bool binary, bool moreFollows) {
+    const auto rows = value_preview_rows(bridge_detail::byteView(bytes), binary, moreFollows);
+    return {{rows.boundaries.begin(), rows.boundaries.end()}, static_cast<qsizetype>(rows.end)};
+}
+QString valuePreviewRowText(QByteArrayView bytes, bool binary) {
+    return fromRust(value_preview_row_text(
+        {reinterpret_cast<const uint8_t*>(bytes.data()), static_cast<size_t>(bytes.size())},
+        binary));
 }
 quint32 EngineAdapter::recentHistoryRows() {
     static const quint32 rows = recent_history_rows();
@@ -802,6 +821,17 @@ bool EngineAdapter::gridBinaryColumn(const QString& databaseType) {
 QString EngineAdapter::gridTemporalKind(const QString& driver, const QString& databaseType) {
     const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
     return fromRust(grid_temporal_kind_policy(utf8View(driverBytes), utf8View(typeBytes)));
+}
+std::optional<QDateTime> EngineAdapter::gridTemporalStart(const QString& kind,
+                                                          const QString& text) {
+    const auto kindBytes = kind.toUtf8(), textBytes = text.toUtf8();
+    const auto start = grid_temporal_start_policy(utf8View(kindBytes), utf8View(textBytes));
+    const auto& picked = start.picked;
+    QDateTime value(QDate(picked.year, int(picked.month), int(picked.day)),
+                    QTime(int(picked.hour), int(picked.minute), int(picked.second)));
+    if (!start.known || !value.isValid())
+        return std::nullopt;
+    return value;
 }
 GridTemporalText EngineAdapter::gridTemporalText(const QString& kind, const QDateTime& picked) {
     const auto bytes = kind.toUtf8();
@@ -870,15 +900,6 @@ const ProfileTagOptions& EngineAdapter::profileTagOptions() {
                                  int(dto.max_environment_label_bytes)};
     }();
     return options;
-}
-const NavigatorSearchBudget& EngineAdapter::navigatorSearchBudget() {
-    static const NavigatorSearchBudget budget = [] {
-        const auto dto = navigator_search_budget();
-        return NavigatorSearchBudget{int(dto.quick_visits), int(dto.quick_requests),
-                                     int(dto.quick_results), int(dto.filter_visits),
-                                     int(dto.filter_requests)};
-    }();
-    return budget;
 }
 bool EngineAdapter::sidebarChildVisible(const QString& parentKind, const QString& kind) {
     static QMutex mutex;

@@ -1,5 +1,5 @@
 use crate::{
-    frame::{Answer, Channel, long_text, request, short_text},
+    frame::{Answer, Cells, Channel, long_text, request, short_text},
     kind::quoted,
     store::{CqlStore, failure},
 };
@@ -63,11 +63,17 @@ impl<F: Flavor> CqlServer<F> {
     pub(crate) async fn signed_in(&self) -> Result<Channel> {
         let mut channel = Channel::open(&self.endpoint).await?;
         let endpoint = &self.endpoint;
-        let (mut answer, _) = channel.send(endpoint, request::STARTUP, &startup()).await?;
+        let (mut answer, _) = channel
+            .send(endpoint, (request::STARTUP, &startup()), Cells::Shown)
+            .await?;
         if answer == Answer::Authenticate {
             let credentials = self.credentials()?;
             (answer, _) = channel
-                .send(endpoint, request::AUTH_RESPONSE, &credentials)
+                .send(
+                    endpoint,
+                    (request::AUTH_RESPONSE, &credentials),
+                    Cells::Shown,
+                )
                 .await?;
         }
         match answer {

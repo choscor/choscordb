@@ -35,5 +35,5 @@ jobs:
           done
       - name: Run Cassandra and ScyllaDB driver integration tests
         run: cargo test -p choscordb-driver-cassandra --locked -- --include-ignored --test-threads=1
-      - name: Show each Cassandra and ScyllaDB value type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 cassandra_shows scylladb_shows
+      - name: Show, back up and copy each Cassandra and ScyllaDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 cassandra_shows scylladb_shows cassandra_backs scylladb_backs cassandra_and_scylladb

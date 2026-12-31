@@ -561,7 +561,7 @@ void QueryWorkspace::dropResult(bool connectionLost) {
                                         .message)
                                 .replace(QLatin1Char('\n'), QLatin1Char(' ')));
     else
-        applyExecutionEvent(QueryEvent::Reset, tr("Open Data to read an object."));
+        applyExecutionEvent(QueryEvent::Reset, tr("No rows loaded."));
     updateActions();
 }
 std::optional<quint64> QueryWorkspace::connectSqlite(const QString& path) {
@@ -584,10 +584,11 @@ std::optional<quint64> QueryWorkspace::connectSqlite(const QString& path) {
     }
     return id;
 }
-std::optional<quint64> QueryWorkspace::connectSavedProfile(const SavedProfile& profile) {
+std::optional<quint64> QueryWorkspace::connectSavedProfile(const SavedProfile& profile,
+                                                           const ProfileSecretDrafts& secrets) {
     if (stopping_ || workInFlight())
         return std::nullopt;
-    const auto id = adapter_->connectProfile(profile);
+    const auto id = adapter_->connectProfileDraft(profile, secrets);
     if (id) {
         pendingConnections_.insert(*id, profile.name);
         connectionAttemptEditors_.insert(*id, widgets_.currentEditor());
@@ -705,7 +706,7 @@ void QueryWorkspace::updateActions() {
                                           !editabilityPlanning_);
     if (widgets_.undoEdit)
         widgets_.undoEdit->setEnabled(!inFlight && !editabilityPlanning_ &&
-                                      !model_->undoLabel().isEmpty());
+                                      (!model_->undoLabel().isEmpty() || canUndoAppliedEdits()));
     if (widgets_.redoEdit)
         widgets_.redoEdit->setEnabled(!inFlight && !editabilityPlanning_ &&
                                       !model_->redoLabel().isEmpty());
@@ -868,6 +869,6 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     widgets_.messages->clear();
     message(tr("Result: %1").arg(resultOrigin_));
     statementEditor_ = editor;
-    followRun(runAll_.start(statements));
+    startStatements(statements);
 }
 }

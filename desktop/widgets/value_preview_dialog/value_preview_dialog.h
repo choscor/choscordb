@@ -16,6 +16,7 @@ class ValuePreviewDialog final : public DialogShell {
   private:
     void showPdfPage(int number);
     void updatePdfPageStatus(const QString& error);
+    void showPageStatus(const QString& text, bool failed);
     QPlainTextEdit* text_ = nullptr;
     QByteArray bytes_;
     QLabel* picture_ = nullptr;

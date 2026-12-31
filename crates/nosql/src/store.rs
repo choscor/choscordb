@@ -1,4 +1,4 @@
-use crate::{DatasetRef, Endpoint, Login, Output, object::Dataset};
+use crate::{DatasetRef, Endpoint, Login, Output, Transfer, object::Dataset};
 use async_trait::async_trait;
 use choscordb_driver_api::{
     CatalogWindow, Column, DatabaseList, EditQueryTarget, EditTarget, MetadataProperty,
@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[async_trait]
 pub trait Server: Send + Sync + Sized + 'static {
     const ENGINE: NosqlEngine;
-    type Store: Store;
+    type Store: Transfer;
     type Family: Family<Self::Store>;
     const EXPLAINS: bool = false;
     const PLAIN_GREETING: &'static [u8] = b"";

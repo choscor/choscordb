@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit_open};
 use choscordb_core::{ASSISTANT_ENDPOINT_FILE, AssistantNotice, AssistantPreferences};
 use std::borrow::Cow;
 use std::path::Path;
@@ -70,7 +70,7 @@ pub fn assistant_setup(program: &str) -> ffi::AssistantSetupDto {
 }
 
 pub fn assistant_preferences_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.assistant_preferences_get(token)
             .map(|()| token)
             .map_err(|error| error.to_string())
@@ -82,7 +82,7 @@ pub fn assistant_preferences_set(
     enabled: bool,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.assistant_preferences_set(AssistantPreferences { enabled }, token)
             .map(|()| token)
             .map_err(|error| error.to_string())

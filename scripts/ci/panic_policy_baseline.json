@@ -4,7 +4,7 @@
   },
   "crates/bridge/src/lib.rs": {
     "expect": 3,
-    "index": 3
+    "index": 2
   },
   "crates/bridge/src/update.rs": {
     "index": 5

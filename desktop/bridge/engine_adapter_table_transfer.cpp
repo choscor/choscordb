@@ -276,6 +276,9 @@ EngineAdapter::importTable(quint64 connection, const TableImportRequest& request
 QList<CodeLabel> EngineAdapter::sqlFileModes(const QString& driver) {
     return codeLabels(sql_file_modes(toRust(driver)));
 }
+QString EngineAdapter::sqlFilePathError(const QString& path) {
+    return fromRust(sql_file_path_error(toRust(path)));
+}
 bool EngineAdapter::hasTriggers(const QString& driver) {
     return has_triggers(toRust(driver));
 }
@@ -295,6 +298,16 @@ ClosingQuestion EngineAdapter::closeConnectionsQuestion(const QStringList& drive
 }
 QList<CodeLabel> EngineAdapter::savedSqlSorts() {
     return codeLabels(saved_sql_sorts());
+}
+const QList<CodeLabel>& EngineAdapter::historyStatuses() {
+    static const auto statuses = codeLabels(history_statuses());
+    return statuses;
+}
+QString EngineAdapter::historyStatusLabel(const QString& code) {
+    for (const auto& status : historyStatuses())
+        if (status.code == code)
+            return status.label;
+    return code;
 }
 QString EngineAdapter::savedSqlSetKeyword(const QString& root, const QString& path,
                                           const QString& keyword) {
@@ -327,8 +340,13 @@ std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QStri
     }
     return reply.id;
 }
-QStringList EngineAdapter::migrationLimits() {
-    return fromRustStrings(migration_limits());
+MigrationForm EngineAdapter::migrationForm(const QString& source) {
+    const auto dto = migration_form(toRust(source));
+    return {fromRust(dto.one), fromRust(dto.many), fromRust(dto.label),
+            fromRustStrings(dto.limits)};
+}
+QString EngineAdapter::migrationBlocked(const QString& source, const QString& target) {
+    return fromRust(migration_blocked(toRust(source), toRust(target)));
 }
 bool EngineAdapter::migrationCopies(const TableExportObject& object) {
     return migration_copies(objectDto(object));
@@ -359,14 +377,23 @@ BackupForm EngineAdapter::backupForm(const QString& driver, bool restore) {
     form.notes = fromRustStrings(dto.notes);
     return form;
 }
-std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,
-                                                  QString* error) {
+namespace {
+BackupRequestDto backupDto(const BackupRequest& request) {
     BackupRequestDto dto;
     dto.restore = request.restore;
     dto.file = toRust(request.file);
     dto.tool_folder = toRust(request.toolFolder);
     dto.options = toRustStrings(request.options);
-    const auto reply = start_backup(*d_->engine, connection, dto);
+    return dto;
+}
+}
+BackupProblem EngineAdapter::backupProblem(const BackupRequest& request) {
+    const auto problem = backup_problem(backupDto(request));
+    return {fromRust(problem.file), fromRust(problem.tool_folder)};
+}
+std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,
+                                                  QString* error) {
+    const auto reply = start_backup(*d_->engine, connection, backupDto(request));
     if (!reply.accepted) {
         if (error)
             *error = fromRust(reply.error);
@@ -491,9 +518,17 @@ QList<DatabaseActionKindInfo> EngineAdapter::databaseActionKinds() {
                       kind.settings, kind.confirmation});
     return kinds;
 }
-SqlPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action) {
+DatabaseActionPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action) {
     const auto plan = database_action_plan(databaseActionDto(action));
-    return {fromRust(plan.sql), fromRust(plan.error)};
+    return {fromRust(plan.sql),
+            fromRust(plan.done_title),
+            fromRust(plan.done_message),
+            fromRust(plan.error),
+            DatabaseActionField(int(plan.field)),
+            plan.missing};
+}
+QString EngineAdapter::databaseActionsUnavailable(const QString& driver) {
+    return fromRust(database_actions_unavailable_reason(toRust(driver)));
 }
 bool EngineAdapter::applyDatabaseAction(quint64 connection, const DatabaseAction& action,
                                         quint64 token, QString* error) {

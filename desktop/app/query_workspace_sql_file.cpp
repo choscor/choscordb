@@ -30,28 +30,33 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
     auto* dialog = new BackupDialog(
         adapter_,
         {*connection, driverForConnection(*connection), connectionTags_.value(*connection).safety,
-         source ? source->name : driverForConnection(*connection), restore},
+         source ? source->name : driverForConnection(*connection), restore, backupToolFolder_},
         widgets_.dialogParent);
+    connect(dialog, &BackupDialog::toolFolderChosen, this,
+            [this](const QString& folder) { backupToolFolder_ = folder; });
     connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::databaseRestored);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
 void QueryWorkspace::copyTables(quint64 connection, const QList<TableExportObject>& tables) {
     if (tables.isEmpty()) {
-        reportBlocked(tr("The sidebar shows no table to copy here. Expand Tables first."));
+        reportBlocked(tr("The sidebar shows nothing to copy here. Expand the list first."));
         return;
     }
     QList<MigrationTarget> targets;
     for (const auto& live : liveConnections_)
         if (live.id != connection && connectionAvailable(live.id))
-            targets.append({live.id, live.label, connectionTags_.value(live.id).safety});
+            targets.append({live.id, live.label, driverForConnection(live.id),
+                            connectionTags_.value(live.id).safety});
     if (targets.isEmpty()) {
-        reportBlocked(tr("Connect to a second database to copy tables into it."));
+        reportBlocked(tr("Connect to a second database to copy data into it."));
         return;
     }
-    auto* dialog = new MigrationDialog(
-        adapter_, {connection, liveConnectionLabel(connection).value_or(QString{}), tables},
-        targets, widgets_.dialogParent);
+    auto* dialog =
+        new MigrationDialog(adapter_,
+                            {connection, liveConnectionLabel(connection).value_or(QString{}),
+                             driverForConnection(connection), tables},
+                            targets, widgets_.dialogParent);
     connect(dialog, &MigrationDialog::tablesCopied, this, &QueryWorkspace::tablesCopied);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();

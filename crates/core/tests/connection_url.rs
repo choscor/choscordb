@@ -134,8 +134,37 @@ fn a_mongodb_url_checks_the_server_that_it_encrypts_to() {
         trusting.notes,
         ["ChoscorDB does not use the option authSource."]
     );
-    assert!(error("mongodb+srv://db/shop").contains("cannot open mongodb+srv"));
+    assert!(error("mongodb+srv://db/shop").contains("SRV address"));
     assert!(error("mongodb://one,two/shop").contains("more than one host"));
+}
+
+#[test]
+fn jdbc_urls_from_datagrip_name_the_real_server() {
+    let details = parsed("jdbc:jtds:sqlserver://db:1433/app;instance=LAB");
+    assert_eq!(details.draft.driver, "sqlserver");
+    assert_eq!(details.draft.database, "app");
+    assert!(details.notes[0].contains("port of the SQL Server instance"));
+    let local = parsed("jdbc:postgresql:app").draft;
+    assert_eq!(
+        (local.host.as_str(), local.database.as_str()),
+        ("localhost", "app")
+    );
+    let cache = parsed("jdbc:redis://hidden@db:6379/2");
+    assert_eq!(
+        (cache.draft.user.as_str(), cache.password.as_str()),
+        ("", "hidden")
+    );
+    let named = parsed("jdbc:redis://ada:hidden@db:6379/2");
+    assert_eq!(
+        (named.draft.user.as_str(), named.password.as_str()),
+        ("ada", "hidden")
+    );
+    let plain = parsed("jdbc:arrow-flight-sql://db:8181/?database=app&useEncryption=false").draft;
+    assert_eq!(
+        (plain.tls.as_str(), plain.database.as_str()),
+        ("prefer", "app")
+    );
+    assert!(error("jdbc:redshift:iam://cluster:eu-west-1/app").contains("IAM"));
 }
 
 #[test]

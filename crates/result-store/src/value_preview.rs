@@ -4,6 +4,10 @@ pub struct PreviewRows {
     pub boundaries: Vec<u32>,
 }
 
+pub const fn preview_row_bytes(binary: bool) -> usize {
+    if binary { 16 } else { 256 }
+}
+
 pub fn preview_rows(
     bytes: &[u8],
     binary: bool,
@@ -85,4 +89,44 @@ pub fn text_char_start(text: &[u8], target: usize) -> usize {
         start -= 1;
     }
     start
+}
+
+pub fn preview_row_text(bytes: &[u8], binary: bool) -> String {
+    let text = (!binary).then(|| std::str::from_utf8(bytes));
+    match text {
+        None => spaced_hex(bytes),
+        Some(Err(_)) => format!("[Invalid UTF-8; hex] {}", spaced_hex(bytes)),
+        Some(Ok(text)) => escaped(text),
+    }
+}
+
+fn spaced_hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(bytes.len() * 3);
+    for (index, byte) in bytes.iter().enumerate() {
+        if index > 0 {
+            hex.push(' ');
+        }
+        for digit in [byte >> 4, byte & 0x0f] {
+            hex.extend(char::from_digit(digit.into(), 16));
+        }
+    }
+    hex
+}
+
+fn escaped(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => shown.push_str("\\\\"),
+            '\n' => shown.push_str("\\n"),
+            '\r' => shown.push_str("\\r"),
+            '\t' => shown.push_str("\\t"),
+            '\0' => shown.push_str("\\0"),
+            '\u{1}'..='\u{1f}' | '\u{7f}' | '\u{2028}' | '\u{2029}' => {
+                shown.push_str(&format!("\\u{:04x}", u32::from(character)));
+            }
+            _ => shown.push(character),
+        }
+    }
+    shown
 }

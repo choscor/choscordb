@@ -22,12 +22,7 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     resize(design::dialogInitialSize(design::DialogSize::Form));
     setWindowTitle(tr("Verify SSH host key"));
     auto* sections = createSections();
-    auto* heading = new design::Text(windowTitle(), sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close host key verification"));
-    dismiss->setObjectName("sshHostKeyDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
+    sections->addHeader(windowTitle(), tr("Close host key verification"), "sshHostKeyDismiss");
     auto* layout = sections->bodyLayout();
     layout->addWidget(createDescription(
         tr("Compare the SHA256 fingerprint with a trusted source before approving a key. "
@@ -59,15 +54,14 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     fingerprint_ = field("sshHostKeyFingerprint", tr("SHA256 fingerprint"));
     path_ = new QLineEdit(this);
     path_->setObjectName("sshHostKeyKnownHosts");
-    path_->setMaxLength(16385);
     path_->setText(knownHostsPath);
     auto* pathRow = new design::PathRow(path_, this);
     pathValidation_ = pathRow->validation();
     auto* browse = pathRow->browse();
     sections->addFormRow(form, tr("Known-hosts file"), pathRow);
-    auto* pathHelp = createDescription(EngineAdapter::sshKnownHostsPathRule(), this);
-    pathHelp->setObjectName("sshHostKeyKnownHostsHelp");
-    form->addRow(QString(), pathHelp);
+    pathHelp_ = createDescription(EngineAdapter::sshKnownHostsPathRule(), this);
+    pathHelp_->setObjectName("sshHostKeyKnownHostsHelp");
+    form->addRow(QString(), pathHelp_);
     statusLine_ = sections->addStatusLine();
     statusLine_->setObjectName("sshHostKeyStatusLine");
     status_ = statusLine_->findChild<QLabel*>("statusMessage");
@@ -83,7 +77,7 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     retry_->hide();
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(list_, &QListWidget::currentRowChanged, this, &SshHostKeyDialog::selectCandidate);
-    connect(path_, &QLineEdit::textChanged, this, [this] { pathValidation_->setError({}); });
+    connect(path_, &QLineEdit::textChanged, this, [this] { showPathError({}); });
     connect(browse, &QPushButton::clicked, this, [this] {
         if (pending_ || approved_ || !valid_)
             return;
@@ -99,7 +93,7 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
             return;
         if (const auto error = EngineAdapter::sshKnownHostsPathError(path_->text());
             !error.isEmpty()) {
-            pathValidation_->setError(error);
+            showPathError(error);
             path_->setFocus();
             return;
         }
@@ -114,6 +108,10 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     });
     updateActions();
     path_->setFocus();
+}
+void SshHostKeyDialog::showPathError(const QString& error) {
+    pathValidation_->setError(error);
+    pathHelp_->setVisible(error.isEmpty());
 }
 void SshHostKeyDialog::selectCandidate() {
     const auto row = list_->currentRow();

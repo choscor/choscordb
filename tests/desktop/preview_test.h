@@ -49,6 +49,7 @@ class PreviewTest final : public QObject {
     void dismissedErrorRevealsTheEarlierErrorAndCoversSuccess();
     void toastCardUsesTokenInsetsWidthAndSharedDismissButton();
     void toastActionRunsOnceAndClosesTheNotice();
+    void aShownToastTakesTheColorsOfANewTheme();
     void toastActionSpecimenShowsInBothThemes();
     void dismissingPinnedToastPreservesLaterOrdinaryNotice();
     void pinnedToastSpecimenIsPresentInBothThemes();
@@ -71,6 +72,7 @@ class PreviewTest final : public QObject {
     void quickSearchSpecimenUsesRealOverlayInBothThemes();
     void quickSearchRowsUseSuppliedIconAndRetintWhenThemeChanges();
     void quickSearchInteractionPreservesFocusAndSelection();
+    void quickSearchSelectsTheBestMatchUntilTheUserChoosesARow();
     void quickSearchKeepsSelectionAcrossResultUpdates();
     void quickSearchShowsTheKeysThatItAccepts();
     void tableHoverUsesHoverOverlayInBothThemes();

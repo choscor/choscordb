@@ -32,6 +32,15 @@
 #include <limits>
 #include <utility>
 namespace choscordb {
+namespace {
+QDoubleSpinBox* countBox(QWidget* parent, const char* name, quint32 minimum) {
+    auto* box = new QDoubleSpinBox(parent);
+    box->setDecimals(0);
+    box->setObjectName(name);
+    box->setRange(minimum, std::numeric_limits<quint32>::max());
+    return box;
+}
+}
 PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescriptor> catalog,
                                      QWidget* parent, AppearanceController* appearance)
     : DialogShell(parent), adapter_(adapter), appearance_(appearance),
@@ -41,14 +50,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     setObjectName("preferencesDialog");
     resize(design::dialogInitialSize(design::DialogSize::Preferences));
     auto* sections = createSections();
-    auto* headerLayout = sections->headerLayout();
-    auto* header = headerLayout->parentWidget();
-    auto* heading = new design::Text(tr("Settings"), header);
-    heading->setTextStyle(design::TextStyle::Headline);
-    headerLayout->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close settings"));
-    dismiss->setObjectName("preferencesDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &PreferencesDialog::reject);
+    sections->addHeader(tr("Settings"), tr("Close settings"), "preferencesDismiss");
     auto* pages = new QTabWidget(this);
     pages->setObjectName("preferencesSections");
     pages->setAccessibleName(tr("Preference sections"));
@@ -164,7 +166,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     auto* connections = connectionForm->parentWidget();
     connectionTimeout_ = new QSpinBox(connections);
     connectionTimeout_->setObjectName("connectionTimeoutSeconds");
-    connectionTimeout_->setRange(1, int(queryLimits.maxConnectionTimeoutSeconds));
+    connectionTimeout_->setRange(int(queryLimits.minConnectionTimeoutSeconds),
+                                 int(queryLimits.maxConnectionTimeoutSeconds));
     sections->addFormRow(connectionForm, tr("Connection timeout (seconds)"), connectionTimeout_);
     connectionForm->addRow(createDescription(
         tr("Applies to new SSH tunnels and database logins through them."), connections));
@@ -180,14 +183,8 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     auto* history = historyForm->parentWidget();
     recordHistory_ = design::createSwitch(tr("Record query history"), history);
     recordHistory_->setObjectName("preferencesRecordHistory");
-    historyDays_ = new QDoubleSpinBox(history);
-    historyDays_->setDecimals(0);
-    historyDays_->setObjectName("preferencesHistoryDays");
-    historyDays_->setRange(1, std::numeric_limits<quint32>::max());
-    historyRecords_ = new QDoubleSpinBox(history);
-    historyRecords_->setDecimals(0);
-    historyRecords_->setObjectName("preferencesHistoryRecords");
-    historyRecords_->setRange(1, std::numeric_limits<quint32>::max());
+    historyDays_ = countBox(history, "preferencesHistoryDays", queryLimits.minHistoryDays);
+    historyRecords_ = countBox(history, "preferencesHistoryRecords", queryLimits.minHistoryRecords);
     historyForm->addRow(recordHistory_);
     sections->addFormRow(historyForm, tr("Keep history (days)"), historyDays_);
     sections->addFormRow(historyForm, tr("Maximum history entries"), historyRecords_);
@@ -395,7 +392,7 @@ void PreferencesDialog::addShortcuts(QFormLayout& keys) {
         sequences_.append(key);
         auto* validation = new design::FieldValidation(key, keyboard);
         sequenceValidations_.append(validation);
-        keys.addRow(descriptor.label, validation);
+        design::DialogSections::addDataRow(&keys, descriptor.label, validation);
         connect(key, &QKeySequenceEdit::keySequenceChanged, validation,
                 [validation] { validation->setError({}); });
     }

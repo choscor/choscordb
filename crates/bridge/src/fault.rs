@@ -103,8 +103,8 @@ macro_rules! reports_the_fault {
 }
 
 returns_the_fault!(error:
-    CopyResultDto, DataDirectoryDto, DeferredAssemblyDto, DiagnosticClearDto, DiagnosticExportDto,
-    DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditPlanDto,
+    CopyResultDto, DataDirectoryDto, DatabaseActionPlanDto, DeferredAssemblyDto, DiagnosticClearDto,
+    DiagnosticExportDto, DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditReviewDto,
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
@@ -115,9 +115,10 @@ returns_the_fault!(error:
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
     StructurePlanDto, Submit, TableImportPreviewDto, TableImportReviewDto, TextMatchDto,
     TextReplacementDto, UpdateCheckDto, UpdateConsentDto, UpdateDownloadDto, UpdateHelperDto,
-    UpdateInstallDto, UpdaterTransitionDto,
+    UpdateInstallDto, UpdateFlowStepDto, ValueChunkStepDto, ValueCollectionStepDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
+returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto);
 returns_the_fault!(reason: GridEditabilityDto);
 
 reports_the_fault!(
@@ -129,6 +130,7 @@ reports_the_fault!(
     u64,
     String,
     ffi::AppearanceLayoutDto,
+    ffi::AppearanceStatusDto,
     ffi::AssistantSetupDto,
     ffi::CacheUsageDto,
     ffi::CompletionLimitsDto,
@@ -137,12 +139,15 @@ reports_the_fault!(
     ffi::DriverWorkflowDto,
     ffi::EditorPreferenceLimitsDto,
     ffi::ForeignKeyPredicateDto,
+    ffi::GridTemporalStartDto,
     ffi::GridHistoryLabelsDto,
     ffi::GridHistoryRecordDto,
     ffi::HistoryPolicyDto,
     ffi::HistoryPreviewDto,
     ffi::MemoryUsageDto,
-    ffi::NavigatorSearchBudgetDto,
+    ffi::MigrationFormDto,
+    ffi::NavigatorSearchSummaryDto,
+    ffi::NavigatorVisitDto,
     ffi::ObjectDisplayDto,
     ffi::ObjectKindTraitsDto,
     ffi::ObjectTabContextDto,
@@ -152,6 +157,7 @@ reports_the_fault!(
     ffi::ProfileCredentialsDto,
     ffi::ProfileDriverFormDto,
     ffi::ProfileDto,
+    ffi::ProfileHeldSecretsDto,
     ffi::ProfileTagOptionsDto,
     ffi::QueryPreferenceLimitsDto,
     ffi::QueryStateDto,
@@ -161,12 +167,16 @@ reports_the_fault!(
     ffi::RowLimitDto,
     ffi::RowStatusDto,
     ffi::SqlRange,
+    ffi::BackupProblemDto,
     ffi::TableExportErrorDto,
     ffi::TableExportRequestDto,
     ffi::TableImportRequestDto,
     ffi::TextLimitsDto,
     ffi::TruncateTraitsDto,
+    ffi::UpdateConsentRestoreDto,
     ffi::UpdateProgressDto,
+    ffi::ValueRequestDto,
+    ffi::ValueWindowViewDto,
     ffi::ValuePreviewDto,
     ffi::ValuePreviewRowsDto,
 );
@@ -196,7 +206,16 @@ boxes_a_default_after_reporting!(
     QuickSearchQuery,
     RustDeferredAssembler,
     RustDiagnostics,
+    RustCompletionBudget,
     RustGridHistory,
+    RustAppearanceSession,
+    RustEditorScan,
+    RustUpdateConsent,
+    RustUpdateFlow,
+    RustValueCollection,
+    RustValueWindow,
+    RustNavigatorSearch,
+    RustObjectLookup,
     TextFilterQuery,
     TextFinderQuery,
 );
@@ -204,6 +223,12 @@ boxes_a_default_after_reporting!(
 impl AfterFault for Box<crate::OpenedConnectionImport> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::OpenedConnectionImport::failed(fault.message))
+    }
+}
+
+impl AfterFault for Box<crate::RustReviewedEdits> {
+    fn after_fault(fault: Fault) -> Self {
+        Self::new(crate::RustReviewedEdits::failed(fault.message))
     }
 }
 
@@ -219,6 +244,48 @@ impl AfterFault for Box<crate::BridgeEngine> {
 impl AfterFault for Box<crate::RustUpdateSession> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::RustUpdateSession::unavailable(fault.message))
+    }
+}
+
+impl AfterFault for ffi::ObjectActionRefusalDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            message: fault.message,
+            failed: true,
+        }
+    }
+}
+
+impl AfterFault for ffi::SqlFileReportDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            message: fault.message,
+            failed: true,
+        }
+    }
+}
+
+impl AfterFault for ffi::AppearanceStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            warning_changed: true,
+            warning: fault.message,
+            ..Default::default()
+        }
+    }
+}
+
+impl AfterFault for ffi::UpdateDownloadEndDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::Failed
+    }
+}
+
+impl AfterFault for ffi::EditorLineDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::Stop
     }
 }
 

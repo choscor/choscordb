@@ -1,4 +1,5 @@
 #include "models/navigator_model.h"
+#include "bridge/navigator_rules.h"
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
@@ -81,6 +82,12 @@ QString owned(const QString& text) {
     copy.squeeze();
     return copy;
 }
+quint64 utf8Bytes(const QString& text) {
+    quint64 bytes = 0;
+    for (const auto unit : text)
+        bytes += unit.unicode() < 0x80 ? 1 : unit.unicode() < 0x800 || unit.isSurrogate() ? 2 : 3;
+    return bytes;
+}
 QString propertyValue(const QVariantList& properties, const QString& name) {
     for (const auto& entry : properties) {
         const auto property = entry.toMap();
@@ -91,7 +98,7 @@ QString propertyValue(const QVariantList& properties, const QString& name) {
 }
 }
 QString NavigatorModel::relationSubtype(const QVariantList& properties) {
-    return propertyValue(properties, QStringLiteral("Relation subtype"));
+    return propertyValue(properties, relationSubtypeName());
 }
 void NavigatorModel::registerNode(Node* value) {
     if (!value->placeholder)
@@ -123,8 +130,7 @@ void NavigatorModel::describeForCompletion(const Node* value, CompletionSnapshot
         relation.loaded = listed && !value->hasMore;
         for (const auto& child : value->children)
             if (EngineAdapter::objectKindTraits(child->object.kind).foreignKey)
-                relation.keys.append(
-                    propertyValue(child->object.properties, QStringLiteral("Definition")));
+                relation.keys.append(propertyValue(child->object.properties, definitionName()));
         snapshot.structure.relations.append(std::move(relation));
     } else if (traits.searchDescends) {
         const auto& schema =
@@ -136,12 +142,11 @@ void NavigatorModel::describeForCompletion(const Node* value, CompletionSnapshot
 CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
                                                       const CompletionLimits& limits) const {
     CompletionSnapshot snapshot;
-    const auto maxEntries = limits.maxMetadataEntries;
-    const quint64 visitLimit = limits.maxMetadataVisits;
-    quint64 visited = 0;
+    CompletionBudget budget(limits.maxMetadataEntries, limits.maxMetadataBytes,
+                            limits.maxMetadataVisits);
     const Node* root = nullptr;
     for (const auto& candidate : roots_) {
-        if (++visited > visitLimit) {
+        if (!budget.visit()) {
             snapshot.partial = true;
             return snapshot;
         }
@@ -152,21 +157,6 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
     }
     if (!root)
         return snapshot;
-    quint64 remaining = limits.maxMetadataBytes;
-    auto charge = [](const QString& text, quint64& budget) {
-        for (qsizetype i = 0; i < text.size(); ++i) {
-            const auto unit = text[i].unicode();
-            quint64 bytes = unit < 0x80 ? 1 : unit < 0x800 ? 2 : 3;
-            if (text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate()) {
-                bytes = 4;
-                ++i;
-            }
-            if (bytes > budget)
-                return false;
-            budget -= bytes;
-        }
-        return true;
-    };
     struct Frame {
         const Node* node;
         size_t child = 0;
@@ -183,17 +173,11 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
             describeForCompletion(value, snapshot);
             return true;
         }
-        if (snapshot.objects.size() >= maxEntries) {
+        if (!budget.keep(utf8Bytes(object.id) + utf8Bytes(object.name) +
+                         utf8Bytes(object.qualifiedName) + utf8Bytes(object.kind))) {
             snapshot.partial = true;
             return false;
         }
-        auto budget = remaining;
-        if (!charge(object.id, budget) || !charge(object.name, budget) ||
-            !charge(object.qualifiedName, budget) || !charge(object.kind, budget)) {
-            snapshot.partial = true;
-            return false;
-        }
-        remaining = budget;
         snapshot.objects.emplace_back(owned(object.id), owned(object.name),
                                       owned(object.qualifiedName), owned(object.kind),
                                       object.hasChildren);
@@ -211,7 +195,7 @@ CompletionSnapshot NavigatorModel::completionSnapshot(quint64 connection,
         const auto* child = frame.node->children[frame.child++].get();
         if (!isBrowsable(child))
             continue;
-        if (++visited > visitLimit) {
+        if (!budget.visit()) {
             snapshot.partial = true;
             break;
         }
@@ -447,16 +431,17 @@ bool NavigatorModel::insertChildren(Node* value, std::vector<NavigatorObject> ch
     const auto connection = value->connection;
     const auto& parentObjectId = value->object.id;
     const auto token = value->token;
-    const auto offset = value->offset;
     const bool replacing = value->cached;
-    if (hasMore && (nextOffset <= offset || children.empty())) {
-        failChildren(connection, parentObjectId, token, tr("Invalid metadata continuation."));
+    const auto refuse = [&](const QString& error) {
+        if (error.isEmpty())
+            return false;
+        failChildren(connection, parentObjectId, token, error);
+        return true;
+    };
+    if (refuse(navigatorPageError(
+            {value->offset, hasMore, nextOffset, children.size(), value->children.size()})))
         return false;
-    }
-    if (children.size() >= std::numeric_limits<int>::max() - value->children.size()) {
-        failChildren(connection, parentObjectId, token, tr("Too many metadata objects."));
-        return false;
-    }
+    std::vector<RepeatedObject> repeated;
     QSet<QString> ids;
     if (!replacing)
         for (const auto& child : value->children)
@@ -466,17 +451,16 @@ bool NavigatorModel::insertChildren(Node* value, std::vector<NavigatorObject> ch
         const auto* existing = find(connection, object.id);
         if (replacing && existing && existing->parent == value)
             existing = nullptr;
-        const bool repeated = existing && existing->parent != value &&
-                              object.kind == existing->object.kind &&
-                              EngineAdapter::objectKindTraits(object.kind).repeatsAcrossParents &&
-                              !object.hasChildren && !existing->object.hasChildren;
-        if (object.id.isEmpty() || ids.contains(object.id) || (existing && !repeated)) {
-            failChildren(connection, parentObjectId, token,
-                         tr("Metadata object identifiers must be unique and nonempty."));
-            return false;
-        }
+        const bool sameParent = object.id.isEmpty() || ids.contains(object.id) ||
+                                (existing && existing->parent == value);
+        if (sameParent || existing)
+            repeated.push_back({object.kind, existing ? existing->object.kind : object.kind,
+                                sameParent,
+                                object.hasChildren || (existing && existing->object.hasChildren)});
         ids.insert(object.id);
     }
+    if (refuse(repeatedObjectError(repeated)))
+        return false;
     std::vector<std::unique_ptr<Node>> prepared;
     if (replacing && !reconcileSaved(value, children))
         clearChildren(value);
@@ -654,7 +638,9 @@ void NavigatorModel::refresh(const QModelIndex& index) {
 }
 bool NavigatorModel::refreshObject(quint64 connection, const QString& objectId) {
     auto* value = find(connection, objectId);
-    if (!value || !value->object.hasChildren)
+    while (value && !value->object.hasChildren)
+        value = value->parent;
+    if (!value)
         return false;
     refresh(indexFor(value));
     return true;

@@ -33,6 +33,7 @@ class QuickSearchResultRow final : public QWidget {
 
   protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
 
   private:
@@ -47,7 +48,7 @@ class QuickSearchResultRow final : public QWidget {
 class QuickSearchDialog final : public QDialog {
     Q_OBJECT
   public:
-    explicit QuickSearchDialog(QWidget* parent);
+    explicit QuickSearchDialog(QWidget* parent, int maxQueryCharacters = 128);
     ~QuickSearchDialog() override;
 
     [[nodiscard]] QString query() const;
@@ -77,6 +78,7 @@ class QuickSearchDialog final : public QDialog {
   private:
     void activateCurrent();
     void updateSelectedAccessibility();
+    [[nodiscard]] QWidget* createHeader(int maxQueryCharacters);
     [[nodiscard]] QWidget* createFooter();
     void updateStatus();
     void refreshSearchIcon();
@@ -90,6 +92,8 @@ class QuickSearchDialog final : public QDialog {
     Spinner* busy_ = nullptr;
     Text* placeholder_ = nullptr;
     QList<QuickSearchResult> results_;
+    bool filling_ = false;
+    bool choseRow_ = false;
     QString statusMessage_;
     QString searchMessage_;
     QKeySequence reopenShortcut_;

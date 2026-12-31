@@ -1,4 +1,6 @@
-const MAX_QUERY_CHARS: usize = 128;
+use choscordb_driver_api::{RecoveryHint, recovery_hint};
+
+pub const MAX_QUERY_CHARS: usize = 128;
 const MAX_NAME_CHARS: usize = 1024;
 
 #[derive(Clone, Debug, Default)]
@@ -180,6 +182,9 @@ impl QuickSearchNeedle {
     }
 }
 
+pub const HISTORY_RECORDING_OFF: &str =
+    "History recording is off. Saved history remains searchable.";
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct QuickSearchStatus<'a> {
     pub editor_incomplete: bool,
@@ -215,9 +220,7 @@ pub fn status(facts: &QuickSearchStatus<'_>) -> String {
             .history_incomplete
             .then_some("History results are incomplete. Refine the query."),
         history,
-        facts
-            .recording_off
-            .then_some("History recording is off. Saved history remains searchable."),
+        facts.recording_off.then_some(HISTORY_RECORDING_OFF),
         Some(facts.policy_error),
         Some(facts.object_status),
         Some(facts.recent_status),
@@ -232,4 +235,116 @@ pub fn status(facts: &QuickSearchStatus<'_>) -> String {
         .filter(|note| !note.is_empty())
         .collect::<Vec<_>>()
         .join("  ")
+}
+
+const EDITOR_SCAN_CHARS: usize = 1024 * 1024;
+const EDITOR_LINE_CHARS: usize = 8192;
+const EDITOR_PASS_LINES: usize = 80;
+const EDITOR_PASS_CHARS: usize = 16 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditorLine {
+    Read,
+    Skip,
+    Stop,
+}
+
+#[derive(Clone, Debug)]
+pub struct EditorScan {
+    remaining_chars: usize,
+    rows: usize,
+    pass_lines: usize,
+    pass_chars: usize,
+    incomplete: bool,
+}
+
+impl Default for EditorScan {
+    fn default() -> Self {
+        Self {
+            remaining_chars: EDITOR_SCAN_CHARS,
+            rows: 0,
+            pass_lines: 0,
+            pass_chars: 0,
+            incomplete: false,
+        }
+    }
+}
+
+impl EditorScan {
+    pub fn begin_pass(&mut self) {
+        self.pass_lines = 0;
+        self.pass_chars = 0;
+    }
+
+    pub fn row_room(&self) -> usize {
+        MAX_QUICK_SEARCH_EDITOR_ROWS - self.rows
+    }
+
+    pub fn can_read(&self) -> bool {
+        self.remaining_chars > 0 && self.row_room() > 0
+    }
+
+    pub fn pass_has_room(&self) -> bool {
+        self.can_read()
+            && self.pass_lines < EDITOR_PASS_LINES
+            && self.pass_chars < EDITOR_PASS_CHARS
+    }
+
+    pub fn offer_line(&mut self, chars: usize) -> EditorLine {
+        self.pass_lines += 1;
+        if chars > EDITOR_LINE_CHARS {
+            self.incomplete = true;
+            self.remaining_chars = self.remaining_chars.saturating_sub(chars);
+            return EditorLine::Skip;
+        }
+        if chars > self.remaining_chars {
+            self.incomplete = true;
+            self.remaining_chars = 0;
+            return EditorLine::Stop;
+        }
+        self.remaining_chars -= chars;
+        self.pass_chars += chars;
+        EditorLine::Read
+    }
+
+    pub fn keep_rows(&mut self, found: usize) {
+        self.rows += found.min(self.row_room());
+        self.incomplete |= self.row_room() == 0;
+    }
+
+    pub fn finish(&mut self, text_left: bool) {
+        self.incomplete |= text_left;
+    }
+
+    pub fn incomplete(&self) -> bool {
+        self.incomplete
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HistoryStep {
+    Continue { rows: u32 },
+    Finished { incomplete: bool },
+    Stopped(String),
+}
+
+pub fn history_step(
+    rows_found: u32,
+    page_incomplete: bool,
+    cursor: u64,
+    next_cursor: u64,
+) -> HistoryStep {
+    let missing = QUICK_SEARCH_HISTORY_ROWS.saturating_sub(rows_found);
+    if !page_incomplete || missing == 0 {
+        return HistoryStep::Finished {
+            incomplete: page_incomplete,
+        };
+    }
+    if next_cursor == 0 || next_cursor == cursor {
+        return HistoryStep::Stopped(format!(
+            "History search stopped. {}",
+            recovery_hint(RecoveryHint::RetryQuery)
+        ));
+    }
+    HistoryStep::Continue { rows: missing }
 }

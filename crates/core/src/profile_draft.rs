@@ -304,6 +304,23 @@ pub fn default_port(driver: &str) -> u16 {
     }
 }
 
+const LOCAL_HOST: &str = "localhost";
+
+pub fn default_host(driver: &str) -> &'static str {
+    nosql(driver)
+        .and_then(|traits| traits.host)
+        .unwrap_or(LOCAL_HOST)
+}
+
+pub fn host_for_driver(host: &str, driver: &str) -> String {
+    let default_elsewhere = server_drivers().any(|other| default_host(other) == host);
+    if default_elsewhere {
+        default_host(driver).into()
+    } else {
+        host.into()
+    }
+}
+
 pub fn port_for_driver(port: u16, driver: &str) -> u16 {
     let standard = default_port(driver);
     let default_elsewhere = server_drivers().any(|other| default_port(other) == port);
@@ -331,7 +348,7 @@ pub fn with_defaults(mut draft: ProfileDraft) -> ProfileDraft {
         draft.driver = "sqlite".into();
     }
     if draft.host.is_empty() {
-        draft.host = "localhost".into();
+        draft.host = default_host(&draft.driver).into();
     }
     if draft.port == 0 {
         draft.port = match default_port(&draft.driver) {
@@ -449,6 +466,30 @@ pub fn secret_use(draft: &ProfileDraft) -> SecretUse {
         tls: server(&draft.driver) && !draft.tls_client_identity.is_empty(),
         ssh_private_key: ssh && public_key && draft.ssh_identity_source == "inline",
     }
+}
+
+pub fn held_secrets<'a>(
+    draft: &ProfileDraft,
+    save_credentials: bool,
+    secrets: &DraftSecrets<'a>,
+) -> Option<DraftSecrets<'a>> {
+    if save_credentials {
+        return None;
+    }
+    let used = secret_use(draft);
+    let held = |applies: bool, secret: SecretDraft<'a>| {
+        if applies {
+            secret
+        } else {
+            SecretDraft::default()
+        }
+    };
+    Some(DraftSecrets {
+        database: held(used.database, secrets.database),
+        ssh: held(used.ssh, secrets.ssh),
+        tls: held(used.tls, secrets.tls),
+        ssh_private_key: held(used.ssh_private_key, secrets.ssh_private_key),
+    })
 }
 
 pub fn saved_action(

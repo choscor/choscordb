@@ -31,10 +31,11 @@ void QueryWorkspace::reportBlocked(const QString& reason) {
     notice_ = reason;
     showBlocked(widgets_.dialogParent, notice_);
 }
-void QueryWorkspace::reportDone(const QString& title, const QString& detail) {
+void QueryWorkspace::reportDone(const QString& title, const QString& detail,
+                                const ToastAction& action) {
     clearReport();
     if (auto* toast = windowToast(widgets_.dialogParent))
-        toast->showToast(title, detail, ToastVariant::Success);
+        toast->showToast(title, detail, ToastVariant::Success, action);
 }
 void QueryWorkspace::clearReport() {
     if (!notice_.isEmpty())
@@ -45,7 +46,9 @@ void QueryWorkspace::showQueryFailure(const BridgeEvent& event, const QString& f
         return;
     ExecutionMetrics outcome;
     outcome.nextStep = EngineAdapter::failureMessage(
-        tr("Failed"), {}, EngineAdapter::failureHint(event, RecoveryHint::CorrectQuery));
+        tr("Failed"), {},
+        EngineAdapter::failureHint(event, widgets_.objectReadOnly ? RecoveryHint::RefreshNavigator
+                                                                  : RecoveryHint::CorrectQuery));
     setExecutionState(QueryState::Failed, failure, outcome);
 }
 void QueryWorkspace::showRefreshFailure(const QString& reason) {

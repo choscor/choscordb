@@ -2,9 +2,11 @@
 #include "design_system/button/button.h"
 #include "design_system/icons.h"
 #include "design_system/status_line/status_line.h"
+#include "design_system/text/text.h"
 #include "design_system/theme.h"
 
 #include <QApplication>
+#include <QDialog>
 #include <QEvent>
 #include <QFormLayout>
 #include <QFrame>
@@ -28,6 +30,27 @@ QString withMnemonic(const QString& label, QSet<QChar>& used) {
     }
     return label;
 }
+QLabel* addCaption(QFormLayout* form, QWidget* field) {
+    auto* caption = new QLabel(form->parentWidget());
+    caption->setProperty("designRole", "formLabel");
+    caption->setMinimumHeight(dimension(Dimension::Control));
+    caption->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    caption->setBuddy(field);
+    form->addRow(caption, field);
+    return caption;
+}
+class FormFitter final : public QObject {
+  public:
+    explicit FormFitter(QScrollArea* scroll) : QObject(scroll), scroll_(scroll) {}
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::LayoutRequest)
+            scroll_->updateGeometry();
+        return QObject::eventFilter(watched, event);
+    }
+
+  private:
+    QScrollArea* scroll_;
+};
 }
 
 DialogSections::DialogSections(QWidget* parent) : QWidget(parent) {
@@ -65,6 +88,30 @@ QHBoxLayout* DialogSections::headerLayout() const {
 }
 QVBoxLayout* DialogSections::bodyLayout() const {
     return body_;
+}
+
+Text* DialogSections::addHeading(const QString& title) {
+    auto* heading = new Text(title, header_->parentWidget());
+    heading->setTextStyle(TextStyle::Headline);
+    header_->addWidget(heading);
+    return heading;
+}
+
+Text* DialogSections::addHeader(const QString& title, const QString& dismissName,
+                                const QString& dismissObjectName) {
+    auto* heading = addHeading(title);
+    auto* dismiss = addDismissButton(dismissName);
+    dismiss->setObjectName(dismissObjectName);
+    connect(dismiss, &QPushButton::clicked, this, &DialogSections::rejectDialog);
+    return heading;
+}
+
+void DialogSections::rejectDialog() {
+    for (auto* owner = parentWidget(); owner; owner = owner->parentWidget())
+        if (auto* dialog = qobject_cast<QDialog*>(owner)) {
+            dialog->reject();
+            return;
+        }
 }
 
 Button* DialogSections::addDismissButton(const QString& accessibleName) {
@@ -191,15 +238,32 @@ QScrollArea* DialogSections::createFormScroll(QWidget* content, QWidget* parent)
     return scroll;
 }
 
+QScrollArea* DialogSections::createFittedFormScroll(QWidget* content, QWidget* parent) {
+    auto* scroll = createFormScroll(content, parent);
+    scroll->setProperty("showsWholeForm", true);
+    scroll->viewport()->setAutoFillBackground(false);
+    content->setAutoFillBackground(false);
+    content->installEventFilter(new FormFitter(scroll));
+    return scroll;
+}
+
+int DialogSections::hiddenFormHeight(const QWidget& dialog) {
+    int hidden = 0;
+    for (const auto* scroll : dialog.findChildren<QScrollArea*>())
+        if (scroll->property("showsWholeForm").toBool())
+            hidden +=
+                qMax(0, scroll->widget()->sizeHint().height() - scroll->minimumSizeHint().height());
+    return hidden;
+}
+
 void DialogSections::addFormRow(QFormLayout* form, const QString& label, QWidget* field,
                                 FieldNeed need) {
-    auto* caption = new QLabel(form->parentWidget());
-    caption->setProperty("designRole", "formLabel");
-    caption->setMinimumHeight(dimension(Dimension::Control));
-    caption->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    caption->setBuddy(field);
-    form->addRow(caption, field);
+    addCaption(form, field);
     relabelFormRow(form, field, label, need);
+}
+
+void DialogSections::addDataRow(QFormLayout* form, const QString& name, QWidget* field) {
+    addCaption(form, field)->setText(literalText(name));
 }
 
 void DialogSections::relabelFormRow(QFormLayout* form, QWidget* field, const QString& label,

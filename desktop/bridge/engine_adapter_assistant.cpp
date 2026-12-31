@@ -4,6 +4,9 @@ namespace choscordb {
 using engine_adapter_detail::fromRust;
 using engine_adapter_detail::utf8View;
 
+int EngineAdapter::askpassExitCode() {
+    return ssh_askpass_exit_code();
+}
 int EngineAdapter::assistantExitCode(const QString& platformDefault) {
     const auto bytes = platformDefault.toUtf8();
     return assistant_exit_code(utf8View(bytes));

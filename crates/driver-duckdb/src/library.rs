@@ -111,7 +111,15 @@ fn unusable(reason: &str) -> DriverError {
     )
 }
 
-fn verify(path: &Path, release: &EngineRelease) -> Result<()> {
+pub(crate) struct VerifiedEngine<'a>(&'a Path);
+
+impl VerifiedEngine<'_> {
+    pub(crate) fn path(&self) -> &Path {
+        self.0
+    }
+}
+
+fn verify<'a>(path: &'a Path, release: &EngineRelease) -> Result<VerifiedEngine<'a>> {
     let mut file = std::fs::File::open(path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             missing()
@@ -134,7 +142,7 @@ fn verify(path: &Path, release: &EngineRelease) -> Result<()> {
         *refused() = InstalledFile::at(path);
         return Err(unusable("the file on this computer is damaged."));
     }
-    Ok(())
+    Ok(VerifiedEngine(path))
 }
 
 pub fn missing() -> DriverError {
@@ -159,8 +167,8 @@ pub(crate) fn engine(path: &Path) -> Result<&'static Api> {
     if let Some(api) = *loaded {
         return Ok(api);
     }
-    verify(path, &release)?;
-    let api = Api::load(path).map_err(|error| unusable(&format!("{error}.")))?;
+    let verified = verify(path, &release)?;
+    let api = Api::load(&verified).map_err(|error| unusable(&format!("{error}.")))?;
     if api
         .version()
         .as_deref()
@@ -183,7 +191,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(LINUX_X64.library_name);
         assert_eq!(
-            verify(&path, &LINUX_X64).unwrap_err().message,
+            verify(&path, &LINUX_X64).err().unwrap().message,
             missing().message
         );
         std::fs::write(&path, b"not an engine").unwrap();
@@ -192,7 +200,7 @@ mod tests {
             ..LINUX_X64
         };
         assert!(installed(&path, &release));
-        let error = verify(&path, &release).unwrap_err();
+        let error = verify(&path, &release).err().unwrap();
         assert!(!installed(&path, &release));
         assert_eq!(error.kind, ErrorKind::Unsupported);
         assert!(error.message.contains("damaged"));

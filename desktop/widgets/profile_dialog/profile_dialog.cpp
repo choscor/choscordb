@@ -98,17 +98,13 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     setAppModal();
     const auto available = QGuiApplication::primaryScreen()->availableGeometry().size();
     const auto margin = design::spacing(design::Spacing::Four);
-    resize(design::dialogInitialSize(design::DialogSize::Profiles)
+    resize(design::dialogInitialSize(design::DialogSize::Connection)
                .boundedTo(available - QSize(margin * 2, margin * 2)));
     auto* sections = sections_ = createSections();
     sections->setObjectName("profileSections");
-    heading_ = new design::Text(tr("New connection"), sections);
+    heading_ =
+        sections->addHeader(tr("New connection"), tr("Close connection dialog"), "profileDismiss");
     heading_->setObjectName("profileHeading");
-    heading_->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading_);
-    auto* dismiss = sections->addDismissButton(tr("Close connection dialog"));
-    dismiss->setObjectName("profileDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
     list_ = new QListWidget(this);
     list_->setObjectName("profileList");
     list_->hide();
@@ -296,8 +292,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     connect(driver_, &QComboBox::currentIndexChanged, this, [this] {
         if (!filling_)
-            port_->setValue(EngineAdapter::profilePortForDriver(
-                static_cast<quint16>(port_->value()), driver_->currentData().toString()));
+            adoptDriverDefaults();
         updateDriver();
         touch();
     });

@@ -6,8 +6,9 @@
 #include "app/object_structure_mode.h"
 #include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/navigator_rules.h"
+#include "bridge/object_title.h"
 #include "bridge/request_token.h"
-#include "bridge/rust_text.h"
 #include "bridge/sql_highlight.h"
 #include "bridge/template_service.h"
 #include "design_system/button/button.h"
@@ -311,28 +312,6 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     refresh_ = refresh;
     refresh_->setObjectName("objectRefresh");
     setRefreshEnabled(false);
-    auto* open = new design::Button(tr("Open query"), headerBody);
-    open->setVariant(design::ButtonVariant::Outline);
-    open->setButtonSize(design::ButtonSize::Small);
-    open_ = open;
-    open_->setObjectName("objectOpenQuery");
-    open_->hide();
-    connect(open_, &QPushButton::clicked, this, [this] { generateSql("select"); });
-    auto* generate = new design::Button(tr("Generate SQL"), headerBody);
-    generate->setVariant(design::ButtonVariant::Outline);
-    generate->setButtonSize(design::ButtonSize::Small);
-    generate_ = generate;
-    generate_->setObjectName("objectGenerateSql");
-    auto* menu = new QMenu(generate_);
-    generate_->setMenu(menu);
-    for (const auto& kind :
-         {QString("select"), QString("insert"), QString("update"), QString("delete")}) {
-        auto* action = menu->addAction(kind.toUpper());
-        action->setObjectName("objectGenerate_" + kind);
-        generationActions_.insert(kind, action);
-        connect(action, &QAction::triggered, this, [this, kind] { generateSql(kind); });
-    }
-    generate_->hide();
     auto* triggers = new design::Button(tr("Trigger SQL"), headerBody);
     triggers->setVariant(design::ButtonVariant::Outline);
     triggers_ = triggers;
@@ -358,16 +337,13 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         emit objectChanged();
         emit structureChanged(connection, object_);
     });
-    for (auto* button : {refresh_, open_, generate_, triggers_}) {
+    for (auto* button : {refresh_, triggers_}) {
         button->setAccessibleName(button->text());
         button->setToolTip(button->text());
         button->setText({});
         auto* iconButton = qobject_cast<design::Button*>(button);
         iconButton->setButtonSize(design::ButtonSize::IconSmall);
-        iconButton->setDesignIcon(button == open_       ? design::Icon::File
-                                  : button == generate_ ? design::Icon::Code
-                                  : button == triggers_ ? design::Icon::Add
-                                                        : design::Icon::Refresh);
+        iconButton->setDesignIcon(button == triggers_ ? design::Icon::Add : design::Icon::Refresh);
     }
     QWidget* previous = tabs_->viewTabs();
     for (QWidget* next : {static_cast<QWidget*>(tabs_->structureTabs()), erd_->searchBar(),
@@ -392,7 +368,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         emit paneChanged(index);
         if (panelState_ == PanelState::Disconnected)
             setStatus(PanelState::Disconnected, {});
-        else if (!restoredInert_)
+        else if (!restoredInert_ && !showStagedData())
             requestPane();
     });
     connect(refreshAction_, &QAction::triggered, this, [this] {
@@ -477,8 +453,6 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
     connection_ = connection;
     restoredInert_ = false;
     reconnect_->setEnabled(false);
-    columns_.clear();
-    columnsLoaded_ = false;
     graphLoaded_ = false;
     erd_->clearGraph();
     object_ = object;
@@ -505,8 +479,6 @@ void ObjectExplorer::restoreObject(std::optional<quint64> connection, const QStr
     label_ = label;
     kind_ = kind;
     properties_ = properties;
-    columns_.clear();
-    columnsLoaded_ = false;
     graphLoaded_ = false;
     erd_->clearGraph();
     requestToken_ = 0;
@@ -520,7 +492,8 @@ void ObjectExplorer::restoreObject(std::optional<quint64> connection, const QStr
     setStatus(
         EngineAdapter::panelObservation(PanelKind::ObjectDetails, {.disconnected = !connection_})
             .state,
-        connection_ ? tr("%1 · Select this tab to load fresh metadata.").arg(label_) : QString());
+        connection_ ? tr("%1 · Select this tab to load fresh metadata.").arg(displayName())
+                    : QString());
     setRefreshEnabled(false);
     emit objectChanged();
 }
@@ -559,8 +532,6 @@ QString ObjectExplorer::reload() {
 void ObjectExplorer::setDisconnected() {
     connection_.reset();
     restoredInert_ = true;
-    columns_.clear();
-    columnsLoaded_ = false;
     graphLoaded_ = false;
     erd_->clearGraph();
     requestToken_ = 0;
@@ -579,8 +550,6 @@ void ObjectExplorer::requestPane() {
         return;
     requestToken_ = 0;
     if (tabs_->currentIndex() == 0) {
-        columns_.clear();
-        columnsLoaded_ = false;
         updateActions();
     }
     model_->clear();
@@ -588,14 +557,10 @@ void ObjectExplorer::requestPane() {
     setRefreshEnabled(false);
     if (tabs_->currentIndex() == 0 && ObjectPaneTabs::basicObject(kind_)) {
         pages_->setCurrentIndex(0);
-        const auto idBytes = object_.toUtf8();
-        const auto labelBytes = label_.toUtf8();
-        const auto display = object_display_identity_policy(bridge_detail::utf8View(idBytes),
-                                                            bridge_detail::utf8View(labelBytes));
-        const auto name = bridge_detail::fromRust(display.name);
-        const auto schema = display.has_schema
-                                ? bridge_detail::fromRust(display.schema)
-                                : tr("Unavailable: schema metadata was not provided");
+        const auto display = objectDisplayIdentity(object_, label_);
+        const auto name = display.name;
+        const auto schema =
+            display.schema.value_or(tr("Unavailable: schema metadata was not provided"));
         const QString title = objectKindTitle(kind_);
         model_->setHorizontalHeaderLabels({tr("Field"), tr("Value")});
         for (const auto& pair : {qMakePair(tr("Name"), name), qMakePair(tr("Kind"), title),
@@ -621,12 +586,12 @@ void ObjectExplorer::requestPane() {
         // perf-ok: object metadata; precision limits the sample to 50 rows.
         table_->resizeColumnsToContents();
         setRefreshEnabled(refreshAllowed());
-        setStatus(PanelState::Ready, tr("%1 · Details loaded").arg(label_));
+        setStatus(PanelState::Ready, tr("%1 · Details loaded").arg(displayName()));
         return;
     }
     if (tabs_->currentIndex() == 5) {
         pages_->setCurrentIndex(3);
-        setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
+        setStatus(PanelState::Idle, tr("%1 · Data").arg(displayName()));
         emit dataRequested(connection_.value_or(0), object_, label_,
                            NavigatorModel::relationSubtype(properties_));
         updateFooter();
@@ -642,7 +607,7 @@ void ObjectExplorer::requestPane() {
         }
         erd_->clearGraph();
         requestToken_ = nextRequestToken();
-        applyPanelEvent(PanelEvent::Load, tr("%1 · Loading ERD…").arg(label_));
+        applyPanelEvent(PanelEvent::Load, tr("%1 · Loading ERD…").arg(displayName()));
         adapter_->loadObjectGraph(connection_.value_or(0), object_, requestToken_);
         return;
     }
@@ -650,10 +615,19 @@ void ObjectExplorer::requestPane() {
     requestToken_ = nextRequestToken();
     applyPanelEvent(
         PanelEvent::Load,
-        tr("%1 · Loading %2…").arg(label_, tabs_->tabText(tabs_->currentIndex()).toLower()));
+        tr("%1 · Loading %2…").arg(displayName(), tabs_->tabText(tabs_->currentIndex()).toLower()));
     adapter_->loadObjectInspection(connection_.value_or(0), object_,
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
+}
+bool ObjectExplorer::showStagedData() {
+    const auto* rows = findChild<ObjectDataWorkspace*>();
+    if (tabs_->currentIndex() != 5 || !rows || !rows->results()->hasPendingEdits())
+        return false;
+    pages_->setCurrentIndex(3);
+    setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
+    updateFooter();
+    return true;
 }
 void ObjectExplorer::showNotice(const QString& message, bool busy) {
     footer_->setBusy(busy || operationBusy_);
@@ -665,7 +639,7 @@ void ObjectExplorer::setStatus(PanelState state, const QString& detail) {
     const auto kind = tabs_->currentIndex() == 4 ? PanelKind::Diagram : PanelKind::ObjectDetails;
     const auto shown = EngineAdapter::panelPresentation(kind, state, detail);
     const bool placeholderShown = panelStateKind(shown.body) != design::PanelStateKind::Hidden;
-    paneStatus_ = {placeholderShown ? label_ : shown.message, shown.tone, shown.busy};
+    paneStatus_ = {placeholderShown ? displayName() : shown.message, shown.tone, shown.busy};
     showStatus(paneStatus_.text, paneStatus_.tone, paneStatus_.busy);
     showPanelState(placeholder_, shown);
     showPresentationToast(this, shown);
@@ -708,16 +682,10 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
     }
     if (inspection.pane == ObjectInspectionPane::Ddl) {
         ddl_->setPlainText(inspection.ddl);
-        applyPanelEvent(PanelEvent::LoadedRows, tr("%1 · DDL loaded").arg(label_));
+        applyPanelEvent(PanelEvent::LoadedRows, tr("%1 · DDL loaded").arg(displayName()));
         return;
     }
     table_->verticalHeader()->setDefaultSectionSize(design::dimension(design::Dimension::TableRow));
-    if (inspection.pane == ObjectInspectionPane::Columns) {
-        columnsLoaded_ = true;
-        for (const auto& row : inspection.rows)
-            columns_.append(row.name);
-        updateActions();
-    }
     QStringList headers{tr("Name")};
     QStringList keys{QStringLiteral("Name")};
     if (inspection.pane == ObjectInspectionPane::Keys) {
@@ -788,55 +756,19 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
         inspection.rows.isEmpty() ? PanelEvent::LoadedNone : PanelEvent::LoadedRows,
         inspection.rows.isEmpty()
             ? tr("No %1 for this object.").arg(tabs_->tabText(tabs_->currentIndex()).toLower())
-            : tr("%1 · %2 rows").arg(label_).arg(inspection.rows.size()));
+            : tr("%1 · %2").arg(displayName(), EngineAdapter::counted(
+                                                   quint64(inspection.rows.size()), tr("row"))));
 }
 void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
-    if (graph.availability == MetadataAvailability::Unsupported) {
-        erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadUnsupported;
-        graphMessage_ = tr("Unsupported: %1").arg(graph.reason);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
     const bool schemaDiagram = EngineAdapter::objectKindTraits(kind_).schemaDiagram;
-    if (!schemaDiagram &&
-        std::none_of(graph.tables.begin(), graph.tables.end(),
-                     [this](const ObjectGraphTable& table) { return table.id == object_; })) {
+    const auto report =
+        EngineAdapter::objectGraphReport(graph, displayName(), schemaDiagram ? QString() : object_);
+    if (report.drawn)
+        erd_->setGraph(graph, schemaDiagram ? QString() : object_);
+    else
         erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadedPartial;
-        graphMessage_ =
-            tr("%1 · ERD incomplete: selected table metadata is unavailable").arg(label_);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
-    erd_->setGraph(graph, schemaDiagram ? QString() : object_);
-    if (schemaDiagram && graph.tables.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No tables").arg(label_);
-    } else if (graph.availability == MetadataAvailability::Unavailable ||
-               !graph.warnings.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedPartial;
-        QStringList details;
-        if (!graph.reason.isEmpty())
-            details.append(graph.reason);
-        details.append(graph.warnings);
-        graphMessage_ = tr("%1 · ERD incomplete: %2").arg(label_, details.join("; "));
-    } else if (schemaDiagram) {
-        graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(graph.tables.size())
-                            .arg(graph.edges.size());
-    } else if (graph.edges.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No foreign-key relationships").arg(label_);
-    } else {
-        graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 related tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(qMax(0, graph.tables.size() - 1))
-                            .arg(graph.edges.size());
-    }
+    graphEvent_ = report.event;
+    graphMessage_ = report.message;
     applyPanelEvent(graphEvent_, graphMessage_);
 }
 void ObjectExplorer::installDataWidget(QWidget* widget) {
@@ -899,7 +831,7 @@ void ObjectExplorer::setOperationBusy(bool busy) {
         activePane_ = tabs_->currentIndex();
     else if (operationNotice_)
         setStatus(PanelState::Idle,
-                  tr("%1 · %2").arg(label_, tabs_->tabText(tabs_->currentIndex())));
+                  tr("%1 · %2").arg(displayName(), tabs_->tabText(tabs_->currentIndex())));
 }
 void ObjectExplorer::updateActions() {
     structure_->setObject(connection_, object_, kind_, properties_, operationBusy_);
@@ -909,35 +841,11 @@ void ObjectExplorer::updateActions() {
         !connection_     ? tr("Reconnect this object's connection to use SQL actions.")
         : operationBusy_ ? tr("Finish or cancel the active Data operation.")
                          : tr("SQL generation is unavailable for this object type.");
-    open_->setEnabled(ready);
-    open_->setToolTip(ready ? tr("Open a new query draft for this object.") : unavailable);
-    generate_->setEnabled(ready);
-    generate_->setToolTip(ready ? tr("Generate SQL without running it.") : unavailable);
     triggers_->setEnabled(ready);
     triggers_->setToolTip(ready ? tr("Open trigger SQL in a new query tab.") : unavailable);
-    for (auto it = generationActions_.begin(); it != generationActions_.end(); ++it) {
-        const auto reason =
-            SqlTemplateService::unavailableReason(it.key(), columnsLoaded_, !columns_.isEmpty());
-        it.value()->setEnabled(ready && reason.isEmpty());
-        it.value()->setToolTip(ready ? reason : unavailable);
-    }
 }
-void ObjectExplorer::generateSql(const QString& kind) {
-    if (!connection_ || operationBusy_ || ObjectPaneTabs::basicObject(kind_))
-        return;
-    if (const auto reason =
-            SqlTemplateService::unavailableReason(kind, columnsLoaded_, !columns_.isEmpty());
-        !reason.isEmpty()) {
-        showStatus(reason, Tone::Neutral, false);
-        return;
-    }
-    const auto result = SqlTemplateService::generate(kind, label_, columns_, columnsLoaded_,
-                                                     driver().value_or(QString()));
-    if (!result.valid) {
-        showStatus(result.error, Tone::Error, false);
-        return;
-    }
-    emit sqlGenerated(*connection_, result.sql);
+QString ObjectExplorer::displayName() const {
+    return EngineAdapter::objectDisplayName(label_);
 }
 bool ObjectExplorer::refreshAllowed() const {
     return !operationBusy_ && connection_.has_value() && !requestToken_;
@@ -950,7 +858,7 @@ void ObjectExplorer::fillTriggerMenu(QMenu& menu, int row) {
     menu.clear();
     int definitionColumn = -1;
     for (int column = 0; column < model_->columnCount(); ++column)
-        if (model_->horizontalHeaderItem(column)->text() == QStringLiteral("Definition"))
+        if (model_->horizontalHeaderItem(column)->text() == definitionName())
             definitionColumn = column;
     const bool hasTrigger = row >= 0 && row < model_->rowCount();
     const bool ready = connection_.has_value() && !operationBusy_;

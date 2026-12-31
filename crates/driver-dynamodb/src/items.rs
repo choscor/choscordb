@@ -84,8 +84,28 @@ fn throughput(found: &Json) -> Option<Json> {
         .then(|| Json::Object(units))
 }
 
+pub(crate) fn defined(described: &Json) -> Json {
+    let mut defined = kept(described, &DEFINED);
+    for part in ["LocalSecondaryIndexes", "GlobalSecondaryIndexes"] {
+        if let Some(Json::Array(indexes)) = defined.get_mut(part) {
+            for index in indexes {
+                let mut kept = kept(index, &INDEX_DEFINED);
+                kept.extend(
+                    throughput(index).map(|units| ("ProvisionedThroughput".to_owned(), units)),
+                );
+                *index = Json::Object(kept);
+            }
+        }
+    }
+    match throughput(described) {
+        Some(units) => defined.insert("ProvisionedThroughput".into(), units),
+        None => defined.insert("BillingMode".into(), "PAY_PER_REQUEST".into()),
+    };
+    Json::Object(defined)
+}
+
 impl DynamoStore {
-    async fn describe(&mut self, table: &DatasetRef) -> Result<Json> {
+    pub(crate) async fn describe(&mut self, table: &DatasetRef) -> Result<Json> {
         let mut found = self
             .call("DescribeTable", &json!({ "TableName": table.name }))
             .await
@@ -153,23 +173,7 @@ impl DocumentStore for DynamoStore {
 
     async fn definition(&mut self, table: &DatasetRef) -> Result<String> {
         let described = self.describe(table).await?;
-        let mut defined = kept(&described, &DEFINED);
-        for part in ["LocalSecondaryIndexes", "GlobalSecondaryIndexes"] {
-            if let Some(Json::Array(indexes)) = defined.get_mut(part) {
-                for index in indexes {
-                    let mut kept = kept(index, &INDEX_DEFINED);
-                    kept.extend(
-                        throughput(index).map(|units| ("ProvisionedThroughput".to_owned(), units)),
-                    );
-                    *index = Json::Object(kept);
-                }
-            }
-        }
-        match throughput(&described) {
-            Some(units) => defined.insert("ProvisionedThroughput".into(), units),
-            None => defined.insert("BillingMode".into(), "PAY_PER_REQUEST".into()),
-        };
-        Ok(format!("CREATE TABLE {:#};", Json::Object(defined)))
+        Ok(format!("CREATE TABLE {:#};", defined(&described)))
     }
 
     async fn documents(

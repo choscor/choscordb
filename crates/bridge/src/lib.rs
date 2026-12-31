@@ -1,8 +1,16 @@
 mod appearance;
+mod appearance_session;
+pub use appearance_session::{
+    RustAppearanceSession, appearance_editor_split, appearance_session_failed,
+    appearance_session_new, appearance_session_preview, appearance_session_replied,
+    appearance_session_status, appearance_session_step,
+};
+mod graph_report;
 pub use appearance::{
     appearance_layout_default, appearance_layout_get, appearance_layout_reset,
     appearance_layout_set, appearance_theme_valid,
 };
+pub use graph_report::object_graph_report;
 mod completion;
 mod data_directory;
 mod data_search;
@@ -36,6 +44,16 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod navigator;
+pub use navigator::{
+    RustCompletionBudget, RustNavigatorSearch, RustObjectLookup, completion_budget,
+    completion_budget_keep, completion_budget_visit, metadata_definition_name,
+    metadata_relation_subtype_name, navigator_filter_search, navigator_object_search,
+    navigator_page_error, navigator_repeated_object_error, navigator_search_keep_result,
+    navigator_search_load_failed, navigator_search_start_walk, navigator_search_summary,
+    navigator_search_unavailable, navigator_search_visit, navigator_search_walk_later,
+    object_lookup, object_lookup_expected_id, object_lookup_step,
+};
 mod related_rows;
 pub use related_rows::{
     RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
@@ -57,7 +75,10 @@ mod backup;
 mod database_action;
 mod result_copy;
 mod sql_file;
-pub use database_action::{apply_database_action, database_action_kinds, database_action_plan};
+pub use database_action::{
+    apply_database_action, database_action_kinds, database_action_plan,
+    database_actions_unavailable_reason,
+};
 mod trigger_script;
 fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
     match result {
@@ -74,19 +95,23 @@ fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
 pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
+mod closing;
 mod closing_question;
 mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
-pub use backup::{backup_form, backup_presentation, start_backup};
+pub use backup::{backup_form, backup_presentation, backup_problem, start_backup};
+pub use closing::{begin_shutdown, shutdown};
 pub use closing_question::{close_connections_question, disconnect_question};
 pub use data_search::{
     data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
     start_data_search,
 };
-pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
-pub use sql_file::{run_sql_file, sql_file_modes};
+pub use migration::{
+    migration_blocked, migration_copies, migration_error, migration_form, start_migration,
+};
+pub use sql_file::{run_sql_file, sql_file_modes, sql_file_path_error, sql_file_report};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
     structure_types, structure_unavailable_reason,
@@ -109,13 +134,13 @@ pub use sql_edit::{
 };
 mod screen_state;
 pub use screen_state::{
-    change_count_text, export_presentation, export_transition, grid_edit_note,
+    change_count_text, counted_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
     panel_observation, panel_presentation, panel_transition, pending_changes_text,
     pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
     profile_operation_presentation, profile_test_presentation, profile_test_transition,
     query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation, updater_transition,
+    ssh_trust_note, updater_presentation,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -124,20 +149,21 @@ pub use choscordb_driver_api::{real_text, saved_object_pane};
 pub use completion::*;
 pub use diagnostics::*;
 pub use document_io::{
-    document_path_status, read_cell_file, read_sql_document_file, write_cell_file,
-    write_sql_document_file,
+    document_path_status, path_not_unicode_text, read_cell_file, read_sql_document_file,
+    write_cell_file, write_sql_document_file,
 };
 pub use edit_value::parse_grid_edit_value_policy;
 pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_filterable_policy};
 pub use grid_edit::{
-    grid_binary_column_policy, grid_cell_kind_policies, grid_editability_policy, grid_paste_plan,
-    grid_row_insert_error_policy, grid_set_value_policy, grid_temporal_kind_policy,
-    grid_temporal_text_policy, plan_grid_edits_policy, set_value_kinds,
+    RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_cell_locked_error,
+    grid_edit_refusal_text, grid_edit_review, grid_editability_policy, grid_paste_plan,
+    grid_row_duplicate_error_policy, grid_row_insert_error_policy, grid_set_value_policy,
+    grid_temporal_kind_policy, grid_temporal_start_policy, grid_temporal_text_policy,
+    review_grid_edits, review_grid_undo, set_value_kinds,
 };
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
-pub use object_action::object_lookup_request_limit;
 pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{render_json_cell_policy, render_json_page_policy, render_json_row_policy};
@@ -150,10 +176,13 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver, profile_tls_off_help,
+    profile_held_secrets, profile_host_for_driver, profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
-    QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_plan,
+    QuickSearchQuery, RustEditorScan, TextFilterQuery, TextFinderQuery, editor_scan_begin_pass,
+    editor_scan_can_read, editor_scan_finish, editor_scan_incomplete, editor_scan_keep_rows,
+    editor_scan_line, editor_scan_new, editor_scan_pass_has_room, editor_scan_row_room,
+    history_recording_off_note, quick_history_step, quick_search_limits, quick_search_plan,
     quick_search_query, quick_search_score, quick_search_status, text_filter_accepts,
     text_filter_blank, text_filter_query, text_finder, text_finder_find_all,
 };
@@ -176,7 +205,8 @@ mod object_action;
 pub use object_action::*;
 mod pins;
 pub use pins::{
-    pin_identity_key, pin_load, pin_remove, pin_remove_profile, pin_save, pin_toggle, pin_valid,
+    pin_follow_object, pin_identity_key, pin_load, pin_mark_unavailable, pin_remove,
+    pin_remove_profile, pin_save, pin_toggle, pin_valid,
 };
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
@@ -186,11 +216,14 @@ mod profile_url;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
-    saved_sql_create_folder, saved_sql_document_identity, saved_sql_drag_expand_milliseconds,
-    saved_sql_import, saved_sql_list_directory, saved_sql_move, saved_sql_prepare_directory,
-    saved_sql_read_file, saved_sql_root, saved_sql_set_keyword, saved_sql_sorts,
+    next_document_number, saved_sql_create_folder, saved_sql_document_identity,
+    saved_sql_drag_expand_milliseconds, saved_sql_import, saved_sql_list_directory, saved_sql_move,
+    saved_sql_prepare_directory, saved_sql_read_file, saved_sql_root, saved_sql_set_keyword,
+    saved_sql_sorts, saved_sql_suggested_path,
 };
 mod update;
+mod update_flow;
+mod value_window;
 use choscordb_core::{Engine, EngineConfig};
 use choscordb_driver_api::*;
 pub use preferences::*;
@@ -219,6 +252,18 @@ pub use update::{
     update_startup_check_delay_milliseconds, update_take_windows_failure_marker,
     update_write_readiness,
 };
+pub use update_flow::{
+    RustUpdateConsent, RustUpdateFlow, update_consent_begin, update_consent_failed,
+    update_consent_loaded, update_consent_saved, update_consent_state_new, update_flow_baseline,
+    update_flow_download, update_flow_downloaded, update_flow_new, update_flow_offered_version,
+    update_flow_state, update_flow_step,
+};
+pub use value_window::{
+    RustValueCollection, RustValueWindow, value_collection_new, value_collection_received,
+    value_window_current, value_window_failed, value_window_following, value_window_new,
+    value_window_preceding, value_window_preceding_within, value_window_received,
+    value_window_show, value_window_view,
+};
 // SAFETY: cxx generates the unsafe ABI glue for this one declarative boundary. The bridge's
 // generated static assertions validate the shared layouts and signatures, while transport tests
 // exercise every public message family across the boundary. Hand-written unsafe remains denied.
@@ -228,13 +273,22 @@ pub use update::{
 )]
 #[choscordb_bridge_guard::guarded(
     error_text(
+        begin_shutdown,
         create_template_unavailable_reason,
         data_search_error,
+        database_actions_unavailable_reason,
         deferred_assembler_initial_error,
         diagnostics_warning,
+        grid_cell_locked_error,
+        grid_edit_refusal_text,
+        grid_row_duplicate_error_policy,
         grid_row_insert_error_policy,
         initialization_error,
+        migration_blocked,
         migration_error,
+        navigator_page_error,
+        navigator_repeated_object_error,
+        navigator_search_unavailable,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
@@ -243,6 +297,7 @@ pub use update::{
         saved_sql_import,
         saved_sql_prepare_directory,
         saved_sql_set_keyword,
+        sql_file_path_error,
         sql_template_unavailable_reason,
         ssh_known_hosts_path_error,
         ssh_private_key_text_error,
@@ -258,17 +313,27 @@ pub use update::{
     text(
         change_count_text,
         clone_object_name,
+        counted_text,
         data_file_path,
         data_file_patterns,
         unsaved_profile_name,
+        diagnostic_category_label,
         diagnostics_export_destination,
         diagnostics_folder_path,
         failure_text,
         grid_edit_note,
+        object_kind_label_policy,
         grid_temporal_kind_policy,
+        history_recording_off_note,
+        object_display_name,
+        metadata_definition_name,
+        metadata_relation_subtype_name,
+        object_lookup_expected_id,
         object_tab_context,
+        path_not_unicode_text,
         pending_changes_text,
         pin_identity_key,
+        profile_host_for_driver,
         profile_tls_off_help,
         quick_search_status,
         real_text,
@@ -278,8 +343,12 @@ pub use update::{
         result_columns_context,
         result_export_dialect,
         saved_sql_root,
+        saved_sql_suggested_path,
         ssh_known_hosts_path_rule,
-        ssh_trust_note
+        ssh_trust_note,
+        update_flow_baseline,
+        update_flow_offered_version,
+        value_preview_row_text
     )
 )]
 #[cxx::bridge(namespace = "choscordb")]
@@ -428,12 +497,6 @@ pub mod ffi {
         condition: ResultFilterDto,
         error: String,
     }
-    struct EditStatementDto {
-        sql: String,
-        params: Vec<CellDto>,
-        has_expected_rows: bool,
-        expected_rows: u64,
-    }
     struct GridEditColumnDto {
         name: String,
         result_name: String,
@@ -451,6 +514,7 @@ pub mod ffi {
         inserted: bool,
         deleted: bool,
     }
+    #[derive(Default)]
     struct GridDateTimeDto {
         year: i32,
         month: u32,
@@ -458,6 +522,11 @@ pub mod ffi {
         hour: u32,
         minute: u32,
         second: u32,
+    }
+    #[derive(Default)]
+    struct GridTemporalStartDto {
+        known: bool,
+        picked: GridDateTimeDto,
     }
     #[derive(Default)]
     struct GridTemporalTextDto {
@@ -497,15 +566,10 @@ pub mod ffi {
         can_delete: bool,
         reason: String,
     }
-    struct PlannedGridEditDto {
-        statement: EditStatementDto,
-        parameter_types: Vec<String>,
-    }
     #[derive(Default)]
-    struct GridEditPlanDto {
-        statements: Vec<PlannedGridEditDto>,
-        review: String,
-        history: String,
+    struct GridEditReviewDto {
+        text: String,
+        note: String,
         error: String,
     }
     #[derive(Debug)]
@@ -633,6 +697,13 @@ pub mod ffi {
         default_on: bool,
     }
     #[derive(Default)]
+    struct MigrationFormDto {
+        one: String,
+        many: String,
+        label: String,
+        limits: Vec<String>,
+    }
+    #[derive(Default)]
     struct BackupFormDto {
         options: Vec<BackupOptionDto>,
         unavailable: String,
@@ -712,6 +783,7 @@ pub mod ffi {
         has_column: bool,
         column: ColumnDto,
         primary_key: bool,
+        inspection: Vec<MetadataPropertyDto>,
         properties: Vec<MetadataPropertyDto>,
     }
     #[derive(Default)]
@@ -786,6 +858,8 @@ pub mod ffi {
         notes: String,
         error: String,
         has_passwords: bool,
+        password_note: String,
+        locked: bool,
     }
     #[derive(Default)]
     struct ProfileUrlDto {
@@ -826,6 +900,11 @@ pub mod ffi {
         tls_modified: bool,
         ssh_private_key: String,
         ssh_private_key_modified: bool,
+    }
+    #[derive(Default)]
+    struct ProfileHeldSecretsDto {
+        held: bool,
+        secrets: ProfileSecretDraftsDto,
     }
     #[derive(Default)]
     struct ProfileFieldErrorDto {
@@ -1008,6 +1087,7 @@ pub mod ffi {
         editor_rows: u32,
         recent_objects: u32,
         history_rows: u32,
+        query_characters: u32,
     }
     struct QuickSearchStatusDto {
         editor_incomplete: bool,
@@ -1113,6 +1193,10 @@ pub mod ffi {
         ReduceWork,
         CorrectQuery,
         CheckDataFirst,
+        CheckProfile,
+        CorrectChanges,
+        CorrectImport,
+        ReconnectThenRetry,
         ReportFault,
     }
     #[derive(Default)]
@@ -1302,26 +1386,6 @@ pub mod ffi {
         Cancelled,
         Failed,
     }
-    #[derive(Debug)]
-    enum UpdaterEventDto {
-        Check,
-        NoUpdate,
-        Found,
-        Download,
-        Downloaded,
-        Install,
-        Cancel,
-        CancelSettled,
-        Fail,
-        Dismiss,
-        Staged,
-    }
-    #[derive(Default)]
-    struct UpdaterTransitionDto {
-        allowed: bool,
-        state: UpdaterStateDto,
-        error: String,
-    }
     #[derive(Default)]
     struct ExportTransitionDto {
         allowed: bool,
@@ -1334,6 +1398,7 @@ pub mod ffi {
         Clean,
         Pending,
         Planning,
+        Reviewing,
         Applying,
         Failed,
         Unknown,
@@ -1353,7 +1418,6 @@ pub mod ffi {
     #[derive(Debug)]
     enum GridEditNoteDto {
         PlanUnfinished,
-        SubmitFailed,
         WorkspaceClosed,
         ReadOnly,
     }
@@ -1391,6 +1455,7 @@ pub mod ffi {
         Plan,
         Planned,
         PlanFailed,
+        Decline,
         Apply,
         Applied,
         ApplyFailed,
@@ -1536,12 +1601,75 @@ pub mod ffi {
         apply_edits: String,
     }
     #[derive(Default)]
-    struct NavigatorSearchBudgetDto {
-        quick_visits: u32,
-        quick_requests: u32,
-        quick_results: u32,
-        filter_visits: u32,
-        filter_requests: u32,
+    struct NavigatorSearchNodeDto {
+        kind: String,
+        name: String,
+        qualified_name: String,
+        error: String,
+        loading: bool,
+        has_more: bool,
+        resumed: bool,
+    }
+    #[derive(Debug)]
+    enum NavigatorStepDto {
+        LimitReached,
+        Skip,
+        Children,
+        Load,
+    }
+    #[derive(Default)]
+    struct NavigatorVisitDto {
+        matches: bool,
+        step: NavigatorStepDto,
+    }
+    #[derive(Default)]
+    struct NavigatorSearchSummaryDto {
+        message: String,
+        incomplete: bool,
+        searching: bool,
+    }
+    struct NavigatorPageDto {
+        offset: u64,
+        has_more: bool,
+        next_offset: u64,
+        objects: u64,
+        loaded: u64,
+    }
+    struct RepeatedObjectDto {
+        kind: String,
+        other_kind: String,
+        same_parent: bool,
+        has_children: bool,
+    }
+    struct ObjectIdentityDto {
+        id: String,
+        kind: String,
+        qualified_name: String,
+        relation_subtype: String,
+    }
+    struct ObjectLookupParentDto {
+        id: String,
+        error: String,
+        visible: bool,
+        not_loaded: bool,
+        has_more: bool,
+        complete: bool,
+    }
+    #[derive(Debug)]
+    enum ObjectLookupStepKind {
+        Retry,
+        Descend,
+        Refresh,
+        Fetch,
+        NextPage,
+        Wait,
+        Found,
+        Unavailable,
+    }
+    #[derive(Default)]
+    struct ObjectLookupStepDto {
+        kind: ObjectLookupStepKind,
+        message: String,
     }
     #[derive(Debug)]
     enum ObjectDataTimeMode {
@@ -1622,7 +1750,10 @@ pub mod ffi {
         default_page_size: u32,
         max_timeout_seconds: u32,
         default_connection_timeout_seconds: u32,
+        min_connection_timeout_seconds: u32,
         max_connection_timeout_seconds: u32,
+        min_history_days: u32,
+        min_history_records: u32,
         default_stop_on_first_error: bool,
     }
     enum RunAllEventDto {
@@ -1803,6 +1934,154 @@ pub mod ffi {
         target_columns: Vec<String>,
     }
     #[derive(Default)]
+    struct GraphFactsDto {
+        label: String,
+        whole_schema: bool,
+        has_selected_table: bool,
+        availability: GraphAvailabilityDto,
+        reason: String,
+        warnings: Vec<String>,
+        tables: u64,
+        foreign_keys: u64,
+    }
+    #[derive(Default)]
+    struct GraphReportDto {
+        drawn: bool,
+        event: PanelEventDto,
+        message: String,
+    }
+    #[derive(Default)]
+    struct SqlFileReportDto {
+        failed: bool,
+        message: String,
+    }
+    #[derive(Default)]
+    struct ObjectActionGateDto {
+        another_action_active: bool,
+        connection_available: bool,
+        object_current: bool,
+        database_work_active: bool,
+        inspection_active: bool,
+        object_data_active: bool,
+    }
+    #[derive(Default)]
+    struct ObjectActionRefusalDto {
+        message: String,
+        failed: bool,
+    }
+    #[derive(Default)]
+    struct GridRowDuplicateDto {
+        can_insert: bool,
+        rows: u64,
+        has_partial_value: bool,
+        has_unloaded_value: bool,
+        needed_bytes: u64,
+        free_bytes: u64,
+    }
+    #[derive(Debug)]
+    enum GridEditRefusalDto {
+        CellClosed,
+        ResultChanged,
+        ValueTooLarge,
+        ValuesTooLarge,
+        OutOfMemory,
+    }
+    #[derive(Debug)]
+    enum EditorLineDto {
+        Stop,
+        Skip,
+        Read,
+    }
+    #[derive(Debug)]
+    enum QuickHistoryStepKind {
+        Stopped,
+        Continue,
+        Finished,
+    }
+    #[derive(Default)]
+    struct QuickHistoryStepDto {
+        kind: QuickHistoryStepKind,
+        rows: u32,
+        incomplete: bool,
+        message: String,
+    }
+    #[derive(Default)]
+    struct PinObjectChangeDto {
+        profile_id: String,
+        object_id: String,
+        kind: String,
+        qualified_name: String,
+        dropped: bool,
+        new_object_id: String,
+        new_qualified_name: String,
+        new_name: String,
+    }
+    #[derive(Debug)]
+    enum AppearanceEventDto {
+        Load,
+        Reset,
+        LayoutChanged,
+        SaveLayout,
+        CancelPreview,
+        ApplyPreview,
+        PreviewReset,
+        ResetLayout,
+        Flush,
+        Close,
+    }
+    #[derive(Debug)]
+    enum AppearanceRequestDto {
+        None,
+        Load,
+        Save,
+        Reset,
+        AutomaticSave,
+    }
+    #[derive(Debug)]
+    enum AppearanceRestoreDto {
+        Nothing,
+        Theme,
+        ThemeAndLayout,
+    }
+    #[derive(Debug)]
+    enum AppearanceTimerDto {
+        Keep,
+        Start,
+        Stop,
+    }
+    #[derive(Debug)]
+    enum AppearanceFlushDto {
+        Waiting,
+        Ready,
+        Failed,
+    }
+    #[derive(Default)]
+    struct AppearanceStepDto {
+        accepted: bool,
+        adopt_reply: bool,
+        adopt_defaults: bool,
+        restore: AppearanceRestoreDto,
+        warning_changed: bool,
+        warning: String,
+        ready_changed: bool,
+        ready: bool,
+        choices_loaded: bool,
+        save_finished: bool,
+        saved: bool,
+        save_message: String,
+        timer: AppearanceTimerDto,
+        submit: AppearanceRequestDto,
+        flush: AppearanceFlushDto,
+        flush_error: String,
+    }
+    #[derive(Default)]
+    struct AppearanceStatusDto {
+        loaded: bool,
+        can_save: bool,
+        saves_defaults: bool,
+        warning: String,
+    }
+    #[derive(Default)]
     struct RelatedTableDto {
         object: String,
         qualified_name: String,
@@ -1855,6 +2134,7 @@ pub mod ffi {
         lease_id: u64,
         reserved_bytes: u64,
         request_token: u64,
+        retryable: bool,
         profile_id: String,
         profiles: Vec<ProfileDto>,
         profile_folders: Vec<ProfileFolderDto>,
@@ -2086,6 +2366,7 @@ pub mod ffi {
         DeleteRows,
         RestoreRows,
         Discard,
+        ChangeStructure,
     }
     #[derive(Default)]
     struct GridHistoryRecordDto {
@@ -2120,6 +2401,11 @@ pub mod ffi {
         Tables,
         Options,
         Destination,
+    }
+    #[derive(Default)]
+    struct BackupProblemDto {
+        file: String,
+        tool_folder: String,
     }
     #[derive(Default)]
     struct TableExportErrorDto {
@@ -2168,7 +2454,7 @@ pub mod ffi {
         keys: Vec<String>,
         values: Vec<String>,
     }
-    #[derive(Default)]
+    #[derive(Clone, Default)]
     struct DatabaseActionDto {
         driver: String,
         kind: String,
@@ -2178,6 +2464,25 @@ pub mod ffi {
         encoding: String,
         collation: String,
         confirmation: String,
+    }
+    #[derive(Debug, Default)]
+    enum DatabaseActionFieldDto {
+        #[default]
+        Action,
+        Name,
+        NewName,
+        Encoding,
+        Collation,
+        Confirmation,
+    }
+    #[derive(Default)]
+    struct DatabaseActionPlanDto {
+        sql: String,
+        done_title: String,
+        done_message: String,
+        error: String,
+        field: DatabaseActionFieldDto,
+        missing: bool,
     }
     struct DatabaseActionKindDto {
         code: String,
@@ -2349,6 +2654,7 @@ pub mod ffi {
         end: u64,
         confirmation_required: bool,
         reads_only: bool,
+        unknown_word: String,
     }
     #[derive(Default)]
     struct SqlGateDto {
@@ -2492,9 +2798,68 @@ pub mod ffi {
     }
     #[derive(Default)]
     struct UpdateProgressDto {
-        received: u64,
-        total: u64,
+        known: bool,
+        permille: u32,
         verifying: bool,
+    }
+    #[derive(Debug)]
+    enum UpdateFlowEventDto {
+        Check,
+        NothingFound,
+        Found,
+        CheckFailed,
+        Declined,
+        Cancel,
+        Discarded,
+        AskToInstall,
+        Install,
+        InstallFailed,
+        PackageRejected,
+    }
+    #[derive(Debug)]
+    enum UpdateDownloadEndDto {
+        Ready,
+        Cancelled,
+        DiscardStaged,
+        Failed,
+    }
+    #[derive(Default)]
+    struct UpdateFlowStepDto {
+        allowed: bool,
+        state: UpdaterStateDto,
+        staged: bool,
+        error: String,
+    }
+    #[derive(Default)]
+    struct UpdateConsentRestoreDto {
+        restore: bool,
+        value: bool,
+    }
+    #[derive(Default)]
+    struct ValueRequestDto {
+        valid: bool,
+        offset: u64,
+        max_bytes: u32,
+    }
+    #[derive(Default)]
+    struct ValueWindowViewDto {
+        offset: u64,
+        total: u64,
+        loading: bool,
+        has_previous: bool,
+        has_next: bool,
+        range: String,
+    }
+    #[derive(Default)]
+    struct ValueChunkStepDto {
+        next: ValueRequestDto,
+        error: String,
+    }
+    #[derive(Default)]
+    struct ValueCollectionStepDto {
+        complete: bool,
+        offset: u64,
+        error: String,
     }
     #[derive(Default)]
     struct UpdateInstallDto {
@@ -2598,6 +2963,60 @@ pub mod ffi {
             invoked: &str,
         ) -> UpdateHelperDto;
         fn update_write_readiness(path: &str) -> bool;
+        fn path_not_unicode_text() -> String;
+        type RustUpdateFlow;
+        type RustUpdateConsent;
+        fn update_flow_new() -> Box<RustUpdateFlow>;
+        fn update_flow_baseline(flow: &RustUpdateFlow, installed: &str) -> String;
+        fn update_flow_offered_version(flow: &RustUpdateFlow) -> String;
+        fn update_flow_step(
+            flow: &mut RustUpdateFlow,
+            event: UpdateFlowEventDto,
+        ) -> UpdateFlowStepDto;
+        fn update_flow_state(flow: &RustUpdateFlow) -> UpdateFlowStepDto;
+        fn update_flow_download(flow: &mut RustUpdateFlow, version: &str) -> UpdateFlowStepDto;
+        fn update_flow_downloaded(
+            flow: &mut RustUpdateFlow,
+            success: bool,
+            cancelled: bool,
+        ) -> UpdateDownloadEndDto;
+        fn update_consent_state_new() -> Box<RustUpdateConsent>;
+        fn update_consent_loaded(consent: &mut RustUpdateConsent, value: bool);
+        fn update_consent_begin(consent: &mut RustUpdateConsent) -> u64;
+        fn update_consent_saved(consent: &mut RustUpdateConsent, generation: u64, value: bool);
+        fn update_consent_failed(
+            consent: &RustUpdateConsent,
+            generation: u64,
+        ) -> UpdateConsentRestoreDto;
+        fn history_statuses() -> Vec<CodeLabelDto>;
+        type RustValueWindow;
+        type RustValueCollection;
+        fn value_window_new(total: u64) -> Box<RustValueWindow>;
+        fn value_window_view(window: &RustValueWindow) -> ValueWindowViewDto;
+        fn value_window_current(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_following(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_preceding(window: &mut RustValueWindow) -> ValueRequestDto;
+        fn value_window_preceding_within(
+            window: &mut RustValueWindow,
+            value: &[u8],
+            text: bool,
+        ) -> ValueRequestDto;
+        fn value_window_failed(window: &mut RustValueWindow);
+        fn value_window_received(
+            window: &mut RustValueWindow,
+            offset: u64,
+            total: u64,
+            bytes: &[u8],
+            text: bool,
+        ) -> ValueChunkStepDto;
+        fn value_window_show(window: &mut RustValueWindow, next: u64);
+        fn value_collection_new() -> Box<RustValueCollection>;
+        fn value_collection_received(
+            collection: &mut RustValueCollection,
+            offset: u64,
+            length: u64,
+            total: u64,
+        ) -> ValueCollectionStepDto;
         fn pin_valid(pin: PinRecordDto) -> bool;
         fn pin_identity_key(pin: PinRecordDto) -> String;
         fn pin_toggle(
@@ -2612,10 +3031,66 @@ pub mod ffi {
         fn grid_editability_policy(request: GridEditRequestDto) -> GridEditabilityDto;
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
-        fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
+        fn grid_row_duplicate_error_policy(facts: GridRowDuplicateDto) -> String;
+        fn grid_edit_refusal_text(refusal: GridEditRefusalDto) -> String;
+        fn grid_cell_locked_error(row: u64, column: &str) -> String;
+        fn object_action_gate(gate: ObjectActionGateDto) -> ObjectActionRefusalDto;
+        fn object_graph_report(facts: &GraphFactsDto) -> GraphReportDto;
+        fn sql_file_report(event: &BridgeEvent) -> SqlFileReportDto;
+        fn pin_mark_unavailable(pins: Vec<PinRecordDto>, key: &str) -> PinChangeDto;
+        fn pin_follow_object(pins: Vec<PinRecordDto>, object: PinObjectChangeDto) -> PinChangeDto;
+        type RustEditorScan;
+        fn editor_scan_new() -> Box<RustEditorScan>;
+        fn editor_scan_begin_pass(scan: &mut RustEditorScan);
+        fn editor_scan_pass_has_room(scan: &RustEditorScan) -> bool;
+        fn editor_scan_can_read(scan: &RustEditorScan) -> bool;
+        fn editor_scan_row_room(scan: &RustEditorScan) -> u32;
+        fn editor_scan_line(scan: &mut RustEditorScan, chars: u64) -> EditorLineDto;
+        fn editor_scan_keep_rows(scan: &mut RustEditorScan, found: u32);
+        fn editor_scan_finish(scan: &mut RustEditorScan, text_left: bool);
+        fn editor_scan_incomplete(scan: &RustEditorScan) -> bool;
+        fn quick_history_step(
+            rows_found: u32,
+            page_incomplete: bool,
+            cursor: u64,
+            next_cursor: u64,
+        ) -> QuickHistoryStepDto;
+        type RustAppearanceSession;
+        fn appearance_session_new() -> Box<RustAppearanceSession>;
+        fn appearance_session_status(session: &RustAppearanceSession) -> AppearanceStatusDto;
+        fn appearance_session_step(
+            session: &mut RustAppearanceSession,
+            event: AppearanceEventDto,
+        ) -> AppearanceStepDto;
+        fn appearance_session_preview(
+            session: &mut RustAppearanceSession,
+            theme: &str,
+        ) -> AppearanceStepDto;
+        fn appearance_session_replied(
+            session: &mut RustAppearanceSession,
+            has_saved: bool,
+        ) -> AppearanceStepDto;
+        fn appearance_session_failed(
+            session: &mut RustAppearanceSession,
+            error: &str,
+        ) -> AppearanceStepDto;
+        fn appearance_editor_split(editor: u32, results: u32, current: u16) -> u16;
+        type RustReviewedEdits;
+        fn review_grid_edits(
+            request: GridEditRequestDto,
+            connection: u64,
+            revision: u64,
+        ) -> Box<RustReviewedEdits>;
+        fn review_grid_undo(
+            request: GridEditRequestDto,
+            connection: u64,
+            revision: u64,
+        ) -> Box<RustReviewedEdits>;
+        fn grid_edit_review(reviewed: &RustReviewedEdits) -> GridEditReviewDto;
         fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
+        fn grid_temporal_start_policy(kind: &str, text: &str) -> GridTemporalStartDto;
         fn grid_temporal_text_policy(kind: &str, picked: GridDateTimeDto) -> GridTemporalTextDto;
         fn grid_set_value_policy(request: GridSetValueRequestDto) -> GridSetValueDto;
         fn grid_paste_plan(
@@ -2694,6 +3169,7 @@ pub mod ffi {
         fn diagnostics_flush(service: &RustDiagnostics);
         fn diagnostics_preview(service: &RustDiagnostics) -> DiagnosticSummaryDto;
         fn diagnostics_export_destination(path: &str) -> String;
+        fn diagnostic_category_label(category: &str) -> String;
         fn diagnostics_memory_sample_interval_seconds() -> u64;
         fn diagnostics_export_zip(
             service: &RustDiagnostics,
@@ -2705,11 +3181,15 @@ pub mod ffi {
         fn diagnostics_warning(service: &RustDiagnostics) -> String;
         fn diagnostics_new_cancellation() -> Box<DiagnosticCancellation>;
         fn diagnostics_watchdog_tick_milliseconds() -> u32;
-        fn diagnostics_hang_threshold_milliseconds() -> u32;
+        fn diagnostics_watchdog_start(service: &RustDiagnostics);
+        fn diagnostics_watchdog_tick(service: &RustDiagnostics) -> bool;
+        fn diagnostics_watchdog_answer(service: &RustDiagnostics);
+        fn diagnostics_watchdog_not_asked(service: &RustDiagnostics);
         fn diagnostics_cancel_poll_milliseconds() -> u32;
         fn diagnostics_cancel(cancellation: &DiagnosticCancellation);
         fn diagnostics_attach_engine(engine: &mut BridgeEngine, service: &RustDiagnostics);
         fn diagnostics_observe_command_failure(service: &RustDiagnostics);
+        fn object_display_name(qualified_name: &str) -> String;
         fn object_display_identity_policy(
             object_id: &str,
             qualified_name: &str,
@@ -2738,6 +3218,8 @@ pub mod ffi {
         fn saved_sql_import(root: &str, target_folder: &str, files: Vec<String>) -> String;
         fn saved_sql_drag_expand_milliseconds() -> u32;
         fn saved_sql_prepare_directory(root: &str) -> String;
+        fn next_document_number(titles: Vec<String>, last: u32) -> u32;
+        fn saved_sql_suggested_path(folder: &str, title: &str) -> String;
         fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String;
         fn application_data_directory(platform_default: &str) -> DataDirectoryDto;
         fn saved_sql_document_identity(path: &str) -> SavedSqlPathDto;
@@ -2832,6 +3314,7 @@ pub mod ffi {
             columns_loaded: bool,
             driver: &str,
         ) -> SqlTemplateResultDto;
+        fn object_kind_label_policy(kind: &str) -> String;
         fn object_kind_traits_policy(kind: &str) -> ObjectKindTraitsDto;
         fn sql_template_unavailable_reason(
             kind: &str,
@@ -2840,7 +3323,39 @@ pub mod ffi {
         ) -> String;
         fn sidebar_child_visible_policy(parent_kind: &str, kind: &str) -> bool;
         fn relation_subtype_history_policy(relation_subtype: &str) -> bool;
-        fn navigator_search_budget() -> NavigatorSearchBudgetDto;
+        type RustNavigatorSearch;
+        fn navigator_object_search(query: &str) -> Box<RustNavigatorSearch>;
+        fn navigator_filter_search(text: &str) -> Box<RustNavigatorSearch>;
+        fn navigator_search_start_walk(search: &mut RustNavigatorSearch);
+        fn navigator_search_walk_later(search: &mut RustNavigatorSearch);
+        fn navigator_search_visit(
+            search: &mut RustNavigatorSearch,
+            node: &NavigatorSearchNodeDto,
+        ) -> NavigatorVisitDto;
+        fn navigator_search_keep_result(search: &mut RustNavigatorSearch) -> bool;
+        fn navigator_search_load_failed(search: &mut RustNavigatorSearch, error: &str);
+        fn navigator_search_summary(search: &RustNavigatorSearch) -> NavigatorSearchSummaryDto;
+        fn navigator_search_unavailable() -> String;
+        type RustObjectLookup;
+        fn object_lookup(
+            route: Vec<String>,
+            target: ObjectIdentityDto,
+            refresh_last_parent: bool,
+        ) -> Box<RustObjectLookup>;
+        fn object_lookup_expected_id(lookup: &RustObjectLookup) -> String;
+        fn object_lookup_step(
+            lookup: &mut RustObjectLookup,
+            parent: &ObjectLookupParentDto,
+            child: Vec<ObjectIdentityDto>,
+        ) -> ObjectLookupStepDto;
+        fn navigator_page_error(page: &NavigatorPageDto) -> String;
+        fn navigator_repeated_object_error(repeated: &[RepeatedObjectDto]) -> String;
+        fn metadata_relation_subtype_name() -> String;
+        fn metadata_definition_name() -> String;
+        type RustCompletionBudget;
+        fn completion_budget(entries: u64, bytes: u64, visits: u64) -> Box<RustCompletionBudget>;
+        fn completion_budget_visit(budget: &mut RustCompletionBudget) -> bool;
+        fn completion_budget_keep(budget: &mut RustCompletionBudget, bytes: u64) -> bool;
         fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String;
         fn driver_workflow_policy(driver: &str) -> DriverWorkflowDto;
         fn driver_entries() -> Vec<DriverEntryDto>;
@@ -2857,7 +3372,6 @@ pub mod ffi {
         fn trust_validity_poll_milliseconds() -> u32;
         fn signal_coalesce_milliseconds() -> u32;
         fn startup_poll_milliseconds() -> u32;
-        fn history_page_rows() -> u32;
         fn recent_history_rows() -> u32;
         fn query_presentation(state: QueryStateDto, detail: &str) -> PresentationDto;
         fn query_transition(state: QueryStateDto, event: QueryEventDto) -> QueryTransitionDto;
@@ -2884,13 +3398,10 @@ pub mod ffi {
         ) -> PresentationDto;
         fn export_transition(state: ExportStateDto, event: ExportEventDto) -> ExportTransitionDto;
         fn updater_presentation(state: UpdaterStateDto, detail: &str) -> PresentationDto;
-        fn updater_transition(
-            state: UpdaterStateDto,
-            event: UpdaterEventDto,
-        ) -> UpdaterTransitionDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
         fn change_count_text(count: u64) -> String;
+        fn counted_text(count: u64, one: &str) -> String;
         fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String;
         fn ssh_trust_note(note: SshTrustNoteDto) -> String;
         fn profile_operation_presentation(
@@ -2989,10 +3500,8 @@ pub mod ffi {
             bytes: &[u8],
             binary: bool,
             more_follows: bool,
-            row_bytes: u32,
         ) -> ValuePreviewRowsDto;
-        fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64;
-        fn value_text_char_start(text: &[u8], target: u64) -> u64;
+        fn value_preview_row_text(bytes: &[u8], binary: bool) -> String;
         fn value_preview_error(bytes: u64) -> String;
         fn value_preview(bytes: &[u8], binary: bool, database_type: &str) -> ValuePreviewDto;
         fn pdf_page_image(bytes: &[u8], number: usize) -> PdfPageDto;
@@ -3120,6 +3629,7 @@ pub mod ffi {
         fn connection_import_sources() -> Vec<ConnectionImportSourceDto>;
         fn connection_import_read(
             path: &str,
+            password: &str,
             saved: Vec<ProfileDto>,
         ) -> Box<OpenedConnectionImport>;
         fn connection_import_shown(import: &OpenedConnectionImport) -> ConnectionImportDto;
@@ -3156,12 +3666,17 @@ pub mod ffi {
             saving: bool,
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
+        fn profile_host_for_driver(host: &str, driver: &str) -> String;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
         fn driver_engine_status(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn driver_engine_download(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn driver_engine_cancel(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
+        fn profile_held_secrets(
+            profile: &ProfileDto,
+            drafts: &ProfileSecretDraftsDto,
+        ) -> ProfileHeldSecretsDto;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
         fn ssh_private_key_text_error(text: &str) -> String;
@@ -3207,6 +3722,8 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn asks_for_password(error_kind: &str) -> bool;
         fn profile_set_row_limit(
             engine: &mut BridgeEngine,
             id: &str,
@@ -3298,11 +3815,11 @@ pub mod ffi {
             page_size: u32,
             timeout_ms: u64,
         ) -> Submit;
-        fn apply_edit_batch(
+        fn apply_reviewed_edits(
             engine: &mut BridgeEngine,
+            reviewed: &RustReviewedEdits,
             connection: u64,
-            statements: Vec<EditStatementDto>,
-            history: &str,
+            revision: u64,
             profile_id: &str,
             request_token: u64,
         ) -> Submit;
@@ -3419,7 +3936,6 @@ pub mod ffi {
         fn page_shape_error(event: &BridgeEvent, columns: u64) -> String;
         fn result_filter_draft(expression: &str) -> ResultFilterDraftDto;
         fn saved_object_pane(pane: u32) -> u32;
-        fn object_lookup_request_limit() -> u32;
         fn clone_object_name(source: &str) -> String;
         fn result_sort_toggle(
             sorts: Vec<ResultSortDto>,
@@ -3512,7 +4028,8 @@ pub mod ffi {
             request_token: u64,
         ) -> Submit;
         fn database_action_kinds() -> Vec<DatabaseActionKindDto>;
-        fn database_action_plan(action: &DatabaseActionDto) -> SqlPlanDto;
+        fn database_action_plan(action: &DatabaseActionDto) -> DatabaseActionPlanDto;
+        fn database_actions_unavailable_reason(driver: &str) -> String;
         fn apply_database_action(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -3532,7 +4049,8 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
-        fn migration_limits() -> Vec<String>;
+        fn migration_form(source: &str) -> MigrationFormDto;
+        fn migration_blocked(source: &str, target: &str) -> String;
         fn migration_copies(object: &TableExportObjectDto) -> bool;
         fn migration_error(tables: &[TableExportObjectDto]) -> String;
         fn start_migration(
@@ -3551,7 +4069,10 @@ pub mod ffi {
             request: &DataSearchRequestDto,
         ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
+        fn sql_file_path_error(path: &str) -> String;
+        fn history_recording_off_note() -> String;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
+        fn backup_problem(request: &BackupRequestDto) -> BackupProblemDto;
         fn start_backup(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -3590,6 +4111,7 @@ pub mod ffi {
         fn cancel(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn disconnect(engine: &mut BridgeEngine, connection: u64) -> Submit;
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
+        fn begin_shutdown(engine: &mut BridgeEngine) -> String;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
         type EventWaiter;
@@ -3619,7 +4141,12 @@ pub mod ffi {
             driver: &str,
             sql_mode: &str,
         ) -> SqlRange;
-        fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> SqlGateDto;
+        fn sql_execution_gate(
+            safety: &str,
+            reads_only: bool,
+            destructive: bool,
+            unknown_word: &str,
+        ) -> SqlGateDto;
         fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
 }
@@ -3634,6 +4161,7 @@ pub struct BridgeEngine {
     driver_engines: driver_engine::DriverEngines,
     error: String,
     leases: Arc<Mutex<Arena<choscordb_core::PageLease>>>,
+    closing: choscordb_core::Shutdown,
 }
 pub(crate) fn code_label(code: &str, label: &str) -> ffi::CodeLabelDto {
     ffi::CodeLabelDto {
@@ -3707,6 +4235,7 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
                 engine: Some(engine),
                 driver_engines,
                 leases,
+                closing: choscordb_core::Shutdown::default(),
                 error: String::new(),
             })
         }
@@ -3731,8 +4260,27 @@ fn submit(
             .and_then(f),
     )
 }
+fn submit_open(
+    engine: &mut BridgeEngine,
+    f: impl FnOnce(&mut Engine) -> std::result::Result<u64, String>,
+) -> ffi::Submit {
+    match engine.closing.refusal() {
+        Some(reason) => submitted(Err(reason.into())),
+        None => submit(engine, f),
+    }
+}
+fn submit_connection(
+    engine: &mut BridgeEngine,
+    f: impl FnOnce(&mut Engine) -> std::result::Result<u64, String>,
+) -> ffi::Submit {
+    let reply = submit_open(engine, f);
+    if reply.accepted {
+        engine.closing.connection_opened(unpack(reply.id));
+    }
+    reply
+}
 pub fn connect_sqlite(engine: &mut BridgeEngine, path: &str, read_only: bool) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_connection(engine, |e| {
         e.connect(
             "sqlite",
             ConnectionOptions::Sqlite {
@@ -3818,7 +4366,7 @@ pub fn execute_with_profile(
     timeout_ms: u64,
     profile_id: &str,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         if profile_id.len() > 256 {
             return Err("Invalid connection identifier".into());
         }
@@ -4016,12 +4564,6 @@ macro_rules! command {
 command!(cancel);
 command!(disconnect);
 command!(release_query);
-pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
-    submit(engine, |e| {
-        e.initiate_shutdown();
-        Ok(0)
-    })
-}
 #[derive(Default)]
 pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
 
@@ -4057,9 +4599,10 @@ pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
                     .collect();
             }
         }
-        let mut events = forwarder
+        let events = forwarder
             .take()
             .unwrap_or_else(|()| vec![event_forwarder::failed()]);
+        let mut events = closing::observe(engine, events);
         events.extend(reported);
         events
     }))
@@ -4098,13 +4641,15 @@ pub fn sql_execution_range(
     let Some(range) = language::execution_range(sql, cursor, selection, scope, dialect) else {
         return ffi::SqlRange::default();
     };
-    let safety = language::classify(&sql[range.clone()], dialect);
+    let statement = &sql[range.clone()];
+    let safety = language::classify(statement, dialect);
     ffi::SqlRange {
         valid: true,
         start: range.start as u64,
         end: range.end as u64,
         confirmation_required: safety == language::Safety::ConfirmationRequired,
-        reads_only: language::reads_only(&sql[range.clone()], dialect),
+        reads_only: language::reads_only(statement, dialect),
+        unknown_word: language::unknown_start(statement, dialect).unwrap_or_default(),
     }
 }
 
@@ -4269,22 +4814,16 @@ pub fn value_preview_rows(
     bytes: &[u8],
     binary: bool,
     more_follows: bool,
-    row_bytes: u32,
 ) -> ffi::ValuePreviewRowsDto {
-    let rows =
-        choscordb_result_store::preview_rows(bytes, binary, more_follows, row_bytes as usize);
+    let row_bytes = choscordb_result_store::preview_row_bytes(binary);
+    let rows = choscordb_result_store::preview_rows(bytes, binary, more_follows, row_bytes);
     ffi::ValuePreviewRowsDto {
         end: rows.end as u32,
         boundaries: rows.boundaries,
     }
 }
-pub fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64 {
-    choscordb_result_store::text_boundary_after(window, window_offset, target)
-}
-pub fn value_text_char_start(text: &[u8], target: u64) -> u64 {
-    usize::try_from(target).map_or(target, |target| {
-        choscordb_result_store::text_char_start(text, target) as u64
-    })
+pub fn value_preview_row_text(bytes: &[u8], binary: bool) -> String {
+    choscordb_result_store::preview_row_text(bytes, binary)
 }
 pub fn value_detail_error(bytes: u64) -> String {
     choscordb_result_store::value_detail_size_error(bytes)
@@ -4632,18 +5171,29 @@ pub fn profile_duplicate(
     token: u64,
 ) -> ffi::Submit {
     let (id, name) = choscordb_core::profile_draft::duplicate_identity(name);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_duplicate(source.into(), id, name, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
 }
 pub fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_delete(id.into(), token)
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
+}
+
+pub fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> ffi::Submit {
+    submit(engine, |e| {
+        e.profile_undo_delete(id.into(), token)
+            .map(|()| token)
+            .map_err(|e| e.to_string())
+    })
+}
+pub fn asks_for_password(error_kind: &str) -> bool {
+    ErrorKind::from_name(error_kind) == Some(ErrorKind::Authentication)
 }
 
 pub fn profile_set_row_limit(
@@ -4652,7 +5202,7 @@ pub fn profile_set_row_limit(
     row_limit: u32,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_set_row_limit(id.into(), row_limit, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -5002,7 +5552,7 @@ pub fn open_object_data(
     page_size: u32,
     timeout_ms: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.open_object_data(
             unpack(connection),
             ObjectId(object.into()),
@@ -5013,60 +5563,23 @@ pub fn open_object_data(
         .map_err(|e| e.to_string())
     })
 }
-pub fn apply_edit_batch(
+pub fn apply_reviewed_edits(
     engine: &mut BridgeEngine,
+    reviewed: &RustReviewedEdits,
     connection: u64,
-    statements: Vec<ffi::EditStatementDto>,
-    history: &str,
+    revision: u64,
     profile_id: &str,
     request_token: u64,
 ) -> ffi::Submit {
     submit(engine, |e| {
-        let statements = statements
-            .into_iter()
-            .map(|statement| {
-                let params = statement
-                    .params
-                    .into_iter()
-                    .map(|cell| match convert::value(cell) {
-                        Ok(
-                            value @ (Value::Null
-                            | Value::Bool(_)
-                            | Value::Integer(_)
-                            | Value::Real(_)
-                            | Value::Decimal(_)
-                            | Value::Text(_)
-                            | Value::Date(_)
-                            | Value::Time(_)
-                            | Value::Timestamp(_)
-                            | Value::Uuid(_)
-                            | Value::Json(_)
-                            | Value::Binary(_)),
-                        ) => Ok(value),
-                        _ => Err("Invalid edit value".to_string()),
-                    })
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                Ok(EditStatement {
-                    sql: statement.sql,
-                    params,
-                    expected_rows: statement
-                        .has_expected_rows
-                        .then_some(statement.expected_rows),
-                })
-            })
-            .collect::<std::result::Result<Vec<_>, String>>()?;
-        let history = (!history.is_empty()).then(|| choscordb_core::EditHistory {
-            sql: history.into(),
+        let (batch, sql) = reviewed.approved(unpack(connection), revision)?;
+        let history = choscordb_core::EditHistory {
+            sql,
             profile_id: (!profile_id.is_empty()).then(|| profile_id.into()),
-        });
-        e.apply_edit_batch(
-            unpack(connection),
-            EditBatch { statements },
-            history,
-            request_token,
-        )
-        .map(|()| connection)
-        .map_err(|error| error.to_string())
+        };
+        e.apply_edit_batch(unpack(connection), batch, Some(history), request_token)
+            .map(|()| connection)
+            .map_err(|error| error.to_string())
     })
 }
 pub fn edit_target_request(
@@ -5340,7 +5853,7 @@ pub fn profile_save_credentials(
     token: u64,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let (ssh_jumps, ssh_jump_private_keys) = hop_updates(credentials.ssh_hops)?;
         let updates = choscordb_core::CredentialUpdates {
             ssh_private_key: owned_private_key_update(
@@ -5402,7 +5915,7 @@ pub fn profile_connect_credentials(
     credentials: ffi::ProfileCredentialsDto,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_connection(engine, |e| {
         let (profile, secrets) = profile_request(dto, credentials)?;
         e.connect_profile_with_secrets(profile, secrets)
             .map(pack)
@@ -5476,7 +5989,7 @@ pub fn profile_inspect_ssh_host_keys(
     token: u64,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let target = match target_kind {
             "target" => choscordb_driver_api::SshHostKeyTarget::Target,
             "jump" => choscordb_driver_api::SshHostKeyTarget::Jump(target_id.into()),
@@ -5535,7 +6048,7 @@ pub fn approve_ssh_host_key(
     known_hosts_path: &str,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         if candidate_json.len() > 32 * 1024
             || expected_sha256.len() > 128
             || choscordb_driver_api::validate_known_hosts_path(known_hosts_path).is_err()
@@ -5587,4 +6100,10 @@ pub fn explain(
         e.explain(unpack(connection), driver?, statement, request_token)
             .map(|()| connection)
     })
+}
+
+impl Default for ffi::GraphAvailabilityDto {
+    fn default() -> Self {
+        Self::Unavailable
+    }
 }

@@ -42,15 +42,7 @@ DataSearchDialog::DataSearchDialog(EngineAdapter* adapter, DataSearchTarget targ
     setAppModal();
     resize(design::dialogInitialSize(design::DialogSize::Results));
     auto* sections = createSections();
-    auto* heading = new design::Text(tr("Search data"), sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close data search"));
-    dismiss->setObjectName("dataSearchDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &DataSearchDialog::reject);
-    auto* body = sections->bodyLayout()->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
+    sections->addHeader(tr("Search data"), tr("Close data search"), "dataSearchDismiss");
     createForm(*sections);
     createResults(*sections);
     createFooter(*sections);

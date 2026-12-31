@@ -95,6 +95,7 @@ pub enum GridEditError {
     DriverUnsupported,
     IntegerRange,
     InvalidValue,
+    NotReversible,
 }
 
 pub(crate) const INTEGER_RANGE: &str =
@@ -133,6 +134,7 @@ impl GridEditError {
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
             Self::IntegerRange => INTEGER_RANGE,
+            Self::NotReversible => "The database cannot restore these rows exactly.",
             Self::InvalidValue => "A value does not match the type of its field.",
         }
     }
@@ -806,4 +808,66 @@ impl GridCellKind {
 pub fn grid_row_insert_error(rows: usize) -> Option<&'static str> {
     (rows >= crate::MAX_PAGE_SIZE as usize)
         .then_some("The visible page already has the maximum number of rows.")
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GridRowDuplicate {
+    pub can_insert: bool,
+    pub rows: usize,
+    pub has_partial_value: bool,
+    pub has_unloaded_value: bool,
+    pub needed_bytes: u64,
+    pub free_bytes: u64,
+}
+
+pub fn grid_row_duplicate_error(facts: &GridRowDuplicate) -> Option<&'static str> {
+    if !facts.can_insert {
+        Some("This result cannot insert a duplicate row.")
+    } else if let Some(error) = grid_row_insert_error(facts.rows) {
+        Some(error)
+    } else if facts.has_partial_value {
+        Some("Rows with fallback or unavailable values cannot be duplicated.")
+    } else if facts.has_unloaded_value {
+        Some("Load a complete value before duplicating this row.")
+    } else if facts.needed_bytes > facts.free_bytes {
+        Some("Duplicating this row would exceed the result grid memory limit.")
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridEditRefusal {
+    CellClosed,
+    ResultChanged,
+    ValueTooLarge,
+    ValuesTooLarge,
+    OutOfMemory,
+}
+
+impl GridEditRefusal {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::CellClosed => {
+                "This cell is no longer editable. Close the editor and reopen an eligible cell."
+            }
+            Self::ResultChanged => "This cell is no longer editable. Cancel and reload the result.",
+            Self::ValueTooLarge => {
+                "This value exceeds the remaining edit memory budget. Shorten the value or discard other staged edits."
+            }
+            Self::ValuesTooLarge => {
+                "These values exceed the remaining edit memory budget. Change fewer cells or discard other staged edits."
+            }
+            Self::OutOfMemory => {
+                "There is not enough memory to edit this value. Shorten the value and try again."
+            }
+        }
+    }
+}
+
+pub fn grid_cell_locked_error(row: u64, column: &str) -> String {
+    format!(
+        "Row {}, column {column} cannot be edited.",
+        row.saturating_add(1)
+    )
 }

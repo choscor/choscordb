@@ -1,4 +1,4 @@
-#include "app/diagnostics_service.h"
+#include "bridge/diagnostics_service.h"
 #include "diagnostics_legacy_lock.h"
 #include <QDir>
 #include <QFile>

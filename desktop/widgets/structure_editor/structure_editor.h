@@ -1,5 +1,7 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/grid_edit_history.h"
+#include <QHash>
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
@@ -37,6 +39,10 @@ class StructureEditor final : public QWidget {
     [[nodiscard]] StructureTable table() const;
     [[nodiscard]] QList<StructureChange> changes() const;
     void setChanges(const QList<StructureChange>& changes);
+    void undo();
+    void redo();
+    [[nodiscard]] QString undoLabel() const;
+    [[nodiscard]] QString redoLabel() const;
 
   signals:
     void stateChanged();
@@ -63,7 +69,11 @@ class StructureEditor final : public QWidget {
         QList<FieldInput> fields;
     };
     QWidget* fieldWidget(const StructureField& field, QWidget* parent);
+    QMenu* createAddMenu();
     void addChange(const StructureChangeKindInfo& kind);
+    void showChanges(const QList<StructureChange>& changes);
+    void recordStep(const QList<StructureChange>& changes);
+    void replayStep(const QList<StructureChange>& changes);
     ChangeEditor& addEditor(const StructureChangeKindInfo& kind);
     void removeChange(QWidget* frame);
     void placeFields(ChangeEditor& editor, int width);
@@ -91,6 +101,12 @@ class StructureEditor final : public QWidget {
     void clearApplyFailure();
     void editChanges();
     bool planValid_ = false;
+    struct Step {
+        QList<StructureChange> before, after;
+    };
+    GridEditHistory history_;
+    QHash<quint64, Step> steps_;
+    QList<StructureChange> recorded_;
     QTimer reviewTimer_;
     design::Button* add_ = nullptr;
     QWidget* changeList_ = nullptr;

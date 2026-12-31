@@ -1,5 +1,6 @@
 use choscordb_driver_api::{
-    Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, detail_or,
+    Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, counted,
+    detail_or,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7,6 +8,7 @@ pub enum EditPhase {
     Clean,
     Pending,
     Planning,
+    Reviewing,
     Applying,
     Failed,
     Unknown,
@@ -31,6 +33,7 @@ pub enum GridEditEvent {
     Plan,
     Planned,
     PlanFailed,
+    Decline,
     Apply,
     Applied,
     ApplyFailed,
@@ -45,10 +48,11 @@ pub enum GridEditEvent {
 }
 
 impl EditPhase {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Clean,
         Self::Pending,
         Self::Planning,
+        Self::Reviewing,
         Self::Applying,
         Self::Failed,
         Self::Unknown,
@@ -60,13 +64,13 @@ impl TransactionPhase {
 }
 
 impl GridEditState {
-    pub const ALL: [Self; 18] = {
+    pub const ALL: [Self; 21] = {
         let mut all = [Self {
             edits: EditPhase::Clean,
             transaction: TransactionPhase::Inactive,
-        }; 18];
+        }; 21];
         let mut index = 0;
-        while index < 18 {
+        while index < 21 {
             all[index] = Self {
                 edits: EditPhase::ALL[index / 3],
                 transaction: TransactionPhase::ALL[index % 3],
@@ -78,11 +82,12 @@ impl GridEditState {
 }
 
 impl GridEditEvent {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Edit,
         Self::Plan,
         Self::Planned,
         Self::PlanFailed,
+        Self::Decline,
         Self::Apply,
         Self::Applied,
         Self::ApplyFailed,
@@ -103,15 +108,16 @@ fn edit_step(state: &GridEditState, event: GridEditEvent) -> Option<EditPhase> {
     use EditPhase as P;
     use GridEditEvent as E;
     Some(match (state.edits, event) {
-        (P::Clean | P::Pending | P::Failed | P::Unknown, E::Edit) => P::Pending,
+        (P::Clean | P::Pending | P::Reviewing | P::Failed | P::Unknown, E::Edit) => P::Pending,
         (P::Pending, E::Plan) => P::Planning,
-        (P::Planning, E::Planned) => P::Pending,
+        (P::Planning, E::Planned) => P::Reviewing,
         (P::Planning, E::PlanFailed) => P::Failed,
-        (P::Pending, E::Apply) if state.transaction == TransactionPhase::Inactive => P::Applying,
+        (P::Reviewing, E::Decline) => P::Pending,
+        (P::Reviewing, E::Apply) if state.transaction == TransactionPhase::Inactive => P::Applying,
         (P::Applying, E::Applied) => P::Clean,
         (P::Applying, E::ApplyFailed) => P::Failed,
         (P::Applying, E::ApplyUnknown) => P::Unknown,
-        (P::Pending | P::Failed | P::Unknown, E::Discard) => P::Clean,
+        (P::Pending | P::Reviewing | P::Failed | P::Unknown, E::Discard) => P::Clean,
         _ => return None,
     })
 }
@@ -132,6 +138,7 @@ fn transaction_step(state: &GridEditState, event: GridEditEvent) -> Option<Trans
 fn disconnected(edits: EditPhase) -> EditPhase {
     match edits {
         EditPhase::Planning => EditPhase::Failed,
+        EditPhase::Reviewing => EditPhase::Pending,
         EditPhase::Applying => EditPhase::Unknown,
         kept => kept,
     }
@@ -173,7 +180,7 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
             ..Presentation::failed(
                 "Could not apply the grid changes",
                 detail,
-                RecoveryHint::Retry,
+                RecoveryHint::CorrectChanges,
             )
         },
         (P::Unknown, _) => Presentation {
@@ -184,8 +191,10 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
                 RecoveryHint::CheckDataFirst,
             )
         },
-        (P::Pending, T::Active) => Presentation::idle(EDITS_NEED_NO_TRANSACTION),
-        (P::Pending, T::Inactive) => Presentation::idle(detail_or(detail, "Changes pending.")),
+        (P::Pending | P::Reviewing, T::Active) => Presentation::idle(EDITS_NEED_NO_TRANSACTION),
+        (P::Pending | P::Reviewing, T::Inactive) => {
+            Presentation::idle(detail_or(detail, "Changes pending."))
+        }
         (P::Clean, _) => Presentation::idle(detail.trim()),
     }
 }
@@ -193,7 +202,6 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridEditNote {
     PlanUnfinished,
-    SubmitFailed,
     WorkspaceClosed,
     ReadOnly,
 }
@@ -201,8 +209,7 @@ pub enum GridEditNote {
 pub fn change_count_text(count: u64) -> String {
     match count {
         0 => "No changes yet".to_owned(),
-        1 => "1 change".to_owned(),
-        _ => format!("{count} changes"),
+        _ => counted(count as usize, "change"),
     }
 }
 
@@ -222,7 +229,6 @@ pub fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String {
 pub fn note(note: GridEditNote) -> &'static str {
     match note {
         GridEditNote::PlanUnfinished => "The change check did not finish.",
-        GridEditNote::SubmitFailed => "The changes could not be submitted.",
         GridEditNote::WorkspaceClosed => "The workspace closed.",
         GridEditNote::ReadOnly => "This result is read only.",
     }

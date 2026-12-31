@@ -1,0 +1,86 @@
+use crate::{GridEditColumn, GridEditError, GridEditRequest, GridEditRow, Value};
+
+fn unknown(column: &GridEditColumn) -> Value {
+    Value::Unavailable {
+        database_type: column.database_type.clone(),
+        reason: "The database chose this value".into(),
+    }
+}
+
+fn stored(row: &GridEditRow, columns: &[GridEditColumn]) -> Vec<Value> {
+    columns
+        .iter()
+        .enumerate()
+        .zip(&row.current)
+        .map(|((index, column), value)| {
+            let chosen = row.expressions.get(index).copied().flatten().is_some();
+            let missing = row.inserted && !row.touched.get(index).copied().unwrap_or_default();
+            if chosen || missing {
+                unknown(column)
+            } else {
+                value.clone()
+            }
+        })
+        .collect()
+}
+
+fn reversed(row: &GridEditRow, columns: &[GridEditColumn]) -> GridEditRow {
+    let stored = stored(row, columns);
+    if row.inserted {
+        return GridEditRow {
+            current: stored.clone(),
+            original: stored,
+            touched: vec![false; columns.len()],
+            expressions: vec![],
+            inserted: false,
+            deleted: true,
+        };
+    }
+    GridEditRow {
+        current: row.original.clone(),
+        original: if row.deleted { vec![] } else { stored },
+        touched: if row.deleted {
+            columns.iter().map(|column| !column.generated).collect()
+        } else {
+            row.touched.clone()
+        },
+        expressions: vec![],
+        inserted: row.deleted,
+        deleted: false,
+    }
+}
+
+pub fn grid_undo_request<D: Clone>(
+    request: &GridEditRequest<D>,
+) -> Result<GridEditRequest<D>, GridEditError> {
+    let changed: Vec<&GridEditRow> = request
+        .rows
+        .iter()
+        .filter(|row| {
+            row.inserted != row.deleted
+                || (!row.inserted && !row.deleted && row.touched.contains(&true))
+        })
+        .collect();
+    let restores = changed.iter().any(|row| row.deleted);
+    let partial = !request.object_read_only
+        || request
+            .columns
+            .iter()
+            .any(|column| column.name.is_empty() || (column.key && column.generated));
+    if restores && partial {
+        return Err(GridEditError::NotReversible);
+    }
+    Ok(GridEditRequest {
+        driver: request.driver.clone(),
+        qualified_name: request.qualified_name.clone(),
+        parameter_style: request.parameter_style.clone(),
+        reason: request.reason.clone(),
+        object_read_only: request.object_read_only,
+        columns: request.columns.clone(),
+        rows: changed
+            .into_iter()
+            .rev()
+            .map(|row| reversed(row, &request.columns))
+            .collect(),
+    })
+}

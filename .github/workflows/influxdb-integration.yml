@@ -36,9 +36,14 @@ jobs:
           timeout 90 bash -c 'until docker exec influxdb3 influxdb3 create token --admin --format json > token.json && jq --exit-status .token token.json > /dev/null 2>&1; do sleep 1; done'
           token="$(jq --raw-output .token token.json)"
           docker exec influxdb3 influxdb3 create database --token "$token" shop
+          for database in backup_source backup_target; do
+            curl --fail --silent --user "choscor:Choscordb_test1" --data-urlencode "q=CREATE DATABASE $database" http://127.0.0.1:8086/query
+            docker exec influxdb2 influx bucket create --name "$database" --org choscor --token Choscordb_test1
+            docker exec influxdb3 influxdb3 create database --token "$token" "$database"
+          done
           echo "::add-mask::$token"
           echo "CHOSCORDB_TEST_INFLUXDB3=/$token@127.0.0.1:8088/shop" >> "$GITHUB_ENV"
       - name: Run InfluxDB driver integration tests
         run: cargo test -p choscordb-driver-influx --locked -- --include-ignored --test-threads=1
-      - name: Show each InfluxDB value type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 influxdb_shows
+      - name: Show, back up and copy each InfluxDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 influxdb_shows influxdb_backs

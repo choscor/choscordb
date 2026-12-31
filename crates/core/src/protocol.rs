@@ -269,6 +269,7 @@ pub enum Event {
     },
     BackupFinished {
         run: ExportId,
+        saved: Option<std::path::PathBuf>,
         kept: Option<std::path::PathBuf>,
         left_out: Vec<String>,
     },

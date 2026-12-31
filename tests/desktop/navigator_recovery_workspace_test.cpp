@@ -1,8 +1,8 @@
 #include "app/appearance_controller.h"
 #include "app/main_window.h"
-#include "app/pin_store.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/pin_store.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/toast_region/toast_region.h"
@@ -191,9 +191,10 @@ void NavigatorSqlWorkspaceTest::startNewAfterRestoreFailureResolvesNotice() {
     QTRY_VERIFY(startNew->isEnabled());
     QVERIFY(!recovery->isReady());
     QVERIFY(toast->isVisible());
-    auto* history = window.findChild<QLabel*>("historyPlaceholder");
+    auto* history = window.findChild<QLabel*>("sidebarHistoryStatus");
     QVERIFY(history);
-    QTRY_COMPARE(history->property("state").toString(), QString("error"));
+    window.findChild<QPushButton*>("sidebarHistory")->click();
+    QTRY_VERIFY(history->isVisible() && history->text().startsWith("Could not load"));
     window.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly)
         ->showToast(QStringLiteral("Warning"), QStringLiteral("Independent notice"),
                     choscordb::ToastVariant::Warning);
