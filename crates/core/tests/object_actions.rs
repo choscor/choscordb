@@ -953,3 +953,37 @@ fn only_the_group_of_all_redis_keys_offers_truncate() {
         );
     }
 }
+
+#[test]
+fn an_object_action_waits_for_the_first_blocker_in_order() {
+    use choscordb_core::{ObjectActionGate, ObjectActionRefusal, object_action_refusal};
+    let ready = ObjectActionGate {
+        connection_available: true,
+        object_current: true,
+        ..Default::default()
+    };
+    assert_eq!(object_action_refusal(ready), None);
+    let message = |gate| match object_action_refusal(gate) {
+        Some(ObjectActionRefusal::Wait(message)) => message,
+        other => panic!("expected a notice, got {other:?}"),
+    };
+    let mut gate = ObjectActionGate {
+        object_data_active: true,
+        ..ready
+    };
+    assert!(message(gate).contains("object data work"));
+    gate.inspection_active = true;
+    assert!(message(gate).contains("object inspection"));
+    gate.database_work_active = true;
+    assert!(message(gate).contains("active database work"));
+    gate.object_current = false;
+    assert!(message(gate).starts_with("The selected object changed. Refresh the navigator"));
+    gate.connection_available = false;
+    assert!(matches!(
+        object_action_refusal(gate),
+        Some(ObjectActionRefusal::Failed(message))
+            if message.starts_with("The selected connection is no longer available. ")
+    ));
+    gate.another_action_active = true;
+    assert!(message(gate).contains("current object action"));
+}

@@ -1,7 +1,7 @@
 use crate::ffi;
 use choscordb_core::quick_search::{
-    Destination, DestinationKind, MAX_QUICK_SEARCH_EDITOR_ROWS, MAX_RECENT_OBJECTS,
-    QUICK_SEARCH_HISTORY_ROWS,
+    Destination, DestinationKind, EditorLine, EditorScan, HistoryStep,
+    MAX_QUICK_SEARCH_EDITOR_ROWS, MAX_RECENT_OBJECTS, QUICK_SEARCH_HISTORY_ROWS, history_step,
 };
 
 #[derive(Default)]
@@ -118,4 +118,84 @@ pub fn quick_search_status(facts: &ffi::QuickSearchStatusDto) -> String {
         recent_status: &facts.recent_status,
         more: facts.more,
     })
+}
+
+#[derive(Default)]
+pub struct RustEditorScan(EditorScan);
+
+impl Default for ffi::EditorLineDto {
+    fn default() -> Self {
+        Self::Stop
+    }
+}
+
+impl Default for ffi::QuickHistoryStepKind {
+    fn default() -> Self {
+        Self::Stopped
+    }
+}
+
+pub fn editor_scan_new() -> Box<RustEditorScan> {
+    Box::default()
+}
+
+pub fn editor_scan_begin_pass(scan: &mut RustEditorScan) {
+    scan.0.begin_pass();
+}
+
+pub fn editor_scan_pass_has_room(scan: &RustEditorScan) -> bool {
+    scan.0.pass_has_room()
+}
+
+pub fn editor_scan_can_read(scan: &RustEditorScan) -> bool {
+    scan.0.can_read()
+}
+
+pub fn editor_scan_row_room(scan: &RustEditorScan) -> u32 {
+    scan.0.row_room() as u32
+}
+
+pub fn editor_scan_line(scan: &mut RustEditorScan, chars: u64) -> ffi::EditorLineDto {
+    match scan
+        .0
+        .offer_line(usize::try_from(chars).unwrap_or(usize::MAX))
+    {
+        EditorLine::Read => ffi::EditorLineDto::Read,
+        EditorLine::Skip => ffi::EditorLineDto::Skip,
+        EditorLine::Stop => ffi::EditorLineDto::Stop,
+    }
+}
+
+pub fn editor_scan_keep_rows(scan: &mut RustEditorScan, found: u32) {
+    scan.0.keep_rows(found as usize);
+}
+
+pub fn editor_scan_finish(scan: &mut RustEditorScan, text_left: bool) {
+    scan.0.finish(text_left);
+}
+
+pub fn editor_scan_incomplete(scan: &RustEditorScan) -> bool {
+    scan.0.incomplete()
+}
+
+pub fn quick_history_step(
+    rows_found: u32,
+    page_incomplete: bool,
+    cursor: u64,
+    next_cursor: u64,
+) -> ffi::QuickHistoryStepDto {
+    let step = ffi::QuickHistoryStepDto::default();
+    match history_step(rows_found, page_incomplete, cursor, next_cursor) {
+        HistoryStep::Continue { rows } => ffi::QuickHistoryStepDto {
+            kind: ffi::QuickHistoryStepKind::Continue,
+            rows,
+            ..step
+        },
+        HistoryStep::Finished { incomplete } => ffi::QuickHistoryStepDto {
+            kind: ffi::QuickHistoryStepKind::Finished,
+            incomplete,
+            ..step
+        },
+        HistoryStep::Stopped(message) => ffi::QuickHistoryStepDto { message, ..step },
+    }
 }

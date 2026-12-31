@@ -162,6 +162,33 @@ QString EngineAdapter::gridRowInsertError(qsizetype rows) {
     return fromRust(grid_row_insert_error_policy(
         static_cast<quint32>(std::clamp<qsizetype>(rows, 0, std::numeric_limits<quint32>::max()))));
 }
+QString EngineAdapter::gridRowDuplicateError(const GridRowDuplicate& facts) {
+    return fromRust(grid_row_duplicate_error_policy({facts.canInsert, facts.rows,
+                                                     facts.hasPartialValue, facts.hasUnloadedValue,
+                                                     facts.neededBytes, facts.freeBytes}));
+}
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, CellClosed);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ResultChanged);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ValueTooLarge);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, ValuesTooLarge);
+CHOSCORDB_SAME_ENUMERATOR(GridEditRefusal, GridEditRefusalDto, OutOfMemory);
+QString EngineAdapter::gridEditRefusal(GridEditRefusal refusal) {
+    return fromRust(grid_edit_refusal_text(static_cast<GridEditRefusalDto>(refusal)));
+}
+QString EngineAdapter::gridCellLockedError(int row, const QString& column) {
+    return fromRust(
+        grid_cell_locked_error(static_cast<quint64>(std::max(0, row)), utf8View(column.toUtf8())));
+}
+ObjectActionRefusal EngineAdapter::objectActionRefusal(const ObjectActionGate& gate) {
+    const auto refusal =
+        object_action_gate({gate.anotherActionActive, gate.connectionAvailable, gate.objectCurrent,
+                            gate.databaseWorkActive, gate.inspectionActive, gate.objectDataActive});
+    return {fromRust(refusal.message), refusal.failed};
+}
+SqlFileReport EngineAdapter::sqlFileReport(const BridgeEvent& event) {
+    const auto report = sql_file_report(event);
+    return {report.failed, fromRust(report.message)};
+}
 QString EngineAdapter::realText(double value) {
     return fromRust(real_text(value));
 }

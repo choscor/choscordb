@@ -118,7 +118,7 @@ returns_the_fault!(error:
     UpdateInstallDto, UpdaterTransitionDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
-returns_the_fault!(message: ObjectLookupStepDto);
+returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto);
 returns_the_fault!(reason: GridEditabilityDto);
 
 reports_the_fault!(
@@ -130,6 +130,7 @@ reports_the_fault!(
     u64,
     String,
     ffi::AppearanceLayoutDto,
+    ffi::AppearanceStatusDto,
     ffi::AssistantSetupDto,
     ffi::CacheUsageDto,
     ffi::CompletionLimitsDto,
@@ -201,6 +202,8 @@ boxes_a_default_after_reporting!(
     RustDiagnostics,
     RustCompletionBudget,
     RustGridHistory,
+    RustAppearanceSession,
+    RustEditorScan,
     RustNavigatorSearch,
     RustObjectLookup,
     TextFilterQuery,
@@ -231,6 +234,41 @@ impl AfterFault for Box<crate::BridgeEngine> {
 impl AfterFault for Box<crate::RustUpdateSession> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::RustUpdateSession::unavailable(fault.message))
+    }
+}
+
+impl AfterFault for ffi::ObjectActionRefusalDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            message: fault.message,
+            failed: true,
+        }
+    }
+}
+
+impl AfterFault for ffi::SqlFileReportDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            message: fault.message,
+            failed: true,
+        }
+    }
+}
+
+impl AfterFault for ffi::AppearanceStepDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            warning_changed: true,
+            warning: fault.message,
+            ..Default::default()
+        }
+    }
+}
+
+impl AfterFault for ffi::EditorLineDto {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::Stop
     }
 }
 

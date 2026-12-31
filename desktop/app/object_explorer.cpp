@@ -6,6 +6,7 @@
 #include "app/object_structure_mode.h"
 #include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/navigator_rules.h"
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "bridge/sql_highlight.h"
@@ -791,52 +792,15 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
             : tr("%1 · %2 rows").arg(label_).arg(inspection.rows.size()));
 }
 void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
-    if (graph.availability == MetadataAvailability::Unsupported) {
-        erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadUnsupported;
-        graphMessage_ = tr("Unsupported: %1").arg(graph.reason);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
     const bool schemaDiagram = EngineAdapter::objectKindTraits(kind_).schemaDiagram;
-    if (!schemaDiagram &&
-        std::none_of(graph.tables.begin(), graph.tables.end(),
-                     [this](const ObjectGraphTable& table) { return table.id == object_; })) {
+    const auto report =
+        EngineAdapter::objectGraphReport(graph, label_, schemaDiagram ? QString() : object_);
+    if (report.drawn)
+        erd_->setGraph(graph, schemaDiagram ? QString() : object_);
+    else
         erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadedPartial;
-        graphMessage_ =
-            tr("%1 · ERD incomplete: selected table metadata is unavailable").arg(label_);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
-    erd_->setGraph(graph, schemaDiagram ? QString() : object_);
-    if (schemaDiagram && graph.tables.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No tables").arg(label_);
-    } else if (graph.availability == MetadataAvailability::Unavailable ||
-               !graph.warnings.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedPartial;
-        QStringList details;
-        if (!graph.reason.isEmpty())
-            details.append(graph.reason);
-        details.append(graph.warnings);
-        graphMessage_ = tr("%1 · ERD incomplete: %2").arg(label_, details.join("; "));
-    } else if (schemaDiagram) {
-        graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(graph.tables.size())
-                            .arg(graph.edges.size());
-    } else if (graph.edges.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No foreign-key relationships").arg(label_);
-    } else {
-        graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 related tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(qMax(0, graph.tables.size() - 1))
-                            .arg(graph.edges.size());
-    }
+    graphEvent_ = report.event;
+    graphMessage_ = report.message;
     applyPanelEvent(graphEvent_, graphMessage_);
 }
 void ObjectExplorer::installDataWidget(QWidget* widget) {
@@ -950,7 +914,7 @@ void ObjectExplorer::fillTriggerMenu(QMenu& menu, int row) {
     menu.clear();
     int definitionColumn = -1;
     for (int column = 0; column < model_->columnCount(); ++column)
-        if (model_->horizontalHeaderItem(column)->text() == QStringLiteral("Definition"))
+        if (model_->horizontalHeaderItem(column)->text() == definitionName())
             definitionColumn = column;
     const bool hasTrigger = row >= 0 && row < model_->rowCount();
     const bool ready = connection_.has_value() && !operationBusy_;

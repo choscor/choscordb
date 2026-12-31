@@ -59,54 +59,53 @@ void MainWindow::showQuickSearch() {
             if (navigatorController_)
                 navigatorController_->cancelQuickObjectSearch();
         });
-        connect(
-            workspace_->adapter(), &EngineAdapter::historySearched, this,
-            [this](quint64 token, const QList<SavedHistoryEntry>& entries, bool incomplete,
-                   quint64 nextOffset) {
-                if (!quickSearch_ || !quickSearch_->isVisible() || token != quickHistoryToken_)
-                    return;
-                quickHistoryToken_ = 0;
-                const auto profileNames = savedProfileNames();
-                for (const auto& entry : entries) {
-                    const QString id = QStringLiteral("history:%1").arg(entry.id);
-                    const QString when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
-                                             .toLocalTime()
-                                             .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-                    const auto found = quickTextFinder_ ? quickTextFinder_->findAll(entry.sql, 1)
-                                                        : QList<TextSpan>{};
-                    const auto match = found.isEmpty() ? TextSpan{} : found.first();
-                    quickHistoryRows_.append(
-                        {tr("History"), matchSnippet(entry.sql, match.start, match.length),
-                         tr("%1 · %2 · %3")
-                             .arg(HistoryModel::connectionLabel(entry, profileNames), when,
-                                  entry.status),
-                         id, design::Icon::Refresh});
-                    quickHistoryMatches_.insert(id, QVariant::fromValue(entry));
-                }
-                const bool progressed = nextOffset != 0 && nextOffset != quickHistoryCursor_;
-                const auto historyRows = QuickSearchNeedle::limits().historyRows;
-                if (incomplete && quickHistoryRows_.size() < historyRows && progressed) {
-                    quickHistoryCursor_ = nextOffset;
-                    quickHistoryToken_ = nextRequestToken();
-                    if (workspace_->adapter()->searchHistory(quickSearch_->query().trimmed(),
-                                                             historyRows - quickHistoryRows_.size(),
-                                                             quickHistoryToken_, nextOffset)) {
-                        renderQuickSearch();
+        connect(workspace_->adapter(), &EngineAdapter::historySearched, this,
+                [this](quint64 token, const QList<SavedHistoryEntry>& entries, bool incomplete,
+                       quint64 nextOffset) {
+                    if (!quickSearch_ || !quickSearch_->isVisible() || token != quickHistoryToken_)
                         return;
-                    }
                     quickHistoryToken_ = 0;
-                    quickHistoryError_ = tr("History search could not continue. %1")
-                                             .arg(EngineAdapter::recoveryHint(RecoveryHint::Retry));
-                }
-                quickHistoryPending_ = false;
-                quickHistoryReady_ = true;
-                quickHistoryIncomplete_ = incomplete && quickHistoryRows_.size() >= historyRows;
-                if (incomplete && !progressed)
-                    quickHistoryError_ =
-                        tr("History search stopped. %1")
-                            .arg(EngineAdapter::recoveryHint(RecoveryHint::RetryQuery));
-                renderQuickSearch();
-            });
+                    const auto profileNames = savedProfileNames();
+                    for (const auto& entry : entries) {
+                        const QString id = QStringLiteral("history:%1").arg(entry.id);
+                        const QString when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
+                                                 .toLocalTime()
+                                                 .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                        const auto found = quickTextFinder_
+                                               ? quickTextFinder_->findAll(entry.sql, 1)
+                                               : QList<TextSpan>{};
+                        const auto match = found.isEmpty() ? TextSpan{} : found.first();
+                        quickHistoryRows_.append(
+                            {tr("History"), matchSnippet(entry.sql, match.start, match.length),
+                             tr("%1 · %2 · %3")
+                                 .arg(HistoryModel::connectionLabel(entry, profileNames), when,
+                                      entry.status),
+                             id, design::Icon::Refresh});
+                        quickHistoryMatches_.insert(id, QVariant::fromValue(entry));
+                    }
+                    const auto step = quickHistoryStep(quickHistoryRows_.size(), incomplete,
+                                                       quickHistoryCursor_, nextOffset);
+                    if (step.kind == QuickHistoryStep::Kind::Continue) {
+                        quickHistoryCursor_ = nextOffset;
+                        quickHistoryToken_ = nextRequestToken();
+                        if (workspace_->adapter()->searchHistory(quickSearch_->query().trimmed(),
+                                                                 step.rows, quickHistoryToken_,
+                                                                 nextOffset)) {
+                            renderQuickSearch();
+                            return;
+                        }
+                        quickHistoryToken_ = 0;
+                        quickHistoryError_ =
+                            tr("History search could not continue. %1")
+                                .arg(EngineAdapter::recoveryHint(RecoveryHint::Retry));
+                    }
+                    quickHistoryPending_ = false;
+                    quickHistoryReady_ = true;
+                    quickHistoryIncomplete_ = step.incomplete;
+                    if (step.kind == QuickHistoryStep::Kind::Stopped)
+                        quickHistoryError_ = step.message;
+                    renderQuickSearch();
+                });
         connect(
             workspace_->adapter(), &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString& error) {
@@ -324,11 +323,9 @@ void MainWindow::updateQuickSearch(const QString& query) {
         quickHistoryError_ = tr("History is unavailable while the workspace is recovering.");
     }
     renderQuickSearch();
-    // ui-budget: characters of open editor text one quick search reads across passes.
-    constexpr int editorScanChars = 1024 * 1024;
     if (!empty && editors_ && editors_->count() > 0)
-        QTimer::singleShot(0, this, [this, generation] {
-            scanQuickSearchEditors(generation, 0, 0, editorScanChars);
+        QTimer::singleShot(0, this, [this, generation, scan = std::make_shared<EditorScan>()] {
+            scanQuickSearchEditors(generation, 0, 0, scan);
         });
 }
 
@@ -473,14 +470,12 @@ void MainWindow::updateQuickObjectRows() {
 }
 
 void MainWindow::scanQuickSearchEditors(quint64 generation, int tabIndex, int line,
-                                        int remainingChars) {
+                                        const std::shared_ptr<EditorScan>& scan) {
     if (!quickSearch_ || !quickSearch_->isVisible() || generation != quickSearchGeneration_ ||
         !quickTextFinder_)
         return;
-    int scannedLines = 0;
-    int scannedChars = 0;
-    while (tabIndex < editors_->count() && remainingChars > 0 &&
-           quickEditorRows_.size() < QuickSearchNeedle::limits().editorRows) {
+    scan->beginPass();
+    while (tabIndex < editors_->count() && scan->passHasRoom()) {
         auto* editor = qobject_cast<SqlEditor*>(editors_->widget(tabIndex));
         if (!editor) {
             ++tabIndex;
@@ -498,53 +493,43 @@ void MainWindow::scanQuickSearchEditors(quint64 generation, int tabIndex, int li
             line = 0;
             continue;
         }
-        const int length = static_cast<int>(editor->SendScintilla(
-            QsciScintillaBase::SCI_LINELENGTH, static_cast<unsigned long>(line)));
-        if (length > 8192) {
-            quickEditorIncomplete_ = true;
-            remainingChars -= qMin(length, remainingChars);
-            ++line;
-            continue;
-        }
-        if (length > remainingChars) {
-            quickEditorIncomplete_ = true;
+        const auto offered = scan->offerLine(static_cast<quint64>(editor->SendScintilla(
+            QsciScintillaBase::SCI_LINELENGTH, static_cast<unsigned long>(line))));
+        if (offered == EditorScan::Line::Stop)
             break;
-        }
-        const QString text = editor->text(line);
-        for (const auto& match : quickTextFinder_->findAll(
-                 text, int(QuickSearchNeedle::limits().editorRows - quickEditorRows_.size()))) {
-            const QString id =
-                QStringLiteral("sql:%1:%2").arg(generation).arg(quickEditorMatches_.size());
-            quickEditorMatches_.insert(id, {editor, editor->revision(), line,
-                                            static_cast<int>(match.byteStart),
-                                            static_cast<int>(match.byteLength)});
-            quickEditorRows_.append(
-                {tr("SQL text"), matchSnippet(text, match.start, match.length),
-                 tr("%1 · line %2").arg(editors_->tabText(tabIndex)).arg(line + 1), id,
-                 design::Icon::Code});
-        }
-        if (quickEditorRows_.size() == QuickSearchNeedle::limits().editorRows)
-            quickEditorIncomplete_ = true;
+        if (offered == EditorScan::Line::Read)
+            scan->keepRows(
+                addQuickEditorMatches(generation, tabIndex, editor, line, scan->rowRoom()));
         ++line;
-        remainingChars -= length;
-        scannedChars += length;
-        ++scannedLines;
-        // ui-budget: one event-loop pass reads a bounded slice so typing stays responsive.
-        if (scannedLines >= 80 || scannedChars >= 16384)
-            break;
     }
+    const bool textLeft = tabIndex < editors_->count();
+    const bool continues = textLeft && scan->canRead();
+    if (!continues)
+        scan->finish(textLeft);
+    quickEditorPending_ = continues;
+    quickEditorIncomplete_ = scan->incomplete();
     renderQuickSearch();
-    if (tabIndex < editors_->count() && remainingChars > 0 &&
-        quickEditorRows_.size() < QuickSearchNeedle::limits().editorRows)
-        QTimer::singleShot(0, this, [this, generation, tabIndex, line, remainingChars] {
-            scanQuickSearchEditors(generation, tabIndex, line, remainingChars);
+    if (continues)
+        QTimer::singleShot(0, this, [this, generation, tabIndex, line, scan] {
+            scanQuickSearchEditors(generation, tabIndex, line, scan);
         });
-    else {
-        if (tabIndex < editors_->count())
-            quickEditorIncomplete_ = true;
-        quickEditorPending_ = false;
-        renderQuickSearch();
+}
+
+qsizetype MainWindow::addQuickEditorMatches(quint64 generation, int tabIndex, SqlEditor* editor,
+                                            int line, int limit) {
+    const QString text = editor->text(line);
+    const auto matches = quickTextFinder_->findAll(text, limit);
+    for (const auto& match : matches) {
+        const QString id =
+            QStringLiteral("sql:%1:%2").arg(generation).arg(quickEditorMatches_.size());
+        quickEditorMatches_.insert(id, {editor, editor->revision(), line,
+                                        static_cast<int>(match.byteStart),
+                                        static_cast<int>(match.byteLength)});
+        quickEditorRows_.append({tr("SQL text"), matchSnippet(text, match.start, match.length),
+                                 tr("%1 · line %2").arg(editors_->tabText(tabIndex)).arg(line + 1),
+                                 id, design::Icon::Code});
     }
+    return matches.size();
 }
 
 void MainWindow::refreshQuickSearchIfOpen() {

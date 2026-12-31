@@ -1,4 +1,7 @@
-use choscordb_driver_api::{NosqlEngine, escape_object_part, unescape_object_part};
+use choscordb_driver_api::{
+    NosqlEngine, RecoveryHint, escape_object_part, failure_message, recovery_hint,
+    unescape_object_part,
+};
 use choscordb_sql_language::{NosqlAction, nosql_action};
 use serde_json::Value;
 
@@ -682,4 +685,56 @@ pub fn object_display_identity(object_id: &str, qualified_name: &str) -> (Option
     parts.push(part);
     let schema = parts.first().filter(|_| parts.len() >= 2).cloned();
     (schema, parts.pop().unwrap_or_default())
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ObjectActionGate {
+    pub another_action_active: bool,
+    pub connection_available: bool,
+    pub object_current: bool,
+    pub database_work_active: bool,
+    pub inspection_active: bool,
+    pub object_data_active: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ObjectActionRefusal {
+    Wait(String),
+    Failed(String),
+}
+
+pub fn object_action_refusal(gate: ObjectActionGate) -> Option<ObjectActionRefusal> {
+    use ObjectActionRefusal::{Failed, Wait};
+    if gate.another_action_active {
+        Some(Wait(
+            "Finish the current object action and navigator refresh before trying again.".into(),
+        ))
+    } else if !gate.connection_available {
+        Some(Failed(failure_message(
+            "The selected connection is no longer available",
+            "",
+            RecoveryHint::ReconnectAndRefreshNavigator,
+        )))
+    } else if !gate.object_current {
+        Some(Wait(format!(
+            "The selected object changed. {}",
+            recovery_hint(RecoveryHint::RefreshNavigator)
+        )))
+    } else if gate.database_work_active {
+        Some(Wait(
+            "Finish or cancel active database work and pending edits before changing this object."
+                .into(),
+        ))
+    } else if gate.inspection_active {
+        Some(Wait(
+            "Finish the active object inspection before changing this object.".into(),
+        ))
+    } else if gate.object_data_active {
+        Some(Wait(
+            "Finish or cancel active object data work and pending edits before changing this object."
+                .into(),
+        ))
+    } else {
+        None
+    }
 }

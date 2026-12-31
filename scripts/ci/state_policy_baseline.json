@@ -11,9 +11,6 @@
   "crates/update/src/linux_helper.rs": {
     "ProcessState enum": 1
   },
-  "desktop/app/appearance_controller.h": {
-    "flags": 9
-  },
   "desktop/app/main_window.h": {
     "flags": 22
   },

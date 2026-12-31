@@ -29,6 +29,19 @@ enum class CellKind : uint8_t {
     Deferred,
     InvalidUnicode
 };
+enum class GridEditRefusal : uint8_t {
+    CellClosed,
+    ResultChanged,
+    ValueTooLarge,
+    ValuesTooLarge,
+    OutOfMemory
+};
+struct GridRowDuplicate {
+    bool canInsert = false;
+    std::size_t rows = 0;
+    bool hasPartialValue = false, hasUnloadedValue = false;
+    std::size_t neededBytes = 0, freeBytes = 0;
+};
 enum class GridHistoryAction : uint8_t {
     EditCell,
     SetNull,

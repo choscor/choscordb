@@ -16,6 +16,8 @@ pub enum DocumentIoError {
     TooLarge,
     #[error("Cell files are limited to 64 KiB.")]
     CellTooLarge,
+    #[error("File is not valid UTF-8.")]
+    NotUtf8,
     #[error("Path is not a saved SQL file in the selected directory.")]
     InvalidSavedPath,
     #[error("{}", choscordb_driver_api::disk_failure(.0))]
@@ -165,6 +167,20 @@ pub fn saved_sql_document_identity(path: &Path) -> Result<PathBuf, DocumentIoErr
 
 pub fn read_sql_document(path: &Path) -> Result<Vec<u8>, DocumentIoError> {
     read_open_sql_document(open_regular_candidate(path)?)
+}
+
+fn utf8_document(bytes: Vec<u8>) -> Result<Vec<u8>, DocumentIoError> {
+    String::from_utf8(bytes)
+        .map(String::into_bytes)
+        .map_err(|_| DocumentIoError::NotUtf8)
+}
+
+pub fn open_sql_document(path: &Path) -> Result<Vec<u8>, DocumentIoError> {
+    utf8_document(read_sql_document(path)?)
+}
+
+pub fn open_saved_sql_document(root: &Path, path: &Path) -> Result<Vec<u8>, DocumentIoError> {
+    utf8_document(read_saved_sql_document(root, path)?)
 }
 
 pub fn read_cell_file(path: &Path) -> Result<Vec<u8>, DocumentIoError> {

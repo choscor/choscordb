@@ -19,7 +19,8 @@
 
 namespace choscordb {
 namespace {
-constexpr auto failureMessage = &EngineAdapter::failureMessage;
+using Event = AppearanceSession::Event;
+using bridge_detail::fromRust;
 AppearanceLayout defaultLayout() {
     return AppearanceLayout{};
 }
@@ -50,7 +51,7 @@ AppearanceController::AppearanceController(design::ThemeManager* theme, EngineAd
             &AppearanceController::accessibilityPolicyChanged);
     saveTimer_->setSingleShot(true);
     saveTimer_->setInterval(EngineAdapter::layoutSaveDelayMs());
-    connect(saveTimer_, &QTimer::timeout, this, [this] { submitSave(Request::AutomaticSave); });
+    connect(saveTimer_, &QTimer::timeout, this, [this] { run(session_.step(Event::SaveLayout)); });
     connect(workspace_, &QSplitter::splitterMoved, this, [this] { scheduleSave(); });
     connect(navigator_, &QDockWidget::visibilityChanged, this, [this] { scheduleSave(); });
     connect(sidebar_.panels, &QStackedWidget::currentChanged, this, [this] { scheduleSave(); });
@@ -61,83 +62,47 @@ AppearanceController::AppearanceController(design::ThemeManager* theme, EngineAd
             [this](quint64 token, bool hasSaved, const AppearanceLayout& value) {
                 if (token_ != token)
                     return;
-                const auto request = request_;
                 token_ = 0;
-                request_ = Request::None;
-                if (request == Request::Load || request == Request::Reset) {
-                    defaultSidebar_ = !hasSaved;
-                    persisted_ = hasSaved ? value : defaultLayout();
-                    apply(persisted_, true);
-                    loaded_ = true;
-                    automaticAllowed_ = true;
-                    persistentWarning_.clear();
-                    emit readyChanged(true);
-                    emit resolvedChoicesChanged(persisted_);
-                    emit warningChanged({});
-                } else if (request == Request::Save || request == Request::AutomaticSave) {
-                    if (hasSaved) {
-                        persisted_ = value;
-                        automaticAllowed_ = true;
-                        persistentWarning_.clear();
-                        emit warningChanged({});
-                    }
-                    if (request == Request::Save) {
-                        const bool resetLayout = resetPreview_;
-                        if (resetLayout)
-                            defaultSidebar_ = true;
-                        resetPreview_ = false;
-                        previewing_ = false;
-                        apply(persisted_, resetLayout);
-                    }
-                    if (request == Request::Save)
-                        emit saveFinished(true, tr("Appearance saved."));
-                    if (flushRequested_) {
-                        if (dirty_)
-                            submitSave(Request::AutomaticSave);
-                        else {
-                            flushRequested_ = false;
-                            emit flushReady();
-                        }
-                    } else if (dirty_)
-                        scheduleSave();
-                }
-                if ((request == Request::Load || request == Request::Reset) && flushRequested_) {
-                    flushRequested_ = false;
-                    emit flushReady();
-                }
+                run(session_.replied(hasSaved), value);
             });
     connect(adapter_, &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString& error) {
                 if (token_ != token)
                     return;
-                const auto request = request_;
                 token_ = 0;
-                request_ = Request::None;
-                if (request == Request::Load) {
-                    loaded_ = true;
-                    automaticAllowed_ = false;
-                    emit readyChanged(true);
-                    persistentWarning_ = failureMessage(tr("Could not load the appearance"), error,
-                                                        RecoveryHint::RetryOrResetAppearance);
-                    emit warningChanged(persistentWarning_);
-                } else if (request == Request::Save)
-                    emit saveFinished(false, error);
-                else if (request == Request::Reset)
-                    emit warningChanged(failureMessage(tr("Could not reset the appearance"), error,
-                                                       RecoveryHint::Retry));
-                else if (request == Request::AutomaticSave) {
-                    dirty_ = true;
-                    emit warningChanged(failureMessage(tr("Could not save the layout"), error,
-                                                       RecoveryHint::Retry));
-                }
-                if (flushRequested_) {
-                    flushRequested_ = false;
-                    emit flushFailed(error);
-                }
+                run(session_.failed(error));
             });
-    token_ = nextRequestToken();
-    request_ = Request::Load;
-    adapter_->getAppearanceLayout(token_);
+    run(session_.step(Event::Load));
+}
+
+void AppearanceController::run(const AppearanceSession::Step& step, const AppearanceLayout& reply,
+                               const std::optional<AppearanceLayout>& layout) {
+    if (step.adopt_reply)
+        persisted_ = reply;
+    else if (step.adopt_defaults)
+        persisted_ = defaultLayout();
+    const bool restoresLayout = step.restore == AppearanceSession::Restore::ThemeAndLayout;
+    if (restoresLayout)
+        defaultSidebar_ = step.adopt_defaults || step.save_finished;
+    if (step.restore != AppearanceSession::Restore::Nothing)
+        apply(persisted_, restoresLayout);
+    if (step.ready_changed)
+        emit readyChanged(step.ready);
+    if (step.choices_loaded)
+        emit resolvedChoicesChanged(persisted_);
+    if (step.warning_changed)
+        emit warningChanged(fromRust(step.warning));
+    if (step.save_finished)
+        emit saveFinished(step.saved, fromRust(step.save_message));
+    if (step.timer == AppearanceSession::Timer::Start)
+        saveTimer_->start();
+    else if (step.timer == AppearanceSession::Timer::Stop)
+        saveTimer_->stop();
+    submit(step.submit, layout);
+    if (step.flush == AppearanceSession::Flush::Ready)
+        emit flushReady();
+    else if (step.flush == AppearanceSession::Flush::Failed)
+        emit flushFailed(fromRust(step.flush_error));
 }
 
 bool AppearanceController::forcedContrast() const {
@@ -156,10 +121,9 @@ AppearanceLayout AppearanceController::current() const {
     result.navigatorWidth = static_cast<quint32>(
         std::max(navigator_->width(), design::layoutMetrics().minimumNavigatorWidth));
     const auto sizes = workspace_->sizes();
-    const int total = sizes.size() >= 2 ? sizes[0] + sizes[1] : 0;
-    if (total > 0)
-        result.editorResultsSplit =
-            static_cast<quint16>(std::clamp((sizes[0] * 1000 + total / 2) / total, 100, 900));
+    if (sizes.size() >= 2)
+        result.editorResultsSplit = appearance_editor_split(quint32(sizes[0]), quint32(sizes[1]),
+                                                            result.editorResultsSplit);
     result.navigatorVisible = sidebar_.visible->isChecked();
     result.sidebarTab = static_cast<quint8>(sidebar_.panels->currentIndex());
     result.resultColumnWidths = columnWidths_->user;
@@ -179,80 +143,33 @@ AppearanceLayout AppearanceController::current() const {
     return result;
 }
 bool AppearanceController::preview(const QString& mode) {
-    if (!EngineAdapter::appearanceThemeValid(mode)) {
-        emit warningChanged(tr("Choose System, Light, or Dark."));
-        return false;
-    }
-    if (!loaded_ || request_ == Request::Load || request_ == Request::Reset) {
-        emit warningChanged(tr("Appearance is still loading."));
-        return false;
-    }
-    if (!canSave()) {
-        emit warningChanged(persistentWarning_);
-        return false;
-    }
-    if (saveTimer_->isActive()) {
-        saveTimer_->stop();
-        dirty_ = true;
-    }
-    previewing_ = true;
-    theme_->setMode(themeMode(mode));
-    emit warningChanged(resetPreview_ ? QString{} : persistentWarning_);
-    return true;
+    const auto step = session_.preview(mode);
+    if (step.accepted)
+        theme_->setMode(themeMode(mode));
+    run(step);
+    return step.accepted;
 }
 void AppearanceController::cancelPreview() {
-    resetPreview_ = false;
-    apply(persisted_, false);
-    emit warningChanged(persistentWarning_);
-    emit readyChanged(loaded_);
-    previewing_ = false;
-    if (dirty_)
-        scheduleSave();
+    run(session_.step(Event::CancelPreview));
 }
 void AppearanceController::applyPreview() {
-    if (!canSave()) {
-        emit saveFinished(false,
-                          persistentWarning_.isEmpty()
-                              ? EngineAdapter::recoveryHint(RecoveryHint::RetryAppearanceBeforeSave)
-                              : persistentWarning_);
-        return;
-    }
-    if (token_) {
-        emit saveFinished(false, tr("The layout is still being saved. %1")
-                                     .arg(EngineAdapter::recoveryHint(RecoveryHint::Retry)));
-        return;
-    }
-    dirty_ = false;
-    saveTimer_->stop();
-    submitSave(Request::Save);
+    run(session_.step(Event::ApplyPreview));
 }
 void AppearanceController::stageReset() {
-    if (!loaded_ || token_) {
-        emit warningChanged(tr("Appearance settings are still loading or saving. %1")
-                                .arg(EngineAdapter::recoveryHint(RecoveryHint::Retry)));
-        return;
+    const auto step = session_.step(Event::PreviewReset);
+    if (step.accepted) {
+        theme_->setMode(design::ThemeMode::System);
+        emit resolvedChoicesChanged(current());
     }
-    saveTimer_->stop();
-    resetPreview_ = true;
-    previewing_ = true;
-    theme_->setMode(design::ThemeMode::System);
-    emit resolvedChoicesChanged(current());
-    emit warningChanged({});
-    emit readyChanged(true);
+    run(step);
 }
 void AppearanceController::reset() {
-    if (token_)
-        return;
-    previewing_ = false;
-    token_ = nextRequestToken();
-    request_ = Request::Reset;
-    adapter_->resetAppearanceLayout(token_);
+    run(session_.step(Event::Reset));
 }
 void AppearanceController::resetLayout() {
-    if (!canSave() || token_ || previewing_) {
-        if (previewing_)
-            emit warningChanged(
-                tr("Apply or cancel the appearance preview before resetting layout."));
+    const auto step = session_.step(Event::ResetLayout);
+    if (!step.accepted) {
+        run(step);
         return;
     }
     auto value = current();
@@ -273,15 +190,10 @@ void AppearanceController::resetLayout() {
     value.hasScreenName = false;
     value.screenName.clear();
     apply(value, true);
-    dirty_ = false;
-    submitSave(Request::AutomaticSave, value);
+    run(step, {}, value);
 }
 void AppearanceController::retry() {
-    if (token_)
-        return;
-    token_ = nextRequestToken();
-    request_ = Request::Load;
-    adapter_->getAppearanceLayout(token_);
+    run(session_.step(Event::Load));
 }
 void AppearanceController::apply(const AppearanceLayout& value, bool includeLayout) {
     applying_ = true;
@@ -315,42 +227,35 @@ void AppearanceController::apply(const AppearanceLayout& value, bool includeLayo
     applying_ = false;
 }
 void AppearanceController::scheduleSave() {
-    if (!loaded_ || !automaticAllowed_ || applying_ || previewing_)
-        return;
-    dirty_ = true;
-    if (request_ == Request::None)
-        saveTimer_->start();
+    if (!applying_)
+        run(session_.step(Event::LayoutChanged));
 }
-void AppearanceController::submitSave(Request request,
-                                      const std::optional<AppearanceLayout>& layout) {
-    if (!loaded_ || token_)
+void AppearanceController::submit(AppearanceSession::Request request,
+                                  const std::optional<AppearanceLayout>& layout) {
+    if (request == AppearanceSession::Request::None)
         return;
     token_ = nextRequestToken();
-    request_ = request;
-    if (request == Request::AutomaticSave)
-        dirty_ = false;
-    auto value = layout.value_or(current());
-    if (request == Request::Save && resetPreview_) {
-        const auto selectedTheme = value.theme;
-        value = defaultLayout();
-        value.theme = selectedTheme;
-    }
-    if (!adapter_->setAppearanceLayout(value, token_)) {
-        token_ = 0;
-        request_ = Request::None;
+    if (request == AppearanceSession::Request::Load) {
+        adapter_->getAppearanceLayout(token_);
+    } else if (request == AppearanceSession::Request::Reset) {
+        adapter_->resetAppearanceLayout(token_);
+    } else {
+        auto value = layout.value_or(current());
+        if (session_.status().saves_defaults) {
+            const auto selectedTheme = value.theme;
+            value = defaultLayout();
+            value.theme = selectedTheme;
+        }
+        adapter_->setAppearanceLayout(value, token_);
     }
 }
 bool AppearanceController::flush() {
-    if (previewing_)
-        cancelPreview();
-    if (!token_ && !dirty_ && !saveTimer_->isActive())
-        return true;
-    flushRequested_ = true;
-    if (request_ == Request::None && (dirty_ || saveTimer_->isActive())) {
-        saveTimer_->stop();
-        submitSave(Request::AutomaticSave);
-    }
-    return false;
+    auto step = session_.step(Event::Flush);
+    const bool ready = step.flush == AppearanceSession::Flush::Ready;
+    if (ready)
+        step.flush = AppearanceSession::Flush::Waiting;
+    run(step);
+    return ready;
 }
 bool AppearanceController::eventFilter(QObject* watched, QEvent* event) {
     if (defaultSidebar_ && watched == window_ && event->type() == QEvent::MouseButtonPress) {
@@ -361,8 +266,8 @@ bool AppearanceController::eventFilter(QObject* watched, QEvent* event) {
             mouse->position().x() <= dock.right() + design::spacing(design::Spacing::Four))
             defaultSidebar_ = false;
     }
-    if (defaultSidebar_ && loaded_ && !applying_ && !sidebarResizePending_ && watched == window_ &&
-        event->type() == QEvent::Resize) {
+    if (defaultSidebar_ && isReady() && !applying_ && !sidebarResizePending_ &&
+        watched == window_ && event->type() == QEvent::Resize) {
         sidebarResizePending_ = true;
         QTimer::singleShot(0, this, [this] {
             sidebarResizePending_ = false;

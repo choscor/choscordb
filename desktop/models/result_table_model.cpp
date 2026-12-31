@@ -62,10 +62,6 @@ QString valueText(const Cell& cell) {
         },
         cell);
 }
-QString editBudgetError() {
-    return ResultTableModel::tr("This value exceeds the remaining edit memory budget. Shorten the "
-                                "value or discard other staged edits.");
-}
 QString displayText(const Cell& cell) {
     const auto* fallback = std::get_if<FallbackText>(&cell);
     const auto* value = fallback ? &fallback->text : std::get_if<QString>(&cell);
@@ -541,7 +537,7 @@ bool ResultTableModel::setData(const QModelIndex& index, const QVariant& value, 
             cellMetadata_[index.column()].nullable == true) {
             if (setNull(index))
                 return true;
-            emit cellEditRejected(editBudgetError());
+            emit cellEditRejected(EngineAdapter::gridEditRefusal(GridEditRefusal::ValueTooLarge));
         }
         return false;
     }
@@ -568,15 +564,14 @@ ResultTableModel::CellEditEvaluation
 ResultTableModel::evaluateCellEdit(const CellEditSnapshot& snapshot) {
     CellEditEvaluation result;
     if (!snapshot.eligible) {
-        result.error =
-            tr("This cell is no longer editable. Close the editor and reopen an eligible cell.");
+        result.error = EngineAdapter::gridEditRefusal(GridEditRefusal::CellClosed);
         return result;
     }
     AllocationCounter preflight{snapshot.byteBudget};
     if (!preflight.add(sizeof(Cell)) || !preflight.add(QtHeaderBytes) ||
         !preflight.add(std::size_t(snapshot.text.size()) + 1, sizeof(QChar))) {
         result.state = CellEditState::ResourceRefused;
-        result.error = editBudgetError();
+        result.error = EngineAdapter::gridEditRefusal(GridEditRefusal::ValueTooLarge);
         return result;
     }
     try {
@@ -584,8 +579,7 @@ ResultTableModel::evaluateCellEdit(const CellEditSnapshot& snapshot) {
                                                          snapshot.text, &result.error);
     } catch (const std::bad_alloc&) {
         result.state = CellEditState::ResourceRefused;
-        result.error =
-            tr("There is not enough memory to edit this value. Shorten the value and try again.");
+        result.error = EngineAdapter::gridEditRefusal(GridEditRefusal::OutOfMemory);
         return result;
     }
     result.state = result.value ? CellEditState::Ready : CellEditState::TypeRejected;
@@ -598,8 +592,7 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
         return evaluation;
     if (!evaluation.value || index.model() != this || !(flags(index) & Qt::ItemIsEditable)) {
         evaluation.state = CellEditState::Ineligible;
-        evaluation.error =
-            tr("This cell is no longer editable. Close the editor and reopen an eligible cell.");
+        evaluation.error = EngineAdapter::gridEditRefusal(GridEditRefusal::CellClosed);
         return evaluation;
     }
     AllocationCounter charge{byteBudget_ - residentBytes_ -
@@ -620,7 +613,7 @@ ResultTableModel::stageCellEdit(const QModelIndex& index, CellEditEvaluation eva
                           *evaluation.value);
     if (!fits) {
         evaluation.state = CellEditState::ResourceRefused;
-        evaluation.error = editBudgetError();
+        evaluation.error = EngineAdapter::gridEditRefusal(GridEditRefusal::ValueTooLarge);
         return evaluation;
     }
     evaluation.bytes = charge.bytes;
@@ -766,27 +759,32 @@ bool ResultTableModel::duplicateRow(int row, QString* error) {
 bool ResultTableModel::duplicateRow(int row, const std::vector<bool>& copyable, QString* error) {
     if (error)
         error->clear();
-    const auto fail = [error](const QString& message) {
+    GridRowDuplicate facts;
+    const auto refused = [&] {
+        const auto message = EngineAdapter::gridRowDuplicateError(facts);
         if (error)
             *error = message;
-        return false;
+        return !message.isEmpty();
     };
-    if (!canInsert_ || row < 0 || row >= rowCount() || copyable.size() != columns_.size())
-        return fail(tr("This result cannot insert a duplicate row."));
-    if (const auto full = EngineAdapter::gridRowInsertError(qsizetype(rows_.size()));
-        !full.isEmpty())
-        return fail(full);
-    if (std::any_of(rows_[row].begin(), rows_[row].end(),
-                    [this](const Cell& value) { return cellPolicy(value).blocksRowDuplicate; }))
-        return fail(tr("Rows with fallback or unavailable values cannot be duplicated."));
+    facts.canInsert =
+        canInsert_ && row >= 0 && row < rowCount() && copyable.size() == columns_.size();
+    facts.rows = rows_.size();
+    if (refused())
+        return false;
+    for (std::size_t column = 0; column < columns_.size(); ++column) {
+        const auto& policy = cellPolicy(rows_[row][column]);
+        facts.hasPartialValue |= policy.blocksRowDuplicate;
+        facts.hasUnloadedValue |=
+            insertEditable_[column] && copyable[column] && policy.duplicateRequiresLoad;
+    }
+    if (refused())
+        return false;
     Row duplicate(columns_.size());
     std::vector<std::pair<std::size_t, CellEdit>> copied;
     auto bytes = insertedRowBytes(columns_.size());
     for (size_t column = 0; column < columns_.size(); ++column) {
         if (!insertEditable_[column] || !copyable[column])
             continue;
-        if (cellPolicy(rows_[row][column]).duplicateRequiresLoad)
-            return fail(tr("Load a complete value before duplicating this row."));
         duplicate[column] = rows_[row][column];
         const auto* source = edit(row, column);
         auto expression = source ? source->expression : QString();
@@ -797,8 +795,10 @@ bool ResultTableModel::duplicateRow(int row, const std::vector<bool>& copyable, 
                                              cellFilterable(row, static_cast<int>(column)),
                                              std::move(expression)});
     }
-    if (bytes > byteBudget_ - residentBytes_ - stagedBytes_)
-        return fail(tr("Duplicating this row would exceed the result grid memory limit."));
+    facts.neededBytes = bytes;
+    facts.freeBytes = byteBudget_ - residentBytes_ - stagedBytes_;
+    if (refused())
+        return false;
     beginInsertRows({}, rowCount(), rowCount());
     for (auto& [column, edit] : copied)
         edits_.emplace(cellKey(rows_.size(), column), std::move(edit));
