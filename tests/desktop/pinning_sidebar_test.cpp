@@ -115,7 +115,7 @@ class PinningSidebarTest final : public QObject {
             {column,
              {"key-id", "object_1_pkey", "public.object_1.object_1_pkey", "key", false},
              {"index-id", "object_1_idx", "public.object_1.object_1_idx", "index", false}}));
-        QTest::qWait(200);
+        QTRY_COMPARE(pinnedModel->rowCount(), 2);
         QVERIFY(pinnedModel->setResolved(PinStore::identityKey(tablePin), table));
         const auto root = pinnedModel->index(0, 0);
         {
