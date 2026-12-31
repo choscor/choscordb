@@ -491,8 +491,8 @@ class ObjectExplorerTest final : public QObject {
                      .fill);
         auto* placeholder = explorer.findChild<QLabel*>("objectPlaceholder");
         QVERIFY(placeholder && placeholder->isVisible());
-        QCOMPARE(placeholder->text(), QString("Connection lost.\nReconnect to load this object."));
-        QVERIFY(!status->text().contains("Connection lost"));
+        QCOMPARE(placeholder->text(), QString("Not connected.\nReconnect to load this object."));
+        QVERIFY(!status->text().contains("Not connected"));
         auto* pages = explorer.findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(pages && !pages->isVisible());
         explorer.resize(900, 420);
@@ -527,12 +527,12 @@ class ObjectExplorerTest final : public QObject {
         explorer.restoreObject(std::nullopt, R"(["main","lost"])", "lost", "table");
         explorer.selectPane(0);
         auto* placeholder = explorer.findChild<QLabel*>("objectPlaceholder");
-        QCOMPARE(placeholder->text(), QString("Connection lost.\nReconnect to load this object."));
+        QCOMPARE(placeholder->text(), QString("Not connected.\nReconnect to load this object."));
         explorer.selectPane(4);
         QCOMPARE(explorer.paneIndex(), 4);
-        QCOMPARE(placeholder->text(), QString("Connection lost.\nReconnect to load the diagram."));
+        QCOMPARE(placeholder->text(), QString("Not connected.\nReconnect to load the diagram."));
         explorer.selectPane(1);
-        QCOMPARE(placeholder->text(), QString("Connection lost.\nReconnect to load this object."));
+        QCOMPARE(placeholder->text(), QString("Not connected.\nReconnect to load this object."));
     }
     void actionsBelongToContextualHeaderAndStatusToFooter() {
         EngineAdapter adapter;

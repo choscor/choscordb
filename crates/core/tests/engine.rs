@@ -488,7 +488,7 @@ fn a_failed_import_into_a_new_table_drops_the_new_table_and_names_the_row() {
         matches!(e, Event::TableImportFailed { .. })
     });
     assert!(
-        matches!(&event, Event::TableImportFailed { row: Some(2), error, .. } if error.message == "value too long"),
+        matches!(&event, Event::TableImportFailed { row: Some(2), error, .. } if error.message == "value too long. No rows were saved."),
         "{event:?}"
     );
     assert_eq!(

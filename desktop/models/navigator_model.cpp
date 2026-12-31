@@ -638,7 +638,9 @@ void NavigatorModel::refresh(const QModelIndex& index) {
 }
 bool NavigatorModel::refreshObject(quint64 connection, const QString& objectId) {
     auto* value = find(connection, objectId);
-    if (!value || !value->object.hasChildren)
+    while (value && !value->object.hasChildren)
+        value = value->parent;
+    if (!value)
         return false;
     refresh(indexFor(value));
     return true;

@@ -465,7 +465,7 @@ void ModernUiTest::operationFailureRemainsRedAfterDisconnectCleanup() {
              choscordb::design::composite(
                  choscordb::design::resolvedThemeForWidget(window).colors.dangerTint,
                  choscordb::design::resolvedThemeForWidget(window).colors.base));
-    QVERIFY(footer->toolTip().contains("Failed. Check the connection and retry."));
+    QVERIFY(footer->toolTip().contains("Failed. Reconnect, then try again."));
     QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")
                 ->toPlainText()
                 .contains("[Code: 08006]"));
@@ -553,7 +553,7 @@ void ModernUiTest::embeddedDataFailureRemainsVisibleAfterDisconnectCleanup() {
              choscordb::design::composite(
                  choscordb::design::resolvedThemeForWidget(window).colors.dangerTint,
                  choscordb::design::resolvedThemeForWidget(window).colors.base));
-    QVERIFY(footer->toolTip().contains("Failed. Check the connection and retry."));
+    QVERIFY(footer->toolTip().contains("Failed. Reconnect, then try again."));
     QVERIFY(explorer->findChild<QPlainTextEdit*>("objectDataMessages")
                 ->toPlainText()
                 .contains("Data connection closed"));

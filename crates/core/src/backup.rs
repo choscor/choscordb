@@ -121,7 +121,7 @@ const POSTGRES_RESTORE: &[BackupOption] = &[
         "clean",
         "Drop objects before they are created",
         false,
-        "--clean",
+        "--clean --if-exists",
         "",
     ),
     option(
@@ -357,6 +357,12 @@ pub struct BackupRequest {
     staged: Option<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupField {
+    File,
+    ToolFolder,
+}
+
 impl BackupRequest {
     pub fn new(
         direction: BackupDirection,
@@ -364,24 +370,57 @@ impl BackupRequest {
         tool_folder: &str,
         selected: &[String],
     ) -> Result<Self, String> {
-        let file = PathBuf::from(file.trim());
-        if file.as_os_str().is_empty() {
-            return Err(format!("Choose a {} file.", direction.noun()));
+        let request = Self::unchecked(direction, file, tool_folder, selected);
+        match request.path_problem() {
+            Some((_, message)) => Err(message),
+            None => Ok(request),
         }
-        if !file.is_absolute() {
-            return Err("Enter the full path of the file.".to_owned());
-        }
-        let tool_folder = match tool_folder.trim() {
-            "" => None,
-            folder if Path::new(folder).is_absolute() => Some(PathBuf::from(folder)),
-            _ => return Err("Enter the full path of the tool folder.".to_owned()),
-        };
-        Ok(Self {
+    }
+
+    fn unchecked(
+        direction: BackupDirection,
+        file: &str,
+        tool_folder: &str,
+        selected: &[String],
+    ) -> Self {
+        Self {
             direction,
-            file,
-            tool_folder,
+            file: PathBuf::from(file.trim()),
+            tool_folder: Some(tool_folder.trim())
+                .filter(|folder| !folder.is_empty())
+                .map(PathBuf::from),
             selected: selected.to_vec(),
             staged: None,
+        }
+    }
+
+    fn path_problem(&self) -> Option<(BackupField, String)> {
+        let file = |message: String| Some((BackupField::File, message));
+        if self.file.as_os_str().is_empty() {
+            return file(format!("Choose a {} file.", self.direction.noun()));
+        }
+        if !self.file.is_absolute() {
+            return file("Enter the full path of the file.".to_owned());
+        }
+        let folder = self.tool_folder.as_ref();
+        folder.filter(|folder| !folder.is_absolute()).map(|_| {
+            (
+                BackupField::ToolFolder,
+                "Enter the full path of the tool folder.".to_owned(),
+            )
+        })
+    }
+
+    pub fn problem(
+        direction: BackupDirection,
+        file: &str,
+        tool_folder: &str,
+    ) -> Option<(BackupField, String)> {
+        let request = Self::unchecked(direction, file, tool_folder, &[]);
+        request.path_problem().or_else(|| {
+            check_file(&request)
+                .err()
+                .map(|message| (BackupField::File, message))
         })
     }
 
@@ -497,7 +536,7 @@ fn flags(table: &[BackupOption], chosen: &[BackupOption]) -> Vec<String> {
                 option.off
             }
         })
-        .filter(|flag| !flag.is_empty())
+        .flat_map(str::split_whitespace)
         .map(str::to_owned)
         .collect()
 }
@@ -711,11 +750,41 @@ impl ToolCommand {
         self.error_prefix
             .is_some_and(|prefix| line.starts_with(prefix))
     }
+    pub fn failure_cause<'a>(&self, line: &'a str) -> Option<&'a str> {
+        if self.reports_error(line) {
+            return Some(line.trim());
+        }
+        let said = line.trim().strip_prefix(&self.name())?.strip_prefix(':')?;
+        let said = said.trim_start();
+        ["error: ", "fatal: ", "Error: ", "Got error: "]
+            .into_iter()
+            .find_map(|label| said.strip_prefix(label))
+    }
+    pub fn failure_detail<'a>(&self, line: &'a str) -> Option<&'a str> {
+        let said = line.trim().strip_prefix(&self.name())?;
+        said.strip_prefix(": detail: ")
+    }
     pub fn name(&self) -> String {
         self.program
             .file_stem()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
+}
+
+pub fn backup_next_step(failure: &str) -> Option<&'static str> {
+    [
+        (
+            "server version mismatch",
+            "Choose a tool folder with client tools that are as new as the server.",
+        ),
+        (
+            "already exists",
+            "Turn on “Drop objects before they are created” to replace the objects.",
+        ),
+    ]
+    .into_iter()
+    .find(|(marker, _)| failure.starts_with("pg_") && failure.contains(marker))
+    .map(|(_, step)| step)
 }
 
 fn shell_word(word: &str) -> String {
@@ -1109,6 +1178,10 @@ pub fn backup_output_line(line: &[u8]) -> String {
 
 pub fn kept_copy(file: &Path) -> String {
     format!("The database before the restore is in {}.", file.display())
+}
+
+pub fn saved_as(file: &Path) -> String {
+    format!("Saved the backup as {}.", file.display())
 }
 
 pub fn saved_without(left_out: &[String]) -> String {

@@ -123,7 +123,7 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
     mappingFields_->setAutoFillBackground(false);
     mappingForm_ = new QFormLayout(mappingFields_);
     design::DialogSections::configureForm(mappingForm_);
-    review->addWidget(mappingScroll, 1);
+    review->addWidget(mappingScroll, 3);
 
     review->addWidget(createDescription(tr("SQL to execute for each row"), body));
     sqlPreview_->setObjectName("tableImportSql");
@@ -215,7 +215,8 @@ void TableImportDialog::refreshPreview() {
     }
     design::fitColumnsToContents(*preview_);
     previewSummary_->setText(
-        tr("Preview: %1").arg(EngineAdapter::counted(quint64(preview.rowCount), tr("row"))));
+        tr("Preview of the first %1.")
+            .arg(EngineAdapter::counted(quint64(preview.rowCount), tr("row"))));
     rebuildMapping();
     updateActions();
 }
@@ -240,6 +241,7 @@ void TableImportDialog::rebuildMapping() {
             mapping_.push_back(row);
         }
         updateReview();
+        followInputs();
         return;
     }
     for (qsizetype index = 0; index < fileColumns_.size(); ++index) {
@@ -258,6 +260,7 @@ void TableImportDialog::rebuildMapping() {
         mapping_.push_back(row);
     }
     updateReview();
+    followInputs();
 }
 void TableImportDialog::updateReview() {
     const auto review = EngineAdapter::tableImportReview(request(), qualifiedName_, tableColumns_,
@@ -273,6 +276,9 @@ QList<QWidget*> TableImportDialog::inputs() const {
 }
 bool TableImportDialog::canStart() const {
     return !fileColumns_.isEmpty() && (!base_.existing || !tableColumns_.isEmpty());
+}
+RecoveryHint TableImportDialog::recovery() const {
+    return RecoveryHint::CorrectImport;
 }
 void TableImportDialog::updateActions() {
     const bool csv = format_->currentData(CsvOptionsRole).toBool();

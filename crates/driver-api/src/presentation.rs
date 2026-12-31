@@ -123,16 +123,22 @@ pub fn failure_message(failure: &str, detail: &str, hint: RecoveryHint) -> Strin
     } else {
         format!("{failure}: {detail}")
     };
-    let hint = recovery_hint(hint);
-    let hinted = reason.ends_with(&format!(". {}", hint.trim_end_matches('.')));
-    if hinted || gives_next_step(&reason) {
+    if has_hint(&reason) || gives_next_step(&reason) {
         format!("{reason}.")
     } else {
-        format!("{reason}. {hint}")
+        format!("{reason}. {}", recovery_hint(hint))
     }
 }
 
-const NEXT_STEP_OPENINGS: [&str; 15] = [
+fn has_hint(reason: &str) -> bool {
+    RecoveryHint::ALL.into_iter().any(|hint| {
+        reason
+            .strip_suffix(recovery_hint(hint).trim_end_matches('.'))
+            .is_some_and(|before| before.ends_with(". "))
+    })
+}
+
+const NEXT_STEP_OPENINGS: [&str; 16] = [
     "Ask ",
     "Check that ",
     "Check the ",
@@ -147,6 +153,7 @@ const NEXT_STEP_OPENINGS: [&str; 15] = [
     "Run ",
     "Split the ",
     "Turn off ",
+    "Turn on ",
     "Use ",
 ];
 
@@ -156,6 +163,13 @@ fn gives_next_step(reason: &str) -> bool {
             .iter()
             .any(|opening| last.starts_with(opening))
     })
+}
+
+pub fn message_with_note(message: &str, note: &str) -> String {
+    match message.rsplit_once(". ") {
+        Some((cause, step)) if gives_next_step(message) => format!("{cause}. {note} {step}"),
+        _ => format!("{message} {note}"),
+    }
 }
 
 pub fn detail_or<'a>(detail: &'a str, default: &'a str) -> &'a str {

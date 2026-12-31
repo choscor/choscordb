@@ -192,10 +192,30 @@ void QueryWorkspace::updateShortcutToolTips() {
     };
     describe(GridCommand::RowPanel, widgets_.rowPanelToggle,
              gridLabel(static_cast<std::size_t>(GridCommand::RowPanel)));
-    describeStep(GridCommand::Undo, widgets_.undoEdit, model_->undoLabel());
+    describeStep(GridCommand::Undo, widgets_.undoEdit,
+                 model_->undoLabel().isEmpty() && canUndoAppliedEdits()
+                     ? tr("Undo applied changes…")
+                     : model_->undoLabel());
     describeStep(GridCommand::Redo, widgets_.redoEdit, model_->redoLabel());
 }
+void QueryWorkspace::showAddedRow() {
+    const int row = model_->rowCount() - 1;
+    int column = 0;
+    while (column + 1 < model_->columnCount() &&
+           (widgets_.grid->isColumnHidden(column) ||
+            !model_->flags(model_->index(row, column)).testFlag(Qt::ItemIsEditable)))
+        ++column;
+    const auto added = model_->index(row, column);
+    widgets_.grid->setCurrentIndex(added);
+    widgets_.grid->scrollTo(added);
+    widgets_.grid->setFocus(Qt::OtherFocusReason);
+}
 void QueryWorkspace::replayGridEdit(GridCommand command) {
+    if (command == GridCommand::Undo && model_->undoLabel().isEmpty()) {
+        if (canUndoAppliedEdits())
+            undoAppliedEdits();
+        return;
+    }
     const auto target = command == GridCommand::Undo ? model_->undoEdit() : model_->redoEdit();
     if (!model_->hasPendingEdits() &&
         EngineAdapter::gridEditTransition(gridEdit_, GridEditEvent::Discard).allowed)
@@ -279,7 +299,8 @@ void QueryWorkspace::runGridCommand(GridCommand command) {
     const auto* selection = widgets_.grid->selectionModel();
     switch (command) {
     case GridCommand::AddRow:
-        model_->addRow();
+        if (model_->addRow())
+            showAddedRow();
         break;
     case GridCommand::DuplicateRow:
         duplicateRow(target);

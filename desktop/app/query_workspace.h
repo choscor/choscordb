@@ -2,6 +2,7 @@
 #include "bridge/engine_adapter.h"
 #include "bridge/query_parameters.h"
 #include "bridge/run_all_state.h"
+#include "design_system/toast_region/toast_region.h"
 #include "models/result_table_model.h"
 #include "models/shortcut_catalog.h"
 #include <QHash>
@@ -131,12 +132,16 @@ class QueryWorkspace final : public QObject {
     void setDriverForConnection(quint64 connection, const QString& driver) {
         connectionDrivers_.insert(connection, driver);
     }
+    void setProfileForConnection(quint64 connection, const QString& profileId) {
+        connectionProfiles_.insert(connection, profileId);
+    }
     bool confirmShutdown();
     void beginShutdown();
     void cancelShutdown();
     void shutdown();
     std::optional<quint64> connectSqlite(const QString& path);
-    std::optional<quint64> connectSavedProfile(const SavedProfile& profile);
+    std::optional<quint64> connectSavedProfile(const SavedProfile& profile,
+                                               const ProfileSecretDrafts& secrets = {});
     std::optional<SavedProfile> connectionSource(quint64 connection) const;
     void refreshProfileTag(const SavedProfile& profile);
     bool switchDatabase(quint64 connection, const SavedProfile& profile);
@@ -285,16 +290,23 @@ class QueryWorkspace final : public QObject {
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
     void applyStagedEdits(EditsResolved done = {});
+    struct AppliedEdits {
+        GridEditReview change, undo;
+        quint64 connection = 0, revision = 0;
+    };
     void declineGridEdit();
-    void confirmReviewedEdits(const GridEditReview& review, const std::function<bool()>& current,
-                              quint64 connection, quint64 revision);
-    void applyReviewedEdits(const GridEditReview& review, quint64 connection, quint64 revision);
+    void confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
+                              const std::function<bool()>& current);
+    void applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits);
+    void undoAppliedEdits();
+    [[nodiscard]] bool canUndoAppliedEdits() const;
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);
     void loadResultPage(bool next);
     void setupGridCommands();
     void updateGridActions();
     void updateShortcutToolTips();
+    void showAddedRow();
     void replayGridEdit(GridCommand command);
     QAction* gridAction(GridCommand command) const;
     QString gridBlockedReason(GridCommand command) const;
@@ -392,6 +404,8 @@ class QueryWorkspace final : public QObject {
     void requestCopyChunk();
     void handleCopyEvent(const BridgeEvent& event);
     void failCopy(const QString& error);
+    void settleGridEdit(const BridgeEvent& e, bool applied);
+    ToastAction offerEditUndo();
     void handleEvent(const BridgeEvent& event);
     void takeCellMetadata(const BridgeEvent& event, bool loaded);
     void showPage(const BridgeEvent& page, ResultTableModel::PreparedPage prepared);
@@ -411,7 +425,7 @@ class QueryWorkspace final : public QObject {
     void message(const QString& text);
     void reportFailure(const QString& failure, const QString& detail, RecoveryHint hint);
     void reportBlocked(const QString& reason);
-    void reportDone(const QString& title, const QString& detail);
+    void reportDone(const QString& title, const QString& detail, const ToastAction& action = {});
     void clearReport();
     void showQueryFailure(const BridgeEvent& event, const QString& failure);
     void showRefreshFailure(const QString& reason);
@@ -530,6 +544,7 @@ class QueryWorkspace final : public QObject {
     quint64 editPolicyGeneration_ = 0, editabilityJobToken_ = 0;
     bool editabilityPlanning_ = false, editApplied_ = false;
     EditsResolved editDone_;
+    std::shared_ptr<AppliedEdits> applyingEdits_, appliedEdits_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;
@@ -537,6 +552,7 @@ class QueryWorkspace final : public QObject {
     QHash<quint64, QString> pendingConnections_;
     QHash<QPair<quint64, quint64>, QString> valueSaves_;
     QList<LiveConnection> liveConnections_;
+    QString backupToolFolder_;
     QHash<quint64, QString> connectionProfiles_;
     QHash<quint64, SavedProfile> connectionSources_;
     struct DatabaseSwitch {

@@ -49,10 +49,9 @@
   },
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
-    "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 217,
+    "execute lines": 213,
     "resolve_options lines": 95,
-    "start lines": 116
+    "start lines": 114
   },
   "crates/core/src/quick_filter.rs": {
     "compose lines": 63,
@@ -342,7 +341,7 @@
   },
   "desktop/app/main_window.cpp": {
     "MainWindow::addEditor lines": 74,
-    "MainWindow::makeObjectExplorer lines": 113,
+    "MainWindow::makeObjectExplorer lines": 103,
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
@@ -355,7 +354,7 @@
     "MainWindow::arrangeMenus lines": 108
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 302
+    "MainWindow::connectNavigator lines": 301
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 118,
@@ -378,7 +377,7 @@
     "MainWindow::buildUi lines": 622
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 425
+    "MainWindow::connectWorkspace lines": 412
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 110,
@@ -386,7 +385,7 @@
     "NavigatorController::populateContextMenu lines": 280
   },
   "desktop/app/object_data_workspace.cpp": {
-    "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 153
   },
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 221,
@@ -409,7 +408,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 346,
+    "QueryWorkspace::handleEvent lines": 309,
     "QueryWorkspace::showPage lines": 63
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -421,7 +420,7 @@
     "NativeUpdater::NativeUpdater lines": 80
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 206
+    "EngineAdapter::EngineAdapter lines": 202
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150

@@ -3,7 +3,8 @@ use choscordb_core::ReviewedEdits;
 use choscordb_driver_api::{
     ConnectionId, EditBatch, GridCellExpression, GridEditColumn, GridEditDriver, GridEditError,
     GridEditPlan, GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind,
-    SetValueOutcome, grid_edit_history, grid_editability, grid_set_value, plan_grid_edits,
+    SetValueOutcome, grid_edit_history, grid_editability, grid_set_value, grid_undo_request,
+    plan_grid_edits,
 };
 use choscordb_sql_language::{
     SqlDialect, nosql_editability, nosql_set_value, nosql_temporal_kind, plan_nosql_edits,
@@ -247,6 +248,19 @@ fn planned<D>(
     Ok((history, plan))
 }
 
+fn undo_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
+    match Editor::of(&source.driver)? {
+        Editor::Relational(driver) => {
+            let request = grid_undo_request(&request(driver, source)?)?;
+            planned(&request, SqlDialect::Standard, plan_grid_edits(&request))
+        }
+        Editor::Nosql(engine) => {
+            let request = grid_undo_request(&request(engine, source)?)?;
+            planned(&request, engine.into(), plan_nosql_edits(&request))
+        }
+    }
+}
+
 fn edit_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
     match Editor::of(&source.driver)? {
         Editor::Relational(driver) => {
@@ -302,6 +316,19 @@ pub fn review_grid_edits(
     let reviewed = edit_plan(source)
         .map(|(history, plan)| {
             ReviewedEdits::new(plan, history, crate::unpack(connection), revision)
+        })
+        .map_err(|error| error.to_string());
+    Box::new(RustReviewedEdits(reviewed))
+}
+
+pub fn review_grid_undo(
+    source: ffi::GridEditRequestDto,
+    connection: u64,
+    revision: u64,
+) -> Box<RustReviewedEdits> {
+    let reviewed = undo_plan(source)
+        .map(|(history, plan)| {
+            ReviewedEdits::undoing(plan, history, crate::unpack(connection), revision)
         })
         .map_err(|error| error.to_string());
     Box::new(RustReviewedEdits(reviewed))

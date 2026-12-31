@@ -180,6 +180,44 @@ pub struct ConnectionProfile {
     pub assistant: AssistantAccess,
 }
 
+impl ConnectionProfile {
+    fn single_credentials(&mut self) -> [&mut Option<String>; 5] {
+        [
+            &mut self.credential_ref,
+            &mut self.ssh_credential_ref,
+            &mut self.ssh_private_key_ref,
+            &mut self.tls_credential_ref,
+            &mut self.proxy_credential_ref,
+        ]
+    }
+
+    pub fn credential_references(&self) -> Vec<String> {
+        [
+            &self.credential_ref,
+            &self.ssh_credential_ref,
+            &self.ssh_private_key_ref,
+            &self.tls_credential_ref,
+            &self.proxy_credential_ref,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.ssh_jump_credential_refs.values())
+        .chain(self.ssh_jump_private_key_refs.values())
+        .cloned()
+        .collect()
+    }
+
+    pub fn forget_credential(&mut self, reference: &str) {
+        for single in self.single_credentials() {
+            single.take_if(|held| held == reference);
+        }
+        self.ssh_jump_credential_refs
+            .retain(|_, held| held != reference);
+        self.ssh_jump_private_key_refs
+            .retain(|_, held| held != reference);
+    }
+}
+
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
@@ -699,21 +737,11 @@ impl Storage {
                 [version],
             )?;
         }
-        for reference in previous.into_iter().flatten().filter(|reference| {
-            Some(reference) != profile.credential_ref.as_ref()
-                && Some(reference) != profile.ssh_credential_ref.as_ref()
-                && Some(reference) != profile.ssh_private_key_ref.as_ref()
-                && Some(reference) != profile.tls_credential_ref.as_ref()
-                && Some(reference) != profile.proxy_credential_ref.as_ref()
-                && !profile
-                    .ssh_jump_credential_refs
-                    .values()
-                    .any(|value| value == reference)
-                && !profile
-                    .ssh_jump_private_key_refs
-                    .values()
-                    .any(|value| value == reference)
-        }) {
+        let kept = profile.credential_references();
+        for reference in previous
+            .into_iter()
+            .filter(|reference| !kept.contains(reference))
+        {
             enqueue_cleanup(&tx, &reference)?;
         }
         tx.commit()?;
@@ -779,7 +807,7 @@ impl Storage {
         let previous = credential_references(&tx, id)?;
         let removed = tx.execute("DELETE FROM connection_profiles WHERE id=?1", [id])? != 0;
         tx.execute("DELETE FROM metadata_cache WHERE profile_id=?1", [id])?;
-        for reference in previous.into_iter().flatten() {
+        for reference in previous {
             enqueue_cleanup(&tx, &reference)?;
         }
         tx.commit()?;
@@ -1732,23 +1760,13 @@ fn enqueue_cleanup(db: &Connection, reference: &str) -> Result<()> {
     Ok(())
 }
 
-fn credential_references(db: &Connection, id: &str) -> Result<Vec<Option<String>>> {
+fn credential_references(db: &Connection, id: &str) -> Result<Vec<String>> {
     let mut statement = db.prepare("SELECT id,data FROM connection_profiles WHERE id=?1")?;
     let mut rows = statement.query([id])?;
-    rows.next()?.map(decode_profile).transpose().map(|profile| {
-        profile.map_or_else(Vec::new, |profile| {
-            let mut references = vec![
-                profile.credential_ref,
-                profile.ssh_credential_ref,
-                profile.ssh_private_key_ref,
-                profile.tls_credential_ref,
-                profile.proxy_credential_ref,
-            ];
-            references.extend(profile.ssh_jump_credential_refs.into_values().map(Some));
-            references.extend(profile.ssh_jump_private_key_refs.into_values().map(Some));
-            references
-        })
-    })
+    rows.next()?
+        .map(decode_profile)
+        .transpose()
+        .map(|profile| profile.map_or_else(Vec::new, |profile| profile.credential_references()))
 }
 
 pub const MAX_SQL_BYTES: usize = 16 * 1024 * 1024;

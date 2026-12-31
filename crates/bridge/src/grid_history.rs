@@ -28,6 +28,7 @@ pub fn grid_history_record(
         Dto::DeleteRows => GridHistoryAction::DeleteRows,
         Dto::RestoreRows => GridHistoryAction::RestoreRows,
         Dto::Discard => GridHistoryAction::Discard,
+        Dto::ChangeStructure => GridHistoryAction::ChangeStructure,
         _ => GridHistoryAction::EditCell,
     };
     let recorded = history.inner.record(action, bytes);

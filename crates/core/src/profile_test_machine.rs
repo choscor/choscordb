@@ -85,11 +85,7 @@ pub fn present(state: &ProfileTestState, detail: &str) -> Presentation {
             .with_toast(ToastVariant::Success, "Connection test succeeded"),
         S::Failed => Presentation {
             body: Body::None,
-            ..Presentation::failed(
-                "Connection test failed",
-                detail,
-                RecoveryHint::RetryConnection,
-            )
+            ..Presentation::failed("Connection test failed", detail, RecoveryHint::CheckProfile)
         },
         S::AwaitingTrust => {
             Presentation::idle(detail_or(detail, "Approve the SSH host key to continue."))

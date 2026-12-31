@@ -61,6 +61,7 @@ ToastRegion::ToastRegion(QWidget* parent)
     dismiss_->setFixedSize(dismiss_->sizeHint());
     connect(dismiss_, &QPushButton::clicked, this, &ToastRegion::dismissNotice);
     action_ = new design::Button(QString(), this);
+    action_->setFocusPolicy(Qt::TabFocus);
     action_->setObjectName("toastAction");
     action_->setVariant(design::ButtonVariant::Outline);
     action_->setButtonSize(design::ButtonSize::Small);
@@ -292,7 +293,14 @@ void ToastRegion::placeOverlay() {
         }
     }
     move(card.topLeft());
+    stackOver(dialog);
+}
+void ToastRegion::stackOver(const QDialog* dialog) {
     raise();
+    if (dialog && dialog != noticeDialog_)
+        if (auto* backdrop =
+                overlayHost_->findChild<QWidget*>("modalBackdrop", Qt::FindDirectChildrenOnly))
+            stackUnder(backdrop);
 }
 void ToastRegion::openDetails() {
     if (detailsDialog_) {
@@ -504,6 +512,7 @@ void ToastRegion::renderProgress(const QString& title, const QString& detail) {
 }
 void ToastRegion::display(const QString& text) {
     fullContent_ = text;
+    noticeDialog_ = design::DialogPresentation::activeDialog(overlayHost_);
     readingTimeLeft_ = 0;
     timer_->stop();
     fade_->stop();

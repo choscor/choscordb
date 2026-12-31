@@ -101,7 +101,7 @@ fn row_error(index: usize, message: String) -> DriverError {
 const UTF8_ERROR: &str = "The file is not valid UTF-8. Choose the encoding of the file.";
 
 fn io(error: std::io::Error) -> DriverError {
-    DriverError::new(ErrorKind::Io, error.to_string())
+    DriverError::new(ErrorKind::Io, choscordb_driver_api::disk_failure(&error))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

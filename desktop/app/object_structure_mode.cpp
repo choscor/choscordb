@@ -13,6 +13,7 @@
 #include <QAction>
 #include <QTableView>
 #include <QVBoxLayout>
+#include <utility>
 
 namespace choscordb {
 namespace {
@@ -28,7 +29,7 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs*
                                          QTableView* grid, QStandardItemModel* model,
                                          QWidget* parent)
     : QWidget(parent), adapter_(adapter), panes_(panes),
-      grid_(new StructureGridEditing(grid, model, this)) {
+      grid_(new StructureGridEditing(grid, model, this)), table_(grid) {
     setObjectName("objectStructureMode");
     connect(grid_, &StructureGridEditing::failed, this,
             [this](const QString& message) { emit statusChanged(message, true, false); });
@@ -43,6 +44,9 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs*
     edit_->setVariant(design::ButtonVariant::Outline);
     edit_->setButtonSize(design::ButtonSize::Small);
     pending_ = new design::PendingBar("objectStructurePending", "objectStructureSummary", parent);
+    undo_ = pending_->addStep(tr("Undo"), "objectStructureUndo", false);
+    redo_ = pending_->addStep(tr("Redo"), "objectStructureRedo", true);
+    pending_->returnFocusTo(grid);
     discard_ = pending_->addDiscard("objectStructureDiscard");
     discard_->setToolTip(tr("Leave structure editing and discard the staged changes."));
     review_ = pending_->addApply("objectStructureReview");
@@ -52,6 +56,8 @@ ObjectStructureMode::ObjectStructureMode(EngineAdapter* adapter, ObjectPaneTabs*
         if (const auto reason = begin(); !reason.isEmpty())
             emit statusChanged(reason, true, false);
     });
+    connect(undo_, &QPushButton::clicked, this, [this] { step(false); });
+    connect(redo_, &QPushButton::clicked, this, [this] { step(true); });
     connect(discard_, &QPushButton::clicked, this, [this] { resolvePendingChanges(); });
     connect(review_, &QPushButton::clicked, this, &ObjectStructureMode::review);
     reviewAction_ = new QAction(review_->accessibleName(), this);
@@ -77,6 +83,20 @@ void ObjectStructureMode::setShortcuts(const QList<QKeySequence>& review,
                                        const QList<QKeySequence>& discard) {
     reviewAction_->setShortcuts(review);
     discardAction_->setShortcuts(discard);
+}
+bool ObjectStructureMode::hasPendingChanges() const {
+    return editor_ && editor_->hasChanges();
+}
+bool ObjectStructureMode::accepts(const QWidget* target) const {
+    return editor_ && isVisible() && (!target || target == table_ || isAncestorOf(target));
+}
+bool ObjectStructureMode::canStep(bool redo) const {
+    return editor_ && !editor_->isApplying() &&
+           !(redo ? editor_->redoLabel() : editor_->undoLabel()).isEmpty();
+}
+void ObjectStructureMode::step(bool redo) {
+    if (canStep(redo))
+        redo ? editor_->redo() : editor_->undo();
 }
 void ObjectStructureMode::reviewChanges() {
     reviewAction_->trigger();
@@ -188,6 +208,15 @@ void ObjectStructureMode::refresh() {
     edit_->setEnabled(reason.isEmpty());
     edit_->setToolTip(reason.isEmpty() ? tr("Edit the columns, indexes and keys of this table.")
                                        : reason);
+    for (auto [button, redo] : {std::pair{undo_, false}, {redo_, true}}) {
+        const auto label = !editing ? QString()
+                           : redo   ? editor_->redoLabel()
+                                    : editor_->undoLabel();
+        button->setEnabled(canStep(redo));
+        button->setToolTip(!label.isEmpty() ? label : redo ? tr("Redo") : tr("Undo"));
+    }
+    if (std::exchange(pendingChanges_, hasPendingChanges()) != hasPendingChanges())
+        emit pendingChangesChanged();
     discard_->setEnabled(editing && !editor_->isApplying());
     review_->setEnabled(editing && !blocked_ && editor_->canApply());
     reviewAction_->setEnabled(review_->isEnabled() && pane.has_value());

@@ -3,7 +3,12 @@ use choscordb_bridge::{ffi, job_gate, sql_execution_gate, sql_execution_range};
 fn gate(safety: &str, sql: &str) -> ffi::SqlGateDto {
     let range = sql_execution_range(sql, 0, 0, 0, ffi::ExecutionScope::All, "postgres", "");
     assert!(range.valid);
-    sql_execution_gate(safety, range.reads_only, range.confirmation_required)
+    sql_execution_gate(
+        safety,
+        range.reads_only,
+        range.confirmation_required,
+        &range.unknown_word,
+    )
 }
 
 #[test]
@@ -21,9 +26,22 @@ fn safety_levels_decide_how_statements_run() {
     let rejected = gate("read_only", "INSERT INTO t VALUES (1)");
     assert_eq!(rejected.decision, "reject");
     assert!(rejected.message.contains("read-only"));
-    let unknown = sql_execution_gate("loose", true, false);
+    let unknown = sql_execution_gate("loose", true, false, "");
     assert_eq!(unknown.decision, "reject");
     assert_eq!(unknown.message, "Unknown safety level");
+}
+
+#[test]
+fn a_misspelled_statement_asks_to_check_the_spelling() {
+    assert_eq!(
+        gate("", "selct 1").message,
+        "ChoscorDB does not know a statement that starts with SELCT. Check the spelling. If you run it, it can change or delete data."
+    );
+    assert_eq!(
+        gate("", "DROP TABLE t").message,
+        "This statement can change or delete data."
+    );
+    assert_eq!(gate("silent", "selct 1").decision, "run");
 }
 
 #[test]

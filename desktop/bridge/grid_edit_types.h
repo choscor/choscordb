@@ -50,7 +50,8 @@ enum class GridHistoryAction : uint8_t {
     DuplicateRow,
     DeleteRows,
     RestoreRows,
-    Discard
+    Discard,
+    ChangeStructure
 };
 struct GridEditColumn {
     QString name, resultName, databaseType, enumSourceColumn;

@@ -32,6 +32,10 @@ class ObjectStructureMode final : public QWidget {
     void setDriverResolver(std::function<QString(quint64)> resolver);
     QString driver(quint64 connection) const;
     void reviewChanges();
+    [[nodiscard]] bool hasPendingChanges() const;
+    [[nodiscard]] bool accepts(const QWidget* target) const;
+    [[nodiscard]] bool canStep(bool redo) const;
+    void step(bool redo);
     void setShortcuts(const QList<QKeySequence>& review, const QList<QKeySequence>& discard);
     void setObject(std::optional<quint64> connection, const QString& objectId, const QString& kind,
                    const QVariantList& properties, bool blocked);
@@ -40,6 +44,7 @@ class ObjectStructureMode final : public QWidget {
 
   signals:
     void structureChanged(quint64 connection);
+    void pendingChangesChanged();
     void statusChanged(const QString& message, bool error, bool busy);
 
   private:
@@ -59,7 +64,10 @@ class ObjectStructureMode final : public QWidget {
     design::PendingBar* pending_ = nullptr;
     design::Button* edit_ = nullptr;
     design::Button* review_ = nullptr;
+    design::Button *undo_ = nullptr, *redo_ = nullptr;
     design::Button* discard_ = nullptr;
+    QTableView* table_ = nullptr;
+    bool pendingChanges_ = false;
     QAction* reviewAction_ = nullptr;
     QAction* discardAction_ = nullptr;
 };

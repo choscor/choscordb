@@ -168,6 +168,21 @@ class GridEditWorkspaceTest : public QObject {
             return {};
         return seen;
     }
+    static void acceptReview(const QString& name, const std::function<void()>& press) {
+        bool accepted = false;
+        QTimer poll;
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            auto* dialog = choscordb::design::DialogPresentation::activeDialog();
+            auto* accept = dialog ? dialog->findChild<QPushButton*>(name + "Apply") : nullptr;
+            if (accepted || !accept)
+                return;
+            accepted = true;
+            accept->click();
+        });
+        poll.start(10);
+        press();
+        QTRY_VERIFY(accepted);
+    }
     static void checkEditAndDiscardKeys(QTableView* grid) {
         auto* model = editablePage(grid);
         QVERIFY(model);
@@ -366,6 +381,20 @@ class GridEditWorkspaceTest : public QObject {
         QTRY_VERIFY(applyAction->isEnabled());
         focusGrid(grid);
         QCOMPARE(answerDialog(applyKey), QString("gridEditReview"));
+        acceptReview("gridEdit", applyKey);
+        QTRY_VERIFY(!data.results()->hasPendingEdits());
+        const auto shows = [model](const QString& value) {
+            return model->rowCount() == 1 && model->index(0, 1).data().toString() == value;
+        };
+        QTRY_VERIFY(shows("before!"));
+        auto* undo = grid->findChild<QAction*>("objectDataUndoEdit");
+        QTRY_VERIFY(undo->isEnabled());
+        QCOMPARE(undo->text(), QString("Undo applied changes…"));
+        acceptReview("gridUndo", [undo] { undo->trigger(); });
+        QTRY_VERIFY(shows("before"));
+        QTRY_VERIFY(undo->isEnabled());
+        acceptReview("gridUndo", [undo] { undo->trigger(); });
+        QTRY_VERIFY(shows("before!"));
     }
     void menuShowsGridKeysAndApplyTooltipShowsItsKey() {
         choscordb::MainWindow window;

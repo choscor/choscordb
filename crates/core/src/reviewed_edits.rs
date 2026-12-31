@@ -1,6 +1,7 @@
 use choscordb_driver_api::{ConnectionId, EditBatch, GridEditPlan, review_text};
 
 const BOUND_NOTE: &str = "Each statement runs with the values below it. $1 binds to its first placeholder, $2 to the second, and so on.";
+const UNDO_NOTE: &str = "The statements restore the rows of the last change. They fail if a row changed after that. Other changes that the database made, such as triggers, stay.";
 const PLAIN_NOTE: &str = "The statements run in this order.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +21,7 @@ pub struct ReviewedEdits {
     history: String,
     connection: ConnectionId,
     revision: u64,
+    undoing: bool,
 }
 
 impl ReviewedEdits {
@@ -34,6 +36,19 @@ impl ReviewedEdits {
             history,
             connection,
             revision,
+            undoing: false,
+        }
+    }
+
+    pub fn undoing(
+        plan: GridEditPlan,
+        history: String,
+        connection: ConnectionId,
+        revision: u64,
+    ) -> Self {
+        Self {
+            undoing: true,
+            ..Self::new(plan, history, connection, revision)
         }
     }
 
@@ -44,7 +59,9 @@ impl ReviewedEdits {
     pub fn note(&self) -> &'static str {
         let bound =
             |planned: &choscordb_driver_api::PlannedGridEdit| !planned.statement.params.is_empty();
-        if self.plan.statements.iter().any(bound) {
+        if self.undoing {
+            UNDO_NOTE
+        } else if self.plan.statements.iter().any(bound) {
             BOUND_NOTE
         } else {
             PLAIN_NOTE
@@ -96,6 +113,14 @@ mod tests {
             }],
         };
         ReviewedEdits::new(plan, "history".into(), CONNECTION, 7)
+    }
+
+    #[test]
+    fn an_undo_says_what_it_restores() {
+        let plan = reviewed(vec![Value::Integer(1)]).plan;
+        let undo = ReviewedEdits::undoing(plan, String::new(), CONNECTION, 7);
+        assert_eq!(undo.note(), UNDO_NOTE);
+        assert!(undo.approved(CONNECTION, 7).is_ok());
     }
 
     #[test]

@@ -125,7 +125,7 @@ const DIAGRAM: Texts = Texts {
     loading: "Loading the diagram…",
     empty: "No foreign-key relationships.",
     no_match: FILTER,
-    disconnected: "Connection lost.\nReconnect to load the diagram.",
+    disconnected: "Not connected.\nReconnect to load the diagram.",
     hint: RecoveryHint::ReconnectAndRefresh,
 };
 
@@ -134,7 +134,7 @@ const RELATED_ROWS: Texts = Texts {
     loading: "Loading the related tables…",
     empty: "No table points to this row.",
     no_match: FILTER,
-    disconnected: "Connection lost.\nReconnect to load the related tables.",
+    disconnected: "Not connected.\nReconnect to load the related tables.",
     hint: RecoveryHint::ReconnectAndRefresh,
 };
 
@@ -177,7 +177,7 @@ fn texts(kind: PanelKind) -> Texts {
             loading: "Loading object details…",
             empty: "No details for this object.",
             no_match: FILTER,
-            disconnected: "Connection lost.\nReconnect to load this object.",
+            disconnected: "Not connected.\nReconnect to load this object.",
             hint: RecoveryHint::ReconnectAndRefresh,
         },
         PanelKind::Diagram => DIAGRAM,

@@ -21,6 +21,7 @@
 #include "design_system/icons.h"
 #include "design_system/menu/menu.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
 #include "design_system/text/text.h"
@@ -91,6 +92,44 @@ QString MainWindow::pendingProfile(quint64 connection) const {
             return it.key();
     return {};
 }
+void MainWindow::promptSaveSql(const QPointer<SqlEditor>& editor, const QString& title,
+                               const QString& savedDirectory, bool closes) {
+    const bool createDirectory = editor->filePath().isEmpty();
+    const auto suggested = createDirectory
+                               ? EngineAdapter::suggestedSqlPath(
+                                     savedDirectory, editor->property("documentTitle").toString())
+                               : editor->filePath();
+    auto showDialog = [this, editor, title, suggested, closes] {
+        if (!editor)
+            return;
+        const auto path = design::chooseSaveFile(this, title, suggested, tr("SQL files (*.sql)"),
+                                                 QStringLiteral("sql"));
+        if (path.isEmpty() || !editor)
+            return;
+        if (closes)
+            closeAfterSave(editor);
+        editor->saveFile(path);
+    };
+    if (!createDirectory) {
+        showDialog();
+        return;
+    }
+    auto* watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this,
+            [this, watcher, savedDirectory, showDialog] {
+                const auto error = watcher->result();
+                watcher->deleteLater();
+                if (!error.isEmpty()) {
+                    reportFailure(
+                        tr("Could not create the saved SQL directory %1").arg(savedDirectory),
+                        error, RecoveryHint::CheckFile);
+                    return;
+                }
+                showDialog();
+            });
+    watcher->setFuture(
+        QtConcurrent::run([savedDirectory] { return prepareSavedSqlDirectory(savedDirectory); }));
+}
 void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     const auto newQuery = ui.newQuery;
     const auto open = ui.open;
@@ -155,38 +194,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             editor->openFile(path);
     });
     const auto savedDirectory = connectSavedSql(ui, storagePath);
-    auto promptSaveSql = [this, savedDirectory](const QPointer<SqlEditor>& editor,
-                                                const QString& title, const QString& suggested,
-                                                bool createDirectory) {
-        auto showDialog = [this, editor, title, suggested] {
-            if (!editor)
-                return;
-            const auto path =
-                QFileDialog::getSaveFileName(this, title, suggested, tr("SQL files (*.sql)"));
-            if (!path.isEmpty() && editor)
-                editor->saveFile(path);
-        };
-        if (!createDirectory) {
-            showDialog();
-            return;
-        }
-        auto* watcher = new QFutureWatcher<QString>(this);
-        connect(watcher, &QFutureWatcher<QString>::finished, this,
-                [this, watcher, savedDirectory, showDialog] {
-                    const auto error = watcher->result();
-                    watcher->deleteLater();
-                    if (!error.isEmpty()) {
-                        reportFailure(
-                            tr("Could not create the saved SQL directory %1").arg(savedDirectory),
-                            error, RecoveryHint::CheckFile);
-                        return;
-                    }
-                    showDialog();
-                });
-        watcher->setFuture(QtConcurrent::run(
-            [savedDirectory] { return prepareSavedSqlDirectory(savedDirectory); }));
-    };
-    connect(save, &QAction::triggered, this, [this, savedDirectory, promptSaveSql] {
+    connect(save, &QAction::triggered, this, [this, savedDirectory] {
         if (auto* object = currentObject()) {
             object->saveChanges();
             return;
@@ -197,16 +205,22 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         if (!editor->filePath().isEmpty())
             editor->saveFile(editor->filePath());
         else
-            promptSaveSql(editor, tr("Save SQL file"), savedDirectory + "/", true);
+            promptSaveSql(editor, tr("Save SQL file"), savedDirectory);
     });
-    connect(saveAs, &QAction::triggered, this, [this, savedDirectory, promptSaveSql] {
+    connect(saveAs, &QAction::triggered, this, [this, savedDirectory] {
         auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());
         if (!editor)
             return;
-        const auto suggested =
-            editor->filePath().isEmpty() ? savedDirectory + "/" : editor->filePath();
-        promptSaveSql(editor, tr("Save SQL file as"), suggested, editor->filePath().isEmpty());
+        promptSaveSql(editor, tr("Save SQL file as"), savedDirectory);
     });
+    saveAndClose_ = [this, savedDirectory](SqlEditor* editor) {
+        if (editor->filePath().isEmpty()) {
+            promptSaveSql(editor, tr("Save SQL file"), savedDirectory, true);
+            return;
+        }
+        closeAfterSave(editor);
+        editor->saveFile(editor->filePath());
+    };
     connect(run, &QAction::triggered, this, [this] { showScreen(Screen::Sql); });
     auto widgets = ui.result.workspaceWidgets(
         run, runAll, cancel, newConnection,
@@ -337,7 +351,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 refreshProfiles();
             });
     connect(workspace_->adapter(), &EngineAdapter::profileDeleted, this,
-            [this, refreshProfiles](quint64, const QString& id, const QString&) {
+            [this, refreshProfiles](quint64, const QString& id, const QString& warning) {
+                offerDeleteUndo(id, warning);
                 selectedProfileIds_.remove(id);
                 selectedSessionIds_.remove(id);
                 retirePendingBrowse(id);
@@ -346,7 +361,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             });
     connect(workspace_->adapter(), &EngineAdapter::profileFoldersChanged, this,
             [this, refreshProfiles](quint64 token) {
-                if (folderChanges_.take(token).relists)
+                if (profileChanges_.take(token).relists)
                     refreshProfiles();
             });
     connectConnectionFolders(savedConnections);
@@ -425,6 +440,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     action->setObjectName(entry.first + "SavedConnection");
                     connect(action, &QAction::triggered, this,
                             [this, profile, operation = entry.first] {
+                                if (operation == QStringLiteral("delete"))
+                                    return deleteSavedConnection(profile);
                                 workspace_->manageSavedProfile(profile.id, operation);
                             });
                 }
@@ -437,6 +454,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         const auto profileId = workspace_->profileIdForConnection(id);
         if (profileId.isEmpty())
             return;
+        settleConnectFailure(profileId);
+        savePassword(profileId);
         if (reconnectingProfile_ == profileId)
             finishReconnect(true);
         sessionProfileIds_.insert(id, profileId);
@@ -471,14 +490,21 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     takePendingBrowse(profileId);
                     selectedProfileIds_.remove(profileId);
                     syncVisibleProfiles();
-                    if (failed && dataFiles_.contains(profileId))
+                    unsavedPasswords_.remove(profileId);
+                    const auto* item = savedConnectionsList_->connectionItem(profileId);
+                    if (failed && item && EngineAdapter::asksForPassword(event))
+                        askForPassword(ConnectionTree::profile(*item),
+                                       query_workspace_detail::failureText(event));
+                    else if (failed && dataFiles_.contains(profileId))
                         reportFailure(tr("Could not open %1").arg(name),
                                       query_workspace_detail::failureText(event),
                                       EngineAdapter::failureHint(event, RecoveryHint::CheckFile));
                     else if (failed)
-                        reportFailure(tr("Could not connect to %1").arg(name),
-                                      query_workspace_detail::failureText(event),
-                                      connectionHint(event));
+                        reportConnectFailure(profileId,
+                                             EngineAdapter::failureMessage(
+                                                 tr("Could not connect to %1").arg(name),
+                                                 query_workspace_detail::failureText(event),
+                                                 connectionHint(event)));
                     else
                         reportFailure(tr("The connection closed before it was ready"), {},
                                       RecoveryHint::ReconnectManually);

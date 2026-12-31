@@ -182,6 +182,10 @@ QList<StructureChange> StructureEditor::changes() const {
 void StructureEditor::setChanges(const QList<StructureChange>& changes) {
     if (isApplying())
         return;
+    showChanges(changes);
+    editChanges();
+}
+void StructureEditor::showChanges(const QList<StructureChange>& changes) {
     for (const auto& editor : std::as_const(editors_)) {
         editor.frame->hide();
         editor.frame->deleteLater();
@@ -211,7 +215,6 @@ void StructureEditor::setChanges(const QList<StructureChange>& changes) {
                     qMax(box->findData(value->second), box->findText(value->second)));
         }
     }
-    editChanges();
 }
 QWidget* StructureEditor::fieldWidget(const StructureField& field, QWidget* parent) {
     if (field.input == QStringLiteral("flag")) {
@@ -388,10 +391,50 @@ void StructureEditor::editChanges() {
     clearApplyFailure();
     updateReview();
 }
+void StructureEditor::recordStep(const QList<StructureChange>& changes) {
+    if (changes != recorded_) {
+        quint64 bytes = sizeof(Step);
+        for (const QList<StructureChange>* side : {&std::as_const(recorded_), &changes})
+            for (const auto& change : *side) {
+                bytes += sizeof(StructureChange);
+                for (const auto& [key, value] : change.values)
+                    bytes += quint64(key.size() + value.size()) * sizeof(QChar);
+            }
+        const auto recorded = history_.record(GridHistoryAction::ChangeStructure, bytes);
+        for (const auto id : recorded.dropped)
+            steps_.remove(id);
+        if (recorded.id)
+            steps_.insert(recorded.id, {recorded_, changes});
+    }
+    recorded_ = changes;
+}
+void StructureEditor::replayStep(const QList<StructureChange>& changes) {
+    showChanges(changes);
+    recorded_ = this->changes();
+    editChanges();
+}
+void StructureEditor::undo() {
+    updateReview();
+    if (!isApplying() && !undoLabel().isEmpty())
+        replayStep(steps_.value(history_.undo()).before);
+}
+void StructureEditor::redo() {
+    updateReview();
+    if (!isApplying() && !redoLabel().isEmpty())
+        replayStep(steps_.value(history_.redo()).after);
+}
+QString StructureEditor::undoLabel() const {
+    return history_.undoLabel();
+}
+QString StructureEditor::redoLabel() const {
+    return history_.redoLabel();
+}
 void StructureEditor::updateReview() {
     reviewTimer_.stop();
     empty_->setVisible(editors_.isEmpty());
-    const auto plan = EngineAdapter::structurePlan(table(), changes());
+    const auto staged = changes();
+    recordStep(staged);
+    const auto plan = EngineAdapter::structurePlan(table(), staged);
     for (qsizetype index = 0; index < editors_.size(); ++index)
         editors_.at(index).title->setText(plan.summaries.value(index));
     planValid_ = plan.valid && !editors_.isEmpty();
@@ -469,7 +512,9 @@ void StructureEditor::handleEvent(const BridgeEvent& value) {
         return;
     applyToken_ = 0;
     if (kind == "edit_failed") {
-        fail(fromRust(value.error));
+        fail(EngineAdapter::failureMessage(
+            fromRust(value.error), {},
+            EngineAdapter::failureHint(value, RecoveryHint::CorrectChanges)));
         emit applyFailed(connection_);
         load(false);
         return;

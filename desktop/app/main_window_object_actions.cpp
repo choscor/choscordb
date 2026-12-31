@@ -37,6 +37,10 @@
 namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
+QString dropQuestion(const QString& kind, const QString& name, const QString& sql) {
+    return MainWindow::tr("Drop %1 %2? You cannot undo this.\n\nStatement to execute:\n%3")
+        .arg(kind, name, sql);
+}
 }
 
 bool MainWindow::objectActionReady(quint64 connection, const QString& objectId, const QString& kind,
@@ -200,8 +204,7 @@ bool MainWindow::confirmObjectDrop(const ObjectActionRequest& request, const QSt
                                    const QString& sql) {
     ConfirmationDialog dialog(
         QMessageBox::Warning, tr("Drop %1").arg(displayKind),
-        tr("Drop %1 %2?\n\nStatement to execute:\n%3")
-            .arg(displayKind, EngineAdapter::objectDisplayName(request.qualifiedName), sql),
+        dropQuestion(displayKind, EngineAdapter::objectDisplayName(request.qualifiedName), sql),
         QMessageBox::Cancel, this);
     dialog.setObjectName("dropObjectDialog");
     dialog.setTextFormat(Qt::PlainText);

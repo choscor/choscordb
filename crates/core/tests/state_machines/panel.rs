@@ -110,11 +110,11 @@ fn a_disconnected_panel_keeps_the_caller_context_or_uses_the_panel_text() {
     );
     assert_eq!(
         present(PanelKind::Diagram, &PanelState::Disconnected, "").message,
-        "Connection lost.\nReconnect to load the diagram."
+        "Not connected.\nReconnect to load the diagram."
     );
     assert_eq!(
         present(PanelKind::ObjectDetails, &PanelState::Disconnected, "").message,
-        "Connection lost.\nReconnect to load this object."
+        "Not connected.\nReconnect to load this object."
     );
     assert_eq!(
         present(PanelKind::Objects, &PanelState::Disconnected, "").message,

@@ -75,6 +75,7 @@ class ToastRegion final : public QLabel {
     void startReadingTimer(int durationMs);
     void dismissNotice();
     void placeOverlay();
+    void stackOver(const QDialog* dialog);
     void openDetails();
     QPointer<QWidget> overlayHost_;
     QTimer* timer_;
@@ -85,6 +86,7 @@ class ToastRegion final : public QLabel {
     QToolButton* details_;
     QPointer<QDialog> detailsDialog_;
     QPointer<QDialog> avoidedDialog_;
+    QPointer<QDialog> noticeDialog_;
     QString fullTitle_;
     QColor titleColor_;
     QString fullBody_;

@@ -115,12 +115,33 @@ void MainWindow::finishClose(QCloseEvent* event) {
         event->accept();
     }
 }
+bool MainWindow::keepModifiedDocument(SqlEditor& editor) {
+    ConfirmationDialog box(QMessageBox::Warning, tr("Save changes?"),
+                           tr("The changes in this query are not saved."), QMessageBox::Cancel,
+                           this);
+    auto* discard =
+        box.addActionButton(tr("Discard changes"), ConfirmationDialog::Consequence::Destructive);
+    auto* save = box.addActionButton(tr("Save"), ConfirmationDialog::Consequence::Safe);
+    const QPointer<SqlEditor> document(&editor);
+    box.exec();
+    if (!document)
+        return true;
+    if (box.clickedButton() == save)
+        saveAndClose_(document);
+    return box.clickedButton() != discard;
+}
+void MainWindow::closeAfterSave(SqlEditor* editor) {
+    connect(
+        editor, &SqlEditor::fileSaved, this,
+        [this, editor](const QString&, const QString& error) {
+            if (error.isEmpty())
+                closeDocument(editor);
+        },
+        static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+}
 void MainWindow::closeDocument(QWidget* document) {
     auto* editor = qobject_cast<SqlEditor*>(document);
-    if (editor && editor->isModified() &&
-        !ConfirmationDialog::confirm(
-            this, tr("Discard changes?"), tr("The changes in this query are not saved."),
-            tr("Discard changes"), ConfirmationDialog::Consequence::Destructive))
+    if (editor && editor->isModified() && keepModifiedDocument(*editor))
         return;
     if (!allowDocumentChange())
         return;
@@ -302,6 +323,22 @@ void MainWindow::enterScreen(Screen screen) {
     if (screen == Screen::Sql && editors_->currentWidget())
         editors_->currentWidget()->setFocus();
 }
+void MainWindow::markPendingChanges(ObjectExplorer* explorer, QueryWorkspace* results,
+                                    ObjectStructureMode* structure) {
+    const auto mark = [this, explorer, results, structure] {
+        const int index = editors_->indexOf(explorer);
+        if (index < 0)
+            return;
+        const QString dot = QStringLiteral(" •");
+        auto title = editors_->tabText(index);
+        if (title.endsWith(dot))
+            title.chop(dot.size());
+        const bool pending = results->hasPendingEdits() || structure->hasPendingChanges();
+        editors_->setTabText(index, pending ? title + dot : title);
+    };
+    connect(results, &QueryWorkspace::pendingEditsChanged, explorer, mark);
+    connect(structure, &ObjectStructureMode::pendingChangesChanged, explorer, mark);
+}
 ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
     auto* objectData = new ObjectDataWorkspace(workspace_, explorer);
@@ -322,7 +359,7 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
             syncStructureShortcuts);
     connect(explorer, &ObjectExplorer::structureChanged, this,
             [this](quint64 connection, const QString& objectId) {
-                refreshNavigatorAfterChange(connection, objectId, tr("Structure changed"));
+                refreshNavigatorAfterChange(connection, objectId);
             });
     connect(explorer, &ObjectExplorer::relatedTableActivated, this,
             [this](quint64 connection, const QString& objectId, const QString& label) {
@@ -336,17 +373,7 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     });
     connect(objectData, &ObjectDataWorkspace::busyChanged, explorer,
             &ObjectExplorer::setOperationBusy);
-    connect(objectData->results(), &QueryWorkspace::pendingEditsChanged, explorer,
-            [this, explorer](bool pending) {
-                const int index = editors_->indexOf(explorer);
-                if (index < 0)
-                    return;
-                const QString mark = QStringLiteral(" •");
-                auto title = editors_->tabText(index);
-                if (title.endsWith(mark))
-                    title.chop(mark.size());
-                editors_->setTabText(index, pending ? title + mark : title);
-            });
+    markPendingChanges(explorer, objectData->results(), structure);
     connect(explorer, &ObjectExplorer::triggerScriptRequested, this,
             [this, explorer](quint64 connection, TriggerScriptRequest request) {
                 request.driver = workspace_->driverForConnection(connection);
@@ -513,9 +540,13 @@ void MainWindow::openConnectionQuery(quint64 connection) {
     auto* editor = addEditor();
     if (!editor)
         return;
+    const auto profileId = workspace_->profileIdForConnection(connection);
     editor->setConnectionTarget(connection, *label);
-    editor->setProfileId(workspace_->profileIdForConnection(connection));
+    editor->setProfileId(profileId);
     workspace_->documentChanged();
+    if (!profileId.isEmpty())
+        showSession(profileId, connection);
+    editor->setFocus(Qt::OtherFocusReason);
 }
 void MainWindow::editorTargetChanged(SqlEditor& editor) {
     if (workspace_)
@@ -524,6 +555,16 @@ void MainWindow::editorTargetChanged(SqlEditor& editor) {
         workspace_->documentChanged();
     if (scheduleTabTags_)
         scheduleTabTags_();
+}
+int MainWindow::nextDocumentNumber() const {
+    QStringList titles;
+    for (int index = 0; index < editors_->count(); ++index)
+        titles.append(editors_->widget(index)->property("documentTitle").toString());
+    return EngineAdapter::nextDocumentNumber(titles, documentNumber_);
+}
+QString MainWindow::newDocumentTitle() {
+    documentNumber_ = nextDocumentNumber();
+    return tr("Untitled query %1").arg(documentNumber_);
 }
 SqlEditor* MainWindow::addEditor() {
     if (!allowDocumentChange())
@@ -534,7 +575,7 @@ SqlEditor* MainWindow::addEditor() {
     connect(editor, &SqlEditor::connectionTargetChanged, this,
             [this, editor] { editorTargetChanged(*editor); });
     connect(editor, &SqlEditor::textChanged, this, &MainWindow::refreshQuickSearchIfOpen);
-    const auto title = tr("Untitled query %1").arg(++nextDocumentNumber_);
+    const auto title = newDocumentTitle();
     editor->setProperty("documentTitle", title);
     if (workspace_) {
         if (const auto* previous = qobject_cast<SqlEditor*>(editors_->currentWidget())) {

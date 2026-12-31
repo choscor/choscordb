@@ -368,7 +368,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         emit paneChanged(index);
         if (panelState_ == PanelState::Disconnected)
             setStatus(PanelState::Disconnected, {});
-        else if (!restoredInert_)
+        else if (!restoredInert_ && !showStagedData())
             requestPane();
     });
     connect(refreshAction_, &QAction::triggered, this, [this] {
@@ -619,6 +619,15 @@ void ObjectExplorer::requestPane() {
     adapter_->loadObjectInspection(connection_.value_or(0), object_,
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
+}
+bool ObjectExplorer::showStagedData() {
+    const auto* rows = findChild<ObjectDataWorkspace*>();
+    if (tabs_->currentIndex() != 5 || !rows || !rows->results()->hasPendingEdits())
+        return false;
+    pages_->setCurrentIndex(3);
+    setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
+    updateFooter();
+    return true;
 }
 void ObjectExplorer::showNotice(const QString& message, bool busy) {
     footer_->setBusy(busy || operationBusy_);

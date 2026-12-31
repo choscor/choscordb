@@ -72,7 +72,7 @@ fn a_failed_apply_ends_with_a_recovery_hint() {
     assert_eq!(failed.tone, Tone::Error);
     assert_eq!(
         failed.message,
-        "Could not apply the grid changes: duplicate key. Retry."
+        "Could not apply the grid changes: duplicate key. Correct the changes, then apply them again."
     );
     assert_eq!(failed.toast, None);
 }

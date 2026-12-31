@@ -377,14 +377,23 @@ BackupForm EngineAdapter::backupForm(const QString& driver, bool restore) {
     form.notes = fromRustStrings(dto.notes);
     return form;
 }
-std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,
-                                                  QString* error) {
+namespace {
+BackupRequestDto backupDto(const BackupRequest& request) {
     BackupRequestDto dto;
     dto.restore = request.restore;
     dto.file = toRust(request.file);
     dto.tool_folder = toRust(request.toolFolder);
     dto.options = toRustStrings(request.options);
-    const auto reply = start_backup(*d_->engine, connection, dto);
+    return dto;
+}
+}
+BackupProblem EngineAdapter::backupProblem(const BackupRequest& request) {
+    const auto problem = backup_problem(backupDto(request));
+    return {fromRust(problem.file), fromRust(problem.tool_folder)};
+}
+std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,
+                                                  QString* error) {
+    const auto reply = start_backup(*d_->engine, connection, backupDto(request));
     if (!reply.accepted) {
         if (error)
             *error = fromRust(reply.error);

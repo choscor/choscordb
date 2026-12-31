@@ -96,12 +96,18 @@ GridEditEligibility EngineAdapter::gridEditability(const GridEditRequest& reques
     result.reason = fromRust(source.reason);
     return result;
 }
-GridEditReview EngineAdapter::reviewGridEdits(const GridEditRequest& request, quint64 connection,
-                                              quint64 revision) {
-    auto edits = std::make_shared<rust::Box<RustReviewedEdits>>(
-        review_grid_edits(gridRequestDto(request, false), connection, revision));
+static GridEditReview gridEditReview(rust::Box<RustReviewedEdits> reviewed) {
+    auto edits = std::make_shared<rust::Box<RustReviewedEdits>>(std::move(reviewed));
     const auto review = grid_edit_review(**edits);
     return {std::move(edits), fromRust(review.text), fromRust(review.note), fromRust(review.error)};
+}
+GridEditReview EngineAdapter::reviewGridEdits(const GridEditRequest& request, quint64 connection,
+                                              quint64 revision) {
+    return gridEditReview(review_grid_edits(gridRequestDto(request, false), connection, revision));
+}
+GridEditReview EngineAdapter::reviewGridUndo(const GridEditRequest& request, quint64 connection,
+                                             quint64 revision) {
+    return gridEditReview(review_grid_undo(gridRequestDto(request, false), connection, revision));
 }
 QList<CellFilterOption> EngineAdapter::quickFilterOptions(const QString& column,
                                                           const Cell& value) {
@@ -341,6 +347,10 @@ CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ChooseSupported);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReduceWork);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectQuery);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckDataFirst);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckProfile);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectChanges);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectImport);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectThenRetry);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReportFault);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, EditCell);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, SetNull);
@@ -350,6 +360,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DuplicateRow)
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, DeleteRows);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, RestoreRows);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, Discard);
+CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, ChangeStructure);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Neutral);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Success);
 CHOSCORDB_SAME_ENUMERATOR(Tone, ToneDto, Error);
@@ -703,6 +714,12 @@ const QString& EngineAdapter::recoveryHint(RecoveryHint hint) {
 RecoveryHint EngineAdapter::failureHint(const BridgeEvent& event, RecoveryHint action) {
     return static_cast<RecoveryHint>(
         failure_next_step(rust::Str(event.error_kind), static_cast<RecoveryHintDto>(action)));
+}
+QString EngineAdapter::connectionFailure(const BridgeEvent& event) {
+    auto reason = fromRust(event.error);
+    if (!event.vendor_code.empty())
+        reason += tr(" [Code: %1]").arg(fromRust(event.vendor_code));
+    return failureMessage(reason, {}, failureHint(event, RecoveryHint::CheckProfile));
 }
 QString EngineAdapter::failureMessage(const QString& failure, const QString& detail,
                                       RecoveryHint hint) {

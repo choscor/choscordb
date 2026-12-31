@@ -1780,3 +1780,45 @@ async fn database_list_includes_the_current_database() {
             .any(|choice| choice.target == "template0")
     );
 }
+
+#[tokio::test]
+#[ignore = "requires disposable live PostgreSQL fixture"]
+async fn object_rows_stay_in_key_order_after_an_update() {
+    let mut connection = PostgresDriver.connect(settings()).await.unwrap();
+    for sql in [
+        "DROP TABLE IF EXISTS public.key_order",
+        "CREATE TABLE public.key_order (label text, part integer, \"Id\" integer, PRIMARY KEY (part, \"Id\"))",
+        "INSERT INTO public.key_order VALUES ('c', 2, 1), ('b', 1, 2), ('a', 1, 1)",
+        "UPDATE public.key_order SET label = 'edited' WHERE part = 1 AND \"Id\" = 1",
+    ] {
+        run(&mut *connection, sql, true).await;
+    }
+    let oid = run(
+        &mut *connection,
+        "SELECT 'public.key_order'::regclass::oid::text",
+        true,
+    )
+    .await;
+    let Value::Text(oid) = &oid[0][0] else {
+        panic!("{:?}", oid[0][0]);
+    };
+    let mut cursor = connection
+        .open_object(
+            &ObjectId(format!("pg:relation:{oid}")),
+            &ObjectDataTime::Current,
+            65_536,
+        )
+        .await
+        .unwrap();
+    let page = cursor
+        .fetch_page(PageSize::new(100).unwrap())
+        .await
+        .unwrap();
+    let labels: Vec<Value> = page.rows.into_iter().map(|row| row[0].clone()).collect();
+    cursor.close().await.unwrap();
+    assert_eq!(
+        labels,
+        ["edited", "b", "c"].map(|label| Value::Text(label.into()))
+    );
+    run(&mut *connection, "DROP TABLE public.key_order", true).await;
+}

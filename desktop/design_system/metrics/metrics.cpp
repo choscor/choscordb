@@ -14,6 +14,8 @@ QSize dialogInitialSize(DialogSize size) {
         return {860, 468};
     case DialogSize::Profiles:
         return {860, 600};
+    case DialogSize::Connection:
+        return {860, 700};
     case DialogSize::Results:
         return {860, 720};
     case DialogSize::Detail:

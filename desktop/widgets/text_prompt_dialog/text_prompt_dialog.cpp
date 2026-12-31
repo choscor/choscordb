@@ -3,8 +3,11 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
+#include <QCheckBox>
 #include <QCloseEvent>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QLabel>
 #include <QLineEdit>
@@ -32,6 +35,13 @@ TextPromptDialog::TextPromptDialog(const TextPrompt& prompt, Work work, QWidget*
     auto* form = sections->addForm();
     validation_ = new design::FieldValidation(field_, this);
     sections->addFormRow(form, prompt.label, validation_);
+    if (prompt.secret)
+        field_->setEchoMode(QLineEdit::Password);
+    if (!prompt.option.isEmpty()) {
+        option_ = design::createSwitch(prompt.option, this);
+        option_->setObjectName(prompt.objectName + "Option");
+        form->addRow(QString(), option_);
+    }
     cancel_ = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
     cancel_->setObjectName(prompt.objectName + "Cancel");
     accept_ = sections->addAction(design::DialogActionRole::Primary, prompt.accept);
@@ -70,9 +80,11 @@ void TextPromptDialog::submit() {
             validation_->setError(error);
             return;
         }
-        emit applied(text);
+        const bool option = option_ && option_->isChecked();
         accept();
+        emit applied(text, option);
     });
-    watcher->setFuture(QtConcurrent::run([work = work_, text] { return work(text); }));
+    watcher->setFuture(
+        QtConcurrent::run([work = work_, text] { return work ? work(text) : QString(); }));
 }
 }

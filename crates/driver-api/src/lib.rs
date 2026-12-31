@@ -38,6 +38,7 @@ mod foreign_key_filter;
 mod geometry;
 mod grid_edit;
 mod grid_set_value;
+mod grid_undo;
 mod hex;
 mod ids;
 pub use hex::lowercase_hex;
@@ -99,7 +100,7 @@ mod tsql;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,
-    failure_message,
+    failure_message, message_with_note,
 };
 pub use row_status::{
     COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, JSON_MENU_RETRY_MILLISECONDS,
@@ -130,6 +131,7 @@ pub use error::*;
 pub use foreign_key_filter::*;
 pub use grid_edit::*;
 pub use grid_set_value::*;
+pub use grid_undo::*;
 pub use row_import::*;
 pub use structure_edit::*;
 pub use structure_grid::*;

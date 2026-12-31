@@ -98,7 +98,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
     setAppModal();
     const auto available = QGuiApplication::primaryScreen()->availableGeometry().size();
     const auto margin = design::spacing(design::Spacing::Four);
-    resize(design::dialogInitialSize(design::DialogSize::Profiles)
+    resize(design::dialogInitialSize(design::DialogSize::Connection)
                .boundedTo(available - QSize(margin * 2, margin * 2)));
     auto* sections = sections_ = createSections();
     sections->setObjectName("profileSections");

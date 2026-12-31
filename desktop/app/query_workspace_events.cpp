@@ -193,6 +193,61 @@ QString appliedChangesText(const BridgeEvent& e) {
 }
 }
 
+ToastAction QueryWorkspace::offerEditUndo() {
+    const auto edits = std::exchange(applyingEdits_, {});
+    if (!edits || !edits->undo.error.isEmpty())
+        return {};
+    appliedEdits_ = edits;
+    return {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
+                if (self && self->appliedEdits_ == edits)
+                    self->undoAppliedEdits();
+            }};
+}
+void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
+    editApplied_ = applied;
+    if (gridEditBusy())
+        stepGridEdit(static_cast<GridEditEvent>(e.edit_outcome),
+                     editApplied_
+                         ? QString()
+                         : EngineAdapter::failureMessage(
+                               text(e.error), {},
+                               EngineAdapter::failureHint(e, RecoveryHint::CorrectChanges)));
+    if (editApplied_) {
+        model_->clearAppliedEdits();
+        reportDone(tr("Changes applied"), appliedChangesText(e), offerEditUndo());
+        preserveViewOnRefresh_ = true;
+        if (widgets_.objectReadOnly && queryConnection_)
+            openObjectData(*queryConnection_, objectId_, resultOrigin_,
+                           querySettings_->preferences(), true, {}, objectTime_);
+        else if (queryConnection_ && !executedSql_.isEmpty()) {
+            const auto previous = query_;
+            if (query_)
+                adapter_->releaseQuery(*query_);
+            clearResult();
+            currentPage_.reset();
+            query_ = submitOwned([this] {
+                return adapter_->execute(*queryConnection_, executedSql_,
+                                         connectionProfiles_.value(*queryConnection_),
+                                         querySettings_->preferences());
+            });
+            if (previous)
+                replaceStatementQuery(*previous, query_);
+            if (query_)
+                viewRefreshQuery_ = query_;
+            else {
+                preserveViewOnRefresh_ = false;
+                clearViewState();
+                showRefreshFailure(commandError_);
+            }
+            busy_ = query_.has_value();
+            executionFinished_ = !busy_;
+        }
+    } else {
+        deferredViewRequest_ = false;
+        if (filterBar_)
+            filterBar_->restoreApplied();
+    }
+}
 void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     const auto eventKind = text(e.kind);
     if (eventKind == "session_sql_mode") {
@@ -252,44 +307,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     }
     if ((eventKind == "edit_applied" || eventKind == "edit_failed") &&
         e.request_token == editApplyToken_ && queryConnection_ == e.id) {
-        editApplied_ = eventKind == "edit_applied";
-        if (gridEditBusy())
-            stepGridEdit(static_cast<GridEditEvent>(e.edit_outcome), text(e.error));
-        if (editApplied_) {
-            model_->clearAppliedEdits();
-            reportDone(tr("Changes applied"), appliedChangesText(e));
-            preserveViewOnRefresh_ = true;
-            if (widgets_.objectReadOnly && queryConnection_)
-                openObjectData(*queryConnection_, objectId_, resultOrigin_,
-                               querySettings_->preferences(), true, {}, objectTime_);
-            else if (queryConnection_ && !executedSql_.isEmpty()) {
-                const auto previous = query_;
-                if (query_)
-                    adapter_->releaseQuery(*query_);
-                clearResult();
-                currentPage_.reset();
-                query_ = submitOwned([this] {
-                    return adapter_->execute(*queryConnection_, executedSql_,
-                                             connectionProfiles_.value(*queryConnection_),
-                                             querySettings_->preferences());
-                });
-                if (previous)
-                    replaceStatementQuery(*previous, query_);
-                if (query_)
-                    viewRefreshQuery_ = query_;
-                else {
-                    preserveViewOnRefresh_ = false;
-                    clearViewState();
-                    showRefreshFailure(commandError_);
-                }
-                busy_ = query_.has_value();
-                executionFinished_ = !busy_;
-            }
-        } else {
-            deferredViewRequest_ = false;
-            if (filterBar_)
-                filterBar_->restoreApplied();
-        }
+        settleGridEdit(e, eventKind == "edit_applied");
         updateActions();
         return;
     }

@@ -49,6 +49,7 @@ class ObjectStructureModeTest final : public QObject {
     void reviewShowsTheCurrentSql();
     void changesStackAsCompactRows();
     void gridEditsStageChangesInTheList();
+    void stagedChangesUndoRedoAndMarkTheTab();
     void gridEditsApplyThroughTheReview();
     void gridEditShortcutsReviewAndDiscard();
     void disconnectKeepsTheStagedChanges();
@@ -354,6 +355,8 @@ void ObjectStructureModeTest::editStructureOnTheObjectTab() {
     QCOMPARE(explorer->findChild<StructureEditor*>("objectStructureEditor"), editor);
     QTRY_VERIFY(review->isEnabled());
     QVERIFY(error->text().startsWith("Statement 1:"));
+    QVERIFY2(error->text().endsWith(". Correct the changes, then apply them again."),
+             qPrintable(error->text()));
     column->findChild<QLineEdit*>("structureField_name")->setText("email");
     QTRY_COMPARE(error->text(), QString("Change 1: The table already has a column email."));
     column->findChild<QLineEdit*>("structureField_name")->setText("code");
@@ -778,6 +781,43 @@ void ObjectStructureModeTest::gridEditsStageChangesInTheList() {
     QCOMPARE(grid->model()->index(name, 0).data().toString(), QString("name"));
     QVERIFY(!(grid->model()->index(name, 0).flags() & Qt::ItemIsEditable));
     QCOMPARE(grid->editTriggers(), QAbstractItemView::NoEditTriggers);
+}
+
+void ObjectStructureModeTest::stagedChangesUndoRedoAndMarkTheTab() {
+    Fixture fixture;
+    open(fixture);
+    auto* explorer = editTable(fixture);
+    QVERIFY(explorer);
+    auto* grid = explorer->findChild<QTableView*>("objectMetadata");
+    QTRY_COMPARE(grid->model()->rowCount(), 3);
+    auto* tabs = fixture.window->findChild<QTabWidget*>("editorTabs");
+    const auto marked = [&] { return tabs->tabText(tabs->currentIndex()).endsWith(" •"); };
+    auto* undo = explorer->findChild<QPushButton*>("objectStructureUndo");
+    auto* redo = explorer->findChild<QPushButton*>("objectStructureRedo");
+    QVERIFY(!undo->isEnabled());
+    QVERIFY(!redo->isEnabled());
+    QVERIFY(!marked());
+    auto* rename = qobject_cast<QLineEdit*>(editCell(grid, gridRow(grid, "name"), 0));
+    QVERIFY(rename);
+    rename->setText("label");
+    QTest::keyClick(rename, Qt::Key_Return);
+    auto* editor = explorer->findChild<StructureEditor*>("objectStructureEditor");
+    QTRY_COMPARE(editor->changeCount(), 1);
+    QVERIFY(marked());
+    const auto sql = editor->shownSql();
+    QVERIFY(undo->isEnabled());
+    undo->click();
+    QCOMPARE(editor->changeCount(), 0);
+    QVERIFY(!marked());
+    QVERIFY(gridRow(grid, "name") >= 0);
+    QVERIFY(!undo->isEnabled());
+    grid->setFocus();
+    auto* command = fixture.window->findChild<QAction*>("command_redo");
+    QTRY_VERIFY(command->isEnabled());
+    command->trigger();
+    QCOMPARE(editor->shownSql(), sql);
+    QVERIFY(marked());
+    QVERIFY(!redo->isEnabled());
 }
 
 void ObjectStructureModeTest::gridEditsApplyThroughTheReview() {
