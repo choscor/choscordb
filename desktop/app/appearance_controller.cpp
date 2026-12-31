@@ -31,8 +31,14 @@ design::ThemeMode themeMode(const QString& value) {
         return design::ThemeMode::Light;
     return design::ThemeMode::System;
 }
-QRect fitScreenHeight(QRect requested, const QScreen& screen, const QMargins& frame) {
+QRect fitScreen(QRect requested, const QScreen& screen, const QMargins& frame) {
     const QRect available = screen.availableGeometry().marginsRemoved(frame);
+    const QRect desktop = screen.availableVirtualGeometry().marginsRemoved(frame);
+    if (requested.width() > available.width() &&
+        (requested.left() < desktop.left() || requested.right() > desktop.right())) {
+        requested.setWidth(available.width());
+        requested.moveLeft(available.left());
+    }
     requested.setHeight(std::min(requested.height(), available.height()));
     requested.moveTop(
         std::clamp(requested.top(), available.top(), available.bottom() - requested.height() + 1));
@@ -211,7 +217,7 @@ void AppearanceController::apply(const AppearanceLayout& value, bool includeLayo
         if (target != screens.cend()) {
             const auto* handle = window_->windowHandle();
             window_->setGeometry(
-                fitScreenHeight(requested, **target, handle ? handle->frameMargins() : QMargins{}));
+                fitScreen(requested, **target, handle ? handle->frameMargins() : QMargins{}));
         }
         sidebar_.visible->setChecked(value.navigatorVisible);
         sidebar_.tabs.at(value.sidebarTab)->click();
