@@ -546,7 +546,7 @@ void NavigatorController::addTableListActions(QMenu* menu, const QPersistentMode
             emit tableExportRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
                                       loadedRelations(index));
     });
-    auto* copyTables = menu->addAction(tr("Copy tables to another database…"));
+    auto* copyTables = menu->addAction(tr("Copy to another database…"));
     copyTables->setObjectName("copyTables");
     connect(copyTables, &QAction::triggered, this, [this, index] {
         if (!index.isValid() || index.model() != model_)

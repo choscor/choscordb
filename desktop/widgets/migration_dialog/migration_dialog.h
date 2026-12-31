@@ -14,11 +14,13 @@ struct BridgeEvent;
 struct MigrationTarget {
     quint64 connection = 0;
     QString name;
+    QString driver;
     QString safety;
 };
 struct MigrationSource {
     quint64 connection = 0;
     QString name;
+    QString driver;
     QList<TableExportObject> tables;
 };
 class MigrationDialog final : public TransferDialog {
@@ -37,9 +39,13 @@ class MigrationDialog final : public TransferDialog {
     bool staysOpen() const override;
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
+    void selectFirstAllowedTarget();
+    void showBlockedReason();
     void showNotes(const QStringList& notes);
     MigrationSource source_;
     QList<MigrationTarget> targets_;
+    MigrationForm words_;
+    QString blocked_;
     TableChecklist* tables_;
     QComboBox* target_;
     QPlainTextEdit* notes_;

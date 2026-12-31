@@ -61,15 +61,16 @@ class MigrationDialogTest : public QObject {
                 "table",
                 {}};
     }
-    std::unique_ptr<MigrationDialog> dialog(const QStringList& names, bool withTarget = true) {
+    std::unique_ptr<MigrationDialog> dialog(const QStringList& names, bool withTarget = true,
+                                            const QString& targetDriver = "sqlite") {
         QList<TableExportObject> tables;
         for (const auto& name : names)
             tables.append(table(name));
         QList<choscordb::MigrationTarget> targets;
         if (withTarget)
-            targets.append({target_, "Copy", {}});
+            targets.append({target_, "Copy", targetDriver, {}});
         auto shown = std::make_unique<MigrationDialog>(
-            adapter_.get(), choscordb::MigrationSource{source_, "Shop", tables}, targets);
+            adapter_.get(), choscordb::MigrationSource{source_, "Shop", "sqlite", tables}, targets);
         shown->show();
         return shown;
     }
@@ -146,6 +147,28 @@ class MigrationDialogTest : public QObject {
         QTRY_VERIFY(!copy->isVisible());
         QVERIFY(execute(target_, "CREATE TABLE large (id INTEGER)"));
     }
+    void aTargetThatStoresAnotherFormIsRefusedWithTheReason() {
+        auto copy = dialog({"orders"}, true, "mongodb");
+        QVERIFY(!button(*copy, "migrationStart")->isEnabled());
+        const auto labels = copy->findChildren<QLabel*>();
+        QVERIFY(std::ranges::any_of(labels, [](const QLabel* label) {
+            return label->isVisible() &&
+                   label->text().contains("Rows of a SQL database cannot go to MongoDB.");
+        }));
+    }
+    void theDialogNamesWhatTheSourceStores() {
+        const TableExportObject orders{"orders", "orders", "table", {}};
+        const QList<choscordb::MigrationTarget> targets{{target_, "Files", "sqlite", {}},
+                                                        {target_, "Copy", "mongodb", {}}};
+        MigrationDialog copy(adapter_.get(),
+                             choscordb::MigrationSource{source_, "Shop", "mongodb", {orders}},
+                             targets);
+        copy.show();
+        QCOMPARE(copy.windowTitle(), QString("Copy collections"));
+        QCOMPARE(copy.findChild<QComboBox*>("migrationTarget")->currentText(), QString("Copy"));
+        QVERIFY(button(copy, "migrationStart")->isEnabled());
+        QVERIFY(copy.findChild<QLabel*>("migrationLimits")->text().contains("documents"));
+    }
     void aCopyNeedsATableAndAnotherConnection() {
         auto alone = dialog({"orders"}, false);
         QVERIFY(!button(*alone, "migrationStart")->isEnabled());
@@ -158,8 +181,7 @@ class MigrationDialogTest : public QObject {
         QCOMPARE(std::ranges::count_if(labels,
                                        [](const QLabel* label) {
                                            return label->isVisible() &&
-                                                  label->text().contains(
-                                                      "Choose one or more tables to copy.");
+                                                  label->text().contains("Choose what to copy.");
                                        }),
                  1);
         QCOMPARE(copied.count(), 0);
