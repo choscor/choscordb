@@ -2,17 +2,20 @@ use super::{
     ImportApp, ImportPlan, ImportedConnection, driver_named, environment_named, optional_contents,
     unsupported,
 };
-use crate::connection_url::{parse_connection_url, set_tls, tls_mode};
+use crate::connection_url::{
+    ConnectionDetails, amazon_host, parse_connection_url, set_tls, tls_mode,
+};
 use crate::profile_draft::driver_form;
 use aes::Aes128;
 use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+use choscordb_driver_api::NosqlEngine;
 use serde_json::{Map, Value};
 use std::path::Path;
 
 const DEFAULT_KEY: [u8; 16] = [
     0xba, 0xbb, 0x4a, 0x9f, 0x77, 0x4a, 0xb8, 0x53, 0xc9, 0x6c, 0x2d, 0x65, 0x3d, 0xfe, 0x54, 0x4a,
 ];
-const UNREADABLE: &str = "DBeaver keeps the user names and passwords of this project with a master password. Enter them after the import.";
+const UNREADABLE: &str = "DBeaver keeps the user names and passwords of this project with a master password. The other settings can be imported.";
 
 pub(super) fn read(bytes: &[u8], file: &Path) -> Result<ImportPlan, String> {
     let root: Value = serde_json::from_slice(bytes)
@@ -75,7 +78,7 @@ fn port(value: Option<&Value>) -> u16 {
     value
         .and_then(|port| match port {
             Value::String(port) => port.trim().parse().ok(),
-            Value::Number(port) => port.as_u64().and_then(|port| port.try_into().ok()),
+            Value::Number(port) => port.to_string().trim_end_matches(".0").parse().ok(),
             _ => None,
         })
         .unwrap_or_default()
@@ -89,13 +92,12 @@ fn read_connection(
     let configuration = value.get("configuration").unwrap_or(&Value::Null);
     let (provider, driver) = (text(value, "provider"), text(value, "driver"));
     let url = text(configuration, "url");
-    let known = driver_named(driver)
-        .or_else(|| driver_named(provider).filter(|_| !driver.contains("sybase")));
+    let known = known_driver(provider, driver);
     let mut connection = ImportedConnection::default();
     let by_url = text(configuration, "configurationType") == "URL"
         || (text(configuration, "host").is_empty() && text(configuration, "database").is_empty());
     if by_url && !url.is_empty() {
-        connection.details = parse_connection_url(url)?;
+        connection.details = read_url(url, known)?;
         connection.details.draft.name.clear();
     } else {
         let draft = &mut connection.details.draft;
@@ -106,14 +108,18 @@ fn read_connection(
             draft.host = text(configuration, "host").into();
             draft.port = port(configuration.get("port"));
             draft.database = text(configuration, "database").into();
+            if draft.driver == "dynamodb" {
+                draft.database = provider_property(configuration, "regionName").into();
+                if draft.host.is_empty() || draft.host.contains("amazonaws.com") {
+                    amazon_host(&mut connection.details);
+                }
+            }
         } else {
             draft.path = text(configuration, "database").into();
         }
     }
-    if let Some(kind) = object(configuration, "provider-properties")
-        .and_then(|properties| properties.get("@dbeaver-sid-service@"))
-        .and_then(Value::as_str)
-    {
+    let kind = provider_property(configuration, "@dbeaver-sid-service@");
+    if !kind.is_empty() {
         connection.details.draft.connect_by = if kind.eq_ignore_ascii_case("sid") {
             "sid".into()
         } else {
@@ -125,15 +131,67 @@ fn read_connection(
     connection.environment = environment_named(environment(text(configuration, "type"), root));
     login(&mut connection, configuration, credentials);
     if let Some(handlers) = object(configuration, "handlers") {
-        for (id, handler) in handlers.iter().filter(|(_, handler)| enabled(handler)) {
-            read_handler(&mut connection, id, handler, credentials);
+        for (id, _) in handlers.iter().filter(|(_, handler)| enabled(handler)) {
+            read_handler(&mut connection, id, configuration, credentials);
         }
     }
     Ok(connection)
 }
 
+fn known_driver(provider: &str, driver: &str) -> Option<&'static str> {
+    if ["sybase", "sypase", "libsql", "motherduck", "opensearch"]
+        .iter()
+        .any(|other| driver.contains(other))
+    {
+        return None;
+    }
+    Some(match provider {
+        "mysql" | "mysql-ee" if driver.eq_ignore_ascii_case("mariadb") => "mariadb",
+        "mysql" | "mysql-ee" => "mysql",
+        "postgresql" | "postgres-ee" | "alloy-db" => "postgres",
+        "oracle" | "oracle-ee" => "oracle",
+        "sqlserver" | "mssql" => "sqlserver",
+        "clickhouse" => "clickhouse",
+        "sqlite" | "sqlite-ee" => "sqlite",
+        "duckdb" => "duckdb",
+        "mongodb" | "ferretdb" => "mongodb",
+        "redis" if driver.contains("valkey") => "valkey",
+        "redis" => "redis",
+        "cassandra" if driver.contains("scylla") => "scylladb",
+        "cassandra" => "cassandra",
+        "dynamodb" => "dynamodb",
+        "influxdb" | "influxdb2" | "influxdb3" => "influxdb",
+        "elasticsearch" | "open-distro-elasticsearch" => "elasticsearch",
+        "" | "generic" | "generic-pro" => driver_named(driver)?,
+        _ => {
+            return NosqlEngine::from_id(provider).map(|engine| engine.traits().id);
+        }
+    })
+}
+
+fn read_url(url: &str, known: Option<&str>) -> Result<ConnectionDetails, String> {
+    let web = [("https://", true), ("http://", false)]
+        .into_iter()
+        .find_map(|(scheme, secure)| Some((url.strip_prefix(scheme)?, secure)));
+    let (Some((address, secure)), Some(driver)) = (web, known) else {
+        return parse_connection_url(url);
+    };
+    let mut details = parse_connection_url(&format!("{driver}://{address}"))?;
+    if secure {
+        set_tls(&mut details.draft, "verify_full");
+    }
+    Ok(details)
+}
+
+fn provider_property<'a>(configuration: &'a Value, name: &str) -> &'a str {
+    configuration
+        .get("provider-properties")
+        .map_or("", |properties| text(properties, name))
+}
+
 fn product<'a>(provider: &'a str, driver: &'a str) -> &'a str {
-    if matches!(provider, "" | "generic") || driver.contains("sybase") {
+    let generic = matches!(provider, "" | "generic" | "generic-pro");
+    if generic || known_driver(provider, "").is_some() {
         driver
     } else {
         provider
@@ -166,7 +224,15 @@ fn login(connection: &mut ImportedConnection, configuration: &Value, credentials
         }
     }
     let model = text(configuration, "auth-model");
-    if !matches!(model, "" | "native") && !model.ends_with("_native") {
+    let usual = [
+        "_native",
+        "_default",
+        "sqlserver_database",
+        "redis_password",
+    ]
+    .iter()
+    .any(|usual| model.ends_with(usual));
+    if !matches!(model, "" | "native") && !usual {
         details.notes.push(format!(
             "DBeaver signs in with {model}. ChoscorDB uses a user name and a password."
         ));
@@ -176,25 +242,63 @@ fn login(connection: &mut ImportedConnection, configuration: &Value, credentials
 fn read_handler(
     connection: &mut ImportedConnection,
     id: &str,
-    handler: &Value,
+    configuration: &Value,
     credentials: Option<&Value>,
 ) {
+    let handler = configuration
+        .get("handlers")
+        .and_then(|handlers| handlers.get(id))
+        .unwrap_or(&Value::Null);
     let saved = credentials
         .and_then(|credentials| credentials.get(format!("network/{id}")))
         .unwrap_or(&Value::Null);
     if id == "ssh_tunnel" {
         read_tunnel(connection, handler, saved);
     } else if id.contains("ssl") {
-        let draft = &mut connection.details.draft;
-        let mode = property(handler, &["ssl.mode", "sslMode", "ssl.sslMode"]);
-        set_tls(draft, tls_mode(mode).unwrap_or("require"));
-        draft.root_certificate = property(handler, &["ssl.ca.cert", "sslRootCert"]).into();
-        draft.tls_client_identity = property(handler, &["ssl.client.cert", "sslCert"]).into();
-        draft.tls_client_key = property(handler, &["ssl.client.key", "sslKey"]).into();
+        let trusted = provider_property(configuration, "sslTrustServerCertificate");
+        read_certificates(&mut connection.details, handler, trusted == "true");
     } else {
         connection.details.notes.push(format!(
             "ChoscorDB does not import the network setting {id}."
         ));
+    }
+}
+
+fn switch(handler: &Value, name: &str) -> Option<bool> {
+    let value = handler.get("properties")?.get(name)?;
+    value
+        .as_bool()
+        .or_else(|| value.as_str().map(|value| value == "true"))
+}
+
+fn encryption(driver: &str, handler: &Value, trusted: bool) -> &'static str {
+    let mode = property(handler, &["ssl.mode", "sslMode", "ssl.sslMode"]);
+    if !mode.is_empty() {
+        return tls_mode(mode).unwrap_or("require");
+    }
+    match driver {
+        "mysql" | "mariadb" if switch(handler, "ssl.verify.server") == Some(true) => "verify_ca",
+        "mysql" | "mariadb" if switch(handler, "ssl.require") == Some(false) => "prefer",
+        "mysql" | "mariadb" | "postgres" | "clickhouse" => "require",
+        _ if trusted || switch(handler, "ssl.self-signed-cert") == Some(true) => "require",
+        _ if switch(handler, "sslInvalidHostNameAllowed") == Some(true) => "verify_ca",
+        _ => "verify_full",
+    }
+}
+
+fn read_certificates(details: &mut ConnectionDetails, handler: &Value, trusted: bool) {
+    let draft = &mut details.draft;
+    let mode = encryption(&draft.driver, handler, trusted);
+    set_tls(draft, mode);
+    draft.root_certificate = property(handler, &["ssl.ca.cert", "sslRootCert"]).into();
+    draft.tls_client_identity = property(handler, &["ssl.client.cert", "sslCert"]).into();
+    draft.tls_client_key = property(handler, &["ssl.client.key", "sslKey"]).into();
+    let inside = ["ssl.ca.cert.value", "ssl.client.cert.value", "ssl.keystore"];
+    if !property(handler, &inside).is_empty() {
+        details.notes.push(
+            "DBeaver keeps the certificate in its own file. Choose the certificate on the SSL tab."
+                .into(),
+        );
     }
 }
 

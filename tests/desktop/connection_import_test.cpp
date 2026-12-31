@@ -90,7 +90,14 @@ class ConnectionImportTest final : public QObject {
         QVERIFY(!cell(dialog, 2, 0)->isCheckable());
         QCOMPARE(cell(dialog, 2, 4)->text(),
                  QString("Skipped. ChoscorDB cannot open snowflake connections."));
+        const QFontMetrics metrics(rows->font());
+        const QRect column(0, 0, rows->columnWidth(4), QWIDGETSIZE_MAX);
+        QVERIFY(
+            rows->rowHeight(2) >=
+            metrics.boundingRect(column, Qt::TextWordWrap, cell(dialog, 2, 4)->text()).height());
         QVERIFY(part<QCheckBox>(dialog, "Passwords")->isHidden());
+        auto* note = part<QLabel>(dialog, "PasswordNote");
+        QVERIFY(note->isVisible() && note->text().startsWith("Passwords are not imported."));
         auto* start = part<QPushButton>(dialog, "Start");
         QCOMPARE(start->text(), QString("Import 2 connections"));
         start->click();
@@ -142,9 +149,20 @@ class ConnectionImportTest final : public QObject {
         field->setText(sample("notes.txt", "hello"));
         QTRY_VERIFY(field->accessibleDescription().contains("not a connection file"));
         QVERIFY(!part<QPushButton>(dialog, "Start")->isEnabled());
+        auto* password = part<QLineEdit>(dialog, "FilePassword");
+        QVERIFY(!password->isVisible());
+        field->setText(
+            sample("a.tableplusconnection", QByteArray("\x03\x01", 2) + QByteArray(80, 'x')));
+        QTRY_VERIFY(password->isVisible());
+        QVERIFY(password->accessibleDescription().contains("Enter the password"));
+        QVERIFY(field->accessibleDescription().isEmpty());
+        password->setText("wrong");
+        QTRY_VERIFY(password->accessibleDescription().contains("does not open this file"));
+        QCOMPARE(password->text(), QString("wrong"));
         field->setText(sample("copy.json"));
         QTRY_COMPARE(part<QTableView>(dialog, "Rows")->model()->rowCount(), 3);
         QVERIFY(field->accessibleDescription().isEmpty());
+        QVERIFY(!password->isVisible() && password->text().isEmpty());
         dialog->reject();
     }
 };

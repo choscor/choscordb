@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="dataSourceStorageLocal">
+<data-source name="pg" uuid="48dadcc5-e57d-4d30-8038-88b81c8cf559">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+  <ssh-properties>
+    <enabled>true</enabled>
+    <ssh-config-id>11111111-1111-4111-8111-111111111111</ssh-config-id>
+    <local-port>0</local-port>
+  </ssh-properties>
+  <ssl-config>
+    <ca-cert>/certs/ca.pem</ca-cert>
+    <client-cert>/certs/c.pem</client-cert>
+    <client-key>/certs/c.key</client-key>
+    <enabled>true</enabled>
+    <mode>VERIFY_FULL</mode>
+  </ssl-config>
+</data-source>
+<data-source name="mysql" uuid="453e410c-c7e1-4d00-9937-e7a59c6da70f">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="mysql bare" uuid="217f4223-8909-40b6-9272-4c51c4361194">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="maria" uuid="b8ffe0ab-30f8-4d25-9596-7eb48a33140e">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="mssql" uuid="d45d732a-ae57-4c08-b622-28bd47d670bb">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="mssql named" uuid="ddcf79ca-60be-4f34-9dc3-433f2b95fcfb">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="jtds" uuid="8713eebe-06dd-4ce5-82b6-eeebf6cecc4c">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="azure" uuid="49b38fb0-ea58-487f-a64c-40b14f8d4091">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="oracle sid" uuid="01fa6a03-3aa3-4000-b3b9-e2d2e044d57b">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="oracle service" uuid="be05affb-7db8-40cd-9ca3-2d18de76a2e1">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="click" uuid="de32df4e-7b5e-4735-9525-63a1446e4e68">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="sqlite" uuid="d36ed333-eca5-4ded-a7e7-8468d162b60c">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="duck" uuid="8dada1cc-3740-4913-9f60-5337a62e0943">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="cockroach" uuid="a3a79051-039b-46e2-a545-b96907ce3d15">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="redshift" uuid="6b604ac6-97bb-410e-b0a3-e3494be5d1ba">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="mongo" uuid="80d9972b-dad9-4da3-b528-8a00e539998d">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="mongo jdbc" uuid="8524ab31-5c85-49e4-86de-ade5eb9bd0e8">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="atlas" uuid="b11eee9d-5284-4fa9-a517-01e773a454ca">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="docdb" uuid="e0837c43-eef8-422c-af7a-168830044929">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="redis" uuid="59d2467e-f475-40ee-9d31-0fd934f52f0e">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="redis cluster" uuid="1f01350e-ab5a-4dbb-b024-46e54a6492c4">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="cassandra" uuid="26a6a3df-0984-4613-92a2-4756696d0599">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="dynamo" uuid="8468000d-b948-4001-82fa-75fd74810707">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="dynamo local" uuid="8de75b9e-f7f5-4fa0-a4b8-d2c8b0ac31f6">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="elastic" uuid="972626e1-02be-4846-a08e-82d6651bf4ca">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="elastic plain" uuid="7011e03f-bef6-42d5-a625-b1e518526283">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="influx" uuid="23f4c231-c045-463c-b373-610b666cc2ba">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="snow" uuid="6dccbd33-911b-4107-83ae-0cbbb0ba4bbf">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+</data-source>
+<data-source name="tls no verify" uuid="b12384ff-bedc-4ba4-9ace-8416f1b7bcbd">
+  <database-info product="" version="" jdbc-version="" driver-name="" driver-version=""/>
+  <user-name>reader</user-name>
+  <schema-mapping/>
+  <ssh-properties>
+    <enabled>true</enabled>
+    <ssh-config-id>22222222-2222-4222-8222-222222222222</ssh-config-id>
+    <local-port>0</local-port>
+  </ssh-properties>
+  <ssl-config>
+    <enabled>true</enabled>
+    <mode>REQUIRE</mode>
+  </ssl-config>
+</data-source>
+  </component>
+</project>
