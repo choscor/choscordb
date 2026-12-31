@@ -41,6 +41,7 @@ pub struct CqlStore<F> {
     consistency: u16,
     prepared: HashMap<String, Vec<u8>>,
     pub(crate) expiring: HashSet<String>,
+    pub(crate) shared_types: HashSet<String>,
     pub(crate) reading: Option<Reading>,
 }
 
@@ -116,6 +117,7 @@ impl<F: Flavor> CqlStore<F> {
             consistency: LOCAL_QUORUM,
             prepared: HashMap::new(),
             expiring: HashSet::new(),
+            shared_types: HashSet::new(),
             reading: None,
         }
     }

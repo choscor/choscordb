@@ -9,9 +9,10 @@ use choscordb_core::{
 use choscordb_driver_api::{
     ConnectionId, ConnectionOptions, NosqlEngine, ObjectDataTime, ObjectId, QueryOptions,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const JOB_LIMIT: Duration = Duration::from_secs(300);
+const INDEX_LAG: Duration = Duration::from_secs(20);
 const UNCHANGED: &str = "The database did not change.";
 const TYPES_PLACE: &str = "choscordb_value_types";
 const ALL_KEYS: &str = "*";
@@ -291,9 +292,14 @@ impl Trial {
             }
         }
         for text in self.source.shop.reads {
-            let (wanted, stored) = (self.run(false, text), self.run(true, text));
+            let wanted = self.run(false, text);
             assert!(!wanted.is_empty(), "{text} finds nothing");
-            let stored: Vec<_> = stored.iter().map(|row| row.replace(into, from)).collect();
+            let mut stored = Vec::new();
+            let ends = Instant::now() + INDEX_LAG;
+            while wanted != stored && Instant::now() < ends {
+                let found = self.run(true, text);
+                stored = found.iter().map(|row| row.replace(into, from)).collect();
+            }
             if wanted != stored {
                 problems.push(format!("{text}: {wanted:?} became {stored:?}"));
             }
@@ -660,6 +666,34 @@ fn cassandra_and_scylladb_exchange_everything() {
             cassandra(from.0, from.1, "backup_source"),
             cassandra(to.0, to.1, "backup_target"),
         );
+    }
+}
+
+#[test]
+#[ignore = "requires disposable Cassandra and ScyllaDB servers"]
+fn a_copy_uses_the_types_that_the_target_has_and_keeps_them() {
+    for (engine, variable) in [CASSANDRA, SCYLLADB] {
+        let mut trial = Trial::new(
+            cassandra(engine, variable, "backup_source"),
+            cassandra(engine, variable, "backup_target"),
+        );
+        trial.empty(false);
+        trial.empty(true);
+        trial.setup();
+        let types = "SELECT type_name FROM system_schema.types WHERE keyspace_name = '{place}'";
+        trial.run(true, "CREATE TYPE {place}.address (street text, zip int)");
+        trial.run(true, "CREATE TYPE {place}.contact (home text)");
+        let error = unchanged(trial.copy(false));
+        assert!(
+            error.contains("the type contact with other fields"),
+            "{error}"
+        );
+        trial.run(true, "DROP TYPE {place}.contact");
+        assert_eq!(trial.run(true, types), ["[(\"text\", \"address\")]"]);
+        trial.copy(false).unwrap();
+        trial.holds_the_source();
+        trial.empty(false);
+        trial.empty(true);
     }
 }
 

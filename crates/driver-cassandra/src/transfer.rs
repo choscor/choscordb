@@ -113,6 +113,37 @@ fn described(found: &Rows) -> Option<Vec<Described>> {
     )
 }
 
+fn words(text: &str) -> impl Iterator<Item = String> {
+    text.split(|next: char| next.is_whitespace() || "<>(),;.".contains(next))
+        .filter(|word| !word.is_empty())
+        .map(unquoted)
+}
+
+fn used_types(parts: Vec<Described>, mut used: HashSet<String>) -> Vec<Described> {
+    let mut types: Vec<_> = parts
+        .into_iter()
+        .rev()
+        .filter(|part| {
+            let needed = part.kind == TYPE && used.contains(&part.name);
+            if needed {
+                used.extend(words(&part.statement));
+            }
+            needed
+        })
+        .collect();
+    types.reverse();
+    types
+}
+
+fn same_statement(one: &str, other: &str) -> bool {
+    let compact = |text: &str| -> String {
+        text.chars()
+            .filter(|next| !next.is_whitespace() && *next != ';')
+            .collect()
+    };
+    compact(one) == compact(other)
+}
+
 fn split_at_top<'a>(sql: &'a str, word: &str) -> Vec<&'a str> {
     let mut parts = Vec::new();
     let (mut depth, mut quote, mut start) = (0_usize, None, 0);
@@ -349,15 +380,51 @@ impl<F: Flavor> CqlStore<F> {
                 .describe(&format!("KEYSPACE {}", quote(keyspace)))
                 .await;
         };
-        let mut parts = Vec::new();
+        let mut used = HashSet::new();
+        let mut tables = Vec::new();
         for table in chosen {
-            parts.extend(
+            let columns = self.table(table).await?.columns;
+            used.extend(
+                columns
+                    .iter()
+                    .flat_map(|column| words(&column.database_type)),
+            );
+            tables.extend(
                 self.describe(&format!("TABLE {}", table.qualified()))
                     .await?,
             );
         }
-        parts.retain(|part| !part.kind.contains("view"));
+        tables.retain(|part| !part.kind.contains("view"));
+        let whole = self
+            .describe(&format!("KEYSPACE {}", quote(keyspace)))
+            .await?;
+        let mut parts = used_types(whole, used);
+        parts.extend(tables);
         Ok(parts)
+    }
+
+    async fn has_type(&mut self, part: &PartName, statement: &str) -> Result<bool> {
+        if !self.taken(part).await? {
+            self.shared_types.remove(&part.name);
+            return Ok(false);
+        }
+        self.shared_types.insert(part.name.clone());
+        let keyspace = self.own_keyspace()?;
+        let subject = DatasetRef::new(&keyspace, &part.name).qualified();
+        let found = self.describe(&format!("TYPE {subject}")).await?;
+        let known: HashSet<_> = words(statement).collect();
+        let known = known.iter().map(String::as_str).collect();
+        let same = found.iter().any(|found| {
+            let found = without_scope(&found.statement, &keyspace, &known, Escapes::Doubled);
+            same_statement(&found, statement)
+        });
+        if same {
+            return Ok(true);
+        }
+        Err(invalid(format!(
+            "The database already has the type {} with other fields. Rename or drop it.",
+            part.name
+        )))
     }
 
     async fn start(&mut self, table: &DatasetRef) -> Result<Reading> {
@@ -435,7 +502,7 @@ impl<F: Flavor> Transfer for CqlStore<F> {
             let definition = serde_json::to_string(&definition)
                 .map_err(|error| DriverError::new(ErrorKind::Internal, error.to_string()))?;
             let mut created = StoredPart::new(kind, &part.name, definition);
-            created.after_records = matches!(kind, INDEX | VIEW);
+            created.adds_to_existing = kind == TYPE && chosen.is_some();
             if kind == TABLE {
                 created = created.with_records(DatasetRef::new(&keyspace, &part.name));
             }
@@ -463,6 +530,9 @@ impl<F: Flavor> Transfer for CqlStore<F> {
         } else {
             portable(&definition.statement)
         };
+        if part.kind == TYPE && self.has_type(part, &statement).await? {
+            return Ok(());
+        }
         let page = Page {
             after: None,
             count: 1,
@@ -562,6 +632,9 @@ impl<F: Flavor> Transfer for CqlStore<F> {
 
     async fn remove(&mut self, part: &PartName) -> Result<()> {
         self.expiring.remove(&part.name);
+        if part.kind == TYPE && self.shared_types.contains(&part.name) {
+            return Ok(());
+        }
         if !self.taken(part).await? {
             return Ok(());
         }
@@ -577,6 +650,7 @@ impl<F: Flavor> Transfer for CqlStore<F> {
 
     async fn keep(&mut self) -> Result<()> {
         self.expiring.clear();
+        self.shared_types.clear();
         Ok(())
     }
 }
@@ -670,6 +744,35 @@ mod tests {
                 "UPDATE c SET \"m\" = \"m\" + ? WHERE \"p\" = ?",
             ]
         );
+    }
+
+    #[test]
+    fn a_chosen_table_brings_only_the_types_that_it_uses() {
+        let part = |name: &str, fields: &str| Described {
+            kind: TYPE.into(),
+            name: name.into(),
+            statement: format!("CREATE TYPE shop.\"{name}\" (\n    {fields}\n);"),
+        };
+        let parts = vec![
+            part("Street", "name text"),
+            part("other", "n int"),
+            part("address", "street frozen<\"Street\">, zip int"),
+            part("contact", "home frozen<address>"),
+        ];
+        let used = words("map<text, frozen<contact>>").collect();
+        let names: Vec<_> = used_types(parts, used)
+            .into_iter()
+            .map(|part| part.name)
+            .collect();
+        assert_eq!(names, ["Street", "address", "contact"]);
+        assert!(same_statement(
+            "CREATE TYPE a (b int);",
+            "CREATE TYPE a (\n b int\n)"
+        ));
+        assert!(!same_statement(
+            "CREATE TYPE a (b int)",
+            "CREATE TYPE a (b text)"
+        ));
     }
 
     #[test]

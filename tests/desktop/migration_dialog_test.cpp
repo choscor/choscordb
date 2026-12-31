@@ -62,7 +62,8 @@ class MigrationDialogTest : public QObject {
                 {}};
     }
     std::unique_ptr<MigrationDialog> dialog(const QStringList& names, bool withTarget = true,
-                                            const QString& targetDriver = "sqlite") {
+                                            const QString& targetDriver = "sqlite",
+                                            const QString& sourceDriver = "sqlite") {
         QList<TableExportObject> tables;
         for (const auto& name : names)
             tables.append(table(name));
@@ -70,7 +71,8 @@ class MigrationDialogTest : public QObject {
         if (withTarget)
             targets.append({target_, "Copy", targetDriver, {}});
         auto shown = std::make_unique<MigrationDialog>(
-            adapter_.get(), choscordb::MigrationSource{source_, "Shop", "sqlite", tables}, targets);
+            adapter_.get(), choscordb::MigrationSource{source_, "Shop", sourceDriver, tables},
+            targets);
         shown->show();
         return shown;
     }
@@ -134,6 +136,26 @@ class MigrationDialogTest : public QObject {
                      qPrintable(status(*copy)));
         QCOMPARE(button(*copy, "migrationStart")->text(), QString("Retry"));
         QVERIFY(execute(target_, "INSERT INTO orders (kept) VALUES ('yes')"));
+        button(*copy, "migrationCancel")->click();
+    }
+    void theErrorDoesNotCutTheLimits() {
+        const auto taken = QString(70, QLatin1Char('n'));
+        for (const auto connection : {source_, target_})
+            QVERIFY(execute(connection, QStringLiteral("CREATE TABLE %1 (id INTEGER)").arg(taken)));
+        QStringList names{taken};
+        for (int index = 0; index < 4; ++index) {
+            names.append(QStringLiteral("part_%1").arg(index));
+            QVERIFY(
+                execute(source_, QStringLiteral("CREATE TABLE %1 (id INTEGER)").arg(names.last())));
+        }
+        auto copy = dialog(names, true, "redis", "redis");
+        button(*copy, "migrationStart")->click();
+        QTRY_VERIFY(status(*copy).contains("The target database did not change."));
+        const auto* limits = copy->findChild<QLabel*>("migrationLimits");
+        QTRY_VERIFY2(limits->height() >= limits->heightForWidth(limits->width()),
+                     qPrintable(QStringLiteral("%1 of %2")
+                                    .arg(limits->height())
+                                    .arg(limits->heightForWidth(limits->width()))));
         button(*copy, "migrationCancel")->click();
     }
     void escapeStopsACopyThatRuns() {

@@ -41,9 +41,8 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
     auto* form = sections->addForm();
     sections->addFormRow(form, words_.label, tablesValidation_);
     sections->addFormRow(form, tr("Copy to"), targetValidation_);
-    limits_ = createDescription(words_.limits.join(QLatin1Char('\n')), body);
+    limits_ = createNotes(words_.limits, body);
     limits_->setObjectName("migrationLimits");
-    limits_->setWordWrap(true);
     form->addRow(QString(), limits_);
 
     notes_->setObjectName("migrationNotes");
