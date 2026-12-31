@@ -827,8 +827,8 @@ std::optional<QDateTime> EngineAdapter::gridTemporalStart(const QString& kind,
     const auto kindBytes = kind.toUtf8(), textBytes = text.toUtf8();
     const auto start = grid_temporal_start_policy(utf8View(kindBytes), utf8View(textBytes));
     const auto& picked = start.picked;
-    const QDateTime value(QDate(picked.year, int(picked.month), int(picked.day)),
-                          QTime(int(picked.hour), int(picked.minute), int(picked.second)));
+    QDateTime value(QDate(picked.year, int(picked.month), int(picked.day)),
+                    QTime(int(picked.hour), int(picked.minute), int(picked.second)));
     if (!start.known || !value.isValid())
         return std::nullopt;
     return value;

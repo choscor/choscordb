@@ -135,10 +135,11 @@ void DiagnosticsExportCancellation::cancel() {
 }
 
 struct DiagnosticsWorker::State {
+    explicit State(rust::Box<RustDiagnostics> backend) : service(std::move(backend)) {}
     rust::Box<RustDiagnostics> service;
 };
 DiagnosticsWorker::DiagnosticsWorker(const DiagnosticsService& service)
-    : state_(std::unique_ptr<State>(new State{diagnostics_clone(service.backend())})) {}
+    : state_(std::make_unique<State>(diagnostics_clone(service.backend()))) {}
 DiagnosticsWorker::~DiagnosticsWorker() = default;
 DiagnosticSummary DiagnosticsWorker::preview() const {
     return readSummary(*state_->service);

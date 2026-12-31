@@ -169,8 +169,7 @@ void NavigatorController::searchRequestFinished(bool accepted, bool failed, cons
 void NavigatorController::advanceSearch(quint64 generation, bool resume) {
     if (generation != searchGeneration_ || searchPending_ || filter_->text().trimmed().isEmpty())
         return;
-    if (!search_)
-        search_ = NavigatorSearch::filter(filter_->text());
+    auto& search = search_ ? *search_ : search_.emplace(NavigatorSearch::filter(filter_->text()));
     const auto& visible = visibleConnections();
     if (visible.isEmpty()) {
         finishSearch({});
@@ -181,7 +180,7 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
             return;
     } else {
         resetSearch();
-        search_->startWalk();
+        search.startWalk();
         searchStateGeneration_ = generation;
         for (int row = 0; row < model_->rowCount(); ++row) {
             const auto root = model_->index(row, 0);
@@ -198,7 +197,7 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
             continue;
         auto node = searchNode(*model_, current);
         node.resumed = entry.resumed;
-        const auto visit = search_->visit(node);
+        const auto visit = search.visit(node);
         if (visit.matches)
             searchMatches_.emplace_back(current);
         if (visit.step == NavigatorSearchStep::LimitReached)
@@ -219,7 +218,7 @@ void NavigatorController::advanceSearch(quint64 generation, bool resume) {
     searchStack_.clear();
     searchFinished_ = true;
     revealSearchMatches();
-    finishSearch(search_->summary().message);
+    finishSearch(search.summary().message);
 }
 void NavigatorController::revealSearchMatches() {
     QSet<QModelIndex> ancestors;
