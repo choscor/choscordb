@@ -154,7 +154,7 @@ impl MigrationLimit {
                 "ChoscorDB creates each table in the region of the target connection and copies its indexes and items."
             }
             (Self::NotCopied, NosqlEngine::Cassandra) => {
-                "It does not copy materialized views, types or write times. If a table uses a type, create the type in the target keyspace first."
+                "It copies the types that a table uses. It does not copy materialized views or write times. If the target already has a type, the fields must be the same."
             }
             (Self::NotCopied, NosqlEngine::Elasticsearch) => {
                 "It does not copy data streams, templates, pipelines or permissions."
