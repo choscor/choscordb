@@ -144,12 +144,14 @@ pub(super) async fn prepare<C: GenericClient + Sync>(
             "Invalid relation identifier",
         ));
     }
-    let row=client.query_opt("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1 AND c.relkind IN ('r','p','v','m','f')",&[&oid]).await.map_err(normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
+    let row=client.query_opt("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) AS name, (SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY k.place) FROM pg_catalog.pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum, place) JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE i.indrelid=c.oid AND i.indisprimary) AS key FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid=$1 AND c.relkind IN ('r','p','v','m','f')",&[&oid]).await.map_err(normalize)?.ok_or_else(||DriverError::new(ErrorKind::StaleHandle,"PostgreSQL relation no longer exists"))?;
     let name: &str = field(&row, 0)?;
     if name.len() > max {
         return Err(limit());
     }
-    let sql = format!("SELECT * FROM {name} LIMIT $1 OFFSET $2");
+    let key: Option<&str> = field(&row, 1)?;
+    let order = key.map_or_else(String::new, |key| format!(" ORDER BY {key}"));
+    let sql = format!("SELECT * FROM {name}{order} LIMIT $1 OFFSET $2");
     let objects = metadata::load_metadata(client, Some(object.clone())).await?;
     let columns: Vec<Column> = objects.into_iter().filter_map(|o| o.column).collect();
     let bytes = columns
