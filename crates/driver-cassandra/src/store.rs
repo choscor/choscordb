@@ -19,6 +19,8 @@ use std::{
 const APPLIED: &str = "[applied]";
 const FETCHED: usize = 1000;
 const AT_ONCE: usize = 128;
+const UNPREPARED: i32 = 0x2500;
+const NOT_KEPT: &str = "The server did not keep the statement that writes the rows.";
 const LOCAL_QUORUM: u16 = 0x0006;
 const CONSISTENCY: [(&str, u16); 11] = [
     ("ANY", 0x0000),
@@ -170,36 +172,59 @@ impl<F: Flavor> CqlStore<F> {
     }
 
     pub(crate) async fn execute_all(&mut self, statement: &str, rows: &[Vec<Bound>]) -> Result<()> {
-        let id = match self.prepared.get(statement) {
-            Some(id) => id.clone(),
-            None => {
-                let (id, _) = self.prepare(statement).await?;
-                self.prepared.insert(statement.to_owned(), id.clone());
-                id
-            }
-        };
         for rows in rows.chunks(AT_ONCE) {
-            let bodies: Vec<_> = rows
-                .iter()
-                .map(|row| execution(&id, self.consistency, row))
-                .collect();
-            let channel = self
-                .channel
-                .as_mut()
-                .ok_or_else(|| lost(CqlServer::<F>::label()))?;
-            let answers = channel
-                .send_all(&self.server.endpoint, request::EXECUTE, &bodies)
-                .await;
-            if answers.is_err() {
-                self.channel = None;
+            let rows: Vec<_> = rows.iter().collect();
+            let forgotten = self.execute_once(statement, &rows).await?;
+            if forgotten.is_empty() {
+                continue;
             }
-            for answer in answers? {
-                if let Answer::Failure { code, message } = answer {
-                    return Err(failure(code, message));
-                }
+            self.prepared.remove(statement);
+            let forgotten = self.execute_once(statement, &forgotten).await?;
+            if !forgotten.is_empty() {
+                return Err(DriverError::new(ErrorKind::ResourceLimit, NOT_KEPT));
             }
         }
         Ok(())
+    }
+
+    async fn prepared_id(&mut self, statement: &str) -> Result<Vec<u8>> {
+        if let Some(id) = self.prepared.get(statement) {
+            return Ok(id.clone());
+        }
+        let (id, _) = self.prepare(statement).await?;
+        self.prepared.insert(statement.to_owned(), id.clone());
+        Ok(id)
+    }
+
+    async fn execute_once<'a>(
+        &mut self,
+        statement: &str,
+        rows: &[&'a Vec<Bound>],
+    ) -> Result<Vec<&'a Vec<Bound>>> {
+        let id = self.prepared_id(statement).await?;
+        let bodies: Vec<_> = rows
+            .iter()
+            .map(|row| execution(&id, self.consistency, row))
+            .collect();
+        let channel = self
+            .channel
+            .as_mut()
+            .ok_or_else(|| lost(CqlServer::<F>::label()))?;
+        let answers = channel
+            .send_all(&self.server.endpoint, request::EXECUTE, &bodies)
+            .await;
+        if answers.is_err() {
+            self.channel = None;
+        }
+        let mut forgotten = Vec::new();
+        for (row, answer) in rows.iter().zip(answers?) {
+            match answer {
+                Answer::Failure { code, .. } if code == UNPREPARED => forgotten.push(*row),
+                Answer::Failure { code, message } => return Err(failure(code, message)),
+                _ => {}
+            }
+        }
+        Ok(forgotten)
     }
 
     pub(crate) async fn all(&mut self, statement: &str) -> Result<Rows> {
