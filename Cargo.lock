@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-assistant"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-bridge-guard"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -701,7 +701,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "aes 0.9.4",
  "async-trait",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-crash-tests"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-core",
@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-credentials"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "choscordb-driver-api",
  "keyring",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-diagnostics"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "fs2",
  "libc",
@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-cassandra"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-clickhouse"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-duckdb"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-dynamodb"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-elastic"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-influx"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-mongodb"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-mssql"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -943,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-mysql"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -957,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-oracle"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-postgres"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-driver-redis"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "choscordb-driver-api",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-fuzz-targets"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "arbitrary",
  "choscordb-core",
@@ -1051,7 +1051,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-nosql"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-pins"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "choscordb-driver-api",
  "rustix",
@@ -1080,14 +1080,14 @@ dependencies = [
 
 [[package]]
 name = "choscordb-postgres-values"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "choscordb-driver-api",
 ]
 
 [[package]]
 name = "choscordb-result-cache"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "choscordb-driver-api",
  "proptest",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-result-store"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "choscordb-driver-api",
@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-sql-language"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "choscordb-driver-api",
@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-sqlite-counters"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
 ]
@@ -1144,7 +1144,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-test-inputs"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "choscordb-driver-api",
  "proptest",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "choscordb-update"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "choscordb-driver-api",
