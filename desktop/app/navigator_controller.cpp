@@ -5,6 +5,7 @@
 #include "bridge/template_service.h"
 #include "bridge/text_filter.h"
 #include "design_system/menu/menu.h"
+#include "design_system/text/text.h"
 #include "models/navigator_model.h"
 #include <QApplication>
 #include <QClipboard>
@@ -23,6 +24,31 @@ bool showsSidebarChild(const QModelIndex& index) {
 namespace {
 constexpr auto text = &bridge_detail::fromRust;
 constexpr auto relationSubtype = &NavigatorModel::relationSubtype;
+QModelIndex connectionRoot(const NavigatorModel& model, quint64 connection) {
+    for (int row = 0; row < model.rowCount(); ++row) {
+        const auto candidate = model.index(row, 0);
+        if (candidate.data(NavigatorModel::ConnectionRole).toULongLong() == connection &&
+            EngineAdapter::objectKindTraits(candidate.data(NavigatorModel::KindRole).toString())
+                .connection)
+            return candidate;
+    }
+    return {};
+}
+QStringList columnNames(const NavigatorModel& model, const QModelIndex& relation, bool firstOnly) {
+    QStringList names;
+    if (!relation.data(NavigatorModel::ChildrenLoadedRole).toBool())
+        return names;
+    for (int row = 0; row < model.rowCount(relation); ++row) {
+        const auto child = model.index(row, 0, relation);
+        if (!EngineAdapter::objectKindTraits(child.data(NavigatorModel::KindRole).toString())
+                 .column)
+            continue;
+        names.append(child.data(Qt::DisplayRole).toString());
+        if (firstOnly)
+            break;
+    }
+    return names;
+}
 class SelectedConnectionProxy final : public QSortFilterProxyModel {
   public:
     using QSortFilterProxyModel::QSortFilterProxyModel;
@@ -242,8 +268,10 @@ bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
         parent = parent.parent();
     if (!parent.isValid())
         return false;
-    addCreateTemplates(menu->addMenu(tr("New in %1").arg(parent.data(Qt::DisplayRole).toString())),
-                       parent);
+    addCreateTemplates(
+        menu->addMenu(
+            tr("New in %1").arg(design::literalText(parent.data(Qt::DisplayRole).toString()))),
+        parent);
     return true;
 }
 void NavigatorController::refreshCurrent() {
@@ -405,16 +433,7 @@ bool NavigatorController::lookupObject(
     const QString& kind, const QString& qualifiedName, const QString& subtype,
     std::function<void(RevealResult, const QString&, const QModelIndex&)> finished,
     std::function<bool()> stillCurrent, bool requireVisibleConnection, bool refreshFinalParent) {
-    QModelIndex root;
-    for (int row = 0; row < model_->rowCount(); ++row) {
-        const auto candidate = model_->index(row, 0);
-        if (candidate.data(NavigatorModel::ConnectionRole).toULongLong() == connection &&
-            EngineAdapter::objectKindTraits(candidate.data(NavigatorModel::KindRole).toString())
-                .connection) {
-            root = candidate;
-            break;
-        }
-    }
+    const auto root = connectionRoot(*model_, connection);
     if (!root.isValid() || (requireVisibleConnection && !visibleConnections().contains(connection)))
         return false;
     struct State {
@@ -586,23 +605,21 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
                 userLoad(index, &NavigatorModel::refresh);
         });
     }
-    auto* copy = menu->addAction(tr("Copy qualified name"));
-    copy->setEnabled(!index.data(NavigatorModel::QualifiedNameRole).toString().isEmpty());
-    connect(copy, &QAction::triggered, this, [index] {
-        if (index.isValid())
-            QApplication::clipboard()->setText(
-                index.data(NavigatorModel::QualifiedNameRole).toString());
-    });
-    auto* ddl = menu->addAction(tr("Show DDL"));
-    ddl->setEnabled(traits.ddl);
-    connect(ddl, &QAction::triggered, this, [this, index] {
-        if (index.isValid())
-            emit ddlRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
-                              index.data(NavigatorModel::ObjectIdRole).toString(),
-                              index.data(Qt::DisplayRole).toString(),
-                              index.data(NavigatorModel::KindRole).toString(),
-                              index.data(NavigatorModel::PropertiesRole).toList());
-    });
+    if (!index.data(NavigatorModel::QualifiedNameRole).toString().isEmpty())
+        connect(menu->addAction(tr("Copy qualified name")), &QAction::triggered, this, [index] {
+            if (index.isValid())
+                QApplication::clipboard()->setText(
+                    index.data(NavigatorModel::QualifiedNameRole).toString());
+        });
+    if (traits.ddl)
+        connect(menu->addAction(tr("Show DDL")), &QAction::triggered, this, [this, index] {
+            if (index.isValid())
+                emit ddlRequested(index.data(NavigatorModel::ConnectionRole).toULongLong(),
+                                  index.data(NavigatorModel::ObjectIdRole).toString(),
+                                  index.data(Qt::DisplayRole).toString(),
+                                  index.data(NavigatorModel::KindRole).toString(),
+                                  index.data(NavigatorModel::PropertiesRole).toList());
+        });
     const auto driver = driverOf(index.data(NavigatorModel::ConnectionRole).toULongLong());
     if (traits.schemaDiagram && EngineAdapter::driverWorkflow(driver).hasDiagram) {
         auto* diagram = menu->addAction(tr("Show ER diagram"));
@@ -758,23 +775,9 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         return;
     menu->addSeparator();
     auto* generate = menu->addMenu(tr("Generate SQL"));
-    const auto columnNames = [this](const QModelIndex& relation, bool firstOnly) {
-        QStringList names;
-        if (!relation.data(NavigatorModel::ChildrenLoadedRole).toBool())
-            return names;
-        for (int row = 0; row < model_->rowCount(relation); ++row) {
-            const auto child = model_->index(row, 0, relation);
-            if (!EngineAdapter::objectKindTraits(child.data(NavigatorModel::KindRole).toString())
-                     .column)
-                continue;
-            names.append(child.data(Qt::DisplayRole).toString());
-            if (firstOnly)
-                break;
-        }
-        return names;
-    };
+    generate->setToolTipsVisible(true);
     const bool columnsLoaded = index.data(NavigatorModel::ChildrenLoadedRole).toBool();
-    const bool hasColumn = !columnNames(index, true).isEmpty();
+    const bool hasColumn = !columnNames(*model_, index, true).isEmpty();
     for (const auto& kind :
          {QString("select"), QString("insert"), QString("update"), QString("delete")}) {
         auto* action = generate->addAction(kind.toUpper());
@@ -783,7 +786,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
         action->setEnabled(reason.isEmpty());
         if (!reason.isEmpty())
             action->setToolTip(reason);
-        connect(action, &QAction::triggered, this, [this, index, kind, columnNames] {
+        connect(action, &QAction::triggered, this, [this, index, kind] {
             if (!index.isValid() || index.model() != model_) {
                 emit generationFailed(tr("The selected object is no longer available."));
                 return;
@@ -795,7 +798,8 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
             }
             const auto result = SqlTemplateService::generate(
                 kind, index.data(NavigatorModel::QualifiedNameRole).toString(),
-                columnNames(index, false), index.data(NavigatorModel::ChildrenLoadedRole).toBool(),
+                columnNames(*model_, index, false),
+                index.data(NavigatorModel::ChildrenLoadedRole).toBool(),
                 driverOf(index.data(NavigatorModel::ConnectionRole).toULongLong()));
             if (!result.valid) {
                 emit generationFailed(result.error);

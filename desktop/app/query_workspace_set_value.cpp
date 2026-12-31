@@ -22,8 +22,11 @@ void QueryWorkspace::appendSetValueMenu(QMenu& menu, const QPersistentModelIndex
                           model_->cellWritable(clicked.row(), clicked.column());
     auto* setValue = menu.addMenu(tr("Set value"));
     setValue->setObjectName("setValueMenu");
+    setValue->setToolTipsVisible(true);
     auto* setNull = gridAction(GridCommand::SetNull);
     setValue->menuAction()->setEnabled(writable || setNull->isEnabled());
+    if (!setValue->menuAction()->isEnabled())
+        setValue->menuAction()->setToolTip(tr("This cell cannot take a new value."));
     setValue->addAction(setNull);
     for (const auto& kind :
          EngineAdapter::setValueKinds(driverForConnection(queryConnection_.value_or(0)))) {
@@ -42,6 +45,8 @@ void QueryWorkspace::appendSetValueMenu(QMenu& menu, const QPersistentModelIndex
     auto* load = setValue->addAction(tr("Load from file…"));
     load->setObjectName("loadCellFile");
     load->setEnabled(writable && EngineAdapter::gridBinaryColumn(type));
+    if (!load->isEnabled())
+        load->setToolTip(tr("Only an editable binary column can take a file."));
     connect(load, &QAction::triggered, this, [this, clicked] { loadCellFile(clicked); });
 }
 void QueryWorkspace::appendSaveValueAction(QMenu& menu, const QPersistentModelIndex& clicked,
@@ -52,6 +57,8 @@ void QueryWorkspace::appendSaveValueAction(QMenu& menu, const QPersistentModelIn
     const auto* deferred = value ? std::get_if<DeferredValue>(&*value) : nullptr;
     save->setEnabled(
         value && (std::holds_alternative<QByteArray>(*value) || (deferred && !deferred->fallback)));
+    if (!save->isEnabled())
+        save->setToolTip(tr("Only a binary value can be saved to a file."));
     connect(save, &QAction::triggered, this, [this, clicked] { saveCellFile(clicked); });
 }
 void QueryWorkspace::setCellValue(const QPersistentModelIndex& index, const QString& kind) {

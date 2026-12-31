@@ -182,6 +182,9 @@ impl QuickSearchNeedle {
     }
 }
 
+pub const HISTORY_RECORDING_OFF: &str =
+    "History recording is off. Saved history remains searchable.";
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct QuickSearchStatus<'a> {
     pub editor_incomplete: bool,
@@ -217,9 +220,7 @@ pub fn status(facts: &QuickSearchStatus<'_>) -> String {
             .history_incomplete
             .then_some("History results are incomplete. Refine the query."),
         history,
-        facts
-            .recording_off
-            .then_some("History recording is off. Saved history remains searchable."),
+        facts.recording_off.then_some(HISTORY_RECORDING_OFF),
         Some(facts.policy_error),
         Some(facts.object_status),
         Some(facts.recent_status),

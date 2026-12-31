@@ -253,13 +253,11 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(data.findChild<QWidget*>("objectDataEditBar")
                     ->isAncestorOf(data.findChild<QPushButton*>("objectDataApply")));
         choscordb::ObjectExplorer explorer(sql->adapter());
-        for (auto* button : explorer.findChildren<choscordb::design::Button*>()) {
-            if (button->objectName().startsWith("objectGenerate") ||
-                button->objectName() == "objectRefresh" ||
-                button->objectName() == "objectOpenQuery")
-                QCOMPARE(button->variant(), choscordb::design::ButtonVariant::Outline);
+        for (const char* name : {"objectRefresh", "objectTriggerSql"}) {
+            auto* button = explorer.findChild<choscordb::design::Button*>(name);
+            QVERIFY(button);
+            QCOMPARE(button->variant(), choscordb::design::ButtonVariant::Outline);
         }
-        QVERIFY(explorer.findChild<choscordb::design::Button*>("objectGenerateSql"));
     }
     void gridKeysStageRowEditsInBothGrids() {
         choscordb::MainWindow window;

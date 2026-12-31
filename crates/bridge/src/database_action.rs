@@ -1,5 +1,8 @@
-use crate::{BridgeEngine, ffi, sql_plan, submit, unpack};
-use choscordb_core::{DatabaseActionKind, DatabaseActionRequest, plan_database_action};
+use crate::{BridgeEngine, ffi, submit, unpack};
+use choscordb_core::{
+    DatabaseActionError, DatabaseActionField, DatabaseActionKind, DatabaseActionRequest,
+    database_action_outcome, database_actions_unavailable, plan_database_action,
+};
 
 pub fn database_action_kinds() -> Vec<ffi::DatabaseActionKindDto> {
     DatabaseActionKind::ALL
@@ -18,10 +21,9 @@ pub fn database_action_kinds() -> Vec<ffi::DatabaseActionKindDto> {
         .collect()
 }
 
-fn planned(dto: &ffi::DatabaseActionDto) -> Result<String, String> {
-    let kind = DatabaseActionKind::from_code(&dto.kind)
-        .ok_or_else(|| "Choose a database action.".to_string())?;
-    plan_database_action(&DatabaseActionRequest {
+fn request(dto: &ffi::DatabaseActionDto) -> Result<DatabaseActionRequest, DatabaseActionError> {
+    let kind = DatabaseActionKind::for_request(&dto.kind)?;
+    Ok(DatabaseActionRequest {
         driver: dto.driver.clone(),
         kind,
         current: dto.current.clone(),
@@ -31,11 +33,46 @@ fn planned(dto: &ffi::DatabaseActionDto) -> Result<String, String> {
         collation: dto.collation.clone(),
         confirmation: dto.confirmation.clone(),
     })
-    .map_err(|error| error.message)
 }
 
-pub fn database_action_plan(dto: &ffi::DatabaseActionDto) -> ffi::SqlPlanDto {
-    sql_plan(planned(dto))
+fn planned(dto: &ffi::DatabaseActionDto) -> Result<String, DatabaseActionError> {
+    plan_database_action(&request(dto)?)
+}
+
+fn plan(dto: &ffi::DatabaseActionDto) -> Result<ffi::DatabaseActionPlanDto, DatabaseActionError> {
+    let request = request(dto)?;
+    let sql = plan_database_action(&request)?;
+    let outcome = database_action_outcome(&request);
+    Ok(ffi::DatabaseActionPlanDto {
+        sql,
+        done_title: outcome.title.into(),
+        done_message: outcome.message,
+        ..Default::default()
+    })
+}
+
+pub fn database_actions_unavailable_reason(driver: &str) -> String {
+    database_actions_unavailable(driver).unwrap_or_default()
+}
+
+fn field(field: DatabaseActionField) -> ffi::DatabaseActionFieldDto {
+    match field {
+        DatabaseActionField::Action => ffi::DatabaseActionFieldDto::Action,
+        DatabaseActionField::Name => ffi::DatabaseActionFieldDto::Name,
+        DatabaseActionField::NewName => ffi::DatabaseActionFieldDto::NewName,
+        DatabaseActionField::Encoding => ffi::DatabaseActionFieldDto::Encoding,
+        DatabaseActionField::Collation => ffi::DatabaseActionFieldDto::Collation,
+        DatabaseActionField::Confirmation => ffi::DatabaseActionFieldDto::Confirmation,
+    }
+}
+
+pub fn database_action_plan(dto: &ffi::DatabaseActionDto) -> ffi::DatabaseActionPlanDto {
+    plan(dto).unwrap_or_else(|error| ffi::DatabaseActionPlanDto {
+        error: error.message,
+        field: field(error.field),
+        missing: error.missing,
+        ..Default::default()
+    })
 }
 
 pub fn apply_database_action(
@@ -44,7 +81,7 @@ pub fn apply_database_action(
     dto: &ffi::DatabaseActionDto,
     request_token: u64,
 ) -> ffi::Submit {
-    let sql = planned(dto);
+    let sql = planned(dto).map_err(|error| error.message);
     submit(engine, |e| {
         e.apply_ddl(unpack(connection), vec![sql?], request_token)
             .map(|()| connection)

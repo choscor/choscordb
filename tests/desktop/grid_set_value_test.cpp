@@ -223,7 +223,7 @@ class GridSetValueTest : public QObject {
         auto* sheet = data.window()->findChild<QDialog*>("cellEditSheet");
         QTRY_VERIFY(sheet && sheet->isVisible());
         QCOMPARE(sheet->findChild<QLabel*>("cellEditStatus")->text(),
-                 QString("Sets age in 3 selected row(s)."));
+                 QString("Sets age in 3 selected rows."));
         auto* text = sheet->findChild<QPlainTextEdit*>("cellEditText");
         text->selectAll();
         QTest::keyClicks(text, "42");

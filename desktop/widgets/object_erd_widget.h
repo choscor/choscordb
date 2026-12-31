@@ -35,6 +35,7 @@ class ObjectErdWidget final : public QWidget {
     void changeEvent(QEvent* event) override;
 
   private:
+    QSet<QString> markedTables() const;
     void render();
     void initialView();
     void zoom(qreal factor);
@@ -44,6 +45,7 @@ class ObjectErdWidget final : public QWidget {
     void showZoomLevel();
     void search(const QString& text);
     ObjectGraph graph_;
+    QString centerId_;
     QString selectedId_;
     QGraphicsView* view_;
     QGraphicsScene* scene_;

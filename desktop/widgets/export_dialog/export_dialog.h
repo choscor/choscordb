@@ -5,6 +5,7 @@
 #include <optional>
 
 class QComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 namespace choscordb {
@@ -43,7 +44,8 @@ class ExportDialog final : public TransferDialog {
     QLineEdit* destination_;
     QLineEdit* schema_;
     QLineEdit* table_;
-    QWidget* sqlFields_;
+    QFormLayout* form_ = nullptr;
+    QLabel* identifierHelp_ = nullptr;
     design::Button* browse_ = nullptr;
     QLabel* scope_;
     design::FieldValidation *formatValidation_, *destinationValidation_, *dialectValidation_,

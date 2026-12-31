@@ -5,7 +5,7 @@
 #include "design_system/button/button.h"
 #include "design_system/button_group/button_group.h"
 #include "design_system/dialog_sections/dialog_sections.h"
-#include "design_system/dialog_shell/dialog_shell.h"
+#include "design_system/dialog_shell/text_details_dialog.h"
 #include "design_system/field/focus_indicator.h"
 #include "design_system/fonts/fonts.h"
 #include "design_system/icons.h"
@@ -20,7 +20,6 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPalette>
-#include <QPlainTextEdit>
 #include <QResizeEvent>
 #include <QStringList>
 #include <QTimer>
@@ -385,39 +384,19 @@ void StatusLine::refreshDetailsVisibility() {
 }
 void StatusLine::openDetails() {
     if (detailsDialog_) {
-        if (detailsText_ && detailsText_->toPlainText() != fullMessage_)
-            detailsText_->setPlainText(fullMessage_);
+        detailsDialog_->showText(fullMessage_);
         detailsDialog_->raise();
         detailsDialog_->activateWindow();
         return;
     }
-    auto* dialog = new DialogShell(this);
-    dialog->setObjectName("statusDetailsDialog");
-    dialog->setWindowTitle(tr("Status details"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->resize(dialogInitialSize(DialogSize::Detail));
-    auto* sections = dialog->createSections();
-    auto* heading = new Text(dialog->windowTitle(), sections);
-    heading->setTextStyle(TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close status details"));
-    dismiss->setObjectName("statusDetailsDismiss");
-    connect(dismiss, &QPushButton::clicked, dialog, &QDialog::reject);
-    auto* text = new QPlainTextEdit(sections);
-    text->setObjectName("statusDetailsText");
-    text->setAccessibleName(tr("Full status details"));
-    text->setReadOnly(true);
-    text->setPlainText(fullMessage_);
-    sections->bodyLayout()->addWidget(text);
-    auto* close = sections->addAction(DialogActionRole::Dismiss, tr("Close"));
-    close->setObjectName("statusDetailsClose");
-    connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
+    auto* dialog = new TextDetailsDialog({.objectPrefix = QStringLiteral("statusDetails"),
+                                          .title = tr("Status details"),
+                                          .dismissName = tr("Close status details"),
+                                          .textName = tr("Full status details"),
+                                          .text = fullMessage_},
+                                         this);
     detailsDialog_ = dialog;
-    detailsText_ = text;
-    connect(dialog, &QDialog::finished, this, [this] {
-        detailsDialog_.clear();
-        detailsText_.clear();
-    });
+    connect(dialog, &QDialog::finished, this, [this] { detailsDialog_.clear(); });
     dialog->setAppModal();
     dialog->open();
 }

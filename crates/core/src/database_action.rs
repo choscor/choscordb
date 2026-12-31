@@ -1,11 +1,44 @@
-use choscordb_driver_api::{DriverError, ErrorKind, GridEditDriver, quote_import_identifier};
+use choscordb_driver_api::{ErrorKind, GridEditDriver, quote_import_identifier};
 
-fn invalid(message: impl Into<String>) -> DriverError {
-    DriverError::new(ErrorKind::InvalidInput, message)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabaseActionField {
+    Action,
+    Name,
+    NewName,
+    Encoding,
+    Collation,
+    Confirmation,
 }
 
-fn unsupported(message: &str) -> DriverError {
-    DriverError::new(ErrorKind::Unsupported, message)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DatabaseActionError {
+    pub field: DatabaseActionField,
+    pub missing: bool,
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+impl DatabaseActionError {
+    fn invalid(field: DatabaseActionField, message: impl Into<String>) -> Self {
+        Self {
+            field,
+            missing: false,
+            kind: ErrorKind::InvalidInput,
+            message: message.into(),
+        }
+    }
+    fn missing(field: DatabaseActionField, message: impl Into<String>) -> Self {
+        Self {
+            missing: true,
+            ..Self::invalid(field, message)
+        }
+    }
+    fn unsupported(field: DatabaseActionField, message: &str) -> Self {
+        Self {
+            kind: ErrorKind::Unsupported,
+            ..Self::invalid(field, message)
+        }
+    }
 }
 
 const SWITCH_FIRST: &str = "Switch to another database before you rename or drop this one.";
@@ -39,6 +72,11 @@ impl DatabaseActionKind {
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
+    pub fn for_request(code: &str) -> Result<Self, DatabaseActionError> {
+        Self::from_code(code).ok_or_else(|| {
+            DatabaseActionError::missing(DatabaseActionField::Action, "Choose a database action.")
+        })
+    }
     pub fn fields(self) -> DatabaseActionFields {
         DatabaseActionFields {
             existing: self != Self::Create,
@@ -69,12 +107,14 @@ pub struct DatabaseActionRequest {
     pub confirmation: String,
 }
 
-fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
+fn driver(name: &str) -> Result<GridEditDriver, DatabaseActionError> {
     match GridEditDriver::from_id(name) {
-        Some(GridEditDriver::Sqlite) => Err(unsupported(
+        Some(GridEditDriver::Sqlite) => Err(DatabaseActionError::unsupported(
+            DatabaseActionField::Action,
             "SQLite keeps each database in its own file. Create, rename or delete the file instead.",
         )),
-        Some(GridEditDriver::Duckdb) => Err(unsupported(
+        Some(GridEditDriver::Duckdb) => Err(DatabaseActionError::unsupported(
+            DatabaseActionField::Action,
             "DuckDB keeps each database in its own file. Create, rename or delete the file instead.",
         )),
         Some(
@@ -83,28 +123,43 @@ fn driver(name: &str) -> Result<GridEditDriver, DriverError> {
             | GridEditDriver::SqlServer
             | GridEditDriver::ClickHouse),
         ) => Ok(driver),
-        Some(GridEditDriver::Oracle) | None => {
-            Err(unsupported("This connection cannot manage databases."))
-        }
+        Some(GridEditDriver::Oracle) | None => Err(DatabaseActionError::unsupported(
+            DatabaseActionField::Action,
+            "This connection cannot manage databases.",
+        )),
     }
 }
 
-fn name(driver: GridEditDriver, text: &str) -> Result<String, DriverError> {
+fn name(
+    driver: GridEditDriver,
+    field: DatabaseActionField,
+    text: &str,
+) -> Result<String, DatabaseActionError> {
     if text.trim().is_empty() {
-        return Err(invalid("Enter a database name."));
+        return Err(DatabaseActionError::missing(
+            field,
+            "Enter a database name.",
+        ));
     }
     if driver == GridEditDriver::SqlServer {
         if text.encode_utf16().count() > 128 {
-            return Err(invalid("A database name has at most 128 characters."));
+            return Err(DatabaseActionError::invalid(
+                field,
+                "A database name has at most 128 characters.",
+            ));
         }
     } else if driver != GridEditDriver::ClickHouse && text.len() > 63 {
-        return Err(invalid("A database name has at most 63 bytes."));
+        return Err(DatabaseActionError::invalid(
+            field,
+            "A database name has at most 63 bytes.",
+        ));
     }
-    quote_import_identifier(driver, text)
-        .map_err(|_| invalid("A database name cannot contain a NUL character."))
+    quote_import_identifier(driver, text).map_err(|_| {
+        DatabaseActionError::invalid(field, "A database name cannot contain a NUL character.")
+    })
 }
 
-fn setting(text: &str) -> Result<Option<&str>, DriverError> {
+fn setting(field: DatabaseActionField, text: &str) -> Result<Option<&str>, DatabaseActionError> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -115,16 +170,16 @@ fn setting(text: &str) -> Result<Option<&str>, DriverError> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@'));
     valid
         .then_some(Some(text))
-        .ok_or_else(|| invalid(SETTING_RULE))
+        .ok_or_else(|| DatabaseActionError::invalid(field, SETTING_RULE))
 }
 
 fn create_database(
     driver: GridEditDriver,
     quoted: &str,
     request: &DatabaseActionRequest,
-) -> Result<String, DriverError> {
-    let encoding = setting(&request.encoding)?;
-    let collation = setting(&request.collation)?;
+) -> Result<String, DatabaseActionError> {
+    let encoding = setting(DatabaseActionField::Encoding, &request.encoding)?;
+    let collation = setting(DatabaseActionField::Collation, &request.collation)?;
     let mut sql = format!("CREATE DATABASE {quoted}");
     match driver {
         GridEditDriver::Mysql => {
@@ -137,7 +192,8 @@ fn create_database(
         }
         GridEditDriver::SqlServer => {
             if encoding.is_some() {
-                return Err(unsupported(
+                return Err(DatabaseActionError::unsupported(
+                    DatabaseActionField::Encoding,
                     "SQL Server has no database encoding. Enter a collation instead.",
                 ));
             }
@@ -147,7 +203,13 @@ fn create_database(
         }
         GridEditDriver::ClickHouse => {
             if encoding.is_some() || collation.is_some() {
-                return Err(unsupported(
+                let field = if encoding.is_some() {
+                    DatabaseActionField::Encoding
+                } else {
+                    DatabaseActionField::Collation
+                };
+                return Err(DatabaseActionError::unsupported(
+                    field,
                     "ClickHouse has no database encoding or collation. Leave these fields empty.",
                 ));
             }
@@ -168,43 +230,93 @@ fn create_database(
     Ok(sql)
 }
 
-pub fn plan_database_action(request: &DatabaseActionRequest) -> Result<String, DriverError> {
+fn rename_database(
+    driver: GridEditDriver,
+    quoted: &str,
+    request: &DatabaseActionRequest,
+) -> Result<String, DatabaseActionError> {
+    if driver == GridEditDriver::Mysql {
+        return Err(DatabaseActionError::unsupported(
+            DatabaseActionField::Action,
+            "MySQL and MariaDB cannot rename a database.",
+        ));
+    }
+    if request.name == request.current {
+        return Err(DatabaseActionError::invalid(
+            DatabaseActionField::Name,
+            SWITCH_FIRST,
+        ));
+    }
+    let new_name = name(driver, DatabaseActionField::NewName, &request.new_name)?;
+    if request.new_name == request.name {
+        return Err(DatabaseActionError::invalid(
+            DatabaseActionField::NewName,
+            "Enter a new name that is different from the old name.",
+        ));
+    }
+    Ok(if driver == GridEditDriver::SqlServer {
+        format!("ALTER DATABASE {quoted} MODIFY NAME = {new_name};")
+    } else if driver == GridEditDriver::ClickHouse {
+        format!("RENAME DATABASE {quoted} TO {new_name};")
+    } else {
+        format!("ALTER DATABASE {quoted} RENAME TO {new_name};")
+    })
+}
+
+pub fn plan_database_action(
+    request: &DatabaseActionRequest,
+) -> Result<String, DatabaseActionError> {
     let driver = driver(&request.driver)?;
-    let quoted = name(driver, &request.name)?;
+    if request.kind != DatabaseActionKind::Create && request.name.is_empty() {
+        return Err(DatabaseActionError::invalid(
+            DatabaseActionField::Name,
+            "This server has no other database to rename or drop.",
+        ));
+    }
+    let quoted = name(driver, DatabaseActionField::Name, &request.name)?;
     match request.kind {
         DatabaseActionKind::Create => create_database(driver, &quoted, request),
-        DatabaseActionKind::Rename => {
-            if driver == GridEditDriver::Mysql {
-                return Err(unsupported("MySQL and MariaDB cannot rename a database."));
-            }
-            if request.name == request.current {
-                return Err(invalid(SWITCH_FIRST));
-            }
-            let new_name = name(driver, &request.new_name)?;
-            if request.new_name == request.name {
-                return Err(invalid(
-                    "Enter a new name that is different from the old name.",
-                ));
-            }
-            Ok(if driver == GridEditDriver::SqlServer {
-                format!("ALTER DATABASE {quoted} MODIFY NAME = {new_name};")
-            } else if driver == GridEditDriver::ClickHouse {
-                format!("RENAME DATABASE {quoted} TO {new_name};")
-            } else {
-                format!("ALTER DATABASE {quoted} RENAME TO {new_name};")
-            })
-        }
+        DatabaseActionKind::Rename => rename_database(driver, &quoted, request),
         DatabaseActionKind::Drop => {
             if request.name == request.current {
-                return Err(invalid(SWITCH_FIRST));
+                return Err(DatabaseActionError::invalid(
+                    DatabaseActionField::Name,
+                    SWITCH_FIRST,
+                ));
             }
             if request.confirmation != request.name {
-                return Err(invalid(format!(
-                    "Type the database name {} to drop it.",
-                    request.name
-                )));
+                return Err(DatabaseActionError {
+                    missing: request.confirmation.is_empty(),
+                    ..DatabaseActionError::invalid(
+                        DatabaseActionField::Confirmation,
+                        format!("Type the database name {} to drop it.", request.name),
+                    )
+                });
             }
             Ok(format!("DROP DATABASE {quoted};"))
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DatabaseActionOutcome {
+    pub title: &'static str,
+    pub message: String,
+}
+
+pub fn database_action_outcome(request: &DatabaseActionRequest) -> DatabaseActionOutcome {
+    let name = &request.name;
+    let (title, message) = match request.kind {
+        DatabaseActionKind::Create => ("Database created", format!("Created database {name}.")),
+        DatabaseActionKind::Rename => (
+            "Database renamed",
+            format!("Renamed database {name} to {}.", request.new_name),
+        ),
+        DatabaseActionKind::Drop => ("Database dropped", format!("Dropped database {name}.")),
+    };
+    DatabaseActionOutcome { title, message }
+}
+
+pub fn database_actions_unavailable(driver_id: &str) -> Option<String> {
+    driver(driver_id).err().map(|error| error.message)
 }

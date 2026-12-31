@@ -5,6 +5,7 @@
 #include "bridge/request_token.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/menu/menu.h"
+#include "design_system/text/text.h"
 #include "design_system/toast_region/toast_region.h"
 #include "widgets/connection_import_dialog/connection_import_dialog.h"
 #include "widgets/connection_tree/connection_tree.h"
@@ -62,11 +63,11 @@ void MainWindow::importConnections() {
                     workspace_->adapter()->undoConnectionImport(
                         profiles, folders, trackFolderChange(tr("Could not undo the import")));
                 };
-                toast_->showToast(tr("Import complete"),
-                                  profiles.size() == 1
-                                      ? tr("Imported 1 connection.")
-                                      : tr("Imported %1 connections.").arg(profiles.size()),
-                                  ToastVariant::Success, {tr("Undo"), undo});
+                toast_->showToast(
+                    tr("Import complete"),
+                    tr("Imported %1.")
+                        .arg(EngineAdapter::counted(quint64(profiles.size()), tr("connection"))),
+                    ToastVariant::Success, {tr("Undo"), undo});
             });
     dialog->open();
 }
@@ -137,7 +138,7 @@ void MainWindow::addFolderChoices(QMenu* menu, const SavedProfile& profile) {
     if (!folders.isEmpty())
         add(tr("No folder"), {});
     for (const auto& folder : folders)
-        add(QString(folder.name).replace('&', "&&"), folder.id);
+        add(design::literalText(folder.name), folder.id);
     if (!folders.isEmpty())
         choices->addSeparator();
     auto* create = choices->addAction(tr("New folder…"));

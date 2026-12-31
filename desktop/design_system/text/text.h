@@ -6,6 +6,8 @@
 
 namespace choscordb::design {
 
+[[nodiscard]] QString literalText(QString text);
+
 class Text final : public QLabel {
     Q_OBJECT
   public:

@@ -38,12 +38,7 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
     resize(design::dialogInitialSize(design::DialogSize::Detail));
     configureTable();
     auto* sections = createSections();
-    auto* heading = new design::Text(tr("Value detail"), sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close value detail"));
-    dismiss->setObjectName("valueDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &ValueDetailDialog::reject);
+    sections->addHeader(tr("Value detail"), tr("Close value detail"), "valueDismiss");
     auto* body = sections->bodyLayout();
     body->addWidget(createDescription(
         tr("Inspect a bounded window of a large text or binary value."), sections));

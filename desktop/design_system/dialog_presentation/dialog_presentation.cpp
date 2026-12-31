@@ -184,6 +184,7 @@ void DialogPresentation::center() {
         dialog_.setGeometry(owner_->width() - width, 0, width, owner_->height());
     } else if (!dialog_.isWindow()) {
         const auto available = (owner_->size() - QSize(32, 32)).expandedTo(QSize(1, 1));
+        dialog_.setMinimumHeight(qMin(dialog_.minimumHeight(), available.height()));
         dialog_.setMaximumSize(available);
         dialog_.resize(dialog_.size().boundedTo(available));
     }

@@ -2,6 +2,7 @@
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "design_system/quick_search/quick_search_dialog.h"
+#include "design_system/toast_region/toast_region.h"
 #include "toast_checks.h"
 #include "widgets/database_action_dialog/database_action_dialog.h"
 #include "widgets/query_parameters_dialog/query_parameters_dialog.h"
@@ -213,16 +214,12 @@ class SqlTextCommandsTest : public QObject {
         QVERIFY(command);
         QVERIFY(command->shortcut().isEmpty());
         command->trigger();
-        choscordb::DatabaseActionDialog* dialog = nullptr;
-        QTRY_VERIFY((dialog = window.findChild<choscordb::DatabaseActionDialog*>()) &&
-                    dialog->isVisible());
-        dialog->findChild<QLineEdit*>("databaseActionName")->setText("other");
-        auto* error = dialog->findChild<QLabel*>("databaseActionError");
-        QCOMPARE(error->text(), QString("SQLite keeps each database in its own file. Create, "
-                                        "rename or delete the file instead."));
-        QVERIFY(error->isVisibleTo(dialog));
-        QVERIFY(!dialog->findChild<QPushButton*>("databaseActionApply")->isEnabled());
-        dialog->findChild<QPushButton*>("databaseActionCancel")->click();
+        const auto* toast = window.findChild<choscordb::ToastRegion*>("toastRegion");
+        QTRY_VERIFY(toast && toast->isVisible());
+        QTRY_VERIFY2(toast->text().contains("SQLite keeps each database in its own file. Create, "
+                                            "rename or delete the file instead."),
+                     qPrintable(toast->text()));
+        QVERIFY(!window.findChild<choscordb::DatabaseActionDialog*>());
     }
     void databaseActionsPreviewTheSqlAndNeedTheTypedNameToDrop() {
         choscordb::EngineAdapter adapter;
@@ -247,7 +244,7 @@ class SqlTextCommandsTest : public QObject {
         QCOMPARE(target->count(), 1);
         QCOMPARE(target->currentText(), QString("old"));
         QVERIFY(!apply->isEnabled());
-        QCOMPARE(dialog.findChild<QLabel*>("databaseActionError")->text(),
+        QCOMPARE(dialog.findChild<QLineEdit*>("databaseActionConfirm")->placeholderText(),
                  QString("Type the database name old to drop it."));
         dialog.findChild<QLineEdit*>("databaseActionConfirm")->setText("old");
         QCOMPARE(sql->toPlainText(), QString("DROP DATABASE \"old\";"));

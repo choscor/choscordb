@@ -24,6 +24,17 @@
 #include <cstdint>
 namespace choscordb {
 namespace {
+void replaceWholeText(SqlEditor& editor, const QString& text) {
+    const auto bytes = text.toUtf8();
+    editor.SendScintilla(QsciScintilla::SCI_BEGINUNDOACTION);
+    editor.SendScintilla(QsciScintilla::SCI_SETTARGETSTART, 0UL);
+    editor.SendScintilla(
+        QsciScintilla::SCI_SETTARGETEND,
+        static_cast<unsigned long>(editor.SendScintilla(QsciScintilla::SCI_GETLENGTH)));
+    editor.SendScintilla(QsciScintilla::SCI_REPLACETARGET,
+                         static_cast<std::uintptr_t>(bytes.size()), bytes.constData());
+    editor.SendScintilla(QsciScintilla::SCI_ENDUNDOACTION);
+}
 QLineEdit* createField(const char* name, int maxLength, QWidget* parent) {
     auto* field = new QLineEdit(parent);
     design::setFieldSize(*field, design::FieldSize::Small);
@@ -319,23 +330,14 @@ void SearchPanel::replaceAll() {
                     showError(result.errorField, result.error);
                     return;
                 }
-                if (result.count != 0) {
-                    const auto bytes = result.text.toUtf8();
-                    target->SendScintilla(QsciScintilla::SCI_BEGINUNDOACTION);
-                    target->SendScintilla(QsciScintilla::SCI_SETTARGETSTART, 0UL);
-                    target->SendScintilla(QsciScintilla::SCI_SETTARGETEND,
-                                          static_cast<unsigned long>(
-                                              target->SendScintilla(QsciScintilla::SCI_GETLENGTH)));
-                    target->SendScintilla(QsciScintilla::SCI_REPLACETARGET,
-                                          static_cast<std::uintptr_t>(bytes.size()),
-                                          bytes.constData());
-                    target->SendScintilla(QsciScintilla::SCI_ENDUNDOACTION);
-                }
+                if (result.count != 0)
+                    replaceWholeText(*target, result.text);
                 invalidate();
                 if (result.count == 0) {
                     setStatus(tr("No match found."));
                 } else {
-                    setStatus(tr("Replaced %1 matches.").arg(result.count));
+                    setStatus(tr("Replaced %1.")
+                                  .arg(EngineAdapter::counted(quint64(result.count), tr("match"))));
                 }
             });
     watcher->setFuture(QtConcurrent::run([source, needle, replacement, caseSensitive, wholeWord] {

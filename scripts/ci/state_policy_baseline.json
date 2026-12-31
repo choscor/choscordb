@@ -12,10 +12,10 @@
     "ProcessState enum": 1
   },
   "desktop/app/main_window.h": {
-    "flags": 22
+    "flags": 21
   },
   "desktop/app/object_explorer.h": {
-    "flags": 5
+    "flags": 4
   },
   "desktop/app/query_workspace.h": {
     "flags": 29

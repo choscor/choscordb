@@ -1,6 +1,7 @@
 #include "app/query_workspace.h"
 #include "bridge/request_token.h"
 #include "design_system/menu/menu.h"
+#include "design_system/text/text.h"
 #include "models/result_table_model.h"
 
 #include <QAction>
@@ -80,7 +81,7 @@ void QueryWorkspace::populateColumnMenu(QMenu& menu) {
         if (listed.contains(name))
             continue;
         listed.insert(name);
-        auto* action = menu.addAction(name);
+        auto* action = menu.addAction(design::literalText(name));
         action->setCheckable(true);
         action->setChecked(!hidden.contains(name));
         connect(action, &QAction::toggled, this,

@@ -100,12 +100,18 @@ QString summaryText(const DiagnosticSummary& summary) {
                          summary.toUtc.toUTC().toString(Qt::ISODate));
         QStringList categories;
         for (auto it = summary.categoryCounts.cbegin(); it != summary.categoryCounts.cend(); ++it)
-            categories << QObject::tr("%1: %2").arg(it.key()).arg(it.value());
+            categories << QObject::tr("%1: %2")
+                              .arg(EngineAdapter::diagnosticCategoryLabel(it.key()))
+                              .arg(it.value());
         text += QObject::tr("\nCategories: %1.")
                     .arg(categories.isEmpty() ? QObject::tr("none") : categories.join(", "));
     }
-    if (!summary.unavailableCategories.isEmpty())
-        text += QObject::tr("\nUnavailable: %1.").arg(summary.unavailableCategories.join(", "));
+    if (!summary.unavailableCategories.isEmpty()) {
+        QStringList names;
+        for (const auto& name : summary.unavailableCategories)
+            names << EngineAdapter::diagnosticCategoryLabel(name);
+        text += QObject::tr("\nUnavailable: %1.").arg(names.join(", "));
+    }
     if (summary.droppedRecords)
         text += QObject::tr("\nDropped records: %1.").arg(summary.droppedRecords);
     return text;
@@ -176,12 +182,8 @@ void MainWindow::showDiagnosticsExport() {
     dialog->setAppModal();
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* sections = dialog->createSections();
-    auto* heading = new design::Text(dialog->windowTitle(), sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close diagnostics export"));
-    dismiss->setObjectName("diagnosticsDismiss");
-    connect(dismiss, &QPushButton::clicked, dialog, &QDialog::reject);
+    sections->addHeader(dialog->windowTitle(), tr("Close diagnostics export"),
+                        "diagnosticsDismiss");
     auto* summary =
         dialog->createDescription(diagnostics_ ? tr("Reading local diagnostics…")
                                                : tr("Local diagnostics are not available."),
@@ -216,7 +218,6 @@ void MainWindow::showDiagnosticsExport() {
     save->setEnabled(false);
     auto* status = sections->addStatusLine();
     status->setObjectName("diagnosticsStatus");
-    const auto previewReady = std::make_shared<bool>(false);
     connect(destination, &QLineEdit::textChanged, dialog,
             [destinationValidation] { destinationValidation->setError({}); });
     connect(browse, &QPushButton::clicked, dialog, [destination, dialog] {
@@ -232,38 +233,33 @@ void MainWindow::showDiagnosticsExport() {
             !QDesktopServices::openUrl(QUrl::fromLocalFile(diagnostics_->folderPath())))
             showFailedStep(status, tr("Could not open the diagnostics folder"), {});
     });
-    connect(
-        clear, &QPushButton::clicked, dialog,
-        [this, dialog, summary, status, clear, save, previewReady] {
-            auto* confirmation = new ConfirmationDialog(
-                QMessageBox::Warning, tr("Clear local diagnostics"),
-                tr("Delete only local diagnostic records? Saved connections, SQL history, recovery "
-                   "data, credentials, and preferences remain available. Capture resumes "
-                   "immediately."),
-                QMessageBox::Cancel, dialog);
-            confirmation->setObjectName("diagnosticsClearConfirmation");
-            auto* accept = confirmation->addActionButton(
-                tr("Clear diagnostics"), ConfirmationDialog::Consequence::Destructive);
-            confirmation->setAttribute(Qt::WA_DeleteOnClose);
-            connect(
-                confirmation, &QDialog::finished, dialog,
-                [this, dialog, confirmation, accept, summary, status, clear, save, previewReady] {
+    connect(clear, &QPushButton::clicked, dialog, [this, dialog, summary, status, clear, save] {
+        auto* confirmation = new ConfirmationDialog(
+            QMessageBox::Warning, tr("Clear local diagnostics"),
+            tr("Delete only local diagnostic records? Saved connections, SQL history, recovery "
+               "data, credentials, and preferences remain available. Capture resumes "
+               "immediately."),
+            QMessageBox::Cancel, dialog);
+        confirmation->setObjectName("diagnosticsClearConfirmation");
+        auto* accept = confirmation->addActionButton(tr("Clear diagnostics"),
+                                                     ConfirmationDialog::Consequence::Destructive);
+        confirmation->setAttribute(Qt::WA_DeleteOnClose);
+        connect(confirmation, &QDialog::finished, dialog,
+                [this, dialog, confirmation, accept, summary, status, clear, save] {
                     if (confirmation->clickedButton() != accept || !diagnostics_)
                         return;
                     clear->setEnabled(false);
                     save->setEnabled(false);
-                    *previewReady = false;
                     status->showProgress(tr("Clearing local diagnostics…"));
                     auto* task = new BackgroundTask<DiagnosticsClearResult>(this);
                     const QPointer<DialogShell> guard(dialog);
                     auto service = std::make_shared<DiagnosticsWorker>(*diagnostics_);
                     task->start(
                         [service = std::move(service)] { return service->clearThenPreview(); },
-                        [this, guard, summary, status, clear, save,
-                         previewReady](const DiagnosticsClearResult& outcome) {
+                        [this, guard, summary, status, clear,
+                         save](const DiagnosticsClearResult& outcome) {
                             if (!guard || !diagnostics_)
                                 return;
-                            *previewReady = true;
                             clear->setEnabled(true);
                             save->setEnabled(true);
                             if (!outcome.success) {
@@ -276,8 +272,8 @@ void MainWindow::showDiagnosticsExport() {
                                 tr("Local diagnostics cleared. Capture has resumed."));
                         });
                 });
-            confirmation->open();
-        });
+        confirmation->open();
+    });
     connect(
         save, &QPushButton::clicked, dialog,
         [this, dialog, destination, destinationValidation, browse, folder, clear, save, status] {
@@ -306,7 +302,7 @@ void MainWindow::showDiagnosticsExport() {
                     }
                     if (result.exists &&
                         !ConfirmationDialog::confirm(
-                            this, tr("Replace diagnostics bundle"),
+                            dialog, tr("Replace diagnostics bundle"),
                             tr("Replace the existing file at the chosen destination?"),
                             tr("Replace"), ConfirmationDialog::Consequence::Destructive))
                         return;
@@ -353,19 +349,17 @@ void MainWindow::showDiagnosticsExport() {
         auto* task = new BackgroundTask<DiagnosticSummary>(this);
         const QPointer<DialogShell> guard(dialog);
         auto service = std::make_shared<DiagnosticsWorker>(*diagnostics_);
-        task->start(
-            [service = std::move(service)] { return service->preview(); },
-            [this, guard, summary, clear, save, previewReady](const DiagnosticSummary& result) {
-                if (!guard || !diagnostics_)
-                    return;
-                auto text = summaryText(result);
-                if (!diagnostics_->warning().isEmpty())
-                    text += tr("\nWarning: %1").arg(diagnostics_->warning());
-                summary->setText(text);
-                *previewReady = true;
-                clear->setEnabled(true);
-                save->setEnabled(true);
-            });
+        task->start([service = std::move(service)] { return service->preview(); },
+                    [this, guard, summary, clear, save](const DiagnosticSummary& result) {
+                        if (!guard || !diagnostics_)
+                            return;
+                        auto text = summaryText(result);
+                        if (!diagnostics_->warning().isEmpty())
+                            text += tr("\nWarning: %1").arg(diagnostics_->warning());
+                        summary->setText(text);
+                        clear->setEnabled(true);
+                        save->setEnabled(true);
+                    });
     }
 }
 

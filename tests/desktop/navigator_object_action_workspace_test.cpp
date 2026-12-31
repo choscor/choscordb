@@ -159,15 +159,15 @@ void NavigatorSqlWorkspaceTest::objectActionsRenameAndDropThroughNavigator() {
             dialog->findChild<QWidget*>("renameObjectValidation"));
         if (name && preview && confirm && validation) {
             const auto unchanged = name->text() == QStringLiteral("old.name");
-            confirm->click();
-            const auto initial = unchanged && confirm->isEnabled() && dialog->isVisible() &&
-                                 !validation->error().isEmpty();
+            const auto quiet = unchanged && !confirm->isEnabled() && validation->error().isEmpty();
+            name->clear();
+            const auto initial = quiet && !confirm->isEnabled() && !validation->error().isEmpty();
             name->setText("new.name");
             renameDialogChecked = initial &&
                                   preview->toPlainText() ==
                                       QStringLiteral("ALTER TABLE \"main\".\"old.name\" RENAME TO "
                                                      "\"new.name\";") &&
-                                  validation->error().isEmpty();
+                                  confirm->isEnabled() && validation->error().isEmpty();
             if (renameDialogChecked) {
                 confirm->click();
                 return;

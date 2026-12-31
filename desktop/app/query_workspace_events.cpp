@@ -15,6 +15,7 @@
 #include <QTableView>
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
+#include <numeric>
 #include <string_view>
 #include <utility>
 namespace choscordb {
@@ -22,18 +23,17 @@ using query_workspace_detail::failureText;
 using query_workspace_detail::text;
 namespace {
 QString rowCountText(quint64 count) {
-    return count == 1 ? QueryWorkspace::tr("1 row") : QueryWorkspace::tr("%1 rows").arg(count);
+    return EngineAdapter::counted(count, QueryWorkspace::tr("row"));
 }
 }
 QString QueryWorkspace::resultRowsText(quint64 count) const {
     if (!appliedRowLimit_)
         return rowCountText(count);
-    return tr("%1 · limited to %2 rows").arg(rowCountText(count)).arg(*appliedRowLimit_);
+    return tr("%1 · limited to %2").arg(rowCountText(count), rowCountText(*appliedRowLimit_));
 }
 namespace {
 QString affectedRowsText(quint64 count) {
-    return count == 1 ? QueryWorkspace::tr("1 row affected")
-                      : QueryWorkspace::tr("%1 rows affected").arg(count);
+    return QueryWorkspace::tr("%1 affected").arg(rowCountText(count));
 }
 Cell cell(const CellDto& value) {
     switch (value.kind) {
@@ -184,6 +184,15 @@ void QueryWorkspace::takeCellMetadata(const BridgeEvent& e, bool loaded) {
     }
     updateActions();
 }
+namespace {
+QString appliedChangesText(const BridgeEvent& e) {
+    const auto rows =
+        std::accumulate(e.edit_affected_rows.begin(), e.edit_affected_rows.end(), quint64{0});
+    return QueryWorkspace::tr("Applied %1 (%2).")
+        .arg(EngineAdapter::changeCountText(e.edit_affected_rows.size()), affectedRowsText(rows));
+}
+}
+
 void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     const auto eventKind = text(e.kind);
     if (eventKind == "session_sql_mode") {
@@ -248,12 +257,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             stepGridEdit(static_cast<GridEditEvent>(e.edit_outcome), text(e.error));
         if (editApplied_) {
             model_->clearAppliedEdits();
-            quint64 total = 0;
-            for (auto count : e.edit_affected_rows)
-                total += count;
-            reportDone(tr("Changes applied"), tr("Applied %1 grid changes (%2).")
-                                                  .arg(e.edit_affected_rows.size())
-                                                  .arg(affectedRowsText(total)));
+            reportDone(tr("Changes applied"), appliedChangesText(e));
             preserveViewOnRefresh_ = true;
             if (widgets_.objectReadOnly && queryConnection_)
                 openObjectData(*queryConnection_, objectId_, resultOrigin_,
@@ -376,7 +380,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     if (eventKind == "result_view_progress") {
         setExecutionState(
             QueryState::Running,
-            tr("Preparing result view · %1 rows scanned").arg(e.result_view_scanned_rows));
+            tr("Preparing result view · %1 scanned").arg(rowCountText(e.result_view_scanned_rows)));
         updateActions();
         return;
     }
@@ -503,7 +507,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
                                                        .arg(e.duration_ms)
                                                        .arg(affectedRowsText(e.affected_rows))
                                                  : tr("Completed in %1 ms.").arg(e.duration_ms);
-        message(outcome);
+        reportStatementText(outcome);
         completedDurationMs_ = e.duration_ms;
         const bool hasResultPage = currentPage_ && !columns_.empty();
         completedAffectedRows_ =
@@ -529,7 +533,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         fetching_ = false;
         hasMore_ = false;
         const auto failure = failureText(e);
-        message(failure);
+        reportStatementText(failure);
         showQueryFailure(e, failure);
         finishStatement({}, failure);
         updateActions();

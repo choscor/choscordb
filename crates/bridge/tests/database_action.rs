@@ -51,6 +51,12 @@ fn kinds_and_plans_come_from_the_engine() {
         ("DROP DATABASE \"old\";", "")
     );
     let plan = database_action_plan(&ffi::DatabaseActionDto {
+        confirmation: String::new(),
+        ..action.clone()
+    });
+    assert_eq!(plan.field, ffi::DatabaseActionFieldDto::Confirmation);
+    assert!(plan.missing);
+    let plan = database_action_plan(&ffi::DatabaseActionDto {
         kind: "move".into(),
         ..action
     });

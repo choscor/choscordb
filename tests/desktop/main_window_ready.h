@@ -6,8 +6,6 @@
 
 [[nodiscard]] inline bool mainWindowReady(const choscordb::MainWindow& window) {
     const auto* recovery = window.findChild<choscordb::WorkspaceRecoveryController*>();
-    if (!recovery)
-        return true;
     const auto* appearance = window.findChild<choscordb::AppearanceController*>();
-    return recovery->isReady() && appearance && appearance->isReady();
+    return (!recovery || recovery->isReady()) && appearance && appearance->isReady();
 }

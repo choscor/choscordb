@@ -259,7 +259,7 @@
   },
   "crates/driver-sqlite/src/worker.rs": {
     "apply_edit_stream lines": 86,
-    "execute lines": 222,
+    "execute lines": 211,
     "run lines": 149
   },
   "crates/export/src/chunked.rs": {
@@ -273,7 +273,7 @@
     "stream lines": 66
   },
   "crates/pins/src/lib.rs": {
-    "PinStore::load lines": 103
+    "PinStore::load lines": 99
   },
   "crates/postgres-values/src/lib.rs": {
     "decode_bounded lines": 61,
@@ -342,57 +342,56 @@
   },
   "desktop/app/main_window.cpp": {
     "MainWindow::addEditor lines": 74,
-    "MainWindow::makeObjectExplorer lines": 118,
+    "MainWindow::makeObjectExplorer lines": 113,
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
-    "MainWindow::showDiagnosticsExport lines": 206
+    "MainWindow::showDiagnosticsExport lines": 194
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 386
+    "MainWindow::connectLifecycle lines": 219
   },
   "desktop/app/main_window_menus.cpp": {
     "MainWindow::arrangeMenus lines": 108
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 315
+    "MainWindow::connectNavigator lines": 302
   },
   "desktop/app/main_window_object_actions.cpp": {
-    "MainWindow::execObjectActionForm lines": 121,
-    "MainWindow::handleObjectActionEvent lines": 128,
-    "MainWindow::requestObjectAction lines": 66
+    "MainWindow::execObjectActionForm lines": 118,
+    "MainWindow::handleObjectActionEvent lines": 122
   },
   "desktop/app/main_window_pins.cpp": {
     "MainWindow::initializePins lines": 284,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
-    "MainWindow::activateQuickSearch lines": 167,
-    "MainWindow::showQuickSearch lines": 172,
-    "MainWindow::updateQuickObjectRows lines": 86,
-    "MainWindow::updateQuickSearch lines": 117
+    "MainWindow::activateQuickSearch lines": 163,
+    "MainWindow::showQuickSearch lines": 170,
+    "MainWindow::updateQuickObjectRows lines": 78,
+    "MainWindow::updateQuickSearch lines": 114
   },
   "desktop/app/main_window_saved_sql.cpp": {
-    "MainWindow::connectSavedSql lines": 320
+    "MainWindow::connectSavedSql lines": 303
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 626
+    "MainWindow::buildUi lines": 622
   },
   "desktop/app/main_window_workspace.cpp": {
     "MainWindow::connectWorkspace lines": 425
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 110,
-    "NavigatorController::lookupObject lines": 89,
-    "NavigatorController::populateContextMenu lines": 295
+    "NavigatorController::lookupObject lines": 80,
+    "NavigatorController::populateContextMenu lines": 280
   },
   "desktop/app/object_data_workspace.cpp": {
     "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
   },
   "desktop/app/object_explorer.cpp": {
-    "ObjectExplorer::ObjectExplorer lines": 246,
-    "ObjectExplorer::render lines": 94,
-    "ObjectExplorer::requestPane lines": 78
+    "ObjectExplorer::ObjectExplorer lines": 221,
+    "ObjectExplorer::render lines": 89,
+    "ObjectExplorer::requestPane lines": 76
   },
   "desktop/app/pinned_tree_model.cpp": {
     "PinnedTreeModel::PinnedTreeModel lines": 75
@@ -403,7 +402,6 @@
     "QueryWorkspace::updateActions lines": 77
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
-    "QueryWorkspace::openCellEditor lines": 88,
     "QueryWorkspace::saveCellEditor lines": 64
   },
   "desktop/app/query_workspace_copy.cpp": {
@@ -411,7 +409,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 351,
+    "QueryWorkspace::handleEvent lines": 346,
     "QueryWorkspace::showPage lines": 63
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -490,54 +488,46 @@
     "populateButtons lines": 96,
     "populateDialog lines": 78
   },
-  "desktop/widgets/backup_dialog/backup_dialog.cpp": {
-    "BackupDialog::BackupDialog lines": 68
-  },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
-    "DatabaseActionDialog::DatabaseActionDialog lines": 72
+    "DatabaseActionDialog::DatabaseActionDialog lines": 69
   },
   "desktop/widgets/export_dialog/export_dialog.cpp": {
-    "ExportDialog::ExportDialog lines": 64,
     "ExportDialog::startExportToDialect lines": 69
-  },
-  "desktop/widgets/history_dock/history_dock.cpp": {
-    "HistoryDock::HistoryDock lines": 262
   },
   "desktop/widgets/object_erd_widget.cpp": {
     "ObjectErdWidget::ObjectErdWidget lines": 70,
     "ObjectErdWidget::eventFilter lines": 115,
-    "ObjectErdWidget::render lines": 285
+    "ObjectErdWidget::render lines": 282
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 340
+    "PreferencesDialog::PreferencesDialog lines": 333
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
-    "ProfileDialog::ProfileDialog lines": 262
+    "ProfileDialog::ProfileDialog lines": 257
   },
   "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 99
+    "SshHostKeyDialog::SshHostKeyDialog lines": 94
   },
   "desktop/widgets/result_column_header/result_column_header.h": {
     "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
     "SearchPanel::SearchPanel lines": 91,
-    "SearchPanel::find lines": 62,
-    "SearchPanel::replaceAll lines": 61
+    "SearchPanel::find lines": 62
   },
   "desktop/widgets/structure_editor/structure_editor.cpp": {
-    "StructureEditor::StructureEditor lines": 79
+    "StructureEditor::StructureEditor lines": 71
   },
   "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 106
+    "TableExportDialog::TableExportDialog lines": 67
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
-    "ValuePreviewDialog::ValuePreviewDialog lines": 81
+    "ValuePreviewDialog::ValuePreviewDialog lines": 77
   }
 }

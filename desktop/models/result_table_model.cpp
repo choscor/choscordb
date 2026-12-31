@@ -300,7 +300,7 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
             return {};
         const auto& linked = cellMetadata_[column];
         return tr("Open referenced row in %1 (%2)")
-            .arg(linked.targetQualifiedName, linked.targetColumn);
+            .arg(EngineAdapter::objectDisplayName(linked.targetQualifiedName), linked.targetColumn);
     }
     if (role != Qt::DisplayRole && role != Qt::EditRole)
         return {};

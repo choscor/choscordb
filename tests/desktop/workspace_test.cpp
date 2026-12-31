@@ -12,9 +12,7 @@
 #include "design_system/field/field.h"
 #include "design_system/toast_region/toast_region.h"
 #include "held_thread_pool.h"
-#include "models/history_model.h"
 #include "widgets/export_dialog/export_dialog.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/search_panel/search_panel.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -138,7 +136,7 @@ void WorkspaceTest::updateAppearanceFailurePostponesInstallation() {
     QTRY_VERIFY(executed);
     auto* appearance = window.findChild<choscordb::AppearanceController*>();
     QTRY_VERIFY(appearance->isReady());
-    QSignalSpy failures(appearance, &choscordb::AppearanceController::warningChanged);
+    QSignalSpy failures(appearance, &choscordb::AppearanceController::flushFailed);
     window.resize(window.width() + 100, window.height() + 50);
     int installs = 0;
     window.requestUpdateRestart([&] { ++installs; });
@@ -622,8 +620,20 @@ void WorkspaceTest::mainWindowHistoryRecordsOpensDisablesAndFlushes() {
     auto* adapter = workspace->adapter();
     auto* run = window.findChild<QAction*>("runStatement");
     auto* tabs = window.findChild<QTabWidget*>("editorTabs");
-    auto* history = window.findChild<choscordb::HistoryDock*>();
-    QVERIFY(history);
+    auto* list = window.findChild<QListWidget*>("sidebarHistoryItems");
+    QVERIFY(list);
+    const auto entryAt = [list](int row) {
+        return list->item(row)->data(Qt::UserRole).value<choscordb::SavedHistoryEntry>();
+    };
+    const auto recordHistory = [&](bool enabled) {
+        choscordb::HistoryPolicy policy;
+        policy.enabled = enabled;
+        QSignalSpy confirmed(adapter, &choscordb::EngineAdapter::historyPolicyReady);
+        QVERIFY(adapter->setHistoryPolicy(policy, enabled ? 501 : 502));
+        QTRY_VERIFY(!confirmed.isEmpty());
+        QCOMPARE(confirmed.last().at(1).value<choscordb::HistoryPolicy>().enabled, enabled);
+        QCOMPARE(window.findChild<QLabel*>("sidebarHistoryRecordingOff")->isHidden(), enabled);
+    };
     int finished = 0;
     connect(
         adapter, &choscordb::EngineAdapter::eventReady, &window,
@@ -645,21 +655,17 @@ void WorkspaceTest::mainWindowHistoryRecordsOpensDisablesAndFlushes() {
         QTRY_VERIFY(finished > before);
     };
     executeSql("SELECT 1 UNION ALL SELECT 2");
-    history->show();
-    history->refresh();
-    auto* table = history->findChild<QTableView*>("historyTable");
-    auto* model = qobject_cast<choscordb::HistoryModel*>(table->model());
-    QTRY_COMPARE(model->rowCount(), 1);
-    QCOMPARE(model->entry(0)->sql, QString("SELECT 1 UNION ALL SELECT 2"));
-    QCOMPARE(model->entry(0)->status, QString("completed"));
-    QVERIFY(model->entry(0)->hasRowCount);
-    QCOMPARE(model->entry(0)->rowCount, quint64(2));
-    table->selectRow(0);
+    window.findChild<QPushButton*>("sidebarHistory")->click();
+    QTRY_COMPARE(list->count(), 1);
+    QCOMPARE(entryAt(0).sql, QString("SELECT 1 UNION ALL SELECT 2"));
+    QCOMPARE(entryAt(0).status, QString("completed"));
+    QVERIFY(entryAt(0).hasRowCount);
+    QCOMPARE(entryAt(0).rowCount, quint64(2));
     QVERIFY(window.grab().save("native-history.png"));
     const auto connection =
         qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget())->connectionTarget().value_or(0);
     const int queriesBeforeOpen = finished, tabsBeforeOpen = tabs->count();
-    history->findChild<QPushButton*>("openHistoryQuery")->click();
+    emit list->itemClicked(list->item(0));
     QCOMPARE(tabs->count(), tabsBeforeOpen + 1);
     auto* opened = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
     QCOMPARE(opened->text(), QString("SELECT 1 UNION ALL SELECT 2"));
@@ -671,26 +677,22 @@ void WorkspaceTest::mainWindowHistoryRecordsOpensDisablesAndFlushes() {
     QVERIFY(window.findChild<choscordb::QueryWorkspace*>()->changeDocumentConnection(opened,
                                                                                      connection));
     QTRY_VERIFY(run->isEnabled());
-    auto* record = window.findChild<QAction*>("recordHistory");
-    QTRY_VERIFY(record->isEnabled());
-    record->trigger();
-    QTRY_VERIFY(record->isEnabled());
-    QVERIFY(!record->isChecked());
+    recordHistory(false);
+    QSignalSpy listed(adapter, &choscordb::EngineAdapter::historyListed);
     executeSql("SELECT 3");
-    history->refresh();
-    QTRY_VERIFY(window.findChild<QAction*>("refreshHistory")->isEnabled());
-    QCOMPARE(model->rowCount(), 1);
+    QTRY_VERIFY(!listed.isEmpty());
+    QCOMPARE(list->count(), 1);
     QTimer::singleShot(0, &window, [] {
         for (auto* widget : {choscordb::design::DialogPresentation::activeDialog()})
             if (auto* box = qobject_cast<QMessageBox*>(widget))
                 confirmationAction(box)->click();
     });
-    history->findChild<QPushButton*>("clearHistory")->click();
-    QTRY_COMPARE(model->rowCount(), 0);
-    QTRY_VERIFY(record->isEnabled());
-    record->trigger();
-    QTRY_VERIFY(record->isEnabled());
-    QVERIFY(record->isChecked());
+    auto* clear = window.findChild<QPushButton*>("clearHistory");
+    QVERIFY(clear && clear->isEnabled());
+    clear->click();
+    QTRY_COMPARE(list->count(), 0);
+    QTRY_VERIFY(!clear->isEnabled());
+    recordHistory(true);
     executeSql("SELECT 4");
     window.close();
     QTRY_VERIFY(!window.isVisible());

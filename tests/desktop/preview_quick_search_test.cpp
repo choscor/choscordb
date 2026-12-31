@@ -231,6 +231,27 @@ void PreviewTest::quickSearchInteractionPreservesFocusAndSelection() {
     dialog.reject();
 }
 
+void PreviewTest::quickSearchSelectsTheBestMatchUntilTheUserChoosesARow() {
+    QWidget owner;
+    owner.resize(900, 700);
+    choscordb::design::QuickSearchDialog dialog(&owner);
+    owner.show();
+    dialog.openSearch();
+    const choscordb::design::QuickSearchResult history{"History", "saved query", "Today",
+                                                       "history:1"};
+    const choscordb::design::QuickSearchResult object{"Object", "customers", "public · table",
+                                                      "object:customers"};
+    dialog.setResults({history});
+    dialog.setResults({object, history});
+    QCOMPARE(dialog.selectedResultId(), QString("object:customers"));
+    auto* input = dialog.findChild<QLineEdit*>("quickSearchInput");
+    QTest::keyClick(input, Qt::Key_Down);
+    QCOMPARE(dialog.selectedResultId(), QString("history:1"));
+    input->setText("cust");
+    dialog.setResults({object, history, {"Screen", "Query", "Workspace", "screen:query"}});
+    QCOMPARE(dialog.selectedResultId(), QString("object:customers"));
+}
+
 void PreviewTest::quickSearchKeepsSelectionAcrossResultUpdates() {
     QWidget owner;
     owner.resize(900, 700);

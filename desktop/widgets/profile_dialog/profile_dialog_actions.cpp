@@ -154,6 +154,12 @@ void ProfileDialog::setDraft(const SavedProfile& profile) {
     updateDriver();
 }
 
+void ProfileDialog::adoptDriverDefaults() {
+    const auto driver = driver_->currentData().toString();
+    port_->setValue(
+        EngineAdapter::profilePortForDriver(static_cast<quint16>(port_->value()), driver));
+    host_->setText(EngineAdapter::profileHostForDriver(host_->text(), driver));
+}
 void ProfileDialog::updateDriver() {
     const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
     sections_->relabelFormRow(formLayout_, validationFor(user_), tr("Username"),

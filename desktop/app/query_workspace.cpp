@@ -868,6 +868,6 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     widgets_.messages->clear();
     message(tr("Result: %1").arg(resultOrigin_));
     statementEditor_ = editor;
-    followRun(runAll_.start(statements));
+    startStatements(statements);
 }
 }

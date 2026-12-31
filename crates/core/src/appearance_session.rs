@@ -259,6 +259,14 @@ impl AppearanceSession {
         }
     }
 
+    pub fn close(&mut self) -> Step {
+        self.automatic_saves = false;
+        Step {
+            timer: Timer::Stop,
+            ..Step::default()
+        }
+    }
+
     fn flush_result(&mut self, result: Flush) -> Flush {
         if std::mem::take(&mut self.flush_requested) {
             result
@@ -352,11 +360,13 @@ impl AppearanceSession {
             }
             Request::AutomaticSave => {
                 self.dirty = true;
-                step.warning = Some(failure_message(
-                    "Could not save the layout",
-                    error,
-                    RecoveryHint::Retry,
-                ));
+                if !self.flush_requested {
+                    step.warning = Some(failure_message(
+                        "Could not save the layout",
+                        error,
+                        RecoveryHint::Retry,
+                    ));
+                }
             }
         }
         step.flush = self.flush_result(Flush::Failed(error.into()));
@@ -387,6 +397,14 @@ mod tests {
         assert!(step.adopt_reply && step.choices_loaded && step.ready == Some(true));
         assert_eq!(step.restore, Restore::ThemeAndLayout);
         session
+    }
+
+    #[test]
+    fn a_closed_session_saves_no_later_change() {
+        let mut session = loaded();
+        session.layout_changed();
+        assert_eq!(session.close().timer, Timer::Stop);
+        assert_eq!(session.layout_changed(), Step::default());
     }
 
     #[test]
@@ -441,16 +459,20 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_save_keeps_the_change_and_ends_the_wait() {
+    fn a_failed_save_keeps_the_change_and_is_reported_once() {
         let mut session = loaded();
         session.layout_changed();
-        session.flush();
+        session.save_layout();
         let step = session.failed("full");
-        assert_eq!(step.flush, Flush::Failed("full".into()));
+        assert_eq!(step.flush, Flush::Waiting);
         assert_eq!(
             step.warning.unwrap(),
             "Could not save the layout: full. Retry."
         );
+        session.flush();
+        let step = session.failed("full");
+        assert_eq!(step.flush, Flush::Failed("full".into()));
+        assert_eq!(step.warning, None);
         assert_eq!(session.flush().submit, Request::AutomaticSave);
     }
 

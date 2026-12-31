@@ -52,11 +52,7 @@ ValuePreviewDialog::ValuePreviewDialog(const ValuePreview& preview, const QByteA
     setAttribute(Qt::WA_DeleteOnClose);
     resize(design::dialogInitialSize(design::DialogSize::Detail));
     auto* sections = createSections();
-    auto* heading = new design::Text(windowTitle(), sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close value preview"));
-    connect(dismiss, &QPushButton::clicked, this, &ValuePreviewDialog::reject);
+    sections->addHeader(windowTitle(), tr("Close value preview"));
     auto* body = sections->bodyLayout();
     auto* summary = createDescription(preview.summary, sections);
     summary->setObjectName("valuePreviewSummary");
@@ -128,6 +124,7 @@ ValuePreviewDialog::ValuePreviewDialog(const ValuePreview& preview, const QByteA
 void ValuePreviewDialog::showPdfPage(int number) {
     previousPage_->setEnabled(false);
     nextPage_->setEnabled(false);
+    showPageStatus(tr("Loading page %1 of %2…").arg(number).arg(pdfPages_), false);
     auto* watcher = new QFutureWatcher<PdfPage>(this);
     connect(watcher, &QFutureWatcher<PdfPage>::finished, this, [this, watcher, number] {
         watcher->deleteLater();
@@ -149,16 +146,18 @@ void ValuePreviewDialog::showPdfPage(int number) {
         [bytes = bytes_, number] { return EngineAdapter::pdfPage(bytes, number); }));
 }
 void ValuePreviewDialog::updatePdfPageStatus(const QString& error) {
-    pageStatus_->setText(error.isEmpty() ? tr("Page %1 of %2").arg(pdfPage_).arg(pdfPages_)
-                                         : error);
-    const auto role =
-        error.isEmpty() ? QStringLiteral("description") : QStringLiteral("fieldError");
+    showPageStatus(error.isEmpty() ? tr("Page %1 of %2").arg(pdfPage_).arg(pdfPages_) : error,
+                   !error.isEmpty());
+    previousPage_->setEnabled(pdfPage_ > 1);
+    nextPage_->setEnabled(pdfPage_ < pdfPages_);
+}
+void ValuePreviewDialog::showPageStatus(const QString& text, bool failed) {
+    pageStatus_->setText(text);
+    const auto role = failed ? QStringLiteral("fieldError") : QStringLiteral("description");
     if (pageStatus_->property("designRole").toString() != role) {
         pageStatus_->setProperty("designRole", role);
         pageStatus_->style()->unpolish(pageStatus_);
         pageStatus_->style()->polish(pageStatus_);
     }
-    previousPage_->setEnabled(pdfPage_ > 1);
-    nextPage_->setEnabled(pdfPage_ < pdfPages_);
 }
 }

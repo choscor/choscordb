@@ -17,9 +17,7 @@ DriverEngineDialog::DriverEngineDialog(EngineAdapter* adapter, const QString& dr
     setAppModal();
     resize(design::dialogInitialSize(design::DialogSize::Short));
     auto* sections = createSections();
-    auto* heading = new design::Text(title, sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
+    sections->addHeading(title);
     auto* body = sections->bodyLayout();
     auto* reason = createDescription(description, body->parentWidget());
     reason->setWordWrap(true);

@@ -30,6 +30,16 @@
 - A read-only connection now also rejects a query that moves a sequence forward or runs an administrative function of MySQL.
 - You can now import connections from TablePlus, DBeaver and DataGrip, with their folders, SSH and SSL settings. An encrypted TablePlus export opens with its password. Before the import, the app says which passwords you must enter again.
 - Previous in Value detail now goes back a full part from the last part. Before, it went back only by the length of the last part.
+- Pressing Space twice on Start, Apply or Search no longer presses Cancel. The keyboard focus stays in the dialog while the work runs.
+- The export dialogs line up their fields in one column, and a long export form now scrolls in a small window.
+- Query history in the sidebar has a Clear history button. It keeps your selection when the list refreshes, and says so when recording is off.
+- Names of tables, columns and keys are now written the same way in dialogs, diagrams, quick search and messages.
+- Quick search now shows the connection and time of each past query, even for long SQL.
+- Manage databases shows an error only after you type, below its field. For SQLite it explains why there is nothing to manage.
+- Run all now says which statement each message belongs to. A SQLite query that reaches its time limit says "Query timed out".
+- The date picker for a cell now starts at the date in the cell.
+- A cancelled export, copy or backup now says so. A lost connection and a normal close no longer show an extra warning.
+- Reloading a diagram no longer moves it.
 
 ## [0.3.1]
 

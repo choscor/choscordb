@@ -1,16 +1,17 @@
 #pragma once
 #include "bridge/engine_adapter.h"
 #include "design_system/dialog_shell/dialog_shell.h"
+#include <QHash>
 #include <QPointer>
 
 class QComboBox;
 class QFormLayout;
-class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 namespace choscordb {
 namespace design {
 class Button;
+class FieldValidation;
 class StatusLine;
 }
 struct BridgeEvent;
@@ -30,6 +31,8 @@ class DatabaseActionDialog final : public DialogShell {
   private:
     DatabaseAction action() const;
     DatabaseActionKindInfo kind() const;
+    QWidget* fieldFor(DatabaseActionField field) const;
+    void showRow(QWidget* field, bool visible);
     void updateFields();
     void updateReview();
     void apply();
@@ -49,7 +52,7 @@ class DatabaseActionDialog final : public DialogShell {
     QLineEdit* encoding_ = nullptr;
     QLineEdit* collation_ = nullptr;
     QLineEdit* confirmation_ = nullptr;
-    QLabel* error_ = nullptr;
+    QHash<QWidget*, design::FieldValidation*> validations_;
     QPlainTextEdit* sqlPreview_ = nullptr;
     design::StatusLine* statusLine_ = nullptr;
     design::Button* cancel_ = nullptr;

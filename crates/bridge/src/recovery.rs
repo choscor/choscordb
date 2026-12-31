@@ -205,3 +205,13 @@ pub fn history_sql_preview(sql: &str, max_chars: u32) -> ffi::HistoryPreviewDto 
         truncated: preview.truncated,
     }
 }
+
+pub fn history_statuses() -> Vec<ffi::CodeLabelDto> {
+    choscordb_core::HistoryStatus::ALL
+        .into_iter()
+        .map(|status| ffi::CodeLabelDto {
+            code: status.code().into(),
+            label: status.label().into(),
+        })
+        .collect()
+}

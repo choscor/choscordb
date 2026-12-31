@@ -121,6 +121,10 @@ pub fn quick_search_status(facts: &ffi::QuickSearchStatusDto) -> String {
     })
 }
 
+pub fn history_recording_off_note() -> String {
+    choscordb_core::quick_search::HISTORY_RECORDING_OFF.into()
+}
+
 #[derive(Default)]
 pub struct RustEditorScan(EditorScan);
 

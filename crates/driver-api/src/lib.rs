@@ -4,7 +4,9 @@ pub use backup_script::*;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
+mod counted;
 pub use cancellation::{CancelRepeat, CancelSignal};
+pub use counted::counted;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
@@ -100,10 +102,10 @@ pub use presentation::{
     failure_message,
 };
 pub use row_status::{
-    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
-    JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
-    RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
-    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, JSON_MENU_RETRY_MILLISECONDS,
+    LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS, RECENT_HISTORY_ROWS,
+    RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus, RowStatusCause,
+    RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
     TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
     row_status,
 };
@@ -137,8 +139,8 @@ pub use ids::*;
 pub use metadata_policy::*;
 pub use object_data_time::*;
 pub use object_kind::{
-    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_traits,
-    saved_object_pane, sidebar_child_visible,
+    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_label,
+    object_kind_traits, saved_object_pane, sidebar_child_visible,
 };
 pub use options::*;
 pub use oracle_service::*;

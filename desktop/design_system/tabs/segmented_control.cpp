@@ -39,7 +39,7 @@ bool SegmentedControl::eventFilter(QObject* watched, QEvent* event) {
     auto next = index;
     do
         next = (next + step + segments_.size()) % segments_.size();
-    while (next != index && segments_.at(next)->isHidden());
+    while (next != index && (segments_.at(next)->isHidden() || !segments_.at(next)->isEnabled()));
     segments_.at(next)->setFocus(Qt::TabFocusReason);
     segments_.at(next)->click();
     return true;

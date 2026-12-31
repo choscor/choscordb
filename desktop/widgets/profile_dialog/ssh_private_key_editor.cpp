@@ -1,6 +1,7 @@
 #include "widgets/profile_dialog/ssh_private_key_editor.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/button/button.h"
+#include "design_system/field/field.h"
 #include "design_system/theme.h"
 #include <QApplication>
 #include <QClipboard>
@@ -33,10 +34,7 @@ SshPrivateKeyEditor::SshPrivateKeyEditor(const QString& prefix, QWidget* parent)
     buttons->addWidget(clear);
     buttons->addStretch();
     layout->addLayout(buttons);
-    error_ = new QLabel(this);
-    error_->setProperty("designRole", "fieldError");
-    error_->setTextFormat(Qt::PlainText);
-    error_->setWordWrap(true);
+    error_ = design::createFieldError(this);
     layout->addWidget(error_);
     connect(pasteButton, &QPushButton::clicked, this, &SshPrivateKeyEditor::paste);
     connect(clear, &QPushButton::clicked, this, [this] {
@@ -61,12 +59,12 @@ void SshPrivateKeyEditor::refresh() {
     for (const auto ch : value_.secret)
         masked.append(ch == '\n' ? ch : QChar(0x2022));
     preview_->setPlainText(masked);
-    error_->clear();
+    design::showFieldError(*error_, {});
 }
 void SshPrivateKeyEditor::paste() {
     const auto text = QApplication::clipboard()->text();
     if (const auto error = EngineAdapter::sshPrivateKeyTextError(text); !error.isEmpty()) {
-        error_->setText(error);
+        design::showFieldError(*error_, error);
         return;
     }
     value_.secret = text;

@@ -1,4 +1,4 @@
-use choscordb_driver_api::geometry_text;
+use choscordb_driver_api::{counted, geometry_text};
 use serde_json::Value as Json;
 
 pub const VALUE_PREVIEW_MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -203,8 +203,9 @@ fn pdf_preview(bytes: &[u8]) -> ValuePreview {
             let mut preview = ValuePreview::new(
                 ValuePreviewKind::Pdf,
                 format!(
-                    "PDF document, version {version}, {pages} page(s), {} bytes.",
-                    bytes.len()
+                    "PDF document, version {version}, {}, {}.",
+                    counted(pages, "page"),
+                    counted(bytes.len(), "byte")
                 ),
             );
             preview.page_image = png;
@@ -223,8 +224,9 @@ fn pdf_preview(bytes: &[u8]) -> ValuePreview {
             ValuePreview::new(
                 ValuePreviewKind::Pdf,
                 format!(
-                    "PDF document, version {version}, about {pages} page(s), {} bytes. ChoscorDB cannot render it: {reason}.",
-                    bytes.len()
+                    "PDF document, version {version}, about {}, {}. ChoscorDB cannot render it: {reason}.",
+                    counted(pages, "page"),
+                    counted(bytes.len(), "byte")
                 ),
             )
         }
@@ -293,7 +295,8 @@ pub fn pdf_page_image(bytes: &[u8], number: usize) -> Result<Vec<u8>, String> {
     match render_pdf_page(bytes, number) {
         Ok((_, png)) => Ok(png),
         Err(PdfRenderError::MissingPage(pages)) => Err(format!(
-            "Page {number} does not exist. The document has {pages} page(s)."
+            "Page {number} does not exist. The document has {}.",
+            counted(pages, "page")
         )),
         Err(PdfRenderError::Failed(reason)) => Err(format!(
             "ChoscorDB cannot render the PDF document: {reason}."

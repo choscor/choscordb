@@ -6,6 +6,7 @@
 #include "design_system/menu/menu.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/table/table_style.h"
+#include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QBoxLayout>
@@ -75,7 +76,7 @@ void QueryWorkspace::appendQuickFilterActions(QMenu& menu, const QPersistentMode
     const auto query = *query_;
     bool enabled = false;
     for (const auto& option : options) {
-        auto* action = quick->addAction(QString(option.label).replace('&', "&&"));
+        auto* action = quick->addAction(design::literalText(option.label));
         action->setObjectName(
             QStringLiteral("resultQuickFilterOption%1").arg(static_cast<int>(option.operation)));
         action->setEnabled(option.enabled);

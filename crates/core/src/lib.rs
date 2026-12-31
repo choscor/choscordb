@@ -41,7 +41,6 @@ pub use saved_sql::{
     create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, saved_sql_tree,
     set_saved_sql_keyword,
 };
-pub mod history_pages;
 mod hot_cache;
 mod jobs;
 pub use hot_cache::CacheUsage;
@@ -57,8 +56,9 @@ mod table_import;
 pub use object_action::{
     ObjectAction, ObjectActionGate, ObjectActionRefusal, ObjectActionStatement, ObjectScript,
     ObjectScriptText, SCRIPT_SELECT_ROWS, TruncateTraits, clone_object_name,
-    object_action_availability, object_action_refusal, object_display_identity, object_script,
-    object_script_availability, prepare_object_action, truncate_traits,
+    object_action_availability, object_action_refusal, object_display_identity,
+    object_display_name, object_script, object_script_availability, prepare_object_action,
+    truncate_traits,
 };
 pub use result_export::{
     RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
@@ -79,7 +79,9 @@ pub use table_import::{
 };
 mod database_action;
 pub use database_action::{
-    DatabaseActionFields, DatabaseActionKind, DatabaseActionRequest, plan_database_action,
+    DatabaseActionError, DatabaseActionField, DatabaseActionFields, DatabaseActionKind,
+    DatabaseActionOutcome, DatabaseActionRequest, database_action_outcome,
+    database_actions_unavailable, plan_database_action,
 };
 pub mod appearance_session;
 pub mod graph_report;
@@ -1386,26 +1388,13 @@ impl Engine {
         Ok(())
     }
     pub fn release_query(&mut self, query: QueryId) -> std::result::Result<(), SubmitError> {
-        let owner = self
-            .queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .connection;
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .cancellation
-            .send_replace(true);
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .released
-            .send_replace(true);
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .view_cancellation
-            .send_replace(true);
+        let Some(slot) = self.queries.get(query) else {
+            return Ok(());
+        };
+        let owner = slot.connection;
+        slot.cancellation.send_replace(true);
+        slot.released.send_replace(true);
+        slot.view_cancellation.send_replace(true);
         self.submit_release(owner, query)?;
         self.queries.remove(query);
         self.query_owners.remove(&query);
