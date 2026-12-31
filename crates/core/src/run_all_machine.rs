@@ -1,4 +1,4 @@
-use choscordb_driver_api::TransitionError;
+use choscordb_driver_api::{TransitionError, counted};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,10 +165,10 @@ impl RunAll {
                 } else {
                     "Run all stopped."
                 };
-                match self.waiting.len() {
-                    1 => format!("{reason} 1 statement did not run."),
-                    count => format!("{reason} {count} statements did not run."),
-                }
+                format!(
+                    "{reason} {} did not run.",
+                    counted(self.waiting.len(), "statement")
+                )
             }
             _ => String::new(),
         };

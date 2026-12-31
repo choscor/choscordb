@@ -100,6 +100,17 @@ void QueryWorkspace::followRun(RunAllStep step) {
         message(step.message);
 }
 
+void QueryWorkspace::startStatements(const QList<RunAllStatement>& statements) {
+    statementMessage_ = statements.size() > 1 ? tr("%1: %2") : QString{};
+    followRun(runAll_.start(statements));
+}
+
+void QueryWorkspace::reportStatementText(const QString& text) {
+    message(statementMessage_.isEmpty() || runningStatementLabel_.isEmpty()
+                ? text
+                : statementMessage_.arg(runningStatementLabel_, text));
+}
+
 void QueryWorkspace::reportMoreRows() {
     const bool running = runAll_.active();
     const auto step = nextRunStep(RunAllState::Event::MoreRows);

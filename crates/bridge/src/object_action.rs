@@ -131,6 +131,10 @@ pub fn object_script_policy(
     }
 }
 
+pub fn object_display_name(qualified_name: &str) -> String {
+    choscordb_core::object_display_name(qualified_name)
+}
+
 pub fn object_display_identity_policy(
     object_id: &str,
     qualified_name: &str,
@@ -141,6 +145,10 @@ pub fn object_display_identity_policy(
         schema: schema.unwrap_or_default(),
         name,
     }
+}
+
+pub fn object_kind_label_policy(kind: &str) -> String {
+    choscordb_driver_api::object_kind_label(kind).into()
 }
 
 pub fn object_kind_traits_policy(kind: &str) -> ffi::ObjectKindTraitsDto {

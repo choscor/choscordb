@@ -443,10 +443,6 @@ class ObjectDataWorkspaceTest : public QObject {
         QVERIFY(!footer->isVisible());
         QCOMPARE(dataFooter->height(), footer->height());
         QCOMPARE(dataFooter->findChildren<QPushButton*>().size(), 6);
-        for (const char* name : {"objectOpenQuery", "objectGenerateSql", "objectDataCancel"}) {
-            auto* control = explorer.findChild<QWidget*>(name);
-            QVERIFY2(!control || control->isHidden(), name);
-        }
         int right = explorer.findChild<QPushButton*>("objectRefresh")->geometry().right();
         QVERIFY(explorer.findChild<QWidget*>("objectDataEditBar")->isHidden());
         for (const char* name : {"objectDataRowPanelToggle", "objectDataExport"}) {

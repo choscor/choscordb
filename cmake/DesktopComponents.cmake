@@ -14,6 +14,7 @@ choscordb_add_library(choscordb-design-system
   desktop/design_system/control_style.cpp
   desktop/design_system/dialog_presentation/dialog_presentation.cpp
   desktop/design_system/dialog_shell/dialog_shell.cpp
+  desktop/design_system/dialog_shell/text_details_dialog.cpp
   desktop/design_system/dialog_sections/dialog_sections.cpp
   desktop/design_system/dock/dock_style.cpp
   desktop/design_system/field/field.cpp
@@ -105,7 +106,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter_table_transfer.cpp
   desktop/bridge/engine_adapter_data_search.cpp
   desktop/models/shortcut_catalog.cpp
-  desktop/models/history_model.cpp
+  desktop/models/history_label.cpp
   desktop/models/data_search_model.cpp
   desktop/models/related_rows_model.cpp
   desktop/models/row_field_model.cpp
@@ -135,7 +136,6 @@ choscordb_add_library(choscordb-widgets
   desktop/widgets/folder_tree/folder_tree.cpp
   desktop/widgets/connection_tree/connection_tree.cpp
   desktop/widgets/saved_sql_tree/saved_sql_tree.cpp
-  desktop/widgets/history_dock/history_dock.cpp
   desktop/widgets/sql_editor/sql_editor.cpp
   desktop/widgets/sql_editor/sql_editor_cursors.cpp
   desktop/bridge/document_io.cpp
@@ -206,6 +206,7 @@ choscordb_add_library(choscordb-desktop
   desktop/app/main_window_workspace.cpp
   desktop/app/main_window_saved_sql.cpp
   desktop/app/main_window_connection_folders.cpp
+  desktop/app/main_window_history.cpp
   desktop/app/main_window_lifecycle.cpp
   desktop/app/main_window_navigator.cpp
   desktop/app/main_window_object_actions.cpp

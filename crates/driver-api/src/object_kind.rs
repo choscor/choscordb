@@ -61,6 +61,15 @@ pub fn object_kind_traits(kind: &str) -> ObjectKindTraits {
     }
 }
 
+pub fn object_kind_label(kind: &str) -> &str {
+    match kind {
+        "primarykey" => "primary key",
+        "foreignkey" => "foreign key",
+        "uniquekey" => "unique key",
+        other => other,
+    }
+}
+
 pub const fn saved_object_pane(pane: u32) -> u32 {
     match pane {
         4 => 5,

@@ -126,9 +126,10 @@ QString ObjectStructureMode::begin() {
             end();
             emit structureChanged(connection);
             if (auto* toast = windowToast(this))
-                toast->showToast(tr("Structure changed"),
-                                 tr("Applied %n change(s).", nullptr, count),
-                                 ToastVariant::Success);
+                toast->showToast(
+                    tr("Structure changed"),
+                    tr("Applied %1.").arg(EngineAdapter::changeCountText(quint64(count))),
+                    ToastVariant::Success);
         });
         editor_->load();
         grid_->setEditor(editor_);

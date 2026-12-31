@@ -1,5 +1,5 @@
 use super::{
-    DataSearchRequest, SEARCH_ROWS_PER_TABLE, counted,
+    DataSearchRequest, SEARCH_ROWS_PER_TABLE,
     ledger::{Entry, Ledger, row_limit_reason},
     plan::{ROW_LIMIT, TablePlan, add_catalog_row, display_name, in_search_order, text},
 };

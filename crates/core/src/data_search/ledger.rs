@@ -1,9 +1,9 @@
 use super::{
     DataSearchGap, DataSearchMatch, DataSearchStatus, DataSearchUpdate, MAX_SEARCH_MATCHES,
-    SEARCH_ROWS_PER_TABLE, counted,
+    SEARCH_ROWS_PER_TABLE,
 };
 use crate::data_search_machine::{SearchCoverage, SearchEvent, SearchPhase, step};
-use choscordb_driver_api::{DriverError, ErrorKind, ObjectId};
+use choscordb_driver_api::{DriverError, ErrorKind, ObjectId, counted};
 use std::collections::VecDeque;
 
 #[derive(Clone, Debug)]

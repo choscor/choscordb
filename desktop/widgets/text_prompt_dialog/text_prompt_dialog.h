@@ -20,11 +20,17 @@ class TextPromptDialog final : public DialogShell {
   signals:
     void applied(const QString& text);
 
+  protected:
+    void closeEvent(QCloseEvent* event) override;
+    void reject() override;
+
   private:
     void submit();
+    void setBusy(bool busy);
     Work work_;
     QLineEdit* field_;
     design::FieldValidation* validation_ = nullptr;
+    design::Button* cancel_ = nullptr;
     design::Button* accept_ = nullptr;
     bool busy_ = false;
 };

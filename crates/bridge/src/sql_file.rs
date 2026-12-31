@@ -9,6 +9,16 @@ pub fn sql_file_modes(driver: &str) -> Vec<ffi::CodeLabelDto> {
         .collect()
 }
 
+const NO_FILE: &str = "Choose a SQL file to run.";
+
+pub fn sql_file_path_error(path: &str) -> String {
+    if path.trim().is_empty() {
+        NO_FILE.into()
+    } else {
+        String::new()
+    }
+}
+
 pub fn run_sql_file(
     engine: &mut BridgeEngine,
     connection: u64,
@@ -18,7 +28,7 @@ pub fn run_sql_file(
     mode: &str,
 ) -> ffi::Submit {
     let request = match (path.trim(), SqlFileMode::from_code(mode)) {
-        ("", _) => Err("Choose a SQL file to run.".to_owned()),
+        ("", _) => Err(NO_FILE.to_owned()),
         (_, None) => Err(format!("Unknown SQL file run mode: {mode}")),
         (path, Some(mode)) => Ok(SqlFileRun {
             file: path.into(),

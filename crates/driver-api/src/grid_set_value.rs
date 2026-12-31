@@ -98,12 +98,38 @@ impl std::fmt::Display for SetValueError {
 
 impl std::error::Error for SetValueError {}
 
+fn numbers<const N: usize>(text: &str, separator: char) -> Option<[u32; N]> {
+    let parts = text
+        .split(separator)
+        .map(|part| {
+            part.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| part.parse().ok())
+                .flatten()
+        })
+        .collect::<Option<Vec<u32>>>()?;
+    parts.try_into().ok()
+}
+
+fn date_parts(text: &str) -> Option<DateParts> {
+    let [year, month, day] = numbers(text, '-')?;
+    Some((i32::try_from(year).ok()?, month, day))
+}
+
+fn time_parts(text: &str) -> Option<TimeParts> {
+    let [hour, minute, second] = numbers(text, ':')?;
+    Some((hour, minute, second))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridTemporalKind {
     Date,
     Time,
     Timestamp,
 }
+
+pub type DateParts = (i32, u32, u32);
+pub type TimeParts = (u32, u32, u32);
 
 impl GridTemporalKind {
     pub fn of(database_type: &str) -> Option<Self> {
@@ -144,7 +170,7 @@ impl GridTemporalKind {
             Self::Timestamp => GridCellExpression::CurrentTimestamp,
         }
     }
-    pub fn text(self, date: (i32, u32, u32), time: (u32, u32, u32)) -> Option<String> {
+    pub fn text(self, date: DateParts, time: TimeParts) -> Option<String> {
         let (year, month, day) = date;
         let (hour, minute, second) = time;
         let valid_date =
@@ -158,6 +184,23 @@ impl GridTemporalKind {
             Self::Timestamp if valid_date && valid_time => Some(format!("{date} {time}")),
             _ => None,
         }
+    }
+    pub fn parts(self, text: &str) -> Option<(DateParts, TimeParts)> {
+        const MIDNIGHT: TimeParts = (0, 0, 0);
+        const ANY_DATE: DateParts = (2000, 1, 1);
+        let text = text.trim();
+        let (date, time) = match self {
+            Self::Date => (date_parts(text.get(..10)?)?, MIDNIGHT),
+            Self::Time => (ANY_DATE, time_parts(text.get(..8)?)?),
+            Self::Timestamp => {
+                let time = text
+                    .get(10..)?
+                    .strip_prefix([' ', 'T'])
+                    .and_then(|time| time_parts(time.get(..8)?));
+                (date_parts(text.get(..10)?)?, time.unwrap_or(MIDNIGHT))
+            }
+        };
+        self.text(date, time).map(|_| (date, time))
     }
 }
 

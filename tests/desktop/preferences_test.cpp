@@ -596,7 +596,9 @@ class PreferencesTest : public QObject {
         auto* finalStatus = dialog.findChild<QLabel*>("exportStatus");
         QVERIFY(finalStatus);
         QCOMPARE(finalStatus->text(), QString("Export cancelled."));
-        QVERIFY(!owner.findChild<choscordb::ToastRegion*>("toastRegion"));
+        const auto* toast = owner.findChild<choscordb::ToastRegion*>("toastRegion");
+        QVERIFY(toast && toast->isVisible());
+        QVERIFY(toast->accessibleDescription().contains("Export cancelled."));
         QCOMPARE(QDir(directory.path())
                      .entryList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)
                      .size(),
@@ -622,7 +624,7 @@ class PreferencesTest : public QObject {
         QVERIFY(!owner.findChild<choscordb::ToastRegion*>("toastRegion"));
     }
 
-    void exportCancellationKeepsNeutralLocalFeedback() {
+    void exportCancellationClosesTheDialogAndSaysSoOnce() {
         choscordb::EngineAdapter adapter;
         QTemporaryDir directory;
         QWidget owner;
@@ -641,7 +643,9 @@ class PreferencesTest : public QObject {
         auto* status = dialog.findChild<QLabel*>("exportStatus");
         QVERIFY(status && status->isVisibleTo(&dialog));
         QCOMPARE(status->text(), QString("Export cancelled."));
-        QVERIFY(!owner.findChild<choscordb::ToastRegion*>("toastRegion"));
+        const auto* toast = owner.findChild<choscordb::ToastRegion*>("toastRegion");
+        QVERIFY(toast && toast->isVisible());
+        QVERIFY(toast->accessibleDescription().contains("Export cancelled."));
     }
 
     void appearanceOffersOnlySystemLightAndDark() {

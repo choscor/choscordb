@@ -265,3 +265,7 @@ pub fn profile_tls_off_help(driver: &str, tls: &str) -> String {
 pub fn profile_has_saved_credentials(profile: &ffi::ProfileDto) -> bool {
     profile_draft::has_saved_credentials(&draft(profile))
 }
+
+pub fn profile_host_for_driver(host: &str, driver: &str) -> String {
+    profile_draft::host_for_driver(host, driver)
+}

@@ -3,6 +3,8 @@
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/field/field.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 
@@ -28,6 +30,7 @@ DialogShell::DialogShell(QWidget* parent) : QDialog(parent) {
     setAttribute(Qt::WA_WindowPropagation);
     setFont(design::resolveTypography(design::TextStyle::Body));
     presentation_ = new design::DialogPresentation(*this);
+    design::returnLostFocus(this, this);
 }
 
 void DialogShell::setAppModal() {
@@ -64,21 +67,14 @@ class UncutLabel final : public QLabel {
             setMinimumHeight(heightForWidth(width()));
     }
 };
-
-QLabel* describe(QLabel* description) {
-    description->setProperty("designRole", "description");
-    description->setTextFormat(Qt::PlainText);
-    description->setWordWrap(true);
-    return description;
-}
 }
 
 QLabel* DialogShell::createNotes(const QStringList& notes, QWidget* parent) {
-    return describe(new UncutLabel(notes.join(QLatin1Char('\n')), parent));
+    return design::styleDescription(new UncutLabel(notes.join(QLatin1Char('\n')), parent));
 }
 
 QLabel* DialogShell::createDescription(const QString& text, QWidget* parent) {
-    return describe(new QLabel(text, parent));
+    return design::createDescription(text, parent);
 }
 
 QLabel* DialogShell::createInlineStatus(QWidget* parent) {
@@ -177,7 +173,8 @@ void DialogShell::ensureContentHeight() {
         return;
     const int contentHeight = root->hasHeightForWidth() ? root->totalMinimumHeightForWidth(width())
                                                         : root->totalMinimumSize().height();
-    setMinimumHeight(qMin(contentHeight, maximumHeight()));
+    setMinimumHeight(
+        qMin(contentHeight + design::DialogSections::hiddenFormHeight(*this), maximumHeight()));
 }
 
 }

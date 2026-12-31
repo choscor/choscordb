@@ -785,6 +785,10 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     grid_edit_machine::note(note).to_owned()
 }
 
+pub fn counted_text(count: u64, one: &str) -> String {
+    choscordb_driver_api::counted(count as usize, one)
+}
+
 pub fn change_count_text(count: u64) -> String {
     grid_edit_machine::change_count_text(count)
 }

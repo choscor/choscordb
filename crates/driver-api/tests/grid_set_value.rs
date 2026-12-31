@@ -212,3 +212,32 @@ fn temporal_columns_get_iso_text_from_picked_parts() {
     assert_eq!(GridTemporalKind::Date.text((2026, 13, 1), time), None);
     assert_eq!(GridTemporalKind::Time.text(date, (24, 0, 0)), None);
 }
+
+#[test]
+fn the_picker_starts_at_the_value_of_the_cell() {
+    let parts = |kind: GridTemporalKind, text| kind.parts(text);
+    assert_eq!(
+        parts(GridTemporalKind::Date, "2024-02-29"),
+        Some(((2024, 2, 29), (0, 0, 0)))
+    );
+    assert_eq!(
+        parts(GridTemporalKind::Timestamp, "2024-02-29 23:59:58.123+07"),
+        Some(((2024, 2, 29), (23, 59, 58)))
+    );
+    assert_eq!(
+        parts(GridTemporalKind::Timestamp, "2024-02-29T06:07:08Z"),
+        Some(((2024, 2, 29), (6, 7, 8)))
+    );
+    assert_eq!(
+        parts(GridTemporalKind::Timestamp, "2024-02-29"),
+        Some(((2024, 2, 29), (0, 0, 0)))
+    );
+    assert_eq!(
+        parts(GridTemporalKind::Time, "06:07:08.5"),
+        Some(((2000, 1, 1), (6, 7, 8)))
+    );
+    for text in ["", "today", "2024-13-01", "29/02/2024", "٢٠٢٤-٠٢-٢٩"] {
+        assert_eq!(parts(GridTemporalKind::Date, text), None, "{text}");
+    }
+    assert_eq!(parts(GridTemporalKind::Time, "25:00:00"), None);
+}

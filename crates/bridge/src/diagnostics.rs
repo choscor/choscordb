@@ -254,3 +254,7 @@ pub fn diagnostics_watchdog_not_asked(service: &RustDiagnostics) {
 pub fn diagnostics_cancel_poll_milliseconds() -> u32 {
     choscordb_diagnostics::CANCEL_POLL_MILLISECONDS
 }
+
+pub fn diagnostic_category_label(category: &str) -> String {
+    category.replace('_', " ")
+}

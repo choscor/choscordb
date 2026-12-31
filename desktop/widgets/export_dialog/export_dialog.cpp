@@ -33,7 +33,7 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
       format_(transferFormatChoices(EngineAdapter::resultExportFormats(), this)),
       dialect_(codeLabelChoices(EngineAdapter::resultExportDialects(), this)),
       destination_(new QLineEdit(this)), schema_(new QLineEdit(this)), table_(new QLineEdit(this)),
-      sqlFields_(new QWidget(this)), scope_(createDescription({}, this)) {
+      scope_(createDescription({}, this)) {
     format_->setObjectName("exportFormat");
     destination_->setObjectName("exportDestination");
     auto* destinationRow = new design::PathRow(destination_, this);
@@ -48,24 +48,20 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     auto* bodyLayout = sections->bodyLayout();
     bodyLayout->addWidget(scope_);
     setResultViewActive(false);
-    auto* form = sections->addForm();
+    form_ = sections->addForm();
     formatValidation_ = new design::FieldValidation(format_, this);
-    sections->addFormRow(form, tr("Format"), formatValidation_);
-    sections->addFormRow(form, tr("Destination"), destinationRow);
-    auto* sqlLayout = new QVBoxLayout(sqlFields_);
-    sqlLayout->setContentsMargins(0, 0, 0, 0);
-    auto* sqlForm = sections->addForm(sqlLayout);
+    sections->addFormRow(form_, tr("Format"), formatValidation_);
+    sections->addFormRow(form_, tr("Destination"), destinationRow);
     dialectValidation_ = new design::FieldValidation(dialect_, this);
-    sections->addFormRow(sqlForm, tr("SQL dialect"), dialectValidation_);
-    sections->addFormRow(sqlForm, tr("Schema"), schema_, design::FieldNeed::Optional);
+    sections->addFormRow(form_, tr("SQL dialect"), dialectValidation_);
+    sections->addFormRow(form_, tr("Schema"), schema_, design::FieldNeed::Optional);
     tableValidation_ = new design::FieldValidation(table_, this);
-    sections->addFormRow(sqlForm, tr("Table"), tableValidation_);
-    auto* identifierHelp = createDescription(
-        tr("The schema and the table are each one identifier. A dot is part of the name."),
-        sqlFields_);
-    identifierHelp->setObjectName("exportIdentifierHelp");
-    sqlForm->addRow(QString(), identifierHelp);
-    bodyLayout->addWidget(sqlFields_);
+    sections->addFormRow(form_, tr("Table"), tableValidation_);
+    identifierHelp_ = createDescription(
+        tr("The schema and the table are each one identifier. A dot is part of the name."), this);
+    identifierHelp_->setObjectName("exportIdentifierHelp");
+    form_->addRow(QString(), identifierHelp_);
+    design::DialogSections::alignFormLabels(form_);
     createFooter(tr("Export"), tr("Export complete"));
     statusLine()->findChild<QLabel*>("statusMessage")->setObjectName("exportStatus");
     connect(format_, &QComboBox::currentIndexChanged, this, &ExportDialog::updateActions);
@@ -125,13 +121,16 @@ Presentation ExportDialog::presentation(ExportState state, const QString& detail
     return EngineAdapter::exportPresentation(state, detail);
 }
 QList<QWidget*> ExportDialog::inputs() const {
-    return {format_, destination_, browse_, sqlFields_};
+    return {format_, destination_, browse_, dialect_, schema_, table_};
 }
 bool ExportDialog::canStart() const {
     return query_.has_value();
 }
 void ExportDialog::updateActions() {
-    sqlFields_->setVisible(format_->currentData(SqlOptionsRole).toBool());
+    const bool sql = format_->currentData(SqlOptionsRole).toBool();
+    for (QWidget* field :
+         QList<QWidget*>{dialectValidation_, schema_, tableValidation_, identifierHelp_})
+        form_->setRowVisible(field, sql);
     TransferDialog::updateActions();
 }
 void ExportDialog::start() {
@@ -229,12 +228,12 @@ void ExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& value)
     if (kind == "export_progress") {
         if (state() == ExportState::Running)
             showState(tr("Exporting: %1 · %2")
-                          .arg(tr("%n row(s)", nullptr, int(value.exported_rows)),
+                          .arg(EngineAdapter::counted(value.exported_rows, tr("row")),
                                QLocale().formattedDataSize(qint64(value.exported_bytes))));
     } else if (kind == "export_finished") {
         settle(ExportEvent::Finish,
                tr("%1 · %2 saved to %3")
-                   .arg(tr("%n row(s)", nullptr, int(value.exported_rows)),
+                   .arg(EngineAdapter::counted(value.exported_rows, tr("row")),
                         QLocale().formattedDataSize(qint64(value.exported_bytes)),
                         destination_->text()));
     } else if (kind == "export_failed") {

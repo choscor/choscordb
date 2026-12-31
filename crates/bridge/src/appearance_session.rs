@@ -112,6 +112,7 @@ pub fn appearance_session_step(
         Event::PreviewReset => gated(session.preview_reset()),
         Event::ResetLayout => gated(session.reset_layout()),
         Event::Flush => dto(session.flush()),
+        Event::Close => dto(session.close()),
         _ => ffi::AppearanceStepDto {
             warning_changed: true,
             warning: format!("Unknown appearance event {}.", event.repr),

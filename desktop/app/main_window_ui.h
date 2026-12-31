@@ -55,7 +55,9 @@ struct MainWindow::Ui {
     FilterField* historySearch{};
     SidebarSection* historySection{};
     design::Text* historyStatus{};
+    QLabel* historyRecordingOff{};
     QListWidget* historyItems{};
+    design::Button* clearHistory{};
     QAction* resetLayout{};
     QToolBar* toolbar{};
     QAction* run{};

@@ -1,6 +1,7 @@
 #include "widgets/sql_review_dialog/sql_review_dialog.h"
 #include "design_system/button/button.h"
 #include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/field/field.h"
 #include "design_system/fonts/fonts.h"
 #include "design_system/metrics/metrics.h"
 #include "design_system/modal_panel/modal_panel.h"
@@ -16,18 +17,10 @@ std::unique_ptr<QDialog> createSqlReview(QWidget* parent, const SqlReview& revie
     auto box = std::make_unique<design::ModalDialog>(parent);
     box->setWindowTitle(review.title);
     auto* sections = box->createSections();
-    auto* heading = new design::Text(review.title, sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(review.dismiss);
-    dismiss->setObjectName(review.objectPrefix + QStringLiteral("Dismiss"));
-    QObject::connect(dismiss, &QPushButton::clicked, box.get(), &QDialog::reject);
+    sections->addHeader(review.title, review.dismiss,
+                        review.objectPrefix + QStringLiteral("Dismiss"));
     auto* layout = sections->bodyLayout();
-    auto* description = new QLabel(review.description, sections);
-    description->setProperty("designRole", "description");
-    description->setTextFormat(Qt::PlainText);
-    description->setWordWrap(true);
-    layout->addWidget(description);
+    layout->addWidget(design::createDescription(review.description, sections));
     auto* preview = new QPlainTextEdit(review.sql, sections);
     preview->setObjectName(review.objectPrefix + QStringLiteral("Review"));
     preview->setAccessibleName(QObject::tr("SQL statement"));

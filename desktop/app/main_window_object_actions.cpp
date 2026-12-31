@@ -92,20 +92,16 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
                                                               : tr("Truncate %1").arg(displayKind);
     dialog.setWindowTitle(title);
     auto* sections = dialog.createSections();
-    auto* heading = new design::Text(title, sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close %1 dialog").arg(title));
-    dismiss->setObjectName(action + "ObjectDismiss");
-    connect(dismiss, &QPushButton::clicked, &dialog, &QDialog::reject);
+    sections->addHeader(title, tr("Close %1 dialog").arg(title), action + "ObjectDismiss");
     auto* layout = sections->bodyLayout();
     const QString description =
         action == QStringLiteral("rename") ? tr("Rename %1 %2 in the same schema or database.")
         : action == QStringLiteral("clone")
             ? tr("Copy %1 %2 to a new table in the same schema or database.")
             : tr("Delete all rows from %1 %2. You cannot undo this.");
-    layout->addWidget(
-        dialog.createDescription(description.arg(displayKind, base.qualifiedName), &dialog));
+    layout->addWidget(dialog.createDescription(
+        description.arg(displayKind, EngineAdapter::objectDisplayName(base.qualifiedName)),
+        &dialog));
     auto* name = new QLineEdit(&dialog);
     name->setObjectName(action + "ObjectName");
     name->setAccessibleName(tr("New unqualified name"));
@@ -142,6 +138,7 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     preview->setObjectName(action + "ObjectSql");
     preview->setAccessibleName(tr("SQL preview"));
     design::configureCodePreview(*preview);
+    preview->setPlaceholderText(tr("Complete the fields to see the SQL."));
     layout->addWidget(preview);
     auto* cancel = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
     cancel->setObjectName(action + "ObjectCancel");
@@ -162,13 +159,13 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     ObjectActionStatement statement;
     const auto update = [&] {
         statement = ObjectActionSql::prepare(current());
-        preview->setPlainText(statement.sql);
+        design::showCodePreview(*preview, statement.sql);
         const auto message = statement.valid ? QString{} : statement.error;
-        if (named) {
+        confirm->setEnabled(statement.valid);
+        if (named)
             validation->setError(message);
-        } else {
+        else
             design::showFieldError(*error, message);
-        }
     };
     connect(confirm, &QPushButton::clicked, &dialog, [&] {
         update();
@@ -199,6 +196,22 @@ std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActi
     return statement;
 }
 
+bool MainWindow::confirmObjectDrop(const ObjectActionRequest& request, const QString& displayKind,
+                                   const QString& sql) {
+    ConfirmationDialog dialog(
+        QMessageBox::Warning, tr("Drop %1").arg(displayKind),
+        tr("Drop %1 %2?\n\nStatement to execute:\n%3")
+            .arg(displayKind, EngineAdapter::objectDisplayName(request.qualifiedName), sql),
+        QMessageBox::Cancel, this);
+    dialog.setObjectName("dropObjectDialog");
+    dialog.setTextFormat(Qt::PlainText);
+    auto* confirm = dialog.addActionButton(tr("Drop %1").arg(displayKind),
+                                           ConfirmationDialog::Consequence::Destructive);
+    confirm->setObjectName("dropObjectConfirm");
+    dialog.exec();
+    return dialog.clickedButton() == confirm;
+}
+
 void MainWindow::requestObjectAction(const QString& action, quint64 connection,
                                      const QString& objectId, const QString& shortName,
                                      const QString& kind, const QString& parentObjectId,
@@ -221,17 +234,7 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
                           RecoveryHint::RefreshNavigator);
             return;
         }
-        ConfirmationDialog dialog(QMessageBox::Warning, tr("Drop %1").arg(displayKind),
-                                  tr("Drop %1 %2?\n\nStatement to execute:\n%3")
-                                      .arg(displayKind, qualifiedName, statement->sql),
-                                  QMessageBox::Cancel, this);
-        dialog.setObjectName("dropObjectDialog");
-        dialog.setTextFormat(Qt::PlainText);
-        auto* confirm = dialog.addActionButton(tr("Drop %1").arg(displayKind),
-                                               ConfirmationDialog::Consequence::Destructive);
-        confirm->setObjectName("dropObjectConfirm");
-        dialog.exec();
-        if (dialog.clickedButton() != confirm)
+        if (!confirmObjectDrop(request, displayKind, statement->sql))
             return;
     } else {
         statement = execObjectActionForm(request, shortName, displayKind);
@@ -284,7 +287,8 @@ void MainWindow::copyObjectScript(const QString& script, quint64 connection,
     }
     if (!result.fromDdl) {
         QGuiApplication::clipboard()->setText(result.sql);
-        toast_->showToast(tr("Script copied"), qualifiedName, ToastVariant::Success);
+        toast_->showToast(tr("Script copied"), EngineAdapter::objectDisplayName(qualifiedName),
+                          ToastVariant::Success);
         return;
     }
     const auto token = nextRequestToken();
@@ -298,6 +302,19 @@ void MainWindow::syncObjectSectionBusy() {
         objectSection_->setBusy(true, tr("Changing object…"));
     else
         objectSection_->setBusy(objectSearchBusy_, tr("Searching objects…"));
+}
+
+void MainWindow::finishObjectScript(const BridgeEvent& event) {
+    const auto script = std::exchange(pendingObjectScript_, {}).value_or(PendingObjectScript{});
+    if (fromRust(event.kind) == QStringLiteral("ddl_failed")) {
+        reportFailure(tr("Could not copy the script for %1")
+                          .arg(EngineAdapter::objectDisplayName(script.qualifiedName)),
+                      fromRust(event.error), RecoveryHint::Retry);
+        return;
+    }
+    QGuiApplication::clipboard()->setText(fromRust(event.ddl));
+    toast_->showToast(tr("Script copied"), EngineAdapter::objectDisplayName(script.qualifiedName),
+                      ToastVariant::Success);
 }
 
 void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
@@ -334,14 +351,7 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     if (pendingObjectScript_ && event.id == pendingObjectScript_->connection &&
         event.request_token == pendingObjectScript_->token &&
         (eventKind == QStringLiteral("ddl") || eventKind == QStringLiteral("ddl_failed"))) {
-        const auto script = std::exchange(pendingObjectScript_, {}).value_or(PendingObjectScript{});
-        if (eventKind == QStringLiteral("ddl_failed")) {
-            reportFailure(tr("Could not copy the script for %1").arg(script.qualifiedName),
-                          fromRust(event.error), RecoveryHint::Retry);
-            return;
-        }
-        QGuiApplication::clipboard()->setText(fromRust(event.ddl));
-        toast_->showToast(tr("Script copied"), script.qualifiedName, ToastVariant::Success);
+        finishObjectScript(event);
         return;
     }
     if (!pendingObjectAction_)
@@ -364,10 +374,12 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     const auto action = *pendingObjectAction_;
     pendingObjectAction_.reset();
     workspace_->setExternalWork(false);
+    const auto objectName = EngineAdapter::objectDisplayName(action.qualifiedName);
+    const auto newObjectName = EngineAdapter::objectDisplayName(action.newQualifiedName);
     if (eventKind == QStringLiteral("edit_failed")) {
-        reportFailure(
-            tr("Could not %1 %2 %3").arg(action.action, action.displayKind, action.qualifiedName),
-            fromRust(event.error), EngineAdapter::failureHint(event, RecoveryHint::Retry));
+        reportFailure(tr("Could not %1 %2 %3").arg(action.action, action.displayKind, objectName),
+                      fromRust(event.error),
+                      EngineAdapter::failureHint(event, RecoveryHint::Retry));
         return;
     }
     if (workspace_->driverForConnection(action.connection).isEmpty()) {
@@ -408,18 +420,17 @@ void MainWindow::handleObjectActionEvent(const BridgeEvent& event) {
     if (recovery_)
         recovery_->changed();
     const auto [title, message] =
-        drop ? std::pair{tr("Object dropped"),
-                         tr("%1 %2 dropped.").arg(action.displayKind, action.qualifiedName)}
-        : rename
-            ? std::pair{tr("Object renamed"),
-                        tr("%1 %2 renamed to %3.")
-                            .arg(action.displayKind, action.qualifiedName, action.newQualifiedName)}
+        drop     ? std::pair{tr("Object dropped"),
+                             tr("Dropped %1 %2.").arg(action.displayKind, objectName)}
+        : rename ? std::pair{tr("Object renamed"),
+                             tr("Renamed %1 %2 to %3.")
+                                 .arg(action.displayKind, objectName, newObjectName)}
         : action.action == QStringLiteral("clone")
             ? std::pair{tr("Object cloned"),
-                        tr("%1 %2 cloned to %3.")
-                            .arg(action.displayKind, action.qualifiedName, action.newQualifiedName)}
+                        tr("Cloned %1 %2 to %3.")
+                            .arg(action.displayKind, objectName, newObjectName)}
             : std::pair{tr("Object truncated"),
-                        tr("%1 %2 truncated.").arg(action.displayKind, action.qualifiedName)};
+                        tr("Truncated %1 %2.").arg(action.displayKind, objectName)};
     pendingObjectRefresh_ =
         PendingObjectRefresh{action.connection, 0, action.parentObjectId, title, message};
     if (!navigatorController_->model()->refreshObject(action.connection, action.parentObjectId)) {

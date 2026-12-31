@@ -68,7 +68,7 @@ class ObjectErdNavigationTest final : public QObject {
         QTRY_COMPARE(erd->graph().tables.size(), 3);
         QCOMPARE(erd->graph().edges.size(), 1);
         auto* status = explorer.findChild<QLabel*>("objectStatus");
-        QTRY_VERIFY(status->text().contains("3 tables, 1 foreign keys"));
+        QTRY_VERIFY(status->text().contains("3 tables, 1 foreign key"));
         QHash<QString, ObjectGraphTable> tables;
         for (const auto& table : erd->graph().tables)
             tables.insert(table.qualifiedName, table);
@@ -97,7 +97,7 @@ class ObjectErdNavigationTest final : public QObject {
         QVERIFY(search && search->isVisible());
         auto* matches = explorer.findChild<QLabel*>("objectErdMatches");
         QTest::keyClicks(search, "ord");
-        QTRY_COMPARE(matches->text(), QString("1 table(s) match"));
+        QTRY_COMPARE(matches->text(), QString("1 table found"));
         QVERIFY(ordersBox->isSelected());
         QVERIFY(!customersBox->isSelected());
         search->clear();
@@ -141,6 +141,58 @@ class ObjectErdNavigationTest final : public QObject {
                      .fill);
         QCOMPARE(erd->graph().edges.size(), 1);
         QCOMPARE(erd->graph().tables.size(), 2);
+    }
+    void aThemeChangeKeepsTheOpenedTableInTheCenterAndTheMarkedTable() {
+        ObjectErdWidget erd;
+        design::ThemeManager theme;
+        theme.setMode(design::ThemeMode::Light);
+        theme.applyTo(erd);
+        erd.resize(900, 420);
+        erd.show();
+        ObjectGraph graph;
+        graph.tables = {{"center", R"("main"."center")", {{"id", "INTEGER", true, false}}},
+                        {"left", R"("main"."left")", {{"id", "INTEGER", true, false}}},
+                        {"right", R"("main"."right")", {{"id", "INTEGER", true, false}}}};
+        graph.edges = {{"fk_left", "left", "center", {"id"}, {"id"}},
+                       {"fk_right", "center", "right", {"id"}, {"id"}}};
+        erd.setGraph(graph, "center");
+        auto* view = erd.findChild<QGraphicsView*>("objectErdView");
+        const auto boxes = [view] {
+            QMap<QString, QGraphicsRectItem*> found;
+            for (auto* item : view->scene()->items())
+                if (auto* box = qgraphicsitem_cast<QGraphicsRectItem*>(item);
+                    box && !box->data(0).toString().isEmpty())
+                    found.insert(box->data(0).toString(), box);
+            return found;
+        };
+        const auto rects = [&boxes] {
+            QMap<QString, QRectF> found;
+            const auto shown = boxes();
+            for (auto box = shown.cbegin(); box != shown.cend(); ++box)
+                found.insert(box.key(), box.value()->rect());
+            return found;
+        };
+        const auto opened = rects();
+        QCOMPARE(opened.size(), 3);
+        view->setFocus();
+        QTest::keyClick(view, Qt::Key_Right);
+        QStringList marked;
+        const auto collectMarked = [&boxes] {
+            QStringList ids;
+            const auto shown = boxes();
+            for (auto box = shown.cbegin(); box != shown.cend(); ++box)
+                if (box.value()->isSelected())
+                    ids.append(box.key());
+            return ids;
+        };
+        marked = collectMarked();
+        QCOMPARE(marked.size(), 1);
+        QVERIFY(marked.first() != "center");
+        theme.setMode(design::ThemeMode::Dark);
+        theme.applyTo(erd);
+        QCoreApplication::processEvents();
+        QCOMPARE(rects(), opened);
+        QCOMPARE(collectMarked(), marked);
     }
     void sparseTallGraphKeepsReadableScaleWhenStacked() {
         ObjectErdWidget erd;

@@ -48,7 +48,6 @@ pub const JSON_MENU_RETRY_MILLISECONDS: u32 = 20;
 pub const TRUST_VALIDITY_POLL_MILLISECONDS: u32 = 50;
 pub const SIGNAL_COALESCE_MILLISECONDS: u32 = 200;
 pub const STARTUP_POLL_MILLISECONDS: u32 = 10;
-pub const HISTORY_PAGE_ROWS: u32 = 100;
 pub const RECENT_HISTORY_ROWS: u32 = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

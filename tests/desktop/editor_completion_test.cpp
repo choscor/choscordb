@@ -182,6 +182,8 @@ class EditorCompletionTest : public QObject {
         QVERIFY(first != second);
         QVERIFY(first.contains("audit") || second.contains("audit"));
         QVERIFY(first.contains("public") || second.contains("public"));
+        auto* popup = completer->popup();
+        QVERIFY(popup->viewport()->height() >= 2 * popup->sizeHintForRow(0));
     }
     void suggestionsFollowAThemeChange() {
         choscordb::SqlEditor editor;

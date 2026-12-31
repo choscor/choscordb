@@ -60,7 +60,6 @@ class ObjectExplorer final : public QWidget {
     void dataRequested(quint64 connection, const QString& object, const QString& label,
                        const QString& relationSubtype);
     void objectChanged();
-    void sqlGenerated(quint64 connection, const QString& sql);
     void triggerScriptRequested(quint64 connection, const TriggerScriptRequest& request);
     void reconnectRequested();
     void paneChanged(int index);
@@ -73,7 +72,7 @@ class ObjectExplorer final : public QWidget {
     void requestPane();
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
-    void generateSql(const QString& kind);
+    [[nodiscard]] QString displayName() const;
     void fillTriggerMenu(QMenu& menu, int row);
     void updateActions();
     void updateFooter();
@@ -103,15 +102,10 @@ class ObjectExplorer final : public QWidget {
     QAction* reconnect_;
     design::Button* reconnectButton_;
     QPushButton* refresh_;
-    QPushButton* open_;
-    QPushButton* generate_;
     QPushButton* triggers_;
     design::StatusLine* footer_;
     QPointer<QWidget> dataFooter_;
     QList<QPointer<QWidget>> dataHeaderActions_;
-    QHash<QString, QAction*> generationActions_;
-    QStringList columns_;
-    bool columnsLoaded_ = false;
     bool graphLoaded_ = false;
     PanelState panelState_ = PanelState::Idle;
     PanelEvent graphEvent_ = PanelEvent::LoadedRows;

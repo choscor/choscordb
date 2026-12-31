@@ -12,6 +12,7 @@ class QString;
 namespace choscordb::design {
 class Button;
 class StatusLine;
+class Text;
 struct ResolvedTheme;
 
 enum class DialogActionRole { Primary, Destructive, Dismiss, Utility, DestructiveUtility };
@@ -23,14 +24,20 @@ class DialogSections : public QWidget {
     explicit DialogSections(QWidget* parent = nullptr);
     QHBoxLayout* headerLayout() const;
     QVBoxLayout* bodyLayout() const;
+    Text* addHeading(const QString& title);
+    Text* addHeader(const QString& title, const QString& dismissName,
+                    const QString& dismissObjectName = {});
     Button* addDismissButton(const QString& accessibleName);
     Button* addAction(DialogActionRole role, const QString& text);
     StatusLine* addStatusLine();
     QFormLayout* addForm(QVBoxLayout* parentLayout = nullptr);
     static void configureForm(QFormLayout* form);
     static QScrollArea* createFormScroll(QWidget* content, QWidget* parent);
+    static QScrollArea* createFittedFormScroll(QWidget* content, QWidget* parent);
+    static int hiddenFormHeight(const QWidget& dialog);
     void addFormRow(QFormLayout* form, const QString& label, QWidget* field,
                     FieldNeed need = FieldNeed::Required);
+    static void addDataRow(QFormLayout* form, const QString& name, QWidget* field);
     void relabelFormRow(QFormLayout* form, QWidget* field, const QString& label,
                         FieldNeed need = FieldNeed::Required);
     static void alignFormLabels(QFormLayout* form);
@@ -39,6 +46,7 @@ class DialogSections : public QWidget {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    void rejectDialog();
     void applyCompactSpacing();
     void refreshFooter();
     QVBoxLayout* root_ = nullptr;

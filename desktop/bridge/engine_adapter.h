@@ -403,6 +403,7 @@ class EngineAdapter final : public QObject {
     static int askpassExitCode();
     static const QList<CodeLabel>& historyStatuses();
     static QString historyStatusLabel(const QString& code);
+    static QString diagnosticCategoryLabel(const QString& category);
     static HistorySqlPreview historySqlPreview(const QString& sql, quint32 maxChars);
     static int assistantExitCode(const QString& platformDefault);
     static AssistantSetup assistantSetup(const QString& program);
@@ -471,6 +472,7 @@ class EngineAdapter final : public QObject {
                                               const ProfileSecretDrafts& secrets);
     static ProfileFieldError validateProfileDraft(const SavedProfile& profile,
                                                   const ProfileSecretDrafts& secrets);
+    static QString profileHostForDriver(const QString& host, const QString& driver);
     static quint16 profilePortForDriver(quint16 port, const QString& driver);
     static ProfileDriverForm profileDriverForm(const QString& driver);
     DriverEngine driverEngine(const QString& driver) const;
@@ -549,6 +551,9 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> importTable(quint64 connection, const TableImportRequest& request,
                                        QString* error);
     static QList<CodeLabel> sqlFileModes(const QString& driver);
+    static QString sqlFilePathError(const QString& path);
+    static QString historyRecordingOffNote();
+    static QString databaseActionsUnavailable(const QString& driver);
     static QList<DataSearchMode> dataSearchModes();
     static QList<CodeLabel> dataSearchTimeLimits();
     static QList<DataSearchScope> dataSearchScopes(const QList<DataSearchPathStep>& path);
@@ -562,7 +567,7 @@ class EngineAdapter final : public QObject {
                                                     bool transactionOpen);
     static QList<CodeLabel> savedSqlSorts();
     static QList<DatabaseActionKindInfo> databaseActionKinds();
-    static SqlPlan databaseActionPlan(const DatabaseAction& action);
+    static DatabaseActionPlan databaseActionPlan(const DatabaseAction& action);
     static QList<TriggerScriptKind> triggerScriptKinds();
     static SqlPlan triggerScript(const TriggerScriptRequest& request);
     bool applyDatabaseAction(quint64 connection, const DatabaseAction& action, quint64 token,
@@ -659,10 +664,12 @@ class EngineAdapter final : public QObject {
                                                const QString& selectedTable);
     static SqlFileReport sqlFileReport(const BridgeEvent& event);
     static ObjectKindTraits objectKindTraits(const QString& kind);
+    static QString objectKindLabel(const QString& kind);
     static const QList<CodeLabel>& copyFormats();
     static QList<CodeLabel> setValueKinds(const QString& driver);
     static bool gridBinaryColumn(const QString& databaseType);
     static QString gridTemporalKind(const QString& driver, const QString& databaseType);
+    static std::optional<QDateTime> gridTemporalStart(const QString& kind, const QString& text);
     static GridTemporalText gridTemporalText(const QString& kind, const QDateTime& picked);
     static GridSetValue gridSetValue(const QString& kind, const QString& driver,
                                      const QString& databaseType, bool inserted,
@@ -716,6 +723,8 @@ class EngineAdapter final : public QObject {
     const QObject* commandOwner() const { return commandOwner_; }
     static QString gridEditNote(GridEditNote note);
     static QString changeCountText(quint64 count);
+    static QString counted(quint64 count, const QString& one);
+    static QString objectDisplayName(const QString& qualifiedName);
     static QString pendingChangesText(quint64 edited, quint64 added, quint64 deleted);
     static QString sshTrustNote(SshTrustNote note);
     static Presentation profileOperationPresentation(ProfileOperation operation,

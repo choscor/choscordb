@@ -546,7 +546,7 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(footer);
         QCOMPARE(QString::fromLatin1(footer->metaObject()->className()),
                  QString("choscordb::design::StatusLine"));
-        for (const char* name : {"objectRefresh", "objectOpenQuery", "objectGenerateSql"}) {
+        for (const char* name : {"objectRefresh", "objectTriggerSql"}) {
             auto* action = explorer.findChild<QPushButton*>(name);
             QVERIFY(action);
             QCOMPARE(action->parentWidget(), header);
@@ -649,7 +649,6 @@ class ObjectExplorerTest final : public QObject {
         QTRY_COMPARE(finished, 2);
         ObjectExplorer explorer(&adapter);
         explorer.show();
-        QSignalSpy generated(&explorer, &ObjectExplorer::sqlGenerated);
         explorer.openObject(*connection, R"(["main","account","index","account_id_idx"])",
                             R"("main"."account_id_idx")", "index");
         auto* tabs = explorer.findChild<choscordb::ObjectPaneTabs*>("objectPanes");
@@ -660,9 +659,6 @@ class ObjectExplorerTest final : public QObject {
         QCOMPARE(table->model()->index(0, 1).data().toString(), QString("account_id_idx"));
         QCOMPARE(table->model()->index(1, 1).data().toString(), QString("Index"));
         QCOMPARE(table->model()->index(2, 1).data().toString(), QString("main"));
-        QVERIFY(!explorer.findChild<QPushButton*>("objectOpenQuery")->isEnabled());
-        QVERIFY(!explorer.findChild<QPushButton*>("objectGenerateSql")->isEnabled());
-        QCOMPARE(generated.count(), 0);
         tabs->setCurrentIndex(3);
         auto* ddl = explorer.findChild<QPlainTextEdit*>("objectDdl");
         QTRY_VERIFY(ddl->toPlainText().contains("CREATE INDEX account_id_idx ON account(id)"));
@@ -849,51 +845,6 @@ class ObjectExplorerTest final : public QObject {
                                        "Late obsolete failure");
         QCOMPARE(objectPanelState(status), choscordb::PanelState::Ready);
         QVERIFY(ddl->toPlainText().contains("CREATE TABLE later"));
-    }
-    void openAndGenerateSqlUseTheObjectAndNeverExecute() {
-        EngineAdapter adapter;
-        bool connected = false;
-        int finished = 0, queued = 0;
-        connect(&adapter, &EngineAdapter::eventReady, this, [&](const BridgeEvent& event) {
-            if (event.kind == "connected")
-                connected = true;
-            if (event.kind == "query_finished")
-                ++finished;
-            if (event.kind == "query_state" && event.query_state == QueryStateDto::Queued)
-                ++queued;
-        });
-        const auto connection = adapter.connectSqlite(":memory:");
-        QVERIFY(connection);
-        QTRY_VERIFY(connected);
-        auto create =
-            adapter.execute(*connection, R"(CREATE TABLE "a.b"("col name" TEXT, other INTEGER))");
-        QVERIFY(create);
-        adapter.fetchPage(*create);
-        QTRY_COMPARE(finished, 1);
-        ObjectExplorer explorer(&adapter);
-        explorer.resize(640, 480);
-        explorer.show();
-        explorer.openObject(*connection, R"(["main","a.b"])", R"("main"."a.b")");
-        QTRY_COMPARE(explorer.findChild<QTableView*>("objectMetadata")->model()->rowCount(), 2);
-        QSignalSpy generated(&explorer, &ObjectExplorer::sqlGenerated);
-        auto* open = explorer.findChild<QPushButton*>("objectOpenQuery");
-        QVERIFY(open);
-        QTest::mouseClick(open, Qt::LeftButton);
-        QCOMPARE(generated.count(), 1);
-        QCOMPARE(generated.first().first().toULongLong(), *connection);
-        QCOMPARE(generated.first().at(1).toString(), QString("SELECT * FROM \"main\".\"a.b\";"));
-        auto* insert = explorer.findChild<QAction*>("objectGenerate_insert");
-        QVERIFY(insert);
-        QVERIFY(insert->isEnabled());
-        insert->trigger();
-        QCOMPARE(generated.count(), 2);
-        QVERIFY(generated.last().at(1).toString().contains(
-            "INSERT INTO \"main\".\"a.b\" (\"col name\", \"other\") VALUES ($1, $2);"));
-        auto positive = adapter.execute(*connection, "SELECT 1");
-        QVERIFY(positive);
-        adapter.fetchPage(*positive);
-        QTRY_COMPARE(finished, 2);
-        QCOMPARE(queued, 2);
     }
     void columnsDisplayRealPropertiesForUnicodeObject() {
         EngineAdapter adapter;

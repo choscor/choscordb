@@ -1,8 +1,8 @@
 use choscordb_core::profile_draft::{
     DraftAction, DraftField, DraftSecrets, ORACLE_CONNECT_BY, ProfileDraft, SecretDraft, SecretUse,
     TLS_MODES, default_port, duplicate_identity, field_error, has_saved_credentials, held_secrets,
-    normalize, port_for_driver, private_key_text_error, saved_action, secret_use, tls_off_help,
-    with_defaults,
+    host_for_driver, normalize, port_for_driver, private_key_text_error, saved_action, secret_use,
+    tls_off_help, with_defaults,
 };
 
 fn server(driver: &str) -> ProfileDraft {
@@ -823,4 +823,13 @@ fn clickhouse_drafts_use_the_http_port_the_default_user_and_all_tls_modes() {
     .unwrap();
     assert_eq!(error.field, DraftField::Host);
     assert!(error.message.starts_with("Host must be a hostname"));
+}
+
+#[test]
+fn the_host_follows_the_driver_until_the_user_changes_it() {
+    let amazon = "dynamodb.us-east-1.amazonaws.com";
+    assert_eq!(host_for_driver("localhost", "dynamodb"), amazon);
+    assert_eq!(host_for_driver(amazon, "postgres"), "localhost");
+    assert_eq!(host_for_driver("localhost", "mysql"), "localhost");
+    assert_eq!(host_for_driver("db.internal", "dynamodb"), "db.internal");
 }

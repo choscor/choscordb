@@ -152,10 +152,7 @@ pub struct SqlFileReport {
 }
 
 fn count(statements: u64) -> String {
-    match statements {
-        1 => "1 statement".into(),
-        _ => format!("{statements} statements"),
-    }
+    choscordb_driver_api::counted(statements as usize, "statement")
 }
 
 pub fn sql_file_progress(statements: u64, read: u64, total: u64) -> SqlFileReport {

@@ -655,6 +655,14 @@ pub fn object_display_identity(object_id: &str, qualified_name: &str) -> (Option
             name.clone(),
         );
     }
+    let Some(mut parts) = unquoted_name_parts(qualified_name) else {
+        return (None, qualified_name.to_owned());
+    };
+    let schema = parts.first().filter(|_| parts.len() >= 2).cloned();
+    (schema, parts.pop().unwrap_or_default())
+}
+
+fn unquoted_name_parts(qualified_name: &str) -> Option<Vec<String>> {
     let mut parts = Vec::new();
     let mut part = String::new();
     let mut quote = None;
@@ -680,11 +688,15 @@ pub fn object_display_identity(object_id: &str, qualified_name: &str) -> (Option
         }
     }
     if quote.is_some() {
-        return (None, qualified_name.to_owned());
+        return None;
     }
     parts.push(part);
-    let schema = parts.first().filter(|_| parts.len() >= 2).cloned();
-    (schema, parts.pop().unwrap_or_default())
+    Some(parts)
+}
+
+pub fn object_display_name(qualified_name: &str) -> String {
+    unquoted_name_parts(qualified_name)
+        .map_or_else(|| qualified_name.to_owned(), |parts| parts.join("."))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

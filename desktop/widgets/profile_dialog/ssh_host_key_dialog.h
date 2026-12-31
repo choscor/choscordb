@@ -32,7 +32,9 @@ class SshHostKeyDialog final : public DialogShell {
     QFormLayout* form_;
     QLineEdit *original_, *hostname_, *port_, *alias_, *algorithm_, *fingerprint_, *path_;
     QLabel* status_;
+    void showPathError(const QString& error);
     design::FieldValidation* pathValidation_;
+    QLabel* pathHelp_;
     design::StatusLine* statusLine_;
     QPushButton *approve_, *retry_;
     bool pending_ = false, valid_ = true, approved_ = false;

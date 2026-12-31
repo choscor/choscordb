@@ -116,9 +116,14 @@ bool ProfileDialog::stepTrust(ProfileTestEvent event, const QString& detail) {
     const auto next = EngineAdapter::profileTestTransition(trustState_, event);
     if (next.allowed)
         trustState_ = next.state;
-    const auto shown =
-        next.allowed ? EngineAdapter::profileTestPresentation(trustState_, detail)
+    auto shown = next.allowed
+                     ? EngineAdapter::profileTestPresentation(trustState_, detail)
                      : EngineAdapter::profileTestPresentation(ProfileTestState::Failed, next.error);
+    if (next.allowed && trustState_ == ProfileTestState::Failed)
+        shown.message = EngineAdapter::failureMessage(event == ProfileTestEvent::ApprovalFailed
+                                                          ? tr("Could not approve the SSH host key")
+                                                          : tr("Could not read the SSH host keys"),
+                                                      detail, RecoveryHint::Retry);
     statusLine_->setMessage(shown.message);
     statusLine_->setBusy(shown.busy);
     statusLine_->setState(statusLineState(shown.tone));

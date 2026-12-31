@@ -55,6 +55,16 @@ pub struct PinStore {
     path: PathBuf,
 }
 
+fn skipped_records(rejected: usize) -> String {
+    if rejected == 0 {
+        return String::new();
+    }
+    format!(
+        "Skipped {}: invalid or duplicate.",
+        choscordb_driver_api::counted(rejected, "pin record")
+    )
+}
+
 impl PinStore {
     pub fn for_profile_storage(path: &Path) -> Self {
         let mut file = path.as_os_str().to_os_string();
@@ -164,11 +174,7 @@ impl PinStore {
         }
         LoadResult {
             pins,
-            error: if rejected == 0 {
-                String::new()
-            } else {
-                format!("Skipped {rejected} invalid or duplicate pin record(s).")
-            },
+            error: skipped_records(rejected),
         }
     }
 

@@ -48,6 +48,7 @@ class AppearanceController final : public QObject {
     void retry();
     [[nodiscard]] bool flush();
     void scheduleSave();
+    void stopAutomaticSaves();
   signals:
     void warningChanged(const QString& warning);
     void saveFinished(bool success, const QString& message);

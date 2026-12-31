@@ -98,6 +98,10 @@ void EngineAdapter::trackHistoryClears() {
     connect(this, &EngineAdapter::recoveryFailed, this,
             [this](quint64 token, const QString&) { d_->pendingHistoryClears.remove(token); });
 }
+QString EngineAdapter::historyRecordingOffNote() {
+    static const QString note = fromRust(history_recording_off_note());
+    return note;
+}
 bool EngineAdapter::getHistoryPolicy(quint64 token) {
     return submitRecovery(token, [this, token] { return history_policy_get(*d_->engine, token); });
 }

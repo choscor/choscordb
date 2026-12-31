@@ -2,15 +2,19 @@
 #include "design_system/button_group/button_group.h"
 #include "design_system/column_row/column_row.h"
 #include "design_system/control_style.h"
+#include "design_system/dialog_sections/dialog_sections.h"
+#include "design_system/dialog_shell/dialog_shell.h"
 #include "design_system/history_row/history_row.h"
 #include "design_system/icons.h"
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
+#include "design_system/text_area/text_area_style.h"
 #include "design_system/theme_manager.h"
 #include "design_system/tree/navigation_tree_view.h"
 #include <QCursor>
 #include <QHBoxLayout>
 #include <QListWidget>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStandardItemModel>
@@ -53,6 +57,48 @@ QString selectionOutline(const QImage& image, int x, const QColor& fill) {
 class ComponentsTest final : public QObject {
     Q_OBJECT
   private slots:
+    void aButtonThatStartsWorkKeepsTheKeyboardUntilItIsReadyAgain() {
+        QWidget owner;
+        owner.resize(800, 600);
+        owner.show();
+        owner.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&owner));
+        choscordb::DialogShell shell(&owner);
+        shell.setAppModal();
+        auto* sections = shell.createSections();
+        auto* cancel = sections->addAction(choscordb::design::DialogActionRole::Dismiss, "Cancel");
+        auto* start = sections->addAction(choscordb::design::DialogActionRole::Primary, "Start");
+        QSignalSpy cancelled(cancel, &QPushButton::clicked);
+        QSignalSpy started(start, &QPushButton::clicked);
+        connect(start, &QPushButton::clicked, start, [start] { start->setEnabled(false); });
+        shell.open();
+        start->setFocus();
+        QTest::keyClick(owner.focusWidget(), Qt::Key_Space);
+        QCOMPARE(started.count(), 1);
+        QVERIFY(!start->isEnabled());
+        QTest::keyClick(owner.focusWidget(), Qt::Key_Space);
+        QCOMPARE(cancelled.count(), 0);
+        QVERIFY(shell.isVisible());
+        start->setEnabled(true);
+        QCOMPARE(owner.focusWidget(), start);
+    }
+    void aCodePreviewKeepsTheLineInViewWhenItsTextChanges() {
+        using namespace choscordb::design;
+        QPlainTextEdit preview;
+        configureCodePreview(preview);
+        preview.resize(300, 120);
+        preview.show();
+        QStringList lines;
+        for (int line = 0; line < 60; ++line)
+            lines.append(QString("ALTER TABLE t ADD COLUMN c%1 INT;").arg(line));
+        showCodePreview(preview, lines.join('\n'));
+        preview.verticalScrollBar()->setValue(30);
+        QCOMPARE(preview.verticalScrollBar()->value(), 30);
+        lines[40] = "ALTER TABLE t DROP COLUMN c40;";
+        showCodePreview(preview, lines.join('\n'));
+        QCOMPARE(preview.verticalScrollBar()->value(), 30);
+        QCOMPARE(preview.toPlainText(), lines.join('\n'));
+    }
     void paneTabsAreSegmentedAndDocumentTabsAreUnderlined() {
         using namespace choscordb::design;
         QWidget root;

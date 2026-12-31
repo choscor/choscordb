@@ -2,6 +2,7 @@
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
+#include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "navigator_sql_workspace_test.h"
 #include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -22,6 +23,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QtTest>
+#include <algorithm>
 
 void NavigatorSqlWorkspaceTest::runModesRunCurrentStatementOrWholeDocument() {
     choscordb::MainWindow window;
@@ -526,7 +528,11 @@ void NavigatorSqlWorkspaceTest::runSqlFileReportsEachFailedStatement() {
         dialog->findChild<QWidget*>("sqlFileStatusLine")->findChild<QLabel*>("statusMessage");
     QVERIFY(start && mode && errors && status);
     start->click();
-    QTRY_VERIFY2(status->text().contains("Choose a SQL file to run."), qPrintable(status->text()));
+    const auto labels = dialog->findChildren<QLabel*>();
+    QVERIFY(std::ranges::any_of(labels, [](const QLabel* label) {
+        return label->isVisible() && label->text().contains("Choose a SQL file to run.");
+    }));
+    QVERIFY(!window.findChild<choscordb::ConfirmationDialog*>());
     dialog->findChild<QLineEdit*>("sqlFilePath")->setText(path);
     mode->setCurrentIndex(mode->findData("continue"));
     start->click();

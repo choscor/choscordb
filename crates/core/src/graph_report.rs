@@ -1,5 +1,5 @@
 use crate::panel_machine::PanelEvent;
-use choscordb_driver_api::MetadataAvailability;
+use choscordb_driver_api::{MetadataAvailability, counted};
 
 #[derive(Clone, Debug)]
 pub struct GraphFacts<'a> {
@@ -44,7 +44,7 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
         event,
         message,
     };
-    let foreign_keys = facts.foreign_keys;
+    let foreign_keys = counted(facts.foreign_keys, "foreign key");
     if facts.availability == MetadataAvailability::Unavailable || !facts.warnings.is_empty() {
         let details: Vec<_> = Some(facts.reason)
             .filter(|reason| !reason.is_empty())
@@ -61,11 +61,11 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
         drawn(
             PanelEvent::LoadedRows,
             format!(
-                "{label} · {} tables, {foreign_keys} foreign keys",
-                facts.tables
+                "{label} · {}, {foreign_keys}",
+                counted(facts.tables, "table")
             ),
         )
-    } else if foreign_keys == 0 {
+    } else if facts.foreign_keys == 0 {
         drawn(
             PanelEvent::LoadedNone,
             format!("{label} · No foreign-key relationships"),
@@ -74,8 +74,8 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
         drawn(
             PanelEvent::LoadedRows,
             format!(
-                "{label} · {} related tables, {foreign_keys} foreign keys",
-                facts.tables.saturating_sub(1)
+                "{label} · {}, {foreign_keys}",
+                counted(facts.tables.saturating_sub(1), "related table")
             ),
         )
     }
@@ -122,6 +122,17 @@ mod tests {
             true,
             LoadedRows,
             "orders · 2 related tables, 2 foreign keys",
+        );
+        let single = GraphFacts {
+            tables: 2,
+            foreign_keys: 1,
+            ..TABLE
+        };
+        check(
+            single,
+            true,
+            LoadedRows,
+            "orders · 1 related table, 1 foreign key",
         );
         let alone = GraphFacts {
             tables: 1,

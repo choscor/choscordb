@@ -113,7 +113,7 @@ void MigrationDialog::start() {
     launched(started, submitError);
 }
 void MigrationDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
-    const auto rows = tr("%n row(s)", nullptr, int(value.exported_rows));
+    const auto rows = EngineAdapter::counted(value.exported_rows, tr("row"));
     if (kind == "migration_progress") {
         if (state() == ExportState::Running)
             showState(tr("Copying %1 · %2 of %3 %4 complete · %5")

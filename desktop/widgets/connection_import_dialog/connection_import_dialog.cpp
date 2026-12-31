@@ -35,12 +35,7 @@ ConnectionImportDialog::ConnectionImportDialog(EngineAdapter* adapter, QWidget* 
     setAppModal();
     resize(design::dialogInitialSize(design::DialogSize::Results));
     auto* sections = createSections();
-    auto* heading = new design::Text(windowTitle(), sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close import"));
-    dismiss->setObjectName("connectionImportDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
+    sections->addHeader(windowTitle(), tr("Close import"), "connectionImportDismiss");
     buildSource(sections);
     buildReview(sections);
     buildFooter(sections);
@@ -293,9 +288,9 @@ void ConnectionImportDialog::selectAll(bool selected) {
 void ConnectionImportDialog::updateActions() {
     const auto count = int(selectedRows().size());
     const bool busy = importToken_ != 0;
-    import_->setText(count == 0   ? tr("Import")
-                     : count == 1 ? tr("Import 1 connection")
-                                  : tr("Import %1 connections").arg(count));
+    import_->setText(
+        count == 0 ? tr("Import")
+                   : tr("Import %1").arg(EngineAdapter::counted(quint64(count), tr("connection"))));
     import_->setEnabled(count > 0 && !busy);
     selectAll_->setText(count == 0 ? tr("Select all") : tr("Select none"));
     selectAll_->setEnabled(rows_->rowCount() > 0 && !busy);

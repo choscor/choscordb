@@ -3,6 +3,7 @@
 #include "design_system/style/style_resource.h"
 
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include <QTextDocument>
 #include <QTextEdit>
 
@@ -16,5 +17,14 @@ void configureCodePreview(QPlainTextEdit& preview) {
     preview.setProperty("designRole", "codePreview");
     preview.setFont(resolveTypography(TextStyle::Body, FontDesign::Monospaced));
     preview.setFrameShape(QFrame::NoFrame);
+}
+void showCodePreview(QPlainTextEdit& preview, const QString& code) {
+    if (preview.toPlainText() == code)
+        return;
+    const auto line = preview.verticalScrollBar()->value();
+    const auto column = preview.horizontalScrollBar()->value();
+    preview.setPlainText(code);
+    preview.verticalScrollBar()->setValue(line);
+    preview.horizontalScrollBar()->setValue(column);
 }
 }

@@ -5,6 +5,7 @@
 #include "app/query_workspace.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/menu/menu.h"
+#include "design_system/text/text.h"
 #include "widgets/preferences_dialog/preferences_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
@@ -214,7 +215,7 @@ void MainWindow::showTabList() {
     menu->setAccessibleName(tr("Open editor tab"));
     menu->setAttribute(Qt::WA_DeleteOnClose);
     for (int index = 0; index < editors_->count(); ++index) {
-        auto* action = menu->addAction(editors_->tabText(index));
+        auto* action = menu->addAction(design::literalText(editors_->tabText(index)));
         action->setCheckable(true);
         action->setChecked(index == editors_->currentIndex());
         connect(action, &QAction::triggered, editors_, [this, index] {

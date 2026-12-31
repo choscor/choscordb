@@ -1,4 +1,6 @@
-use choscordb_driver_api::{NAVIGATOR_SEARCH_BUDGET, object_kind_traits, sidebar_child_visible};
+use choscordb_driver_api::{
+    NAVIGATOR_SEARCH_BUDGET, object_kind_label, object_kind_traits, sidebar_child_visible,
+};
 
 #[test]
 fn inspectable_objects_open_tabs_and_show_ddl() {
@@ -150,4 +152,12 @@ fn a_saved_pane_reads_back_as_the_same_pane() {
         let saved = choscordb_driver_api::saved_object_pane(pane);
         assert_eq!(choscordb_driver_api::saved_object_pane(saved), pane);
     }
+}
+
+#[test]
+fn key_kinds_are_named_in_words() {
+    assert_eq!(object_kind_label("primarykey"), "primary key");
+    assert_eq!(object_kind_label("foreignkey"), "foreign key");
+    assert_eq!(object_kind_label("uniquekey"), "unique key");
+    assert_eq!(object_kind_label("table"), "table");
 }

@@ -11,13 +11,11 @@
 #include "bridge/quick_search.h"
 #include "bridge/text_filter.h"
 #include "design_system/quick_search/quick_search_dialog.h"
-#include "models/history_model.h"
+#include "models/history_label.h"
 #include "models/navigator_model.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/screen_state/screen_state.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
-#include <QDateTime>
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTimer>
@@ -27,6 +25,26 @@ namespace choscordb {
 namespace {
 QString relationSubtype(const QVariantList& properties) {
     return NavigatorModel::relationSubtype(properties);
+}
+QString recentObjectText(const QVariantMap& object) {
+    return MainWindow::tr("Recent · %1 · %2")
+        .arg(EngineAdapter::objectKindLabel(object.value(QStringLiteral("kind")).toString()),
+             EngineAdapter::objectDisplayName(
+                 object.value(QStringLiteral("qualifiedName")).toString()));
+}
+QString quickObjectText(const QuickObjectResult& object) {
+    return MainWindow::tr("%1 · %2 · %3")
+        .arg(EngineAdapter::objectKindLabel(object.kind), object.context,
+             EngineAdapter::objectDisplayName(object.qualifiedName));
+}
+QString quickObjectId(const QuickObjectResult& object) {
+    QStringList identity;
+    for (const auto& part :
+         {QString::number(object.connection), object.objectId, object.kind, object.qualifiedName,
+          object.parentObjectId, relationSubtype(object.properties)})
+        identity << QString::fromLatin1(
+            part.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    return QStringLiteral("object:") + identity.join('.');
 }
 
 QString matchSnippet(const QString& text, qsizetype match, qsizetype length) {
@@ -68,9 +86,6 @@ void MainWindow::showQuickSearch() {
                     const auto profileNames = savedProfileNames();
                     for (const auto& entry : entries) {
                         const QString id = QStringLiteral("history:%1").arg(entry.id);
-                        const QString when = QDateTime::fromSecsSinceEpoch(entry.timestamp)
-                                                 .toLocalTime()
-                                                 .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
                         const auto found = quickTextFinder_
                                                ? quickTextFinder_->findAll(entry.sql, 1)
                                                : QList<TextSpan>{};
@@ -78,9 +93,10 @@ void MainWindow::showQuickSearch() {
                         quickHistoryRows_.append(
                             {tr("History"), matchSnippet(entry.sql, match.start, match.length),
                              tr("%1 · %2 · %3")
-                                 .arg(HistoryModel::connectionLabel(entry, profileNames), when,
-                                      entry.status),
-                             id, design::Icon::Refresh});
+                                 .arg(historyConnectionLabel(entry, profileNames),
+                                      historyTimeLabel(entry),
+                                      EngineAdapter::historyStatusLabel(entry.status)),
+                             id, design::Icon::Code});
                         quickHistoryMatches_.insert(id, QVariant::fromValue(entry));
                     }
                     const auto step = quickHistoryStep(quickHistoryRows_.size(), incomplete,
@@ -292,16 +308,13 @@ void MainWindow::updateQuickSearch(const QString& query) {
             const QString id = QStringLiteral("recent-object:%1:%2").arg(generation).arg(++ordinal);
             quickObjectRows_.append(
                 {tr("Object"), object.value(QStringLiteral("name")).toString(),
-                 tr("Recent · %1 · %2")
-                     .arg(object.value(QStringLiteral("kind")).toString(),
-                          object.value(QStringLiteral("qualifiedName")).toString()),
-                 id, objectKindIcon(object.value(QStringLiteral("kind")).toString())});
+                 recentObjectText(object), id,
+                 objectKindIcon(object.value(QStringLiteral("kind")).toString())});
             quickObjectMatches_.insert(id, object);
         }
     }
     quickEditorPending_ = !empty && editors_ && editors_->count() > 0;
-    quickHistoryPending_ =
-        !quickHistoryClearing_ && workspace_ && history_ && history_->isEnabled();
+    quickHistoryPending_ = !quickHistoryClearing_ && historyAvailable();
     if (quickHistoryPending_) {
         QTimer::singleShot(
             empty ? 0 : EngineAdapter::filterDelayMs(), this, [this, generation, needle] {
@@ -319,7 +332,7 @@ void MainWindow::updateQuickSearch(const QString& query) {
                     renderQuickSearch();
                 }
             });
-    } else if (history_ && !quickHistoryClearing_) {
+    } else if (workspace_ && !quickHistoryClearing_) {
         quickHistoryError_ = tr("History is unavailable while the workspace is recovering.");
     }
     renderQuickSearch();
@@ -440,17 +453,9 @@ void MainWindow::updateQuickObjectRows() {
     quickObjectStatus_ = navigatorController_->quickObjectSearchStatus();
     quickObjectIncomplete_ = navigatorController_->quickObjectSearchIncomplete();
     for (const auto& object : navigatorController_->quickObjectResults()) {
-        QStringList identity;
-        for (const auto& part :
-             {QString::number(object.connection), object.objectId, object.kind,
-              object.qualifiedName, object.parentObjectId, relationSubtype(object.properties)})
-            identity << QString::fromLatin1(part.toUtf8().toBase64(QByteArray::Base64UrlEncoding |
-                                                                   QByteArray::OmitTrailingEquals));
-        const QString id = QStringLiteral("object:") + identity.join('.');
+        const QString id = quickObjectId(object);
         quickObjectRows_.append(
-            {tr("Object"), object.name,
-             tr("%1 · %2 · %3").arg(object.kind, object.context, object.qualifiedName), id,
-             objectKindIcon(object.kind)});
+            {tr("Object"), object.name, quickObjectText(object), id, objectKindIcon(object.kind)});
         quickObjectMatches_.insert(
             id, {{QStringLiteral("connection"), QVariant::fromValue<qulonglong>(object.connection)},
                  {QStringLiteral("objectId"), object.objectId},
@@ -708,9 +713,7 @@ void MainWindow::activateQuickSearch(const QString& id) {
     }
     if (const auto found = quickHistoryMatches_.constFind(id);
         found != quickHistoryMatches_.cend()) {
-        if (!history_ || !history_->isEnabled() || !workspace_ ||
-            !workspace_->navigationAllowed() || databaseClosePending_ ||
-            (recovery_ && (!recovery_->isReady() || recovery_->isClosing()))) {
+        if (!historyAvailable() || !workspace_->navigationAllowed()) {
             quickSearch_->setStatus(
                 tr("History cannot open while the workspace is unavailable or busy."));
             return;
@@ -720,9 +723,7 @@ void MainWindow::activateQuickSearch(const QString& id) {
             quickSearch_->setStatus(tr("Finish or cancel active work before opening history."));
             return;
         }
-        sidebarHistoryOpen_ = true;
-        emit history_->openRequested(entry);
-        sidebarHistoryOpen_ = false;
+        openHistoryEntry(entry);
         auto* current = qobject_cast<SqlEditor*>(editors_->currentWidget());
         if (current && current->property("historyRecordId").toString() == entry.id)
             quickSearch_->reject();
