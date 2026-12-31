@@ -34,6 +34,10 @@ enum class RecoveryHint : uint8_t {
     ReduceWork,
     CorrectQuery,
     CheckDataFirst,
+    CheckProfile,
+    CorrectChanges,
+    CorrectImport,
+    ReconnectThenRetry,
     ReportFault,
 };
 }

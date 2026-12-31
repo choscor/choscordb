@@ -1,5 +1,5 @@
 use crate::{BridgeEngine, ffi, pack, submit, unpack};
-use choscordb_core::{BackupDirection, BackupFamily, BackupRequest};
+use choscordb_core::{BackupDirection, BackupFamily, BackupField, BackupRequest};
 
 fn direction(restore: bool) -> BackupDirection {
     if restore {
@@ -38,6 +38,24 @@ pub fn backup_form(driver: &str, restore: bool) -> ffi::BackupFormDto {
             .into_iter()
             .map(Into::into)
             .collect(),
+    }
+}
+
+pub fn backup_problem(request: &ffi::BackupRequestDto) -> ffi::BackupProblemDto {
+    match BackupRequest::problem(
+        direction(request.restore),
+        &request.file,
+        &request.tool_folder,
+    ) {
+        Some((BackupField::File, file)) => ffi::BackupProblemDto {
+            file,
+            ..Default::default()
+        },
+        Some((BackupField::ToolFolder, tool_folder)) => ffi::BackupProblemDto {
+            tool_folder,
+            ..Default::default()
+        },
+        None => ffi::BackupProblemDto::default(),
     }
 }
 

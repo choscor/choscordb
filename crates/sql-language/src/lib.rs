@@ -74,7 +74,7 @@ pub use completion::{
     MAX_COMPLETION_RESULTS, bounded_completions, completions,
 };
 pub use editor::{ExecutionScope, execution_range};
-pub use safety::{Safety, classify, parse};
+pub use safety::{Safety, classify, parse, unknown_start};
 pub use scanner::{leading_word, statement_ranges};
 pub use templates::{
     MAX_TEMPLATE_BYTES, MAX_TEMPLATE_COLUMNS, NameError, TemplateKind, navigator_template,
@@ -127,6 +127,19 @@ mod safety_tests {
                 "{sql}"
             );
         }
+    }
+    #[test]
+    fn a_misspelled_statement_names_its_first_word() {
+        let unknown = |sql| unknown_start(sql, SqlDialect::Standard);
+        assert_eq!(unknown("selct * from t").as_deref(), Some("SELCT"));
+        assert_eq!(unknown("SELECT 1; updte t").as_deref(), Some("UPDTE"));
+        for sql in ["select 1", "(select 1)", "-- note\nDROP TABLE t", ""] {
+            assert_eq!(unknown(sql), None, "{sql}");
+        }
+        assert_eq!(
+            unknown_start("db.users.find()", SqlDialect::MongoShell),
+            None
+        );
     }
     #[test]
     fn transaction_control_needs_no_confirmation() {

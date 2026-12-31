@@ -71,6 +71,7 @@ class ObjectExplorer final : public QWidget {
     void showPanes();
     std::optional<QString> driver() const;
     void requestPane();
+    bool showStagedData();
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
     void generateSql(const QString& kind);

@@ -20,6 +20,7 @@ pub use data_search::{
     SEARCH_TIME_LIMITS, SearchMode, data_search_scopes,
 };
 mod deferred;
+mod deleted_profile;
 mod event_channel;
 pub use event_channel::EventSignal;
 mod document_io;
@@ -35,8 +36,8 @@ pub use saved_sql::{
     MAX_SAVED_SQL_DOCUMENTS, MAX_SAVED_SQL_SCAN_ENTRIES, MAX_SNIPPET_FILE_BYTES,
     MAX_SNIPPET_KEYWORD_CHARS, MAX_SNIPPET_TOTAL_BYTES, SAVED_SQL_DRAG_EXPAND_MILLISECONDS,
     SavedSqlMove, SavedSqlMoveError, SavedSqlNode, SavedSqlSnippet, SavedSqlSort, SavedSqlTree,
-    create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, saved_sql_tree,
-    set_saved_sql_keyword,
+    create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, next_document_number,
+    saved_sql_suggested_path, saved_sql_tree, set_saved_sql_keyword,
 };
 mod hot_cache;
 mod jobs;
@@ -105,9 +106,10 @@ pub use plan_measure::{MeasureOffer, MeasureRequest};
 pub use plan_timing::StepTiming;
 mod backup;
 pub use backup::{
-    BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupOption, BackupPlan,
+    BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupField, BackupOption, BackupPlan,
     BackupRequest, BackupTarget, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_without,
+    backup_next_step, backup_output_line, kept_copy, plan_backup, restored_with_copy, saved_as,
+    saved_without,
 };
 mod sql_file;
 pub mod sql_file_machine;
@@ -1375,26 +1377,13 @@ impl Engine {
         Ok(())
     }
     pub fn release_query(&mut self, query: QueryId) -> std::result::Result<(), SubmitError> {
-        let owner = self
-            .queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .connection;
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .cancellation
-            .send_replace(true);
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .released
-            .send_replace(true);
-        self.queries
-            .get(query)
-            .ok_or(SubmitError::StaleHandle)?
-            .view_cancellation
-            .send_replace(true);
+        let Some(entry) = self.queries.get(query) else {
+            return Ok(());
+        };
+        let owner = entry.connection;
+        entry.cancellation.send_replace(true);
+        entry.released.send_replace(true);
+        entry.view_cancellation.send_replace(true);
         self.submit_release(owner, query)?;
         self.queries.remove(query);
         self.query_owners.remove(&query);

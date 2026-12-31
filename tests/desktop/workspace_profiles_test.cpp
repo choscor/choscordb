@@ -170,7 +170,8 @@ void WorkspaceTest::profileFailuresKeepDraftAndShowConnectionCodes() {
     QVERIFY(pathValidation && pathValidation->error().contains("database file path"));
     profile.path = directory.filePath("missing/data.sqlite");
     dialog->testDraft(profile);
-    QTRY_VERIFY(status->text().contains("[Code: 14]"));
+    QTRY_VERIFY2(status->text().contains("does not exist. Check the path"),
+                 qPrintable(status->text()));
     QCOMPARE(f.workspace.liveConnections().size(), 1);
     dialog->saveDraft(profile);
     QTRY_VERIFY(save->isEnabled());

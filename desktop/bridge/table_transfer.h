@@ -61,6 +61,9 @@ struct BackupForm {
     bool onlyAdds = false;
     QStringList notes;
 };
+struct BackupProblem {
+    QString file, toolFolder;
+};
 struct BackupRequest {
     bool restore = false;
     QString file, toolFolder;

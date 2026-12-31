@@ -250,6 +250,15 @@ async fn import(
     }
 }
 
+fn with_saved_rows(mut error: DriverError) -> DriverError {
+    let known = !matches!(error.kind, ErrorKind::OutcomeUnknown | ErrorKind::Cancelled);
+    if known && error.saved_statements == 0 {
+        let reason = error.message.trim_end().trim_end_matches('.');
+        error.message = format!("{reason}. No rows were saved.");
+    }
+    error
+}
+
 pub(super) async fn run(
     connection: &mut dyn Connection,
     import_id: ExportId,
@@ -267,7 +276,7 @@ pub(super) async fn run(
         Err(error) => Event::TableImportFailed {
             import: import_id,
             row: import_failure_row(&error),
-            error,
+            error: with_saved_rows(error),
         },
     };
     send(events, event).await;

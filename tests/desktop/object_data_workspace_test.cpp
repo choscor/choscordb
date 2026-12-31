@@ -94,7 +94,7 @@ class ObjectDataWorkspaceTest : public QObject {
         data.invalidate(true);
         QTRY_COMPARE(summaryState(summary), choscordb::QueryState::Disconnected);
         QCOMPARE(data.findChild<QLabel*>("objectDataOutcome")->property("fullOutcome").toString(),
-                 QString("Connection lost. Reconnect to load this object."));
+                 QString("Not connected. Reconnect to load this object."));
     }
     void objectRowJsonOpensForReadOnlyRowsWithoutChangingSelection() {
         choscordb::MainWindow window;

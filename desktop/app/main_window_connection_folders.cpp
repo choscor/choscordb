@@ -13,9 +13,9 @@
 #include <QMenu>
 
 namespace choscordb {
-quint64 MainWindow::trackFolderChange(const QString& failure, bool relists) {
+quint64 MainWindow::trackProfileChange(const QString& failure, bool relists) {
     const auto token = nextRequestToken();
-    folderChanges_.insert(token, {failure, relists});
+    profileChanges_.insert(token, {failure, relists});
     return token;
 }
 
@@ -23,19 +23,19 @@ void MainWindow::connectConnectionFolders(ConnectionTree* connections) {
     auto* adapter = workspace_->adapter();
     connect(adapter, &EngineAdapter::profileFailed, this,
             [this](quint64 token, const QString& error) {
-                if (const auto change = folderChanges_.take(token); !change.failure.isEmpty())
+                if (const auto change = profileChanges_.take(token); !change.failure.isEmpty())
                     reportFailure(change.failure, error, RecoveryHint::Retry);
             });
     connect(connections, &ConnectionTree::moveRequested, this,
             [this, adapter](const QString& profile, const QString& folder) {
                 adapter->moveProfileToFolder(
-                    profile, folder, trackFolderChange(tr("Could not move the connection")));
+                    profile, folder, trackProfileChange(tr("Could not move the connection")));
             });
     connect(connections, &ConnectionTree::folderCollapsed, this,
             [this, adapter](const QString& folder, bool collapsed) {
                 adapter->collapseProfileFolder(
                     folder, collapsed,
-                    trackFolderChange(tr("Could not save the folder state"), false));
+                    trackProfileChange(tr("Could not save the folder state"), false));
             });
     connect(findChild<QAction*>("newFolder"), &QAction::triggered, this,
             [this] { promptConnectionFolder({}, {}); });
@@ -60,7 +60,7 @@ void MainWindow::importConnections() {
             [this](const QStringList& profiles, const QStringList& folders) {
                 const auto undo = [this, profiles, folders] {
                     workspace_->adapter()->undoConnectionImport(
-                        profiles, folders, trackFolderChange(tr("Could not undo the import")));
+                        profiles, folders, trackProfileChange(tr("Could not undo the import")));
                 };
                 toast_->showToast(tr("Import complete"),
                                   profiles.size() == 1
@@ -86,8 +86,8 @@ void MainWindow::promptConnectionFolder(const ProfileFolder& folder, const QStri
             [this, creates, id = folder.id, profile](const QString& name) {
                 workspace_->adapter()->saveProfileFolder(
                     id, name, profile,
-                    trackFolderChange(creates ? tr("Could not create the folder")
-                                              : tr("Could not rename the folder")));
+                    trackProfileChange(creates ? tr("Could not create the folder")
+                                               : tr("Could not rename the folder")));
             });
     dialog->open();
 }
@@ -115,7 +115,7 @@ void MainWindow::showConnectionFolderMenu(const ConnectionTree& connections,
                 tr("Delete"), ConfirmationDialog::Consequence::Destructive))
             return;
         workspace_->adapter()->deleteProfileFolder(
-            folder.id, trackFolderChange(tr("Could not delete the folder")));
+            folder.id, trackProfileChange(tr("Could not delete the folder")));
     });
     design::popupContextMenu(*menu, connections.viewport()->mapToGlobal(position));
 }

@@ -1360,7 +1360,7 @@ fn grid_edit_state_crosses_the_bridge() {
     assert!(failed.tone == ffi::ToneDto::Error);
     assert_eq!(
         failed.message,
-        "Could not apply the grid changes: constraint failed. Retry."
+        "Could not apply the grid changes: constraint failed. Correct the changes, then apply them again."
     );
 }
 

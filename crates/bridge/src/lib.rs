@@ -79,7 +79,7 @@ mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
-pub use backup::{backup_form, backup_presentation, start_backup};
+pub use backup::{backup_form, backup_presentation, backup_problem, start_backup};
 pub use closing_question::{close_connections_question, disconnect_question};
 pub use data_search::{
     data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
@@ -132,7 +132,7 @@ pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_fil
 pub use grid_edit::{
     grid_binary_column_policy, grid_cell_kind_policies, grid_editability_policy, grid_paste_plan,
     grid_row_insert_error_policy, grid_set_value_policy, grid_temporal_kind_policy,
-    grid_temporal_text_policy, plan_grid_edits_policy, set_value_kinds,
+    grid_temporal_text_policy, plan_grid_edits_policy, plan_grid_undo_policy, set_value_kinds,
 };
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
@@ -186,9 +186,10 @@ mod profile_url;
 mod recovery;
 mod saved_sql;
 pub use saved_sql::{
-    saved_sql_create_folder, saved_sql_document_identity, saved_sql_drag_expand_milliseconds,
-    saved_sql_import, saved_sql_list_directory, saved_sql_move, saved_sql_prepare_directory,
-    saved_sql_read_file, saved_sql_root, saved_sql_set_keyword, saved_sql_sorts,
+    next_document_number, saved_sql_create_folder, saved_sql_document_identity,
+    saved_sql_drag_expand_milliseconds, saved_sql_import, saved_sql_list_directory, saved_sql_move,
+    saved_sql_prepare_directory, saved_sql_read_file, saved_sql_root, saved_sql_set_keyword,
+    saved_sql_sorts, saved_sql_suggested_path,
 };
 mod update;
 use choscordb_core::{Engine, EngineConfig};
@@ -258,6 +259,7 @@ pub use update::{
     text(
         change_count_text,
         clone_object_name,
+        counted,
         data_file_path,
         data_file_patterns,
         unsaved_profile_name,
@@ -266,6 +268,7 @@ pub use update::{
         failure_text,
         grid_edit_note,
         grid_temporal_kind_policy,
+        object_kind_label,
         object_tab_context,
         pending_changes_text,
         pin_identity_key,
@@ -278,6 +281,7 @@ pub use update::{
         result_columns_context,
         result_export_dialect,
         saved_sql_root,
+        saved_sql_suggested_path,
         ssh_known_hosts_path_rule,
         ssh_trust_note
     )
@@ -1113,6 +1117,10 @@ pub mod ffi {
         ReduceWork,
         CorrectQuery,
         CheckDataFirst,
+        CheckProfile,
+        CorrectChanges,
+        CorrectImport,
+        ReconnectThenRetry,
         ReportFault,
     }
     #[derive(Default)]
@@ -2086,6 +2094,7 @@ pub mod ffi {
         DeleteRows,
         RestoreRows,
         Discard,
+        ChangeStructure,
     }
     #[derive(Default)]
     struct GridHistoryRecordDto {
@@ -2120,6 +2129,11 @@ pub mod ffi {
         Tables,
         Options,
         Destination,
+    }
+    #[derive(Default)]
+    struct BackupProblemDto {
+        file: String,
+        tool_folder: String,
     }
     #[derive(Default)]
     struct TableExportErrorDto {
@@ -2349,6 +2363,7 @@ pub mod ffi {
         end: u64,
         confirmation_required: bool,
         reads_only: bool,
+        unknown_word: String,
     }
     #[derive(Default)]
     struct SqlGateDto {
@@ -2613,6 +2628,7 @@ pub mod ffi {
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
         fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
+        fn plan_grid_undo_policy(request: GridEditRequestDto) -> GridEditPlanDto;
         fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
@@ -2738,6 +2754,8 @@ pub mod ffi {
         fn saved_sql_import(root: &str, target_folder: &str, files: Vec<String>) -> String;
         fn saved_sql_drag_expand_milliseconds() -> u32;
         fn saved_sql_prepare_directory(root: &str) -> String;
+        fn next_document_number(titles: Vec<String>, last: u32) -> u32;
+        fn saved_sql_suggested_path(folder: &str, title: &str) -> String;
         fn saved_sql_root(storage_path: &str, default_data_directory: &str) -> String;
         fn application_data_directory(platform_default: &str) -> DataDirectoryDto;
         fn saved_sql_document_identity(path: &str) -> SavedSqlPathDto;
@@ -2917,6 +2935,8 @@ pub mod ffi {
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
         fn failure_next_step(error_kind: &str, action: RecoveryHintDto) -> RecoveryHintDto;
         fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
+        fn counted(count: u64, one: &str) -> String;
+        fn object_kind_label(kind: &str) -> String;
         fn object_action_unavailable_reason(
             action: &str,
             driver: &str,
@@ -3207,6 +3227,8 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
+        fn asks_for_password(error_kind: &str) -> bool;
         fn profile_set_row_limit(
             engine: &mut BridgeEngine,
             id: &str,
@@ -3552,6 +3574,7 @@ pub mod ffi {
         ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
+        fn backup_problem(request: &BackupRequestDto) -> BackupProblemDto;
         fn start_backup(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -3619,7 +3642,12 @@ pub mod ffi {
             driver: &str,
             sql_mode: &str,
         ) -> SqlRange;
-        fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> SqlGateDto;
+        fn sql_execution_gate(
+            safety: &str,
+            reads_only: bool,
+            destructive: bool,
+            unknown_word: &str,
+        ) -> SqlGateDto;
         fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
 }
@@ -4098,13 +4126,15 @@ pub fn sql_execution_range(
     let Some(range) = language::execution_range(sql, cursor, selection, scope, dialect) else {
         return ffi::SqlRange::default();
     };
-    let safety = language::classify(&sql[range.clone()], dialect);
+    let statement = &sql[range.clone()];
+    let safety = language::classify(statement, dialect);
     ffi::SqlRange {
         valid: true,
         start: range.start as u64,
         end: range.end as u64,
         confirmation_required: safety == language::Safety::ConfirmationRequired,
-        reads_only: language::reads_only(&sql[range.clone()], dialect),
+        reads_only: language::reads_only(statement, dialect),
+        unknown_word: language::unknown_start(statement, dialect).unwrap_or_default(),
     }
 }
 
@@ -4644,6 +4674,17 @@ pub fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> ffi::S
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
+}
+
+pub fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> ffi::Submit {
+    submit(engine, |e| {
+        e.profile_undo_delete(id.into(), token)
+            .map(|()| token)
+            .map_err(|e| e.to_string())
+    })
+}
+pub fn asks_for_password(error_kind: &str) -> bool {
+    ErrorKind::from_name(error_kind) == Some(ErrorKind::Authentication)
 }
 
 pub fn profile_set_row_limit(

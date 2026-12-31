@@ -685,7 +685,9 @@ void ObjectErdWidget::search(const QString& text) {
             first = table.id;
         count += hit ? 1 : 0;
     }
-    matches_->setText(filter.blank() ? QString() : tr("%n table(s) match", nullptr, count));
+    matches_->setText(filter.blank()
+                          ? QString()
+                          : tr("%1 found").arg(EngineAdapter::counted(quint64(count), "table")));
     if (first.isEmpty())
         return;
     selectedId_ = first;

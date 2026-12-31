@@ -78,6 +78,7 @@ fn import_all(
         execute(
             storage,
             credentials,
+            &mut None,
             Command::Save(Box::new(profile), updates, 0),
         )
         .map_err(|mut error| {
@@ -120,7 +121,12 @@ fn undo(
     imported: &ImportedIds,
 ) -> Result<(), DriverError> {
     for id in &imported.profiles {
-        execute(storage, credentials, Command::Delete(id.clone(), 0))?;
+        execute(
+            storage,
+            credentials,
+            &mut None,
+            Command::Delete(id.clone(), 0),
+        )?;
     }
     let used: Vec<_> = storage
         .profiles()

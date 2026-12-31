@@ -292,11 +292,7 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
         else if (kind == "profile_tested")
             emit profileTested(event.request_token);
         else if (kind == "profile_failed")
-            emit profileFailed(event.request_token,
-                               fromRust(event.error) +
-                                   (event.vendor_code.empty()
-                                        ? QString{}
-                                        : tr(" [Code: %1]").arg(fromRust(event.vendor_code))));
+            emit profileFailed(event.request_token, connectionFailure(event));
         else if (kind == "ssh_host_keys_inspected")
             emit sshHostKeysInspected(event.request_token, engine_adapter_detail::hostKeyCandidates(
                                                                event.host_key_candidates));
@@ -495,6 +491,24 @@ void EngineAdapter::deleteProfile(const QString& id, quint64 token) {
     if (!result.accepted)
         emit profileFailed(token, fromRust(result.error));
 }
+void EngineAdapter::undoDeleteProfile(const QString& id, quint64 token) {
+    if (d_->closing || d_->stopping) {
+        emit profileFailed(token, tr("Workspace is closing."));
+        return;
+    }
+    const auto bytes = id.toUtf8();
+    finishProfileSubmit(profile_undo_delete(*d_->engine, utf8View(bytes), token), token);
+}
+bool EngineAdapter::asksForPassword(const BridgeEvent& event) {
+    return asks_for_password(rust::Str(event.error_kind));
+}
+int EngineAdapter::nextDocumentNumber(const QStringList& titles, int last) {
+    return int(next_document_number(bridge_detail::toRustStrings(titles), quint32(last)));
+}
+QString EngineAdapter::suggestedSqlPath(const QString& folder, const QString& title) {
+    const auto folderBytes = folder.toUtf8(), titleBytes = title.toUtf8();
+    return fromRust(saved_sql_suggested_path(utf8View(folderBytes), utf8View(titleBytes)));
+}
 void EngineAdapter::setProfileRowLimit(const QString& id, quint32 rowLimit, quint64 token) {
     if (d_->closing || d_->stopping) {
         emit profileFailed(token, tr("Workspace is closing."));
@@ -514,9 +528,6 @@ void EngineAdapter::testProfileDraft(const SavedProfile& profile,
         std::move(credentials), token);
     if (!result.accepted)
         emit profileFailed(token, fromRust(result.error));
-}
-std::optional<quint64> EngineAdapter::connectProfile(const SavedProfile& profile) {
-    return connectProfileDraft(profile, {});
 }
 std::optional<quint64> EngineAdapter::connectProfileDraft(const SavedProfile& profile,
                                                           const ProfileSecretDrafts& secrets) {
@@ -881,11 +892,15 @@ SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, q
         sql_execution_range(utf8View(bytes), cursor, start, end,
                             scope == RunScope::All ? ExecutionScope::All : ExecutionScope::Current,
                             utf8View(driverBytes), utf8View(modeBytes));
-    return {range.valid, range.start, range.end, range.confirmation_required, range.reads_only};
+    return {range.valid,      range.start,
+            range.end,        range.confirmation_required,
+            range.reads_only, fromRust(range.unknown_word)};
 }
 SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& range) {
+    const auto word = range.unknownWord.toUtf8();
     const auto bytes = safety.toUtf8();
-    return gateFrom(sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation));
+    return gateFrom(
+        sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation, utf8View(word)));
 }
 SqlGate EngineAdapter::jobGate(const QString& safety, GatedJob job) {
     const auto bytes = safety.toUtf8();

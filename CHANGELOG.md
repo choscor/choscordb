@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- After you apply changes to rows, you can undo them from the message or with Undo. ChoscorDB shows the statements first, and it does not overwrite a row that changed after that.
+- The structure editor now has undo and redo, and its tab shows a dot while changes are not applied.
+- You can undo when you delete a saved connection. The saved password comes back too.
+- When a server refuses the password of a saved connection, ChoscorDB now asks for it and connects again. You can save the new password at the same time.
+- An SQL tab that lost its connection now has a button to reconnect.
+- A new query tab no longer repeats the number of an open tab.
+- When you close a query with changes, you can now save it. The file gets a name and the .sql ending without typing.
+- PostgreSQL tables now show their rows in the order of the primary key, so an edited row stays in its place.
+- A PostgreSQL restore that replaces objects no longer fails when an object does not exist yet.
+- Error messages now say what to do next, and a failed backup, restore or import shows its cause.
+- Notices no longer cover a window that opens later, and the keyboard focus stays where you worked after a window closes.
 - You can now copy tables, with their rows, primary keys and foreign keys, into another open database of any supported type. Right-click a table or a list of tables in the sidebar. If the copy fails or you stop it, ChoscorDB removes the tables that it made and does not change the other tables. A list shows each difference between the two databases.
 - Fixed ClickHouse connections that ran statements in the default database of the user, not in the database that you chose.
 - When PostgreSQL requires a password that the connection does not have, the error now says so.

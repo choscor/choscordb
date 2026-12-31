@@ -25,7 +25,9 @@ pub use databases::{
     sibling_databases,
 };
 mod clr_geometry;
+mod counted;
 mod disk_failure;
+pub use counted::counted;
 mod driver;
 mod edit_query;
 mod edit_value;
@@ -36,6 +38,7 @@ mod foreign_key_filter;
 mod geometry;
 mod grid_edit;
 mod grid_set_value;
+mod grid_undo;
 mod hex;
 mod ids;
 pub use hex::lowercase_hex;
@@ -97,7 +100,7 @@ mod tsql;
 mod workflow;
 pub use presentation::{
     Body, Pane, Presentation, ToastSpec, ToastVariant, Tone, TransitionError, detail_or,
-    failure_message,
+    failure_message, message_with_note,
 };
 pub use row_status::{
     COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
@@ -128,6 +131,7 @@ pub use error::*;
 pub use foreign_key_filter::*;
 pub use grid_edit::*;
 pub use grid_set_value::*;
+pub use grid_undo::*;
 pub use row_import::*;
 pub use structure_edit::*;
 pub use structure_grid::*;
@@ -137,8 +141,8 @@ pub use ids::*;
 pub use metadata_policy::*;
 pub use object_data_time::*;
 pub use object_kind::{
-    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_traits,
-    saved_object_pane, sidebar_child_visible,
+    NAVIGATOR_SEARCH_BUDGET, NavigatorSearchBudget, ObjectKindTraits, object_kind_label,
+    object_kind_traits, saved_object_pane, sidebar_child_visible,
 };
 pub use options::*;
 pub use oracle_service::*;

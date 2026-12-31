@@ -8,6 +8,8 @@
 #include "design_system/text/text.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCloseEvent>
+#include <QMetaMethod>
+#include <QMetaProperty>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <utility>
@@ -54,12 +56,31 @@ void TransferDialog::createFooter(const QString& startLabel, const QString& succ
     start_->setObjectName(namePrefix_ + QStringLiteral("Start"));
     connect(start_, &QPushButton::clicked, this, [this] { start(); });
     connect(cancel_, &QPushButton::clicked, this, [this] { reject(); });
+    followInputs();
+}
+void TransferDialog::followInputs() {
+    const auto changed = metaObject()->method(metaObject()->indexOfSlot("forgetFailure()"));
+    QList<QWidget*> fields = inputs();
+    for (const auto* container : inputs())
+        fields.append(container->findChildren<QWidget*>());
+    for (auto* field : std::as_const(fields))
+        if (const auto value = field->metaObject()->userProperty(); value.hasNotifySignal())
+            connect(field, value.notifySignal(), this, changed, Qt::UniqueConnection);
+}
+void TransferDialog::forgetFailure() {
+    if (state_ != ExportState::Failed || !apply(ExportEvent::Reset))
+        return;
+    start_->setText(startLabel_);
+    updateActions();
 }
 bool TransferDialog::isRunning() const {
     return presentation(state_, {}).busy;
 }
 bool TransferDialog::canStart() const {
     return true;
+}
+RecoveryHint TransferDialog::recovery() const {
+    return RecoveryHint::Retry;
 }
 bool TransferDialog::staysOpen() const {
     return false;
@@ -131,9 +152,8 @@ void TransferDialog::showState(const QString& detail) {
 void TransferDialog::settleFailure(const BridgeEvent& event, const QString& failure,
                                    const QString& cancelled) {
     if (fromRust(event.error_kind) != "Cancelled") {
-        settle(ExportEvent::Fail,
-               EngineAdapter::failureMessage(
-                   failure, {}, EngineAdapter::failureHint(event, RecoveryHint::Retry)));
+        settle(ExportEvent::Fail, EngineAdapter::failureMessage(
+                                      failure, {}, EngineAdapter::failureHint(event, recovery())));
         return;
     }
     if (state_ != ExportState::Cancelling)

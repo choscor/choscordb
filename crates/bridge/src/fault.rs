@@ -161,6 +161,7 @@ reports_the_fault!(
     ffi::RowLimitDto,
     ffi::RowStatusDto,
     ffi::SqlRange,
+    ffi::BackupProblemDto,
     ffi::TableExportErrorDto,
     ffi::TableExportRequestDto,
     ffi::TableImportRequestDto,

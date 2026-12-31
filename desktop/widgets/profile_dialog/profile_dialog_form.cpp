@@ -45,12 +45,13 @@ void ProfileDialog::connectForm() {
                 finishChange(ProfileOperation::Saved, warning);
             });
     connect(adapter, &EngineAdapter::profileDeleted, this,
-            [this](quint64 token, const QString&, const QString& warning) {
+            [this](quint64 token, const QString&, const QString&) {
                 if (token != token_)
                     return;
                 if (!requested_)
                     setDraft({});
-                finishChange(ProfileOperation::Deleted, warning);
+                if (stepForm(ProfileFormEvent::Stored))
+                    loadProfiles();
             });
     connect(adapter, &EngineAdapter::profileFailed, this,
             [this](quint64 token, const QString& error) {
@@ -82,7 +83,9 @@ void ProfileDialog::showProfiles(const QList<SavedProfile>& profiles) {
     present(notice && !(connects && notice->tone == Tone::Success)
                 ? *notice
                 : EngineAdapter::profileOperationPresentation(ProfileOperation::Listed));
-    if (isVisible() && focusWidget() == findChild<QPushButton*>("profileDismiss"))
+    const auto* focused = focusWidget();
+    if (isVisible() && (focused == findChild<QPushButton*>("profileDismiss") ||
+                        focused == findChild<QPushButton*>("profileFromUrl")))
         name_->setFocus(Qt::OtherFocusReason);
     showRequested();
     if (connects)
@@ -128,16 +131,13 @@ void ProfileDialog::followConnection(const BridgeEvent& event) {
     if (kind == "connected") {
         present(ProfileOperation::Connected);
         if (std::exchange(openQueryAfterConnect_, false)) {
-            emit openQueryRequested(connection);
             accept();
+            emit openQueryRequested(connection);
         }
     } else if (kind == "disconnected") {
         present(ProfileOperation::ConnectionClosed);
     } else {
-        auto message = bridge_detail::fromRust(event.error);
-        if (!event.vendor_code.empty())
-            message += tr(" [Code: %1]").arg(bridge_detail::fromRust(event.vendor_code));
-        present(ProfileOperation::Failed, message);
+        present(ProfileOperation::Failed, EngineAdapter::connectionFailure(event));
     }
 }
 

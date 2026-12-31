@@ -59,8 +59,9 @@ StructureEditorDialog::StructureEditorDialog(EngineAdapter* adapter, quint64 con
     connect(editor_, &StructureEditor::applyFailed, this, [this] { apply_->setText(tr("Retry")); });
     connect(editor_, &StructureEditor::applied, this, [this](quint64 changed) {
         emit applied(changed);
-        closeWithSuccess(tr("Table created"),
-                         tr("Applied %n change(s).", nullptr, int(editor_->changeCount())));
+        closeWithSuccess(tr("Table created"), tr("Applied %1.")
+                                                  .arg(EngineAdapter::counted(
+                                                      quint64(editor_->changeCount()), "change")));
     });
     updateActions();
 }

@@ -68,7 +68,7 @@ class ObjectErdNavigationTest final : public QObject {
         QTRY_COMPARE(erd->graph().tables.size(), 3);
         QCOMPARE(erd->graph().edges.size(), 1);
         auto* status = explorer.findChild<QLabel*>("objectStatus");
-        QTRY_VERIFY(status->text().contains("3 tables, 1 foreign keys"));
+        QTRY_VERIFY(status->text().contains("3 tables, 1 foreign key"));
         QHash<QString, ObjectGraphTable> tables;
         for (const auto& table : erd->graph().tables)
             tables.insert(table.qualifiedName, table);
@@ -97,7 +97,7 @@ class ObjectErdNavigationTest final : public QObject {
         QVERIFY(search && search->isVisible());
         auto* matches = explorer.findChild<QLabel*>("objectErdMatches");
         QTest::keyClicks(search, "ord");
-        QTRY_COMPARE(matches->text(), QString("1 table(s) match"));
+        QTRY_COMPARE(matches->text(), QString("1 table found"));
         QVERIFY(ordersBox->isSelected());
         QVERIFY(!customersBox->isSelected());
         search->clear();

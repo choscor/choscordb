@@ -484,6 +484,10 @@ class EngineAdapter final : public QObject {
     static int profileSecretMaxBytes();
     void duplicateProfile(const QString& source, const QString& name, quint64 token);
     void deleteProfile(const QString& id, quint64 token);
+    void undoDeleteProfile(const QString& id, quint64 token);
+    static bool asksForPassword(const BridgeEvent& event);
+    static int nextDocumentNumber(const QStringList& titles, int last);
+    static QString suggestedSqlPath(const QString& folder, const QString& title);
     static bool connectionUrlDetected(const QString& text);
     static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
     static QList<ConnectionImportSource> connectionImportSources();
@@ -500,7 +504,6 @@ class EngineAdapter final : public QObject {
     void collapseProfileFolder(const QString& id, bool collapsed, quint64 token);
     void moveProfileToFolder(const QString& profile, const QString& folder, quint64 token);
     void setProfileRowLimit(const QString& id, quint32 rowLimit, quint64 token);
-    std::optional<quint64> connectProfile(const SavedProfile& profile);
     bool refreshSqlMode(quint64 connection, quint64 requestToken);
     std::optional<quint64> nextResultSet(quint64 query);
     bool readRemainingRows(quint64 query);
@@ -577,7 +580,11 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> runSqlFile(quint64 connection, const QString& path,
                                       const QString& driver, const QString& sqlMode,
                                       const QString& mode, QString* error);
+    static QString connectionFailure(const BridgeEvent& event);
+    static QString counted(quint64 count, const char* one);
+    static QString objectKindLabel(const QString& kind);
     static BackupForm backupForm(const QString& driver, bool restore);
+    static BackupProblem backupProblem(const BackupRequest& request);
     static QStringList migrationLimits();
     static bool migrationCopies(const TableExportObject& object);
     static QString migrationError(const QList<TableExportObject>& tables);
@@ -626,6 +633,7 @@ class EngineAdapter final : public QObject {
                         const EditHistoryRecord& history, quint64 token);
     static GridEditEligibility gridEditability(const GridEditRequest& request);
     static GridEditPlan planGridEdits(const GridEditRequest& request);
+    static GridEditPlan planGridUndo(const GridEditRequest& request);
     static QList<CellFilterOption> quickFilterOptions(const QString& column, const Cell& value);
     static CellFilterComposition composeQuickFilter(const QStringList& columns,
                                                     const QString& draft, const QString& column,

@@ -2,7 +2,8 @@ use crate::{convert, ffi};
 use choscordb_driver_api::{
     GridCellExpression, GridEditColumn, GridEditDriver, GridEditError, GridEditPlan,
     GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind, SetValueOutcome,
-    grid_edit_history, grid_editability, grid_set_value, plan_grid_edits, review_text,
+    grid_edit_history, grid_editability, grid_set_value, grid_undo_request, plan_grid_edits,
+    review_text,
 };
 use choscordb_sql_language::{
     SqlDialect, nosql_editability, nosql_set_value, nosql_temporal_kind, plan_nosql_edits,
@@ -227,6 +228,19 @@ fn planned<D>(
     Ok((history, plan))
 }
 
+fn undo_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
+    match Editor::of(&source.driver)? {
+        Editor::Relational(driver) => {
+            let request = grid_undo_request(&request(driver, source)?)?;
+            planned(&request, SqlDialect::Standard, plan_grid_edits(&request))
+        }
+        Editor::Nosql(engine) => {
+            let request = grid_undo_request(&request(engine, source)?)?;
+            planned(&request, engine.into(), plan_nosql_edits(&request))
+        }
+    }
+}
+
 fn edit_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
     match Editor::of(&source.driver)? {
         Editor::Relational(driver) => {
@@ -255,7 +269,15 @@ pub fn grid_editability_policy(source: ffi::GridEditRequestDto) -> ffi::GridEdit
 }
 
 pub fn plan_grid_edits_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditPlanDto {
-    match edit_plan(source) {
+    plan_dto(edit_plan(source))
+}
+
+pub fn plan_grid_undo_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditPlanDto {
+    plan_dto(undo_plan(source))
+}
+
+fn plan_dto(plan: Result<(String, GridEditPlan), GridEditError>) -> ffi::GridEditPlanDto {
+    match plan {
         Ok((history, plan)) => ffi::GridEditPlanDto {
             review: review_text(&plan),
             history,

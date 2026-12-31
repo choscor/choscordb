@@ -18,6 +18,7 @@ struct BackupTarget {
     QString safety;
     QString name;
     bool restore = false;
+    QString toolFolder;
 };
 class BackupDialog final : public TransferDialog {
     Q_OBJECT
@@ -25,12 +26,15 @@ class BackupDialog final : public TransferDialog {
     BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget* parent = nullptr);
 
   signals:
+    void toolFolderChosen(const QString& folder);
     void restoreEnded(quint64 connection);
 
   private:
     void addOptions(QFormLayout* form, QWidget* body);
     Presentation presentation(ExportState state, const QString& detail) const override;
     QList<QWidget*> inputs() const override;
+    BackupRequest request() const;
+    void configureOutput();
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     bool canStart() const override;

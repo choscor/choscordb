@@ -37,6 +37,7 @@ class SqlEditor;
 class TextFinder;
 class QueryWorkspace;
 class ObjectExplorer;
+class ObjectStructureMode;
 class ConnectionTree;
 class SidebarSection;
 class NavigatorController;
@@ -85,8 +86,7 @@ class MainWindow final : public QMainWindow {
 
   private:
     void enterScreen(Screen screen);
-    void refreshNavigatorAfterChange(quint64 connection, const QString& objectId,
-                                     const QString& outcome);
+    void refreshNavigatorAfterChange(quint64 connection, const QString& objectId);
     struct Ui;
     struct PendingObjectAction;
     Ui buildUi();
@@ -123,6 +123,7 @@ class MainWindow final : public QMainWindow {
     bool documentTabShown() const;
     SqlEditor* currentEditor() const;
     ObjectExplorer* currentObject() const;
+    ObjectStructureMode* targetStructure(const QWidget* target) const;
     std::optional<quint64> currentConnection() const;
     QWidget* editTarget() const;
     QueryWorkspace* targetGrid(const QWidget* target) const;
@@ -142,14 +143,21 @@ class MainWindow final : public QMainWindow {
                                   const QPoint& position);
     void addFolderChoices(QMenu* menu, const SavedProfile& profile);
     void importConnections();
-    quint64 trackFolderChange(const QString& failure, bool relists = true);
+    quint64 trackProfileChange(const QString& failure, bool relists = true);
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectNavigator(const Ui& ui);
     void connectDatabaseJobs();
     void attachTabsToConnection(quint64 connection);
     void syncVisibleProfiles();
-    void browseProfile(const SavedProfile& profile);
+    void browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets = {});
+    void showSession(const QString& profileId, quint64 connection);
+    void reportConnectFailure(const QString& profileId, const QString& message);
+    void settleConnectFailure(const QString& profileId);
+    void askForPassword(const SavedProfile& profile, const QString& reason);
+    void savePassword(const QString& profileId);
+    void deleteSavedConnection(const SavedProfile& profile);
+    void offerDeleteUndo(const QString& profileId, const QString& warning);
     std::optional<QString> editableProfile() const;
     void connectDataFiles();
     void chooseDataFiles();
@@ -214,6 +222,8 @@ class MainWindow final : public QMainWindow {
     std::optional<quint64> browsingConnection_;
     QSet<QString> selectedProfileIds_;
     QHash<QString, PendingBrowse> pendingBrowseProfiles_;
+    QHash<QString, QString> connectFailures_;
+    QHash<QString, std::pair<SavedProfile, ProfileSecretDrafts>> unsavedPasswords_;
     PendingBrowse takePendingBrowse(const QString& profileId);
     void retirePendingBrowse(const QString& profileId);
     QString pendingProfile(quint64 connection) const;
@@ -269,8 +279,13 @@ class MainWindow final : public QMainWindow {
     ToastRegion* toast_ = nullptr;
     bool constructing_ = true;
     std::function<void()> updateInstall_;
+    std::function<void(SqlEditor*)> saveAndClose_;
     void finishClose(QCloseEvent* event);
     void closeDocument(QWidget* document);
+    void closeAfterSave(SqlEditor* editor);
+    void promptSaveSql(const QPointer<SqlEditor>& editor, const QString& title,
+                       const QString& savedDirectory, bool closes = false);
+    bool keepModifiedDocument(SqlEditor& editor);
     bool resolveObjectChanges();
     void showQuickSearch();
     void syncDocumentTabTones();
@@ -302,7 +317,11 @@ class MainWindow final : public QMainWindow {
     QPointer<SqlEditor> lastSqlDocument_;
     QList<QAction*> editorContextActions_;
     QPointer<ObjectExplorer> lastObjectTab_;
-    int nextDocumentNumber_ = 0;
+    int documentNumber_ = 0;
+    [[nodiscard]] int nextDocumentNumber() const;
+    QString newDocumentTitle();
+    void markPendingChanges(ObjectExplorer* explorer, QueryWorkspace* results,
+                            ObjectStructureMode* structure);
     WorkspaceRecoveryController* recovery_ = nullptr;
     bool recoveryCloseApproved_ = false;
     bool appearanceCloseApproved_ = false;
@@ -372,11 +391,11 @@ class MainWindow final : public QMainWindow {
     std::function<bool(const QString&)> reconnectProfile_;
     QMap<QString, DataFile> dataFiles_;
     QStringList openingDataFiles_;
-    struct FolderChange {
+    struct ProfileChange {
         QString failure;
         bool relists = true;
     };
-    QHash<quint64, FolderChange> folderChanges_;
+    QHash<quint64, ProfileChange> profileChanges_;
     QPointer<ConnectionTree> savedConnectionsList_;
     std::function<void()> activateFocusedSavedProfile_;
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;
@@ -385,6 +404,7 @@ class MainWindow final : public QMainWindow {
     design::Button* connectionButton_ = nullptr;
     QueryWorkspace* currentGridWorkspace() const;
     void syncConnectionButton();
+    [[nodiscard]] QString reconnectName(const SqlEditor& editor) const;
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

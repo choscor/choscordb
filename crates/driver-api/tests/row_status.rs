@@ -188,3 +188,19 @@ fn a_failure_message_gives_its_hint_one_time() {
         "The restore failed: The file is not valid. Retry."
     );
 }
+
+#[test]
+fn a_note_stays_before_the_next_step() {
+    use choscordb_driver_api::message_with_note;
+    assert_eq!(
+        message_with_note(
+            "pg_dump is not in /tools. Choose the folder that contains it.",
+            "No backup file was written."
+        ),
+        "pg_dump is not in /tools. No backup file was written. Choose the folder that contains it."
+    );
+    assert_eq!(
+        message_with_note("The disk is full.", "No backup file was written."),
+        "The disk is full. No backup file was written."
+    );
+}

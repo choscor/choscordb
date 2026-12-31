@@ -13,6 +13,7 @@ pub enum GridHistoryAction {
     DeleteRows,
     RestoreRows,
     Discard,
+    ChangeStructure,
 }
 
 impl GridHistoryAction {
@@ -26,6 +27,7 @@ impl GridHistoryAction {
             Self::DeleteRows => "delete rows",
             Self::RestoreRows => "restore rows",
             Self::Discard => "discard",
+            Self::ChangeStructure => "structure change",
         }
     }
 }

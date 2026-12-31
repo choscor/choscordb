@@ -25,6 +25,15 @@
 
 namespace choscordb {
 namespace {
+QString kindLabel(const QVariantMap& object) {
+    return EngineAdapter::objectKindLabel(object.value(QStringLiteral("kind")).toString());
+}
+
+QString objectPlace(const QuickObjectResult& object) {
+    return MainWindow::tr("%1 · %2 · %3")
+        .arg(EngineAdapter::objectKindLabel(object.kind), object.context, object.qualifiedName);
+}
+
 QString relationSubtype(const QVariantList& properties) {
     return NavigatorModel::relationSubtype(properties);
 }
@@ -294,7 +303,7 @@ void MainWindow::updateQuickSearch(const QString& query) {
             quickObjectRows_.append(
                 {tr("Object"), object.value(QStringLiteral("name")).toString(),
                  tr("Recent · %1 · %2")
-                     .arg(object.value(QStringLiteral("kind")).toString(),
+                     .arg(kindLabel(object),
                           object.value(QStringLiteral("qualifiedName")).toString()),
                  id, objectKindIcon(object.value(QStringLiteral("kind")).toString())});
             quickObjectMatches_.insert(id, object);
@@ -451,9 +460,7 @@ void MainWindow::updateQuickObjectRows() {
                                                                    QByteArray::OmitTrailingEquals));
         const QString id = QStringLiteral("object:") + identity.join('.');
         quickObjectRows_.append(
-            {tr("Object"), object.name,
-             tr("%1 · %2 · %3").arg(object.kind, object.context, object.qualifiedName), id,
-             objectKindIcon(object.kind)});
+            {tr("Object"), object.name, objectPlace(object), id, objectKindIcon(object.kind)});
         quickObjectMatches_.insert(
             id, {{QStringLiteral("connection"), QVariant::fromValue<qulonglong>(object.connection)},
                  {QStringLiteral("objectId"), object.objectId},

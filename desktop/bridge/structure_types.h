@@ -43,6 +43,7 @@ struct StructureTable {
 struct StructureChange {
     QString kind;
     QList<std::pair<QString, QString>> values;
+    bool operator==(const StructureChange&) const = default;
 };
 struct StructurePlan {
     bool valid = false;

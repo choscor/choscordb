@@ -1,6 +1,6 @@
 use super::{ffi, pack};
 use choscordb_core::related_rows::related_tables;
-use choscordb_core::{Event, restored_with_copy, saved_without};
+use choscordb_core::{Event, restored_with_copy, saved_as, saved_without};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -328,14 +328,16 @@ fn profile_folder(folder: choscordb_core::ProfileFolder) -> ffi::ProfileFolderDt
 fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
+    saved: Option<&std::path::Path>,
     kept: Option<&std::path::Path>,
     left_out: &[String],
 ) -> &'static str {
     e.id = pack(run);
-    e.object = match kept {
-        Some(file) => restored_with_copy(file),
-        None if left_out.is_empty() => String::new(),
-        None => saved_without(left_out),
+    e.object = match (kept, saved) {
+        (Some(file), _) => restored_with_copy(file),
+        (None, _) if !left_out.is_empty() => saved_without(left_out),
+        (None, Some(file)) => saved_as(file),
+        (None, None) => String::new(),
     };
     "backup_finished"
 }
@@ -349,9 +351,10 @@ fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
         }
         Event::BackupFinished {
             run,
+            saved,
             kept,
             left_out,
-        } => backup_finished(e, run, kept.as_deref(), &left_out),
+        } => backup_finished(e, run, saved.as_deref(), kept.as_deref(), &left_out),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(e, err);

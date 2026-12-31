@@ -24,6 +24,15 @@ fn key(kind: &str) -> bool {
     kind.ends_with("key")
 }
 
+pub fn object_kind_label(kind: &str) -> String {
+    match kind {
+        "primarykey" => "primary key".to_owned(),
+        "foreignkey" => "foreign key".to_owned(),
+        "uniquekey" => "unique key".to_owned(),
+        _ => kind.replace('_', " "),
+    }
+}
+
 pub fn object_kind_traits(kind: &str) -> ObjectKindTraits {
     let relation = matches!(kind, "table" | "view");
     let inspectable = relation || matches!(kind, "index" | "sequence" | "function");

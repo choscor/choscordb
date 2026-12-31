@@ -1,7 +1,10 @@
 #include "app/main_window.h"
 #include "app/navigator_controller.h"
 #include "app/query_workspace.h"
+#include "design_system/confirmation_dialog/confirmation_dialog.h"
+#include "design_system/toast_region/toast_region.h"
 #include "widgets/connection_tree/connection_tree.h"
+#include "widgets/text_prompt_dialog/text_prompt_dialog.h"
 #include <QSignalBlocker>
 
 namespace choscordb {
@@ -62,16 +65,22 @@ void MainWindow::syncVisibleProfiles() {
         navigatorController_->setVisibleConnections(ordered);
 }
 
-void MainWindow::browseProfile(const SavedProfile& profile) {
+void MainWindow::showSession(const QString& profileId, quint64 connection) {
+    selectedProfileIds_.insert(profileId);
+    retiredBrowseConnections_.remove(connection);
+    selectedSessionIds_.insert(profileId, connection);
+    browsingConnection_ = connection;
+    syncVisibleProfiles();
+    emit browsingConnectionChanged(connection);
+}
+
+void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets) {
+    settleConnectFailure(profile.id);
     selectedProfileIds_.insert(profile.id);
     for (const auto& live : workspace_->liveConnections()) {
         const auto id = live.id;
         if (workspace_->profileIdForConnection(id) == profile.id) {
-            retiredBrowseConnections_.remove(id);
-            selectedSessionIds_.insert(profile.id, id);
-            browsingConnection_ = id;
-            syncVisibleProfiles();
-            emit browsingConnectionChanged(id);
+            showSession(profile.id, id);
             return;
         }
     }
@@ -84,7 +93,7 @@ void MainWindow::browseProfile(const SavedProfile& profile) {
     submittingBrowseProfileId_ = profile.id;
     submissionError_.clear();
     submittingBrowseProfile_ = true;
-    const auto submitted = workspace_->connectSavedProfile(profile);
+    const auto submitted = workspace_->connectSavedProfile(profile, secrets);
     submittingBrowseProfile_ = false;
     submittingBrowseProfileId_.clear();
     if (submitted) {
@@ -99,8 +108,72 @@ void MainWindow::browseProfile(const SavedProfile& profile) {
         reportNotice(
             tr("Finish or cancel active database work before connecting to %1.").arg(profile.name));
     else
-        reportFailure(tr("Could not connect to %1").arg(profile.name), submissionError_,
-                      RecoveryHint::CheckConnection);
+        reportConnectFailure(profile.id, EngineAdapter::failureMessage(
+                                             tr("Could not connect to %1").arg(profile.name),
+                                             submissionError_, RecoveryHint::CheckConnection));
+}
+
+void MainWindow::reportConnectFailure(const QString& profileId, const QString& message) {
+    connectFailures_.insert(profileId, message);
+    reportError(message);
+}
+
+void MainWindow::settleConnectFailure(const QString& profileId) {
+    if (const auto message = connectFailures_.take(profileId); !message.isEmpty())
+        clearNotice(message);
+}
+
+void MainWindow::askForPassword(const SavedProfile& profile, const QString& reason) {
+    auto* dialog = new TextPromptDialog({.objectName = "connectionPassword",
+                                         .title = tr("Enter the password for %1").arg(profile.name),
+                                         .description = reason,
+                                         .label = tr("Password"),
+                                         .text = {},
+                                         .accept = tr("Connect"),
+                                         .secret = true,
+                                         .option = tr("Save password")},
+                                        {}, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &TextPromptDialog::applied, this,
+            [this, profile](const QString& password, bool save) {
+                ProfileSecretDrafts secrets;
+                secrets.database = password;
+                secrets.databaseModified = true;
+                if (save) {
+                    auto saved = secrets;
+                    saved.saveCredentials = true;
+                    unsavedPasswords_.insert(profile.id, {profile, saved});
+                }
+                browseProfile(profile, secrets);
+            });
+    dialog->open();
+}
+
+void MainWindow::savePassword(const QString& profileId) {
+    if (!unsavedPasswords_.contains(profileId))
+        return;
+    const auto [profile, secrets] = unsavedPasswords_.take(profileId);
+    workspace_->adapter()->saveProfileDraft(profile, secrets,
+                                            trackProfileChange(tr("Could not save the password")));
+}
+
+void MainWindow::deleteSavedConnection(const SavedProfile& profile) {
+    if (ConfirmationDialog::confirm(
+            this, tr("Delete connection"),
+            tr("Delete the saved connection “%1” and its saved password?").arg(profile.name),
+            tr("Delete"), ConfirmationDialog::Consequence::Destructive))
+        workspace_->adapter()->deleteProfile(
+            profile.id, trackProfileChange(tr("Could not delete the connection")));
+}
+
+void MainWindow::offerDeleteUndo(const QString& profileId, const QString& warning) {
+    const auto undo = [this, profileId] {
+        workspace_->adapter()->undoDeleteProfile(
+            profileId, trackProfileChange(tr("Could not restore the connection")));
+    };
+    toast_->showToast(tr("Connection deleted"), warning,
+                      warning.isEmpty() ? ToastVariant::Success : ToastVariant::Warning,
+                      {tr("Undo"), undo});
 }
 
 std::optional<QString> MainWindow::editableProfile() const {

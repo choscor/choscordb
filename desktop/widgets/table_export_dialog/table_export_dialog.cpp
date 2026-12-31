@@ -23,13 +23,13 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
                                      TableExportRequest request, QWidget* parent)
     : TransferDialog(adapter, parent), connection_(connection), base_(std::move(request)),
       format_(transferFormatChoices(EngineAdapter::tableExportFormats(), this)),
-      csvFields_(new QWidget(this)), delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)),
+      delimiter_(new QLineEdit(this)), quote_(new QLineEdit(this)),
       lineBreak_(codeLabelChoices(EngineAdapter::tableExportLineBreaks(), this)),
       nullText_(new QLineEdit(this)), header_(design::createSwitch(tr("Header row"), this)),
-      sqlFields_(new QWidget(this)), structure_(design::createSwitch(tr("Structure"), this)),
+      structure_(design::createSwitch(tr("Structure"), this)),
       drop_(design::createSwitch(tr("DROP statement"), this)),
       data_(design::createSwitch(tr("Data"), this)), target_(new QComboBox(this)),
-      path_(new QLineEdit(this)), patternRow_(new QWidget(this)), pattern_(new QLineEdit(this)),
+      path_(new QLineEdit(this)), pattern_(new QLineEdit(this)),
       tables_(new TableChecklist(base_.objects, tr("Tables to export"), this)) {
     format_->setObjectName("tableExportFormat");
     delimiter_->setObjectName("tableExportDelimiter");
@@ -64,7 +64,6 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
 
     auto* sections = createFrame(QStringLiteral("tableExport"), tr("Export tables"),
                                  tr("Close export"), design::DialogSize::Form);
-    auto* bodyLayout = sections->bodyLayout();
     tables_->setObjectName("tableExportTables");
     tablesValidation_ = new design::FieldValidation(tables_, this);
     connect(tables_, &QListWidget::itemChanged, this, [this] { tablesValidation_->setError({}); });
@@ -73,35 +72,25 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
     sections->addFormRow(form, tr("Tables"), tablesValidation_);
     optionsValidation_ = new design::FieldValidation(format_, this);
     sections->addFormRow(form, tr("Format"), optionsValidation_);
-    auto* csvLayout = new QVBoxLayout(csvFields_);
-    csvLayout->setContentsMargins(0, 0, 0, 0);
-    auto* csvForm = sections->addForm(csvLayout);
-    sections->addFormRow(csvForm, tr("Delimiter"), delimiter_);
-    sections->addFormRow(csvForm, tr("Quote"), quote_);
-    sections->addFormRow(csvForm, tr("Line break"), lineBreak_);
-    sections->addFormRow(csvForm, tr("NULL text"), nullText_, design::FieldNeed::Optional);
-    csvForm->addRow(QString(), header_);
-    bodyLayout->addWidget(csvFields_);
-    auto* sqlLayout = new QVBoxLayout(sqlFields_);
-    sqlLayout->setContentsMargins(0, 0, 0, 0);
-    auto* sqlForm = sections->addForm(sqlLayout);
+    sections->addFormRow(form, tr("Delimiter"), delimiter_);
+    sections->addFormRow(form, tr("Quote"), quote_);
+    sections->addFormRow(form, tr("Line break"), lineBreak_);
+    sections->addFormRow(form, tr("NULL text"), nullText_, design::FieldNeed::Optional);
+    form->addRow(QString(), header_);
     for (auto* option : {structure_, drop_, data_})
-        sqlForm->addRow(QString(), option);
-    bodyLayout->addWidget(sqlFields_);
-
-    auto* destination = sections->addForm();
-    sections->addFormRow(destination, tr("Save to"), target_);
-    sections->addFormRow(destination, tr("Destination"), pathRow);
-    auto* patternLayout = new QVBoxLayout(patternRow_);
-    patternLayout->setContentsMargins(0, 0, 0, 0);
-    auto* patternForm = sections->addForm(patternLayout);
-    sections->addFormRow(patternForm, tr("File name"), pattern_);
+        form->addRow(QString(), option);
+    sections->addFormRow(form, tr("Save to"), target_);
+    sections->addFormRow(form, tr("Destination"), pathRow);
+    sections->addFormRow(form, tr("File name"), pattern_);
     auto* patternHelp = createDescription(
         tr("Use {schema} and {table} in the file name. ChoscorDB adds the extension and "
            "replaces files with the same name."),
-        patternRow_);
-    patternForm->addRow(QString(), patternHelp);
-    bodyLayout->addWidget(patternRow_);
+        this);
+    form->addRow(QString(), patternHelp);
+    form_ = form;
+    csvFields_ = {delimiter_, quote_, lineBreak_, nullText_, header_};
+    sqlFields_ = {structure_, drop_, data_};
+    patternFields_ = {pattern_, patternHelp};
 
     createFooter(tr("Export"), tr("Export complete"));
 
@@ -146,12 +135,17 @@ Presentation TableExportDialog::presentation(ExportState state, const QString& d
     return EngineAdapter::exportPresentation(state, detail);
 }
 QList<QWidget*> TableExportDialog::inputs() const {
-    return {tables_, format_, csvFields_, sqlFields_, target_, path_, browse_, patternRow_};
+    return QList<QWidget*>{tables_, format_, target_, path_, browse_} + csvFields_ + sqlFields_ +
+           patternFields_;
 }
 void TableExportDialog::updateActions() {
-    csvFields_->setVisible(format_->currentData(CsvOptionsRole).toBool());
-    sqlFields_->setVisible(format_->currentData(SqlOptionsRole).toBool());
-    patternRow_->setVisible(target_->currentData().toBool());
+    const auto show = [this](const QList<QWidget*>& fields, bool visible) {
+        for (auto* field : fields)
+            form_->setRowVisible(field, visible);
+    };
+    show(csvFields_, format_->currentData(CsvOptionsRole).toBool());
+    show(sqlFields_, format_->currentData(SqlOptionsRole).toBool());
+    show(patternFields_, target_->currentData().toBool());
     TransferDialog::updateActions();
 }
 void TableExportDialog::start() {
@@ -178,11 +172,11 @@ void TableExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& v
             showState(tr("Exported %1 of %2 tables · %3")
                           .arg(value.exported_tables)
                           .arg(value.export_table_total)
-                          .arg(tr("%n row(s)", nullptr, int(value.exported_rows))));
+                          .arg(EngineAdapter::counted(value.exported_rows, "row")));
     } else if (kind == "table_export_finished") {
-        settle(ExportEvent::Finish, tr("%n table(s)", nullptr, int(value.exported_tables)) +
+        settle(ExportEvent::Finish, EngineAdapter::counted(value.exported_tables, "table") +
                                         tr(" · ") +
-                                        tr("%n row(s)", nullptr, int(value.exported_rows)));
+                                        EngineAdapter::counted(value.exported_rows, "row"));
     } else if (kind == "table_export_failed") {
         const auto table = fromRust(value.object);
         settleFailure(value,

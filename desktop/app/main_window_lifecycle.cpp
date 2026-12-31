@@ -381,7 +381,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         editor->setConnectionTarget(historyConnection, historyLabel);
         editor->setProperty("historyRecordId", entry.id);
         workspace_->documentChanged();
-        editor->setProperty("documentTitle", tr("History query %1").arg(nextDocumentNumber_));
+        editor->setProperty("documentTitle", tr("History query %1").arg(documentNumber_));
         editors_->setTabText(editors_->indexOf(editor),
                              editor->property("documentTitle").toString() + " •");
         if (recovery_)

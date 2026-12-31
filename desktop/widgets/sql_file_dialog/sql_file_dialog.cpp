@@ -81,7 +81,8 @@ void SqlFileDialog::start() {
     launched(started, submitError);
 }
 void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
-    const auto summary = tr("Ran %n statement(s).", nullptr, int(value.exported_rows));
+    const auto summary =
+        tr("Ran %1.").arg(EngineAdapter::counted(value.exported_rows, "statement"));
     if (kind == "sql_file_progress") {
         if (state() != ExportState::Running)
             return;
@@ -96,7 +97,8 @@ void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value
         errors_->setPlainText(bridge_detail::fromRustStrings(value.warnings).join('\n'));
         errors_->show();
         settle(ExportEvent::Fail,
-               tr("%1 %n statement(s) failed.", nullptr, int(value.exported_tables)).arg(summary));
+               tr("%1 %2 failed.")
+                   .arg(summary, EngineAdapter::counted(value.exported_tables, "statement")));
     } else if (kind == "sql_file_failed") {
         const auto detail = QStringLiteral("%1 %2").arg(summary, fromRust(value.error));
         settleFailure(value, detail, detail);

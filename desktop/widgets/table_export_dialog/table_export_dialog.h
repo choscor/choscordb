@@ -2,6 +2,7 @@
 #include "bridge/engine_adapter.h"
 #include "widgets/transfer_dialog/transfer_dialog.h"
 
+class QFormLayout;
 class QCheckBox;
 class QComboBox;
 class QLineEdit;
@@ -29,20 +30,19 @@ class TableExportDialog final : public TransferDialog {
     quint64 connection_;
     TableExportRequest base_;
     QComboBox* format_;
-    QWidget* csvFields_;
+    QFormLayout* form_ = nullptr;
+    QList<QWidget*> csvFields_, sqlFields_, patternFields_;
     QLineEdit* delimiter_;
     QLineEdit* quote_;
     QComboBox* lineBreak_;
     QLineEdit* nullText_;
     QCheckBox* header_;
-    QWidget* sqlFields_;
     QCheckBox* structure_;
     QCheckBox* drop_;
     QCheckBox* data_;
     QComboBox* target_;
     QLineEdit* path_;
     design::Button* browse_ = nullptr;
-    QWidget* patternRow_;
     QLineEdit* pattern_;
     TableChecklist* tables_;
     design::FieldValidation* tablesValidation_ = nullptr;

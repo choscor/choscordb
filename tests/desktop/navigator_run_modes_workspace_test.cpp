@@ -530,7 +530,7 @@ void NavigatorSqlWorkspaceTest::runSqlFileReportsEachFailedStatement() {
     dialog->findChild<QLineEdit*>("sqlFilePath")->setText(path);
     mode->setCurrentIndex(mode->findData("continue"));
     start->click();
-    QTRY_VERIFY2(status->text().contains("Ran 3 statement(s). 1 statement(s) failed."),
+    QTRY_VERIFY2(status->text().contains("Ran 3 statements. 1 statement failed."),
                  qPrintable(status->text()));
     QVERIFY(errors->isVisible());
     QVERIFY2(errors->toPlainText().startsWith("Line 3: "), qPrintable(errors->toPlainText()));

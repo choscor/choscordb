@@ -201,8 +201,19 @@ const MIGRATION_GATE: GateTexts = GateTexts {
     rejected: "The target connection is read-only. A copy creates tables.",
 };
 
-pub fn sql_execution_gate(safety: &str, reads_only: bool, destructive: bool) -> ffi::SqlGateDto {
-    gate(safety, reads_only, destructive, &STATEMENT_GATE)
+pub fn sql_execution_gate(
+    safety: &str,
+    reads_only: bool,
+    destructive: bool,
+    unknown_word: &str,
+) -> ffi::SqlGateDto {
+    let mut gate = gate(safety, reads_only, destructive, &STATEMENT_GATE);
+    if gate.decision == "confirm" && !unknown_word.is_empty() {
+        gate.message = format!(
+            "ChoscorDB does not know a statement that starts with {unknown_word}. Check the spelling. If you run it, it can change or delete data."
+        );
+    }
+    gate
 }
 
 pub fn job_gate(safety: &str, job: ffi::GatedJobDto) -> ffi::SqlGateDto {

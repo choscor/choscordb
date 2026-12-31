@@ -6,7 +6,7 @@ use crate::profiles::ProfileBackup;
 use crate::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupPlan, BackupRequest,
     BackupTarget, ExportId, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_output_line, kept_copy, plan_backup,
+    backup_next_step, backup_output_line, kept_copy, plan_backup,
 };
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -99,7 +99,13 @@ fn stopped(kind: ErrorKind, direction: BackupDirection) -> DriverError {
 }
 
 fn tool_error(name: &str, state: &str, error: std::io::Error) -> DriverError {
-    DriverError::new(ErrorKind::Io, format!("{name} {state}: {error}"))
+    DriverError::new(
+        ErrorKind::Io,
+        format!(
+            "{name} {state}: {}",
+            choscordb_driver_api::disk_failure(&error)
+        ),
+    )
 }
 
 fn start_tool(command: &ToolCommand) -> Result<tokio::process::Child> {
@@ -107,7 +113,11 @@ fn start_tool(command: &ToolCommand) -> Result<tokio::process::Child> {
         Some(path) => Stdio::from(std::fs::File::open(path).map_err(|error| {
             DriverError::new(
                 ErrorKind::Io,
-                format!("{} cannot be read: {error}", path.display()),
+                format!(
+                    "{} cannot be read: {}",
+                    path.display(),
+                    choscordb_driver_api::disk_failure(&error)
+                ),
             )
         })?),
         None => Stdio::null(),
@@ -158,6 +168,7 @@ async fn run_tool(
     let mut stdout = Stream::new(child.stdout.take());
     let mut stderr = Stream::new(child.stderr.take());
     let mut errors = 0_u64;
+    let mut cause: Option<String> = None;
     let closed = stops.closed();
     tokio::pin!(closed);
     let read_error = |error| tool_error(&name, "output", error);
@@ -178,21 +189,30 @@ async fn run_tool(
         };
         for line in lines {
             errors += u64::from(command.reports_error(&line));
+            cause = match (cause, command.failure_detail(&line)) {
+                (Some(cause), Some(detail)) => Some(format!("{cause} ({detail})")),
+                (None, _) => command.failure_cause(&line).map(str::to_owned),
+                (cause, None) => cause,
+            };
             output.line(line).await;
         }
     };
-    tool_outcome(&name, status.code(), errors)
+    tool_outcome(&name, status.code(), errors, cause.as_deref())
 }
 
-fn tool_outcome(name: &str, code: Option<i32>, errors: u64) -> Result<()> {
+fn tool_outcome(name: &str, code: Option<i32>, errors: u64, cause: Option<&str>) -> Result<()> {
     let message = match code {
         Some(0) if errors == 0 => return Ok(()),
         Some(0) => {
             format!("{name} continued after errors ({errors}). The output shows each error.")
         }
-        Some(code) => {
-            format!("{name} stopped with exit code {code}. The output shows the cause.")
-        }
+        Some(code) => match cause {
+            Some(cause) => format!(
+                "{name} stopped with exit code {code}: {}.",
+                cause.trim_end_matches('.')
+            ),
+            None => format!("{name} stopped with exit code {code}. The output shows the cause."),
+        },
         None => format!("{name} stopped before it completed."),
     };
     Err(DriverError::new(ErrorKind::Query, message))
@@ -211,7 +231,7 @@ struct Work<'a, 'b> {
 }
 
 fn io_error(error: std::io::Error) -> DriverError {
-    DriverError::new(ErrorKind::Io, error.to_string())
+    DriverError::new(ErrorKind::Io, choscordb_driver_api::disk_failure(&error))
 }
 
 fn publish(family: BackupFamily, staged: &Path, file: &Path) -> Result<()> {
@@ -318,7 +338,11 @@ impl Work<'_, '_> {
             .map_err(|error| {
                 DriverError::new(
                     ErrorKind::Io,
-                    format!("Could not write to {}: {error}", folder.display()),
+                    format!(
+                        "Could not write to {}: {}",
+                        folder.display(),
+                        choscordb_driver_api::disk_failure(&error)
+                    ),
                 )
             })?;
         saved.stage_in(staging.path());
@@ -424,7 +448,7 @@ fn explained(
 
 fn with_note(error: DriverError, note: &str) -> DriverError {
     DriverError {
-        message: format!("{} {note}", error.message),
+        message: choscordb_driver_api::message_with_note(&error.message, note),
         ..error
     }
 }
@@ -494,6 +518,7 @@ pub(super) async fn run(
         run,
         lines: 0,
     };
+    let saved = (request.direction == BackupDirection::Backup).then(|| request.file.clone());
     let outcome = run_request(connection, source, request, &mut output, stops).await;
     let lost = outcome.as_ref().is_err_and(session_lost);
     send(
@@ -501,10 +526,17 @@ pub(super) async fn run(
         match outcome {
             Ok((kept, left_out)) => Event::BackupFinished {
                 run,
+                saved,
                 kept,
                 left_out,
             },
-            Err(error) => Event::BackupFailed { run, error },
+            Err(error) => {
+                let error = match backup_next_step(&error.message) {
+                    Some(step) => with_note(error, step),
+                    None => error,
+                };
+                Event::BackupFailed { run, error }
+            }
         },
     )
     .await;
@@ -579,6 +611,17 @@ mod tests {
         let mut rest = lines[1..].to_vec();
         rest.sort();
         assert_eq!(rest, ["mode plain secret s3cret", "warning"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_tool_names_its_cause() {
+        let script = "echo 'sh: error: aborting' >&2; echo 'sh: detail: server version: 17' >&2; echo 'sh: error: later' >&2; exit 1";
+        let (outcome, _) = run_script(script, None, &Cancellation::default()).await;
+        assert_eq!(
+            outcome.unwrap_err().message,
+            "sh stopped with exit code 1: aborting (server version: 17)."
+        );
     }
 
     #[cfg(unix)]

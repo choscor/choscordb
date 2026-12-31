@@ -198,6 +198,61 @@ fn compare_names(left: &Path, right: &Path) -> Ordering {
     name(left).cmp(&name(right)).then_with(|| left.cmp(right))
 }
 
+pub fn saved_sql_suggested_path(folder: &Path, title: &str) -> PathBuf {
+    let name: String = title
+        .chars()
+        .map(|letter| match letter {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            letter if letter.is_control() => '-',
+            letter => letter,
+        })
+        .collect();
+    let name = match name.trim().trim_matches('.') {
+        "" => "Query",
+        name => name,
+    };
+    (1_u32..)
+        .map(|number| match number {
+            1 => folder.join(format!("{name}.sql")),
+            _ => folder.join(format!("{name} {number}.sql")),
+        })
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| folder.join(format!("{name}.sql")))
+}
+
+pub fn next_document_number(titles: &[String], last: u32) -> u32 {
+    let used: HashSet<u32> = titles
+        .iter()
+        .filter_map(|title| title.rsplit(' ').next()?.parse().ok())
+        .collect();
+    (last.saturating_add(1)..)
+        .find(|number| !used.contains(number))
+        .unwrap_or(last)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_document_skips_the_numbers_of_the_open_ones() {
+        let titles = ["Untitled query 3", "History query 4", "report.sql"].map(String::from);
+        assert_eq!(next_document_number(&titles, 0), 1);
+        assert_eq!(next_document_number(&titles, 2), 5);
+        assert_eq!(next_document_number(&[], 5), 6);
+    }
+
+    #[test]
+    fn a_suggested_name_is_free_and_valid() {
+        let folder = tempfile::tempdir().unwrap();
+        let suggested = |title| saved_sql_suggested_path(folder.path(), title);
+        assert_eq!(suggested("a/b?"), folder.path().join("a-b-.sql"));
+        assert_eq!(suggested(" "), folder.path().join("Query.sql"));
+        std::fs::write(folder.path().join("Query.sql"), "").unwrap();
+        assert_eq!(suggested(""), folder.path().join("Query 2.sql"));
+    }
+}
+
 pub fn saved_sql_tree(root: &Path, sort: SavedSqlSort) -> Result<SavedSqlTree, DocumentIoError> {
     let (entries, truncated) = scan(root)?;
     let mut children: HashMap<PathBuf, Vec<usize>> = HashMap::new();

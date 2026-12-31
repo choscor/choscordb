@@ -277,12 +277,11 @@ void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     const auto column =
         model_->headerData(index.column(), Qt::Horizontal, ResultTableModel::HeaderNameRole)
             .toString();
-    cellEditStatus_->showInfo(
-        !cellEditRows_.empty()
-            ? tr("Sets %1 in %n selected row(s).", nullptr, int(cellEditRows_.size())).arg(column)
-        : omitted ? tr("Database default (omitted)")
-        : null    ? tr("SQL NULL")
-                  : column);
+    const auto selected = EngineAdapter::counted(quint64(cellEditRows_.size()), "selected row");
+    cellEditStatus_->showInfo(!cellEditRows_.empty() ? tr("Sets %1 in %2.").arg(column, selected)
+                              : omitted              ? tr("Database default (omitted)")
+                              : null                 ? tr("SQL NULL")
+                                                     : column);
     cellEditSheet_->open();
     cellEditText_->setFocus(Qt::OtherFocusReason);
 }

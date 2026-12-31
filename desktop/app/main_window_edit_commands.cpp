@@ -1,5 +1,7 @@
 #include "app/editor_preferences.h"
 #include "app/main_window.h"
+#include "app/object_explorer.h"
+#include "app/object_structure_mode.h"
 #include "app/query_workspace.h"
 #include "widgets/search_panel/search_panel.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -42,6 +44,11 @@ QueryWorkspace* MainWindow::targetGrid(const QWidget* target) const {
     auto* results = documentTabShown() ? currentGridWorkspace() : nullptr;
     return results && target && target == results->gridView() ? results : nullptr;
 }
+ObjectStructureMode* MainWindow::targetStructure(const QWidget* target) const {
+    const auto* object = documentTabShown() ? currentObject() : nullptr;
+    auto* structure = object ? object->structureMode() : nullptr;
+    return structure && structure->accepts(target) ? structure : nullptr;
+}
 void MainWindow::addEditCommands() {
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
         if (now && !qobject_cast<QMenuBar*>(now) && !qobject_cast<QMenu*>(now))
@@ -73,15 +80,24 @@ void MainWindow::addEditCommands() {
         };
         editCommands_.append({action, [this, command, receiver] {
                                   const auto* grid = targetGrid(editTarget());
-                                  return grid && command.grid
-                                             ? grid->gridCommandEnabled(*command.grid)
-                                             : receiver() != nullptr;
+                                  if (grid && command.grid)
+                                      return grid->gridCommandEnabled(*command.grid);
+                                  if (receiver())
+                                      return true;
+                                  const auto* structure = targetStructure(editTarget());
+                                  const bool redo = command.grid == GridCommand::Redo;
+                                  return structure && (redo || command.grid == GridCommand::Undo) &&
+                                         structure->canStep(redo);
                               }});
         connect(action, &QAction::triggered, this, [this, command, receiver] {
             if (auto* grid = targetGrid(editTarget()); grid && command.grid)
                 grid->runGridCommand(*command.grid);
             else if (auto* widget = receiver())
                 QMetaObject::invokeMethod(widget, command.method, Qt::DirectConnection);
+            else if (auto* structure = targetStructure(editTarget());
+                     structure &&
+                     (command.grid == GridCommand::Undo || command.grid == GridCommand::Redo))
+                structure->step(command.grid == GridCommand::Redo);
         });
     }
 }

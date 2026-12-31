@@ -275,6 +275,11 @@ fn recovery_hint_value(
         Dto::ChooseSupported => Hint::ChooseSupported,
         Dto::ReduceWork => Hint::ReduceWork,
         Dto::CorrectQuery => Hint::CorrectQuery,
+        Dto::CheckDataFirst => Hint::CheckDataFirst,
+        Dto::CheckProfile => Hint::CheckProfile,
+        Dto::CorrectChanges => Hint::CorrectChanges,
+        Dto::CorrectImport => Hint::CorrectImport,
+        Dto::ReconnectThenRetry => Hint::ReconnectThenRetry,
         Dto::ReportFault => Hint::ReportFault,
         _ => return Err(format!("Unknown recovery hint {}.", hint.repr)),
     })

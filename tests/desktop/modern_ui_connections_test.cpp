@@ -2,10 +2,12 @@
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "bridge/engine_adapter.h"
+#include "confirmation_checks.h"
 #include "design_system/menu/menu.h"
 #include "design_system/spinner/spinner.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "main_window_ready.h"
 #include "menu_actions.h"
 #include "models/navigator_model.h"
 #include "modern_ui_test.h"
@@ -19,6 +21,7 @@
 #include <QContextMenuEvent>
 #include <QDialog>
 #include <QDockWidget>
+#include <QFile>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -32,6 +35,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeView>
 
 void ModernUiTest::sidebarConnectionDoesNotColorUnavailableSqlTargetFooter() {
@@ -468,6 +472,86 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
     QVERIFY(found);
     QCOMPARE(connected.count(), 0);
     window.findChild<QDialog*>("profileDialog")->reject();
+}
+
+void ModernUiTest::deletedConnectionComesBackWithUndo() {
+    choscordb::MainWindow window;
+    window.show();
+    QTRY_VERIFY(mainWindowReady(window));
+    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+    auto* profiles = window.findChild<choscordb::ConnectionTree*>("savedConnections");
+    choscordb::SavedProfile profile;
+    profile.id = "alpha";
+    profile.name = "Alpha";
+    profile.path = ":memory:";
+    workspace->adapter()->saveProfile(profile, 993);
+    QTRY_COMPARE(profiles->count(), 1);
+    const auto position = profiles->visualItemRect(profiles->connectionItem(0)).center();
+    emit profiles->customContextMenuRequested(position);
+    auto* menu = window.findChild<QMenu*>("savedConnectionMenu");
+    QVERIFY(menu);
+    const auto prompt = confirmNextPrompt();
+    menuAction(menu, "deleteSavedConnection")->trigger();
+    QCOMPARE(*prompt, QString("Delete connection"));
+    QVERIFY(!window.findChild<QDialog*>("profileDialog"));
+    QTRY_COMPARE(profiles->count(), 0);
+    QPushButton* undo = nullptr;
+    QTRY_VERIFY((undo = window.findChild<QPushButton*>("toastAction")) && undo->isVisible());
+    undo->click();
+    QTRY_COMPARE(profiles->count(), 1);
+    QCOMPARE(choscordb::ConnectionTree::profile(*profiles->connectionItem(0)).id, QString("alpha"));
+}
+
+void ModernUiTest::aNewQueryTabSkipsTheNumbersOfOpenTabs() {
+    choscordb::MainWindow window;
+    window.show();
+    auto* newQuery = window.findChild<QAction*>("newQuery");
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    newQuery->trigger();
+    const auto number = tabs->tabText(tabs->currentIndex()).section(' ', -1).toInt();
+    tabs->currentWidget()->setProperty("documentTitle",
+                                       QString("Untitled query %1").arg(number + 1));
+    newQuery->trigger();
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Untitled query %1").arg(number + 2));
+}
+
+void ModernUiTest::closingAChangedQueryCanSaveIt() {
+    QTemporaryDir directory;
+    const auto path = directory.filePath("report.sql");
+    choscordb::MainWindow window;
+    window.show();
+    window.findChild<QAction*>("newQuery")->trigger();
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
+    QVERIFY(editor);
+    QSignalSpy saved(editor, &choscordb::SqlEditor::fileSaved);
+    editor->saveFile(path);
+    QTRY_COMPARE(saved.count(), 1);
+    editor->setText("SELECT 42");
+    const auto close = [&](const QString& answer) {
+        QString title;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, this, [&] {
+            for (auto* widget : QApplication::allWidgets())
+                if (auto* box = qobject_cast<QMessageBox*>(widget); box && box->isVisible())
+                    for (auto* button : box->buttons())
+                        if (title.isEmpty() && button->text() == answer) {
+                            title = box->windowTitle();
+                            button->click();
+                            return;
+                        }
+        });
+        poll.start(5);
+        emit tabs->tabCloseRequested(tabs->currentIndex());
+        return title;
+    };
+    QCOMPARE(close("Cancel"), QString("Save changes?"));
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(close("Save"), QString("Save changes?"));
+    QTRY_COMPARE(tabs->count(), 0);
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("SELECT 42"));
 }
 
 void ModernUiTest::sidebarFiltersWaitForTypingAndHaveAClearButton() {

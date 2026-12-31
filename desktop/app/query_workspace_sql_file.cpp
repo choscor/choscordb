@@ -30,8 +30,10 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
     auto* dialog = new BackupDialog(
         adapter_,
         {*connection, driverForConnection(*connection), connectionTags_.value(*connection).safety,
-         source ? source->name : driverForConnection(*connection), restore},
+         source ? source->name : driverForConnection(*connection), restore, backupToolFolder_},
         widgets_.dialogParent);
+    connect(dialog, &BackupDialog::toolFolderChosen, this,
+            [this](const QString& folder) { backupToolFolder_ = folder; });
     connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::databaseRestored);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();

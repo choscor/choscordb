@@ -231,12 +231,12 @@ void ExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& value)
     if (kind == "export_progress") {
         if (state() == ExportState::Running)
             showState(tr("Exporting: %1 · %2")
-                          .arg(tr("%n row(s)", nullptr, int(value.exported_rows)),
+                          .arg(EngineAdapter::counted(value.exported_rows, "row"),
                                QLocale().formattedDataSize(qint64(value.exported_bytes))));
     } else if (kind == "export_finished") {
         settle(ExportEvent::Finish,
                tr("%1 · %2 saved to %3")
-                   .arg(tr("%n row(s)", nullptr, int(value.exported_rows)),
+                   .arg(EngineAdapter::counted(value.exported_rows, "row"),
                         QLocale().formattedDataSize(qint64(value.exported_bytes)),
                         destination_->text()));
     } else if (kind == "export_failed") {

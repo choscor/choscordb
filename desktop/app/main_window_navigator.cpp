@@ -175,8 +175,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
                 if (!refreshObjectId.isEmpty())
                     connect(dialog, &TableImportDialog::imported, this,
                             [this, refreshObjectId](quint64 imported) {
-                                refreshNavigatorAfterChange(imported, refreshObjectId,
-                                                            tr("Data imported"));
+                                refreshNavigatorAfterChange(imported, refreshObjectId);
                             });
                 dialog->open();
             });
@@ -189,8 +188,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
                 dialog->setAttribute(Qt::WA_DeleteOnClose);
                 connect(dialog, &StructureEditorDialog::applied, this,
                         [this, refreshObjectId](quint64 changed) {
-                            refreshNavigatorAfterChange(changed, refreshObjectId,
-                                                        tr("Table created"));
+                            refreshNavigatorAfterChange(changed, refreshObjectId);
                         });
                 dialog->open();
             });
@@ -307,7 +305,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
             });
     connect(navigatorController, &NavigatorController::loadFailed, this, &MainWindow::reportError);
     const auto openGeneratedSql = [this](quint64 connection, const QString& sql) {
-        if (openConnectedSql(connection, sql, tr("Generated SQL %1").arg(nextDocumentNumber_ + 1)))
+        if (openConnectedSql(connection, sql, tr("Generated SQL %1").arg(nextDocumentNumber())))
             toast_->showToast(tr("SQL generated"), tr("Review the draft before running."),
                               ToastVariant::Success);
     };
@@ -419,14 +417,12 @@ void MainWindow::searchData(quint64 connection, const QList<DataSearchPathStep>&
     dataSearch_->showScopes(EngineAdapter::dataSearchScopes(path));
 }
 void MainWindow::connectDatabaseJobs() {
-    connect(workspace_, &QueryWorkspace::databaseRestored, this, [this](quint64 connection) {
-        refreshNavigatorAfterChange(connection, {}, tr("Restore ended"));
-    });
+    connect(workspace_, &QueryWorkspace::databaseRestored, this,
+            [this](quint64 connection) { refreshNavigatorAfterChange(connection, {}); });
     connect(navigatorController_, &NavigatorController::tableCopyRequested, workspace_,
             &QueryWorkspace::copyTables);
-    connect(workspace_, &QueryWorkspace::tablesCopied, this, [this](quint64 connection) {
-        refreshNavigatorAfterChange(connection, {}, tr("Copy ended"));
-    });
+    connect(workspace_, &QueryWorkspace::tablesCopied, this,
+            [this](quint64 connection) { refreshNavigatorAfterChange(connection, {}); });
 }
 void MainWindow::attachTabsToConnection(quint64 connection) {
     const auto profileId = workspace_->profileIdForConnection(connection);
@@ -497,10 +493,7 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
                           object.data(NavigatorModel::PropertiesRole).toList(), pane);
     }
 }
-void MainWindow::refreshNavigatorAfterChange(quint64 connection, const QString& objectId,
-                                             const QString& outcome) {
-    if (!navigatorController_->model()->refreshObject(connection, objectId))
-        reportError(tr("%1, but the navigator did not refresh. %2")
-                        .arg(outcome, EngineAdapter::recoveryHint(RecoveryHint::RefreshNavigator)));
+void MainWindow::refreshNavigatorAfterChange(quint64 connection, const QString& objectId) {
+    navigatorController_->model()->refreshObject(connection, objectId);
 }
 }

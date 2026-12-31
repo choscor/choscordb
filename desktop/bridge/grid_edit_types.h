@@ -35,7 +35,8 @@ enum class GridHistoryAction : uint8_t {
     DuplicateRow,
     DeleteRows,
     RestoreRows,
-    Discard
+    Discard,
+    ChangeStructure
 };
 struct ReviewedEditStatement {
     QString sql;

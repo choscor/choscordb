@@ -38,6 +38,7 @@ struct SqlSelection {
     quint64 end = 0;
     bool confirmation = false;
     bool readsOnly = false;
+    QString unknownWord;
 };
 struct PlannedStatement {
     quint64 start = 0;

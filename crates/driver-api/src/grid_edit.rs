@@ -95,6 +95,7 @@ pub enum GridEditError {
     DriverUnsupported,
     IntegerRange,
     InvalidValue,
+    NotReversible,
 }
 
 pub(crate) const INTEGER_RANGE: &str =
@@ -133,6 +134,7 @@ impl GridEditError {
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
             Self::IntegerRange => INTEGER_RANGE,
+            Self::NotReversible => "The database cannot restore these rows exactly.",
             Self::InvalidValue => "A value does not match the type of its field.",
         }
     }

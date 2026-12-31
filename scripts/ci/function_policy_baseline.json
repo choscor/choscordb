@@ -49,10 +49,9 @@
   },
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
-    "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 217,
+    "execute lines": 213,
     "resolve_options lines": 95,
-    "start lines": 116
+    "start lines": 114
   },
   "crates/core/src/quick_filter.rs": {
     "compose lines": 63,
@@ -345,7 +344,7 @@
   },
   "desktop/app/main_window.cpp": {
     "MainWindow::addEditor lines": 74,
-    "MainWindow::makeObjectExplorer lines": 118,
+    "MainWindow::makeObjectExplorer lines": 108,
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
@@ -358,12 +357,12 @@
     "MainWindow::arrangeMenus lines": 108
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 315
+    "MainWindow::connectNavigator lines": 313
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,
     "MainWindow::handleObjectActionEvent lines": 128,
-    "MainWindow::requestObjectAction lines": 66
+    "MainWindow::requestObjectAction lines": 65
   },
   "desktop/app/main_window_pins.cpp": {
     "MainWindow::initializePins lines": 284,
@@ -373,7 +372,7 @@
     "MainWindow::activateQuickSearch lines": 167,
     "MainWindow::scanQuickSearchEditors lines": 74,
     "MainWindow::showQuickSearch lines": 173,
-    "MainWindow::updateQuickObjectRows lines": 86,
+    "MainWindow::updateQuickObjectRows lines": 84,
     "MainWindow::updateQuickSearch lines": 119
   },
   "desktop/app/main_window_saved_sql.cpp": {
@@ -383,7 +382,7 @@
     "MainWindow::buildUi lines": 626
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 425
+    "MainWindow::connectWorkspace lines": 412
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
@@ -395,7 +394,7 @@
     "NavigatorController::advanceSearch lines": 77
   },
   "desktop/app/object_data_workspace.cpp": {
-    "ObjectDataWorkspace::ObjectDataWorkspace lines": 154
+    "ObjectDataWorkspace::ObjectDataWorkspace lines": 153
   },
   "desktop/app/object_explorer.cpp": {
     "ObjectExplorer::ObjectExplorer lines": 246,
@@ -411,7 +410,7 @@
     "QueryWorkspace::updateActions lines": 77
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
-    "QueryWorkspace::openCellEditor lines": 88,
+    "QueryWorkspace::openCellEditor lines": 87,
     "QueryWorkspace::saveCellEditor lines": 64
   },
   "desktop/app/query_workspace_copy.cpp": {
@@ -419,7 +418,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 351,
+    "QueryWorkspace::handleEvent lines": 309,
     "QueryWorkspace::showPage lines": 63
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -431,7 +430,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 253
+    "EngineAdapter::EngineAdapter lines": 249
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -499,7 +498,7 @@
     "populateDialog lines": 78
   },
   "desktop/widgets/backup_dialog/backup_dialog.cpp": {
-    "BackupDialog::BackupDialog lines": 68
+    "BackupDialog::BackupDialog lines": 67
   },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 72
@@ -540,7 +539,7 @@
     "StructureEditor::StructureEditor lines": 79
   },
   "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 106
+    "TableExportDialog::TableExportDialog lines": 95
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134

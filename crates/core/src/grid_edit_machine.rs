@@ -173,7 +173,7 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
             ..Presentation::failed(
                 "Could not apply the grid changes",
                 detail,
-                RecoveryHint::Retry,
+                RecoveryHint::CorrectChanges,
             )
         },
         (P::Unknown, _) => Presentation {

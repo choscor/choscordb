@@ -392,7 +392,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         emit paneChanged(index);
         if (panelState_ == PanelState::Disconnected)
             setStatus(PanelState::Disconnected, {});
-        else if (!restoredInert_)
+        else if (!restoredInert_ && !showStagedData())
             requestPane();
     });
     connect(refreshAction_, &QAction::triggered, this, [this] {
@@ -655,6 +655,15 @@ void ObjectExplorer::requestPane() {
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
 }
+bool ObjectExplorer::showStagedData() {
+    const auto* rows = findChild<ObjectDataWorkspace*>();
+    if (tabs_->currentIndex() != 5 || !rows || !rows->results()->hasPendingEdits())
+        return false;
+    pages_->setCurrentIndex(3);
+    setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
+    updateFooter();
+    return true;
+}
 void ObjectExplorer::showNotice(const QString& message, bool busy) {
     footer_->setBusy(busy || operationBusy_);
     footer_->showNotice(message, busy ? 0 : EngineAdapter::panelNoticeMs());
@@ -810,6 +819,7 @@ void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
         return;
     }
     erd_->setGraph(graph, schemaDiagram ? QString() : object_);
+    const auto foreignKeys = EngineAdapter::counted(quint64(graph.edges.size()), "foreign key");
     if (schemaDiagram && graph.tables.isEmpty()) {
         graphEvent_ = PanelEvent::LoadedNone;
         graphMessage_ = tr("%1 · No tables").arg(label_);
@@ -823,19 +833,17 @@ void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
         graphMessage_ = tr("%1 · ERD incomplete: %2").arg(label_, details.join("; "));
     } else if (schemaDiagram) {
         graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(graph.tables.size())
-                            .arg(graph.edges.size());
+        const auto tables = EngineAdapter::counted(quint64(graph.tables.size()), "table");
+        graphMessage_ = tr("%1 · %2, %3").arg(label_, tables, foreignKeys);
     } else if (graph.edges.isEmpty()) {
         graphEvent_ = PanelEvent::LoadedNone;
         graphMessage_ = tr("%1 · No foreign-key relationships").arg(label_);
     } else {
         graphEvent_ = PanelEvent::LoadedRows;
-        graphMessage_ = tr("%1 · %2 related tables, %3 foreign keys")
-                            .arg(label_)
-                            .arg(qMax(0, graph.tables.size() - 1))
-                            .arg(graph.edges.size());
+        const auto related = quint64(qMax(0, graph.tables.size() - 1));
+        graphMessage_ =
+            tr("%1 · %2, %3")
+                .arg(label_, EngineAdapter::counted(related, "related table"), foreignKeys);
     }
     applyPanelEvent(graphEvent_, graphMessage_);
 }

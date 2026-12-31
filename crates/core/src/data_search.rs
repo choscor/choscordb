@@ -149,18 +149,5 @@ pub struct DataSearchUpdate {
 }
 
 fn counted(count: usize, one: &str) -> String {
-    let digits = count.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    let plural = match (count, one) {
-        (1, _) => "",
-        (_, "match") => "es",
-        _ => "s",
-    };
-    format!("{grouped} {one}{plural}")
+    choscordb_driver_api::counted(count as u64, one)
 }

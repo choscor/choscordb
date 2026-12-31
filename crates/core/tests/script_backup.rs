@@ -383,7 +383,7 @@ fn a_backup_goes_only_to_the_same_product_and_place() {
         .unwrap_err();
     assert_eq!(
         error.message,
-        "This backup is from Oracle. Choose a connection of the same product. The database did not change."
+        "This backup is from Oracle. The database did not change. Choose a connection of the same product."
     );
     other.set(whole(), Vec::new());
     other.server.lock().unwrap().script = Some(BackupScript {
