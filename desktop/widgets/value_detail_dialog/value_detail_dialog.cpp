@@ -194,7 +194,7 @@ void ValueDetailDialog::load(std::optional<ValueRequest> request) {
     }
     statusLine_->showProgress(tr("Loading bytes at offset %1…").arg(request->offset));
     updateActions();
-    if (adapter_)
+    if (adapter_ && query_)
         adapter_->loadValueChunk(*query_, handle_, request->offset, request->maxBytes);
     else
         fail(tr("The connection is no longer available."));

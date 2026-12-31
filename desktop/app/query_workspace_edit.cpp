@@ -111,17 +111,18 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     };
     if (!model_->hasPendingEdits())
         return finish(true);
-    if (!queryConnection_ || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
+    const auto editConnection = queryConnection_;
+    if (!editConnection || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
         editQualifiedName_.isEmpty())
         return finish(false);
     if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty()) {
         reportBlocked(blocked);
         return finish(false);
     }
-    auto request = editRequest(driverForConnection(*queryConnection_), editQualifiedName_,
+    auto request = editRequest(driverForConnection(*editConnection), editQualifiedName_,
                                editParameterStyle_, editReason_, widgets_.objectReadOnly, columns_,
                                cellMetadata_, editColumnNames_, editKey_, editGenerated_, *model_);
-    const auto current = [this, generation = editPolicyGeneration_, connection = *queryConnection_,
+    const auto current = [this, generation = editPolicyGeneration_, connection = *editConnection,
                           query = query_, target = editTargetToken_, name = editQualifiedName_] {
         return generation == editPolicyGeneration_ && queryConnection_ == connection &&
                query_ == query && editTargetToken_ == target && editQualifiedName_ == name &&
@@ -154,7 +155,7 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                 confirmReviewedEdits(edits, current);
             });
     planner->setFuture(
-        QtConcurrent::run([request = std::move(request), connection = *queryConnection_,
+        QtConcurrent::run([request = std::move(request), connection = *editConnection,
                            revision = editPolicyGeneration_] {
             return std::make_shared<AppliedEdits>(
                 EngineAdapter::reviewGridEdits(request, connection, revision),

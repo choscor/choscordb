@@ -112,13 +112,13 @@ void QueryWorkspace::appendJsonViewActions(QMenu& menu, const QPersistentModelIn
                         rowGuard->setEnabled(
                             jsonActionAvailable(result.second.state, deferredAvailable));
                     });
-            watcher->setFuture(QtConcurrent::run(
-                [cell = std::move(*cell), row = std::move(*row), cancelled]() mutable {
+            watcher->setFuture(
+                QtConcurrent::run([cell = std::move(*cell), row = std::move(*row), cancelled]() {
                     Evaluations result;
                     if (!cancelled->load(std::memory_order_relaxed))
-                        result.first = renderJsonView(std::move(cell));
+                        result.first = renderJsonView(cell);
                     if (!cancelled->load(std::memory_order_relaxed))
-                        result.second = renderJsonView(std::move(row));
+                        result.second = renderJsonView(row);
                     jsonMenuSlots().release();
                     return result;
                 }));
@@ -251,9 +251,8 @@ void QueryWorkspace::scheduleJsonViewEvaluation(bool afterDeferred) {
                         tr("Could not show the row as JSON"), result.error, RecoveryHint::Refresh));
                 }
             });
-    watcher->setFuture(QtConcurrent::run([snapshot = std::move(*snapshot)]() mutable {
-        return renderJsonView(std::move(snapshot));
-    }));
+    watcher->setFuture(QtConcurrent::run(
+        [snapshot = std::move(*snapshot)]() { return renderJsonView(snapshot); }));
 }
 void QueryWorkspace::openJsonView(JsonViewMode mode, int row, int column) {
     if (!jsonResultCurrent() || widgets_.grid->model() != model_ ||

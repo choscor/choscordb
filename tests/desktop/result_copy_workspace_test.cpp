@@ -44,7 +44,7 @@ QString copyScope(const choscordb::ResultTableModel& model, const QModelIndexLis
     auto snapshot = model.copySnapshot(selection, scope);
     if (!snapshot)
         return {};
-    auto evaluated = choscordb::renderCopy(std::move(*snapshot));
+    auto evaluated = choscordb::renderCopy(*snapshot);
     *error = evaluated.error;
     return evaluated.text;
 }
@@ -768,7 +768,7 @@ class ResultCopyWorkspaceTest : public QObject {
         selection.select(model.index(1, 1), model.index(2, 1));
         auto snapshot = model.copySnapshot(selection, 0);
         QVERIFY(snapshot);
-        QCOMPARE(choscordb::renderCopy(std::move(*snapshot)).text, QString("1\t2\n4\t5\n\t8"));
+        QCOMPARE(choscordb::renderCopy(*snapshot).text, QString("1\t2\n4\t5\n\t8"));
         snapshot = model.copySnapshot(selection, 1);
         QVERIFY(snapshot);
         QCOMPARE(snapshot->rows.size(), std::size_t(3));
