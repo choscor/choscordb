@@ -8,6 +8,7 @@ workspace = true
 [lib]
 crate-type = ["staticlib", "rlib"]
 [dependencies]
+choscordb-assistant = { path = "../assistant" }
 base64 = "0.23"
 choscordb-bridge-guard = { path = "../bridge-guard" }
 choscordb-credentials = { path = "../credentials" }
@@ -16,6 +17,12 @@ choscordb-diagnostics = { path = "../diagnostics" }
 choscordb-driver-api = { path = "../driver-api" }
 choscordb-driver-sqlite = { path = "../driver-sqlite" }
 choscordb-driver-clickhouse = { path = "../driver-clickhouse" }
+choscordb-driver-mongodb = { path = "../driver-mongodb" }
+choscordb-driver-redis = { path = "../driver-redis" }
+choscordb-driver-cassandra = { path = "../driver-cassandra" }
+choscordb-driver-influx = { path = "../driver-influx" }
+choscordb-driver-elastic = { path = "../driver-elastic" }
+choscordb-driver-dynamodb = { path = "../driver-dynamodb" }
 choscordb-driver-duckdb = { path = "../driver-duckdb" }
 choscordb-driver-mysql = { path = "../driver-mysql" }
 choscordb-driver-mssql = { path = "../driver-mssql" }

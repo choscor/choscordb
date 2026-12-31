@@ -1,11 +1,13 @@
 mod catalog;
 mod copies;
+mod nosql_values;
+mod script_backups;
 mod servers;
 
 use catalog::{Catalog, ColumnType, catalog};
 use choscordb_driver_api::{
     Column, Connection, EditBatch, EditTarget, GridEditColumn, GridEditRequest, GridEditRow,
-    ObjectDataTime, ObjectId, PageSize, QueryOptions, ResultCursor, Row, Value,
+    NosqlEngine, ObjectDataTime, ObjectId, PageSize, QueryOptions, ResultCursor, Row, Value,
     parse_grid_edit_value_checked, plan_grid_edits, real_text,
 };
 use choscordb_export::{ExportFormat, SqlDialect, encode_row};
@@ -101,6 +103,10 @@ fn expected(column: &ColumnType) -> Vec<(String, String)> {
 }
 
 fn compare(path: &str, column: &ColumnType, rows: &[Row]) -> Check {
+    compare_with(path, &expected(column), rows)
+}
+
+fn compare_with(path: &str, expected: &[(String, String)], rows: &[Row]) -> Check {
     let mut cells: Vec<(i64, (String, String))> = rows
         .iter()
         .map(|row| {
@@ -111,7 +117,6 @@ fn compare(path: &str, column: &ColumnType, rows: &[Row]) -> Check {
         .collect();
     cells.sort_by_key(|(id, _)| *id);
     let cells: Vec<_> = cells.into_iter().map(|(_, cell)| cell).collect();
-    let expected = expected(column);
     if cells == expected {
         return Ok(());
     }
@@ -279,13 +284,7 @@ fn encoded(format: &ExportFormat, columns: &[Column], row: &Row) -> Check<String
     encode_row(format, columns, row, true).map_err(|error| error.message)
 }
 
-async fn exports(
-    server: &mut Server,
-    catalog: &Catalog,
-    column: &ColumnType,
-    columns: &[Column],
-    rows: &[Row],
-) -> Check {
+fn text_exports(columns: &[Column], rows: &[Row]) -> Check {
     for row in rows {
         if matches!(row[1], Value::Unavailable { .. }) {
             if encode_row(&ExportFormat::JsonLines, columns, row, true).is_ok() {
@@ -322,6 +321,17 @@ async fn exports(
             return Err(format!("copy wrote {copied:?} instead of {text:?}"));
         }
     }
+    Ok(())
+}
+
+async fn exports(
+    server: &mut Server,
+    catalog: &Catalog,
+    column: &ColumnType,
+    columns: &[Column],
+    rows: &[Row],
+) -> Check {
+    text_exports(columns, rows)?;
     if column.not_exportable.is_some() {
         return Ok(());
     }
@@ -518,4 +528,68 @@ async fn duckdb_shows_every_column_type() {
 #[ignore = "requires disposable ClickHouse server"]
 async fn clickhouse_shows_every_column_type() {
     show_every_type("clickhouse", servers::open(servers::clickhouse()).await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable MongoDB server"]
+async fn mongodb_shows_every_column_type() {
+    let engine = NosqlEngine::MongoDb;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_MONGODB").await;
+    nosql_values::show_every_type("mongodb", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Redis server"]
+async fn redis_shows_every_column_type() {
+    let engine = NosqlEngine::Redis;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_REDIS").await;
+    nosql_values::show_every_type("redis", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Valkey server"]
+async fn valkey_shows_every_column_type() {
+    let engine = NosqlEngine::Valkey;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_VALKEY").await;
+    nosql_values::show_every_type("redis", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Cassandra server"]
+async fn cassandra_shows_every_column_type() {
+    let engine = NosqlEngine::Cassandra;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_CASSANDRA").await;
+    nosql_values::show_every_type("cassandra", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable ScyllaDB server"]
+async fn scylladb_shows_every_column_type() {
+    let engine = NosqlEngine::ScyllaDb;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_SCYLLADB").await;
+    nosql_values::show_every_type("cassandra", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable InfluxDB 1 server"]
+async fn influxdb_shows_every_column_type() {
+    let engine = NosqlEngine::InfluxDb;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_INFLUXDB1").await;
+    nosql_values::show_every_type("influxdb", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable Elasticsearch server"]
+async fn elasticsearch_shows_every_column_type() {
+    let engine = NosqlEngine::Elasticsearch;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_ELASTICSEARCH").await;
+    nosql_values::show_every_type("elasticsearch", engine, connection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable DynamoDB server"]
+async fn dynamodb_shows_every_column_type() {
+    let engine = NosqlEngine::DynamoDb;
+    let connection = servers::nosql(engine, "CHOSCORDB_TEST_DYNAMODB").await;
+    nosql_values::show_every_type("dynamodb", engine, connection).await;
 }

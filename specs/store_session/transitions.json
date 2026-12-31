@@ -1,0 +1,31 @@
+{
+  "states": ["Empty", "Connecting", "Ready", "Working", "Stopping", "Lost", "Closed"],
+  "events": ["Start", "Connected", "ConnectFail", "Done", "StoreLost", "Interrupt", "Stopped", "StopFail", "Close"],
+  "transitions": [
+    ["OnDemand", "Connecting", "ConnectFail", "Empty"],
+    ["OnDemand", "Connecting", "Connected", "Working"],
+    ["OnDemand", "Connecting", "Interrupt", "Empty"],
+    ["OnDemand", "Empty", "Close", "Closed"],
+    ["OnDemand", "Empty", "Start", "Connecting"],
+    ["OnDemand", "Lost", "Close", "Closed"],
+    ["OnDemand", "Ready", "Close", "Closed"],
+    ["OnDemand", "Ready", "Start", "Working"],
+    ["OnDemand", "Stopping", "StopFail", "Empty"],
+    ["OnDemand", "Stopping", "Stopped", "Ready"],
+    ["OnDemand", "Working", "Done", "Ready"],
+    ["OnDemand", "Working", "Interrupt", "Stopping"],
+    ["OnDemand", "Working", "StoreLost", "Empty"],
+    ["Own", "Connecting", "ConnectFail", "Empty"],
+    ["Own", "Connecting", "Connected", "Working"],
+    ["Own", "Connecting", "Interrupt", "Empty"],
+    ["Own", "Empty", "Close", "Closed"],
+    ["Own", "Lost", "Close", "Closed"],
+    ["Own", "Ready", "Close", "Closed"],
+    ["Own", "Ready", "Start", "Working"],
+    ["Own", "Stopping", "StopFail", "Lost"],
+    ["Own", "Stopping", "Stopped", "Ready"],
+    ["Own", "Working", "Done", "Ready"],
+    ["Own", "Working", "Interrupt", "Stopping"],
+    ["Own", "Working", "StoreLost", "Lost"]
+  ]
+}

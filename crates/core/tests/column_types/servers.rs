@@ -1,5 +1,6 @@
 use choscordb_driver_api::{
-    Connection, ConnectionOptions, DatabaseDriver, GridEditDriver, OracleService, Secret, TlsMode,
+    Connection, ConnectionOptions, DatabaseDriver, GridEditDriver, NosqlEngine, OracleService,
+    Secret, TlsMode,
 };
 use choscordb_export::SqlDialect;
 use std::sync::Arc;
@@ -239,4 +240,43 @@ pub fn clickhouse() -> Fixture {
         ssh: None,
     };
     with(choscordb_driver_clickhouse::ClickHouseDriver, options)
+}
+
+fn nosql_driver(engine: NosqlEngine) -> Box<dyn DatabaseDriver> {
+    match engine {
+        NosqlEngine::MongoDb => Box::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        NosqlEngine::Redis => Box::new(choscordb_driver_redis::RedisDriver::default()),
+        NosqlEngine::Valkey => Box::new(choscordb_driver_redis::ValkeyDriver::default()),
+        NosqlEngine::Cassandra => Box::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        NosqlEngine::ScyllaDb => Box::new(choscordb_driver_cassandra::ScyllaDriver::default()),
+        NosqlEngine::InfluxDb => Box::new(choscordb_driver_influx::InfluxDriver::default()),
+        NosqlEngine::Elasticsearch => Box::new(choscordb_driver_elastic::ElasticDriver::default()),
+        NosqlEngine::DynamoDb => Box::new(choscordb_driver_dynamodb::DynamoDriver::default()),
+    }
+}
+
+pub async fn nosql(engine: NosqlEngine, variable: &str) -> Box<dyn Connection> {
+    let address = address(variable);
+    let options = ConnectionOptions::Nosql {
+        engine,
+        host: address.host,
+        port: address.port,
+        database: address.database,
+        user: address.user,
+        password: Some(address.secret),
+        tls: TlsMode::Prefer,
+        root_certificate: None,
+        proxy: None,
+        proxy_secret: None,
+        ssh_secret: None,
+        ssh_jump_secrets: Default::default(),
+        ssh_private_key: None,
+        ssh_jump_private_keys: Default::default(),
+        tls_identity: None,
+        ssh: None,
+    };
+    nosql_driver(engine)
+        .connect(options)
+        .await
+        .unwrap_or_else(|error| panic!("{}", error.message))
 }

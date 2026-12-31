@@ -4,6 +4,8 @@
 #include "design_system/field/path_row.h"
 #include "design_system/tabs/segmented_control.h"
 #include "design_system/theme.h"
+#include "widgets/driver_engine/driver_engine_status.h"
+#include "widgets/help_text/help_text.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -13,34 +15,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QResizeEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 namespace choscordb {
-namespace {
-class HelpText final : public QLabel {
-  public:
-    HelpText(const QString& text, QWidget* parent) : QLabel(text, parent) {
-        setProperty("designRole", "description");
-        setTextFormat(Qt::PlainText);
-        setWordWrap(true);
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    }
-    QSize sizeHint() const override { return {fontMetrics().horizontalAdvance(text()), lines()}; }
-    QSize minimumSizeHint() const override { return {1, lines()}; }
-    bool hasHeightForWidth() const override { return false; }
-
-  protected:
-    void resizeEvent(QResizeEvent* event) override {
-        QLabel::resizeEvent(event);
-        if (event->oldSize().width() != width())
-            updateGeometry();
-    }
-
-  private:
-    int lines() const { return heightForWidth(width()); }
-};
-}
 void ProfileDialog::createTabs() {
     auto* row = new QWidget(form_);
     auto* rowLayout = new QVBoxLayout(row);
@@ -199,7 +176,7 @@ void ProfileDialog::orderFocus() {
 }
 
 void ProfileDialog::updateRowVisibility() {
-    if (!safety_)
+    if (!assistant_)
         return;
     const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
     const auto show = [this](QWidget* field, bool applies) {
@@ -208,8 +185,8 @@ void ProfileDialog::updateRowVisibility() {
     };
     for (auto* row : fileRows_)
         show(row, !form.server);
-    show(engineText_, engine_.required);
-    show(engineAction_, !engine_.action.isEmpty());
+    show(engineStatus_, engineStatus_->engine().required);
+    show(engineAction_, !engineStatus_->engine().action.isEmpty());
     for (auto* row : serverRows_)
         show(row, form.server);
     show(connectBy_, form.server && !form.connectBy.isEmpty());
@@ -238,7 +215,7 @@ void ProfileDialog::updateRowVisibility() {
     show(sshPrivateKey_, ssh && inlineKey);
     show(sshPrivateKeyHelp_, ssh && inlineKey);
     show(sshSecret_, ssh && authentication != "agent");
-    for (auto* row : QList<QWidget*>{environment_, color_, safety_})
+    for (auto* row : QList<QWidget*>{environment_, color_, safety_, assistant_})
         show(row, true);
     show(environmentLabel_, environment_->currentData().toString() ==
                                 EngineAdapter::profileTagOptions().labelledEnvironment);

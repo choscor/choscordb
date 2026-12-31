@@ -152,6 +152,11 @@ pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntr
     ffi::HistoryEntryDto {
         id: h.id,
         has_profile: h.profile_id.is_some(),
+        profile_name: h
+            .profile_id
+            .as_deref()
+            .map(crate::unsaved_profile_name)
+            .unwrap_or_default(),
         profile_id: h.profile_id.unwrap_or_default(),
         sql: h.sql,
         timestamp: h.timestamp,
@@ -165,6 +170,7 @@ pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntr
         .into(),
         has_row_count: h.row_count.is_some(),
         row_count: h.row_count.unwrap_or_default(),
+        assistant: h.assistant,
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::data_file::Access;
 use crate::error::{closed, from_engine, invalid, over_budget};
 use crate::ffi::{Answer, Chunk, ColumnShape, Outcome, Prepared};
 use crate::session::{Db, Session, StreamSlot, lock};
@@ -8,13 +9,14 @@ use choscordb_driver_api::{
     PageSize, QuerySummary, Result, ResultCursor, ResultPage, Row, Value, ValueSpool,
     row_estimated_bytes,
 };
-use choscordb_sql_language::{SqlDialect, leading_word};
+use choscordb_sql_language::{SqlDialect, explained_statement, leading_word};
 use std::sync::Arc;
 use tokio::time::Instant;
 
 const SELECT_STATEMENT: u32 = 1;
+const EXPLAIN_STATEMENT: u32 = 4;
 const TRANSACTION_STATEMENT: u32 = 10;
-const READING_STATEMENTS: [u32; 3] = [SELECT_STATEMENT, 4, 20];
+const READING_STATEMENTS: [u32; 3] = [SELECT_STATEMENT, EXPLAIN_STATEMENT, 20];
 
 pub(crate) struct Stream {
     answer: Answer,
@@ -85,6 +87,7 @@ impl Stream {
 
 pub(crate) struct Request {
     pub(crate) sql: String,
+    pub(crate) access: Access,
     pub(crate) auto_commit: bool,
     pub(crate) max_schema_bytes: usize,
     pub(crate) cancel: Arc<CancelSignal>,
@@ -142,6 +145,12 @@ fn transaction(db: &mut Db, sql: &str, statement: Prepared) -> Result<Started> {
     })
 }
 
+fn explains_a_read(db: &Db, sql: &str) -> bool {
+    explained_statement(sql, SqlDialect::Duckdb)
+        .and_then(|explained| only_statement(db, explained).ok())
+        .is_some_and(|explained| READING_STATEMENTS.contains(&explained.statement_type()))
+}
+
 fn started(db: &mut Db, request: &Request) -> Result<Started> {
     db.stop_stream();
     let statement = only_statement(db, &request.sql)?;
@@ -153,6 +162,11 @@ fn started(db: &mut Db, request: &Request) -> Result<Started> {
     let statement_type = statement.statement_type();
     if statement_type == TRANSACTION_STATEMENT {
         return transaction(db, &request.sql, statement);
+    }
+    if !READING_STATEMENTS.contains(&statement_type)
+        || (statement_type == EXPLAIN_STATEMENT && !explains_a_read(db, &request.sql))
+    {
+        request.access.require_write()?;
     }
     checked_columns(&statement.columns(), request.max_schema_bytes)?;
     let mut answer = db.execute(statement, statement_type == SELECT_STATEMENT)?;
@@ -320,8 +334,8 @@ impl ResultCursor for DuckDbCursor {
     async fn load_value(&mut self, handle: Handle) -> Result<Value> {
         self.values.load(handle)
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        Some(64 * 1024 + self.source_sql_bytes + size_of::<Self>() + schema_bytes(&self.columns))
+    fn retained_bytes_after_completion(&self) -> usize {
+        64 * 1024 + self.source_sql_bytes + size_of::<Self>() + schema_bytes(&self.columns)
     }
     fn summary(&self) -> QuerySummary {
         self.summary.clone()

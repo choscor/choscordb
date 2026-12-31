@@ -29,9 +29,6 @@
   "crates/core/src/grid_paste.rs": {
     "index": 3
   },
-  "crates/core/src/object_action.rs": {
-    "index": 1
-  },
   "crates/core/src/profile_draft.rs": {
     "index": 3
   },
@@ -248,14 +245,14 @@
     "index": 71
   },
   "crates/sql-language/src/highlight.rs": {
-    "index": 11
+    "index": 8
   },
   "crates/sql-language/src/history_preview.rs": {
     "index": 15
   },
   "crates/sql-language/src/safety.rs": {
     "expect": 2,
-    "index": 2
+    "index": 1
   },
   "crates/sql-language/src/scanner.rs": {
     "index": 45

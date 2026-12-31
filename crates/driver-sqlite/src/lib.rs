@@ -362,22 +362,20 @@ impl ResultCursor for Cursor {
             .request(|r| Command::Load(self.id, handle, r))
             .await
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        Some(
-            64 * 1024
-                + self.source_sql_bytes
-                + std::mem::size_of::<Self>()
-                + self.columns.capacity() * std::mem::size_of::<Column>()
-                + self
-                    .columns
-                    .iter()
-                    .map(|column| {
-                        column.name.capacity()
-                            + column.database_type.capacity()
-                            + column.timezone.as_ref().map_or(0, String::capacity)
-                    })
-                    .sum::<usize>(),
-        )
+    fn retained_bytes_after_completion(&self) -> usize {
+        64 * 1024
+            + self.source_sql_bytes
+            + std::mem::size_of::<Self>()
+            + self.columns.capacity() * std::mem::size_of::<Column>()
+            + self
+                .columns
+                .iter()
+                .map(|column| {
+                    column.name.capacity()
+                        + column.database_type.capacity()
+                        + column.timezone.as_ref().map_or(0, String::capacity)
+                })
+                .sum::<usize>()
     }
     fn summary(&self) -> QuerySummary {
         self.summary.clone()

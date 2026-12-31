@@ -224,11 +224,13 @@ QString EngineAdapter::cloneObjectName(const QString& source) {
     const auto bytes = source.toUtf8();
     return fromRust(clone_object_name(utf8View(bytes)));
 }
-std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& databaseType,
+std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& driver,
+                                                      const QString& databaseType,
                                                       const QString& text, QString* error) {
-    const auto typeBytes = databaseType.toUtf8();
+    const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
     const auto textBytes = text.toUtf8();
-    const auto parsed = parse_grid_edit_value_policy(utf8View(typeBytes), utf8View(textBytes));
+    const auto parsed = parse_grid_edit_value_policy(utf8View(driverBytes), utf8View(typeBytes),
+                                                     utf8View(textBytes));
     if (error)
         *error = fromRust(parsed.error);
     return parsed.valid ? std::optional<Cell>{gridCell(parsed.cell)} : std::nullopt;
@@ -262,10 +264,18 @@ ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
     cache.insert(kind, traits);
     return traits;
 }
+QString EngineAdapter::relationPhrase(const QString& driver, const QString& kind,
+                                      const QString& subtype) {
+    const auto driverBytes = driver.toUtf8(), kindBytes = kind.toUtf8(),
+               subtypeBytes = subtype.toUtf8();
+    return fromRust(
+        relation_phrase(utf8View(driverBytes), utf8View(kindBytes), utf8View(subtypeBytes)));
+}
 DriverWorkflow EngineAdapter::driverWorkflow(const QString& driver) {
     const auto bytes = driver.toUtf8();
     const auto dto = driver_workflow_policy(utf8View(bytes));
-    return {dto.inspect_after_result, dto.sql_mode_before_execution};
+    return {dto.inspect_after_result, dto.sql_mode_before_execution, fromRust(dto.columns_label),
+            dto.has_keys, dto.has_diagram};
 }
 const TransactionGuard& EngineAdapter::transactionGuard(bool transactionActive) {
     static const auto guard = [](bool active) {
@@ -778,22 +788,20 @@ const QList<CodeLabel>& EngineAdapter::copyFormats() {
     }();
     return formats;
 }
-const QList<CodeLabel>& EngineAdapter::setValueKinds() {
-    static const QList<CodeLabel> kinds = [] {
-        QList<CodeLabel> output;
-        for (const auto& option : set_value_kinds())
-            output.append({fromRust(option.code), fromRust(option.label)});
-        return output;
-    }();
-    return kinds;
+QList<CodeLabel> EngineAdapter::setValueKinds(const QString& driver) {
+    const auto bytes = driver.toUtf8();
+    QList<CodeLabel> output;
+    for (const auto& option : set_value_kinds(utf8View(bytes)))
+        output.append({fromRust(option.code), fromRust(option.label)});
+    return output;
 }
 bool EngineAdapter::gridBinaryColumn(const QString& databaseType) {
     const auto bytes = databaseType.toUtf8();
     return grid_binary_column_policy(utf8View(bytes));
 }
-QString EngineAdapter::gridTemporalKind(const QString& databaseType) {
-    const auto bytes = databaseType.toUtf8();
-    return fromRust(grid_temporal_kind_policy(utf8View(bytes)));
+QString EngineAdapter::gridTemporalKind(const QString& driver, const QString& databaseType) {
+    const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
+    return fromRust(grid_temporal_kind_policy(utf8View(driverBytes), utf8View(typeBytes)));
 }
 GridTemporalText EngineAdapter::gridTemporalText(const QString& kind, const QDateTime& picked) {
     const auto bytes = kind.toUtf8();
@@ -855,6 +863,7 @@ const ProfileTagOptions& EngineAdapter::profileTagOptions() {
                                  choices(dto.colors),
                                  choices(dto.safety_levels),
                                  choices(dto.safety_names),
+                                 choices(dto.assistant_access),
                                  fromRust(dto.labelled_environment),
                                  sessionSafety,
                                  sessionLocking,
@@ -909,10 +918,6 @@ bool EngineAdapter::systemSchemaNode(const QString& kind, const QString& name) {
 bool EngineAdapter::systemSchemasHidden(const QString& driver, bool showSystemSchemas) {
     const auto bytes = driver.toUtf8();
     return system_schemas_hidden_policy(utf8View(bytes), showSystemSchemas);
-}
-RunAllStep EngineAdapter::runAllStep(bool stopOnFirstError, bool failed) {
-    const auto step = run_all_step_policy(stopOnFirstError, failed);
-    return {step.stop, fromRust(step.message)};
 }
 bool EngineAdapter::appearanceThemeValid(const QString& theme) {
     const auto bytes = theme.toUtf8();

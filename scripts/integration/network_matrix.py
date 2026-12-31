@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "Choscordb_test1"
 KEY_PASSWORD = "fixture-key-password"
 CERTIFICATE_USER = "tls_client"
+BATCH = 6
 READY_SECONDS = 120
 MANIFEST_VARIABLE = "CHOSCORDB_NETWORK_MATRIX"
 TRUSTED_VARIABLE = "CHOSCORDB_NETWORK_MATRIX_TRUSTED"
@@ -256,6 +257,212 @@ def clickhouse_command(variant):
     ]
 
 
+def prepare_joined_certificate(files, variant):
+    if variant != "plain":
+        (files / "server.pem").write_text(
+            (files / "server.crt").read_text() + (files / "server.key").read_text()
+        )
+
+
+def mongodb_command(variant):
+    if variant == "plain":
+        return []
+    return [
+        "mongod",
+        "--tlsMode=requireTLS",
+        f"--tlsCertificateKeyFile={MOUNT}/server.pem",
+        f"--tlsCAFile={MOUNT}/ca.crt",
+        "--tlsAllowConnectionsWithoutCertificates",
+    ]
+
+
+def mongodb_ready(variant):
+    tls = "" if variant == "plain" else "--tls --tlsAllowInvalidCertificates "
+    return [
+        "bash",
+        "-c",
+        '[ "$(cat /proc/1/comm)" = mongod ] && mongosh --quiet '
+        f"{tls}-u matrix_user -p {PASSWORD} --eval 'db.runCommand({{ ping: 1 }})'",
+    ]
+
+
+def cassandra_command(variant):
+    changes = ["s/^authenticator: .*/authenticator: PasswordAuthenticator/"]
+    if variant != "plain":
+        factory = "org.apache.cassandra.security.PEMBasedSslContextFactory"
+        changes += [
+            "/^client_encryption_options:/,/keystore:/{"
+            "s/enabled: false/enabled: true/;"
+            f"s#keystore: .*#keystore: {MOUNT}/server.pem#}}",
+            "s/^client_encryption_options:/&\\n  ssl_context_factory:"
+            f"\\n    class_name: {factory}/",
+        ]
+    edits = " ".join(f"-e '{change}'" for change in changes)
+    return [
+        "bash",
+        "-c",
+        f"sed -i {edits} /etc/cassandra/cassandra.yaml && "
+        "exec docker-entrypoint.sh cassandra -f",
+    ]
+
+
+def prepare_scylla(files, variant):
+    digest = (
+        "$6$choscordb$wVSSE4ZVpqlInh382RyvvRlPkx5llw35Re/3v1f"
+        "gn5XogiLGP3W6JPgsXGRrYxNE/iPK/ux/BSbfq9p3oB/Rc0"
+    )
+    lines = [
+        "auth_superuser_name: cassandra",
+        f"auth_superuser_salted_password: '{digest}'",
+    ]
+    if variant != "plain":
+        lines += [
+            "client_encryption_options:",
+            "  enabled: true",
+            f"  certificate: {MOUNT}/server.crt",
+            f"  keyfile: {MOUNT}/server.key",
+        ]
+    (files / "scylla.yaml").write_text("\n".join(lines) + "\n")
+
+
+def scylla_command(_variant):
+    return [
+        "-c",
+        f"cat {MOUNT}/scylla.yaml >> /etc/scylla/scylla.yaml; "
+        "exec /docker-entrypoint.py --smp 1 --memory 512M --overprovisioned 1"
+        " --developer-mode 1 --authenticator PasswordAuthenticator",
+    ]
+
+
+def cqlsh(variant, script):
+    tls = "" if variant == "plain" else "SSL_VALIDATE=false "
+    ssl = "" if variant == "plain" else "--ssl "
+    login = '-u cassandra -p cassandra "$(hostname -i)"'
+    return ("bash", "-c", f"({script}) | {tls}cqlsh {ssl}{login}")
+
+
+def cql_ready(variant):
+    return cqlsh(variant, "echo 'DESCRIBE KEYSPACES;'")
+
+
+def cql_fixture(variant):
+    rows = (
+        "for i in $(seq {rows}); do echo "
+        "\"INSERT INTO fixture.{table} (i, text) VALUES ($i, '$text');\"; done; "
+    )
+    text = "text=$(head -c {size} /dev/zero | tr '\\0' x); "
+    create = (
+        "CREATE KEYSPACE fixture WITH replication = "
+        "{'class': 'NetworkTopologyStrategy', 'datacenter1': 1}; "
+        "CREATE TABLE fixture.wide (i int PRIMARY KEY, text text); "
+        "CREATE TABLE fixture.long (i int PRIMARY KEY, text text);"
+    )
+    return cqlsh(
+        variant,
+        f'echo "{create}"; '
+        + text.format(size=400)
+        + rows.format(rows=90, table="wide")
+        + text.format(size=100_000)
+        + rows.format(rows=40, table="long"),
+    )
+
+
+def influxdb_command(variant):
+    certificate = "/tmp/server.pem"
+    secure = (
+        ""
+        if variant == "plain"
+        else f"install -m 600 {MOUNT}/server.pem {certificate}; "
+        "export INFLUXDB_HTTP_HTTPS_ENABLED=true "
+        f"INFLUXDB_HTTP_HTTPS_CERTIFICATE={certificate}; "
+    )
+    return ["bash", "-c", f"{secure}exec /entrypoint.sh influxd"]
+
+
+def http_request(variant, script, user, request):
+    scheme = "http" if variant == "plain" else "https"
+    curl = "curl --insecure --silent --show-error --fail --output /dev/null"
+    login = f"--user {user}:{PASSWORD}"
+    return ("bash", "-c", f"{script}{curl} {login} {scheme}://127.0.0.1:{request}")
+
+
+def influxdb_ready(variant):
+    return http_request(variant, "", "matrix_user", "8086/query?q=SHOW+DATABASES")
+
+
+def influxdb_fixture(variant):
+    points = (
+        "text=$(head -c {size} /dev/zero | tr '\\0' x); for i in $(seq {rows}); do "
+        'echo "{name} text=\\"$text\\" $i"; done; '
+    )
+    script = (
+        f"({points.format(size=400, rows=90, name='wide')}"
+        f"{points.format(size=60_000, rows=60, name='long')}) | "
+    )
+    return http_request(
+        variant, script, "matrix_user", "8086/write?db=fixture --data-binary @-"
+    )
+
+
+def prepare_elasticsearch(files, _variant):
+    (files / "server.key").chmod(0o644)
+
+
+def elasticsearch_command(variant):
+    config = "/usr/share/elasticsearch/config"
+    setting = "xpack.security.http.ssl"
+    secure = (
+        f"exec env {setting}.enabled=false"
+        if variant == "plain"
+        else f"cp {MOUNT}/server.crt {MOUNT}/server.key {config}; "
+        f"exec env {setting}.enabled=true "
+        f"{setting}.certificate={config}/server.crt {setting}.key={config}/server.key"
+    )
+    return ["bash", "-c", f"{secure} /usr/local/bin/docker-entrypoint.sh eswrapper"]
+
+
+def elasticsearch_ready(variant):
+    return http_request(
+        variant, "", "elastic", "9200/_cluster/health?wait_for_status=yellow"
+    )
+
+
+def elasticsearch_fixture(variant):
+    documents = (
+        "text=$(head -c {size} /dev/zero | tr '\\0' x); for i in $(seq {rows}); do "
+        'printf \'{{"index":{{"_index":"{name}"}}}}\\n{{"i":%s,"text":"%s"}}\\n\' '
+        '"$i" "$text"; done; '
+    )
+    script = (
+        f"({documents.format(size=400, rows=90, name='wide')}"
+        f"{documents.format(size=60_000, rows=60, name='long')}) | "
+    )
+    return http_request(
+        variant,
+        script,
+        "elastic",
+        "9200/_bulk?refresh=true -H 'Content-Type: application/x-ndjson' --data-binary @-",
+    )
+
+
+def key_value_command(server):
+    def command(variant):
+        tls = (
+            *("--port", "0", "--tls-port", "6379", "--tls-auth-clients", "no"),
+            *("--tls-cert-file", f"{MOUNT}/server.crt"),
+            *("--tls-key-file", f"{MOUNT}/server.key"),
+            *("--tls-ca-cert-file", f"{MOUNT}/ca.crt"),
+        )
+        return [
+            server,
+            *(() if variant == "plain" else tls),
+            *("--user", "matrix_user", "on", f">{PASSWORD}", "~*", "&*", "+@all"),
+            *("--user", "default", "off"),
+        ]
+
+    return command
+
+
 def sqlserver_sql(sql):
     return (
         *("/opt/mssql-tools18/bin/sqlcmd", "-b", "-C", "-Slocalhost", "-Usa"),
@@ -424,6 +631,126 @@ PRODUCTS = (
             *("clickhouse-client", "--user", "matrix_user"),
             *("--password", PASSWORD, "--query", "SELECT 1"),
         ),
+        encrypted_sql="",
+    ),
+    Product(
+        name="mongodb",
+        requires_ssl=True,
+        driver="mongodb",
+        image="mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236",
+        port=27017,
+        user="matrix_user",
+        database="test",
+        command=mongodb_command,
+        prepare=prepare_joined_certificate,
+        variants=("ssl", "plain"),
+        environment={
+            "MONGO_INITDB_ROOT_USERNAME": "matrix_user",
+            "MONGO_INITDB_ROOT_PASSWORD": PASSWORD,
+        },
+        ready=mongodb_ready,
+        encrypted_sql="",
+    ),
+    Product(
+        name="redis",
+        requires_ssl=True,
+        driver="redis",
+        image="redis:8@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71",
+        port=6379,
+        user="matrix_user",
+        database="0",
+        command=key_value_command("redis-server"),
+        variants=("ssl", "plain"),
+        ready_log="Ready to accept connections",
+        encrypted_sql="",
+    ),
+    Product(
+        name="valkey",
+        requires_ssl=True,
+        driver="valkey",
+        image="valkey/valkey:9@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d",
+        port=6379,
+        user="matrix_user",
+        database="0",
+        command=key_value_command("valkey-server"),
+        variants=("ssl", "plain"),
+        ready_log="Ready to accept connections",
+        encrypted_sql="",
+    ),
+    Product(
+        name="cassandra",
+        requires_ssl=True,
+        driver="cassandra",
+        image="cassandra:5@sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f",
+        port=9042,
+        user="cassandra",
+        password="cassandra",
+        database="",
+        command=cassandra_command,
+        variants=("ssl", "plain"),
+        prepare=prepare_joined_certificate,
+        environment={"MAX_HEAP_SIZE": "512M", "HEAP_NEWSIZE": "100M"},
+        ready=cql_ready,
+        setup=cql_fixture,
+        encrypted_sql="",
+    ),
+    Product(
+        name="scylladb",
+        requires_ssl=True,
+        driver="scylladb",
+        image="scylladb/scylla:2026.4.2@sha256:500bee6112c49bac6d5cd23b56bbd9edc6a9f389c3f41b8910563c8565876be5",
+        port=9042,
+        user="cassandra",
+        password="cassandra",
+        database="",
+        command=scylla_command,
+        prepare=prepare_scylla,
+        variants=("ssl", "plain"),
+        options=("--entrypoint", "bash"),
+        ready=cql_ready,
+        setup=cql_fixture,
+        encrypted_sql="",
+    ),
+    Product(
+        name="influxdb",
+        requires_ssl=True,
+        driver="influxdb",
+        image="library/influxdb:1.12@sha256:1444e7fb9f73f41426cc8222ab8223382ff20f43487fa430ebbad39f0c582609",
+        port=8086,
+        user="matrix_user",
+        database="fixture",
+        command=influxdb_command,
+        variants=("ssl", "plain"),
+        prepare=prepare_joined_certificate,
+        environment={
+            "INFLUXDB_DB": "fixture",
+            "INFLUXDB_HTTP_AUTH_ENABLED": "true",
+            "INFLUXDB_ADMIN_USER": "matrix_user",
+            "INFLUXDB_ADMIN_PASSWORD": PASSWORD,
+        },
+        ready=influxdb_ready,
+        setup=influxdb_fixture,
+        encrypted_sql="",
+    ),
+    Product(
+        name="elasticsearch",
+        requires_ssl=True,
+        driver="elasticsearch",
+        image="library/elasticsearch:9.2.3@sha256:f1eee5cad02476a967aa040406c38e6e176b9eea4e0b99e997dcf8079e8ca0c2",
+        port=9200,
+        user="elastic",
+        database="",
+        command=elasticsearch_command,
+        variants=("ssl", "plain"),
+        prepare=prepare_elasticsearch,
+        environment={
+            "discovery.type": "single-node",
+            "cluster.routing.allocation.disk.threshold_enabled": "false",
+            "ES_JAVA_OPTS": "-Xms512m -Xmx512m",
+            "ELASTIC_PASSWORD": PASSWORD,
+        },
+        ready=elasticsearch_ready,
+        setup=elasticsearch_fixture,
         encrypted_sql="",
     ),
     Product(
@@ -697,6 +1024,46 @@ def run_tests(servers, certificates, ssh):
     return max(results)
 
 
+def run_batch(selected, mirror, hold):
+    with tempfile.TemporaryDirectory(prefix="choscordb-network-") as temporary:
+        directory = Path(temporary)
+        directory.chmod(0o755)
+        certificates = Certificates.create(directory)
+        servers = [
+            Server(product, variant, directory, certificates, mirror)
+            for product in selected
+            for variant in product.variants
+        ]
+        ssh = SshServer(directory)
+        try:
+            ssh.start()
+            with ThreadPoolExecutor(len(servers)) as executor:
+                started = [
+                    (server, executor.submit(server.start)) for server in servers
+                ]
+            failures = [
+                f"{server.product.name} ({server.variant}): {future.exception()}\n{server.logs()}"
+                for server, future in started
+                if future.exception()
+            ]
+            if failures:
+                raise SystemExit("\n".join(failures))
+            if hold:
+                print("The servers run until you leave this shell.", flush=True)
+                servers_for_tests = json.dumps(manifest(servers, certificates, ssh))
+                subprocess.run(
+                    [os.environ.get("SHELL", "sh")],
+                    cwd=ROOT,
+                    env=os.environ | {MANIFEST_VARIABLE: servers_for_tests},
+                )
+                return 0
+            return run_tests(servers, certificates, ssh)
+        finally:
+            ssh.remove()
+            with ThreadPoolExecutor(len(servers)) as executor:
+                list(executor.map(Server.remove, servers))
+
+
 def main():
     names = [product.name for product in PRODUCTS]
     parser = argparse.ArgumentParser(
@@ -717,43 +1084,11 @@ def main():
         if not shutil.which(tool):
             raise SystemExit(f"{tool} is required")
     selected = [p for p in PRODUCTS if p.name in (arguments.products or names)]
-    with tempfile.TemporaryDirectory(prefix="choscordb-network-") as temporary:
-        directory = Path(temporary)
-        directory.chmod(0o755)
-        certificates = Certificates.create(directory)
-        servers = [
-            Server(product, variant, directory, certificates, arguments.mirror)
-            for product in selected
-            for variant in product.variants
-        ]
-        ssh = SshServer(directory)
-        try:
-            ssh.start()
-            with ThreadPoolExecutor(len(servers)) as executor:
-                started = [
-                    (server, executor.submit(server.start)) for server in servers
-                ]
-            failures = [
-                f"{server.product.name} ({server.variant}): {future.exception()}\n{server.logs()}"
-                for server, future in started
-                if future.exception()
-            ]
-            if failures:
-                raise SystemExit("\n".join(failures))
-            if arguments.hold:
-                print("The servers run until you leave this shell.", flush=True)
-                servers_for_tests = json.dumps(manifest(servers, certificates, ssh))
-                subprocess.run(
-                    [os.environ.get("SHELL", "sh")],
-                    cwd=ROOT,
-                    env=os.environ | {MANIFEST_VARIABLE: servers_for_tests},
-                )
-                return 0
-            return run_tests(servers, certificates, ssh)
-        finally:
-            ssh.remove()
-            with ThreadPoolExecutor(len(servers)) as executor:
-                list(executor.map(Server.remove, servers))
+    size = len(selected) if arguments.hold else BATCH
+    return max(
+        run_batch(selected[start : start + size], arguments.mirror, arguments.hold)
+        for start in range(0, len(selected), size)
+    )
 
 
 if __name__ == "__main__":

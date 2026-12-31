@@ -1,8 +1,8 @@
 use crate::csv_fields::{CsvField, CsvRecord, MarkedCsv, csv_record};
 use choscordb_driver_api::{
     DriverError, EditStatement, EditTarget, ErrorKind, GridEditDriver, ImportColumn,
-    ImportConflict, ObjectId, RowImportError, create_import_table_sql, drop_import_table_sql,
-    import_text_type, inserts_allowed, row_import_sql, row_import_statement,
+    ImportConflict, NosqlEngine, ObjectId, RowImportError, create_import_table_sql,
+    drop_import_table_sql, import_text_type, inserts_allowed, row_import_sql, row_import_statement,
 };
 use serde::de::{
     Deserialize, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor,
@@ -695,12 +695,26 @@ fn plain_table(kind: &str, relation_subtype: &str) -> bool {
     kind == "table" && relation_subtype.is_empty()
 }
 
-pub fn table_import_unavailable(kind: &str, relation_subtype: &str) -> Option<&'static str> {
-    (!plain_table(kind, relation_subtype)).then_some("Only tables can receive imported rows.")
+pub fn table_import_unavailable(
+    driver: &str,
+    kind: &str,
+    relation_subtype: &str,
+) -> Option<&'static str> {
+    if !plain_table(kind, relation_subtype) {
+        return Some("Only tables can receive imported rows.");
+    }
+    NosqlEngine::from_id(driver).map(|_| "Importing rows is not available for this database.")
 }
 
-pub fn structure_edit_unavailable(kind: &str, relation_subtype: &str) -> Option<&'static str> {
-    (!plain_table(kind, relation_subtype)).then_some("Only tables have a structure to edit.")
+pub fn structure_edit_unavailable(
+    driver: &str,
+    kind: &str,
+    relation_subtype: &str,
+) -> Option<&'static str> {
+    if !plain_table(kind, relation_subtype) {
+        return Some("Only tables have a structure to edit.");
+    }
+    NosqlEngine::from_id(driver).map(|_| "Structure editing is not available for this database.")
 }
 
 pub fn import_failure_row(error: &DriverError) -> Option<u64> {

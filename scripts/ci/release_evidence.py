@@ -9,6 +9,12 @@ import sys
 MAIN_WORKFLOWS = (
     "ci.yml",
     "clickhouse-integration.yml",
+    "mongodb-integration.yml",
+    "redis-integration.yml",
+    "cassandra-integration.yml",
+    "influxdb-integration.yml",
+    "elasticsearch-integration.yml",
+    "dynamodb-integration.yml",
     "codeql.yml",
     "compatible-servers-integration.yml",
     "coverage.yml",

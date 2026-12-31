@@ -1,0 +1,16 @@
+[package]
+name = "choscordb-driver-redis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lints]
+workspace = true
+[dependencies]
+choscordb-driver-api = { path = "../driver-api" }
+choscordb-nosql = { path = "../nosql" }
+choscordb-sql-language = { path = "../sql-language" }
+async-trait = "0.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-util", "rt", "time"] }
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }

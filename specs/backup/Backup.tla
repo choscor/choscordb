@@ -2,10 +2,12 @@
 EXTENDS Naturals, FiniteSets, TLC
 
 Safety == [RestoreUndone |-> "Undone", RestoreOneTransaction |-> "OneTransaction",
-           RestoreInPlace |-> "InPlace", CopyThenRestoreUndone |-> "Undone",
+           RestoreInPlace |-> "InPlace", RestoreRemoved |-> "Removed",
+           CopyThenRestoreUndone |-> "Undone", CopyThenRestoreRemoved |-> "Removed",
            CopyThenRestoreOneTransaction |-> "OneTransaction", CopyThenRestoreInPlace |-> "InPlace"]
 Restores == DOMAIN Safety
-Copies == {"CopyThenRestoreUndone", "CopyThenRestoreOneTransaction", "CopyThenRestoreInPlace"}
+Copies == {"CopyThenRestoreUndone", "CopyThenRestoreOneTransaction", "CopyThenRestoreInPlace",
+           "CopyThenRestoreRemoved"}
 Jobs == {"Backup"} \cup Restores
 Writers == {"Backup"} \cup Copies
 States == {"Ready", "Writing", "Publishing", "Restoring", "Finished", "Unchanged", "AllOrNone", "Partial"}
@@ -18,6 +20,7 @@ AfterFailure(safety, e) ==
     CASE safety = "InPlace" -> "Partial"
       [] safety = "OneTransaction" -> "AllOrNone"
       [] safety = "Undone" -> IF e = "Lost" THEN "AllOrNone" ELSE "Unchanged"
+      [] safety = "Removed" -> IF e = "Lost" THEN "Partial" ELSE "Unchanged"
 Step(j, s, e) ==
     CASE s = "Ready" /\ e = "Start" -> IF j \in Writers THEN "Writing" ELSE "Restoring"
       [] j \in Writers /\ s = "Writing" /\ e = "Done" -> "Publishing"
@@ -49,7 +52,8 @@ Init ==
 
 Fire(e) == Allowed(job, state, e) /\ state' = Step(job, state, e)
 Stops(e) == e = "Refused" \/ (e = "Stopped" /\ cancelled) \/ e = "Lost"
-InPlace == Safety[job] = "InPlace"
+Direct == Safety[job] \in {"InPlace", "Removed"}
+Removes(e) == Safety[job] = "Removed" /\ e # "Lost"
 
 Start ==
     /\ state = "Ready" /\ Fire("Start")
@@ -82,11 +86,11 @@ FailPublishing ==
 
 ApplyPart ==
     /\ state = "Restoring" /\ changing = "None" /\ changing' = "Part"
-    /\ database' = IF InPlace THEN "Part" ELSE database
+    /\ database' = IF Direct THEN "Part" ELSE database
     /\ UNCHANGED <<job, state, chosen, temporary, cancelled>>
 ApplyRest ==
     /\ state = "Restoring" /\ changing = "Part" /\ changing' = "All"
-    /\ database' = IF InPlace THEN "After" ELSE database
+    /\ database' = IF Direct THEN "After" ELSE database
     /\ UNCHANGED <<job, state, chosen, temporary, cancelled>>
 EndRestore ==
     /\ state = "Restoring" /\ changing = "All" /\ Fire("Done")
@@ -97,7 +101,8 @@ FailRestore ==
     /\ \E e \in Failures :
         /\ Stops(e) /\ Fire(e)
         /\ database' \in
-            IF ~InPlace /\ changing = "All" /\ (Safety[job] = "OneTransaction" \/ e = "Lost")
+            IF Removes(e) THEN {"Before"}
+            ELSE IF ~Direct /\ changing = "All" /\ (Safety[job] = "OneTransaction" \/ e = "Lost")
             THEN {"Before", "After"} ELSE {database}
     /\ chosen' = IF state' = "Unchanged" THEN "None" ELSE chosen
     /\ UNCHANGED <<job, temporary, changing, cancelled>>

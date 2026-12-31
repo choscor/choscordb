@@ -57,6 +57,37 @@ class ConnectionSafetyTest : public QObject {
     }
 
   private slots:
+    void assistantQuestionDefaultsToNotRunningAndClosesWithItsCaller() {
+        choscordb::MainWindow window;
+        window.show();
+        auto* adapter = window.findChild<choscordb::QueryWorkspace*>()->adapter();
+        const auto open = [&window] {
+            return window.findChild<QPushButton*>("assistantQuestionApply");
+        };
+        const choscordb::AssistantQuestion question{
+            7, "Let the assistant change Shop?", "Environment: Production.", "DELETE FROM orders"};
+        emit adapter->assistantAsked(question);
+        QTRY_VERIFY(open() && open()->isVisible());
+        auto* stop = window.findChild<QPushButton*>("assistantQuestionCancel");
+        QVERIFY(stop && stop->isDefault());
+        QTRY_VERIFY(stop->hasFocus());
+        auto* review = window.findChild<QWidget*>("assistantQuestionReview");
+        QVERIFY(review->property("plainText").toString().contains("DELETE FROM orders"));
+        review->setFocus();
+        QSignalSpy approved(open(), &QPushButton::clicked);
+        QTest::keyClick(review, Qt::Key_Return);
+        QTRY_VERIFY(!open());
+        QCOMPARE(approved.count(), 0);
+        emit adapter->assistantAsked(question);
+        QTRY_VERIFY(open() && open()->isVisible());
+        emit adapter->assistantQuestionClosed(6);
+        QCoreApplication::processEvents();
+        QVERIFY(open() && open()->isVisible());
+        emit adapter->assistantQuestionClosed(7);
+        QTRY_VERIFY(!open());
+        QCOMPARE(toastMessage(&window),
+                 QString("Warning. The assistant's question closed. The statement did not run."));
+    }
     void readOnlyRejectsWritesAndShowsTheTag() {
         choscordb::MainWindow window;
         auto* editor = connect(window, normalized(profile("production", "read_only")));

@@ -126,7 +126,7 @@ void ModernUiTest::resultFooterTracksOperationOutcome() {
     QCOMPARE(footer->palette().color(QPalette::Window),
              choscordb::design::composite(theme->resolvedTheme().colors.dangerTint,
                                           theme->resolvedTheme().colors.base));
-    QTRY_VERIFY(summary->toolTip().contains("Failed. Correct the SQL and run it again."));
+    QTRY_VERIFY(summary->toolTip().contains("Failed. Correct the statement and run it again."));
     QVERIFY(!summary->toolTip().contains("nowhere"));
     QVERIFY(window.findChild<QPlainTextEdit*>("queryMessages")->toPlainText().contains("nowhere"));
 
@@ -559,4 +559,53 @@ void ModernUiTest::embeddedDataFailureRemainsVisibleAfterDisconnectCleanup() {
                 .contains("Data connection closed"));
     QVERIFY(!explorer->findChild<QPushButton*>("objectDataNext")->isEnabled());
     QVERIFY(explorer->findChild<QAction*>("objectReconnect")->isEnabled());
+}
+
+void ModernUiTest::pageButtonsKeepTheKeyboardFocusWhilePagesLoad() {
+    choscordb::MainWindow window;
+    window.show();
+    window.activateWindow();
+    window.findChild<QAction*>("newQuery")->trigger();
+    auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+    auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+    auto* run = window.findChild<QAction*>("runStatement");
+    workspace->connectSqlite(":memory:");
+    QTRY_VERIFY(run->isEnabled());
+    auto* editor = qobject_cast<choscordb::SqlEditor*>(tabs->currentWidget());
+    editor->setText("CREATE TABLE records AS WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 "
+                    "FROM n WHERE x<2300) SELECT x FROM n");
+    run->trigger();
+    QTRY_VERIFY(queryCompleted(workspace->executionState()) && run->isEnabled());
+    editor->setText("SELECT x FROM records");
+    run->trigger();
+    const auto pagesKeepFocus = [](const QWidget& root, const QString& nextName,
+                                   const QString& previousName, const QString& footerName) {
+        auto* next = root.findChild<QPushButton*>(nextName);
+        auto* previous = root.findChild<QPushButton*>(previousName);
+        auto* footer = root.findChild<QWidget*>(footerName);
+        QVERIFY(next && previous && footer);
+        QTRY_VERIFY(next->isEnabled());
+        next->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(next->hasFocus());
+        QTest::keyClick(next, Qt::Key_Space);
+        QVERIFY(footer->hasFocus());
+        QTest::keyClick(footer, Qt::Key_Space);
+        QVERIFY(footer->hasFocus());
+        QTRY_VERIFY(next->hasFocus());
+        QVERIFY(previous->isEnabled());
+        QTest::keyClick(next, Qt::Key_Space);
+        QTRY_VERIFY(previous->isEnabled());
+        QVERIFY(!next->isEnabled());
+        QVERIFY(footer->hasFocus());
+        QVERIFY(!QApplication::activePopupWidget());
+    };
+    pagesKeepFocus(window, "nextPage", "previousPage", "sqlResultFooter");
+    if (QTest::currentTestFailed())
+        return;
+    emit window.objectContextSelected(*workspace->selectedConnection(), R"(["main","records"])",
+                                      "main.records", "table");
+    auto* object = qobject_cast<choscordb::ObjectExplorer*>(tabs->currentWidget());
+    QVERIFY(object);
+    object->selectPane(5);
+    pagesKeepFocus(*object, "objectDataNext", "objectDataPrevious", "objectDataFooter");
 }

@@ -324,7 +324,7 @@ void Button::paintEvent(QPaintEvent*) {
     } else
         painter.fillPath(innerPath, background);
     if (state.testFlag(QStyle::State_HasFocus)) {
-        const qreal width = focusSpec().ringWidth;
+        const qreal width = pixelFrame(painter, rect(), focusSpec().ringWidth).line;
         painter.setPen(QPen(emphasized ? emphasis.ring : colors.brand, width));
         painter.setBrush(Qt::NoBrush);
         const qreal inset = width / 2;

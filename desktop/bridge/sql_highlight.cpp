@@ -3,10 +3,11 @@
 
 namespace choscordb {
 
-std::vector<SqlHighlightSpan> sqlHighlightSpans(const QString& sql) {
-    const auto bytes = sql.toUtf8();
+std::vector<SqlHighlightSpan> sqlHighlightSpans(const QString& sql, const QString& driver) {
+    const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8();
     std::vector<SqlHighlightSpan> spans;
-    for (const auto& span : sql_highlight_spans(bridge_detail::utf8View(bytes))) {
+    for (const auto& span : sql_highlight_spans(bridge_detail::utf8View(bytes),
+                                                bridge_detail::utf8View(driverBytes))) {
         SqlHighlight kind = SqlHighlight::Keyword;
         switch (span.kind) {
         case SqlHighlightKind::Keyword:

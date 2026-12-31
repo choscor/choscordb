@@ -9,6 +9,11 @@
 #include <QSortFilterProxyModel>
 #include <QTreeView>
 #include <QtTest>
+static choscordb::SqlTemplateResult generated(const QString& kind, const QString& qualified,
+                                              const QStringList& columns = {},
+                                              const QString& driver = QStringLiteral("postgres")) {
+    return choscordb::SqlTemplateService::generate(kind, qualified, columns, true, driver);
+}
 class NavigatorSqlTest : public QObject {
     Q_OBJECT
   private slots:
@@ -425,31 +430,68 @@ class NavigatorSqlTest : public QObject {
         QCOMPARE(requested.count(), 1);
     }
     void templatesPreserveQuotedUnicodeAndRejectInvalidInput() {
-        const auto select = choscordb::SqlTemplateService::generate(
-            "select", QString::fromUtf8("\"模式.a\".\"Ta\"\"ble\""));
+        const auto select = generated("select", QString::fromUtf8("\"模式.a\".\"Ta\"\"ble\""));
         QVERIFY(select.valid);
         QCOMPARE(select.sql, QString::fromUtf8("SELECT * FROM \"模式.a\".\"Ta\"\"ble\";"));
-        QVERIFY(!choscordb::SqlTemplateService::generate("select", QString(QChar(0xd800))).valid);
-        QVERIFY(!choscordb::SqlTemplateService::generate("select", "table; DROP TABLE t").valid);
-        const auto insert = choscordb::SqlTemplateService::generate("insert", "\"t\"", {"a.b"});
+        QVERIFY(!generated("select", QString(QChar(0xd800))).valid);
+        QVERIFY(!generated("select", "table; DROP TABLE t").valid);
+        const auto insert = generated("insert", "\"t\"", {"a.b"});
         QVERIFY(insert.valid);
         QVERIFY(insert.sql.startsWith("-- Replace numbered placeholders"));
         QVERIFY(insert.sql.contains("(\"a.b\") VALUES ($1);"));
-        const auto update = choscordb::SqlTemplateService::generate("update", "\"t\"", {"a.b"});
+        const auto update = generated("update", "\"t\"", {"a.b"});
         QVERIFY(update.valid);
         QVERIFY(update.sql.contains("WHERE /* predicate */;"));
-        const auto remove = choscordb::SqlTemplateService::generate("delete", "\"t\"");
+        const auto remove = generated("delete", "\"t\"");
         QVERIFY(remove.valid);
         QCOMPARE(remove.sql, QString("DELETE FROM \"t\" WHERE /* predicate */;"));
-        const auto defaults = choscordb::SqlTemplateService::generate("insert", "\"t\"");
+        const auto defaults = generated("insert", "\"t\"");
         QVERIFY(defaults.valid);
         QCOMPARE(defaults.sql, QString("INSERT INTO \"t\" DEFAULT VALUES;"));
-        QVERIFY(!choscordb::SqlTemplateService::generate(
-                     "select", QString(qsizetype(1024 * 1024 / 3 + 1), QChar(0x4e00)))
-                     .valid);
-        QVERIFY(
-            !choscordb::SqlTemplateService::generate("insert", "\"t\"", {QString(QChar(0xd800))})
-                 .valid);
+        QVERIFY(!generated("select", QString(qsizetype(1024 * 1024 / 3 + 1), QChar(0x4e00))).valid);
+        QVERIFY(!generated("insert", "\"t\"", {QString(QChar(0xd800))}).valid);
+    }
+    void templatesFollowTheLanguageOfTheDatabase() {
+        const auto select = generated("select", R"("shop"."orders")", {}, "mongodb");
+        QVERIFY2(select.valid, qPrintable(select.error));
+        QVERIFY2(select.sql.contains("find("), qPrintable(select.sql));
+        QVERIFY(!select.sql.contains("SELECT"));
+    }
+    void documentDatabasesOfferOnlyTheActionsTheySupport() {
+        choscordb::EngineAdapter engine;
+        QTreeView tree;
+        choscordb::FilterField filter;
+        choscordb::NavigatorController controller(&engine, &tree, &filter);
+        controller.setDriverResolver([](quint64) { return QStringLiteral("mongodb"); });
+        auto* model = controller.model();
+        QObject::disconnect(model, &choscordb::NavigatorModel::childrenRequested, &engine,
+                            &choscordb::EngineAdapter::loadMetadata);
+        QSignalSpy requested(model, &choscordb::NavigatorModel::childrenRequested);
+        QVERIFY(model->addConnection(9, "fixture"));
+        const auto root = model->index(0, 0);
+        model->fetchMore(root);
+        QTRY_COMPARE(requested.count(), 1);
+        QVERIFY(model->applyChildren(
+            9, {}, requested.last().at(2).toULongLong(),
+            {{"mongodb:schema:shop", "shop", "\"shop\"", "schema", true},
+             {"mongodb:table:shop:orders", "orders", "\"shop\".\"orders\"", "table", false}}));
+        QMenu databaseMenu;
+        controller.populateContextMenu(&databaseMenu, model->index(0, 0, root));
+        for (const auto* absent : {"showSchemaDiagram", "importNewTable", "designNewTable"})
+            QVERIFY2(!databaseMenu.findChild<QAction*>(absent), absent);
+        QMenu menu;
+        controller.populateContextMenu(&menu, model->index(1, 0, root));
+        QVERIFY(!menu.findChild<QAction*>("showSchemaDiagram"));
+        for (const auto* offered :
+             {"dropObject", "renameObject", "truncateObject", "exportObject"}) {
+            auto* action = menu.findChild<QAction*>(offered);
+            QVERIFY2(action && action->isEnabled(), offered);
+        }
+        for (const auto* refused : {"cloneObject", "importObject", "editStructure"}) {
+            auto* action = menu.findChild<QAction*>(refused);
+            QVERIFY2(action && !action->isEnabled(), refused);
+            QVERIFY2(action->toolTip().endsWith("."), qPrintable(action->toolTip()));
+        }
     }
     void menuUsesLoadedColumnsAndRejectsRefreshAndRemoval() {
         choscordb::EngineAdapter engine;

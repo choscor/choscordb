@@ -18,8 +18,12 @@ pub use deferred_assembler::{
 };
 pub use event_forwarder::EVENT_DRAIN_BUDGET;
 pub use fault::internal_fault_fixture;
+mod data_file;
 mod diagnostics;
 mod document_io;
+pub use data_file::{
+    data_file, data_file_path, data_file_patterns, data_file_supported, unsaved_profile_name,
+};
 mod driver_engine;
 pub use driver_engine::{driver_engine_cancel, driver_engine_download, driver_engine_status};
 mod edit_value;
@@ -37,7 +41,11 @@ pub use related_rows::{
     RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
 };
 mod row_panel;
+mod run_all;
 pub use row_panel::{RustRowPanel, row_panel_new, row_panel_step};
+pub use run_all::{
+    RustRunAll, run_all_active, run_all_can_stop, run_all_new, run_all_report, run_all_start,
+};
 mod workspace_recovery;
 pub use workspace_recovery::{
     RustWorkspaceRecovery, workspace_recovery_new, workspace_recovery_status,
@@ -96,7 +104,9 @@ pub use table_import::{
 mod query_plan;
 pub use query_plan::{measure_plan, plan_measure_offer, stop_plan};
 mod sql_edit;
-pub use sql_edit::{row_limit_choices, sql_apply_row_limit, sql_format_edit, sql_toggle_comment};
+pub use sql_edit::{
+    row_limit_choices, script_keywords, sql_apply_row_limit, sql_format_edit, sql_toggle_comment,
+};
 mod screen_state;
 pub use screen_state::{
     change_count_text, export_presentation, export_transition, grid_edit_note,
@@ -154,9 +164,14 @@ mod result_columns;
 pub use result_columns::{
     result_column_toggle, result_columns_context, result_columns_get, result_columns_set,
 };
+mod assistant;
+pub use assistant::{
+    assistant_answer, assistant_exit_code, assistant_preferences_get, assistant_preferences_set,
+    assistant_setup,
+};
 mod query_preferences;
 pub use query_preferences::{
-    query_preference_limits, query_preferences_get, query_preferences_set, run_all_step_policy,
+    query_preference_limits, query_preferences_get, query_preferences_set,
 };
 mod templates;
 pub use templates::*;
@@ -169,6 +184,7 @@ pub use pins::{
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
 mod profile_folders;
+mod profile_import;
 mod profile_url;
 mod recovery;
 mod saved_sql;
@@ -184,6 +200,10 @@ pub use preferences::*;
 pub use profile_folders::{
     profile_folder_collapse, profile_folder_delete, profile_folder_move, profile_folder_name_error,
     profile_folder_save,
+};
+pub use profile_import::{
+    OpenedConnectionImport, connection_import_read, connection_import_shown,
+    connection_import_sources, profile_import, profile_import_undo,
 };
 pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
@@ -244,6 +264,9 @@ pub use update::{
     text(
         change_count_text,
         clone_object_name,
+        data_file_path,
+        data_file_patterns,
+        unsaved_profile_name,
         diagnostics_export_destination,
         diagnostics_folder_path,
         failure_text,
@@ -257,6 +280,7 @@ pub use update::{
         real_text,
         recovery_document_id,
         recovery_hint_text,
+        relation_phrase,
         result_columns_context,
         result_export_dialect,
         saved_sql_root,
@@ -494,6 +518,7 @@ pub mod ffi {
     enum GatedJobDto {
         Backup,
         Restore,
+        RestoreNew,
         Migration,
         SqlFile,
     }
@@ -612,6 +637,8 @@ pub mod ffi {
         options: Vec<BackupOptionDto>,
         unavailable: String,
         uses_tool: bool,
+        only_adds: bool,
+        notes: Vec<String>,
     }
     struct BackupRequestDto {
         restore: bool,
@@ -728,6 +755,7 @@ pub mod ffi {
         environment_label: String,
         color: String,
         safety: String,
+        assistant: String,
         tone: String,
         tag_label: String,
         chip_label: String,
@@ -738,6 +766,28 @@ pub mod ffi {
         id: String,
         name: String,
         collapsed: bool,
+    }
+    #[derive(Default)]
+    struct ConnectionImportSourceDto {
+        title: String,
+        path: String,
+    }
+    #[derive(Clone, Default)]
+    struct ConnectionImportRowDto {
+        name: String,
+        driver: String,
+        address: String,
+        folder: String,
+        status: String,
+        available: bool,
+        selected: bool,
+    }
+    #[derive(Clone, Default)]
+    struct ConnectionImportDto {
+        rows: Vec<ConnectionImportRowDto>,
+        notes: String,
+        error: String,
+        has_passwords: bool,
     }
     #[derive(Default)]
     struct ProfileUrlDto {
@@ -757,6 +807,7 @@ pub mod ffi {
         colors: Vec<ProfileChoiceDto>,
         safety_levels: Vec<ProfileChoiceDto>,
         safety_names: Vec<ProfileChoiceDto>,
+        assistant_access: Vec<ProfileChoiceDto>,
         labelled_environment: String,
         session_safety: Vec<SessionSafetyDto>,
         max_environment_label_bytes: u32,
@@ -923,6 +974,16 @@ pub mod ffi {
     struct DriverWorkflowDto {
         inspect_after_result: bool,
         sql_mode_before_execution: bool,
+        columns_label: String,
+        has_keys: bool,
+        has_diagram: bool,
+    }
+    #[derive(Debug)]
+    struct DriverEntryDto {
+        id: String,
+        label: String,
+        group: String,
+        initial: bool,
     }
     #[derive(Debug)]
     enum QuickSearchDestinationKind {
@@ -1566,9 +1627,31 @@ pub mod ffi {
         max_connection_timeout_seconds: u32,
         default_stop_on_first_error: bool,
     }
-    #[derive(Default)]
+    enum RunAllEventDto {
+        MoreRows,
+        NextResult,
+        Succeeded,
+        Failed,
+        StopRequested,
+        Interrupted,
+    }
+    enum RunAllEffectDto {
+        None,
+        Submit,
+        ReadRest,
+        OpenNextResult,
+        End,
+        EndEarly,
+        Refused,
+    }
+    struct RunAllStatementDto {
+        sql: String,
+        label: String,
+    }
     struct RunAllStepDto {
-        stop: bool,
+        effect: RunAllEffectDto,
+        sql: String,
+        label: String,
         message: String,
     }
     #[derive(Default)]
@@ -1645,12 +1728,26 @@ pub mod ffi {
         id: String,
         has_profile: bool,
         profile_id: String,
+        profile_name: String,
         sql: String,
         timestamp: i64,
         duration_ms: u64,
         status: String,
         has_row_count: bool,
         row_count: u64,
+        assistant: bool,
+    }
+    #[derive(Default)]
+    struct AssistantQuestionDto {
+        question: u64,
+        title: String,
+        reason: String,
+        sql: String,
+    }
+    #[derive(Default)]
+    struct AssistantSetupDto {
+        claude_code: String,
+        configuration: String,
     }
     #[derive(Default)]
     struct HistoryPolicyDto {
@@ -1763,6 +1860,8 @@ pub mod ffi {
         profile_id: String,
         profiles: Vec<ProfileDto>,
         profile_folders: Vec<ProfileFolderDto>,
+        imported_profiles: Vec<String>,
+        imported_folders: Vec<String>,
         documents: Vec<EditorDocumentDto>,
         workspace_tabs: Vec<WorkspaceTabDto>,
         active_tab: u32,
@@ -1772,6 +1871,8 @@ pub mod ffi {
         history_policy: HistoryPolicyDto,
         editor_preferences: EditorPreferencesDto,
         query_preferences: QueryPreferencesDto,
+        assistant_enabled: bool,
+        assistant_question: AssistantQuestionDto,
         result_columns_context: String,
         hidden_columns: Vec<String>,
         databases: Vec<CodeLabelDto>,
@@ -2259,6 +2360,13 @@ pub mod ffi {
         accept: String,
     }
     #[derive(Default)]
+    struct DataFileDto {
+        profile: ProfileDto,
+        object: String,
+        label: String,
+        error: String,
+    }
+    #[derive(Default)]
     struct ProfileDatabaseDto {
         valid: bool,
         profile: ProfileDto,
@@ -2507,9 +2615,9 @@ pub mod ffi {
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
         fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
-        fn set_value_kinds() -> Vec<CodeLabelDto>;
+        fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
-        fn grid_temporal_kind_policy(database_type: &str) -> String;
+        fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
         fn grid_temporal_text_policy(kind: &str, picked: GridDateTimeDto) -> GridTemporalTextDto;
         fn grid_set_value_policy(request: GridSetValueRequestDto) -> GridSetValueDto;
         fn grid_paste_plan(
@@ -2534,7 +2642,11 @@ pub mod ffi {
             target_column: &str,
             value: CellDto,
         ) -> ForeignKeyPredicateDto;
-        fn parse_grid_edit_value_policy(database_type: &str, text: &str) -> ParsedGridEditValueDto;
+        fn parse_grid_edit_value_policy(
+            driver: &str,
+            database_type: &str,
+            text: &str,
+        ) -> ParsedGridEditValueDto;
         fn real_text(value: f64) -> String;
         fn navigator_object_visible_policy(
             driver: &str,
@@ -2737,6 +2849,7 @@ pub mod ffi {
             qualified: &str,
             columns: Vec<String>,
             columns_loaded: bool,
+            driver: &str,
         ) -> SqlTemplateResultDto;
         fn object_kind_traits_policy(kind: &str) -> ObjectKindTraitsDto;
         fn sql_template_unavailable_reason(
@@ -2747,7 +2860,10 @@ pub mod ffi {
         fn sidebar_child_visible_policy(parent_kind: &str, kind: &str) -> bool;
         fn relation_subtype_history_policy(relation_subtype: &str) -> bool;
         fn navigator_search_budget() -> NavigatorSearchBudgetDto;
+        fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String;
         fn driver_workflow_policy(driver: &str) -> DriverWorkflowDto;
+        fn driver_entries() -> Vec<DriverEntryDto>;
+        fn script_keywords(driver: &str) -> Vec<String>;
         fn transaction_guard_policy(transaction_active: bool) -> TransactionGuardDto;
         fn row_status_policy(cause: RowStatusCauseDto, detail: &str) -> RowStatusDto;
         fn panel_notice_milliseconds() -> u32;
@@ -2865,8 +2981,8 @@ pub mod ffi {
             cursor: u64,
             requested: bool,
         ) -> CompletionReplyDto;
-        fn sql_keyword_completions(prefix: &str) -> Vec<String>;
-        fn sql_highlight_spans(sql: &str) -> Vec<SqlHighlightSpanDto>;
+        fn sql_keyword_completions(prefix: &str, driver: &str) -> Vec<String>;
+        fn sql_highlight_spans(sql: &str, driver: &str) -> Vec<SqlHighlightSpanDto>;
         fn text_find(
             source: &str,
             needle: &str,
@@ -2920,7 +3036,19 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn query_preference_limits() -> QueryPreferenceLimitsDto;
-        fn run_all_step_policy(stop_on_first_error: bool, failed: bool) -> RunAllStepDto;
+        type RustRunAll;
+        fn run_all_new() -> Box<RustRunAll>;
+        fn run_all_active(run: &RustRunAll) -> bool;
+        fn run_all_can_stop(run: &RustRunAll) -> bool;
+        fn run_all_start(
+            run: &mut RustRunAll,
+            statements: Vec<RunAllStatementDto>,
+        ) -> RunAllStepDto;
+        fn run_all_report(
+            run: &mut RustRunAll,
+            reported: RunAllEventDto,
+            stop_on_error: bool,
+        ) -> RunAllStepDto;
         fn appearance_layout_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn appearance_layout_set(
             engine: &mut BridgeEngine,
@@ -2942,6 +3070,15 @@ pub mod ffi {
             hidden: Vec<String>,
             token: u64,
         ) -> Submit;
+        fn assistant_exit_code(platform_default: &str) -> i32;
+        fn assistant_setup(program: &str) -> AssistantSetupDto;
+        fn assistant_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
+        fn assistant_preferences_set(
+            engine: &mut BridgeEngine,
+            enabled: bool,
+            token: u64,
+        ) -> Submit;
+        fn assistant_answer(engine: &mut BridgeEngine, question: u64, approve: bool) -> bool;
         fn query_preferences_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn query_preferences_set(
             engine: &mut BridgeEngine,
@@ -2996,6 +3133,26 @@ pub mod ffi {
             engine: &mut BridgeEngine,
             profile: &str,
             folder: &str,
+            token: u64,
+        ) -> Submit;
+        type OpenedConnectionImport;
+        fn connection_import_sources() -> Vec<ConnectionImportSourceDto>;
+        fn connection_import_read(
+            path: &str,
+            saved: Vec<ProfileDto>,
+        ) -> Box<OpenedConnectionImport>;
+        fn connection_import_shown(import: &OpenedConnectionImport) -> ConnectionImportDto;
+        fn profile_import(
+            engine: &mut BridgeEngine,
+            import: &OpenedConnectionImport,
+            rows: Vec<u32>,
+            passwords: bool,
+            token: u64,
+        ) -> Submit;
+        fn profile_import_undo(
+            engine: &mut BridgeEngine,
+            profiles: Vec<String>,
+            folders: Vec<String>,
             token: u64,
         ) -> Submit;
         fn profile_url_detected(text: &str) -> bool;
@@ -3247,7 +3404,7 @@ pub mod ffi {
             sql_mode: &str,
         ) -> StatementPlanDto;
         fn create_templates() -> Vec<CodeLabelDto>;
-        fn create_template_parent_policy(parent_kind: &str) -> bool;
+        fn create_template_parent_policy(driver: &str, parent_kind: &str) -> bool;
         fn create_template_unavailable_reason(object: &str, driver: &str) -> String;
         fn create_template_policy(
             object: &str,
@@ -3257,6 +3414,11 @@ pub mod ffi {
         ) -> SqlTemplateResultDto;
         fn list_databases(engine: &mut BridgeEngine, connection: u64, request_token: u64)
         -> Submit;
+        fn data_file(path: &str) -> DataFileDto;
+        fn data_file_path(profile_id: &str) -> String;
+        fn data_file_supported(path: &str) -> bool;
+        fn data_file_patterns() -> String;
+        fn unsaved_profile_name(profile_id: &str) -> String;
         fn profile_with_database(profile: ProfileDto, target: &str) -> ProfileDatabaseDto;
         fn object_ddl_request(
             engine: &mut BridgeEngine,
@@ -3266,6 +3428,7 @@ pub mod ffi {
         ) -> Submit;
         fn fetch_page(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn fetch_page_at(engine: &mut BridgeEngine, query: u64, index: u64) -> Submit;
+        fn read_remaining_rows(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn apply_result_view(
             engine: &mut BridgeEngine,
             query: u64,
@@ -3311,8 +3474,13 @@ pub mod ffi {
             connection: u64,
             request: &TableExportRequestDto,
         ) -> Submit;
-        fn table_import_unavailable_reason(kind: &str, relation_subtype: &str) -> String;
-        fn structure_unavailable_reason(kind: &str, relation_subtype: &str) -> String;
+        fn table_import_unavailable_reason(
+            driver: &str,
+            kind: &str,
+            relation_subtype: &str,
+        ) -> String;
+        fn structure_unavailable_reason(driver: &str, kind: &str, relation_subtype: &str)
+        -> String;
         fn structure_change_kinds(driver: &str, new_table: bool) -> Vec<StructureChangeKindDto>;
         fn structure_types(driver: &str) -> Vec<String>;
         fn structure_plan(
@@ -3459,6 +3627,7 @@ pub mod ffi {
             selection_start: u64,
             selection_end: u64,
             block: bool,
+            driver: &str,
         ) -> SqlTextEditDto;
         fn sql_execution_range(
             sql: &str,
@@ -3522,6 +3691,14 @@ pub(crate) fn drivers(
         Arc::new(choscordb_driver_mssql::SqlServerDriver),
         Arc::new(engines.duckdb_driver()),
         Arc::new(choscordb_driver_clickhouse::ClickHouseDriver),
+        Arc::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        Arc::new(choscordb_driver_redis::RedisDriver::default()),
+        Arc::new(choscordb_driver_redis::ValkeyDriver::default()),
+        Arc::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        Arc::new(choscordb_driver_cassandra::ScyllaDriver::default()),
+        Arc::new(choscordb_driver_influx::InfluxDriver::default()),
+        Arc::new(choscordb_driver_elastic::ElasticDriver::default()),
+        Arc::new(choscordb_driver_dynamodb::DynamoDriver::default()),
     ]
 }
 fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
@@ -3698,6 +3875,13 @@ pub fn fetch_page(engine: &mut BridgeEngine, query: u64) -> ffi::Submit {
 pub fn fetch_page_at(engine: &mut BridgeEngine, query: u64, index: u64) -> ffi::Submit {
     submit(engine, |e| {
         e.fetch_page_at(unpack(query), index)
+            .map(|()| query)
+            .map_err(|e| e.to_string())
+    })
+}
+pub fn read_remaining_rows(engine: &mut BridgeEngine, query: u64) -> ffi::Submit {
+    submit(engine, |e| {
+        e.read_remaining_rows(unpack(query))
             .map(|()| query)
             .map_err(|e| e.to_string())
     })
@@ -4252,14 +4436,29 @@ fn hop_references(
     serde_json::from_str(text).map_err(|_| problem.to_owned())
 }
 
+fn profile_tls(dto: &ffi::ProfileDto) -> std::result::Result<choscordb_core::PostgresTls, String> {
+    let given = |text: &String| (!text.is_empty()).then(|| text.clone());
+    Ok(choscordb_core::PostgresTls {
+        client_identity_path: given(&dto.tls_client_identity),
+        client_key_path: given(&dto.tls_client_key),
+        root_certificate_path: given(&dto.root_certificate),
+        mode: match dto.tls.as_str() {
+            "disable" => TlsMode::Disable,
+            "verify_full" => TlsMode::VerifyFull,
+            "verify_ca" => TlsMode::VerifyCa,
+            "require" => TlsMode::Require,
+            "prefer" => TlsMode::Prefer,
+            _ => return Err("Invalid TLS mode".into()),
+        },
+    })
+}
+
 fn profile_with_session_timeout(
     dto: ffi::ProfileDto,
     session_timeout: Option<u32>,
 ) -> std::result::Result<choscordb_core::ConnectionProfile, String> {
-    let (environment, color, safety) = profile_tags::parse(&dto)?;
-    let environment_label =
-        (!dto.environment_label.is_empty()).then(|| dto.environment_label.clone());
-    use choscordb_core::{ConnectionProfile, PostgresTls, ProfileConfiguration};
+    let tags = profile_tags::parse(&dto)?;
+    use choscordb_core::{ConnectionProfile, ProfileConfiguration};
     let dto = profile_draft::profile_draft_defaults(dto);
     let configuration = if dto.driver == "sqlite" {
         ProfileConfiguration::Sqlite {
@@ -4273,22 +4472,8 @@ fn profile_with_session_timeout(
         }
     } else {
         let ssh = ssh_tunnel(&dto, session_timeout)?;
-        let mode = match dto.tls.as_str() {
-            "disable" => TlsMode::Disable,
-            "verify_full" => TlsMode::VerifyFull,
-            "verify_ca" => TlsMode::VerifyCa,
-            "require" => TlsMode::Require,
-            "prefer" => TlsMode::Prefer,
-            _ => return Err("Invalid TLS mode".into()),
-        };
-        let tls = PostgresTls {
-            client_identity_path: (!dto.tls_client_identity.is_empty())
-                .then(|| dto.tls_client_identity.clone()),
-            client_key_path: (!dto.tls_client_key.is_empty()).then(|| dto.tls_client_key.clone()),
-            mode: mode.clone(),
-            root_certificate_path: (!dto.root_certificate.is_empty())
-                .then(|| dto.root_certificate.clone()),
-        };
+        let tls = profile_tls(&dto)?;
+        let mode = tls.mode.clone();
         let proxy = proxy_options(&dto.proxy_options)?;
         match dto.driver.as_str() {
             "mysql" => ProfileConfiguration::Mysql {
@@ -4355,17 +4540,31 @@ fn profile_with_session_timeout(
                     tls: mode,
                 }
             }
-            _ => return Err("Unknown connection driver".into()),
+            driver => {
+                let engine = choscordb_driver_api::NosqlEngine::from_id(driver)
+                    .ok_or("Unknown connection driver")?;
+                ProfileConfiguration::Nosql {
+                    engine,
+                    proxy,
+                    ssh,
+                    host: dto.host,
+                    port: dto.port,
+                    database: dto.database,
+                    user: dto.user,
+                    tls,
+                }
+            }
         }
     };
     if !choscordb_sql_language::ROW_LIMIT_CHOICES.contains(&dto.row_limit) {
         return Err("The row limit is not one of the listed choices.".into());
     }
     let mut profile = ConnectionProfile {
-        environment,
-        environment_label,
-        color,
-        safety,
+        environment: tags.environment,
+        environment_label: tags.environment_label,
+        color: tags.color,
+        safety: tags.safety,
+        assistant: tags.assistant,
         row_limit: dto.row_limit,
         id: dto.id,
         name: dto.name,
@@ -4610,7 +4809,7 @@ pub fn profile_connect_secrets(
     })
 }
 
-pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
+pub fn sql_highlight_spans(sql: &str, driver: &str) -> Vec<ffi::SqlHighlightSpanDto> {
     use choscordb_sql_language::HighlightKind;
     let (mut byte, mut utf16) = (0usize, 0usize);
     let mut advance = |to: usize| {
@@ -4618,7 +4817,7 @@ pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
         byte = to;
         utf16 as u32
     };
-    choscordb_sql_language::highlight(sql)
+    choscordb_sql_language::highlight(sql, sql_edit::sql_dialect(driver, ""))
         .into_iter()
         .map(|span| {
             let start = advance(span.range.start);
@@ -4638,11 +4837,11 @@ pub fn sql_highlight_spans(sql: &str) -> Vec<ffi::SqlHighlightSpanDto> {
         .collect()
 }
 
-pub fn sql_keyword_completions(prefix: &str) -> Vec<String> {
+pub fn sql_keyword_completions(prefix: &str, driver: &str) -> Vec<String> {
     if prefix.len() > 256 {
         return Vec::new();
     }
-    choscordb_sql_language::completions(prefix, &[], 100)
+    choscordb_sql_language::completions(prefix, &[], 100, sql_edit::sql_dialect(driver, ""))
         .into_iter()
         .map(|c| c.insert_text)
         .collect()
@@ -5401,8 +5600,8 @@ pub fn explain(
     statement: &str,
     request_token: u64,
 ) -> ffi::Submit {
-    let driver = grid_edit::grid_driver(driver)
-        .map_err(|_| "This connection cannot explain statements.".to_owned());
+    let driver = choscordb_core::PlanSource::from_id(driver)
+        .ok_or_else(|| "This connection cannot explain statements.".to_owned());
     submit(engine, |e| {
         e.explain(unpack(connection), driver?, statement, request_token)
             .map(|()| connection)

@@ -1,4 +1,5 @@
 use crate::profile_draft::{ProfileDraft, driver_form, with_defaults};
+use choscordb_driver_api::NosqlEngine;
 use percent_encoding::percent_decode_str;
 
 pub const MAX_CONNECTION_URL_BYTES: usize = 16 * 1024;
@@ -20,10 +21,21 @@ const SCHEMES: [(&str, &str); 15] = [
     ("sqlite3", "sqlite"),
     ("duckdb", "duckdb"),
 ];
+const ENCRYPTED_SCHEMES: [(&str, NosqlEngine); 2] = [
+    ("rediss", NosqlEngine::Redis),
+    ("valkeys", NosqlEngine::Valkey),
+];
+const TRUST_OPTIONS: [&str; 3] = [
+    "trustservercertificate",
+    "tlsinsecure",
+    "tlsallowinvalidcertificates",
+];
 const TLS_STRENGTH: [&str; 5] = ["disable", "prefer", "require", "verify_ca", "verify_full"];
 const CLICKHOUSE_NATIVE_PORTS: [u16; 2] = [9000, 9440];
-const SILENT_OPTIONS: [&str; 7] = [
+const SILENT_OPTIONS: [&str; 9] = [
     "trustservercertificate",
+    "tlsinsecure",
+    "tlsallowinvalidcertificates",
     "statuscolor",
     "enviroment",
     "environment",
@@ -57,6 +69,19 @@ pub fn driver_for_scheme(scheme: &str) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
         .map(|(_, driver)| *driver)
+        .or_else(|| {
+            let scheme = scheme.to_ascii_lowercase();
+            NosqlEngine::from_id(&scheme)
+                .or_else(|| encrypted_engine(&scheme))
+                .map(|engine| engine.traits().id)
+        })
+}
+
+fn encrypted_engine(scheme: &str) -> Option<NosqlEngine> {
+    ENCRYPTED_SCHEMES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
+        .map(|(_, engine)| *engine)
 }
 
 pub fn looks_like_connection_url(text: &str) -> bool {
@@ -116,6 +141,9 @@ pub fn parse_connection_url(text: &str) -> Result<ConnectionDetails, String> {
     };
     let mut details = ConnectionDetails::default();
     details.draft.driver = driver.into();
+    if encrypted_engine(scheme).is_some() {
+        set_tls(&mut details.draft, "verify_full");
+    }
     if driver_form(driver).server {
         if jdbc.is_some() && driver == "sqlserver" {
             sql_server_jdbc(&mut details, rest)?;
@@ -164,7 +192,7 @@ pub fn fill_draft(current: &ProfileDraft, filled: ProfileDraft) -> ProfileDraft 
     with_defaults(draft)
 }
 
-fn finished(mut details: ConnectionDetails) -> ConnectionDetails {
+pub(crate) fn finished(mut details: ConnectionDetails) -> ConnectionDetails {
     details.draft = with_defaults(details.draft);
     if CLICKHOUSE_NATIVE_PORTS.contains(&details.draft.port) && details.draft.driver == "clickhouse"
     {
@@ -188,6 +216,8 @@ fn suggested_name(draft: &ProfileDraft) -> String {
     }
     if draft.database.is_empty() {
         draft.host.clone()
+    } else if draft.database.parse::<u32>().is_ok() {
+        format!("Database {} on {}", draft.database, draft.host)
     } else {
         format!("{} on {}", draft.database, draft.host)
     }
@@ -294,18 +324,24 @@ fn pairs(query: &str, separator: char) -> Result<Vec<(String, String)>, String> 
 
 fn options(details: &mut ConnectionDetails, pairs: Vec<(String, String)>) {
     let trusts_server = pairs.iter().any(|(key, value)| {
-        key.eq_ignore_ascii_case("trustServerCertificate") && value.eq_ignore_ascii_case("true")
+        TRUST_OPTIONS.contains(&option_name(key).as_str()) && value.eq_ignore_ascii_case("true")
     });
     for (key, value) in pairs {
         option(details, &key, value);
     }
-    if details.draft.driver == "sqlserver" && details.draft.tls == "require" && !trusts_server {
+    let driver = details.draft.driver.as_str();
+    let verifies = driver == "sqlserver" || NosqlEngine::from_id(driver).is_some();
+    if verifies && details.draft.tls == "require" && !trusts_server {
         set_tls(&mut details.draft, "verify_full");
     }
 }
 
+fn option_name(key: &str) -> String {
+    key.to_ascii_lowercase().replace(['-', '_'], "")
+}
+
 fn option(details: &mut ConnectionDetails, key: &str, value: String) {
-    let name = key.to_ascii_lowercase().replace(['-', '_'], "");
+    let name = option_name(key);
     let draft = &mut details.draft;
     match name.as_str() {
         "user" | "username" => draft.user = value,
@@ -320,7 +356,9 @@ fn option(details: &mut ConnectionDetails, key: &str, value: String) {
         "database" | "databasename" | "dbname" if draft.database.is_empty() => {
             draft.database = value;
         }
-        "sslrootcert" | "sslca" | "servercertificate" => draft.root_certificate = value,
+        "sslrootcert" | "sslca" | "servercertificate" | "tlscafile" => {
+            draft.root_certificate = value
+        }
         "sslcert" => draft.tls_client_identity = value,
         "sslkey" => draft.tls_client_key = value,
         "useprivatekey" if value == "true" => {
@@ -333,6 +371,7 @@ fn option(details: &mut ConnectionDetails, key: &str, value: String) {
             Some(mode) => set_tls(draft, mode),
             None => ignored(details, key),
         },
+        "authsource" if value == "admin" || value == draft.database => {}
         _ if SILENT_OPTIONS.contains(&name.as_str()) => {}
         _ => ignored(details, key),
     }
@@ -344,7 +383,7 @@ fn ignored(details: &mut ConnectionDetails, key: &str) {
         .push(format!("ChoscorDB does not use the option {key}."));
 }
 
-fn tls_mode(value: &str) -> Option<&'static str> {
+pub(crate) fn tls_mode(value: &str) -> Option<&'static str> {
     Some(
         match value.to_ascii_lowercase().replace('-', "_").as_str() {
             "disable" | "disabled" | "false" | "0" | "none" | "no" => "disable",

@@ -16,8 +16,8 @@ fn import_driver(name: &str) -> Result<GridEditDriver, String> {
     row_import_driver(driver).map_err(|error| error.to_string())
 }
 
-pub fn table_import_unavailable_reason(kind: &str, relation_subtype: &str) -> String {
-    table_import_unavailable(kind, relation_subtype)
+pub fn table_import_unavailable_reason(driver: &str, kind: &str, relation_subtype: &str) -> String {
+    table_import_unavailable(driver, kind, relation_subtype)
         .unwrap_or_default()
         .into()
 }

@@ -12,9 +12,9 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QCheckBox;
-class QProgressBar;
 class QSpinBox;
 namespace choscordb {
+class DriverEngineStatus;
 class SshHostKeyDialog;
 class ToastRegion;
 namespace design {
@@ -41,6 +41,7 @@ class ProfileDialog final : public DialogShell {
   private:
     enum class Tab { General, Ssl, Ssh, Labels };
     void touch();
+    QWidget* createDriverChoices();
     void createTabs();
     void setTab(Tab tab);
     QWidget* rowFor(QWidget* field) const;
@@ -58,8 +59,6 @@ class ProfileDialog final : public DialogShell {
     void readTlsDraft(SavedProfile& profile) const;
     void updateTlsControls();
     void createEngineControls();
-    void showDriverEngine(const DriverEngine& engine);
-    void updateDriverEngine();
     bool isSaved(const QString& id) const;
     void updateTitle();
     void createTrustControls();
@@ -133,11 +132,8 @@ class ProfileDialog final : public DialogShell {
     QHash<QWidget*, Tab> rowTabs_;
     QPointer<QWidget> focusBeforeWork_;
     QList<QWidget*> fileRows_, serverRows_, sshRows_;
-    QLabel* engineText_ = nullptr;
-    QProgressBar* engineProgress_ = nullptr;
+    DriverEngineStatus* engineStatus_ = nullptr;
     QPushButton* engineAction_ = nullptr;
-    QTimer* enginePoll_ = nullptr;
-    DriverEngine engine_;
     QLineEdit *name_, *path_, *host_, *database_, *user_, *password_;
     QComboBox *driver_, *connectBy_, *sshAuthentication_;
     QCheckBox *readOnly_, *saveCredentials_;
@@ -154,7 +150,7 @@ class ProfileDialog final : public DialogShell {
     QList<QWidget*> rootCertificateRows_, tlsClientRows_;
     bool tlsChecksCertificate_ = false;
     QComboBox* sshIdentitySource_ = nullptr;
-    QComboBox *environment_ = nullptr, *color_ = nullptr, *safety_ = nullptr;
+    QComboBox *environment_ = nullptr, *color_ = nullptr, *safety_ = nullptr, *assistant_ = nullptr;
     QLineEdit* environmentLabel_ = nullptr;
     SshPrivateKeyEditor* sshPrivateKey_ = nullptr;
     QLabel* sshPrivateKeyHelp_ = nullptr;
@@ -168,6 +164,6 @@ class ProfileDialog final : public DialogShell {
     QHash<QWidget*, design::FieldValidation*> validations_;
     design::FieldValidation* nameValidation_;
     QList<QPushButton*> actions_;
-    QButtonGroup* driverChoices_;
+    QButtonGroup* driverChoices_ = nullptr;
 };
 }

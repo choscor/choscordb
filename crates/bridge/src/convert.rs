@@ -1,6 +1,6 @@
 use super::{ffi, pack};
 use choscordb_core::related_rows::related_tables;
-use choscordb_core::{Event, restored_with_copy};
+use choscordb_core::{Event, restored_with_copy, saved_without};
 use choscordb_driver_api::*;
 impl Default for ffi::CellKindDto {
     fn default() -> Self {
@@ -222,7 +222,7 @@ fn edit_target(target: EditTarget) -> ffi::EditTargetDto {
         reason: target.reason,
     }
 }
-fn error(e: &mut ffi::BridgeEvent, error: DriverError) {
+pub(crate) fn error(e: &mut ffi::BridgeEvent, error: DriverError) {
     e.error = error.message;
     e.vendor_code = error.vendor_code.unwrap_or_default();
     e.error_kind = format!("{:?}", error.kind);
@@ -247,10 +247,52 @@ fn capabilities(c: DriverCapabilities) -> u64 {
 fn edit_failed(e: &mut ffi::BridgeEvent, err: DriverError) -> &'static str {
     e.edit_outcome = match err.kind {
         ErrorKind::OutcomeUnknown => ffi::GridEditEventDto::ApplyUnknown,
+        _ if err.saved_statements > 0 => ffi::GridEditEventDto::ApplyUnknown,
         _ => ffi::GridEditEventDto::ApplyFailed,
     };
     error(e, err);
     "edit_failed"
+}
+
+fn settled(event: &mut ffi::BridgeEvent, request_token: u64, kind: &'static str) -> &'static str {
+    event.request_token = request_token;
+    kind
+}
+
+fn profiles_imported(
+    event: &mut ffi::BridgeEvent,
+    request_token: u64,
+    imported: choscordb_core::ImportedIds,
+) -> &'static str {
+    event.imported_profiles = imported.profiles;
+    event.imported_folders = imported.folders;
+    settled(event, request_token, "profiles_imported")
+}
+
+fn host_key_candidate(
+    candidate: choscordb_driver_api::SshHostKeyCandidate,
+) -> ffi::SshHostKeyCandidateDto {
+    let (target_kind, target_id, target_index) = match &candidate.target {
+        choscordb_driver_api::SshHostKeyTarget::Target => ("target", String::new(), 0),
+        choscordb_driver_api::SshHostKeyTarget::Jump(id) => ("jump", id.clone(), 0),
+        choscordb_driver_api::SshHostKeyTarget::JumpIndex(index) => {
+            ("jump_index", String::new(), *index as u32)
+        }
+    };
+    ffi::SshHostKeyCandidateDto {
+        target_kind: target_kind.into(),
+        target_id,
+        target_index,
+        original_host: candidate.original_host.clone(),
+        hostname: candidate.hostname.clone(),
+        port: candidate.port,
+        host_key_alias: candidate.host_key_alias.clone().unwrap_or_default(),
+        key_type: candidate.key_type.clone(),
+        public_key: candidate.public_key.clone(),
+        sha256: candidate.sha256.clone(),
+        opaque_json: serde_json::to_string(&candidate)
+            .expect("validated SSH host key candidate serializes"),
+    }
 }
 
 fn sql_file_counts(
@@ -287,9 +329,14 @@ fn backup_finished(
     e: &mut ffi::BridgeEvent,
     run: choscordb_core::ExportId,
     kept: Option<&std::path::Path>,
+    left_out: &[String],
 ) -> &'static str {
     e.id = pack(run);
-    e.object = kept.map(restored_with_copy).unwrap_or_default();
+    e.object = match kept {
+        Some(file) => restored_with_copy(file),
+        None if left_out.is_empty() => String::new(),
+        None => saved_without(left_out),
+    };
     "backup_finished"
 }
 
@@ -300,7 +347,11 @@ fn database_job(e: &mut ffi::BridgeEvent, event: Event) -> &'static str {
             e.object = line;
             "backup_output"
         }
-        Event::BackupFinished { run, kept } => backup_finished(e, run, kept.as_deref()),
+        Event::BackupFinished {
+            run,
+            kept,
+            left_out,
+        } => backup_finished(e, run, kept.as_deref(), &left_out),
         Event::BackupFailed { run, error: err } => {
             e.id = pack(run);
             error(e, err);
@@ -353,34 +404,7 @@ pub fn event(
             candidates,
         } => {
             e.request_token = request_token;
-            e.host_key_candidates = candidates
-                .into_iter()
-                .map(|candidate| {
-                    let (target_kind, target_id, target_index) = match &candidate.target {
-                        choscordb_driver_api::SshHostKeyTarget::Target => {
-                            ("target", String::new(), 0)
-                        }
-                        choscordb_driver_api::SshHostKeyTarget::Jump(id) => ("jump", id.clone(), 0),
-                        choscordb_driver_api::SshHostKeyTarget::JumpIndex(index) => {
-                            ("jump_index", String::new(), *index as u32)
-                        }
-                    };
-                    ffi::SshHostKeyCandidateDto {
-                        target_kind: target_kind.into(),
-                        target_id,
-                        target_index,
-                        original_host: candidate.original_host.clone(),
-                        hostname: candidate.hostname.clone(),
-                        port: candidate.port,
-                        host_key_alias: candidate.host_key_alias.clone().unwrap_or_default(),
-                        key_type: candidate.key_type.clone(),
-                        public_key: candidate.public_key.clone(),
-                        sha256: candidate.sha256.clone(),
-                        opaque_json: serde_json::to_string(&candidate)
-                            .expect("validated SSH host key candidate serializes"),
-                    }
-                })
-                .collect();
+            e.host_key_candidates = candidates.into_iter().map(host_key_candidate).collect();
             "ssh_host_keys_inspected"
         }
         Event::SshHostKeyApproved {
@@ -536,6 +560,7 @@ pub fn event(
                 super::appearance::dto(appearance.unwrap_or_else(Default::default));
             "appearance_layout"
         }
+        Event::Assistant(notice) => super::assistant::notice(&mut e, notice),
         Event::QueryPreferences {
             request_token,
             preferences,
@@ -626,8 +651,7 @@ pub fn event(
             "history_searched"
         }
         Event::HistoryCleared { request_token } => {
-            e.request_token = request_token;
-            "history_cleared"
+            settled(&mut e, request_token, "history_cleared")
         }
         Event::HistoryPolicy {
             request_token,
@@ -664,9 +688,12 @@ pub fn event(
             "profiles"
         }
         Event::ProfileFoldersChanged { request_token } => {
-            e.request_token = request_token;
-            "profile_folders_changed"
+            settled(&mut e, request_token, "profile_folders_changed")
         }
+        Event::ProfilesImported {
+            request_token,
+            imported,
+        } => profiles_imported(&mut e, request_token, imported),
         Event::ProfileSaved {
             request_token,
             profile: value,
@@ -687,10 +714,7 @@ pub fn event(
             e.warnings = warning.into_iter().collect();
             "profile_deleted"
         }
-        Event::ProfileTested { request_token } => {
-            e.request_token = request_token;
-            "profile_tested"
-        }
+        Event::ProfileTested { request_token } => settled(&mut e, request_token, "profile_tested"),
         Event::ProfileFailed {
             request_token,
             error: err,
@@ -1230,17 +1254,30 @@ fn fill_ssh(dto: &mut ffi::ProfileDto, ssh: choscordb_driver_api::SshTunnel) {
     dto.ssh_identity_file = ssh.identity_file.unwrap_or_default();
 }
 
+fn fill_server(
+    dto: &mut ffi::ProfileDto,
+    proxy: Option<choscordb_driver_api::SocksProxy>,
+    host: String,
+    port: u16,
+    user: String,
+) {
+    dto.proxy_options = proxy_options(proxy);
+    dto.host = host;
+    dto.port = port;
+    dto.user = user;
+}
+
+fn fill_tls(dto: &mut ffi::ProfileDto, tls: choscordb_core::PostgresTls) {
+    dto.tls = tls_code(&tls.mode).into();
+    dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
+    dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
+    dto.tls_client_key = tls.client_key_path.unwrap_or_default();
+}
+
 pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileDto {
     let mut tags = ffi::ProfileDto::default();
     crate::profile_tags::fill(&mut tags, &value);
     let mut dto = ffi::ProfileDto {
-        environment: tags.environment,
-        environment_label: tags.environment_label,
-        color: tags.color,
-        safety: tags.safety,
-        tone: tags.tone,
-        tag_label: tags.tag_label,
-        chip_label: tags.chip_label,
         row_limit: value.row_limit,
         id: value.id,
         name: value.name,
@@ -1254,7 +1291,7 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             .unwrap_or_default(),
         ssh_jump_private_key_refs: serde_json::to_string(&value.ssh_jump_private_key_refs)
             .unwrap_or_default(),
-        ..Default::default()
+        ..tags
     };
     dto.driver = value.configuration.driver_id().into();
     let ssh = match value.configuration {
@@ -1291,6 +1328,16 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         }
+        | choscordb_core::ProfileConfiguration::Nosql {
+            proxy,
+            host,
+            port,
+            database,
+            user,
+            tls,
+            ssh,
+            ..
+        }
         | choscordb_core::ProfileConfiguration::Postgres {
             proxy,
             host,
@@ -1300,15 +1347,9 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.database = database;
-            dto.user = user;
-            dto.tls = tls_code(&tls.mode).into();
-            dto.root_certificate = tls.root_certificate_path.unwrap_or_default();
-            dto.tls_client_identity = tls.client_identity_path.unwrap_or_default();
-            dto.tls_client_key = tls.client_key_path.unwrap_or_default();
+            fill_tls(&mut dto, tls);
             ssh
         }
         choscordb_core::ProfileConfiguration::Oracle {
@@ -1320,12 +1361,9 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.connect_by = service.connect_by().into();
             dto.database = service.name().into();
-            dto.user = user;
             dto.tls = tls_code(&tls).into();
             ssh
         }
@@ -1338,11 +1376,8 @@ pub(crate) fn profile(value: choscordb_core::ConnectionProfile) -> ffi::ProfileD
             tls,
             ssh,
         } => {
-            dto.proxy_options = proxy_options(proxy);
-            dto.host = host;
-            dto.port = port;
+            fill_server(&mut dto, proxy, host, port, user);
             dto.database = database;
-            dto.user = user;
             dto.tls = tls_code(&tls).into();
             ssh
         }

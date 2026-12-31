@@ -6,11 +6,11 @@ const MYSQL_SAVED: &str =
     "SELECT @@SESSION.time_zone, @@SESSION.sql_mode, @@SESSION.foreign_key_checks";
 const MYSQL_COPY: &str = "SET SESSION time_zone = '+00:00', sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES,NO_ENGINE_SUBSTITUTION'";
 
-pub(super) async fn first_row(
+pub(super) async fn find_row(
     connection: &mut dyn Connection,
     sql: &str,
     stops: &Stops,
-) -> Result<Row> {
+) -> Result<Option<Row>> {
     let handle = connection.cancellation_handle();
     let read = async {
         let mut cursor = connection.execute(sql, QueryOptions::default()).await?;
@@ -21,8 +21,16 @@ pub(super) async fn first_row(
         Ok(page.rows)
     };
     let rows = stops.interruptible(handle, read).await?;
-    rows.into_iter()
-        .next()
+    Ok(rows.into_iter().next())
+}
+
+pub(super) async fn first_row(
+    connection: &mut dyn Connection,
+    sql: &str,
+    stops: &Stops,
+) -> Result<Row> {
+    find_row(connection, sql, stops)
+        .await?
         .ok_or_else(|| DriverError::new(ErrorKind::Query, "The database returned no row."))
 }
 
@@ -74,16 +82,37 @@ impl SavedSession {
 
 pub(super) async fn check_no_transaction(
     connection: &mut dyn Connection,
-    side: &str,
+    (side, work): (&str, &str),
     stops: &Stops,
 ) -> Result<()> {
     match stops.until_closed(connection.transaction_state()).await? {
         Some(true) => Err(DriverError::new(
             ErrorKind::InvalidInput,
-            format!(
-                "Commit or roll back the open transaction of the {side} connection before you copy tables."
-            ),
+            format!("Commit or roll back the open transaction of the {side} before you {work}."),
         )),
         _ => Ok(()),
+    }
+}
+
+pub(super) async fn check_character_set(
+    connection: &mut dyn Connection,
+    driver: GridEditDriver,
+    stops: &Stops,
+) -> Result<()> {
+    if driver != GridEditDriver::Oracle {
+        return Ok(());
+    }
+    let sql = "SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'";
+    let row = first_row(connection, sql, stops).await?;
+    let name = cell_text(row.first())?;
+    if name.contains("UTF8") {
+        Ok(())
+    } else {
+        Err(DriverError::new(
+            ErrorKind::InvalidInput,
+            format!(
+                "The target Oracle database uses the character set {name}, which cannot store each character. Use a database with AL32UTF8."
+            ),
+        ))
     }
 }

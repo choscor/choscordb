@@ -37,6 +37,7 @@
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtTest>
+#include <functional>
 #include <memory>
 class PreferencesTest : public QObject {
     Q_OBJECT
@@ -243,6 +244,48 @@ class PreferencesTest : public QObject {
         const auto prompt = confirmNextPrompt();
         dialog.close();
         QCOMPARE(*prompt, QString("Discard changes?"));
+    }
+
+    void assistantAccessIsOffUntilSavedAndResetsToOff() {
+        using namespace choscordb;
+        QTemporaryDir directory;
+        const auto database = directory.filePath("assistants.sqlite");
+        const auto saveWith = [&database](const std::function<void(PreferencesDialog&)>& edit) {
+            EngineAdapter adapter(nullptr, database);
+            PreferencesDialog dialog(&adapter, {});
+            dialog.show();
+            auto* apply = dialog.findChild<QPushButton*>("preferencesApply");
+            if (!QTest::qWaitFor([apply] { return apply->isEnabled(); }))
+                return false;
+            edit(dialog);
+            apply->click();
+            return QTest::qWaitFor([&dialog] { return !dialog.isVisible(); });
+        };
+        const auto saved = [&database] {
+            EngineAdapter adapter(nullptr, database);
+            QSignalSpy ready(&adapter, &EngineAdapter::assistantEnabledReady);
+            adapter.getAssistantEnabled(991);
+            if (!QTest::qWaitFor([&ready] { return ready.count() == 1; }))
+                return -1;
+            return ready.first().at(1).toBool() ? 1 : 0;
+        };
+        const auto endpoint = directory.filePath("assistant.json");
+        QCOMPARE(saved(), 0);
+        QVERIFY(!QFile::exists(endpoint));
+        QVERIFY(saveWith([](PreferencesDialog& dialog) {
+            auto* enabled = dialog.findChild<QCheckBox*>("preferencesAssistants");
+            QVERIFY(enabled && !enabled->isChecked());
+            enabled->setChecked(true);
+        }));
+        QCOMPARE(saved(), 1);
+        QVERIFY(saveWith([](PreferencesDialog& dialog) {
+            auto* enabled = dialog.findChild<QCheckBox*>("preferencesAssistants");
+            QVERIFY(enabled->isChecked());
+            dialog.findChild<QPushButton*>("preferencesReset")->click();
+            QVERIFY(!enabled->isChecked());
+        }));
+        QCOMPARE(saved(), 0);
+        QVERIFY(!QFile::exists(endpoint));
     }
 
     void preferencesFieldsFillTheirSectionLikeSiblingForms() {

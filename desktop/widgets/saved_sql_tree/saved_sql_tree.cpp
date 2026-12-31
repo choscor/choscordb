@@ -1,19 +1,7 @@
 #include "widgets/saved_sql_tree/saved_sql_tree.h"
-
-#include <QMimeData>
-#include <QUrl>
+#include "widgets/document_io/local_files.h"
 
 namespace choscordb {
-namespace {
-QStringList localFiles(const QMimeData& mime) {
-    QStringList files;
-    for (const auto& url : mime.urls())
-        if (url.isLocalFile())
-            files.append(url.toLocalFile());
-    return files;
-}
-}
-
 SavedSqlTree::SavedSqlTree(QWidget* parent)
     : FolderTree(QStringLiteral("application/x-choscordb-saved-sql"), parent) {}
 

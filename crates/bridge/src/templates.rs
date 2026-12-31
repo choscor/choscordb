@@ -1,10 +1,12 @@
 use crate::ffi;
+use choscordb_driver_api::NosqlEngine;
 use choscordb_sql_language as language;
 pub fn generate_sql_template(
     kind: &str,
     qualified: &str,
     columns: Vec<String>,
     columns_loaded: bool,
+    driver: &str,
 ) -> ffi::SqlTemplateResultDto {
     let failure = |error: &str| ffi::SqlTemplateResultDto {
         error: error.into(),
@@ -14,7 +16,13 @@ pub fn generate_sql_template(
         return failure("Unknown SQL template.");
     };
     let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
-    match language::navigator_template(kind, qualified, &columns, columns_loaded) {
+    match language::navigator_template(
+        kind,
+        qualified,
+        &columns,
+        columns_loaded,
+        crate::sql_edit::sql_dialect(driver, ""),
+    ) {
         Ok(sql) => ffi::SqlTemplateResultDto {
             valid: true,
             sql,
@@ -54,8 +62,9 @@ pub fn create_templates() -> Vec<ffi::CodeLabelDto> {
         .collect()
 }
 
-pub fn create_template_parent_policy(parent_kind: &str) -> bool {
-    language::create_template_parent(parent_kind).is_some()
+pub fn create_template_parent_policy(driver: &str, parent_kind: &str) -> bool {
+    NosqlEngine::from_id(driver).is_none()
+        && language::create_template_parent(parent_kind).is_some()
 }
 
 pub fn create_template_unavailable_reason(object: &str, driver: &str) -> String {
@@ -97,14 +106,26 @@ mod tests {
     use super::*;
     #[test]
     fn generation_preserves_quoted_names_and_rejects_trailing_sql() {
-        let result = generate_sql_template("select", "\"odd.schema\".\"a\"\"b\"", vec![], true);
+        let result = generate_sql_template(
+            "select",
+            "\"odd.schema\".\"a\"\"b\"",
+            vec![],
+            true,
+            "sqlite",
+        );
         assert!(result.valid);
         assert_eq!(result.sql, "SELECT * FROM \"odd.schema\".\"a\"\"b\";");
-        let invalid = generate_sql_template("select", "\"table\"; DROP TABLE other", vec![], true);
+        let invalid = generate_sql_template(
+            "select",
+            "\"table\"; DROP TABLE other",
+            vec![],
+            true,
+            "sqlite",
+        );
         assert!(!invalid.valid);
         assert!(!invalid.error.is_empty());
         assert!(!invalid.error.contains("DROP"));
-        let unknown = generate_sql_template("unknown", "\"table\"", vec![], true);
+        let unknown = generate_sql_template("unknown", "\"table\"", vec![], true, "sqlite");
         assert!(!unknown.valid);
         assert_eq!(unknown.error, "Unknown SQL template.");
     }

@@ -150,7 +150,10 @@ class IconsTest final : public QObject {
             const auto role = definition.role;
             if (role == Icon::AppMark || role == Icon::PostgreSQL || role == Icon::SQLite ||
                 role == Icon::MySQL || role == Icon::MariaDB || role == Icon::Oracle ||
-                role == Icon::SqlServer || role == Icon::DuckDb || role == Icon::ClickHouse) {
+                role == Icon::SqlServer || role == Icon::DuckDb || role == Icon::ClickHouse ||
+                role == Icon::MongoDb || role == Icon::Redis || role == Icon::Valkey ||
+                role == Icon::Cassandra || role == Icon::ScyllaDb || role == Icon::InfluxDb ||
+                role == Icon::Elasticsearch || role == Icon::DynamoDb) {
                 continue;
             }
             for (const auto& color : {QColor("#171717"), QColor("#fafafa")}) {
@@ -181,7 +184,9 @@ class IconsTest final : public QObject {
         using namespace choscordb::design;
         for (const auto role :
              {Icon::AppMark, Icon::PostgreSQL, Icon::SQLite, Icon::MySQL, Icon::MariaDB,
-              Icon::Oracle, Icon::SqlServer, Icon::DuckDb, Icon::ClickHouse}) {
+              Icon::Oracle, Icon::SqlServer, Icon::DuckDb, Icon::ClickHouse, Icon::MongoDb,
+              Icon::Redis, Icon::Valkey, Icon::Cassandra, Icon::ScyllaDb, Icon::InfluxDb,
+              Icon::Elasticsearch, Icon::DynamoDb}) {
             QVERIFY(choscordb::test::iconResourceDecodes(role));
             const auto light = themedIcon(role, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
@@ -235,6 +240,16 @@ class IconsTest final : public QObject {
         QVERIFY(artwork.open(QIODevice::ReadOnly));
         QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
                  QByteArray("f73fa5d6b9da33fbf540ff96f5360c24b6d29d883ecfe6fcaecf89a8d3456067"));
+    }
+
+    void mongodbUsesTheDeviconLeafSvg() {
+        using namespace choscordb::design;
+        QCOMPARE(driverIcon("mongodb"), Icon::MongoDb);
+        QCOMPARE(iconResourcePath(Icon::MongoDb), QString(":/icons/mongodb.svg"));
+        QFile artwork(iconResourcePath(Icon::MongoDb));
+        QVERIFY(artwork.open(QIODevice::ReadOnly));
+        QCOMPARE(QCryptographicHash::hash(artwork.readAll(), QCryptographicHash::Sha256).toHex(),
+                 QByteArray("d9f2bf7041264f4747e9969fb82ede0199c0ac97dfa8632aa0687d702ec05f7b"));
     }
 
     void mariadbUsesTheBrownSealAcrossThemes() {

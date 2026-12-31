@@ -1,4 +1,5 @@
 #include "design_system/button/button.h"
+#include "design_system/field/focus_indicator.h"
 #include "design_system/icons.h"
 #include "design_system/pending_bar/pending_bar.h"
 #include "design_system/platform_accessibility.h"
@@ -199,6 +200,65 @@ class DesignSystemTest final : public QObject {
         QTRY_VERIFY(discard->hasFocus());
         bar.hide();
         QTRY_VERIFY(content.hasFocus());
+    }
+    void focusReturnsToAControlThatWorkDisabledOrHid() {
+        using namespace choscordb::design;
+        QWidget host;
+        QVBoxLayout layout(&host);
+        QPushButton before("Before", &host), work("Work", &host), after("After", &host);
+        QWidget holder(&host);
+        for (QWidget* widget : std::initializer_list<QWidget*>{&before, &work, &after, &holder})
+            layout.addWidget(widget);
+        returnLostFocus(&host, &holder);
+        host.show();
+        host.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&host));
+        work.setFocus();
+        QTRY_VERIFY(work.hasFocus());
+        work.setEnabled(false);
+        QVERIFY(holder.hasFocus());
+        work.setEnabled(true);
+        QVERIFY(work.hasFocus());
+        work.hide();
+        QVERIFY(holder.hasFocus());
+        work.show();
+        QVERIFY(work.hasFocus());
+        work.setEnabled(false);
+        after.setFocus();
+        QVERIFY(after.hasFocus());
+        work.setEnabled(true);
+        QVERIFY(after.hasFocus());
+        after.setEnabled(false);
+        QVERIFY(holder.hasFocus());
+        before.setFocus();
+        after.setEnabled(true);
+        QVERIFY(before.hasFocus());
+    }
+    void statusTakesOneLineTheFirstTimeItShows() {
+        using namespace choscordb::design;
+        QWidget host;
+        QVBoxLayout layout(&host);
+        QPlainTextEdit content(&host);
+        StatusLine line(&host);
+        layout.addWidget(&content, 1);
+        layout.addWidget(&line);
+        line.hide();
+        host.resize(700, 300);
+        host.show();
+        line.showInfo("Bytes 0–65536 of 196608 · Escaped UTF-8 text");
+        QTRY_COMPARE(line.height(), line.fontMetrics().height() + 2 * spacing(Spacing::One));
+    }
+    void loadingIconIsCenteredInAStructuredStatus() {
+        using namespace choscordb::design;
+        StatusLine line;
+        QLabel source, outcome;
+        line.configure({&source, &outcome, nullptr, nullptr, nullptr});
+        line.resize(400, line.sizeHint().height());
+        line.setBusy(true);
+        line.show();
+        auto* loading = line.findChild<Spinner*>("statusLoadingIcon");
+        QVERIFY(loading);
+        QCOMPARE(loading->y(), (line.height() - loading->height()) / 2);
     }
     void structuredStatusRetainsDetailsPagingAndTransientFeedback() {
         using namespace choscordb::design;

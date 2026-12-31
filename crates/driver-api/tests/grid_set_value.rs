@@ -167,7 +167,7 @@ fn set_value_choices_follow_the_column_type_and_driver() {
         Ok(SetValueOutcome::Expression(GridCellExpression::Default))
     );
     assert_eq!(
-        SetValueKind::ALL.map(SetValueKind::label),
+        SetValueKind::ALL.map(|kind| kind.label("postgres")),
         ["NULL", "DEFAULT", "Empty", "Now()"]
     );
     assert_eq!(GridCellExpression::CurrentTime.sql(), "CURRENT_TIME");

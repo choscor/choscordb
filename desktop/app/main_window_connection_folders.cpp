@@ -5,6 +5,8 @@
 #include "bridge/request_token.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/menu/menu.h"
+#include "design_system/toast_region/toast_region.h"
+#include "widgets/connection_import_dialog/connection_import_dialog.h"
 #include "widgets/connection_tree/connection_tree.h"
 #include "widgets/text_prompt_dialog/text_prompt_dialog.h"
 #include <QAction>
@@ -37,6 +39,36 @@ void MainWindow::connectConnectionFolders(ConnectionTree* connections) {
             });
     connect(findChild<QAction*>("newFolder"), &QAction::triggered, this,
             [this] { promptConnectionFolder({}, {}); });
+    connect(findChild<QAction*>("importConnections"), &QAction::triggered, this,
+            &MainWindow::importConnections);
+}
+
+void MainWindow::addConnectionCommands() {
+    addMenuItem("newFolder", tr("New connection folder…"));
+    addMenuItem("importConnections", tr("Import connections…"));
+}
+
+void MainWindow::addConnectionChoices(QMenu* menu) const {
+    for (const auto* name : {"newFolder", "importConnections"})
+        menu->addAction(findChild<QAction*>(name));
+}
+
+void MainWindow::importConnections() {
+    auto* dialog = new ConnectionImportDialog(workspace_->adapter(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &ConnectionImportDialog::imported, this,
+            [this](const QStringList& profiles, const QStringList& folders) {
+                const auto undo = [this, profiles, folders] {
+                    workspace_->adapter()->undoConnectionImport(
+                        profiles, folders, trackFolderChange(tr("Could not undo the import")));
+                };
+                toast_->showToast(tr("Import complete"),
+                                  profiles.size() == 1
+                                      ? tr("Imported 1 connection.")
+                                      : tr("Imported %1 connections.").arg(profiles.size()),
+                                  ToastVariant::Success, {tr("Undo"), undo});
+            });
+    dialog->open();
 }
 
 void MainWindow::promptConnectionFolder(const ProfileFolder& folder, const QString& profile) {

@@ -205,6 +205,7 @@ fn driver(value: u16) -> Option<Driver> {
         6 => Driver::SQLServer,
         7 => Driver::DuckDB,
         8 => Driver::ClickHouse,
+        9 => Driver::MongoDB,
         _ => return None,
     })
 }

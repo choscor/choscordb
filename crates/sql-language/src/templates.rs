@@ -1,3 +1,4 @@
+use crate::SqlDialect;
 use std::fmt::{self, Write};
 pub const MAX_TEMPLATE_BYTES: usize = 1024 * 1024;
 pub const MAX_TEMPLATE_COLUMNS: usize = 4096;
@@ -124,6 +125,7 @@ pub fn navigator_template(
     name: &str,
     columns: &[&str],
     columns_loaded: bool,
+    dialect: SqlDialect,
 ) -> Result<String, String> {
     if let Some(reason) = template_unavailable_reason(kind, columns_loaded, !columns.is_empty()) {
         return Err(reason.into());
@@ -133,7 +135,37 @@ pub fn navigator_template(
     } else {
         &[]
     };
+    if let Some(language) = dialect.language() {
+        let path = object_path(name).map_err(|error| error.to_string())?;
+        return Ok(language.template(kind, &path, listed));
+    }
+    if dialect == SqlDialect::PartiQl {
+        return crate::partiql::template(kind, name, listed);
+    }
+    if dialect == SqlDialect::InfluxQl {
+        return crate::influx::template(kind, name);
+    }
     template_from_qualified(kind, name, listed).map_err(|error| error.to_string())
+}
+pub(crate) fn object_path(name: &str) -> Result<Vec<String>, NameError> {
+    validate_qualified(name)?;
+    Ok(quoted_parts(name))
+}
+fn quoted_parts(name: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut part = String::new();
+    let mut inside = false;
+    let mut characters = name.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '"' if inside && characters.next_if_eq(&'"').is_some() => part.push('"'),
+            '"' => inside = !inside,
+            '.' if !inside => parts.push(std::mem::take(&mut part)),
+            _ => part.push(character),
+        }
+    }
+    parts.push(part);
+    parts
 }
 pub fn template_from_qualified(
     kind: TemplateKind,

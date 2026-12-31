@@ -148,6 +148,16 @@ impl Stops {
         }
     }
 }
+fn stopped(reason: ErrorKind) -> DriverError {
+    DriverError::new(
+        reason,
+        match reason {
+            ErrorKind::Timeout => "Query timed out",
+            ErrorKind::Disconnected => "Engine shutting down",
+            _ => "Query cancelled",
+        },
+    )
+}
 pub(crate) async fn perform<T>(
     future: impl Future<Output = Result<T>>,
     cancel: Arc<dyn CancelHandle>,
@@ -167,10 +177,7 @@ pub(crate) async fn perform<T>(
     };
     if let Some(reason) = preflight {
         return Outcome {
-            result: Err(DriverError::new(
-                reason,
-                "Operation stopped before execution",
-            )),
+            result: Err(stopped(reason)),
             poisoned: false,
         };
     }
@@ -196,14 +203,7 @@ pub(crate) async fn perform<T>(
     let (settled, _) = tokio::join!(settlement, notice);
     let poisoned = !matches!(settled, Some((Ok(()), _)));
     Outcome {
-        result: Err(DriverError::new(
-            reason,
-            match reason {
-                ErrorKind::Timeout => "Query timed out",
-                ErrorKind::Disconnected => "Engine shutting down",
-                _ => "Query cancelled",
-            },
-        )),
+        result: Err(stopped(reason)),
         poisoned,
     }
 }

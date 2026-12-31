@@ -1,11 +1,11 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 852,
-    "profile lines": 122
+    "event lines": 825,
+    "profile lines": 113
   },
   "crates/bridge/src/lib.rs": {
-    "profile_with_session_timeout lines": 171
+    "profile_with_session_timeout lines": 169
   },
   "crates/bridge/src/structure_edit.rs": {
     "structure_grid lines": 65
@@ -16,7 +16,7 @@
   },
   "crates/core/src/actor.rs": {
     "catalog_read lines": 105,
-    "run lines": 1607
+    "run lines": 1603
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
@@ -27,7 +27,7 @@
     "write_rows lines": 61
   },
   "crates/core/src/backup.rs": {
-    "BackupTarget::from_options lines": 119
+    "BackupTarget::from_options lines": 113
   },
   "crates/core/src/catalog.rs": {
     "run lines": 89
@@ -38,9 +38,8 @@
   "crates/core/src/object_action.rs": {
     "identity complexity": 16,
     "identity lines": 67,
-    "object_action_availability complexity": 24,
-    "prepare_object_action complexity": 23,
-    "prepare_object_action lines": 96
+    "object_action_availability complexity": 20,
+    "prepare_object_action lines": 81
   },
   "crates/core/src/panel_machine.rs": {
     "texts lines": 78
@@ -51,10 +50,9 @@
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
     "Engine::test_profile_with_secrets lines": 61,
-    "execute lines": 225,
-    "profile_options lines": 63,
-    "resolve_options lines": 161,
-    "start lines": 122
+    "execute lines": 217,
+    "resolve_options lines": 95,
+    "start lines": 116
   },
   "crates/core/src/quick_filter.rs": {
     "compose lines": 63,
@@ -62,7 +60,7 @@
   },
   "crates/core/src/recovery.rs": {
     "execute complexity": 20,
-    "execute lines": 126
+    "execute lines": 119
   },
   "crates/core/src/result_predicate.rs": {
     "Predicates::new lines": 146,
@@ -89,7 +87,7 @@
     "SortedRows::finish lines": 66
   },
   "crates/core/src/table_export.rs": {
-    "plan_table_export lines": 120
+    "plan_table_export lines": 109
   },
   "crates/core/src/table_import.rs": {
     "plan_table_import lines": 62,
@@ -120,8 +118,6 @@
     "parse_grid_edit_value_checked complexity": 17
   },
   "crates/driver-api/src/grid_edit.rs": {
-    "grid_editability complexity": 21,
-    "grid_editability lines": 72,
     "plan_grid_edits complexity": 37,
     "plan_grid_edits lines": 166
   },
@@ -292,29 +288,23 @@
     "ResultStore::append lines": 69
   },
   "crates/sql-language/src/completion.rs": {
-    "bounded_completions lines": 103,
+    "bounded_completions lines": 77,
     "segments lines": 69
   },
   "crates/sql-language/src/completion_context.rs": {
-    "completion_context lines": 119
+    "completion_context lines": 107
   },
   "crates/sql-language/src/create_templates.rs": {
     "create_template lines": 65
   },
   "crates/sql-language/src/format.rs": {
-    "apply_row_limit lines": 95,
+    "apply_row_limit lines": 69,
     "lex lines": 124,
     "render lines": 126,
     "tsql_row_limit lines": 62
   },
-  "crates/sql-language/src/highlight.rs": {
-    "highlight lines": 66
-  },
   "crates/sql-language/src/history_preview.rs": {
     "format lines": 82
-  },
-  "crates/sql-language/src/safety.rs": {
-    "classify complexity": 21
   },
   "crates/sql-language/src/scanner.rs": {
     "TriggerBlock::word complexity": 17,
@@ -322,7 +312,7 @@
     "scan_script lines": 198
   },
   "crates/sql-language/src/script.rs": {
-    "split_script lines": 75
+    "split_script lines": 66
   },
   "crates/sql-language/src/search.rs": {
     "find lines": 61
@@ -331,8 +321,8 @@
     "template_from_qualified lines": 80
   },
   "crates/storage/src/lib.rs": {
-    "ConnectionProfile::validate lines": 226,
-    "ProfileConfiguration::connection_options lines": 150,
+    "ConnectionProfile::validate lines": 195,
+    "ProfileConfiguration::connection_options lines": 127,
     "Storage::search_history lines": 89
   },
   "crates/update/src/install.rs": {
@@ -351,10 +341,10 @@
     "AppearanceController::AppearanceController lines": 100
   },
   "desktop/app/main.cpp": {
-    "main lines": 131
+    "main lines": 130
   },
   "desktop/app/main_window.cpp": {
-    "MainWindow::addEditor lines": 78,
+    "MainWindow::addEditor lines": 74,
     "MainWindow::makeObjectExplorer lines": 118,
     "MainWindow::showScreen lines": 63
   },
@@ -365,10 +355,10 @@
     "MainWindow::connectLifecycle lines": 396
   },
   "desktop/app/main_window_menus.cpp": {
-    "MainWindow::arrangeMenus lines": 118
+    "MainWindow::arrangeMenus lines": 108
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 316
+    "MainWindow::connectNavigator lines": 315
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 121,
@@ -376,7 +366,7 @@
     "MainWindow::requestObjectAction lines": 66
   },
   "desktop/app/main_window_pins.cpp": {
-    "MainWindow::initializePins lines": 285,
+    "MainWindow::initializePins lines": 284,
     "MainWindow::tryExpandPendingPins lines": 61
   },
   "desktop/app/main_window_quick_search.cpp": {
@@ -393,12 +383,12 @@
     "MainWindow::buildUi lines": 626
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 506
+    "MainWindow::connectWorkspace lines": 425
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 121,
     "NavigatorController::lookupObject lines": 151,
-    "NavigatorController::populateContextMenu lines": 297
+    "NavigatorController::populateContextMenu lines": 295
   },
   "desktop/app/navigator_controller_search.cpp": {
     "NavigatorController::advanceQuickObjectSearch lines": 122,
@@ -417,11 +407,11 @@
   },
   "desktop/app/query_workspace.cpp": {
     "QueryWorkspace::QueryWorkspace lines": 162,
-    "QueryWorkspace::runDocument lines": 91,
-    "QueryWorkspace::updateActions lines": 79
+    "QueryWorkspace::runDocument lines": 90,
+    "QueryWorkspace::updateActions lines": 77
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
-    "QueryWorkspace::openCellEditor lines": 90,
+    "QueryWorkspace::openCellEditor lines": 88,
     "QueryWorkspace::saveCellEditor lines": 64
   },
   "desktop/app/query_workspace_copy.cpp": {
@@ -429,8 +419,8 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 371,
-    "QueryWorkspace::showPage lines": 69
+    "QueryWorkspace::handleEvent lines": 351,
+    "QueryWorkspace::showPage lines": 63
   },
   "desktop/app/query_workspace_json.cpp": {
     "QueryWorkspace::appendJsonViewActions lines": 96,
@@ -441,7 +431,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 260
+    "EngineAdapter::EngineAdapter lines": 253
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150
@@ -512,7 +502,7 @@
     "populateDialog lines": 78
   },
   "desktop/widgets/backup_dialog/backup_dialog.cpp": {
-    "BackupDialog::BackupDialog lines": 74
+    "BackupDialog::BackupDialog lines": 68
   },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 72
@@ -530,10 +520,10 @@
     "ObjectErdWidget::render lines": 285
   },
   "desktop/widgets/preferences_dialog/preferences_dialog.cpp": {
-    "PreferencesDialog::PreferencesDialog lines": 349
+    "PreferencesDialog::PreferencesDialog lines": 345
   },
   "desktop/widgets/profile_dialog/profile_dialog.cpp": {
-    "ProfileDialog::ProfileDialog lines": 290
+    "ProfileDialog::ProfileDialog lines": 262
   },
   "desktop/widgets/profile_dialog/profile_dialog_ssh_trust.cpp": {
     "ProfileDialog::createTrustControls lines": 104
@@ -545,7 +535,7 @@
     "ResultColumnHeader::paintSection lines": 118
   },
   "desktop/widgets/search_panel/search_panel.cpp": {
-    "SearchPanel::SearchPanel lines": 102,
+    "SearchPanel::SearchPanel lines": 91,
     "SearchPanel::find lines": 62,
     "SearchPanel::replaceAll lines": 61
   },
@@ -562,6 +552,6 @@
     "ValueDetailDialog::handleEvent lines": 61
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
-    "ValuePreviewDialog::ValuePreviewDialog lines": 98
+    "ValuePreviewDialog::ValuePreviewDialog lines": 81
   }
 }

@@ -1,0 +1,71 @@
+{
+  "driver": "redis",
+  "store": {
+    "table_id": "table:db0:{table}%3A*",
+    "key": "key",
+    "value": "value",
+    "insert": "{value}",
+    "drop": "DEL {table}:1 {table}:2 {table}:3 {table}:4"
+  },
+  "types": [
+    {
+      "type": "string",
+      "header": "string",
+      "no_null_suffix": "A key always has a value, so a string has no NULL.",
+      "values": [
+        ["SET {table}:{id} \"\"", "text", ""],
+        ["SET {table}:{id} \"it's \\\"quoted\\\" \\\\ \\n $x\"", "text", "it's \"quoted\" \\ \n $x"],
+        ["SET {table}:{id} 日本", "text", "日本"],
+        ["SET {table}:{id} 9223372036854775807", "text", "9223372036854775807"]
+      ]
+    },
+    {
+      "type": "string (binary)",
+      "header": "string",
+      "no_null_suffix": "A key always has a value, so a string has no NULL.",
+      "values": [
+        ["SET {table}:{id} \"\\x00\\xff\"", "binary", "00ff"]
+      ]
+    },
+    {
+      "type": "hash",
+      "header": "string",
+      "not_editable": "The app shows this kind of key as a whole and changes its parts only with a command.",
+      "values": [
+        ["HSET {table}:{id} name An", "fallback", "{\"name\":\"An\"}"]
+      ]
+    },
+    {
+      "type": "list",
+      "header": "string",
+      "not_editable": "The app shows this kind of key as a whole and changes its parts only with a command.",
+      "values": [
+        ["RPUSH {table}:{id} a b a", "fallback", "[\"a\",\"b\",\"a\"]"]
+      ]
+    },
+    {
+      "type": "set",
+      "header": "string",
+      "not_editable": "The app shows this kind of key as a whole and changes its parts only with a command.",
+      "values": [
+        ["SADD {table}:{id} a", "fallback", "[\"a\"]"]
+      ]
+    },
+    {
+      "type": "zset",
+      "header": "string",
+      "not_editable": "The app shows this kind of key as a whole and changes its parts only with a command.",
+      "values": [
+        ["ZADD {table}:{id} 1.5 a", "fallback", "[[\"a\",1.5]]"]
+      ]
+    },
+    {
+      "type": "stream",
+      "header": "string",
+      "not_editable": "The app shows this kind of key as a whole and changes its parts only with a command.",
+      "values": [
+        ["XADD {table}:{id} 1-1 level info", "fallback", "[[\"1-1\",[\"level\",\"info\"]]]"]
+      ]
+    }
+  ]
+}

@@ -1,8 +1,26 @@
 use crate::{convert, ffi};
 use choscordb_driver_api::{
-    GridCellExpression, GridEditColumn, GridEditDriver, GridEditError, GridEditRequest,
-    GridEditRow, SetValueKind, SetValueOutcome, grid_editability, grid_set_value, plan_grid_edits,
+    GridCellExpression, GridEditColumn, GridEditDriver, GridEditError, GridEditPlan,
+    GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind, SetValueOutcome,
+    grid_edit_history, grid_editability, grid_set_value, plan_grid_edits, review_text,
 };
+use choscordb_sql_language::{
+    SqlDialect, nosql_editability, nosql_set_value, nosql_temporal_kind, plan_nosql_edits,
+};
+
+enum Editor {
+    Relational(GridEditDriver),
+    Nosql(NosqlEngine),
+}
+
+impl Editor {
+    fn of(driver: &str) -> Result<Self, GridEditError> {
+        match NosqlEngine::from_id(driver) {
+            Some(engine) => Ok(Self::Nosql(engine)),
+            None => grid_driver(driver).map(Self::Relational),
+        }
+    }
+}
 
 pub(crate) fn grid_driver(name: &str) -> Result<GridEditDriver, GridEditError> {
     GridEditDriver::from_id(name).ok_or(GridEditError::UnsupportedTarget)
@@ -12,10 +30,12 @@ pub fn grid_binary_column_policy(database_type: &str) -> bool {
     choscordb_driver_api::grid_binary_column(database_type)
 }
 
-pub fn grid_temporal_kind_policy(database_type: &str) -> String {
-    choscordb_driver_api::GridTemporalKind::of(database_type)
-        .map_or("", |kind| kind.code())
-        .into()
+pub fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String {
+    let kind = match NosqlEngine::from_id(driver) {
+        Some(engine) => nosql_temporal_kind(engine, database_type),
+        None => choscordb_driver_api::GridTemporalKind::of(database_type),
+    };
+    kind.map_or("", |kind| kind.code()).into()
 }
 
 pub fn grid_temporal_text_policy(
@@ -40,12 +60,12 @@ pub fn grid_temporal_text_policy(
     }
 }
 
-pub fn set_value_kinds() -> Vec<ffi::CodeLabelDto> {
+pub fn set_value_kinds(driver: &str) -> Vec<ffi::CodeLabelDto> {
     SetValueKind::ALL
         .into_iter()
         .map(|kind| ffi::CodeLabelDto {
             code: kind.code().into(),
-            label: kind.label().into(),
+            label: kind.label(driver).into(),
         })
         .collect()
 }
@@ -54,14 +74,14 @@ pub fn grid_set_value_policy(request: ffi::GridSetValueRequestDto) -> ffi::GridS
     let outcome = SetValueKind::from_code(&request.kind)
         .ok_or_else(|| "Unknown set value choice".to_string())
         .and_then(|kind| {
-            let driver = grid_driver(&request.driver).map_err(|error| error.to_string())?;
-            grid_set_value(
-                kind,
-                driver,
-                &request.database_type,
-                request.inserted,
-                request.nullable_known.then_some(request.nullable),
-            )
+            let nullable = request.nullable_known.then_some(request.nullable);
+            let (kind_of, inserted) = (&request.database_type, request.inserted);
+            match Editor::of(&request.driver).map_err(|error| error.to_string())? {
+                Editor::Relational(driver) => {
+                    grid_set_value(kind, driver, kind_of, inserted, nullable)
+                }
+                Editor::Nosql(engine) => nosql_set_value(kind, engine, kind_of, inserted, nullable),
+            }
             .map_err(|error| error.to_string())
         });
     match outcome {
@@ -77,6 +97,11 @@ pub fn grid_set_value_policy(request: ffi::GridSetValueRequestDto) -> ffi::GridS
         Ok(SetValueOutcome::Expression(expression)) => ffi::GridSetValueDto {
             outcome: "expression".into(),
             expression: expression.sql().into(),
+            text: match expression {
+                GridCellExpression::Default => SetValueKind::Default.label(&request.driver),
+                _ => expression.sql(),
+            }
+            .into(),
             ..Default::default()
         },
         Ok(SetValueOutcome::Omit) => ffi::GridSetValueDto {
@@ -90,8 +115,41 @@ pub fn grid_set_value_policy(request: ffi::GridSetValueRequestDto) -> ffi::GridS
     }
 }
 
-fn request(source: ffi::GridEditRequestDto) -> Result<GridEditRequest, GridEditError> {
-    let driver = grid_driver(&source.driver)?;
+fn edit_row(row: ffi::GridEditRowDto) -> Result<GridEditRow, GridEditError> {
+    Ok(GridEditRow {
+        current: row
+            .current
+            .into_iter()
+            .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
+            .collect::<Result<_, _>>()?,
+        original: row
+            .original
+            .into_iter()
+            .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
+            .collect::<Result<_, _>>()?,
+        touched: row.touched.into_iter().map(|value| value != 0).collect(),
+        expressions: row
+            .expressions
+            .iter()
+            .map(|sql| {
+                if sql.is_empty() {
+                    Ok(None)
+                } else {
+                    GridCellExpression::from_sql(sql)
+                        .map(Some)
+                        .ok_or(GridEditError::InvalidShape)
+                }
+            })
+            .collect::<Result<_, _>>()?,
+        inserted: row.inserted,
+        deleted: row.deleted,
+    })
+}
+
+fn request<D>(
+    driver: D,
+    source: ffi::GridEditRequestDto,
+) -> Result<GridEditRequest<D>, GridEditError> {
     let columns = source
         .columns
         .into_iter()
@@ -108,36 +166,7 @@ fn request(source: ffi::GridEditRequestDto) -> Result<GridEditRequest, GridEditE
     let rows = source
         .rows
         .into_iter()
-        .map(|row| {
-            Ok(GridEditRow {
-                current: row
-                    .current
-                    .into_iter()
-                    .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
-                    .collect::<Result<_, _>>()?,
-                original: row
-                    .original
-                    .into_iter()
-                    .map(|cell| convert::value(cell).map_err(|_| GridEditError::InvalidShape))
-                    .collect::<Result<_, _>>()?,
-                touched: row.touched.into_iter().map(|value| value != 0).collect(),
-                expressions: row
-                    .expressions
-                    .iter()
-                    .map(|sql| {
-                        if sql.is_empty() {
-                            Ok(None)
-                        } else {
-                            GridCellExpression::from_sql(sql)
-                                .map(Some)
-                                .ok_or(GridEditError::InvalidShape)
-                        }
-                    })
-                    .collect::<Result<_, _>>()?,
-                inserted: row.inserted,
-                deleted: row.deleted,
-            })
-        })
+        .map(edit_row)
         .collect::<Result<_, GridEditError>>()?;
     Ok(GridEditRequest {
         driver,
@@ -181,11 +210,40 @@ pub fn grid_row_insert_error_policy(rows: u32) -> String {
         .unwrap_or_default()
         .into()
 }
+fn editability(source: ffi::GridEditRequestDto) -> Result<GridEditability, GridEditError> {
+    Ok(match Editor::of(&source.driver)? {
+        Editor::Relational(driver) => grid_editability(&request(driver, source)?),
+        Editor::Nosql(engine) => nosql_editability(&request(engine, source)?),
+    })
+}
+
+fn planned<D>(
+    request: &GridEditRequest<D>,
+    dialect: SqlDialect,
+    plan: Result<GridEditPlan, GridEditError>,
+) -> Result<(String, GridEditPlan), GridEditError> {
+    let plan = plan?;
+    let history = grid_edit_history(request, &plan, dialect.line_comment());
+    Ok((history, plan))
+}
+
+fn edit_plan(source: ffi::GridEditRequestDto) -> Result<(String, GridEditPlan), GridEditError> {
+    match Editor::of(&source.driver)? {
+        Editor::Relational(driver) => {
+            let request = request(driver, source)?;
+            planned(&request, SqlDialect::Standard, plan_grid_edits(&request))
+        }
+        Editor::Nosql(engine) => {
+            let request = request(engine, source)?;
+            planned(&request, engine.into(), plan_nosql_edits(&request))
+        }
+    }
+}
+
 pub fn grid_editability_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditabilityDto {
-    let Ok(request) = request(source) else {
+    let Ok(result) = editability(source) else {
         return ffi::GridEditabilityDto::default();
     };
-    let result = grid_editability(&request);
     ffi::GridEditabilityDto {
         editable: flags(result.editable),
         insert_editable: flags(result.insert_editable),
@@ -197,12 +255,10 @@ pub fn grid_editability_policy(source: ffi::GridEditRequestDto) -> ffi::GridEdit
 }
 
 pub fn plan_grid_edits_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditPlanDto {
-    let result =
-        request(source).and_then(|request| plan_grid_edits(&request).map(|plan| (request, plan)));
-    match result {
-        Ok((request, plan)) => ffi::GridEditPlanDto {
-            review: choscordb_driver_api::review_text(&plan),
-            history: choscordb_driver_api::grid_edit_history(&request, &plan),
+    match edit_plan(source) {
+        Ok((history, plan)) => ffi::GridEditPlanDto {
+            review: review_text(&plan),
+            history,
             statements: plan
                 .statements
                 .into_iter()

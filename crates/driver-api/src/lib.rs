@@ -1,4 +1,6 @@
+mod backup_script;
 mod blocking_call;
+pub use backup_script::*;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
@@ -12,6 +14,8 @@ pub use clickhouse::{
     interval as clickhouse_interval, literal as clickhouse_literal,
     nullable_type as clickhouse_nullable_type, value_type as clickhouse_value_type,
 };
+mod data_files;
+pub use data_files::{DataFileFormat, data_file_format, data_file_patterns, data_file_table};
 mod data_search;
 mod databases;
 pub use data_search::*;
@@ -40,7 +44,9 @@ pub use measured_plan::{
     MeasuredPlan, MeasuredPlanFormat, MeasuredStep, MeasuredSteps, StepMeasurement,
 };
 mod metadata_policy;
+mod nosql;
 mod options;
+pub use nosql::{DataModel, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
 mod oracle_service;
 mod presentation;
 mod real_text;
@@ -104,7 +110,7 @@ pub use row_status::{
 pub use transaction::{EDITS_NEED_NO_TRANSACTION, TransactionGuard, transaction_guard};
 pub use tsql::*;
 pub use value_codec::{ValueReader, ValueWriter, read_value, write_value};
-pub use workflow::{DriverWorkflow, driver_workflow};
+pub use workflow::{DriverWorkflow, driver_workflow, relation_phrase};
 mod ssh_proxy;
 mod ssh_shared;
 mod ssh_trust;

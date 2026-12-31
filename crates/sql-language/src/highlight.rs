@@ -1,3 +1,4 @@
+use crate::SqlDialect;
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,46 +55,46 @@ fn word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-pub fn highlight(sql: &str) -> Vec<HighlightSpan> {
+fn quoted_end(bytes: &[u8], start: usize, quote: u8) -> usize {
+    let mut i = start + 1;
+    while let Some(offset) = bytes[i..].iter().position(|&byte| byte == quote) {
+        i += offset + 1;
+        if bytes.get(i) != Some(&quote) {
+            return i;
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+pub fn highlight(sql: &str, dialect: SqlDialect) -> Vec<HighlightSpan> {
+    if let Some(language) = dialect.language() {
+        return language.highlight(sql);
+    }
     let bytes = sql.as_bytes();
     let mut spans = Vec::new();
     let mut push = |range: Range<usize>, kind| spans.push(HighlightSpan { range, kind });
     let mut i = 0;
-    while i < bytes.len() {
+    while let Some(&byte) = bytes.get(i) {
         let start = i;
-        let rest = &bytes[i..];
-        if rest.starts_with(b"--") {
+        let next = bytes.get(i + 1).copied();
+        if byte == b'-' && next == Some(b'-') {
             i = sql[i..].find('\n').map_or(bytes.len(), |end| i + end);
             push(start..i, HighlightKind::Comment);
-        } else if rest.starts_with(b"/*") {
+        } else if byte == b'/' && next == Some(b'*') {
             i = sql[i + 2..]
                 .find("*/")
                 .map_or(bytes.len(), |end| i + 2 + end + 2);
             push(start..i, HighlightKind::Comment);
-        } else if let quote @ (b'\'' | b'"' | b'`') = bytes[i] {
-            i += 1;
-            loop {
-                match bytes[i..].iter().position(|&byte| byte == quote) {
-                    None => {
-                        i = bytes.len();
-                        break;
-                    }
-                    Some(offset) => {
-                        i += offset + 1;
-                        if bytes.get(i) != Some(&quote) {
-                            break;
-                        }
-                        i += 1;
-                    }
-                }
-            }
+        } else if let quote @ (b'\'' | b'"' | b'`') = byte {
+            i = quoted_end(bytes, i, quote);
             let kind = if quote == b'\'' {
                 HighlightKind::String
             } else {
                 HighlightKind::Identifier
             };
             push(start..i, kind);
-        } else if word_byte(bytes[i]) {
+        } else if word_byte(byte) {
             while i < bytes.len() && word_byte(bytes[i]) {
                 i += 1;
             }

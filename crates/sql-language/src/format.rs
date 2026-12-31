@@ -609,6 +609,9 @@ pub fn format_sql(
     options: FormatOptions,
     style: FormatStyle,
 ) -> Result<String, EditError> {
+    if let Some(language) = dialect.language() {
+        return language.format(sql, options, style);
+    }
     let tokens = lex(sql, dialect)?;
     let formatted = render(&tokens, options, style);
     let unchanged = lex(&formatted, dialect)?
@@ -687,7 +690,12 @@ fn line_range(sql: &str, selection: Range<usize>) -> Range<usize> {
     start..end
 }
 
-pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdit, EditError> {
+pub fn toggle_line_comment(
+    sql: &str,
+    selection: Range<usize>,
+    dialect: SqlDialect,
+) -> Result<TextEdit, EditError> {
+    let marker = dialect.line_comment();
     let selection = checked_range(sql, selection.start, selection.end)?;
     let range = line_range(sql, selection);
     let block = &sql[range.clone()];
@@ -699,7 +707,7 @@ pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdi
     let commented = !filled.is_empty()
         && filled
             .iter()
-            .all(|line| line.trim_start().starts_with("--"));
+            .all(|line| line.trim_start().starts_with(marker));
     let indent = filled
         .iter()
         .map(|line| line.len() - line.trim_start_matches([' ', '\t']).len())
@@ -713,11 +721,11 @@ pub fn toggle_line_comment(sql: &str, selection: Range<usize>) -> Result<TextEdi
             }
             if commented {
                 let lead = line.len() - line.trim_start().len();
-                let rest = &line[lead + 2..];
+                let rest = &line[lead + marker.len()..];
                 let rest = rest.strip_prefix(' ').unwrap_or(rest);
                 format!("{}{rest}", &line[..lead])
             } else {
-                format!("{}-- {}", &line[..indent], &line[indent..])
+                format!("{}{marker} {}", &line[..indent], &line[indent..])
             }
         })
         .collect::<Vec<_>>()
@@ -784,7 +792,28 @@ fn top_level_words(tokens: &[Token<'_>]) -> Option<Vec<(usize, String)>> {
     (depth == 0).then_some(words)
 }
 
+fn writes_rows(tokens: &[Token<'_>]) -> bool {
+    let words_anywhere = tokens
+        .iter()
+        .filter(|token| token.kind == Kind::Word)
+        .map(|token| token.text.to_ascii_uppercase())
+        .collect::<Vec<_>>();
+    words_anywhere.iter().enumerate().any(|(index, word)| {
+        matches!(word.as_str(), "INSERT" | "DELETE" | "MERGE")
+            || (word == "UPDATE"
+                && !index.checked_sub(1).is_some_and(|previous| {
+                    matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
+                }))
+    })
+}
+
 pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
+    if let Some(language) = dialect.language() {
+        return language.apply_row_limit(sql, limit);
+    }
+    if dialect == SqlDialect::PartiQl && limit > 0 {
+        return crate::partiql::limited(sql, limit);
+    }
     let unchanged = || RowLimit {
         sql: sql.to_string(),
         applied: None,
@@ -806,21 +835,9 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     }
     let statement = &words[..terminator.unwrap_or(words.len())];
     let first = statement.first().map(|(_, word)| word.as_str());
-    let words_anywhere = tokens
-        .iter()
-        .filter(|token| token.kind == Kind::Word)
-        .map(|token| token.text.to_ascii_uppercase())
-        .collect::<Vec<_>>();
-    let writes = words_anywhere.iter().enumerate().any(|(index, word)| {
-        matches!(word.as_str(), "INSERT" | "DELETE" | "MERGE")
-            || (word == "UPDATE"
-                && !index.checked_sub(1).is_some_and(|previous| {
-                    matches!(words_anywhere[previous].as_str(), "FOR" | "KEY")
-                }))
-    });
     let clickhouse = dialect == SqlDialect::ClickHouse;
     if !(matches!(first, Some("SELECT" | "WITH")) || (clickhouse && first == Some("FROM")))
-        || writes
+        || writes_rows(&tokens)
         || statement
             .iter()
             .any(|(_, word)| word == "FETCH" || (word == "INTO" && !clickhouse))
@@ -857,18 +874,33 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     if clickhouse {
         return crate::clickhouse::row_limit(sql, limit, &tokens, statement);
     }
-    if let Some(position) = statement.iter().position(|(_, word)| word == "LIMIT") {
-        return clamp_limit(sql, limit, &tokens, statement, position);
+    insert_limit(sql, limit, dialect, &tokens, statement)
+}
+
+fn insert_limit(
+    sql: &str,
+    limit: u32,
+    dialect: SqlDialect,
+    tokens: &[Token<'_>],
+    statement: &[(usize, String)],
+) -> RowLimit {
+    if let Some(position) = crate::cql::limit_position(statement) {
+        return clamp_limit(sql, limit, tokens, statement, position);
     }
     let before = statement
         .iter()
-        .find(|(_, word)| matches!(word.as_str(), "OFFSET" | "FOR" | "LOCK"))
+        .find(|(_, word)| {
+            matches!(word.as_str(), "OFFSET" | "FOR" | "LOCK") || follows_limit(dialect, word)
+        })
         .map(|(index, _)| tokens[*index].start);
     let sql = match before {
         Some(at) => format!("{}LIMIT {limit} {}", &sql[..at], &sql[at..]),
         None => {
             let Some((last, _)) = statement.last() else {
-                return unchanged();
+                return RowLimit {
+                    sql: sql.to_string(),
+                    applied: None,
+                };
             };
             let end = tokens[*last].start + tokens[*last].text.len();
             format!("{} LIMIT {limit}{}", &sql[..end], &sql[end..])
@@ -877,6 +909,14 @@ pub fn apply_row_limit(sql: &str, limit: u32, dialect: SqlDialect) -> RowLimit {
     RowLimit {
         sql,
         applied: Some(limit),
+    }
+}
+
+fn follows_limit(dialect: SqlDialect, word: &str) -> bool {
+    match dialect {
+        SqlDialect::Cql => crate::cql::after_limit(word),
+        SqlDialect::InfluxQl => crate::influx::after_limit(word),
+        _ => false,
     }
 }
 

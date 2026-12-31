@@ -1,6 +1,6 @@
 use choscordb_core::{
     CsvOptions, ExportFormat, SqlDialect, TableExportDestination, TableExportField,
-    TableExportFormat, TableExportObject, TableExportRequest, plan_table_export,
+    TableExportFormat, TableExportObject, TableExportRequest, TableExportSource, plan_table_export,
 };
 use std::path::PathBuf;
 
@@ -54,9 +54,40 @@ fn each_table_gets_a_select_and_a_file_from_the_pattern() {
     );
     assert_eq!(plan[1].destination, PathBuf::from("/exports/sales-a_b.csv"));
     let data = plan[0].data.as_ref().unwrap();
-    assert_eq!(data.select, "SELECT * FROM \"public\".\"orders\";");
+    assert_eq!(
+        data.source,
+        TableExportSource::Statement("SELECT * FROM \"public\".\"orders\";".into())
+    );
     assert!(matches!(data.format, ExportFormat::Csv(_)));
     assert!(plan[0].drop.is_none() && !plan[0].structure);
+}
+
+#[test]
+fn a_mongodb_collection_exports_its_documents_but_not_sql() {
+    let collection = || table("mongodb:table:shop:orders", "\"shop\".\"orders\"");
+    let plan = |format| {
+        plan_table_export(&request(
+            "mongodb",
+            vec![collection()],
+            format,
+            folder("{table}"),
+        ))
+    };
+    let targets = plan(TableExportFormat::JsonLines).unwrap();
+    assert_eq!(targets[0].label, "shop.orders");
+    assert_eq!(
+        targets[0].data.as_ref().unwrap().source,
+        TableExportSource::Object
+    );
+    let refused = plan(TableExportFormat::Sql {
+        structure: false,
+        drop: false,
+        data: true,
+    });
+    assert_eq!(
+        refused.unwrap_err().message,
+        "This connection cannot export tables as SQL."
+    );
 }
 
 #[test]

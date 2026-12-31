@@ -8,10 +8,14 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.22"
 choscordb-driver-api = { path = "../driver-api" }
 tree-sitter = "0.27"
 tree-sitter-sequel = "=0.3.13"
 regex = "1"
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
 
 [dev-dependencies]
 choscordb-test-inputs = { path = "../test-inputs" }

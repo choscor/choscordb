@@ -193,6 +193,11 @@ void QueryWorkspace::clearCellEditor() {
     if (cellEditText_)
         static_cast<CellDraftTextEdit*>(cellEditText_.data())->setDraftText({});
 }
+static QString pickerFormat(const QString& temporalKind) {
+    return temporalKind == QLatin1String("date")   ? QStringLiteral("yyyy-MM-dd")
+           : temporalKind == QLatin1String("time") ? QStringLiteral("HH:mm:ss")
+                                                   : QStringLiteral("yyyy-MM-dd HH:mm:ss");
+}
 void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     if (!cellEditEligible(index))
         return;
@@ -257,13 +262,11 @@ void QueryWorkspace::openCellEditor(const QPersistentModelIndex& index) {
     static_cast<CellDraftTextEdit*>(cellEditText_.data())
         ->setDraftText(null || omitted ? QString{} : index.data(Qt::EditRole).toString());
     cellEditTemporal_ = EngineAdapter::gridTemporalKind(
+        driverForConnection(queryConnection_.value_or(0)),
         model_->columns()[static_cast<std::size_t>(index.column())].databaseType);
     {
         const QSignalBlocker blocker(cellEditPicker_);
-        cellEditPicker_->setDisplayFormat(
-            cellEditTemporal_ == QLatin1String("date")   ? QStringLiteral("yyyy-MM-dd")
-            : cellEditTemporal_ == QLatin1String("time") ? QStringLiteral("HH:mm:ss")
-                                                         : QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        cellEditPicker_->setDisplayFormat(pickerFormat(cellEditTemporal_));
         cellEditPicker_->setDateTime(QDateTime::currentDateTime());
     }
     cellEditPicker_->setVisible(!cellEditTemporal_.isEmpty());

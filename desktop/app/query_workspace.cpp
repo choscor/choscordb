@@ -185,7 +185,7 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
             }
             return;
         }
-        statementQueue_.clear();
+        reportStatement(RunAllState::Event::StopRequested);
         if (query_ && queryAvailable()) {
             if (!adapter_->cancelQuery(*query_))
                 return;
@@ -302,7 +302,7 @@ bool QueryWorkspace::queryAvailable() const {
 bool QueryWorkspace::workInFlight() const {
     return quickFilterPreparing_ || externalWorkActive() || executionModeToken_ != 0 || viewBusy_ ||
            !databaseSwitches_.isEmpty() || gridEditBusy() ||
-           ((cancellationPending_ || busy_ || fetching_ || exporting_) &&
+           ((cancellationPending_ || busy_ || fetching_ || exporting_ || runAll_.active()) &&
             !(queryConnection_ && disconnecting_.contains(*queryConnection_)));
 }
 void QueryWorkspace::setExternalWork(bool busy) {
@@ -384,6 +384,7 @@ void QueryWorkspace::disconnectConnection(quint64 connection) {
         return;
     }
     if (queryConnection_ == connection) {
+        reportStatement(RunAllState::Event::Interrupted);
         if (export_)
             export_->clearQuery();
         if (detail_)
@@ -525,6 +526,7 @@ void QueryWorkspace::dropResult(bool connectionLost) {
     if (workInFlight()) {
         invalidatePending_ = true;
         invalidateConnectionLost_ = connectionLost;
+        reportStatement(RunAllState::Event::StopRequested);
         if (exporting_ && export_)
             export_->clearQuery();
         if (adapter_ && query_ && viewBusy_)
@@ -620,7 +622,8 @@ QString QueryWorkspace::documentTarget(const SqlEditor* editor) const {
     if (editor && !editor->targetLabel().isEmpty())
         return tr("Disconnected · %1").arg(editor->targetLabel());
     if (editor && !editor->property("profileId").toString().isEmpty())
-        return tr("Disconnected · %1").arg(editor->property("profileId").toString());
+        return tr("Disconnected · %1")
+            .arg(EngineAdapter::unsavedProfileName(editor->property("profileId").toString()));
     if (documentState(editor) == QueryState::Disconnected)
         return {};
     return tr("Disconnected. Choose a SQL target.");
@@ -636,6 +639,10 @@ QString QueryWorkspace::readOnlyReason() const {
                                  : editReason_;
 }
 
+bool QueryWorkspace::canStop() const {
+    return !cancellationPending_ && query_ && queryAvailable() &&
+           (busy_ || fetching_ || viewBusy_ || executionModeToken_ != 0 || runAll_.canStop());
+}
 void QueryWorkspace::updateActions() {
     observeEditTransaction();
     syncRowLimit();
@@ -667,9 +674,7 @@ void QueryWorkspace::updateActions() {
         widgets_.statementResults->setEnabled(!inFlight);
     }
     const bool cancelling = executionState_ == QueryState::Cancelling;
-    widgets_.cancel->setEnabled(!cancellationPending_ && query_.has_value() &&
-                                (busy_ || fetching_ || viewBusy_ || executionModeToken_ != 0) &&
-                                queryAvailable() && !cancelling);
+    widgets_.cancel->setEnabled(canStop() && !cancelling);
     widgets_.cancel->setText(
         cancelling ? EngineAdapter::queryPresentation(QueryState::Cancelling).message : tr("Stop"));
     if (widgets_.exportResult)
@@ -831,7 +836,7 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     const auto plan =
         EngineAdapter::statementPlan(sql, range.start, range.end, driverForConnection(*connection),
                                      connectionSqlModes_.value(*connection));
-    QList<QueuedStatement> statements;
+    QList<RunAllStatement> statements;
     if (scope == RunScope::Current)
         statements.push_back({slice(range.start, range.end), plan.statements.isEmpty()
                                                                  ? tr("Result")
@@ -861,9 +866,8 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     resultEditor_ = editor;
     resultOrigin_ = tr("%1 · %2").arg(title, editor->targetLabel());
     widgets_.messages->clear();
-    message(tr("SQL result: %1").arg(resultOrigin_));
-    statementQueue_ = std::move(statements);
+    message(tr("Result: %1").arg(resultOrigin_));
     statementEditor_ = editor;
-    submitStatement(*connection);
+    followRun(runAll_.start(statements));
 }
 }

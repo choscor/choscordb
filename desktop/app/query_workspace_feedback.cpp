@@ -61,10 +61,9 @@ void QueryWorkspace::handleCommandFailure(const QString& error) {
     }
     commandError_ = error;
     if (fetching_) {
-        busy_ = fetching_ = false;
-        message(EngineAdapter::failureMessage(tr("Could not load the result page"), error,
-                                              RecoveryHint::RetryQuery));
-        setExecutionState(QueryState::Failed);
+        failResult(EngineAdapter::failureMessage(tr("Could not load the result page"), error,
+                                                 RecoveryHint::RetryQuery));
+        return;
     }
     updateActions();
 }
@@ -87,6 +86,7 @@ void QueryWorkspace::handleConnectionFailure(const BridgeEvent& event) {
     if (kind == "bridge_failed" && workInFlight()) {
         message(failure);
         setExecutionState(QueryState::Failed);
+        reportStatement(RunAllState::Event::Interrupted);
     } else if (!widgets_.sharedAdapter && reportHere) {
         if (kind == "connection_failed")
             reportFailure(name.isEmpty() ? tr("Could not keep the connection open")

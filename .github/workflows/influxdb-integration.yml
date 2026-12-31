@@ -1,0 +1,44 @@
+name: InfluxDB integration
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: influxdb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  influxdb-integration:
+    name: InfluxDB 1, 2 and 3 integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHOSCORDB_TEST_INFLUXDB1: choscor/Choscordb_test1@127.0.0.1:8086/shop
+      CHOSCORDB_TEST_INFLUXDB2: /Choscordb_test1@127.0.0.1:8087/shop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Start the servers
+        run: |
+          docker run --detach --name influxdb1 --publish 8086:8086 --env INFLUXDB_DB=shop --env INFLUXDB_HTTP_AUTH_ENABLED=true --env INFLUXDB_ADMIN_USER=choscor --env INFLUXDB_ADMIN_PASSWORD=Choscordb_test1 influxdb:1.12@sha256:1444e7fb9f73f41426cc8222ab8223382ff20f43487fa430ebbad39f0c582609
+          docker run --detach --name influxdb2 --publish 8087:8086 --env DOCKER_INFLUXDB_INIT_MODE=setup --env DOCKER_INFLUXDB_INIT_USERNAME=choscor --env DOCKER_INFLUXDB_INIT_PASSWORD=Choscordb_test1 --env DOCKER_INFLUXDB_INIT_ORG=choscor --env DOCKER_INFLUXDB_INIT_BUCKET=shop --env DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=Choscordb_test1 influxdb:2@sha256:31744e294887be53884d2f1dc4b933d652c6be0517f3334171ca3be2d945b065
+          docker run --detach --name influxdb3 --publish 8088:8181 influxdb:3-core@sha256:99894fb21b9e988f24194a33801e375d94cd1c2fd9611ec248e76493eaed028f influxdb3 serve --node-id node --object-store memory
+          timeout 90 bash -c 'until curl --fail --silent --user "choscor:Choscordb_test1" "http://127.0.0.1:8086/query?q=SHOW+DATABASES"; do sleep 1; done'
+          timeout 90 bash -c 'until curl --fail --silent --header "Authorization: Token Choscordb_test1" "http://127.0.0.1:8087/query?q=SHOW+DATABASES"; do sleep 1; done'
+          timeout 90 bash -c 'until docker exec influxdb3 influxdb3 create token --admin --format json > token.json && jq --exit-status .token token.json > /dev/null 2>&1; do sleep 1; done'
+          token="$(jq --raw-output .token token.json)"
+          docker exec influxdb3 influxdb3 create database --token "$token" shop
+          echo "::add-mask::$token"
+          echo "CHOSCORDB_TEST_INFLUXDB3=/$token@127.0.0.1:8088/shop" >> "$GITHUB_ENV"
+      - name: Run InfluxDB driver integration tests
+        run: cargo test -p choscordb-driver-influx --locked -- --include-ignored --test-threads=1
+      - name: Show each InfluxDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored --test-threads=1 influxdb_shows

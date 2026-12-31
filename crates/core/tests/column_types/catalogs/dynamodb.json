@@ -1,0 +1,74 @@
+{
+  "driver": "dynamodb",
+  "store": {
+    "table_id": "table:us-east-1:{table}",
+    "key": "id",
+    "value": "v",
+    "create": "CREATE TABLE {\"TableName\": \"{table}\", \"AttributeDefinitions\": [{\"AttributeName\": \"id\", \"AttributeType\": \"S\"}], \"KeySchema\": [{\"AttributeName\": \"id\", \"KeyType\": \"HASH\"}], \"BillingMode\": \"PAY_PER_REQUEST\"};",
+    "insert": "INSERT INTO \"{table}\" VALUE {'id': '{id}', 'v': {value}}",
+    "find": "SELECT * FROM \"{table}\"",
+    "drop": "DROP TABLE \"{table}\";"
+  },
+  "types": [
+    {
+      "type": "string",
+      "header": "string",
+      "values": [
+        ["''", "text", ""],
+        ["'it''s \"quoted\" \\ $x'", "text", "it's \"quoted\" \\ $x"],
+        ["'日本'", "text", "日本"]
+      ]
+    },
+    {
+      "type": "number",
+      "header": "number",
+      "values": [
+        ["1.10", "decimal", "1.1"],
+        ["-12345678901234567890.123", "decimal", "-12345678901234567890.123"]
+      ]
+    },
+    {
+      "type": "boolean",
+      "header": "boolean",
+      "values": [
+        ["true", "boolean", "true"],
+        ["false", "boolean", "false"]
+      ]
+    },
+    {
+      "type": "null",
+      "header": "null",
+      "values": [
+        ["NULL", "null", "NULL"]
+      ]
+    },
+    {
+      "type": "list",
+      "header": "list",
+      "values": [
+        ["[1, 'x', NULL, true]", "json", "[1,\"x\",null,true]"]
+      ]
+    },
+    {
+      "type": "map",
+      "header": "map",
+      "values": [
+        ["{'a': [1.5, NULL], 'it''s': 'b'}", "json", "{\"a\":[1.5,null],\"it's\":\"b\"}"]
+      ]
+    },
+    {
+      "type": "string set",
+      "header": "string set",
+      "values": [
+        ["<<'a', 'b'>>", "json", "[\"a\",\"b\"]"]
+      ]
+    },
+    {
+      "type": "number set",
+      "header": "number set",
+      "values": [
+        ["<<1, 2.5>>", "json", "[1,2.5]"]
+      ]
+    }
+  ]
+}

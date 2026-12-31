@@ -41,7 +41,7 @@ pub(crate) fn scan_script(
     let (mut i, mut depth) = (0, 0usize);
     let (mut tokens, mut ends): (Vec<Token>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut valid = true;
-    let mut trigger = TriggerBlock::default();
+    let mut block = StatementBlock::of(dialect);
     let mut plsql = PlsqlUnit::default();
     let mut batch = BatchUnit::default();
     while i < b.len() {
@@ -178,7 +178,7 @@ pub(crate) fn scan_script(
             } else if tsql {
                 batch.word(&word, first);
             } else {
-                trigger.word(&word, first, depth);
+                block.word(&word, first, depth);
             }
             tokens.push(Token { word, start, depth });
         } else {
@@ -203,7 +203,7 @@ pub(crate) fn scan_script(
                         ends.push(i + 1);
                     }
                 }
-                b';' if depth == 0 && !custom && trigger.statement_end() => ends.push(i + 1),
+                b';' if depth == 0 && !custom && block.statement_end() => ends.push(i + 1),
                 b'/' if oracle && slash_line(b, i) => {
                     ends.push(i + 1);
                     valid &= depth == 0;
@@ -221,6 +221,63 @@ pub(crate) fn scan_script(
         valid: valid && depth == 0,
         directive: None,
         open_batch: (tsql && batch.held(b.len())).then_some(batch.start),
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum CqlBatch {
+    #[default]
+    Outside,
+    Begun,
+    Open,
+    Applying,
+}
+
+impl CqlBatch {
+    fn word(self, word: &str, first: bool) -> Self {
+        match (self, word) {
+            (_, "BEGIN") if first => Self::Begun,
+            (Self::Begun, "UNLOGGED" | "COUNTER") => Self::Begun,
+            (Self::Begun, "BATCH") => Self::Open,
+            (Self::Open | Self::Applying, "APPLY") => Self::Applying,
+            (Self::Open, _) => Self::Open,
+            (Self::Applying, "BATCH") => Self::Outside,
+            (Self::Applying, _) => Self::Open,
+            _ => Self::Outside,
+        }
+    }
+
+    fn holds(self) -> bool {
+        matches!(self, Self::Open | Self::Applying)
+    }
+}
+
+enum StatementBlock {
+    CqlBatch(CqlBatch),
+    Trigger(TriggerBlock),
+}
+
+impl StatementBlock {
+    fn of(dialect: SqlDialect) -> Self {
+        if dialect == SqlDialect::Cql {
+            Self::CqlBatch(CqlBatch::default())
+        } else {
+            Self::Trigger(TriggerBlock::default())
+        }
+    }
+
+    fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
+        match self {
+            Self::CqlBatch(batch) => *batch = batch.word(word, first),
+            Self::Trigger(trigger) => trigger.word(word, first, paren_depth),
+        }
+    }
+
+    fn statement_end(&mut self) -> bool {
+        match self {
+            Self::CqlBatch(batch) => !batch.holds(),
+            Self::Trigger(trigger) => trigger.statement_end(),
+        }
     }
 }
 
@@ -369,6 +426,9 @@ pub(crate) fn tokens_in(tokens: &[Token], range: Range<usize>) -> &[Token] {
 }
 
 pub fn statement_ranges(sql: &str, dialect: SqlDialect) -> Vec<Range<usize>> {
+    if let Some(language) = dialect.language() {
+        return language.statement_ranges(sql);
+    }
     let (tokens, mut ends, _) = scan(sql, dialect);
     if ends.last().copied() != Some(sql.len()) {
         ends.push(sql.len());

@@ -98,9 +98,6 @@ impl ResultCursor for Completed {
             has_more: false,
         })
     }
-    fn retained_bytes_after_completion(&self) -> Option<usize> {
-        Some(std::mem::size_of::<Self>())
-    }
     fn summary(&self) -> QuerySummary {
         self.summary.clone()
     }

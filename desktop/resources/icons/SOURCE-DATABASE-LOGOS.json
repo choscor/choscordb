@@ -54,6 +54,62 @@
       "license": "MIT",
       "adaptation": "Unmodified devicon 2.18.0 clickhouse-original mark (black bars on a #f9ff69 square, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-22. ClickHouse is a trademark of ClickHouse, Inc. Trademark policy: https://clickhouse.com/legal/trademark-policy. This provenance record does not grant trademark or logo-use permission.",
       "upstreamSha256": "12cde67e9662314d8934293bc609875d111f761cb4ebb71a946f1a46cd66f841"
+    },
+    "mongodb.svg": {
+      "sha256": "d9f2bf7041264f4747e9969fb82ede0199c0ac97dfa8632aa0687d702ec05f7b",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 mongodb-original mark (green leaf, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-30. MongoDB is a trademark of MongoDB, Inc. Trademark guidelines: https://www.mongodb.com/legal/trademark-usage-guidelines. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "d9f2bf7041264f4747e9969fb82ede0199c0ac97dfa8632aa0687d702ec05f7b"
+    },
+    "redis.svg": {
+      "sha256": "4707378b190878f36f7e6e1c01fa3ee7e7884c76101809d191dddd943a2e6bdb",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 redis-original mark (red stack, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-30. Redis is a trademark of Redis Ltd. Trademark policy: https://redis.io/legal/trademark-policy/. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "4707378b190878f36f7e6e1c01fa3ee7e7884c76101809d191dddd943a2e6bdb"
+    },
+    "valkey.svg": {
+      "sha256": "894528200ec10da5e6146d5ddacf9e11ddb45dfe5792d9a58062c18fd1e37b89",
+      "url": "https://registry.npmjs.org/@iconify-json/logos/-/logos-1.2.21.tgz",
+      "license": "CC0-1.0",
+      "adaptation": "SVG Logos valkey-icon mark from @iconify-json/logos 1.2.21 (blue hexagon key); wrapped the unmodified path in a square 295 viewBox that centers it. Downloaded 2026-12-30. Valkey is a trademark of LF Projects, LLC. Trademark policy: https://lfprojects.org/policies/trademark-policy/. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "90bb3441b14f929de728f53b38d0f046b6ff5e15b17a804438b7de0a3f4be361"
+    },
+    "cassandra.svg": {
+      "sha256": "9b768d3057b8963787ebddf6ecd83ad876956884c8354455b6ac99343df382ae",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 cassandra-original mark (blue eye, square 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-30. Apache Cassandra is a trademark of the Apache Software Foundation. Trademark policy: https://www.apache.org/foundation/marks/. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "9b768d3057b8963787ebddf6ecd83ad876956884c8354455b6ac99343df382ae"
+    },
+    "scylladb.svg": {
+      "sha256": "443fb600cf11d1ddb1608579f4c9983f27625915682527c6bbe64f2d35d8ee33",
+      "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-16.42.0.tgz",
+      "license": "CC0-1.0",
+      "adaptation": "Simple Icons 16.42.0 scylladb mark (one-eyed monster outline, square 24 viewBox); added a blue fill that is readable on light and dark surfaces. Downloaded 2026-12-30. ScyllaDB is a trademark of ScyllaDB, Inc. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "a8ffaec78d11b55c8a53e97ff7e07e0242313b28d1a693122315041b3d5c261c"
+    },
+    "influxdb.svg": {
+      "sha256": "1b58e02a49baf272eb7effbfa29d7641ba7166ad049564ba13eb919302b7409a",
+      "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-16.42.0.tgz",
+      "license": "CC0-1.0",
+      "adaptation": "Simple Icons 16.42.0 influxdb mark (faceted cube, square 24 viewBox); added a blue fill that is readable on light and dark surfaces. Downloaded 2026-12-30. InfluxDB is a trademark of InfluxData, Inc. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "a36a5a68c12e3bf5b7507b0a1165cf04aff12d24a28f14ba95839f964d924d5a"
+    },
+    "elasticsearch.svg": {
+      "sha256": "92caa9495ffb4f5f2e452f8fc52e4fa3abae4f89322ff968e26eedd70290bd28",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Devicon 2.18.0 elasticsearch-original mark (three bands, square 128 viewBox); changed the dark band to a gray that is readable on light and dark surfaces; license in LICENSE-DEVICON. Downloaded 2026-12-30. Elasticsearch is a trademark of Elasticsearch B.V. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "7efc44ea67eac2a877248c0502e498bca8f61de490852c1a5c572db0b5d3f84d"
+    },
+    "dynamodb.svg": {
+      "sha256": "91f337c176f2d6f2bb26274d1aac7cb5cebcbca84869271261cc18c9f69b3ea4",
+      "url": "https://registry.npmjs.org/devicon/-/devicon-2.18.0.tgz",
+      "license": "MIT",
+      "adaptation": "Unmodified devicon 2.18.0 dynamodb-original mark (white drum on a blue square, 128 viewBox); license in LICENSE-DEVICON. Downloaded 2026-12-30. Amazon DynamoDB is a trademark of Amazon.com, Inc. This provenance record does not grant trademark or logo-use permission.",
+      "upstreamSha256": "91f337c176f2d6f2bb26274d1aac7cb5cebcbca84869271261cc18c9f69b3ea4"
     }
   }
 }

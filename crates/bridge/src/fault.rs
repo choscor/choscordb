@@ -108,8 +108,8 @@ returns_the_fault!(error:
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
-    PinTransitionDto, PlanTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
-    ProfileUrlDto,
+    PinTransitionDto, PlanTransitionDto, PreviewCaptureResultDto, ProfileDatabaseDto, DataFileDto, ProfileFormTransitionDto, ProfileTestTransitionDto,
+    ProfileUrlDto, ConnectionImportDto,
     QueryTransitionDto, QuickFilterCompositionDto, ResultFilterDraftDto, ResultSortToggleDto,
     SavedSqlListingDto, SavedSqlMoveDto, SavedSqlPathDto, SqlParameterResultDto, SqlPlanDto, SqlTemplateResultDto,
     SqlTextEditDto, StatementPlanDto, StructureGridDto, StructureGridEditResultDto,
@@ -129,6 +129,7 @@ reports_the_fault!(
     u64,
     String,
     ffi::AppearanceLayoutDto,
+    ffi::AssistantSetupDto,
     ffi::CacheUsageDto,
     ffi::CompletionLimitsDto,
     ffi::CompletionReplyDto,
@@ -199,6 +200,12 @@ boxes_a_default_after_reporting!(
     TextFilterQuery,
     TextFinderQuery,
 );
+
+impl AfterFault for Box<crate::OpenedConnectionImport> {
+    fn after_fault(fault: Fault) -> Self {
+        Self::new(crate::OpenedConnectionImport::failed(fault.message))
+    }
+}
 
 impl AfterFault for Box<crate::BridgeEngine> {
     fn after_fault(fault: Fault) -> Self {
@@ -305,12 +312,16 @@ impl AfterFault for ffi::ProfileFieldErrorDto {
     }
 }
 
+impl AfterFault for Box<crate::run_all::RustRunAll> {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        crate::run_all::run_all_new()
+    }
+}
+
 impl AfterFault for ffi::RunAllStepDto {
     fn after_fault(fault: Fault) -> Self {
-        Self {
-            stop: true,
-            message: fault.message,
-        }
+        crate::run_all::refused(fault.message)
     }
 }
 
@@ -372,7 +383,7 @@ mod tests {
         assert_eq!(gate.decision, "reject");
         assert!(gate.message.ends_with(FAULT));
         let step: ffi::RunAllStepDto = guard("work", failing);
-        assert!(step.stop && step.message.ends_with(FAULT));
+        assert!(step.effect == ffi::RunAllEffectDto::Refused && step.message.ends_with(FAULT));
         let open: ffi::TransactionGuardDto = guard("work", failing);
         assert!(open.apply_edits.ends_with(FAULT));
     }

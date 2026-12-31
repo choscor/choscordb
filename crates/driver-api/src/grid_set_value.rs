@@ -1,4 +1,4 @@
-use crate::GridEditDriver;
+use crate::{GridEditDriver, NosqlEngine};
 
 pub const MAX_GRID_BINARY_BYTES: usize = 64 * 1024;
 
@@ -50,9 +50,10 @@ impl SetValueKind {
             Self::Now => "now",
         }
     }
-    pub fn label(self) -> &'static str {
+    pub fn label(self, driver: &str) -> &'static str {
         match self {
             Self::Null => "NULL",
+            Self::Default if NosqlEngine::from_id(driver).is_some() => "Remove field",
             Self::Default => "DEFAULT",
             Self::Empty => "Empty",
             Self::Now => "Now()",

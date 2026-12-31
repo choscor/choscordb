@@ -54,12 +54,25 @@ const TSQL_STATEMENT_WORDS: &[&str] = &[
     "PRINT", "IF", "WHILE", "END", "ELSE", "RETURN",
 ];
 
+fn unknown_statement(source: &str, dialect: SqlDialect) -> bool {
+    parse(source).is_none_or(|tree| tree.root_node().has_error())
+        && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
+        && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
+        && !transaction_control_statement(source)
+}
+
 pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
+    if let Some(language) = dialect.language() {
+        return language.classify(sql);
+    }
     let oracle = dialect == SqlDialect::Oracle;
     let tsql = dialect == SqlDialect::SqlServer;
     let (tokens, mut ends, valid) = scan(sql, dialect);
     if !valid {
         return Safety::ConfirmationRequired;
+    }
+    if let Some(starts) = ordinary_starts(dialect) {
+        return classify_by_start(sql, dialect, starts);
     }
     if dialect == SqlDialect::ClickHouse {
         return crate::clickhouse::classify(sql);
@@ -74,12 +87,7 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
             Some(statement) if oracle => statement,
             _ => source,
         };
-        if !tsql
-            && parse(source).is_none_or(|tree| tree.root_node().has_error())
-            && !(dialect.mysql_mode().is_some() && mysql_metadata_statement(source))
-            && !(dialect == SqlDialect::Duckdb && crate::reads_only(source, dialect))
-            && !transaction_control_statement(source)
-        {
+        if !tsql && unknown_statement(source, dialect) {
             return Safety::ConfirmationRequired;
         }
         let statement: Vec<_> = tokens_in(&tokens, range).iter().collect();
@@ -89,18 +97,54 @@ pub fn classify(sql: &str, dialect: SqlDialect) -> Safety {
         if oracle && oracle_confirmation_required(&statement) {
             return Safety::ConfirmationRequired;
         }
-        for (i, token) in statement.iter().enumerate() {
-            if matches!(token.word.as_str(), "DROP" | "TRUNCATE") {
-                return Safety::ConfirmationRequired;
-            }
-            if matches!(token.word.as_str(), "UPDATE" | "DELETE")
-                && !has_where(token, &statement[i + 1..], tsql)
-            {
-                return Safety::ConfirmationRequired;
-            }
+        if removes_all_rows(&statement, tsql) {
+            return Safety::ConfirmationRequired;
         }
     }
     Safety::Ordinary
+}
+
+fn ordinary_starts(dialect: SqlDialect) -> Option<&'static [&'static str]> {
+    match dialect {
+        SqlDialect::Cql => Some(&crate::cql::ORDINARY_STARTS),
+        SqlDialect::PartiQl => Some(&crate::partiql::ORDINARY_STARTS),
+        SqlDialect::InfluxQl => Some(&crate::influx::ORDINARY_STARTS),
+        _ => None,
+    }
+}
+
+fn classify_by_start(sql: &str, dialect: SqlDialect, starts: &[&str]) -> Safety {
+    let (tokens, mut ends, _) = scan(sql, dialect);
+    ends.push(sql.len());
+    let mut start = 0;
+    for end in ends {
+        let range = start..end;
+        start = end;
+        let statement: Vec<_> = tokens_in(&tokens, range).iter().collect();
+        let Some(first) = statement.first() else {
+            continue;
+        };
+        if !starts.contains(&first.word.as_str()) || removes_all_rows(&statement, false) {
+            return Safety::ConfirmationRequired;
+        }
+    }
+    Safety::Ordinary
+}
+
+fn removes_all_rows(statement: &[&Token], tsql: bool) -> bool {
+    let mut rest = statement;
+    while let Some((token, after)) = rest.split_first() {
+        let removes = match token.word.as_str() {
+            "DROP" | "TRUNCATE" => true,
+            "UPDATE" | "DELETE" => !has_where(token, after, tsql),
+            _ => false,
+        };
+        if removes {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 fn has_where(change: &Token, rest: &[&Token], tsql: bool) -> bool {

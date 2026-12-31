@@ -831,3 +831,125 @@ fn clickhouse_actions_follow_the_relation_kind() {
     );
     assert!(run(ObjectAction::Drop, "table", "duckdb:table:db:t", "", "").is_err());
 }
+
+#[test]
+fn mongodb_actions_use_shell_statements_with_escaped_names() {
+    let id = "mongodb:table:shop:order\"s";
+    let prepare = |action, kind: &str, name: &str| {
+        let id = id.replace("table", kind);
+        prepare_object_action(action, "mongodb", kind, &id, "ignored", name, "")
+    };
+    let collection = "db.getSiblingDB(\"shop\").getCollection(\"order\\\"s\")";
+    let dropped = prepare(ObjectAction::Drop, "view", "").unwrap();
+    assert_eq!(dropped.sql, format!("{collection}.drop();"));
+    let emptied = prepare(truncate(false, false), "table", "").unwrap();
+    assert_eq!(emptied.sql, format!("{collection}.deleteMany({{}});"));
+    let renamed = prepare(ObjectAction::Rename, "table", "a:b\"").unwrap();
+    assert_eq!(
+        renamed.sql,
+        format!("{collection}.renameCollection(\"a:b\\\"\");")
+    );
+    assert_eq!(renamed.new_qualified_name, "\"shop\".\"a:b\"\"\"");
+    assert_ne!(renamed.new_object_id, "mongodb:table:shop:a:b\"");
+    assert_eq!(
+        prepare(ObjectAction::Rename, "table", "order\"s"),
+        Err("Enter a different object name.")
+    );
+    assert_eq!(
+        prepare(ObjectAction::Rename, "table", " "),
+        Err("Enter a valid unqualified object name.")
+    );
+}
+
+#[test]
+fn mongodb_refuses_actions_that_the_server_does_not_have() {
+    let available = |action, kind| object_action_availability(action, "mongodb", kind, "").is_ok();
+    assert!(available(ObjectAction::Rename, "table"));
+    assert!(!available(ObjectAction::Rename, "view"));
+    assert!(!available(truncate(false, false), "view"));
+    assert!(!available(truncate(true, false), "table"));
+    assert!(!available(truncate(false, true), "table"));
+    assert!(!available(ObjectAction::Clone { with_data: true }, "table"));
+    assert!(!available(ObjectAction::Drop, "sequence"));
+    let rows = object_script(
+        ObjectScript::SelectRows,
+        "mongodb",
+        "table",
+        "mongodb:table:shop:orders",
+        "",
+        "",
+    );
+    assert_eq!(
+        rows,
+        Ok(ObjectScriptText::Sql(
+            "db.getSiblingDB(\"shop\").getCollection(\"orders\").find().limit(100);".into()
+        ))
+    );
+}
+
+#[test]
+fn each_database_without_sql_writes_its_actions_in_its_own_language() {
+    use choscordb_driver_api::NosqlEngine;
+    use choscordb_sql_language::{
+        AssistantStatement, SqlDialect, assistant_statement, statement_ranges,
+    };
+    for engine in NosqlEngine::ALL {
+        let driver = engine.traits().id;
+        let (object, named) = match engine {
+            NosqlEngine::Redis | NosqlEngine::Valkey => ("db0:*", "SELECT 0"),
+            _ => ("shop:orders", "orders"),
+        };
+        let id = format!("{driver}:table:{object}");
+        let judged = |sql: &str| {
+            let last = statement_ranges(sql, engine.into()).pop().unwrap();
+            assistant_statement(&sql[last], engine.into())
+        };
+        assert_eq!(SqlDialect::for_driver(driver, ""), engine.into());
+        for action in [
+            ObjectAction::Drop,
+            ObjectAction::Rename,
+            truncate(false, false),
+            truncate(true, true),
+            ObjectAction::Clone { with_data: true },
+        ] {
+            let plan = prepare_object_action(action, driver, "table", &id, "", "copy", "");
+            let available = object_action_availability(action, driver, "table", "").is_ok();
+            assert_eq!(plan.is_ok(), available, "{driver} {action:?} {plan:?}");
+            if let Ok(plan) = plan {
+                assert!(plan.sql.contains(named), "{driver} {}", plan.sql);
+                assert_eq!(
+                    judged(&plan.sql),
+                    Ok(AssistantStatement::Change),
+                    "{}",
+                    plan.sql
+                );
+            }
+        }
+        let create = object_script(ObjectScript::Create, driver, "table", &id, "", "");
+        assert_eq!(create, Ok(ObjectScriptText::Ddl), "{driver}");
+        let rows = object_script(ObjectScript::SelectRows, driver, "table", &id, "", "");
+        let Ok(ObjectScriptText::Sql(rows)) = rows else {
+            panic!("{driver} {rows:?}");
+        };
+        assert_eq!(
+            judged(&rows),
+            Ok(AssistantStatement::Read),
+            "{driver} {rows}"
+        );
+    }
+}
+
+#[test]
+fn only_the_group_of_all_redis_keys_offers_truncate() {
+    for driver in ["redis", "valkey"] {
+        let available =
+            |script, subtype| object_script_availability(script, driver, "table", subtype);
+        assert!(available(ObjectScript::Truncate, "").is_ok());
+        assert!(available(ObjectScript::Truncate, "key_prefix").is_err());
+        assert!(available(ObjectScript::SelectRows, "key_prefix").is_ok());
+        assert!(
+            object_action_availability(truncate(false, false), driver, "table", "key_prefix")
+                .is_err()
+        );
+    }
+}

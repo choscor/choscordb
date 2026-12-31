@@ -7,6 +7,14 @@
     <file alias="sqlserver.svg">icons/sqlserver.svg</file>
     <file alias="duckdb.svg">icons/duckdb.svg</file>
     <file alias="clickhouse.svg">icons/clickhouse.svg</file>
+    <file alias="mongodb.svg">icons/mongodb.svg</file>
+    <file alias="redis.svg">icons/redis.svg</file>
+    <file alias="valkey.svg">icons/valkey.svg</file>
+    <file alias="cassandra.svg">icons/cassandra.svg</file>
+    <file alias="scylladb.svg">icons/scylladb.svg</file>
+    <file alias="influxdb.svg">icons/influxdb.svg</file>
+    <file alias="elasticsearch.svg">icons/elasticsearch.svg</file>
+    <file alias="dynamodb.svg">icons/dynamodb.svg</file>
     <file alias="sqlite.svg">icons/sqlite.svg</file>
 
     <file alias="app-mark.svg">icons/app-mark.svg</file>

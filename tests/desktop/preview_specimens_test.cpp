@@ -504,14 +504,18 @@ void PreviewTest::navigationProfileRowsShowRegularAndSelectedStates() {
         QVERIFY(host);
         auto* list = host->findChild<QListWidget*>("previewNavigationProfiles");
         QVERIFY(list);
-        QCOMPARE(list->count(), 9);
-        const auto folderRow = list->visualItemRect(list->item(8));
+        QCOMPARE(list->count(), 17);
+        const auto folderRow = list->visualItemRect(list->item(16));
         const auto folderIcon = list->viewport()->grab(folderRow).toImage();
-        list->item(8)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, false);
+        list->item(16)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, false);
         QVERIFY(folderIcon != list->viewport()->grab(folderRow).toImage());
-        list->item(8)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, true);
+        list->item(16)->setData(choscordb::design::NavigationProfileDelegate::FolderRole, true);
         QCOMPARE(list->item(7)->text(), QString("test clickhouse"));
         QCOMPARE(list->item(7)->toolTip(), QString("ClickHouse · Bars icon"));
+        int row = 8;
+        for (const char* driver : {"mongodb", "redis", "valkey", "cassandra", "scylladb",
+                                   "influxdb", "elasticsearch", "dynamodb"})
+            QCOMPARE(list->item(row++)->text(), QString("test %1").arg(driver));
         QCOMPARE(list->item(6)->text(), QString("test duckdb"));
         QCOMPARE(list->item(6)->toolTip(), QString("DuckDB · Duck icon"));
         QCOMPARE(list->item(5)->text(), QString("test sqlserver"));
