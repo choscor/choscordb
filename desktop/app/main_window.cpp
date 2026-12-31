@@ -26,6 +26,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStyleHints>
@@ -134,10 +135,17 @@ void MainWindow::closeAfterSave(SqlEditor* editor) {
     connect(
         editor, &SqlEditor::fileSaved, this,
         [this, editor](const QString&, const QString& error) {
-            if (error.isEmpty())
-                closeDocument(editor);
+            if (!error.isEmpty())
+                return;
+            QMetaObject::invokeMethod(
+                this,
+                [this, saved = QPointer<SqlEditor>(editor)] {
+                    if (saved)
+                        closeDocument(saved);
+                },
+                Qt::QueuedConnection);
         },
-        static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+        Qt::SingleShotConnection);
 }
 void MainWindow::closeDocument(QWidget* document) {
     auto* editor = qobject_cast<SqlEditor*>(document);

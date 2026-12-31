@@ -154,13 +154,13 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                     return declineGridEdit();
                 confirmReviewedEdits(edits, current);
             });
-    planner->setFuture(
-        QtConcurrent::run([request = std::move(request), connection = *editConnection,
-                           revision = editPolicyGeneration_] {
-            return std::make_shared<AppliedEdits>(
-                EngineAdapter::reviewGridEdits(request, connection, revision),
-                EngineAdapter::reviewGridUndo(request, connection, revision), connection, revision);
-        }));
+    planner->setFuture(QtConcurrent::run([request = std::move(request),
+                                          connection = *editConnection,
+                                          revision = editPolicyGeneration_] {
+        return std::make_shared<AppliedEdits>(AppliedEdits{
+            EngineAdapter::reviewGridEdits(request, connection, revision),
+            EngineAdapter::reviewGridUndo(request, connection, revision), connection, revision});
+    }));
 }
 void QueryWorkspace::confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
                                           const std::function<bool()>& current) {
@@ -212,8 +212,8 @@ void QueryWorkspace::undoAppliedEdits() {
             stepGridEdit(GridEditEvent::Discard);
         return;
     }
-    applyReviewedEdits(std::make_shared<AppliedEdits>(edits->undo, edits->change, edits->connection,
-                                                      edits->revision));
+    applyReviewedEdits(std::make_shared<AppliedEdits>(
+        AppliedEdits{edits->undo, edits->change, edits->connection, edits->revision}));
 }
 void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits) {
     if (!stepGridEdit(GridEditEvent::Apply))
