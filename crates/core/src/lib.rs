@@ -24,6 +24,8 @@ mod event_channel;
 pub use event_channel::EventSignal;
 mod document_io;
 mod edit_outcome;
+mod reviewed_edits;
+pub use reviewed_edits::{ReviewChanged, ReviewedEdits};
 mod metadata_cache;
 mod saved_sql;
 pub use document_io::{

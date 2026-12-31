@@ -130,9 +130,9 @@ pub use document_io::{
 pub use edit_value::parse_grid_edit_value_policy;
 pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_filterable_policy};
 pub use grid_edit::{
-    grid_binary_column_policy, grid_cell_kind_policies, grid_editability_policy, grid_paste_plan,
-    grid_row_insert_error_policy, grid_set_value_policy, grid_temporal_kind_policy,
-    grid_temporal_text_policy, plan_grid_edits_policy, set_value_kinds,
+    RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_edit_review,
+    grid_editability_policy, grid_paste_plan, grid_row_insert_error_policy, grid_set_value_policy,
+    grid_temporal_kind_policy, grid_temporal_text_policy, review_grid_edits, set_value_kinds,
 };
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
@@ -150,7 +150,7 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver, profile_tls_off_help,
+    profile_held_secrets, profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_plan,
@@ -428,12 +428,6 @@ pub mod ffi {
         condition: ResultFilterDto,
         error: String,
     }
-    struct EditStatementDto {
-        sql: String,
-        params: Vec<CellDto>,
-        has_expected_rows: bool,
-        expected_rows: u64,
-    }
     struct GridEditColumnDto {
         name: String,
         result_name: String,
@@ -497,15 +491,10 @@ pub mod ffi {
         can_delete: bool,
         reason: String,
     }
-    struct PlannedGridEditDto {
-        statement: EditStatementDto,
-        parameter_types: Vec<String>,
-    }
     #[derive(Default)]
-    struct GridEditPlanDto {
-        statements: Vec<PlannedGridEditDto>,
-        review: String,
-        history: String,
+    struct GridEditReviewDto {
+        text: String,
+        note: String,
         error: String,
     }
     #[derive(Debug)]
@@ -826,6 +815,11 @@ pub mod ffi {
         tls_modified: bool,
         ssh_private_key: String,
         ssh_private_key_modified: bool,
+    }
+    #[derive(Default)]
+    struct ProfileHeldSecretsDto {
+        held: bool,
+        secrets: ProfileSecretDraftsDto,
     }
     #[derive(Default)]
     struct ProfileFieldErrorDto {
@@ -1334,6 +1328,7 @@ pub mod ffi {
         Clean,
         Pending,
         Planning,
+        Reviewing,
         Applying,
         Failed,
         Unknown,
@@ -1353,7 +1348,6 @@ pub mod ffi {
     #[derive(Debug)]
     enum GridEditNoteDto {
         PlanUnfinished,
-        SubmitFailed,
         WorkspaceClosed,
         ReadOnly,
     }
@@ -1391,6 +1385,7 @@ pub mod ffi {
         Plan,
         Planned,
         PlanFailed,
+        Decline,
         Apply,
         Applied,
         ApplyFailed,
@@ -2612,7 +2607,13 @@ pub mod ffi {
         fn grid_editability_policy(request: GridEditRequestDto) -> GridEditabilityDto;
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
-        fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
+        type RustReviewedEdits;
+        fn review_grid_edits(
+            request: GridEditRequestDto,
+            connection: u64,
+            revision: u64,
+        ) -> Box<RustReviewedEdits>;
+        fn grid_edit_review(reviewed: &RustReviewedEdits) -> GridEditReviewDto;
         fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
@@ -3162,6 +3163,10 @@ pub mod ffi {
         fn driver_engine_cancel(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
+        fn profile_held_secrets(
+            profile: &ProfileDto,
+            drafts: &ProfileSecretDraftsDto,
+        ) -> ProfileHeldSecretsDto;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
         fn ssh_private_key_text_error(text: &str) -> String;
@@ -3298,11 +3303,11 @@ pub mod ffi {
             page_size: u32,
             timeout_ms: u64,
         ) -> Submit;
-        fn apply_edit_batch(
+        fn apply_reviewed_edits(
             engine: &mut BridgeEngine,
+            reviewed: &RustReviewedEdits,
             connection: u64,
-            statements: Vec<EditStatementDto>,
-            history: &str,
+            revision: u64,
             profile_id: &str,
             request_token: u64,
         ) -> Submit;
@@ -5013,60 +5018,23 @@ pub fn open_object_data(
         .map_err(|e| e.to_string())
     })
 }
-pub fn apply_edit_batch(
+pub fn apply_reviewed_edits(
     engine: &mut BridgeEngine,
+    reviewed: &RustReviewedEdits,
     connection: u64,
-    statements: Vec<ffi::EditStatementDto>,
-    history: &str,
+    revision: u64,
     profile_id: &str,
     request_token: u64,
 ) -> ffi::Submit {
     submit(engine, |e| {
-        let statements = statements
-            .into_iter()
-            .map(|statement| {
-                let params = statement
-                    .params
-                    .into_iter()
-                    .map(|cell| match convert::value(cell) {
-                        Ok(
-                            value @ (Value::Null
-                            | Value::Bool(_)
-                            | Value::Integer(_)
-                            | Value::Real(_)
-                            | Value::Decimal(_)
-                            | Value::Text(_)
-                            | Value::Date(_)
-                            | Value::Time(_)
-                            | Value::Timestamp(_)
-                            | Value::Uuid(_)
-                            | Value::Json(_)
-                            | Value::Binary(_)),
-                        ) => Ok(value),
-                        _ => Err("Invalid edit value".to_string()),
-                    })
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                Ok(EditStatement {
-                    sql: statement.sql,
-                    params,
-                    expected_rows: statement
-                        .has_expected_rows
-                        .then_some(statement.expected_rows),
-                })
-            })
-            .collect::<std::result::Result<Vec<_>, String>>()?;
-        let history = (!history.is_empty()).then(|| choscordb_core::EditHistory {
-            sql: history.into(),
+        let (batch, sql) = reviewed.approved(unpack(connection), revision)?;
+        let history = choscordb_core::EditHistory {
+            sql,
             profile_id: (!profile_id.is_empty()).then(|| profile_id.into()),
-        });
-        e.apply_edit_batch(
-            unpack(connection),
-            EditBatch { statements },
-            history,
-            request_token,
-        )
-        .map(|()| connection)
-        .map_err(|error| error.to_string())
+        };
+        e.apply_edit_batch(unpack(connection), batch, Some(history), request_token)
+            .map(|()| connection)
+            .map_err(|error| error.to_string())
     })
 }
 pub fn edit_target_request(

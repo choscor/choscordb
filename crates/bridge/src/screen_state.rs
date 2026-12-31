@@ -646,6 +646,7 @@ fn grid_edit_state(dto: ffi::GridEditStateDto) -> Result<GridEditState, String> 
         E::Clean => EditPhase::Clean,
         E::Pending => EditPhase::Pending,
         E::Planning => EditPhase::Planning,
+        E::Reviewing => EditPhase::Reviewing,
         E::Applying => EditPhase::Applying,
         E::Failed => EditPhase::Failed,
         E::Unknown => EditPhase::Unknown,
@@ -667,6 +668,7 @@ fn grid_edit_state_dto(state: GridEditState) -> ffi::GridEditStateDto {
             EditPhase::Clean => E::Clean,
             EditPhase::Pending => E::Pending,
             EditPhase::Planning => E::Planning,
+            EditPhase::Reviewing => E::Reviewing,
             EditPhase::Applying => E::Applying,
             EditPhase::Failed => E::Failed,
             EditPhase::Unknown => E::Unknown,
@@ -686,6 +688,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::Plan => GridEditEvent::Plan,
         D::Planned => GridEditEvent::Planned,
         D::PlanFailed => GridEditEvent::PlanFailed,
+        D::Decline => GridEditEvent::Decline,
         D::Apply => GridEditEvent::Apply,
         D::Applied => GridEditEvent::Applied,
         D::ApplyFailed => GridEditEvent::ApplyFailed,
@@ -808,7 +811,6 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     use ffi::GridEditNoteDto as Dto;
     let note = match note {
         Dto::PlanUnfinished => Note::PlanUnfinished,
-        Dto::SubmitFailed => Note::SubmitFailed,
         Dto::WorkspaceClosed => Note::WorkspaceClosed,
         Dto::ReadOnly => Note::ReadOnly,
         _ => return format!("Unknown grid edit note {}.", note.repr),

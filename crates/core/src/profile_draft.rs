@@ -451,6 +451,30 @@ pub fn secret_use(draft: &ProfileDraft) -> SecretUse {
     }
 }
 
+pub fn held_secrets<'a>(
+    draft: &ProfileDraft,
+    save_credentials: bool,
+    secrets: &DraftSecrets<'a>,
+) -> Option<DraftSecrets<'a>> {
+    if save_credentials {
+        return None;
+    }
+    let used = secret_use(draft);
+    let held = |applies: bool, secret: SecretDraft<'a>| {
+        if applies {
+            secret
+        } else {
+            SecretDraft::default()
+        }
+    };
+    Some(DraftSecrets {
+        database: held(used.database, secrets.database),
+        ssh: held(used.ssh, secrets.ssh),
+        tls: held(used.tls, secrets.tls),
+        ssh_private_key: held(used.ssh_private_key, secrets.ssh_private_key),
+    })
+}
+
 pub fn saved_action(
     applies: bool,
     save_credentials: bool,

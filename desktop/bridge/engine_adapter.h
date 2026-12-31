@@ -280,14 +280,14 @@ enum class UpdaterEvent : uint8_t {
     Dismiss,
     Staged
 };
-enum class EditPhase : uint8_t { Clean, Pending, Planning, Applying, Failed, Unknown };
+enum class EditPhase : uint8_t { Clean, Pending, Planning, Reviewing, Applying, Failed, Unknown };
 enum class TransactionPhase : uint8_t { Inactive, Active, Ending };
 struct GridEditState {
     EditPhase edits = EditPhase::Clean;
     TransactionPhase transaction = TransactionPhase::Inactive;
     bool operator==(const GridEditState&) const = default;
 };
-enum class GridEditNote : uint8_t { PlanUnfinished, SubmitFailed, WorkspaceClosed, ReadOnly };
+enum class GridEditNote : uint8_t { PlanUnfinished, WorkspaceClosed, ReadOnly };
 enum class SshTrustNote : uint8_t {
     Inspecting,
     SettingsChanged,
@@ -301,6 +301,7 @@ enum class GridEditEvent : uint8_t {
     Plan,
     Planned,
     PlanFailed,
+    Decline,
     Apply,
     Applied,
     ApplyFailed,
@@ -477,6 +478,8 @@ class EngineAdapter final : public QObject {
     DriverEngine downloadDriverEngine(const QString& driver);
     DriverEngine cancelDriverEngine(const QString& driver);
     static QString profileTlsOffHelp(const QString& driver, const QString& tls);
+    static std::optional<ProfileSecretDrafts>
+    heldProfileSecrets(const SavedProfile& profile, const ProfileSecretDrafts& secrets);
     static bool profileHasSavedCredentials(const SavedProfile& profile);
     static QString sshKnownHostsPathError(const QString& path);
     static QString sshKnownHostsPathRule();
@@ -622,10 +625,12 @@ class EngineAdapter final : public QObject {
                           quint64 token);
     bool inspectResultCells(quint64 connection, const QString& object, const QString& sql,
                             const QStringList& resultColumns, quint64 token);
-    bool applyEditBatch(quint64 connection, const std::vector<ReviewedEditStatement>& statements,
-                        const EditHistoryRecord& history, quint64 token);
+    [[nodiscard]] QString applyReviewedEdits(const GridEditReview& review, quint64 connection,
+                                             quint64 revision, const QString& profileId,
+                                             quint64 token);
     static GridEditEligibility gridEditability(const GridEditRequest& request);
-    static GridEditPlan planGridEdits(const GridEditRequest& request);
+    static GridEditReview reviewGridEdits(const GridEditRequest& request, quint64 connection,
+                                          quint64 revision);
     static QList<CellFilterOption> quickFilterOptions(const QString& column, const Cell& value);
     static CellFilterComposition composeQuickFilter(const QStringList& columns,
                                                     const QString& draft, const QString& column,
