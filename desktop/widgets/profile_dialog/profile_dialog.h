@@ -164,6 +164,6 @@ class ProfileDialog final : public DialogShell {
     QHash<QWidget*, design::FieldValidation*> validations_;
     design::FieldValidation* nameValidation_;
     QList<QPushButton*> actions_;
-    QButtonGroup* driverChoices_;
+    QButtonGroup* driverChoices_ = nullptr;
 };
 }

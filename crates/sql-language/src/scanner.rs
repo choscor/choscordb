@@ -41,7 +41,7 @@ pub(crate) fn scan_script(
     let (mut i, mut depth) = (0, 0usize);
     let (mut tokens, mut ends): (Vec<Token>, Vec<usize>) = (Vec::new(), Vec::new());
     let mut valid = true;
-    let mut trigger = TriggerBlock::default();
+    let mut block = StatementBlock::of(dialect);
     let mut plsql = PlsqlUnit::default();
     let mut batch = BatchUnit::default();
     while i < b.len() {
@@ -178,7 +178,7 @@ pub(crate) fn scan_script(
             } else if tsql {
                 batch.word(&word, first);
             } else {
-                trigger.word(&word, first, depth);
+                block.word(&word, first, depth);
             }
             tokens.push(Token { word, start, depth });
         } else {
@@ -203,7 +203,7 @@ pub(crate) fn scan_script(
                         ends.push(i + 1);
                     }
                 }
-                b';' if depth == 0 && !custom && trigger.statement_end() => ends.push(i + 1),
+                b';' if depth == 0 && !custom && block.statement_end() => ends.push(i + 1),
                 b'/' if oracle && slash_line(b, i) => {
                     ends.push(i + 1);
                     valid &= depth == 0;
@@ -252,9 +252,37 @@ impl CqlBatch {
     }
 }
 
+enum StatementBlock {
+    CqlBatch(CqlBatch),
+    Trigger(TriggerBlock),
+}
+
+impl StatementBlock {
+    fn of(dialect: SqlDialect) -> Self {
+        if dialect == SqlDialect::Cql {
+            Self::CqlBatch(CqlBatch::default())
+        } else {
+            Self::Trigger(TriggerBlock::default())
+        }
+    }
+
+    fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
+        match self {
+            Self::CqlBatch(batch) => *batch = batch.word(word, first),
+            Self::Trigger(trigger) => trigger.word(word, first, paren_depth),
+        }
+    }
+
+    fn statement_end(&mut self) -> bool {
+        match self {
+            Self::CqlBatch(batch) => !batch.holds(),
+            Self::Trigger(trigger) => trigger.statement_end(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct TriggerBlock {
-    cql_batch: CqlBatch,
     prefix: bool,
     definer: bool,
     active: bool,
@@ -264,11 +292,8 @@ struct TriggerBlock {
 
 impl TriggerBlock {
     fn word(&mut self, word: &str, first: bool, paren_depth: usize) {
-        let cql_batch = self.cql_batch.word(word, first);
-        self.cql_batch = cql_batch;
         if first {
             *self = Self {
-                cql_batch,
                 prefix: word == "CREATE",
                 ..Self::default()
             };
@@ -305,7 +330,7 @@ impl TriggerBlock {
 
     fn statement_end(&mut self) -> bool {
         self.after_end = false;
-        self.depth == 0 && !self.cql_batch.holds()
+        self.depth == 0
     }
 }
 
