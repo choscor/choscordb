@@ -902,7 +902,7 @@ fn a_csv_import_reports_the_failed_row_and_follows_the_conflict_policy() {
     assert_eq!(row, None, "{message}");
     assert_eq!(
         message,
-        "This connection does not support the conflict policy."
+        "This connection does not support the conflict policy. No rows were saved."
     );
     assert_eq!(
         people(&mut engine, connection, "import_live")[3],
@@ -1580,7 +1580,8 @@ fn a_backup_restores_the_data_and_a_failed_restore_changes_nothing() {
     )
     .unwrap_err();
     assert!(
-        error.ends_with("all of the backup or none of it."),
+        error.contains("all of the backup or none of it.")
+            && error.ends_with("to replace the objects."),
         "{error}"
     );
     assert_eq!(note(&mut engine), text("changed"));
