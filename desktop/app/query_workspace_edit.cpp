@@ -150,22 +150,27 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
                 return finishGridEdit(false);
             if (!usable || workInFlight())
                 return declineGridEdit();
-            const QPointer<QueryWorkspace> self(this);
-            const bool accepted = confirmSqlReview(
-                widgets_.dialogParent,
-                {QStringLiteral("gridEdit"), tr("Review grid changes"),
-                 tr("Close grid change review"), review.note, review.text, tr("Apply changes")});
-            if (!self)
-                return;
-            if (!accepted || !current() || workInFlight())
-                return declineGridEdit();
-            applyReviewedEdits(review, connection, revision);
+            confirmReviewedEdits(review, current, connection, revision);
         });
     planner->setFuture(
         QtConcurrent::run([request = std::move(request), connection = *queryConnection_,
                            revision = editPolicyGeneration_] {
             return EngineAdapter::reviewGridEdits(request, connection, revision);
         }));
+}
+void QueryWorkspace::confirmReviewedEdits(const GridEditReview& review,
+                                          const std::function<bool()>& current, quint64 connection,
+                                          quint64 revision) {
+    const QPointer<QueryWorkspace> self(this);
+    const bool accepted = confirmSqlReview(widgets_.dialogParent,
+                                           {QStringLiteral("gridEdit"), tr("Review grid changes"),
+                                            tr("Close grid change review"), review.note,
+                                            review.text, tr("Apply changes")});
+    if (!self)
+        return;
+    if (!accepted || !current() || workInFlight())
+        return declineGridEdit();
+    applyReviewedEdits(review, connection, revision);
 }
 void QueryWorkspace::declineGridEdit() {
     if (gridEdit_.edits == EditPhase::Reviewing)
