@@ -36,6 +36,16 @@ pub use grid_history::{
     grid_history_record, grid_history_redo, grid_history_undo,
 };
 mod metadata_policy;
+mod navigator;
+pub use navigator::{
+    RustCompletionBudget, RustNavigatorSearch, RustObjectLookup, completion_budget,
+    completion_budget_keep, completion_budget_visit, metadata_definition_name,
+    metadata_relation_subtype_name, navigator_filter_search, navigator_object_search,
+    navigator_page_error, navigator_repeated_object_error, navigator_search_keep_result,
+    navigator_search_load_failed, navigator_search_start_walk, navigator_search_summary,
+    navigator_search_unavailable, navigator_search_visit, navigator_search_walk_later,
+    object_lookup, object_lookup_expected_id, object_lookup_step,
+};
 mod related_rows;
 pub use related_rows::{
     RustRelatedRows, related_rows_choose, related_rows_new, related_rows_policy, related_rows_reply,
@@ -139,7 +149,6 @@ pub use grid_edit::{
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
 };
-pub use object_action::object_lookup_request_limit;
 pub use query_parameters::*;
 pub use result_copy::{copy_format_options, render_copy_policy};
 pub use result_json::{render_json_cell_policy, render_json_page_policy, render_json_row_policy};
@@ -238,6 +247,9 @@ pub use update::{
         grid_row_insert_error_policy,
         initialization_error,
         migration_error,
+        navigator_page_error,
+        navigator_repeated_object_error,
+        navigator_search_unavailable,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
         page_shape_error,
@@ -269,6 +281,9 @@ pub use update::{
         failure_text,
         grid_edit_note,
         grid_temporal_kind_policy,
+        metadata_definition_name,
+        metadata_relation_subtype_name,
+        object_lookup_expected_id,
         object_tab_context,
         pending_changes_text,
         pin_identity_key,
@@ -704,6 +719,7 @@ pub mod ffi {
         has_column: bool,
         column: ColumnDto,
         primary_key: bool,
+        inspection: Vec<MetadataPropertyDto>,
         properties: Vec<MetadataPropertyDto>,
     }
     #[derive(Default)]
@@ -1534,12 +1550,75 @@ pub mod ffi {
         apply_edits: String,
     }
     #[derive(Default)]
-    struct NavigatorSearchBudgetDto {
-        quick_visits: u32,
-        quick_requests: u32,
-        quick_results: u32,
-        filter_visits: u32,
-        filter_requests: u32,
+    struct NavigatorSearchNodeDto {
+        kind: String,
+        name: String,
+        qualified_name: String,
+        error: String,
+        loading: bool,
+        has_more: bool,
+        resumed: bool,
+    }
+    #[derive(Debug)]
+    enum NavigatorStepDto {
+        LimitReached,
+        Skip,
+        Children,
+        Load,
+    }
+    #[derive(Default)]
+    struct NavigatorVisitDto {
+        matches: bool,
+        step: NavigatorStepDto,
+    }
+    #[derive(Default)]
+    struct NavigatorSearchSummaryDto {
+        message: String,
+        incomplete: bool,
+        searching: bool,
+    }
+    struct NavigatorPageDto {
+        offset: u64,
+        has_more: bool,
+        next_offset: u64,
+        objects: u64,
+        loaded: u64,
+    }
+    struct RepeatedObjectDto {
+        kind: String,
+        other_kind: String,
+        same_parent: bool,
+        has_children: bool,
+    }
+    struct ObjectIdentityDto {
+        id: String,
+        kind: String,
+        qualified_name: String,
+        relation_subtype: String,
+    }
+    struct ObjectLookupParentDto {
+        id: String,
+        error: String,
+        visible: bool,
+        not_loaded: bool,
+        has_more: bool,
+        complete: bool,
+    }
+    #[derive(Debug)]
+    enum ObjectLookupStepKind {
+        Retry,
+        Descend,
+        Refresh,
+        Fetch,
+        NextPage,
+        Wait,
+        Found,
+        Unavailable,
+    }
+    #[derive(Default)]
+    struct ObjectLookupStepDto {
+        kind: ObjectLookupStepKind,
+        message: String,
     }
     #[derive(Debug)]
     enum ObjectDataTimeMode {
@@ -2710,7 +2789,10 @@ pub mod ffi {
         fn diagnostics_warning(service: &RustDiagnostics) -> String;
         fn diagnostics_new_cancellation() -> Box<DiagnosticCancellation>;
         fn diagnostics_watchdog_tick_milliseconds() -> u32;
-        fn diagnostics_hang_threshold_milliseconds() -> u32;
+        fn diagnostics_watchdog_start(service: &RustDiagnostics);
+        fn diagnostics_watchdog_tick(service: &RustDiagnostics) -> bool;
+        fn diagnostics_watchdog_answer(service: &RustDiagnostics);
+        fn diagnostics_watchdog_not_asked(service: &RustDiagnostics);
         fn diagnostics_cancel_poll_milliseconds() -> u32;
         fn diagnostics_cancel(cancellation: &DiagnosticCancellation);
         fn diagnostics_attach_engine(engine: &mut BridgeEngine, service: &RustDiagnostics);
@@ -2845,7 +2927,39 @@ pub mod ffi {
         ) -> String;
         fn sidebar_child_visible_policy(parent_kind: &str, kind: &str) -> bool;
         fn relation_subtype_history_policy(relation_subtype: &str) -> bool;
-        fn navigator_search_budget() -> NavigatorSearchBudgetDto;
+        type RustNavigatorSearch;
+        fn navigator_object_search(query: &str) -> Box<RustNavigatorSearch>;
+        fn navigator_filter_search(text: &str) -> Box<RustNavigatorSearch>;
+        fn navigator_search_start_walk(search: &mut RustNavigatorSearch);
+        fn navigator_search_walk_later(search: &mut RustNavigatorSearch);
+        fn navigator_search_visit(
+            search: &mut RustNavigatorSearch,
+            node: &NavigatorSearchNodeDto,
+        ) -> NavigatorVisitDto;
+        fn navigator_search_keep_result(search: &mut RustNavigatorSearch) -> bool;
+        fn navigator_search_load_failed(search: &mut RustNavigatorSearch, error: &str);
+        fn navigator_search_summary(search: &RustNavigatorSearch) -> NavigatorSearchSummaryDto;
+        fn navigator_search_unavailable() -> String;
+        type RustObjectLookup;
+        fn object_lookup(
+            route: Vec<String>,
+            target: ObjectIdentityDto,
+            refresh_last_parent: bool,
+        ) -> Box<RustObjectLookup>;
+        fn object_lookup_expected_id(lookup: &RustObjectLookup) -> String;
+        fn object_lookup_step(
+            lookup: &mut RustObjectLookup,
+            parent: &ObjectLookupParentDto,
+            child: Vec<ObjectIdentityDto>,
+        ) -> ObjectLookupStepDto;
+        fn navigator_page_error(page: &NavigatorPageDto) -> String;
+        fn navigator_repeated_object_error(repeated: &[RepeatedObjectDto]) -> String;
+        fn metadata_relation_subtype_name() -> String;
+        fn metadata_definition_name() -> String;
+        type RustCompletionBudget;
+        fn completion_budget(entries: u64, bytes: u64, visits: u64) -> Box<RustCompletionBudget>;
+        fn completion_budget_visit(budget: &mut RustCompletionBudget) -> bool;
+        fn completion_budget_keep(budget: &mut RustCompletionBudget, bytes: u64) -> bool;
         fn relation_phrase(driver: &str, kind: &str, subtype: &str) -> String;
         fn driver_workflow_policy(driver: &str) -> DriverWorkflowDto;
         fn driver_entries() -> Vec<DriverEntryDto>;
@@ -3428,7 +3542,6 @@ pub mod ffi {
         fn page_shape_error(event: &BridgeEvent, columns: u64) -> String;
         fn result_filter_draft(expression: &str) -> ResultFilterDraftDto;
         fn saved_object_pane(pane: u32) -> u32;
-        fn object_lookup_request_limit() -> u32;
         fn clone_object_name(source: &str) -> String;
         fn result_sort_toggle(
             sorts: Vec<ResultSortDto>,

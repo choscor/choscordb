@@ -102,20 +102,9 @@ NavigatorController::NavigatorController(EngineAdapter* engine, QTreeView* tree,
                 return;
             restartLater();
         });
-    const auto rescanQuickObjects = [this] {
-        if (quickObjectQuery_.isEmpty() || !quickObjectConnectionValid_)
-            return;
-        quickObjectResults_.clear();
-        quickObjectIncomplete_ = true;
-        quickObjectStatus_ = tr("Searching objects…");
-        quickObjectSearching_ = true;
-        emit quickObjectSearchChanged();
-        const auto generation = quickObjectGeneration_;
-        QTimer::singleShot(0, this, [this, generation] { advanceQuickObjectSearch(generation); });
-    };
     connect(model_, &NavigatorModel::completionChanged, this,
-            [this, rescanQuickObjects,
-             rescanLater = coalescedCall(this, rescanQuickObjects)](quint64 connection) {
+            [this, rescanLater =
+                       coalescedCall(this, [this] { rescanQuickObjects(); })](quint64 connection) {
                 if (connection != quickObjectConnection_)
                     return;
                 if (std::exchange(quickObjectAwaiting_, false))
@@ -382,6 +371,35 @@ bool NavigatorController::revealObject(quint64 connection, const QStringList& an
         },
         std::move(stillCurrent), true, true);
 }
+QModelIndex NavigatorController::childWithId(const QModelIndex& parent, const QString& id) const {
+    for (int row = 0; row < model_->rowCount(parent); ++row) {
+        const auto child = model_->index(row, 0, parent);
+        if (child.data(NavigatorModel::ObjectIdRole).toString() == id &&
+            child.data(NavigatorModel::KindRole).toString() != QStringLiteral("load_more"))
+            return child;
+    }
+    return {};
+}
+ObjectLookupParent NavigatorController::lookupParent(const QModelIndex& parent,
+                                                     bool visible) const {
+    if (!visible)
+        return {};
+    return {parent.data(NavigatorModel::ObjectIdRole).toString(),
+            parent.data(NavigatorModel::ErrorRole).toString(),
+            true,
+            model_->canFetchMore(parent),
+            parent.data(NavigatorModel::HasMoreRole).toBool(),
+            parent.data(NavigatorModel::ChildrenLoadedRole).toBool() ||
+                !model_->hasChildren(parent)};
+}
+std::optional<ObjectIdentity> NavigatorController::lookupIdentity(const QModelIndex& child) {
+    if (!child.isValid())
+        return std::nullopt;
+    return ObjectIdentity{child.data(NavigatorModel::ObjectIdRole).toString(),
+                          child.data(NavigatorModel::KindRole).toString(),
+                          child.data(NavigatorModel::QualifiedNameRole).toString(),
+                          relationSubtype(child.data(NavigatorModel::PropertiesRole).toList())};
+}
 bool NavigatorController::lookupObject(
     quint64 connection, const QStringList& ancestryIds, const QString& objectId,
     const QString& kind, const QString& qualifiedName, const QString& subtype,
@@ -400,33 +418,19 @@ bool NavigatorController::lookupObject(
     if (!root.isValid() || (requireVisibleConnection && !visibleConnections().contains(connection)))
         return false;
     struct State {
+        ObjectLookup lookup;
         QPersistentModelIndex parent;
-        QStringList route;
-        QString objectId, kind, qualifiedName, subtype;
         quint64 connection = 0;
-        int depth = 0, requests = 0;
-        bool finalRefreshStarted = false;
         bool requireVisibleConnection = false;
-        bool refreshFinalParent = true;
-        QSet<QString> requestedParents;
         QPointer<QObject> task;
         std::function<void(RevealResult, const QString&, const QModelIndex&)> finished;
         std::function<bool()> stillCurrent;
         std::function<void()> step;
     };
-    auto state = std::make_shared<State>();
-    state->parent = root;
-    state->route = ancestryIds;
-    state->objectId = objectId;
-    state->kind = kind;
-    state->qualifiedName = qualifiedName;
-    state->subtype = subtype;
-    state->connection = connection;
-    state->requireVisibleConnection = requireVisibleConnection;
-    state->refreshFinalParent = refreshFinalParent;
-    state->finished = std::move(finished);
-    state->stillCurrent = std::move(stillCurrent);
-    state->task = new QObject(this);
+    const auto state = std::make_shared<State>(
+        ObjectLookup(ancestryIds, {objectId, kind, qualifiedName, subtype}, refreshFinalParent),
+        root, connection, requireVisibleConnection, new QObject(this), std::move(finished),
+        std::move(stillCurrent));
     auto* stepTimer = new QTimer(state->task);
     stepTimer->setSingleShot(true);
     connect(stepTimer, &QTimer::timeout, state->task, [state] { state->step(); });
@@ -445,85 +449,37 @@ bool NavigatorController::lookupObject(
             if (task)
                 task->deleteLater();
         };
-        if (state->stillCurrent && !state->stillCurrent()) {
-            finish(RevealResult::Retry, {});
-            return;
-        }
-        if (!state->parent.isValid() || (state->requireVisibleConnection &&
-                                         !visibleConnections().contains(state->connection))) {
-            finish(RevealResult::Retry, tr("The connection is no longer visible."));
-            return;
-        }
+        if (state->stillCurrent && !state->stillCurrent())
+            return finish(RevealResult::Retry, {});
         const auto parent = QModelIndex(state->parent);
-        if (state->refreshFinalParent && state->depth == state->route.size() &&
-            !state->finalRefreshStarted) {
-            state->finalRefreshStarted = true;
-            const auto parentId = parent.data(NavigatorModel::ObjectIdRole).toString();
-            if (!model_->canFetchMore(parent) && !state->requestedParents.contains(parentId)) {
-                if (++state->requests > EngineAdapter::objectLookupRequestLimit()) {
-                    finish(RevealResult::Retry, tr("The metadata lookup limit was reached."));
-                    return;
-                }
-                state->requestedParents.insert(parentId);
-                model_->refresh(parent);
-                return;
-            }
-        }
-        const auto error = parent.data(NavigatorModel::ErrorRole).toString();
-        if (!error.isEmpty()) {
-            const auto parentId = parent.data(NavigatorModel::ObjectIdRole).toString();
-            if (!state->requestedParents.contains(parentId) &&
-                state->requests < EngineAdapter::objectLookupRequestLimit()) {
-                state->requestedParents.insert(parentId);
-                ++state->requests;
-                model_->refresh(parent);
-                return;
-            }
-            finish(RevealResult::Retry, tr("Metadata could not load: %1.").arg(error));
+        const bool visible = parent.isValid() && (!state->requireVisibleConnection ||
+                                                  visibleConnections().contains(state->connection));
+        const auto child =
+            visible ? childWithId(parent, state->lookup.expectedId()) : QModelIndex();
+        const auto step = state->lookup.step(lookupParent(parent, visible), lookupIdentity(child));
+        switch (step.kind) {
+        case ObjectLookupStep::Kind::Descend:
+            state->parent = child;
+            stepTimer->start();
             return;
-        }
-        const auto expected =
-            state->depth < state->route.size() ? state->route.at(state->depth) : state->objectId;
-        for (int row = 0; row < model_->rowCount(parent); ++row) {
-            const auto child = model_->index(row, 0, parent);
-            if (child.data(NavigatorModel::ObjectIdRole).toString() != expected ||
-                child.data(NavigatorModel::KindRole).toString() == QStringLiteral("load_more"))
-                continue;
-            if (state->depth < state->route.size()) {
-                state->parent = child;
-                ++state->depth;
-                stepTimer->start();
-                return;
-            }
-            if (child.data(NavigatorModel::KindRole).toString() != state->kind ||
-                child.data(NavigatorModel::QualifiedNameRole).toString() != state->qualifiedName ||
-                relationSubtype(child.data(NavigatorModel::PropertiesRole).toList()) !=
-                    state->subtype) {
-                finish(RevealResult::Unavailable,
-                       tr("The pinned object no longer matches its saved identity."));
-                return;
-            }
-            finish(RevealResult::Found, {}, child);
+        case ObjectLookupStep::Kind::Refresh:
+            model_->refresh(parent);
             return;
-        }
-        if (parent.data(NavigatorModel::ChildrenLoadedRole).toBool() ||
-            !model_->hasChildren(parent)) {
-            finish(RevealResult::Unavailable,
-                   tr("The pinned object is no longer in its saved location."));
-            return;
-        }
-        if (++state->requests > EngineAdapter::objectLookupRequestLimit()) {
-            finish(RevealResult::Retry, tr("The metadata lookup limit was reached."));
-            return;
-        }
-        if (model_->canFetchMore(parent)) {
-            state->requestedParents.insert(parent.data(NavigatorModel::ObjectIdRole).toString());
+        case ObjectLookupStep::Kind::Fetch:
             model_->fetchMore(parent);
-        } else if (parent.data(NavigatorModel::HasMoreRole).toBool()) {
-            state->requestedParents.insert(parent.data(NavigatorModel::ObjectIdRole).toString());
+            return;
+        case ObjectLookupStep::Kind::NextPage:
             model_->requestNextPage(parent);
-        } else
-            --state->requests;
+            return;
+        case ObjectLookupStep::Kind::Wait:
+            return;
+        case ObjectLookupStep::Kind::Found:
+            return finish(RevealResult::Found, {}, child);
+        case ObjectLookupStep::Kind::Unavailable:
+            return finish(RevealResult::Unavailable, step.message);
+        case ObjectLookupStep::Kind::Retry:
+            return finish(RevealResult::Retry, step.message);
+        }
     };
     connect(model_, &NavigatorModel::completionChanged, state->task,
             [state, stepTimer](quint64 changedConnection) {
@@ -856,8 +812,7 @@ void NavigatorController::populateContextMenu(QMenu* menu, const QModelIndex& so
 void NavigatorController::addConnection(quint64 connection, const QString& label) {
     if (!model_->addConnection(connection, label))
         return;
-    if (!quickObjectQuery_.isEmpty() && quickObjectConnectionValid_ &&
-        connection == quickObjectConnection_) {
+    if (quickObjectSearch_ && connection == quickObjectConnection_) {
         const auto generation = quickObjectGeneration_;
         QTimer::singleShot(0, this, [this, generation] { advanceQuickObjectSearch(generation); });
     }
@@ -880,7 +835,7 @@ void NavigatorController::setVisibleConnections(const QList<quint64>& orderedIds
     if (selected->visible() == uniqueIds)
         return;
     selected->setVisible(uniqueIds);
-    if (!quickObjectQuery_.isEmpty() || !quickObjectResults_.isEmpty())
+    if (quickObjectSearch_ || !quickObjectResults_.isEmpty())
         cancelQuickObjectSearch();
     emit selectedConnectionsChanged();
     restartSearch();

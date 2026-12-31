@@ -112,6 +112,14 @@ fn column(c: Column) -> ffi::ColumnDto {
         nullability: c.nullable.map(i8::from).unwrap_or(-1),
     }
 }
+fn property(property: choscordb_driver_api::MetadataProperty) -> ffi::MetadataPropertyDto {
+    ffi::MetadataPropertyDto {
+        name: property.name,
+        value: property.value,
+        availability: format!("{:?}", property.availability).to_lowercase(),
+        reason: property.reason,
+    }
+}
 pub(crate) fn cell(value: Value) -> ffi::CellDto {
     let mut c = ffi::CellDto {
         foreign_key_filterable: foreign_key_value_filterable(&value),
@@ -1143,18 +1151,16 @@ pub fn event(
                     kind: format!("{:?}", o.kind).to_lowercase(),
                     has_children: o.has_children,
                     has_column: metadata.is_some(),
+                    inspection: metadata
+                        .as_ref()
+                        .map(choscordb_driver_api::column_inspection)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(property)
+                        .collect(),
                     column: metadata.map(column).unwrap_or_default(),
                     primary_key: choscordb_driver_api::primary_key_column(&o.properties),
-                    properties: o
-                        .properties
-                        .into_iter()
-                        .map(|p| ffi::MetadataPropertyDto {
-                            name: p.name,
-                            value: p.value,
-                            availability: format!("{:?}", p.availability).to_lowercase(),
-                            reason: p.reason,
-                        })
-                        .collect(),
+                    properties: o.properties.into_iter().map(property).collect(),
                 })
                 .collect();
             "metadata"

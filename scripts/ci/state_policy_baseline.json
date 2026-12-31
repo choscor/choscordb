@@ -17,9 +17,6 @@
   "desktop/app/main_window.h": {
     "flags": 22
   },
-  "desktop/app/navigator_controller.h": {
-    "flags": 7
-  },
   "desktop/app/object_explorer.h": {
     "flags": 5
   },
