@@ -4,10 +4,12 @@
 #include <QString>
 #include <QStringList>
 #include <cstdint>
-#include <optional>
+#include <memory>
+#include <rust/cxx.h>
 #include <vector>
 
 namespace choscordb {
+struct RustReviewedEdits;
 enum class CellKind : uint8_t {
     Null,
     Boolean,
@@ -36,12 +38,6 @@ enum class GridHistoryAction : uint8_t {
     DeleteRows,
     RestoreRows,
     Discard
-};
-struct ReviewedEditStatement {
-    QString sql;
-    std::vector<Cell> params;
-    std::vector<CellKind> paramKinds;
-    std::optional<quint64> expectedRows;
 };
 struct GridEditColumn {
     QString name, resultName, databaseType, enumSourceColumn;
@@ -83,14 +79,10 @@ struct GridEditEligibility {
     bool canInsert = false, canDelete = false;
     QString reason;
 };
-struct GridEditPlan {
-    std::vector<ReviewedEditStatement> statements;
-    QString review;
-    QString history;
-    QString error;
-};
-struct EditHistoryRecord {
+struct GridEditReview {
+    std::shared_ptr<rust::Box<RustReviewedEdits>> edits;
     QString text;
-    QString profileId;
+    QString note;
+    QString error;
 };
 }

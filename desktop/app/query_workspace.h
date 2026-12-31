@@ -246,14 +246,17 @@ class QueryWorkspace final : public QObject {
     void openStatementResult(const StatementResult& result);
     void setupStatementResults();
     void setupStopOnFirstError();
-    void submitStatement(const RunAllStatement& statement);
+    bool submitStatement(const RunAllStatement& statement);
     void reportStatement(RunAllState::Event event);
-    void followRun(const RunAllStep& step);
-    void readRemainingRows(const QString& progress);
+    RunAllStep nextRunStep(RunAllState::Event event);
+    void followRun(RunAllStep step);
+    bool readRemainingRows(const QString& progress);
     void reportMoreRows();
+    void showResultFailure(const QString& reason);
     void failResult(const QString& reason);
     [[nodiscard]] bool canStop() const;
     void finishStatement(const QString& outcome, const QString& error);
+    RunAllStep closeStatement(const QString& outcome, const QString& error);
     void continueResultSets(const QString& outcome);
     void recordStatementResult(const QString& outcome, const QString& error);
     QString resultSetLabel() const;
@@ -279,7 +282,10 @@ class QueryWorkspace final : public QObject {
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
     void applyStagedEdits(EditsResolved done = {});
-    void applyEditPlan(const GridEditPlan& plan, quint64 connection);
+    void declineGridEdit();
+    void confirmReviewedEdits(const GridEditReview& review, const std::function<bool()>& current,
+                              quint64 connection, quint64 revision);
+    void applyReviewedEdits(const GridEditReview& review, quint64 connection, quint64 revision);
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);
     void loadResultPage(bool next);

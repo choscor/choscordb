@@ -33,7 +33,7 @@ jobs:
           docker run --detach --name influxdb3 --publish 8088:8181 influxdb:3-core@sha256:99894fb21b9e988f24194a33801e375d94cd1c2fd9611ec248e76493eaed028f influxdb3 serve --node-id node --object-store memory
           timeout 90 bash -c 'until curl --fail --silent --user "choscor:Choscordb_test1" "http://127.0.0.1:8086/query?q=SHOW+DATABASES"; do sleep 1; done'
           timeout 90 bash -c 'until curl --fail --silent --header "Authorization: Token Choscordb_test1" "http://127.0.0.1:8087/query?q=SHOW+DATABASES"; do sleep 1; done'
-          timeout 90 bash -c 'until docker exec influxdb3 influxdb3 create token --admin --format json > token.json; do sleep 1; done'
+          timeout 90 bash -c 'until docker exec influxdb3 influxdb3 create token --admin --format json > token.json && jq --exit-status .token token.json > /dev/null 2>&1; do sleep 1; done'
           token="$(jq --raw-output .token token.json)"
           docker exec influxdb3 influxdb3 create database --token "$token" shop
           echo "::add-mask::$token"

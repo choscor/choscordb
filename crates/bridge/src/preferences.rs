@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit_open};
 use choscordb_core::{EditorPreferences, ShortcutCommand, ShortcutOverride};
 pub(crate) fn dto(value: EditorPreferences) -> ffi::EditorPreferencesDto {
     ffi::EditorPreferencesDto {
@@ -18,7 +18,7 @@ pub(crate) fn dto(value: EditorPreferences) -> ffi::EditorPreferencesDto {
     }
 }
 pub fn editor_preferences_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.editor_preferences_get(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -29,7 +29,7 @@ pub fn editor_preferences_set(
     value: ffi::EditorPreferencesDto,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         if value.shortcuts.len() > ShortcutCommand::ALL.len() {
             return Err("Too many shortcuts".into());
         }

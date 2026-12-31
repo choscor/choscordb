@@ -45,6 +45,8 @@ fn mysql_comments_and_quotes_follow_the_mode() {
     let mode = SqlDialect::mysql();
     assert!(reads_only("# note\nSELECT `delete` FROM t", mode));
     assert!(!reads_only("# note\nDELETE FROM t", mode));
+    assert!(reads_only("SELECT /* note */ 1", mode));
+    assert!(!reads_only("SELECT /*! 1 INTO OUTFILE '/tmp/x' */ 1", mode));
 }
 
 #[test]

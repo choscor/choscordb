@@ -452,7 +452,7 @@ class NavigatorSqlTest : public QObject {
         QVERIFY(!generated("insert", "\"t\"", {QString(QChar(0xd800))}).valid);
     }
     void templatesFollowTheLanguageOfTheDatabase() {
-        const auto select = generated("select", "\"shop\".\"orders\"", {}, "mongodb");
+        const auto select = generated("select", R"("shop"."orders")", {}, "mongodb");
         QVERIFY2(select.valid, qPrintable(select.error));
         QVERIFY2(select.sql.contains("find("), qPrintable(select.sql));
         QVERIFY(!select.sql.contains("SELECT"));

@@ -3,7 +3,7 @@
   <br>ChoscorDB
 </h1>
 <p align="center">
-  Fast, native SQL client. It works with SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse, DuckDB, MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB.
+  Fast, native database client for SQL and NoSQL. It works with SQLite, PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, ClickHouse, DuckDB, MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB.
   <br />
   <a href="#about">About</a>
   ·
@@ -22,7 +22,7 @@
 ## About
 
 ChoscorDB is a fast database client for macOS, Windows and Linux, with a Rust engine and a native Qt 6 window.
-Browse a schema, run SQL and edit data in one window.
+Browse a schema, run queries and edit data in one window.
 Passwords stay in the credential store of your operating system.
 CockroachDB, YugabyteDB and TiDB also work.
 

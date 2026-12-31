@@ -105,7 +105,7 @@ void MainWindow::browseProfile(const SavedProfile& profile) {
 
 std::optional<QString> MainWindow::editableProfile() const {
     const auto connection = currentConnection();
-    const auto id = connection ? workspace_->profileIdForConnection(*connection) : QString();
+    auto id = connection ? workspace_->profileIdForConnection(*connection) : QString();
     if (id.isEmpty() || dataFiles_.contains(id))
         return std::nullopt;
     return id;

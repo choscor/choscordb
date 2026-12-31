@@ -13,5 +13,15 @@
     "fault": "A save counts as done before the server answers.",
     "find": "(ev = \"Applied\" => saved)",
     "replace": "TRUE"
+  },
+  {
+    "fault": "The engine takes changes that differ from the reviewed changes.",
+    "find": "IF current THEN \"Reviewed\" ELSE \"Nothing\"",
+    "replace": "IF current THEN \"Reviewed\" ELSE \"Changed\""
+  },
+  {
+    "fault": "The changes are saved without a review.",
+    "find": "ev = \"Apply\" /\\ e = \"Reviewing\"",
+    "replace": "ev = \"Apply\" /\\ e \\in {\"Pending\", \"Reviewing\"}"
   }
 ]
