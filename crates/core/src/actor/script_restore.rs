@@ -2,17 +2,18 @@ use super::backup::Output;
 use super::migration_session::{
     cell_text, check_character_set, check_no_transaction, find_row, first_row,
 };
-use super::new_objects::{CopySteps, NewObjects, perform};
+use super::migration_target::{SourceReceiver, from_source, source_stopped};
+use super::new_objects::{CopySteps, NewObjects, ask_store, perform};
 use super::*;
+use crate::backup::ScriptProduct;
 use crate::backup_archive::{
     ArchiveHead, ArchiveLine, ArchiveReader, Archived, ArchivedObject, check_archive,
 };
 use crate::backup_machine::BackupEvent;
-use crate::migration::plan::Product;
+use crate::migration::SourceMessage;
 use crate::migration_machine::MigrationPhase;
 use crate::operation::{Stops, connection_closing, session_lost};
 use std::path::PathBuf;
-use tokio::sync::mpsc::Receiver;
 
 const WAITING_LINES: usize = 4;
 const CANCELLED: &str = "The restore was cancelled.";
@@ -39,20 +40,38 @@ fn scope_query(driver: GridEditDriver) -> &'static str {
     }
 }
 
-pub(super) struct Restore<'a, 'b> {
-    pub(super) connection: &'a mut dyn Connection,
-    pub(super) product: Product,
-    pub(super) request: &'a ScriptRestore,
-    pub(super) stops: &'a Stops,
-    pub(super) output: &'a mut Output<'b>,
+pub(super) enum Origin<'a> {
+    File(&'a ScriptRestore),
+    Copy(Option<SourceReceiver>),
 }
 
-struct Target<'a, 'b> {
-    restore: Restore<'a, 'b>,
+#[async_trait::async_trait]
+pub(super) trait Report: Send {
+    async fn records(&mut self, _label: &str, _tables: (u64, u64), _records: u64) {}
+    async fn table(&mut self, _label: &str, _records: u64) {}
+}
+
+#[async_trait::async_trait]
+impl Report for Output<'_> {
+    async fn table(&mut self, label: &str, records: u64) {
+        self.line(format!("{label}: {records} rows")).await;
+    }
+}
+
+pub(super) struct Restore<'a> {
+    pub(super) connection: &'a mut dyn Connection,
+    pub(super) product: ScriptProduct,
+    pub(super) origin: Origin<'a>,
+    pub(super) stops: &'a Stops,
+    pub(super) report: &'a mut dyn Report,
+}
+
+pub(super) struct Target<'a> {
+    restore: Restore<'a>,
     head: ArchiveHead,
-    lines: Option<Receiver<Archived<ArchiveLine>>>,
-    objects: NewObjects,
-    counts: Vec<u64>,
+    lines: Option<SourceReceiver>,
+    pub(super) objects: NewObjects,
+    pub(super) counts: Vec<u64>,
 }
 
 pub(super) struct Restored {
@@ -60,19 +79,48 @@ pub(super) struct Restored {
     pub(super) event: BackupEvent,
 }
 
-fn send_lines(mut reader: ArchiveReader, sender: &mpsc::Sender<Archived<ArchiveLine>>) {
+fn send_lines(mut reader: ArchiveReader, sender: &mpsc::Sender<Result<SourceMessage>>) {
     loop {
         let line = reader.next_line();
         let last = matches!(line, Err(_) | Ok(ArchiveLine::End { .. }));
-        if sender.blocking_send(line).is_err() || last {
+        let message = match line {
+            Ok(ArchiveLine::Rows { sql, rows }) => Ok(SourceMessage::Steps(sql, rows)),
+            Ok(ArchiveLine::TableEnd { rows }) => Ok(SourceMessage::TableEnd(rows)),
+            Ok(ArchiveLine::End { .. }) => Ok(SourceMessage::End),
+            Err(_) => Err(damaged()),
+        };
+        if sender.blocking_send(message).is_err() || last {
             return;
         }
     }
 }
 
-impl Target<'_, '_> {
+impl<'a> Target<'a> {
+    pub(super) fn new(restore: Restore<'a>) -> Self {
+        Self {
+            objects: NewObjects::new(restore.product.sql),
+            restore,
+            head: ArchiveHead::default(),
+            lines: None,
+            counts: Vec::new(),
+        }
+    }
+
     async fn open(&mut self) -> Result<()> {
-        let path = self.restore.request.file.clone();
+        let file = match &mut self.restore.origin {
+            Origin::File(request) => &request.file,
+            Origin::Copy(messages) => {
+                self.lines = messages.take();
+                return match self.message().await? {
+                    SourceMessage::Head(head) => {
+                        self.head = head;
+                        Ok(())
+                    }
+                    _ => Err(source_stopped()),
+                };
+            }
+        };
+        let path = file.clone();
         let cancellation = self.restore.stops.cancellation.clone();
         let checking = tokio::task::spawn_blocking(move || {
             let head = check_archive(&path, &cancellation)?;
@@ -108,19 +156,26 @@ impl Target<'_, '_> {
             stops,
             ..
         } = &mut self.restore;
-        if self.head.product != product.id {
-            let from = crate::BackupFamily::from_driver(&self.head.product);
+        let from = crate::BackupFamily::from_driver(&self.head.product);
+        let own = crate::BackupFamily::from_driver(product.id);
+        let readable = own
+            .zip(from)
+            .is_some_and(|(own, from)| own.reads_backup_of(from));
+        if !readable {
             return Err(refused(format!(
                 "This backup is from {}. Choose a connection of the same product.",
                 from.map_or(self.head.product.as_str(), |family| family.client())
             )));
         }
         check_no_transaction(&mut **connection, ("connection", "restore a backup"), stops).await?;
-        check_character_set(&mut **connection, product.driver, stops).await?;
-        let row = first_row(&mut **connection, scope_query(product.driver), stops).await?;
+        let Some(driver) = product.sql else {
+            return Ok(());
+        };
+        check_character_set(&mut **connection, driver, stops).await?;
+        let row = first_row(&mut **connection, scope_query(driver), stops).await?;
         let scope = cell_text(row.first())?;
         if self.head.names_scope && scope != self.head.scope {
-            let place = if product.driver == GridEditDriver::Oracle {
+            let place = if driver == GridEditDriver::Oracle {
                 "schema"
             } else {
                 "database"
@@ -138,8 +193,12 @@ impl Target<'_, '_> {
             let Some(taken) = &object.taken else {
                 continue;
             };
-            let found = find_row(self.restore.connection, taken, self.restore.stops).await?;
-            if found.is_some() {
+            let (connection, stops) = (&mut *self.restore.connection, self.restore.stops);
+            let found = match self.restore.product.sql {
+                Some(_) => find_row(connection, taken, stops).await?.is_some(),
+                None => ask_store(connection, taken, stops).await?.is_some(),
+            };
+            if found {
                 return Err(refused(format!(
                     "The database already has {}. Rename or drop it, or restore into an empty database.",
                     object.label
@@ -153,7 +212,7 @@ impl Target<'_, '_> {
         self.restore.stops.check(CANCELLED)?;
         self.open().await?;
         self.check_place().await?;
-        if self.restore.request.tables_only {
+        if matches!(self.restore.origin, Origin::File(request) if request.tables_only) {
             self.head.objects.retain(|object| object.belongs_to_table);
         }
         self.check_free().await
@@ -176,17 +235,49 @@ impl Target<'_, '_> {
         Ok(())
     }
 
-    async fn line(&mut self) -> Result<ArchiveLine> {
+    async fn message(&mut self) -> Result<SourceMessage> {
         let stops = self.restore.stops;
-        let lines = self.lines.as_mut().ok_or_else(damaged)?;
+        let copies = matches!(self.restore.origin, Origin::Copy(_));
+        let (stopped, cancelled) = if copies {
+            (source_stopped(), super::migration_source::CANCELLED)
+        } else {
+            (damaged(), CANCELLED)
+        };
+        let Some(lines) = self.lines.as_mut() else {
+            return Err(stopped);
+        };
         tokio::select! {
             biased;
             () = stops.closed() => Err(connection_closing()),
             () = stops.cancellation.cancelled() => {
-                Err(DriverError::new(ErrorKind::Cancelled, CANCELLED))
+                Err(DriverError::new(ErrorKind::Cancelled, cancelled))
             }
-            line = lines.recv() => line.ok_or_else(damaged)?.map_err(|_| damaged()),
+            message = lines.recv() => match message {
+                Some(Err(error)) if copies => Err(from_source(error)),
+                Some(message) => message,
+                None => Err(stopped),
+            },
         }
+    }
+
+    async fn execute(&mut self, label: &str, step: &str) -> Result<()> {
+        let Restore {
+            connection,
+            stops,
+            product,
+            ..
+        } = &mut self.restore;
+        let written = match product.sql {
+            Some(_) => super::sql_file::execute(&mut **connection, step, stops).await,
+            None => {
+                let write = connection.backup_step(step);
+                stops.until_closed(write).await.map(drop)
+            }
+        };
+        written.map_err(|error| DriverError {
+            message: format!("Could not write to {label}. {}", error.message),
+            ..error
+        })
     }
 
     fn tables(&self) -> Vec<ArchivedObject> {
@@ -194,52 +285,60 @@ impl Target<'_, '_> {
         objects.filter(|object| object.has_rows).cloned().collect()
     }
 
-    async fn rows(&mut self, table: &ArchivedObject) -> Result<u64> {
+    async fn rows(&mut self, table: &ArchivedObject, tables: (u64, u64)) -> Result<u64> {
+        let mut received = 0;
         loop {
-            match self.line().await? {
-                ArchiveLine::Rows { sql, .. } => {
-                    let Restore {
-                        connection, stops, ..
-                    } = &mut self.restore;
-                    super::sql_file::execute(&mut **connection, &sql, stops)
-                        .await
-                        .map_err(|error| DriverError {
-                            message: format!(
-                                "Could not write to {}. {}",
-                                table.label, error.message
-                            ),
-                            ..error
-                        })?;
+            match self.message().await? {
+                SourceMessage::Steps(step, records) => {
+                    self.execute(&table.label, &step).await?;
+                    received += records;
+                    let report = &mut self.restore.report;
+                    report.records(&table.label, tables, records).await;
                 }
-                ArchiveLine::TableEnd { rows } => return Ok(rows),
-                ArchiveLine::End { .. } => return Err(damaged()),
+                SourceMessage::TableEnd(records) if records == received => return Ok(records),
+                _ => return Err(damaged()),
             }
         }
     }
 
     async fn copy(&mut self) -> Result<()> {
-        for table in self.tables() {
-            let count = self.rows(&table).await?;
+        let tables = self.tables();
+        for (index, table) in (0..).zip(&tables) {
+            let count = self.rows(table, (index, tables.len() as u64)).await?;
             self.counts.push(count);
-            let line = format!("{}: {count} rows", table.label);
-            self.restore.output.line(line).await;
+            self.restore.report.table(&table.label, count).await;
         }
-        match self.line().await? {
-            ArchiveLine::End { .. } => Ok(()),
+        match self.message().await? {
+            SourceMessage::End => Ok(()),
             _ => Err(damaged()),
         }
     }
 
+    async fn stored(&mut self, count: &str) -> Result<Option<String>> {
+        let Restore {
+            connection,
+            stops,
+            product,
+            ..
+        } = &mut self.restore;
+        if product.sql.is_none() {
+            return ask_store(&mut **connection, count, stops).await;
+        }
+        let row = first_row(&mut **connection, count, stops).await?;
+        cell_text(row.first()).map(Some)
+    }
+
     async fn check(&mut self) -> Result<()> {
-        for (table, sent) in self.tables().iter().zip(&self.counts) {
+        for (table, sent) in self.tables().iter().zip(self.counts.clone()) {
             let Some(count) = &table.count else {
                 continue;
             };
-            let row = first_row(self.restore.connection, count, self.restore.stops).await?;
-            let stored = cell_text(row.first())?;
+            let Some(stored) = self.stored(count).await? else {
+                continue;
+            };
             if stored != sent.to_string() {
                 return Err(refused(format!(
-                    "The backup has {sent} rows of {}, but the database has {stored}.",
+                    "The source has {sent} rows of {}, but the database has {stored}.",
                     table.label
                 )));
             }
@@ -249,7 +348,7 @@ impl Target<'_, '_> {
 }
 
 #[async_trait::async_trait]
-impl CopySteps for Target<'_, '_> {
+impl CopySteps for Target<'_> {
     fn stops(&self) -> &Stops {
         self.restore.stops
     }
@@ -280,17 +379,9 @@ impl CopySteps for Target<'_, '_> {
     }
 }
 
-pub(super) async fn run(restore: Restore<'_, '_>) -> Restored {
-    let objects = NewObjects::new(restore.product.driver);
-    let safety = objects.safety();
-    let mut target = Target {
-        restore,
-        head: ArchiveHead::default(),
-        lines: None,
-        objects,
-        counts: Vec::new(),
-    };
-    let ended = perform(safety, &mut target).await;
+pub(super) async fn run(restore: Restore<'_>) -> Restored {
+    let mut target = Target::new(restore);
+    let ended = perform(target.objects.safety(), &mut target).await;
     let event = match ended.phase {
         MigrationPhase::Finished => BackupEvent::Done,
         MigrationPhase::Partial | MigrationPhase::Unknown => BackupEvent::Lost,

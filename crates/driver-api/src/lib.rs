@@ -46,7 +46,7 @@ pub use measured_plan::{
 mod metadata_policy;
 mod nosql;
 mod options;
-pub use nosql::{DataModel, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
+pub use nosql::{DataModel, Dataset, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
 mod oracle_service;
 mod presentation;
 mod real_text;

@@ -718,20 +718,17 @@ impl Engine {
             },
         )
     }
-    fn migration_product(
+    fn migration_pair(
         &self,
-        connection: ConnectionId,
-    ) -> std::result::Result<migration::plan::Product, SubmitError> {
-        let id = self
-            .connections
-            .get(connection)
-            .ok_or(SubmitError::StaleHandle)?
-            .driver;
-        let driver = choscordb_driver_api::GridEditDriver::from_id(id);
-        Ok(migration::plan::Product {
-            id,
-            driver: driver.ok_or(SubmitError::Unsupported)?,
-        })
+        source: ConnectionId,
+        target: ConnectionId,
+    ) -> std::result::Result<migration::MigrationPair, SubmitError> {
+        let driver = |connection| {
+            let slot = self.connections.get(connection);
+            slot.map(|slot| slot.driver).ok_or(SubmitError::StaleHandle)
+        };
+        migration::MigrationPair::between(driver(source)?, driver(target)?)
+            .map_err(|_| SubmitError::Unsupported)
     }
     pub fn start_migration(
         &mut self,
@@ -743,10 +740,7 @@ impl Engine {
         if source == target || request.error().is_some() {
             return Err(SubmitError::InvalidInput);
         }
-        let products = (
-            self.migration_product(source)?,
-            self.migration_product(target)?,
-        );
+        let pair = self.migration_pair(source, target)?;
         if self.jobs.is_busy(source, jobs::Lane::Session) {
             return Err(SubmitError::ResourceLimit);
         }
@@ -767,7 +761,7 @@ impl Engine {
                 stop = Some(cancellation.clone());
                 Transfer::Migration(Migration::In {
                     run,
-                    products,
+                    pair,
                     messages,
                     cancellation,
                 })
@@ -776,7 +770,7 @@ impl Engine {
         self.jobs.lend(source, run);
         sending.send(actor::Request {
             command: actor::Command::Transfer(Transfer::Migration(Migration::Out {
-                product: products.0,
+                pair,
                 request,
                 cancellation: stop.unwrap_or_default(),
                 sender,

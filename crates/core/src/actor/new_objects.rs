@@ -4,7 +4,21 @@ use crate::operation::{Stops, session_lost};
 
 const UNDO_TIME: Duration = Duration::from_secs(120);
 
-fn begin_transaction(driver: GridEditDriver) -> &'static [&'static str] {
+pub(super) async fn ask_store(
+    connection: &mut dyn Connection,
+    step: &str,
+    stops: &Stops,
+) -> Result<Option<String>> {
+    let handle = connection.cancellation_handle();
+    stops
+        .interruptible(handle, connection.backup_step(step))
+        .await
+}
+
+fn begin_transaction(sql: Option<GridEditDriver>) -> &'static [&'static str] {
+    let Some(driver) = sql else {
+        return &[];
+    };
     match driver {
         GridEditDriver::Postgres => &["BEGIN"],
         GridEditDriver::Sqlite => &["BEGIN IMMEDIATE", "PRAGMA defer_foreign_keys = ON"],
@@ -14,16 +28,16 @@ fn begin_transaction(driver: GridEditDriver) -> &'static [&'static str] {
 }
 
 pub(super) struct NewObjects {
-    driver: GridEditDriver,
+    sql: Option<GridEditDriver>,
     began: bool,
     created: Vec<(String, String)>,
     uncertain: Option<String>,
 }
 
 impl NewObjects {
-    pub(super) fn new(driver: GridEditDriver) -> Self {
+    pub(super) fn new(sql: Option<GridEditDriver>) -> Self {
         Self {
-            driver,
+            sql,
             began: false,
             created: Vec::new(),
             uncertain: None,
@@ -31,7 +45,7 @@ impl NewObjects {
     }
 
     pub(super) fn safety(&self) -> MigrationSafety {
-        if begin_transaction(self.driver).is_empty() {
+        if begin_transaction(self.sql).is_empty() {
             MigrationSafety::DropCreated
         } else {
             MigrationSafety::OneTransaction
@@ -43,11 +57,18 @@ impl NewObjects {
         connection: &mut dyn Connection,
         stops: &Stops,
     ) -> Result<()> {
-        for sql in begin_transaction(self.driver) {
+        for sql in begin_transaction(self.sql) {
             super::sql_file::execute(connection, sql, stops).await?;
             self.began = true;
         }
         Ok(())
+    }
+
+    pub(super) async fn run(&self, connection: &mut dyn Connection, step: &str) -> Result<()> {
+        match self.sql {
+            Some(_) => execute_ddl(connection, step).await,
+            None => connection.backup_step(step).await.map(drop),
+        }
     }
 
     pub(super) async fn create(
@@ -57,7 +78,7 @@ impl NewObjects {
         (label, statements, drop): (&str, &[String], Option<&str>),
     ) -> Result<()> {
         for (index, sql) in statements.iter().enumerate() {
-            let created = stops.until_closed(execute_ddl(connection, sql)).await;
+            let created = stops.until_closed(self.run(connection, sql)).await;
             match (created, drop) {
                 (Ok(()), Some(drop)) if index == 0 => {
                     self.created.push((label.to_owned(), drop.to_owned()));
@@ -82,10 +103,11 @@ impl NewObjects {
         connection: &mut dyn Connection,
         stops: &Stops,
     ) -> Result<()> {
-        if self.driver == GridEditDriver::ClickHouse {
-            return Ok(());
+        match self.sql {
+            Some(GridEditDriver::ClickHouse) => Ok(()),
+            Some(_) => stops.until_closed(connection.commit()).await,
+            None => stops.until_closed(connection.keep_restored()).await,
         }
-        stops.until_closed(connection.commit()).await
     }
 
     async fn remove(&mut self, connection: &mut dyn Connection) -> Result<()> {
@@ -96,11 +118,11 @@ impl NewObjects {
                 Ok(())
             };
         }
-        if self.driver == GridEditDriver::Mysql {
+        if self.sql == Some(GridEditDriver::Mysql) {
             execute_ddl(connection, "SET SESSION foreign_key_checks = 0").await?;
         }
         while let Some((_, drop)) = self.created.last() {
-            execute_ddl(connection, drop).await?;
+            self.run(connection, drop).await?;
             self.created.pop();
         }
         Ok(())
@@ -144,6 +166,32 @@ impl NewObjects {
             "{reason} Look for these {objects} in {place} and drop them: {}.",
             self.left()
         )
+    }
+}
+
+pub(super) fn copy_failure(
+    ended: &Ended,
+    error: DriverError,
+    (objects, names): (&NewObjects, &str),
+) -> DriverError {
+    let note = match ended.phase {
+        MigrationPhase::Partial => {
+            objects.explained_leftover(ended.undo_failure.as_ref(), (names, "the target database"))
+        }
+        MigrationPhase::Unknown => {
+            format!(" The target database has all of the new {names} or none of them.")
+        }
+        _ => " The target database did not change.".to_owned(),
+    };
+    let kind = match (ended.phase, error.kind) {
+        (MigrationPhase::Partial, ErrorKind::Cancelled) => ErrorKind::Query,
+        (MigrationPhase::Unknown, _) => ErrorKind::OutcomeUnknown,
+        (_, kind) => kind,
+    };
+    DriverError {
+        message: format!("{}{note}", error.message),
+        kind,
+        ..error
     }
 }
 

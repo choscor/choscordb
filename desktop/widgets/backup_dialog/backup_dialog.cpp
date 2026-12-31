@@ -95,9 +95,8 @@ void BackupDialog::addOptions(QFormLayout* form, QWidget* body) {
         options_.append({option.code, box});
     }
     if (!form_.notes.isEmpty()) {
-        auto* notes = createDescription(form_.notes.join(QLatin1Char('\n')), body);
+        auto* notes = createNotes(form_.notes, body);
         notes->setObjectName("backupNotes");
-        notes->setWordWrap(true);
         form->addRow(QString(), notes);
     }
 }

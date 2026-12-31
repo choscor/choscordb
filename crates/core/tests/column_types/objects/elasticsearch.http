@@ -1,0 +1,23 @@
+PUT /people
+{"settings":{"number_of_shards":2,"number_of_replicas":0,"analysis":{"analyzer":{"plain":{"type":"custom","tokenizer":"standard","filter":["lowercase","asciifolding"]}}}},"mappings":{"_routing":{"required":true},"dynamic":"strict","properties":{"name":{"type":"text","analyzer":"plain","fields":{"raw":{"type":"keyword"}}},"born":{"type":"date","format":"yyyy-MM-dd"},"price":{"type":"scaled_float","scaling_factor":100},"spot":{"type":"geo_point"},"meaning":{"type":"dense_vector","dims":3},"parts":{"type":"nested","properties":{"n":{"type":"long"}}}}},"aliases":{"everyone":{},"hue":{"filter":{"term":{"name":"hue"}},"routing":"hue"}}}
+GO
+PUT /people/_doc/1?routing=hue&refresh=true
+{"name":"Hue Nguyễn","born":"1990-01-02","price":1.25,"spot":{"lat":16.4,"lon":107.5},"meaning":[0.5,-1.25,3],"parts":[{"n":1},{"n":9007199254740993}]}
+GO
+PUT /people/_doc/odd%20id%2F2?routing=da&refresh=true
+{"name":null,"price":2}
+GO
+PUT /empty
+{"mappings":{"properties":{"a":{"type":"keyword"}}}}
+GO
+PUT /kept
+{"settings":{"number_of_replicas":0},"mappings":{"dynamic":false}}
+GO
+PUT /kept/_doc/1?refresh=true
+{"a":1.0,"b":123456789012345678901234567890.123,"c":"\u0000é"}
+GO
+PUT /kept/_settings
+{"index.blocks.write":true}
+GO
+PUT /many
+{"settings":{"number_of_replicas":0}}

@@ -7,7 +7,7 @@ use choscordb_nosql::{
 };
 use choscordb_sql_language::{influx_name, influx_text};
 
-fn qualified(measurement: &DatasetRef) -> String {
+pub(crate) fn qualified(measurement: &DatasetRef) -> String {
     format!(
         "{}..{}",
         influx_name(&measurement.namespace),
@@ -49,6 +49,21 @@ fn line(measurement: &DatasetRef, columns: &[SeriesColumn]) -> String {
         escaped(&measurement.name),
         fields.join(",")
     )
+}
+
+pub(crate) fn selected(columns: &[SeriesColumn]) -> String {
+    let names: Vec<_> = columns
+        .iter()
+        .filter_map(|column| {
+            let kind = match column.role {
+                SeriesRole::Time => return None,
+                SeriesRole::Tag => "tag",
+                SeriesRole::Field => "field",
+            };
+            Some(format!("{}::{kind}", influx_name(&column.name)))
+        })
+        .collect();
+    names.join(", ")
 }
 
 impl InfluxStore {
@@ -154,23 +169,12 @@ impl TimeSeriesStore for InfluxStore {
         columns: &[SeriesColumn],
         range: PointRange<'_>,
     ) -> Result<Vec<Row>> {
-        let chosen: Vec<_> = columns
-            .iter()
-            .filter_map(|column| {
-                let kind = match column.role {
-                    SeriesRole::Time => return None,
-                    SeriesRole::Tag => "tag",
-                    SeriesRole::Field => "field",
-                };
-                Some(format!("{}::{kind}", influx_name(&column.name)))
-            })
-            .collect();
         let from = range.from.map_or(String::new(), |from| {
             format!(" WHERE time >= {}", influx_text(from))
         });
         let statement = format!(
             "SELECT {} FROM {}{from} ORDER BY time LIMIT {} OFFSET {}",
-            chosen.join(", "),
+            selected(columns),
             qualified(measurement),
             range.count,
             range.skip

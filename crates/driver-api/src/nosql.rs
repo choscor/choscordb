@@ -30,16 +30,6 @@ impl DataModel {
             Self::Search => "Search",
         }
     }
-
-    pub fn dataset(self) -> &'static str {
-        match self {
-            Self::Relational | Self::WideColumn => "table",
-            Self::Document => "collection",
-            Self::KeyValue => "key group",
-            Self::TimeSeries => "measurement",
-            Self::Search => "index",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -56,15 +46,56 @@ pub enum NosqlEngine {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dataset {
+    pub one: &'static str,
+    pub many: &'static str,
+    pub label: &'static str,
+}
+
+impl Dataset {
+    const TABLE: Self = Self {
+        one: "table",
+        many: "tables",
+        label: "Tables",
+    };
+    const COLLECTION: Self = Self {
+        one: "collection",
+        many: "collections",
+        label: "Collections",
+    };
+    const KEY_GROUP: Self = Self {
+        one: "key group",
+        many: "key groups",
+        label: "Key groups",
+    };
+    const MEASUREMENT: Self = Self {
+        one: "measurement",
+        many: "measurements",
+        label: "Measurements",
+    };
+    const INDEX: Self = Self {
+        one: "index",
+        many: "indices",
+        label: "Indices",
+    };
+
+    pub fn of(driver: &str) -> Self {
+        NosqlEngine::from_id(driver).map_or(Self::TABLE, |engine| engine.traits().dataset)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NosqlTraits {
     pub id: &'static str,
     pub label: &'static str,
     pub models: &'static [DataModel],
+    pub dataset: Dataset,
     pub port: u16,
     pub user_optional: bool,
     pub database_help: &'static str,
     pub tls_note: &'static str,
-    pub backup_help: &'static str,
+    pub backup_holds: &'static str,
+    pub backup_moment: &'static str,
 }
 
 fn wide_column(id: &'static str, label: &'static str) -> NosqlTraits {
@@ -72,11 +103,13 @@ fn wide_column(id: &'static str, label: &'static str) -> NosqlTraits {
         id,
         label,
         models: &[DataModel::WideColumn],
+        dataset: Dataset::TABLE,
         port: 9042,
         user_optional: true,
         database_help: "Enter the name of a keyspace. If empty, write the keyspace in each statement, for example shop.orders.",
         tls_note: "",
-        backup_help: "ChoscorDB cannot back up or restore this database. Use nodetool snapshot.",
+        backup_holds: "The file holds the tables, types, indexes, materialized views and rows of this keyspace. A value that expires keeps the time that it has left. The file does not hold users, permissions, functions, the settings of the keyspace or the write time of each value.",
+        backup_moment: "The rows are read one after another. A change during the backup can be in one row and not in another.",
     }
 }
 
@@ -85,17 +118,13 @@ fn key_value(id: &'static str, label: &'static str) -> NosqlTraits {
         id,
         label,
         models: &[DataModel::KeyValue],
+        dataset: Dataset::KEY_GROUP,
         port: 6379,
         user_optional: true,
         database_help: "Enter the number of the database. If empty, the connection opens database 0.",
         tls_note: "",
-        backup_help: "ChoscorDB cannot back up or restore this database. Use redis-cli --rdb or a copy of the RDB file.",
-    }
-}
-
-impl NosqlTraits {
-    pub fn dataset(&self) -> &'static str {
-        self.models.first().map_or("table", |model| model.dataset())
+        backup_holds: "The file holds the keys of this database. A key that expires keeps the time that it has left. The file does not hold users, functions, settings or the other databases of the server.",
+        backup_moment: "The keys are read one after another. A change during the backup can be in one key and not in another.",
     }
 }
 
@@ -117,17 +146,27 @@ impl NosqlEngine {
             .find(|engine| engine.traits().id == id)
     }
 
+    pub fn format(self) -> Self {
+        match self {
+            Self::Valkey => Self::Redis,
+            Self::ScyllaDb => Self::Cassandra,
+            engine => engine,
+        }
+    }
+
     pub fn traits(self) -> NosqlTraits {
         match self {
             Self::MongoDb => NosqlTraits {
                 id: "mongodb",
                 label: "MongoDB",
                 models: &[DataModel::Document],
+                dataset: Dataset::COLLECTION,
                 port: 27017,
                 user_optional: true,
                 database_help: "If empty, the connection opens the test database. The username must exist in the admin database or in this database.",
                 tls_note: "",
-                backup_help: "ChoscorDB cannot back up or restore MongoDB databases. Use mongodump and mongorestore.",
+                backup_holds: "The file holds the collections, views, indexes, validation rules and documents of this database. It does not hold users, roles or sharding settings.",
+                backup_moment: "MongoDB reads the collections one after another. A change during the backup can be in one collection and not in another.",
             },
             Self::Redis => key_value("redis", "Redis"),
             Self::Valkey => key_value("valkey", "Valkey"),
@@ -137,31 +176,37 @@ impl NosqlEngine {
                 id: "dynamodb",
                 label: "Amazon DynamoDB",
                 models: &[DataModel::KeyValue, DataModel::Document],
+                dataset: Dataset::TABLE,
                 port: 443,
                 user_optional: false,
                 database_help: "Enter the AWS region, for example us-east-1. If it is empty, ChoscorDB uses the region in the host name. The username is the access key ID and the password is the secret access key. For a temporary key, add a colon and its token to the password.",
                 tls_note: "",
-                backup_help: "ChoscorDB cannot back up or restore this database. Use the backups of DynamoDB.",
+                backup_holds: "The file holds the tables, indexes and items of this region. It does not hold permissions, tags, alarms, automatic scaling, encryption keys or replicas.",
+                backup_moment: "DynamoDB reads the items one after another. A change during the backup can be in one item and not in another.",
             },
             Self::Elasticsearch => NosqlTraits {
                 id: "elasticsearch",
                 label: "Elasticsearch",
                 models: &[DataModel::Search, DataModel::Document],
+                dataset: Dataset::INDEX,
                 port: 9200,
                 user_optional: true,
                 database_help: "Enter an index name or a pattern, for example logs-*, to show only these indices. To sign in with an API key, leave the username empty and enter the key as the password.",
                 tls_note: "",
-                backup_help: "ChoscorDB cannot back up or restore this database. Use a snapshot of the server.",
+                backup_holds: "The file holds the indices that this connection shows, with their settings, mappings, aliases and documents. It does not hold users, roles, templates or pipelines.",
+                backup_moment: "Elasticsearch reads each index at one moment, one index after another. A change during the backup can be in one index and not in another.",
             },
             Self::InfluxDb => NosqlTraits {
                 id: "influxdb",
                 label: "InfluxDB",
                 models: &[DataModel::TimeSeries],
+                dataset: Dataset::MEASUREMENT,
                 port: 8086,
                 user_optional: true,
                 database_help: "Enter the name of a database or a bucket. To sign in with a token, leave the username empty and enter the token as the password.",
                 tls_note: "",
-                backup_help: "ChoscorDB cannot back up or restore this database. Use influxd backup or influx backup.",
+                backup_holds: "The file holds the measurements and points of this database. It does not hold users, tokens, tasks or the settings of the database.",
+                backup_moment: "InfluxDB reads the measurements one after another. A change during the backup can be in one measurement and not in another.",
             },
         }
     }

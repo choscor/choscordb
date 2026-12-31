@@ -327,8 +327,13 @@ std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QStri
     }
     return reply.id;
 }
-QStringList EngineAdapter::migrationLimits() {
-    return fromRustStrings(migration_limits());
+MigrationForm EngineAdapter::migrationForm(const QString& source) {
+    const auto dto = migration_form(toRust(source));
+    return {fromRust(dto.one), fromRust(dto.many), fromRust(dto.label),
+            fromRustStrings(dto.limits)};
+}
+QString EngineAdapter::migrationBlocked(const QString& source, const QString& target) {
+    return fromRust(migration_blocked(toRust(source), toRust(target)));
 }
 bool EngineAdapter::migrationCopies(const TableExportObject& object) {
     return migration_copies(objectDto(object));

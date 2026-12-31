@@ -1,6 +1,7 @@
 use crate::{
     connect::{CqlServer, Flavor},
-    frame::{Answer, Channel, ResultColumn, Rows, long_text, request},
+    frame::{Answer, Cells, Channel, ResultColumn, Rows, long_text, request},
+    transfer::Reading,
 };
 use async_trait::async_trait;
 use choscordb_driver_api::{Column, DatabaseList, DriverError, ErrorKind, Result, Value};
@@ -10,10 +11,16 @@ use choscordb_nosql::{
     quote,
 };
 use choscordb_sql_language::cql_consistency;
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 const APPLIED: &str = "[applied]";
 const FETCHED: usize = 1000;
+const AT_ONCE: usize = 128;
+const UNPREPARED: i32 = 0x2500;
+const NOT_KEPT: &str = "The server did not keep the statement that writes the rows.";
 const LOCAL_QUORUM: u16 = 0x0006;
 const CONSISTENCY: [(&str, u16); 11] = [
     ("ANY", 0x0000),
@@ -32,8 +39,12 @@ const CONSISTENCY: [(&str, u16); 11] = [
 pub struct CqlStore<F> {
     server: Arc<CqlServer<F>>,
     channel: Option<Channel>,
-    keyspace: String,
+    pub(crate) keyspace: String,
     consistency: u16,
+    prepared: HashMap<String, Vec<u8>>,
+    pub(crate) expiring: HashSet<String>,
+    pub(crate) shared_types: HashSet<String>,
+    pub(crate) reading: Option<Reading>,
 }
 
 pub(crate) fn failure(code: i32, message: String) -> DriverError {
@@ -76,6 +87,29 @@ fn query(statement: &str, consistency: u16, page: &Page<'_>) -> Vec<u8> {
     body
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Bound {
+    Unset,
+    Bytes(Vec<u8>),
+}
+
+fn execution(id: &[u8], consistency: u16, row: &[Bound]) -> Vec<u8> {
+    const VALUES: u8 = 0x01;
+    const UNSET: i32 = -2;
+    let mut body = (id.len() as u16).to_be_bytes().to_vec();
+    body.extend(id);
+    body.extend(consistency.to_be_bytes());
+    body.push(VALUES);
+    body.extend((row.len() as u16).to_be_bytes());
+    for value in row {
+        match value {
+            Bound::Unset => body.extend(UNSET.to_be_bytes()),
+            Bound::Bytes(bytes) => long_text(bytes, &mut body),
+        }
+    }
+    body
+}
+
 impl<F: Flavor> CqlStore<F> {
     pub(crate) fn new(server: Arc<CqlServer<F>>, channel: Channel) -> Self {
         Self {
@@ -83,6 +117,10 @@ impl<F: Flavor> CqlStore<F> {
             channel: Some(channel),
             keyspace: String::new(),
             consistency: LOCAL_QUORUM,
+            prepared: HashMap::new(),
+            expiring: HashSet::new(),
+            shared_types: HashSet::new(),
+            reading: None,
         }
     }
 
@@ -91,11 +129,22 @@ impl<F: Flavor> CqlStore<F> {
     }
 
     async fn send(&mut self, opcode: u8, body: &[u8]) -> Result<(Answer, Vec<String>)> {
+        self.send_for(opcode, body, Cells::Shown).await
+    }
+
+    async fn send_for(
+        &mut self,
+        opcode: u8,
+        body: &[u8],
+        cells: Cells,
+    ) -> Result<(Answer, Vec<String>)> {
         let channel = self
             .channel
             .as_mut()
             .ok_or_else(|| lost(CqlServer::<F>::label()))?;
-        let answer = channel.send(&self.server.endpoint, opcode, body).await;
+        let answer = channel
+            .send(&self.server.endpoint, (opcode, body), cells)
+            .await;
         if answer.is_err() {
             self.channel = None;
         }
@@ -112,6 +161,70 @@ impl<F: Flavor> CqlStore<F> {
     ) -> Result<(Answer, Vec<String>)> {
         let body = query(statement, self.consistency, &page);
         self.send(request::QUERY, &body).await
+    }
+
+    pub(crate) async fn raw_rows(&mut self, statement: &str, page: Page<'_>) -> Result<Rows> {
+        let body = query(statement, self.consistency, &page);
+        match self.send_for(request::QUERY, &body, Cells::Raw).await? {
+            (Answer::Rows(rows), _) => Ok(rows),
+            _ => Err(self.unreadable()),
+        }
+    }
+
+    pub(crate) async fn execute_all(&mut self, statement: &str, rows: &[Vec<Bound>]) -> Result<()> {
+        for rows in rows.chunks(AT_ONCE) {
+            let rows: Vec<_> = rows.iter().collect();
+            let forgotten = self.execute_once(statement, &rows).await?;
+            if forgotten.is_empty() {
+                continue;
+            }
+            self.prepared.remove(statement);
+            let forgotten = self.execute_once(statement, &forgotten).await?;
+            if !forgotten.is_empty() {
+                return Err(DriverError::new(ErrorKind::ResourceLimit, NOT_KEPT));
+            }
+        }
+        Ok(())
+    }
+
+    async fn prepared_id(&mut self, statement: &str) -> Result<Vec<u8>> {
+        if let Some(id) = self.prepared.get(statement) {
+            return Ok(id.clone());
+        }
+        let (id, _) = self.prepare(statement).await?;
+        self.prepared.insert(statement.to_owned(), id.clone());
+        Ok(id)
+    }
+
+    async fn execute_once<'a>(
+        &mut self,
+        statement: &str,
+        rows: &[&'a Vec<Bound>],
+    ) -> Result<Vec<&'a Vec<Bound>>> {
+        let id = self.prepared_id(statement).await?;
+        let bodies: Vec<_> = rows
+            .iter()
+            .map(|row| execution(&id, self.consistency, row))
+            .collect();
+        let channel = self
+            .channel
+            .as_mut()
+            .ok_or_else(|| lost(CqlServer::<F>::label()))?;
+        let answers = channel
+            .send_all(&self.server.endpoint, request::EXECUTE, &bodies)
+            .await;
+        if answers.is_err() {
+            self.channel = None;
+        }
+        let mut forgotten = Vec::new();
+        for (row, answer) in rows.iter().zip(answers?) {
+            match answer {
+                Answer::Failure { code, .. } if code == UNPREPARED => forgotten.push(*row),
+                Answer::Failure { code, message } => return Err(failure(code, message)),
+                _ => {}
+            }
+        }
+        Ok(forgotten)
     }
 
     pub(crate) async fn all(&mut self, statement: &str) -> Result<Rows> {
@@ -159,13 +272,17 @@ impl<F: Flavor> CqlStore<F> {
         }
     }
 
-    pub(crate) async fn result_columns(&mut self, statement: &str) -> Result<Vec<ResultColumn>> {
+    async fn prepare(&mut self, statement: &str) -> Result<(Vec<u8>, Vec<ResultColumn>)> {
         let mut body = Vec::new();
         long_text(statement.as_bytes(), &mut body);
         match self.send(request::PREPARE, &body).await? {
-            (Answer::Prepared(columns), _) => Ok(columns),
+            (Answer::Prepared(id, columns), _) => Ok((id, columns)),
             _ => Err(self.unreadable()),
         }
+    }
+
+    pub(crate) async fn result_columns(&mut self, statement: &str) -> Result<Vec<ResultColumn>> {
+        Ok(self.prepare(statement).await?.1)
     }
 
     fn consistency_name(&self) -> &'static str {
@@ -199,6 +316,7 @@ impl<F: Flavor> Store for CqlStore<F> {
 
     async fn stop(&mut self) -> Result<()> {
         self.channel = None;
+        self.prepared.clear();
         self.channel = Some(self.server.signed_in().await?);
         if !self.keyspace.is_empty() {
             let keyspace = self.keyspace.clone();

@@ -588,7 +588,8 @@ class EngineAdapter final : public QObject {
                                       const QString& driver, const QString& sqlMode,
                                       const QString& mode, QString* error);
     static BackupForm backupForm(const QString& driver, bool restore);
-    static QStringList migrationLimits();
+    static MigrationForm migrationForm(const QString& source);
+    static QString migrationBlocked(const QString& source, const QString& target);
     static bool migrationCopies(const TableExportObject& object);
     static QString migrationError(const QList<TableExportObject>& tables);
     std::optional<quint64> startMigration(quint64 source, quint64 target,

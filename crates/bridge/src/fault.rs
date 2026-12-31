@@ -144,6 +144,7 @@ reports_the_fault!(
     ffi::HistoryPolicyDto,
     ffi::HistoryPreviewDto,
     ffi::MemoryUsageDto,
+    ffi::MigrationFormDto,
     ffi::NavigatorSearchSummaryDto,
     ffi::NavigatorVisitDto,
     ffi::ObjectDisplayDto,

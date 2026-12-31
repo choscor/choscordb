@@ -16,7 +16,7 @@ use choscordb_sql_language::{
     MongoStatement, SqlDialect, format_sql, mongo_collection, mongo_text,
 };
 
-const VIEW: &str = "view";
+pub(crate) const VIEW: &str = "view";
 
 #[derive(Clone, Debug)]
 pub enum MongoKey {
@@ -24,11 +24,11 @@ pub enum MongoKey {
     Skip(u64),
 }
 
-fn text<'a>(info: &'a Document, field: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(info: &'a Document, field: &str) -> Option<&'a str> {
     info.get_str(field).ok()
 }
 
-fn name(info: &Document) -> Result<String> {
+pub(crate) fn name(info: &Document) -> Result<String> {
     info.get_str("name")
         .map(str::to_owned)
         .map_err(|_| unreadable(NAME))
@@ -108,7 +108,7 @@ fn formatted(statement: &str) -> Result<String> {
 }
 
 impl MongoStore {
-    async fn info(&mut self, collection: &DatasetRef) -> Result<Document> {
+    pub(crate) async fn info(&mut self, collection: &DatasetRef) -> Result<Document> {
         let command = doc! { "listCollections": 1, "filter": { "name": &collection.name } };
         self.all(&collection.namespace, command)
             .await?
@@ -117,7 +117,7 @@ impl MongoStore {
             .ok_or_else(|| stale("The collection"))
     }
 
-    async fn index_list(&mut self, collection: &DatasetRef) -> Result<Vec<Document>> {
+    pub(crate) async fn index_list(&mut self, collection: &DatasetRef) -> Result<Vec<Document>> {
         let command = doc! { "listIndexes": &collection.name };
         match self.all(&collection.namespace, command).await {
             Err(error) if has_code(&error, NOT_ON_VIEW) => Ok(Vec::new()),
