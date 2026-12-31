@@ -136,7 +136,7 @@ impl MigrationLimit {
     fn store_text(self, engine: NosqlEngine) -> &'static str {
         match (self, engine.format()) {
             (Self::Copied, NosqlEngine::Redis) => {
-                "ChoscorDB copies the keys into the database of the target connection. A key that expires keeps the time that it has left."
+                "ChoscorDB copies the keys into the database of the target connection. The group * has every key. A key that expires keeps the time that it has left."
             }
             (Self::Copied, NosqlEngine::Cassandra) => {
                 "ChoscorDB creates each table in the keyspace of the target connection and copies its columns, indexes and rows. A value that expires keeps the time that it has left."

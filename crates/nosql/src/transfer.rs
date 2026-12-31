@@ -79,7 +79,7 @@ impl Patience {
         if Instant::now() >= self.ends {
             return Err(DriverError::new(ErrorKind::ResourceLimit, too_long));
         }
-        tokio::time::sleep(self.pause).await;
+        tokio::time::sleep_until(self.ends.min(Instant::now() + self.pause)).await;
         self.pause = (self.pause * 2).min(LONGEST_PAUSE);
         Ok(())
     }

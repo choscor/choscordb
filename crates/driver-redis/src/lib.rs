@@ -1,5 +1,7 @@
 mod command;
+mod key_restore_machine;
 mod keys;
+mod payload;
 mod resp;
 mod show;
 mod store;

@@ -1,5 +1,7 @@
 use crate::{
+    key_restore_machine::{KeyEvent, NewKey},
     keys::{ALL_KEYS, NO_EXPIRY, NO_KEY, SCAN_COUNT},
+    payload::for_older_servers,
     resp::{Reply, Request, request},
     show::text,
     store::{BAD_PAYLOAD, Flavor, RedisStore, checked},
@@ -10,7 +12,7 @@ use choscordb_nosql::{
     DatasetRef, PartName, Records, Stored, StoredPart, Transfer, damaged, error::invalid, packed,
     unpacked,
 };
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 
 const KEYS: &str = "keys";
 const KEYS_AT_A_TIME: usize = 50;
@@ -26,13 +28,19 @@ pub(crate) struct Reading {
     scanned: bool,
 }
 
-#[derive(Default)]
-pub(crate) struct Written(HashMap<String, HashMap<Vec<u8>, bool>>);
-
 struct Dumped {
     key: Vec<u8>,
     milliseconds: u64,
     payload: Vec<u8>,
+}
+
+impl Dumped {
+    fn new_key(&self) -> NewKey {
+        NewKey {
+            name: self.key.clone(),
+            expires: self.milliseconds != NO_END,
+        }
+    }
 }
 
 fn shown(key: &[u8]) -> String {
@@ -79,7 +87,7 @@ fn refused(key: &[u8], error: DriverError) -> DriverError {
     let key = shown(key);
     let message = if error.message.contains(BAD_PAYLOAD) {
         format!(
-            "This server cannot read the value of the key {key}. A server can read only the values of the same version or of an older version."
+            "This server cannot read the value of the key {key}. Its type needs a newer version of the server or the same product."
         )
     } else {
         format!("The key {key}: {}", error.message)
@@ -113,7 +121,7 @@ fn dumped(key: Vec<u8>, payload: Reply, life: Reply) -> Option<Result<Option<Dum
                 NO_EXPIRY => NO_END,
                 life => u64::try_from(life).unwrap_or_default().max(1),
             },
-            payload,
+            payload: for_older_servers(payload),
         }),
         _ => return None,
     }))
@@ -125,6 +133,39 @@ impl<F: Flavor> RedisStore<F> {
         Ok(text(&about)
             .lines()
             .any(|line| line.trim() == "cluster_enabled:1"))
+    }
+
+    async fn sizes(&mut self, keys: &[Vec<u8>]) -> Result<Vec<usize>> {
+        let asks: Vec<_> = keys
+            .iter()
+            .map(|key| request([b"MEMORY".as_slice(), b"USAGE", key]))
+            .collect();
+        let answers = self.send(&asks).await?;
+        Ok(answers
+            .into_iter()
+            .map(|answer| match answer {
+                Reply::Integer(bytes) => usize::try_from(bytes).unwrap_or_default(),
+                Reply::Null => 0,
+                _ => CHUNK_BYTES,
+            })
+            .collect())
+    }
+
+    async fn dump_in_parts(&mut self, keys: Vec<Vec<u8>>) -> Result<Vec<Dumped>> {
+        let sizes = self.sizes(&keys).await?;
+        let mut found = Vec::with_capacity(keys.len());
+        let mut part = Vec::new();
+        let mut bytes = 0;
+        for (key, size) in keys.into_iter().zip(sizes) {
+            if !part.is_empty() && bytes + size > CHUNK_BYTES {
+                found.extend(self.dump(std::mem::take(&mut part)).await?);
+                bytes = 0;
+            }
+            part.push(key);
+            bytes += size;
+        }
+        found.extend(self.dump(part).await?);
+        Ok(found)
     }
 
     async fn dump(&mut self, keys: Vec<Vec<u8>>) -> Result<Vec<Dumped>> {
@@ -171,7 +212,7 @@ impl<F: Flavor> RedisStore<F> {
             if keys.is_empty() {
                 break;
             }
-            for dumped in self.dump(keys).await? {
+            for dumped in self.dump_in_parts(keys).await? {
                 content.push_str(&line(&dumped));
                 count += 1;
             }
@@ -207,31 +248,34 @@ impl<F: Flavor> RedisStore<F> {
             })
             .collect();
         self.check_free(&dumped).await?;
-        let written = self.written.0.entry(group.to_owned()).or_default();
         for dumped in &dumped {
-            written.insert(dumped.key.clone(), dumped.milliseconds != NO_END);
+            if !self.ledger.record(group, dumped.new_key(), KeyEvent::Send) {
+                return Err(damaged());
+            }
         }
         let replies = self.send(&requests).await?;
         let mut outcome = Ok(());
         for (dumped, reply) in dumped.into_iter().zip(replies) {
             if let Err(error) = checked(reply) {
-                if let Some(written) = self.written.0.get_mut(group) {
-                    written.remove(&dumped.key);
-                }
+                self.ledger
+                    .record(group, dumped.new_key(), KeyEvent::Refuse);
                 outcome = outcome.and(Err(refused(&dumped.key, error)));
             }
         }
         outcome
     }
 
-    async fn present(&mut self, written: &HashMap<Vec<u8>, bool>) -> Result<u64> {
-        let (expiring, lasting): (Vec<_>, Vec<_>) =
-            written.iter().partition(|(_, expires)| **expires);
+    async fn present(&mut self, group: &str) -> Result<u64> {
+        let (expiring, lasting): (Vec<_>, Vec<_>) = self
+            .ledger
+            .keys(group, usize::MAX)
+            .into_iter()
+            .partition(|key| key.expires);
         let mut present = expiring.len() as u64;
         for keys in lasting.chunks(SCAN_COUNT) {
             let asks: Vec<_> = keys
                 .iter()
-                .map(|(key, _)| request([b"EXISTS".as_slice(), key]))
+                .map(|key| request([b"EXISTS".as_slice(), &key.name]))
                 .collect();
             let answers = self.all(&asks).await?;
             present += answers
@@ -344,33 +388,28 @@ impl<F: Flavor> Transfer for RedisStore<F> {
     }
 
     async fn count(&mut self, part: &PartName) -> Result<Option<u64>> {
-        let written = self.written.0.get(&part.name).cloned().unwrap_or_default();
-        self.present(&written).await.map(Some)
+        self.present(&part.name).await.map(Some)
     }
 
     async fn remove(&mut self, part: &PartName) -> Result<()> {
-        while let Some(written) = self.written.0.get(&part.name) {
-            let keys: Vec<_> = written.keys().take(SCAN_COUNT).cloned().collect();
+        loop {
+            let keys = self.ledger.keys(&part.name, SCAN_COUNT);
             if keys.is_empty() {
-                self.written.0.remove(&part.name);
-                continue;
+                return Ok(());
             }
             let deletes: Vec<_> = keys
                 .iter()
-                .map(|key| request([b"DEL".as_slice(), key]))
+                .map(|key| request([b"DEL".as_slice(), &key.name]))
                 .collect();
             self.all(&deletes).await?;
-            if let Some(written) = self.written.0.get_mut(&part.name) {
-                for key in &keys {
-                    written.remove(key);
-                }
+            for key in keys {
+                self.ledger.record(&part.name, key, KeyEvent::Delete);
             }
         }
-        Ok(())
     }
 
     async fn keep(&mut self) -> Result<()> {
-        self.written = Written::default();
+        self.ledger.forget();
         Ok(())
     }
 }

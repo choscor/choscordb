@@ -1,0 +1,9 @@
+{
+  "states": ["Foreign", "Ours"],
+  "events": ["Send", "Refuse", "Delete"],
+  "transitions": [
+    ["Foreign", "Send", "Ours"],
+    ["Ours", "Delete", "Foreign"],
+    ["Ours", "Refuse", "Foreign"]
+  ]
+}

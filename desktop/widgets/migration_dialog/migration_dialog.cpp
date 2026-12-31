@@ -41,10 +41,10 @@ MigrationDialog::MigrationDialog(EngineAdapter* adapter, MigrationSource source,
     auto* form = sections->addForm();
     sections->addFormRow(form, words_.label, tablesValidation_);
     sections->addFormRow(form, tr("Copy to"), targetValidation_);
-    auto* limits = createDescription(words_.limits.join(QLatin1Char('\n')), body);
-    limits->setObjectName("migrationLimits");
-    limits->setWordWrap(true);
-    form->addRow(QString(), limits);
+    limits_ = createDescription(words_.limits.join(QLatin1Char('\n')), body);
+    limits_->setObjectName("migrationLimits");
+    limits_->setWordWrap(true);
+    form->addRow(QString(), limits_);
 
     notes_->setObjectName("migrationNotes");
     notes_->setAccessibleName(tr("Differences in the copy"));
@@ -72,6 +72,7 @@ void MigrationDialog::showBlockedReason() {
     const auto target = targets_.value(target_->currentIndex());
     blocked_ = targets_.isEmpty() ? QString()
                                   : EngineAdapter::migrationBlocked(source_.driver, target.driver);
+    form_->setRowVisible(limits_, blocked_.isEmpty());
     targetValidation_->setError(blocked_);
     updateActions();
 }

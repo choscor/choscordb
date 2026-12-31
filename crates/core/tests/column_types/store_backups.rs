@@ -376,9 +376,9 @@ fn many(engine: NosqlEngine) -> Vec<String> {
                 .collect();
             vec![format!("POST /many/_bulk?refresh=true\n{lines}")]
         }
-        _ => (0..60)
+        _ => (0..200)
             .map(|id| {
-                let body = "x".repeat(30_000);
+                let body = "x".repeat(7_500);
                 format!("INSERT INTO \"many\" VALUE {{'id': '{id}', 'body': '{body}'}}")
             })
             .collect(),
@@ -449,7 +449,7 @@ fn redis(engine: NosqlEngine, variable: &'static str, place: &'static str) -> Sh
             "STRLEN shop:bits",
             "GET many:3000",
         ],
-        objects: include_str!("objects/redis.txt"),
+        objects: include_str!("objects/redis.redis"),
         tables: &["note", "shop", "many", ALL_KEYS],
     }
 }
@@ -469,7 +469,7 @@ fn cassandra(engine: NosqlEngine, variable: &'static str, place: &'static str) -
             "SELECT COUNT(*) FROM {place}.many",
             "SELECT body FROM {place}.many WHERE id = 2999",
         ],
-        objects: include_str!("objects/cassandra.txt"),
+        objects: include_str!("objects/cassandra.cql"),
         tables: &["people", "Odd Name", "hits", "empty", "many"],
     }
 }
@@ -488,7 +488,7 @@ fn mongodb(place: &'static str) -> Shop {
             "db.many.countDocuments({})",
             "db.many.find({ _id: 2999 })",
         ],
-        objects: include_str!("objects/mongodb.txt"),
+        objects: include_str!("objects/mongodb.mongodb"),
         tables: &["people", "log", "empty", "odd name é", "points", "many"],
     }
 }
@@ -504,7 +504,7 @@ fn influxdb(variable: &'static str, place: &'static str) -> Shop {
             "SELECT COUNT(n) FROM many",
             "SELECT body FROM many WHERE id = '2999'",
         ],
-        objects: include_str!("objects/influxdb.txt"),
+        objects: include_str!("objects/influxdb.influxql"),
         tables: &["weather, daily", "many"],
     }
 }
@@ -524,7 +524,7 @@ fn elasticsearch(variable: &'static str) -> Shop {
             "GET /empty/_mapping",
             "GET /many/_count",
         ],
-        objects: include_str!("objects/elasticsearch.txt"),
+        objects: include_str!("objects/elasticsearch.http"),
         tables: &["people", "empty", "kept", "many"],
     }
 }
@@ -539,7 +539,7 @@ fn dynamodb(place: &'static str) -> Shop {
             "SELECT * FROM \"orders\" WHERE shop = 'hue'",
             "SELECT id FROM \"many\" WHERE id = '59'",
         ],
-        objects: include_str!("objects/dynamodb.txt"),
+        objects: include_str!("objects/dynamodb.partiql"),
         tables: &["orders", "empty", "many"],
     }
 }

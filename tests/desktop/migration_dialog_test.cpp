@@ -155,6 +155,7 @@ class MigrationDialogTest : public QObject {
             return label->isVisible() &&
                    label->text().contains("Rows of a SQL database cannot go to MongoDB.");
         }));
+        QVERIFY(!copy->findChild<QLabel*>("migrationLimits")->isVisible());
     }
     void theDialogNamesWhatTheSourceStores() {
         const TableExportObject orders{"orders", "orders", "table", {}};

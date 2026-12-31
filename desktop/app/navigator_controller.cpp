@@ -539,7 +539,7 @@ QAction* NavigatorController::addRetryAction(QMenu* menu) {
     return refresh;
 }
 void NavigatorController::addTableListActions(QMenu* menu, const QPersistentModelIndex& index) {
-    auto* exportTables = menu->addAction(tr("Export tables…"));
+    auto* exportTables = menu->addAction(tr("Export…"));
     exportTables->setObjectName("exportTables");
     connect(exportTables, &QAction::triggered, this, [this, index] {
         if (index.isValid() && index.model() == model_)

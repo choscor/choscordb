@@ -11,10 +11,10 @@ PUT /empty
 {"mappings":{"properties":{"a":{"type":"keyword"}}}}
 GO
 PUT /kept
-{"settings":{"number_of_replicas":0}}
+{"settings":{"number_of_replicas":0},"mappings":{"dynamic":false}}
 GO
 PUT /kept/_doc/1?refresh=true
-{"a":1.0,"b":1e400,"c":"\u0000é"}
+{"a":1.0,"b":123456789012345678901234567890.123,"c":"\u0000é"}
 GO
 PUT /kept/_settings
 {"index.blocks.write":true}

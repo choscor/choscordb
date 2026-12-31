@@ -1,8 +1,9 @@
 use crate::{
     command::{Refusal, refusal},
+    key_restore_machine::KeyLedger,
     resp::{Channel, Reply, Request, request},
     show::{show, text},
-    transfer::{Reading, Written},
+    transfer::Reading,
 };
 use async_trait::async_trait;
 use choscordb_driver_api::{DatabaseList, DriverError, ErrorKind, NosqlEngine, Result};
@@ -49,7 +50,7 @@ pub struct RedisStore<F> {
     database: u32,
     queueing: bool,
     pub(crate) reading: Reading,
-    pub(crate) written: Written,
+    pub(crate) ledger: KeyLedger,
 }
 
 fn kind(code: &str) -> ErrorKind {
@@ -299,7 +300,7 @@ impl<F: Flavor> Server for RedisServer<F> {
             database: chosen,
             queueing: false,
             reading: Reading::default(),
-            written: Written::default(),
+            ledger: KeyLedger::default(),
         };
         if chosen != 0 {
             store.select(chosen).await?;

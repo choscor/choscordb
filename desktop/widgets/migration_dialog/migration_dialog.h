@@ -4,6 +4,7 @@
 
 class QComboBox;
 class QFormLayout;
+class QLabel;
 class QPlainTextEdit;
 namespace choscordb {
 namespace design {
@@ -48,6 +49,7 @@ class MigrationDialog final : public TransferDialog {
     QString blocked_;
     TableChecklist* tables_;
     QComboBox* target_;
+    QLabel* limits_ = nullptr;
     QPlainTextEdit* notes_;
     QFormLayout* form_ = nullptr;
     design::FieldValidation* tablesValidation_ = nullptr;

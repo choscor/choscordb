@@ -86,6 +86,9 @@ impl MongoStore {
         indexes.retain(|index| text(index, "name") != Some(ID_INDEX) && !flag(index, "clustered"));
         for index in &mut indexes {
             index.remove("ns");
+            if !index.contains_key("collation") {
+                index.insert("collation", doc! { "locale": "simple" });
+            }
         }
         part.finish = finish(rules, indexes)?.map(|definition| {
             let label = format!("the indexes and rules of {}", collection.name);
