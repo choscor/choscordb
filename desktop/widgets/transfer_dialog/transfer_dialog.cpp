@@ -6,6 +6,7 @@
 #include "design_system/field/field.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
+#include "design_system/toast_region/toast_region.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCloseEvent>
 #include <QMetaMethod>
@@ -34,15 +35,7 @@ design::DialogSections* TransferDialog::createFrame(const QString& namePrefix, c
     setWindowTitle(title);
     setAppModal();
     resize(design::dialogInitialSize(size));
-    auto* heading = new design::Text(title, sections_->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections_->headerLayout()->addWidget(heading);
-    auto* dismiss = sections_->addDismissButton(dismissLabel);
-    dismiss->setObjectName(namePrefix_ + QStringLiteral("Dismiss"));
-    connect(dismiss, &QPushButton::clicked, this, [this] { reject(); });
-    auto* body = sections_->bodyLayout()->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
+    sections_->addHeader(title, dismissLabel, namePrefix_ + QStringLiteral("Dismiss"));
     return sections_;
 }
 void TransferDialog::createFooter(const QString& startLabel, const QString& successTitle) {
@@ -88,8 +81,6 @@ bool TransferDialog::staysOpen() const {
 void TransferDialog::updateActions() {
     const bool running = isRunning();
     cancel_->setEnabled(state_ != ExportState::Cancelling);
-    if (running)
-        (cancel_->isEnabled() ? static_cast<QWidget*>(cancel_) : this)->setFocus();
     for (auto* field : inputs())
         field->setEnabled(!running);
     start_->setEnabled(adapter_ && !running && canStart());
@@ -174,8 +165,12 @@ void TransferDialog::settle(ExportEvent event, const QString& detail) {
                          detail.isEmpty() ? presentation(settled, {}).message : detail);
         return;
     }
-    if (closing && settled != ExportState::Failed)
+    if (closing && settled != ExportState::Failed) {
         hide();
+        if (auto* toast = windowToast(parentWidget()))
+            toast->showToast(windowTitle(), presentation(settled, detail).message,
+                             ToastVariant::Warning);
+    }
     runEnded();
 }
 void TransferDialog::runEnded() {}

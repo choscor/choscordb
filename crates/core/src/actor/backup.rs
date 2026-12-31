@@ -305,7 +305,9 @@ impl Work<'_, '_> {
             .await;
         let saved = script_backup::write(self.connection, product, backup, self.stops).await?;
         for (table, rows) in saved.tables {
-            self.output.line(format!("{table}: {rows} rows")).await;
+            self.output
+                .line(format!("{table}: {}", counted(rows as usize, "row")))
+                .await;
         }
         for part in &saved.left_out {
             self.output.line(format!("Left out: {part}")).await;

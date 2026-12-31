@@ -332,7 +332,7 @@ void ModernUiTest::quickSearchFindsSavedHistoryAndOpensItWithoutExecuting() {
     input->setText("kept_history_marker");
     QTRY_COMPARE(overlay->results().size(), 1);
     QCOMPARE(overlay->results().first().type, QString("History"));
-    QCOMPARE(overlay->results().first().icon, choscordb::design::Icon::Refresh);
+    QCOMPARE(overlay->results().first().icon, choscordb::design::Icon::Code);
     QVERIFY(overlay->results().first().title.contains("kept_history_marker"));
     QTest::keyClick(input, Qt::Key_Return);
     QTRY_COMPARE(tabs->count(), 2);

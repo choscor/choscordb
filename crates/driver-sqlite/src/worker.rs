@@ -52,6 +52,12 @@ impl Hooks {
         result
     }
 }
+fn time_limit_error(error: DriverError, deadline: Option<Instant>) -> DriverError {
+    if error.kind == ErrorKind::Cancelled && deadline.is_some_and(|limit| Instant::now() >= limit) {
+        return DriverError::new(ErrorKind::Timeout, "Query timed out");
+    }
+    error
+}
 fn next_cancellation(cancel: &CancelSignal) -> bool {
     let Ok(mut state) = cancel.generation.lock() else {
         return false;
@@ -374,11 +380,7 @@ fn execute(
     let (mut statement, columns, affected, mut spool, write) = match prep {
         Ok(s) => s,
         Err(e) => {
-            let mut e = e;
-            if e.kind == ErrorKind::Cancelled && deadline.is_some_and(|d| Instant::now() >= d) {
-                e.kind = ErrorKind::Timeout;
-            }
-            send_reply(reply, Err(e));
+            send_reply(reply, Err(time_limit_error(e, deadline)));
             return None;
         }
     };
@@ -476,14 +478,7 @@ fn execute(
                     index += 1;
                     Ok(result)
                 })()
-                .map_err(|mut e| {
-                    if e.kind == ErrorKind::Cancelled
-                        && deadline.is_some_and(|d| Instant::now() >= d)
-                    {
-                        e.kind = ErrorKind::Timeout;
-                    }
-                    e
-                });
+                .map_err(|e| time_limit_error(e, deadline));
                 sync_idle(db, idle, write && page.is_ok());
                 send_reply(r, page);
             }

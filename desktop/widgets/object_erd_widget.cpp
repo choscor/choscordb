@@ -1,5 +1,6 @@
 #include "widgets/object_erd_widget.h"
 
+#include "bridge/engine_adapter.h"
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/colors/colors.h"
@@ -31,6 +32,19 @@ namespace {
 constexpr int tableIdRole = 0;
 constexpr qreal zoomStep = 1.2;
 constexpr int tableNameRole = 1;
+
+QString displayName(const ObjectGraphTable& table) {
+    return EngineAdapter::objectDisplayName(table.qualifiedName);
+}
+
+void addText(QGraphicsItem* parent, const QString& value, const QFont& font, const QColor& color,
+             qreal x, qreal y) {
+    auto* text = new QGraphicsSimpleTextItem(value, parent);
+    text->setFont(font);
+    text->setBrush(color);
+    text->setPos(x, y);
+    text->setToolTip(value);
+}
 
 class ErdTableBox final : public QGraphicsRectItem {
   public:
@@ -182,7 +196,10 @@ void ObjectErdWidget::clearGraph() {
 
 void ObjectErdWidget::setGraph(const ObjectGraph& graph, const QString& selectedId) {
     graph_ = graph;
+    centerId_ = selectedId;
     selectedId_ = selectedId;
+    scene_->clear();
+    boxes_.clear();
     schema_ = selectedId.isEmpty();
     search_->clear();
     matches_->clear();
@@ -387,7 +404,16 @@ bool ObjectErdWidget::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
+QSet<QString> ObjectErdWidget::markedTables() const {
+    QSet<QString> marked;
+    for (auto box = boxes_.cbegin(); box != boxes_.cend(); ++box)
+        if (box.value()->isSelected())
+            marked.insert(box.key());
+    return marked;
+}
+
 void ObjectErdWidget::render() {
+    const auto marked = markedTables();
     scene_->clear();
     boxes_.clear();
     if (graph_.tables.isEmpty())
@@ -412,9 +438,9 @@ void ObjectErdWidget::render() {
     QHash<QString, Placement> placed;
     QSet<QString> outgoing, incoming;
     for (const auto& edge : graph_.edges) {
-        if (edge.sourceId == selectedId_ && edge.targetId != selectedId_)
+        if (edge.sourceId == centerId_ && edge.targetId != centerId_)
             outgoing.insert(edge.targetId);
-        if (edge.targetId == selectedId_ && edge.sourceId != selectedId_)
+        if (edge.targetId == centerId_ && edge.sourceId != centerId_)
             incoming.insert(edge.sourceId);
     }
     QList<ObjectGraphTable> ordered = graph_.tables;
@@ -422,7 +448,7 @@ void ObjectErdWidget::render() {
               [](const auto& a, const auto& b) { return a.id < b.id; });
     const auto widthFor = [&](const ObjectGraphTable& table) {
         qreal width =
-            qMax(minWidth, qreal(headerMeasure.horizontalAdvance(table.qualifiedName)) + pad * 2);
+            qMax(minWidth, qreal(headerMeasure.horizontalAdvance(displayName(table))) + pad * 2);
         for (const auto& column : table.columns)
             width = qMax(width, pad * 9 + rowMeasure.horizontalAdvance(column.name) +
                                     rowMeasure.horizontalAdvance(column.databaseType));
@@ -434,7 +460,7 @@ void ObjectErdWidget::render() {
     qreal centerWidth = minWidth, centerHeight = headerHeight + rowHeight;
     qreal neighborWidth = 0, neighborHeight = 0;
     for (const auto& table : ordered)
-        if (table.id == selectedId_) {
+        if (table.id == centerId_) {
             centerWidth = widthFor(table);
             centerHeight = heightFor(table);
         } else {
@@ -480,7 +506,7 @@ void ObjectErdWidget::render() {
             qMax(centerHeight * 2, design::dimension(design::Dimension::Control) * 18.0);
         QList<ObjectGraphTable> left, right;
         for (const auto& table : ordered) {
-            if (table.id == selectedId_)
+            if (table.id == centerId_)
                 place(table, 0, 0);
             else if (incoming.contains(table.id) && !outgoing.contains(table.id))
                 left.append(table);
@@ -527,7 +553,7 @@ void ObjectErdWidget::render() {
             const qreal width = widthFor(table);
             const qreal height = heightFor(table);
             qreal x = 0, y = 0;
-            if (table.id != selectedId_) {
+            if (table.id != centerId_) {
                 if (stacked_) {
                     x = (centerWidth - width) / 2;
                     y = stackedY;
@@ -543,18 +569,21 @@ void ObjectErdWidget::render() {
             }
             place(table, x, y);
         }
-        const auto centerRect = placed.value(selectedId_).rect;
+        const auto centerRect = placed.value(centerId_).rect;
         const qreal sideHeight = qMax(leftY, rightY);
         const qreal shiftY =
             !stacked_ && sideHeight > 0 ? centerRect.height() / 2 - sideHeight / 2 : 0;
         for (auto it = placed.begin(); it != placed.end(); ++it) {
-            if (it.key() == selectedId_)
+            if (it.key() == centerId_)
                 continue;
             it->rect.translate(0, shiftY);
             for (auto col = it->columnY.begin(); col != it->columnY.end(); ++col)
                 col.value() += shiftY;
         }
     }
+    QHash<QString, QString> names;
+    for (const auto& table : ordered)
+        names.insert(table.id, displayName(table));
     QHash<QString, int> parallel;
     qreal top = 0, bottom = centerHeight;
     for (const auto& placement : placed) {
@@ -618,9 +647,9 @@ void ObjectErdWidget::render() {
                 scene_->addPath(path, QPen(colors.brand, design::focusSpec().borderWidth + 1));
             line->setToolTip(
                 tr("%1: %2.%3 → %4.%5")
-                    .arg(edge.id, edge.sourceId,
+                    .arg(edge.id, names.value(edge.sourceId),
                          sourceKnown ? sourceColumn : tr("source column unavailable"),
-                         edge.targetId,
+                         names.value(edge.targetId),
                          targetKnown ? targetColumn : tr("target column unavailable")));
             line->setData(tableIdRole, QVariant{});
             const qreal direction = self || end.x() < start.x() ? 1 : -1;
@@ -635,7 +664,7 @@ void ObjectErdWidget::render() {
     }
     for (const auto& table : ordered) {
         const auto placement = placed.value(table.id);
-        const bool central = !schema_ && table.id == selectedId_;
+        const bool central = !schema_ && table.id == centerId_;
         const QList<QColor> groupColors{colors.brand,   colors.codeString,  colors.codeNumber,
                                         colors.codeKey, colors.codeKeyword, colors.textWarning};
         auto* box = new ErdTableBox(
@@ -643,28 +672,21 @@ void ObjectErdWidget::render() {
             table.group >= 0 ? groupColors.at(table.group % groupColors.size()) : QColor());
         scene_->addItem(box);
         box->setData(tableIdRole, table.id);
-        box->setData(tableNameRole, table.qualifiedName);
-        box->setToolTip(tr("Open %1").arg(table.qualifiedName));
+        box->setData(tableNameRole, displayName(table));
+        box->setToolTip(tr("Open %1").arg(displayName(table)));
+        box->setSelected(marked.contains(table.id));
         boxes_.insert(table.id, box);
-        auto addText = [&](const QString& value, const QFont& font, const QColor& color, qreal x,
-                           qreal y) {
-            auto* text = new QGraphicsSimpleTextItem(value, box);
-            text->setFont(font);
-            text->setBrush(color);
-            text->setPos(x, y);
-            text->setToolTip(value);
-        };
-        addText(table.qualifiedName, headerFont, colors.textDefault, placement.rect.x() + pad,
+        addText(box, displayName(table), headerFont, colors.textDefault, placement.rect.x() + pad,
                 placement.rect.y() + (headerHeight - headerMeasure.height()) / 2);
         for (int row = 0; row < table.columns.size(); ++row) {
             const auto& column = table.columns.at(row);
             const qreal y = placement.rect.y() + headerHeight + row * rowHeight;
-            addText(marker(column), rowFont, colors.brand, placement.rect.x() + pad,
+            addText(box, marker(column), rowFont, colors.brand, placement.rect.x() + pad,
                     y + (rowHeight - rowMeasure.height()) / 2);
-            addText(column.name, rowFont, colors.textDefault, placement.rect.x() + pad * 7,
+            addText(box, column.name, rowFont, colors.textDefault, placement.rect.x() + pad * 7,
                     y + (rowHeight - rowMeasure.height()) / 2);
             const qreal typeWidth = rowMeasure.horizontalAdvance(column.databaseType);
-            addText(column.databaseType, rowFont, colors.textSubtle,
+            addText(box, column.databaseType, rowFont, colors.textSubtle,
                     placement.rect.right() - pad - typeWidth,
                     y + (rowHeight - rowMeasure.height()) / 2);
         }
@@ -678,16 +700,16 @@ void ObjectErdWidget::search(const QString& text) {
     QString first;
     int count = 0;
     for (const auto& table : graph_.tables) {
-        const bool hit = !filter.blank() && filter.matches(table.qualifiedName);
+        const bool hit = !filter.blank() && filter.matches(displayName(table));
         if (auto* box = boxes_.value(table.id))
             box->setSelected(hit);
         if (hit && first.isEmpty())
             first = table.id;
         count += hit ? 1 : 0;
     }
-    matches_->setText(filter.blank()
-                          ? QString()
-                          : tr("%1 found").arg(EngineAdapter::counted(quint64(count), "table")));
+    matches_->setText(
+        filter.blank() ? QString()
+                       : tr("%1 found").arg(EngineAdapter::counted(quint64(count), tr("table"))));
     if (first.isEmpty())
         return;
     selectedId_ = first;

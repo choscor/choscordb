@@ -9,7 +9,6 @@
 #include "design_system/text_area/text_area_style.h"
 #include <QComboBox>
 #include <QFormLayout>
-#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -29,15 +28,9 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     setAppModal();
     resize(design::dialogInitialSize(design::DialogSize::Form));
     auto* sections = createSections();
-    auto* heading = new design::Text(windowTitle(), sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close database actions"));
-    connect(dismiss, &QPushButton::clicked, this, &DatabaseActionDialog::reject);
+    sections->addHeader(windowTitle(), tr("Close database actions"));
     auto* bodyLayout = sections->bodyLayout();
     auto* body = bodyLayout->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
 
     kind_ = new QComboBox(this);
     kind_->setObjectName("databaseActionKind");
@@ -60,22 +53,25 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     collation_ = lineEdit("databaseActionCollation");
     confirmation_ = lineEdit("databaseActionConfirm");
     form_ = sections->addForm();
-    sections->addFormRow(form_, tr("Action"), kind_);
-    sections->addFormRow(form_, tr("Database"), target_);
-    sections->addFormRow(form_, tr("Name"), name_);
-    sections->addFormRow(form_, tr("New name"), newName_);
-    sections->addFormRow(form_, tr("Encoding"), encoding_, design::FieldNeed::Optional);
-    sections->addFormRow(form_, tr("Collation"), collation_, design::FieldNeed::Optional);
-    sections->addFormRow(form_, tr("Type the name"), confirmation_);
-
-    error_ = design::createFieldError(body);
-    error_->setObjectName("databaseActionError");
-    bodyLayout->addWidget(error_);
+    const auto row = [this, sections](const QString& label, QWidget* field,
+                                      design::FieldNeed need = design::FieldNeed::Required) {
+        auto* validation = new design::FieldValidation(field, this);
+        validations_.insert(field, validation);
+        sections->addFormRow(form_, label, validation, need);
+    };
+    row(tr("Action"), kind_);
+    row(tr("Database"), target_);
+    row(tr("Name"), name_);
+    row(tr("New name"), newName_);
+    row(tr("Encoding"), encoding_, design::FieldNeed::Optional);
+    row(tr("Collation"), collation_, design::FieldNeed::Optional);
+    row(tr("Type the name"), confirmation_);
     bodyLayout->addWidget(createDescription(tr("SQL to execute"), body));
     sqlPreview_ = new QPlainTextEdit(body);
     sqlPreview_->setObjectName("databaseActionSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
     design::configureCodePreview(*sqlPreview_);
+    sqlPreview_->setPlaceholderText(tr("Complete the fields to see the SQL."));
     bodyLayout->addWidget(sqlPreview_);
 
     statusLine_ = sections->addStatusLine();
@@ -106,20 +102,46 @@ DatabaseAction DatabaseActionDialog::action() const {
             collation_->text(),
             confirmation_->text()};
 }
+void DatabaseActionDialog::showRow(QWidget* field, bool visible) {
+    form_->setRowVisible(validations_.value(field), visible);
+}
+QWidget* DatabaseActionDialog::fieldFor(DatabaseActionField field) const {
+    switch (field) {
+    case DatabaseActionField::Name:
+        return kind().existing ? static_cast<QWidget*>(target_) : name_;
+    case DatabaseActionField::NewName:
+        return newName_;
+    case DatabaseActionField::Encoding:
+        return encoding_;
+    case DatabaseActionField::Collation:
+        return collation_;
+    case DatabaseActionField::Confirmation:
+        return confirmation_;
+    case DatabaseActionField::Action:
+        break;
+    }
+    return kind_;
+}
 void DatabaseActionDialog::updateFields() {
     const auto selected = kind();
-    form_->setRowVisible(target_, selected.existing);
-    form_->setRowVisible(name_, !selected.existing);
-    form_->setRowVisible(newName_, selected.newName);
-    form_->setRowVisible(encoding_, selected.settings);
-    form_->setRowVisible(collation_, selected.settings);
-    form_->setRowVisible(confirmation_, selected.confirmation);
+    showRow(target_, selected.existing);
+    showRow(name_, !selected.existing);
+    showRow(newName_, selected.newName);
+    showRow(encoding_, selected.settings);
+    showRow(collation_, selected.settings);
+    showRow(confirmation_, selected.confirmation);
     updateReview();
 }
 void DatabaseActionDialog::updateReview() {
     const auto plan = EngineAdapter::databaseActionPlan(action());
-    sqlPreview_->setPlainText(plan.sql);
-    design::showFieldError(*error_, plan.error);
+    design::showCodePreview(*sqlPreview_, plan.sql);
+    auto* field = fieldFor(plan.field);
+    for (auto [control, validation] : validations_.asKeyValueRange()) {
+        validation->setEnabled(!isApplying());
+        validation->setError(control == field && !plan.missing ? plan.error : QString());
+    }
+    if (auto* line = qobject_cast<QLineEdit*>(field); line && plan.missing)
+        line->setPlaceholderText(plan.error);
     apply_->setEnabled(!isApplying() && !plan.sql.isEmpty());
     cancel_->setEnabled(!isApplying());
 }
@@ -158,9 +180,9 @@ void DatabaseActionDialog::handleEvent(const BridgeEvent& value) {
         updateReview();
         return;
     }
-    const auto label = kind().label;
-    emit applied(connection_, label);
-    closeWithSuccess(label, sqlPreview_->toPlainText());
+    const auto plan = EngineAdapter::databaseActionPlan(action());
+    emit applied(connection_, kind().label);
+    closeWithSuccess(plan.doneTitle, plan.doneMessage);
 }
 void DatabaseActionDialog::showStatus(const QString& message, bool error, bool busy) {
     statusLine_->setBusy(busy);

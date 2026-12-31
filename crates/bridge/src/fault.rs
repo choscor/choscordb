@@ -103,8 +103,8 @@ macro_rules! reports_the_fault {
 }
 
 returns_the_fault!(error:
-    CopyResultDto, DataDirectoryDto, DeferredAssemblyDto, DiagnosticClearDto, DiagnosticExportDto,
-    DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditReviewDto,
+    CopyResultDto, DataDirectoryDto, DatabaseActionPlanDto, DeferredAssemblyDto, DiagnosticClearDto,
+    DiagnosticExportDto, DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditReviewDto,
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
@@ -139,6 +139,7 @@ reports_the_fault!(
     ffi::DriverWorkflowDto,
     ffi::EditorPreferenceLimitsDto,
     ffi::ForeignKeyPredicateDto,
+    ffi::GridTemporalStartDto,
     ffi::GridHistoryLabelsDto,
     ffi::GridHistoryRecordDto,
     ffi::HistoryPolicyDto,
@@ -174,9 +175,6 @@ reports_the_fault!(
     ffi::TruncateTraitsDto,
     ffi::UpdateConsentRestoreDto,
     ffi::UpdateProgressDto,
-    ffi::HistoryPageRequestDto,
-    ffi::HistoryPagesViewDto,
-    ffi::HistorySqlPartDto,
     ffi::ValueRequestDto,
     ffi::ValueWindowViewDto,
     ffi::ValuePreviewDto,
@@ -212,7 +210,6 @@ boxes_a_default_after_reporting!(
     RustGridHistory,
     RustAppearanceSession,
     RustEditorScan,
-    RustHistoryPages,
     RustUpdateConsent,
     RustUpdateFlow,
     RustValueCollection,

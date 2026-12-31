@@ -2,15 +2,17 @@
 #include "bridge/engine_adapter.h"
 #include "widgets/transfer_dialog/transfer_dialog.h"
 
-class QFormLayout;
 class QCheckBox;
 class QComboBox;
+class QFormLayout;
 class QLineEdit;
 class QWidget;
 namespace choscordb {
 namespace design {
 class Button;
+class DialogSections;
 class FieldValidation;
+class PathRow;
 }
 class TableChecklist;
 struct BridgeEvent;
@@ -26,12 +28,11 @@ class TableExportDialog final : public TransferDialog {
     void start() override;
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     void updateActions() override;
+    void createForm(design::DialogSections& sections, design::PathRow& pathRow);
     TableExportRequest request() const;
     quint64 connection_;
     TableExportRequest base_;
     QComboBox* format_;
-    QFormLayout* form_ = nullptr;
-    QList<QWidget*> csvFields_, sqlFields_, patternFields_;
     QLineEdit* delimiter_;
     QLineEdit* quote_;
     QComboBox* lineBreak_;
@@ -45,6 +46,8 @@ class TableExportDialog final : public TransferDialog {
     design::Button* browse_ = nullptr;
     QLineEdit* pattern_;
     TableChecklist* tables_;
+    QFormLayout* form_ = nullptr;
+    QWidget* patternHelp_ = nullptr;
     design::FieldValidation* tablesValidation_ = nullptr;
     design::FieldValidation* optionsValidation_ = nullptr;
     design::FieldValidation* validation_ = nullptr;

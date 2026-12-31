@@ -75,7 +75,10 @@ mod backup;
 mod database_action;
 mod result_copy;
 mod sql_file;
-pub use database_action::{apply_database_action, database_action_kinds, database_action_plan};
+pub use database_action::{
+    apply_database_action, database_action_kinds, database_action_plan,
+    database_actions_unavailable_reason,
+};
 mod trigger_script;
 fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
     match result {
@@ -108,7 +111,7 @@ pub use data_search::{
 pub use migration::{
     migration_blocked, migration_copies, migration_error, migration_form, start_migration,
 };
-pub use sql_file::{run_sql_file, sql_file_modes, sql_file_report};
+pub use sql_file::{run_sql_file, sql_file_modes, sql_file_path_error, sql_file_report};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
     structure_types, structure_unavailable_reason,
@@ -131,7 +134,7 @@ pub use sql_edit::{
 };
 mod screen_state;
 pub use screen_state::{
-    change_count_text, export_presentation, export_transition, grid_edit_note,
+    change_count_text, counted_text, export_presentation, export_transition, grid_edit_note,
     grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
     panel_observation, panel_presentation, panel_transition, pending_changes_text,
     pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
@@ -155,8 +158,8 @@ pub use grid_edit::{
     RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_cell_locked_error,
     grid_edit_refusal_text, grid_edit_review, grid_editability_policy, grid_paste_plan,
     grid_row_duplicate_error_policy, grid_row_insert_error_policy, grid_set_value_policy,
-    grid_temporal_kind_policy, grid_temporal_text_policy, review_grid_edits, review_grid_undo,
-    set_value_kinds,
+    grid_temporal_kind_policy, grid_temporal_start_policy, grid_temporal_text_policy,
+    review_grid_edits, review_grid_undo, set_value_kinds,
 };
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
@@ -173,15 +176,15 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_held_secrets, profile_port_for_driver, profile_tls_off_help,
+    profile_held_secrets, profile_host_for_driver, profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, RustEditorScan, TextFilterQuery, TextFinderQuery, editor_scan_begin_pass,
     editor_scan_can_read, editor_scan_finish, editor_scan_incomplete, editor_scan_keep_rows,
     editor_scan_line, editor_scan_new, editor_scan_pass_has_room, editor_scan_row_room,
-    quick_history_step, quick_search_limits, quick_search_plan, quick_search_query,
-    quick_search_score, quick_search_status, text_filter_accepts, text_filter_blank,
-    text_filter_query, text_finder, text_finder_find_all,
+    history_recording_off_note, quick_history_step, quick_search_limits, quick_search_plan,
+    quick_search_query, quick_search_score, quick_search_status, text_filter_accepts,
+    text_filter_blank, text_filter_query, text_finder, text_finder_find_all,
 };
 mod result_columns;
 pub use result_columns::{
@@ -217,12 +220,6 @@ pub use saved_sql::{
     saved_sql_drag_expand_milliseconds, saved_sql_import, saved_sql_list_directory, saved_sql_move,
     saved_sql_prepare_directory, saved_sql_read_file, saved_sql_root, saved_sql_set_keyword,
     saved_sql_sorts, saved_sql_suggested_path,
-};
-mod history_pages;
-pub use history_pages::{
-    RustHistoryPages, history_pages_first, history_pages_following, history_pages_loaded,
-    history_pages_new, history_pages_previous, history_pages_show_rows, history_pages_view,
-    history_sql_part, history_statuses,
 };
 mod update;
 mod update_flow;
@@ -279,6 +276,7 @@ pub use value_window::{
         begin_shutdown,
         create_template_unavailable_reason,
         data_search_error,
+        database_actions_unavailable_reason,
         deferred_assembler_initial_error,
         diagnostics_warning,
         grid_cell_locked_error,
@@ -299,6 +297,7 @@ pub use value_window::{
         saved_sql_import,
         saved_sql_prepare_directory,
         saved_sql_set_keyword,
+        sql_file_path_error,
         sql_template_unavailable_reason,
         ssh_known_hosts_path_error,
         ssh_private_key_text_error,
@@ -314,23 +313,27 @@ pub use value_window::{
     text(
         change_count_text,
         clone_object_name,
-        counted,
+        counted_text,
         data_file_path,
         data_file_patterns,
         unsaved_profile_name,
+        diagnostic_category_label,
         diagnostics_export_destination,
         diagnostics_folder_path,
         failure_text,
         grid_edit_note,
+        object_kind_label_policy,
         grid_temporal_kind_policy,
+        history_recording_off_note,
+        object_display_name,
         metadata_definition_name,
         metadata_relation_subtype_name,
         object_lookup_expected_id,
-        object_kind_label,
         object_tab_context,
         path_not_unicode_text,
         pending_changes_text,
         pin_identity_key,
+        profile_host_for_driver,
         profile_tls_off_help,
         quick_search_status,
         real_text,
@@ -511,6 +514,7 @@ pub mod ffi {
         inserted: bool,
         deleted: bool,
     }
+    #[derive(Default)]
     struct GridDateTimeDto {
         year: i32,
         month: u32,
@@ -518,6 +522,11 @@ pub mod ffi {
         hour: u32,
         minute: u32,
         second: u32,
+    }
+    #[derive(Default)]
+    struct GridTemporalStartDto {
+        known: bool,
+        picked: GridDateTimeDto,
     }
     #[derive(Default)]
     struct GridTemporalTextDto {
@@ -2018,6 +2027,7 @@ pub mod ffi {
         PreviewReset,
         ResetLayout,
         Flush,
+        Close,
     }
     #[derive(Debug)]
     enum AppearanceRequestDto {
@@ -2444,7 +2454,7 @@ pub mod ffi {
         keys: Vec<String>,
         values: Vec<String>,
     }
-    #[derive(Default)]
+    #[derive(Clone, Default)]
     struct DatabaseActionDto {
         driver: String,
         kind: String,
@@ -2454,6 +2464,25 @@ pub mod ffi {
         encoding: String,
         collation: String,
         confirmation: String,
+    }
+    #[derive(Debug, Default)]
+    enum DatabaseActionFieldDto {
+        #[default]
+        Action,
+        Name,
+        NewName,
+        Encoding,
+        Collation,
+        Confirmation,
+    }
+    #[derive(Default)]
+    struct DatabaseActionPlanDto {
+        sql: String,
+        done_title: String,
+        done_message: String,
+        error: String,
+        field: DatabaseActionFieldDto,
+        missing: bool,
     }
     struct DatabaseActionKindDto {
         code: String,
@@ -2807,23 +2836,6 @@ pub mod ffi {
         value: bool,
     }
     #[derive(Default)]
-    struct HistoryPageRequestDto {
-        valid: bool,
-        offset: u32,
-        limit: u32,
-    }
-    #[derive(Default)]
-    struct HistoryPagesViewDto {
-        has_previous: bool,
-        has_next: bool,
-        range: String,
-    }
-    #[derive(Default)]
-    struct HistorySqlPartDto {
-        text: String,
-        more: bool,
-    }
-    #[derive(Default)]
     struct ValueRequestDto {
         valid: bool,
         offset: u64,
@@ -2976,16 +2988,7 @@ pub mod ffi {
             consent: &RustUpdateConsent,
             generation: u64,
         ) -> UpdateConsentRestoreDto;
-        type RustHistoryPages;
-        fn history_pages_new() -> Box<RustHistoryPages>;
-        fn history_pages_view(pages: &RustHistoryPages) -> HistoryPagesViewDto;
-        fn history_pages_first(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
-        fn history_pages_previous(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
-        fn history_pages_following(pages: &mut RustHistoryPages) -> HistoryPageRequestDto;
-        fn history_pages_loaded(pages: &mut RustHistoryPages);
-        fn history_pages_show_rows(pages: &mut RustHistoryPages, rows: u32);
         fn history_statuses() -> Vec<CodeLabelDto>;
-        fn history_sql_part(sql: &str, part: u32) -> HistorySqlPartDto;
         type RustValueWindow;
         type RustValueCollection;
         fn value_window_new(total: u64) -> Box<RustValueWindow>;
@@ -3087,6 +3090,7 @@ pub mod ffi {
         fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
+        fn grid_temporal_start_policy(kind: &str, text: &str) -> GridTemporalStartDto;
         fn grid_temporal_text_policy(kind: &str, picked: GridDateTimeDto) -> GridTemporalTextDto;
         fn grid_set_value_policy(request: GridSetValueRequestDto) -> GridSetValueDto;
         fn grid_paste_plan(
@@ -3165,6 +3169,7 @@ pub mod ffi {
         fn diagnostics_flush(service: &RustDiagnostics);
         fn diagnostics_preview(service: &RustDiagnostics) -> DiagnosticSummaryDto;
         fn diagnostics_export_destination(path: &str) -> String;
+        fn diagnostic_category_label(category: &str) -> String;
         fn diagnostics_memory_sample_interval_seconds() -> u64;
         fn diagnostics_export_zip(
             service: &RustDiagnostics,
@@ -3184,6 +3189,7 @@ pub mod ffi {
         fn diagnostics_cancel(cancellation: &DiagnosticCancellation);
         fn diagnostics_attach_engine(engine: &mut BridgeEngine, service: &RustDiagnostics);
         fn diagnostics_observe_command_failure(service: &RustDiagnostics);
+        fn object_display_name(qualified_name: &str) -> String;
         fn object_display_identity_policy(
             object_id: &str,
             qualified_name: &str,
@@ -3308,6 +3314,7 @@ pub mod ffi {
             columns_loaded: bool,
             driver: &str,
         ) -> SqlTemplateResultDto;
+        fn object_kind_label_policy(kind: &str) -> String;
         fn object_kind_traits_policy(kind: &str) -> ObjectKindTraitsDto;
         fn sql_template_unavailable_reason(
             kind: &str,
@@ -3394,6 +3401,7 @@ pub mod ffi {
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
         fn change_count_text(count: u64) -> String;
+        fn counted_text(count: u64, one: &str) -> String;
         fn pending_changes_text(edited: u64, added: u64, deleted: u64) -> String;
         fn ssh_trust_note(note: SshTrustNoteDto) -> String;
         fn profile_operation_presentation(
@@ -3420,8 +3428,6 @@ pub mod ffi {
         fn recovery_hint_text(hint: RecoveryHintDto) -> String;
         fn failure_next_step(error_kind: &str, action: RecoveryHintDto) -> RecoveryHintDto;
         fn failure_text(failure: &str, detail: &str, hint: RecoveryHintDto) -> String;
-        fn counted(count: u64, one: &str) -> String;
-        fn object_kind_label(kind: &str) -> String;
         fn object_action_unavailable_reason(
             action: &str,
             driver: &str,
@@ -3660,6 +3666,7 @@ pub mod ffi {
             saving: bool,
         ) -> ProfileCredentialsDto;
         fn profile_port_for_driver(port: u16, driver: &str) -> u16;
+        fn profile_host_for_driver(host: &str, driver: &str) -> String;
         fn profile_driver_form(driver: &str) -> ProfileDriverFormDto;
         fn driver_engine_status(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn driver_engine_download(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
@@ -4021,7 +4028,8 @@ pub mod ffi {
             request_token: u64,
         ) -> Submit;
         fn database_action_kinds() -> Vec<DatabaseActionKindDto>;
-        fn database_action_plan(action: &DatabaseActionDto) -> SqlPlanDto;
+        fn database_action_plan(action: &DatabaseActionDto) -> DatabaseActionPlanDto;
+        fn database_actions_unavailable_reason(driver: &str) -> String;
         fn apply_database_action(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -4061,6 +4069,8 @@ pub mod ffi {
             request: &DataSearchRequestDto,
         ) -> Submit;
         fn sql_file_modes(driver: &str) -> Vec<CodeLabelDto>;
+        fn sql_file_path_error(path: &str) -> String;
+        fn history_recording_off_note() -> String;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
         fn backup_problem(request: &BackupRequestDto) -> BackupProblemDto;
         fn start_backup(

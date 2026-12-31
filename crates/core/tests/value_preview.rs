@@ -80,7 +80,7 @@ fn binary_values_are_detected_as_images_or_pdf_documents() {
     assert_eq!(pdf.kind, ValuePreviewKind::Pdf);
     assert!(
         pdf.summary
-            .starts_with("PDF document, version 1.7, about 2 page(s)")
+            .starts_with("PDF document, version 1.7, about 2 pages")
     );
     assert!(
         pdf.summary
@@ -192,10 +192,7 @@ fn a_pdf_document_shows_its_first_page_as_an_image() {
     assert_eq!(preview.kind, ValuePreviewKind::Pdf);
     assert_eq!(
         preview.summary,
-        format!(
-            "PDF document, version 1.4, 1 page(s), {} bytes.",
-            filled.len()
-        )
+        format!("PDF document, version 1.4, 1 page, {} bytes.", filled.len())
     );
     assert_eq!(png_size(&preview.page_image), (400, 200));
     let blank = value_preview(&one_page_pdf(""), true, "bytea");
@@ -209,7 +206,7 @@ fn each_pdf_page_renders_on_request() {
     let preview = value_preview(&pdf, true, "bytea");
     assert_eq!(preview.pdf_pages, 2);
     assert!(
-        preview.summary.contains(", 2 page(s), "),
+        preview.summary.contains(", 2 pages, "),
         "{}",
         preview.summary
     );
@@ -218,11 +215,11 @@ fn each_pdf_page_renders_on_request() {
     assert_eq!(png_size(&pdf_page_image(&pdf, 2).unwrap()), (200, 600));
     assert_eq!(
         pdf_page_image(&pdf, 3).unwrap_err(),
-        "Page 3 does not exist. The document has 2 page(s)."
+        "Page 3 does not exist. The document has 2 pages."
     );
     assert_eq!(
         pdf_page_image(&pdf, 0).unwrap_err(),
-        "Page 0 does not exist. The document has 2 page(s)."
+        "Page 0 does not exist. The document has 2 pages."
     );
     assert_eq!(
         pdf_page_image(b"%PDF-1.4 broken", 1).unwrap_err(),

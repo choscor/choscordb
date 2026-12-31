@@ -19,7 +19,6 @@
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "widgets/editor_completion/editor_completion.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QApplication>
 #include <QCloseEvent>
@@ -231,7 +230,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     }
     if (workspace_) {
         databaseClosePending_ = true;
-        history_->setEnabled(false);
+        if (appearance_)
+            appearance_->stopAutomaticSaves();
         setEnabled(false);
         event->ignore();
         workspace_->beginShutdown();
@@ -246,8 +246,8 @@ void MainWindow::finishReconnect(bool connected) {
             connected ? tr("Connected. Select the object tab to load fresh metadata.") : QString());
 }
 bool MainWindow::allowDocumentChange() {
-    const auto reason = tr("Finish or cancel the active database work before changing workspace "
-                           "tabs. Cancel remains in the active tab.");
+    const auto reason = tr("Database work is running in this workspace. Wait until it ends, or "
+                           "stop it first.");
     if (!workspace_ || workspace_->navigationAllowed()) {
         clearNotice(reason);
         return true;
@@ -374,11 +374,6 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     connect(objectData, &ObjectDataWorkspace::busyChanged, explorer,
             &ObjectExplorer::setOperationBusy);
     markPendingChanges(explorer, objectData->results(), structure);
-    connect(explorer, &ObjectExplorer::sqlGenerated, this,
-            [this](quint64 connection, const QString& sql) {
-                if (openGeneratedSql_)
-                    openGeneratedSql_(connection, sql);
-            });
     connect(explorer, &ObjectExplorer::triggerScriptRequested, this,
             [this, explorer](quint64 connection, TriggerScriptRequest request) {
                 request.driver = workspace_->driverForConnection(connection);

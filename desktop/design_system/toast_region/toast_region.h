@@ -41,13 +41,13 @@ class ToastRegion final : public QLabel {
 
   protected:
     bool event(QEvent* event) override;
+    void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     [[nodiscard]] static int leadingInset();
     void applyCardMargins(int bottomExtra);
-    void showStatusIcon(design::Icon icon, const QColor& color);
     struct Notice {
         QString title;
         QString detail;
@@ -63,6 +63,8 @@ class ToastRegion final : public QLabel {
     void display(const QString& text);
     void renderToast(const QString& title, const QString& body, ToastVariant variant,
                      int durationMs, const ToastAction& action = {});
+    void applyVariantColors();
+    void refreshColors();
     void renderProgress(const QString& title, const QString& detail);
     void clearContent();
     void clearVisibleNotice();
@@ -89,6 +91,7 @@ class ToastRegion final : public QLabel {
     QColor titleColor_;
     QString fullBody_;
     QString fullContent_;
+    QColor bodyColor_;
     QProgressBar* progress_;
     QVariantAnimation* fade_;
     bool dismissing_ = false;

@@ -2,11 +2,14 @@
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/status_line/status_line.h"
 #include "widgets/migration_dialog/migration_dialog.h"
+#include "widgets/table_export_dialog/table_export_dialog.h"
 #include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -74,7 +77,8 @@ class MigrationDialogTest : public QObject {
             adapter_.get(), choscordb::MigrationSource{source_, "Shop", sourceDriver, tables},
             targets);
         shown->show();
-        return shown;
+        shown->activateWindow();
+        return QTest::qWaitForWindowActive(shown.get()) ? std::move(shown) : nullptr;
     }
     static QString status(QWidget& dialog) {
         return dialog.findChild<choscordb::design::StatusLine*>("migrationStatusLine")
@@ -164,10 +168,39 @@ class MigrationDialogTest : public QObject {
         auto copy = dialog({"large"});
         button(*copy, "migrationStart")->setFocus();
         button(*copy, "migrationStart")->click();
-        QVERIFY(copy->focusWidget() == button(*copy, "migrationCancel"));
-        QTest::keyClick(copy->focusWidget(), Qt::Key_Escape);
+        QCOMPARE(copy->window()->focusWidget(), copy.get());
+        QTest::keyClick(copy.get(), Qt::Key_Escape);
         QTRY_VERIFY(!copy->isVisible());
         QVERIFY(execute(target_, "CREATE TABLE large (id INTEGER)"));
+    }
+    void aSecondSpaceDoesNotCancelTheCopyThatTheFirstStarted() {
+        QVERIFY(execute(source_, "CREATE TABLE large AS WITH RECURSIVE n (id) AS (SELECT 1 UNION "
+                                 "ALL SELECT id + 1 FROM n WHERE id < 200000) SELECT id FROM n"));
+        auto copy = dialog({"large"});
+        QSignalSpy copied(copy.get(), &MigrationDialog::tablesCopied);
+        button(*copy, "migrationStart")->setFocus();
+        QTest::keyClick(copy->focusWidget(), Qt::Key_Space);
+        QVERIFY(!button(*copy, "migrationStart")->isEnabled());
+        QTest::keyClick(copy->window()->focusWidget(), Qt::Key_Space);
+        QVERIFY(button(*copy, "migrationCancel")->isEnabled());
+        QTRY_COMPARE_WITH_TIMEOUT(copied.count(), 1, 30000);
+    }
+    void anExportFormThatDoesNotFitScrollsAndKeepsItsRows() {
+        choscordb::TableExportRequest request;
+        request.objects = {table("customers"), table("orders"), table("payments")};
+        for (const int height : {520, 1000}) {
+            QWidget owner;
+            owner.resize(900, height);
+            owner.show();
+            choscordb::TableExportDialog dialog(adapter_.get(), source_, request, &owner);
+            dialog.show();
+            auto* tables = dialog.findChild<QListWidget*>("tableExportTables");
+            auto* scroll = dialog.findChild<QScrollArea*>("tableExportScroll");
+            QVERIFY(tables && scroll);
+            QTRY_COMPARE(scroll->verticalScrollBar()->maximum() == 0, height == 1000);
+            QVERIFY(dialog.height() <= height);
+            QVERIFY(tables->viewport()->rect().contains(tables->visualItemRect(tables->item(2))));
+        }
     }
     void aTargetThatStoresAnotherFormIsRefusedWithTheReason() {
         auto copy = dialog({"orders"}, true, "mongodb");

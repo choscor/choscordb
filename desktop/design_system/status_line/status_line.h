@@ -13,12 +13,11 @@ class QPushButton;
 
 class QHBoxLayout;
 class QToolButton;
-class QDialog;
-class QPlainTextEdit;
 class QTimer;
 
 namespace choscordb::design {
 class Spinner;
+class TextDetailsDialog;
 
 class StatusLine final : public QWidget {
     Q_OBJECT
@@ -41,7 +40,6 @@ class StatusLine final : public QWidget {
     void setInset(const QMargins& outer = {});
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
-    QWidget* pagingWidget() const { return paging_; }
     void setLeadingWidget(QWidget* widget);
     void setPendingWidget(QWidget* widget);
     State state() const { return state_; }
@@ -89,8 +87,7 @@ class StatusLine final : public QWidget {
     QLabel* message_ = nullptr;
     Spinner* loading_ = nullptr;
     QToolButton* details_ = nullptr;
-    QPointer<QDialog> detailsDialog_;
-    QPointer<QPlainTextEdit> detailsText_;
+    QPointer<TextDetailsDialog> detailsDialog_;
     QString fullMessage_;
     QString feedbackMessage_;
     QTimer* noticeExpiry_ = nullptr;

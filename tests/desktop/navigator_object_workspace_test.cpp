@@ -20,7 +20,6 @@
 #include "object_pane_support.h"
 #include "screen_state_checks.h"
 #include "widgets/filter_field/filter_field.h"
-#include "widgets/history_dock/history_dock.h"
 #include "widgets/object_erd_widget.h"
 #include "widgets/profile_dialog/profile_dialog.h"
 #include "widgets/sql_editor/sql_editor.h"
@@ -760,7 +759,7 @@ void NavigatorSqlWorkspaceTest::activeExecutionKeepsDocumentAndCancelReachable()
     QCOMPARE(tabs->currentWidget(), first);
     QVERIFY(window.findChild<choscordb::ToastRegion*>("toastRegion")
                 ->text()
-                .contains("cancel", Qt::CaseInsensitive));
+                .contains("Wait until it ends, or stop it first."));
     first->setFocus();
     QTest::keyClick(first, Qt::Key_Tab, Qt::ControlModifier);
     QCOMPARE(tabs->currentWidget(), first);

@@ -44,7 +44,7 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
         event,
         message,
     };
-    let foreign_keys = counted(facts.foreign_keys as u64, "foreign key");
+    let foreign_keys = counted(facts.foreign_keys, "foreign key");
     if facts.availability == MetadataAvailability::Unavailable || !facts.warnings.is_empty() {
         let details: Vec<_> = Some(facts.reason)
             .filter(|reason| !reason.is_empty())
@@ -62,7 +62,7 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
             PanelEvent::LoadedRows,
             format!(
                 "{label} · {}, {foreign_keys}",
-                counted(facts.tables as u64, "table")
+                counted(facts.tables, "table")
             ),
         )
     } else if facts.foreign_keys == 0 {
@@ -75,7 +75,7 @@ pub fn graph_report(facts: &GraphFacts<'_>) -> GraphReport {
             PanelEvent::LoadedRows,
             format!(
                 "{label} · {}, {foreign_keys}",
-                counted(facts.tables.saturating_sub(1) as u64, "related table")
+                counted(facts.tables.saturating_sub(1), "related table")
             ),
         )
     }
@@ -123,13 +123,13 @@ mod tests {
             LoadedRows,
             "orders · 2 related tables, 2 foreign keys",
         );
-        let pair = GraphFacts {
+        let single = GraphFacts {
             tables: 2,
             foreign_keys: 1,
             ..TABLE
         };
         check(
-            pair,
+            single,
             true,
             LoadedRows,
             "orders · 1 related table, 1 foreign key",

@@ -147,7 +147,3 @@ pub struct DataSearchUpdate {
     pub gaps: Vec<DataSearchGap>,
     pub status: DataSearchStatus,
 }
-
-fn counted(count: usize, one: &str) -> String {
-    choscordb_driver_api::counted(count as u64, one)
-}

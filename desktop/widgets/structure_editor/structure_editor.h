@@ -69,6 +69,7 @@ class StructureEditor final : public QWidget {
         QList<FieldInput> fields;
     };
     QWidget* fieldWidget(const StructureField& field, QWidget* parent);
+    QMenu* createAddMenu();
     void addChange(const StructureChangeKindInfo& kind);
     void showChanges(const QList<StructureChange>& changes);
     void recordStep(const QList<StructureChange>& changes);

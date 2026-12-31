@@ -286,6 +286,21 @@ fn display_identity_preserves_quoted_dots_and_escaped_delimiters() {
 }
 
 #[test]
+fn display_name_drops_the_quotes_of_each_part() {
+    use choscordb_core::object_display_name;
+    for (qualified, expected) in [
+        (r#""main"."customers""#, "main.customers"),
+        ("`odd.db`.`a``b`", "odd.db.a`b"),
+        ("`project`.`data`.`events`", "project.data.events"),
+        ("public.table", "public.table"),
+        ("\"unterminated", "\"unterminated"),
+        ("", ""),
+    ] {
+        assert_eq!(object_display_name(qualified), expected);
+    }
+}
+
+#[test]
 fn availability_needs_no_identity_and_matches_preparation() {
     for driver in ["sqlite", "postgres", "mysql"] {
         for action in [ObjectAction::Drop, ObjectAction::Rename] {

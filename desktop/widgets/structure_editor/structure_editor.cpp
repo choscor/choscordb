@@ -28,13 +28,6 @@ namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
 constexpr int kFieldsPerRow = 5;
-QLabel* description(const QString& text, QWidget* parent) {
-    auto* label = new QLabel(text, parent);
-    label->setProperty("designRole", "description");
-    label->setTextFormat(Qt::PlainText);
-    label->setWordWrap(true);
-    return label;
-}
 }
 StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, StructureTable table,
                                  const QString& objectId, QWidget* parent)
@@ -47,22 +40,14 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     layout->setSpacing(design::spacing(design::Spacing::Two));
     auto* top = new QHBoxLayout();
     top->setSpacing(design::spacing(design::Spacing::Four));
-    top->addWidget(description(tr("Add changes, then review the SQL before you apply it."), this),
+    top->addWidget(design::createDescription(
+                       tr("Add changes, then review the SQL before you apply it."), this),
                    1);
     add_ = new design::Button(tr("Add change"), this);
     add_->setObjectName("structureEditorAdd");
     add_->setVariant(design::ButtonVariant::Outline);
     add_->setDesignIcon(design::Icon::Add);
-    auto* menu = new QMenu(add_);
-    menu->setToolTipsVisible(true);
-    add_->setMenu(menu);
-    for (const auto& kind : kinds_) {
-        auto* action = menu->addAction(kind.label);
-        action->setObjectName(QStringLiteral("structureEditorAdd_") + kind.code);
-        action->setEnabled(kind.unavailable.isEmpty());
-        action->setToolTip(kind.unavailable);
-        connect(action, &QAction::triggered, this, [this, kind] { addChange(kind); });
-    }
+    add_->setMenu(createAddMenu());
     top->addWidget(add_, 0, Qt::AlignTop);
     layout->addLayout(top);
 
@@ -72,7 +57,7 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     changeLayout_ = new QVBoxLayout(changeList_);
     changeLayout_->setContentsMargins(0, 0, 0, 0);
     changeLayout_->setSpacing(design::spacing(design::Spacing::Three));
-    empty_ = description(tr("Add a change to see the SQL."), changeList_);
+    empty_ = design::createDescription(tr("Add a change to see the SQL."), changeList_);
     empty_->setObjectName("structureEditorEmpty");
     changeLayout_->addWidget(empty_);
     changeLayout_->addStretch(1);
@@ -91,7 +76,7 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     error_ = design::createFieldError(this);
     error_->setObjectName("structureEditorError");
     layout->addWidget(error_);
-    sqlColumn->addWidget(description(tr("SQL to execute"), this));
+    sqlColumn->addWidget(design::createDescription(tr("SQL to execute"), this));
     sqlPreview_ = new QPlainTextEdit(this);
     sqlPreview_->setObjectName("structureEditorSql");
     sqlPreview_->setAccessibleName(tr("SQL preview"));
@@ -114,6 +99,18 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
                     failLoad(error);
             });
     updateReview();
+}
+QMenu* StructureEditor::createAddMenu() {
+    auto* menu = new QMenu(add_);
+    menu->setToolTipsVisible(true);
+    for (const auto& kind : kinds_) {
+        auto* action = menu->addAction(kind.label);
+        action->setObjectName(QStringLiteral("structureEditorAdd_") + kind.code);
+        action->setEnabled(kind.unavailable.isEmpty());
+        action->setToolTip(kind.unavailable);
+        connect(action, &QAction::triggered, this, [this, kind] { addChange(kind); });
+    }
+    return menu;
 }
 void StructureEditor::load() {
     load(true);
@@ -445,8 +442,9 @@ void StructureEditor::updateReview() {
                        : !plan.valid && !editors_.isEmpty() ? plan.error
                                                             : QString();
     design::showFieldError(*error_, error);
-    sqlPreview_->setPlainText(plan.statements.join(QStringLiteral(";\n\n")) +
-                              (plan.statements.isEmpty() ? QString() : QStringLiteral(";")));
+    design::showCodePreview(*sqlPreview_,
+                            plan.statements.join(QStringLiteral(";\n\n")) +
+                                (plan.statements.isEmpty() ? QString() : QStringLiteral(";")));
     updateActions();
 }
 void StructureEditor::updateActions() {

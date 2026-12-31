@@ -5,6 +5,7 @@
 #include "design_system/metrics/metrics.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
+#include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "dialog_sections_checks.h"
 #include "preview_test.h"
@@ -53,6 +54,28 @@ void PreviewTest::toastCardUsesTokenInsetsWidthAndSharedDismissButton() {
     QVERIFY(toast.height() - toast.contentsRect().bottom() - 1 >= inset);
     QTest::mouseClick(dismiss, Qt::LeftButton);
     QTRY_VERIFY(toast.isHidden());
+}
+
+void PreviewTest::aShownToastTakesTheColorsOfANewTheme() {
+    using namespace choscordb::design;
+    QWidget host;
+    host.resize(800, 480);
+    ThemeManager theme;
+    theme.setMode(ThemeMode::Light);
+    theme.applyTo(host);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showToast("Could not save", "The disk is full.", choscordb::ToastVariant::Danger, 0);
+    const auto light = resolvedThemeForWidget(toast).colors;
+    QVERIFY(toast.text().contains(light.textDanger.name()));
+    theme.setMode(ThemeMode::Dark);
+    theme.applyTo(host);
+    QCoreApplication::processEvents();
+    const auto dark = resolvedThemeForWidget(toast).colors;
+    QVERIFY(dark.textDefault != light.textDefault);
+    QVERIFY(toast.text().contains(dark.textDanger.name()));
+    QVERIFY(toast.text().contains(composite(withOpacity(dark.textDefault, 0.7), dark.base).name()));
 }
 
 void PreviewTest::toastActionRunsOnceAndClosesTheNotice() {

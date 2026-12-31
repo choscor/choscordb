@@ -1,4 +1,7 @@
-use choscordb_core::{DatabaseActionKind, DatabaseActionRequest, plan_database_action};
+use choscordb_core::{
+    DatabaseActionField, DatabaseActionKind, DatabaseActionRequest, database_action_outcome,
+    database_actions_unavailable, plan_database_action,
+};
 use choscordb_driver_api::ErrorKind;
 
 fn request(driver: &str, kind: DatabaseActionKind) -> DatabaseActionRequest {
@@ -230,4 +233,115 @@ fn clickhouse_databases_rename_and_have_no_encoding() {
         ..request("clickhouse", DatabaseActionKind::Drop)
     };
     assert_eq!(run(&drop).unwrap(), "DROP DATABASE \"sales\";");
+}
+
+#[test]
+fn an_error_names_its_field_and_tells_if_the_value_is_only_missing() {
+    let place = |request: DatabaseActionRequest| {
+        let error = plan_database_action(&request).unwrap_err();
+        (error.field, error.missing)
+    };
+    let create = request("postgres", DatabaseActionKind::Create);
+    let rename = request("postgres", DatabaseActionKind::Rename);
+    let drop = request("postgres", DatabaseActionKind::Drop);
+    let cases = [
+        (
+            DatabaseActionRequest {
+                name: String::new(),
+                ..create.clone()
+            },
+            (DatabaseActionField::Name, true),
+        ),
+        (
+            DatabaseActionRequest {
+                name: "n".repeat(64),
+                ..create.clone()
+            },
+            (DatabaseActionField::Name, false),
+        ),
+        (
+            DatabaseActionRequest {
+                encoding: "UTF 8".into(),
+                ..create.clone()
+            },
+            (DatabaseActionField::Encoding, false),
+        ),
+        (
+            DatabaseActionRequest {
+                collation: "a'b".into(),
+                ..create
+            },
+            (DatabaseActionField::Collation, false),
+        ),
+        (
+            DatabaseActionRequest {
+                name: String::new(),
+                ..rename.clone()
+            },
+            (DatabaseActionField::Name, false),
+        ),
+        (rename.clone(), (DatabaseActionField::NewName, true)),
+        (
+            DatabaseActionRequest {
+                new_name: "sales".into(),
+                ..rename
+            },
+            (DatabaseActionField::NewName, false),
+        ),
+        (drop.clone(), (DatabaseActionField::Confirmation, true)),
+        (
+            DatabaseActionRequest {
+                confirmation: "sale".into(),
+                ..drop
+            },
+            (DatabaseActionField::Confirmation, false),
+        ),
+        (
+            request("sqlite", DatabaseActionKind::Create),
+            (DatabaseActionField::Action, false),
+        ),
+        (
+            DatabaseActionRequest {
+                collation: "C".into(),
+                ..request("clickhouse", DatabaseActionKind::Create)
+            },
+            (DatabaseActionField::Collation, false),
+        ),
+    ];
+    for (request, expected) in cases {
+        assert_eq!(place(request.clone()), expected, "{request:?}");
+    }
+}
+
+#[test]
+fn a_finished_action_says_what_changed() {
+    let message = |kind| {
+        let outcome = database_action_outcome(&DatabaseActionRequest {
+            new_name: "orders".into(),
+            ..request("postgres", kind)
+        });
+        (outcome.title, outcome.message)
+    };
+    assert_eq!(
+        message(DatabaseActionKind::Create),
+        ("Database created", "Created database sales.".into())
+    );
+    assert_eq!(
+        message(DatabaseActionKind::Rename),
+        (
+            "Database renamed",
+            "Renamed database sales to orders.".into()
+        )
+    );
+    assert_eq!(
+        message(DatabaseActionKind::Drop),
+        ("Database dropped", "Dropped database sales.".into())
+    );
+}
+
+#[test]
+fn a_file_database_says_why_it_has_no_database_actions() {
+    assert_eq!(database_actions_unavailable("postgres"), None);
+    assert!(database_actions_unavailable("sqlite").is_some_and(|text| text.contains("file")));
+    assert!(database_actions_unavailable("redis").is_some());
 }

@@ -64,10 +64,15 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
     bodyLayout->addWidget(output_, 1);
     bodyLayout->addStretch();
 
-    createFooter(target_.restore ? tr("Restore") : tr("Back up"), title);
+    createFooter(target_.restore ? tr("Restore") : tr("Back up"),
+                 target_.restore ? tr("Restore complete") : tr("Backup complete"));
 
     if (!form_.unavailable.isEmpty())
         statusLine()->showError(form_.unavailable);
+    connectPaths(title);
+    updateActions();
+}
+void BackupDialog::connectPaths(const QString& title) {
     connect(path_, &QLineEdit::textChanged, this, [this] { validation_->setError({}); });
     connect(toolFolder_, &QLineEdit::textChanged, this, [this] { toolValidation_->setError({}); });
     connect(browse_, &QPushButton::clicked, this, [this, title] {
@@ -83,7 +88,6 @@ BackupDialog::BackupDialog(EngineAdapter* adapter, BackupTarget target, QWidget*
         if (!folder.isEmpty())
             toolFolder_->setText(folder);
     });
-    updateActions();
 }
 void BackupDialog::addOptions(QFormLayout* form, QWidget* body) {
     for (const auto& option : form_.options) {

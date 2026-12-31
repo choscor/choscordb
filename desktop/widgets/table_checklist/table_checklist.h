@@ -9,7 +9,6 @@ class TableChecklist final : public QListWidget {
     TableChecklist(const QList<TableExportObject>& tables, const QString& accessibleName,
                    QWidget* parent = nullptr);
     [[nodiscard]] QList<TableExportObject> checked() const;
-    [[nodiscard]] QSize sizeHint() const override;
 
   private:
     QList<TableExportObject> tables_;

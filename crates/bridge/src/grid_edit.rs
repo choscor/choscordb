@@ -62,6 +62,25 @@ pub fn grid_temporal_text_policy(
     }
 }
 
+pub fn grid_temporal_start_policy(kind: &str, text: &str) -> ffi::GridTemporalStartDto {
+    choscordb_driver_api::GridTemporalKind::from_code(kind)
+        .and_then(|kind| kind.parts(text))
+        .map_or_else(
+            ffi::GridTemporalStartDto::default,
+            |((year, month, day), (hour, minute, second))| ffi::GridTemporalStartDto {
+                known: true,
+                picked: ffi::GridDateTimeDto {
+                    year,
+                    month,
+                    day,
+                    hour,
+                    minute,
+                    second,
+                },
+            },
+        )
+}
+
 pub fn set_value_kinds(driver: &str) -> Vec<ffi::CodeLabelDto> {
     SetValueKind::ALL
         .into_iter()

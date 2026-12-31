@@ -226,6 +226,9 @@ void AppearanceController::apply(const AppearanceLayout& value, bool includeLayo
     }
     applying_ = false;
 }
+void AppearanceController::stopAutomaticSaves() {
+    run(session_.step(Event::Close));
+}
 void AppearanceController::scheduleSave() {
     if (!applying_)
         run(session_.step(Event::LayoutChanged));

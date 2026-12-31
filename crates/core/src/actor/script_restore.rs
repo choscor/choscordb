@@ -54,7 +54,8 @@ pub(super) trait Report: Send {
 #[async_trait::async_trait]
 impl Report for Output<'_> {
     async fn table(&mut self, label: &str, records: u64) {
-        self.line(format!("{label}: {records} rows")).await;
+        self.line(format!("{label}: {}", counted(records as usize, "row")))
+            .await;
     }
 }
 

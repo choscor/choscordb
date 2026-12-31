@@ -65,6 +65,14 @@ void MainWindow::requestDatabases(bool forActions) {
                         "switch or manage databases."));
         return;
     }
+    if (forActions) {
+        const auto reason =
+            EngineAdapter::databaseActionsUnavailable(workspace_->driverForConnection(*connection));
+        if (!reason.isEmpty()) {
+            reportNotice(reason);
+            return;
+        }
+    }
     databaseListForActions_ = forActions;
     databaseListConnection_ = *connection;
     databaseListToken_ = nextRequestToken();

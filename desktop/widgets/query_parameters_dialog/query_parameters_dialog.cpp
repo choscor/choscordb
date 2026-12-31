@@ -25,11 +25,7 @@ QueryParametersDialog::QueryParametersDialog(const QList<QueryParameter>& parame
     setWindowTitle(tr("Query parameters"));
     setAppModal();
     auto* sections = createSections();
-    auto* heading = new design::Text(windowTitle(), sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close query parameters"));
-    connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
+    sections->addHeader(windowTitle(), tr("Close query parameters"));
     auto* bodyLayout = sections->bodyLayout();
     auto* content = new QWidget(this);
     auto* contentLayout = new QVBoxLayout(content);

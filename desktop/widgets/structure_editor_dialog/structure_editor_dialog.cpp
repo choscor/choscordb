@@ -22,15 +22,9 @@ StructureEditorDialog::StructureEditorDialog(EngineAdapter* adapter, quint64 con
     resize(design::dialogInitialSize(design::DialogSize::Profiles));
 
     auto* sections = createSections();
-    auto* heading = new design::Text(title, sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close structure editor"));
-    connect(dismiss, &QPushButton::clicked, this, &StructureEditorDialog::reject);
+    sections->addHeader(title, tr("Close structure editor"));
     auto* bodyLayout = sections->bodyLayout();
     auto* body = bodyLayout->parentWidget();
-    body->setProperty("designSurface", "panel");
-    body->setAttribute(Qt::WA_StyledBackground);
     auto* scope = createDescription(tr("Design a new table in %1.").arg(targetName), body);
     scope->setObjectName("structureEditorScope");
     bodyLayout->addWidget(scope);
@@ -59,9 +53,9 @@ StructureEditorDialog::StructureEditorDialog(EngineAdapter* adapter, quint64 con
     connect(editor_, &StructureEditor::applyFailed, this, [this] { apply_->setText(tr("Retry")); });
     connect(editor_, &StructureEditor::applied, this, [this](quint64 changed) {
         emit applied(changed);
-        closeWithSuccess(tr("Table created"), tr("Applied %1.")
-                                                  .arg(EngineAdapter::counted(
-                                                      quint64(editor_->changeCount()), "change")));
+        closeWithSuccess(
+            tr("Table created"),
+            tr("Applied %1.").arg(EngineAdapter::changeCountText(quint64(editor_->changeCount()))));
     });
     updateActions();
 }

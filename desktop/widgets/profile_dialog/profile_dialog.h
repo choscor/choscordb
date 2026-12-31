@@ -100,6 +100,7 @@ class ProfileDialog final : public DialogShell {
     void present(const Presentation& shown);
     void present(ProfileOperation operation, const QString& detail = {});
     void updateDriver();
+    void adoptDriverDefaults();
     bool discardChanges();
     bool validateConnectionDraft(const SavedProfile& profile);
     void connectDraft(bool openQuery);

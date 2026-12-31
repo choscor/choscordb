@@ -46,6 +46,10 @@ QSize measure(const QString& text, const QFont& font, int lineHeight, int width,
 
 }
 
+QString literalText(QString text) {
+    return text.replace(QLatin1Char('&'), QLatin1String("&&"));
+}
+
 Text::Text(const QString& text, QWidget* parent) : QLabel(text, parent) {
     setTextFormat(Qt::PlainText);
     setTextInteractionFlags(Qt::NoTextInteraction);

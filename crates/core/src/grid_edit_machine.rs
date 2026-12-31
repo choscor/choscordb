@@ -1,5 +1,6 @@
 use choscordb_driver_api::{
-    Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, detail_or,
+    Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, counted,
+    detail_or,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,8 +209,7 @@ pub enum GridEditNote {
 pub fn change_count_text(count: u64) -> String {
     match count {
         0 => "No changes yet".to_owned(),
-        1 => "1 change".to_owned(),
-        _ => format!("{count} changes"),
+        _ => counted(count as usize, "change"),
     }
 }
 

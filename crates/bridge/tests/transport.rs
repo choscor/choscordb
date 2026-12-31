@@ -1411,7 +1411,6 @@ fn row_status_policy_carries_kind_retry_and_message() {
     assert_eq!(update_startup_check_delay_milliseconds(), 5_000);
     assert_eq!(signal_coalesce_milliseconds(), 200);
     assert_eq!(startup_poll_milliseconds(), 10);
-    assert_eq!(history_pages_first(&mut history_pages_new()).limit, 100);
     assert_eq!(recent_history_rows(), 50);
     assert_eq!(
         recovery_hint_text(ffi::RecoveryHintDto::RefineOrRetry),

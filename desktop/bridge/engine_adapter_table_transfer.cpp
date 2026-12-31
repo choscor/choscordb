@@ -276,6 +276,9 @@ EngineAdapter::importTable(quint64 connection, const TableImportRequest& request
 QList<CodeLabel> EngineAdapter::sqlFileModes(const QString& driver) {
     return codeLabels(sql_file_modes(toRust(driver)));
 }
+QString EngineAdapter::sqlFilePathError(const QString& path) {
+    return fromRust(sql_file_path_error(toRust(path)));
+}
 bool EngineAdapter::hasTriggers(const QString& driver) {
     return has_triggers(toRust(driver));
 }
@@ -515,9 +518,17 @@ QList<DatabaseActionKindInfo> EngineAdapter::databaseActionKinds() {
                       kind.settings, kind.confirmation});
     return kinds;
 }
-SqlPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action) {
+DatabaseActionPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action) {
     const auto plan = database_action_plan(databaseActionDto(action));
-    return {fromRust(plan.sql), fromRust(plan.error)};
+    return {fromRust(plan.sql),
+            fromRust(plan.done_title),
+            fromRust(plan.done_message),
+            fromRust(plan.error),
+            DatabaseActionField(int(plan.field)),
+            plan.missing};
+}
+QString EngineAdapter::databaseActionsUnavailable(const QString& driver) {
+    return fromRust(database_actions_unavailable_reason(toRust(driver)));
 }
 bool EngineAdapter::applyDatabaseAction(quint64 connection, const DatabaseAction& action,
                                         quint64 token, QString* error) {

@@ -4,7 +4,9 @@ pub use backup_script::*;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
+mod counted;
 pub use cancellation::{CancelRepeat, CancelSignal};
+pub use counted::counted;
 mod catalog;
 pub use catalog::*;
 mod civil_time;
@@ -25,9 +27,7 @@ pub use databases::{
     sibling_databases,
 };
 mod clr_geometry;
-mod counted;
 mod disk_failure;
-pub use counted::counted;
 mod driver;
 mod edit_query;
 mod edit_value;
@@ -103,10 +103,10 @@ pub use presentation::{
     failure_message, message_with_note,
 };
 pub use row_status::{
-    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, HISTORY_PAGE_ROWS,
-    JSON_MENU_RETRY_MILLISECONDS, LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS,
-    RECENT_HISTORY_ROWS, RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
-    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, JSON_MENU_RETRY_MILLISECONDS,
+    LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS, RECENT_HISTORY_ROWS,
+    RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus, RowStatusCause,
+    RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
     TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
     row_status,
 };

@@ -68,6 +68,11 @@ QList<QWidget*> SqlFileDialog::inputs() const {
 void SqlFileDialog::start() {
     if (!adapter() || isRunning())
         return;
+    if (const auto error = EngineAdapter::sqlFilePathError(path_->text()); !error.isEmpty()) {
+        validation_->setError(error);
+        path_->setFocus();
+        return;
+    }
     if (!confirmJob(target_.safety, GatedJob::SqlFile, validation_))
         return;
     if (!apply(ExportEvent::Submit))

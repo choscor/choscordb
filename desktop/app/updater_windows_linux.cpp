@@ -68,12 +68,8 @@ class UpdateProgressDialog final : public DialogShell {
         setObjectName(QStringLiteral("updateDownloadProgress"));
         setWindowTitle(tr("ChoscorDB update"));
         auto* sections = createSections();
-        auto* title = new design::Text(tr("Updating ChoscorDB"), sections);
-        title->setTextStyle(design::TextStyle::Headline);
-        sections->headerLayout()->addWidget(title);
-        auto* dismiss = sections->addDismissButton(tr("Cancel update download"));
-        dismiss->setObjectName(QStringLiteral("updateDownloadDismiss"));
-        connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
+        sections->addHeader(tr("Updating ChoscorDB"), tr("Cancel update download"),
+                            QStringLiteral("updateDownloadDismiss"));
         auto* body = sections->bodyLayout();
         message_ = createDescription(tr("Downloading update…"), sections);
         body->addWidget(message_);

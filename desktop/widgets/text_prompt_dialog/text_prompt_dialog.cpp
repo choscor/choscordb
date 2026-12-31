@@ -6,6 +6,7 @@
 #include "design_system/switch/switch.h"
 #include "design_system/text/text.h"
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QLabel>
@@ -23,9 +24,7 @@ TextPromptDialog::TextPromptDialog(const TextPrompt& prompt, Work work, QWidget*
     setAppModal();
     resize(design::dialogInitialSize(design::DialogSize::Short));
     auto* sections = createSections();
-    auto* heading = new design::Text(prompt.title, sections->headerLayout()->parentWidget());
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
+    sections->addHeading(prompt.title);
     auto* bodyLayout = sections->bodyLayout();
     auto* description = createDescription(prompt.description, bodyLayout->parentWidget());
     description->setWordWrap(true);
@@ -43,27 +42,40 @@ TextPromptDialog::TextPromptDialog(const TextPrompt& prompt, Work work, QWidget*
         option_->setObjectName(prompt.objectName + "Option");
         form->addRow(QString(), option_);
     }
-    auto* cancel = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
-    cancel->setObjectName(prompt.objectName + "Cancel");
+    cancel_ = sections->addAction(design::DialogActionRole::Dismiss, tr("Cancel"));
+    cancel_->setObjectName(prompt.objectName + "Cancel");
     accept_ = sections->addAction(design::DialogActionRole::Primary, prompt.accept);
     accept_->setObjectName(prompt.objectName + "Accept");
     accept_->setDefault(true);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(cancel_, &QPushButton::clicked, this, &TextPromptDialog::reject);
     connect(accept_, &QPushButton::clicked, this, &TextPromptDialog::submit);
     connect(field_, &QLineEdit::textChanged, this, [this] { validation_->setError({}); });
+}
+void TextPromptDialog::setBusy(bool busy) {
+    busy_ = busy;
+    for (auto* control : QList<QWidget*>{field_, cancel_, accept_})
+        control->setEnabled(!busy);
+}
+void TextPromptDialog::reject() {
+    if (!busy_)
+        DialogShell::reject();
+}
+void TextPromptDialog::closeEvent(QCloseEvent* event) {
+    if (busy_)
+        event->ignore();
+    else
+        DialogShell::closeEvent(event);
 }
 void TextPromptDialog::submit() {
     if (busy_)
         return;
-    busy_ = true;
-    accept_->setEnabled(false);
+    setBusy(true);
     const auto text = field_->text();
     auto* watcher = new QFutureWatcher<QString>(this);
     connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, text] {
         const auto error = watcher->result();
         watcher->deleteLater();
-        busy_ = false;
-        accept_->setEnabled(true);
+        setBusy(false);
         if (!error.isEmpty()) {
             validation_->setError(error);
             return;

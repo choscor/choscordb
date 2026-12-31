@@ -31,6 +31,7 @@ class BackupDialog final : public TransferDialog {
 
   private:
     void addOptions(QFormLayout* form, QWidget* body);
+    void connectPaths(const QString& title);
     Presentation presentation(ExportState state, const QString& detail) const override;
     QList<QWidget*> inputs() const override;
     BackupRequest request() const;

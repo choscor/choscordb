@@ -214,8 +214,9 @@ void TableImportDialog::refreshPreview() {
         previewModel_->setItem(int(cell / width), int(cell % width), item);
     }
     design::fitColumnsToContents(*preview_);
-    previewSummary_->setText(tr("Preview of the first %1.")
-                                 .arg(EngineAdapter::counted(quint64(preview.rowCount), "row")));
+    previewSummary_->setText(
+        tr("Preview of the first %1.")
+            .arg(EngineAdapter::counted(quint64(preview.rowCount), tr("row"))));
     rebuildMapping();
     updateActions();
 }
@@ -236,7 +237,7 @@ void TableImportDialog::rebuildMapping() {
             row.source->setCurrentIndex(row.source->findData(sources.value(index, -1)));
             connect(row.source, &QComboBox::currentIndexChanged, this,
                     &TableImportDialog::updateReview);
-            mappingForm_->addRow(row.target, row.source);
+            design::DialogSections::addDataRow(mappingForm_, row.target, row.source);
             mapping_.push_back(row);
         }
         updateReview();
@@ -264,7 +265,7 @@ void TableImportDialog::rebuildMapping() {
 void TableImportDialog::updateReview() {
     const auto review = EngineAdapter::tableImportReview(request(), qualifiedName_, tableColumns_,
                                                          keyColumns_, fileColumns_);
-    sqlPreview_->setPlainText(review.valid ? review.sql : review.error);
+    design::showCodePreview(*sqlPreview_, review.valid ? review.sql : review.error);
 }
 Presentation TableImportDialog::presentation(ExportState state, const QString& detail) const {
     return EngineAdapter::importPresentation(state, detail);
@@ -329,13 +330,13 @@ void TableImportDialog::handleEvent(const BridgeEvent& value) {
 void TableImportDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
     if (kind == "table_import_progress") {
         if (state() == ExportState::Running)
-            showState(tr("Wrote %1 of %2…")
+            showState(tr("Wrote %L1 of %2…")
                           .arg(value.exported_rows)
-                          .arg(EngineAdapter::counted(value.total_rows, "row")));
+                          .arg(EngineAdapter::counted(value.total_rows, tr("row"))));
     } else if (kind == "table_import_finished") {
         emit imported(connection_);
         settle(ExportEvent::Finish,
-               tr("Imported %1.").arg(EngineAdapter::counted(value.exported_rows, "row")));
+               tr("Imported %1.").arg(EngineAdapter::counted(value.exported_rows, tr("row"))));
     } else if (kind == "table_import_failed") {
         settleFailure(value, fromRust(value.error));
     }

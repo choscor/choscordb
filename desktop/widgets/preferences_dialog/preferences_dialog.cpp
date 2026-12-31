@@ -50,14 +50,7 @@ PreferencesDialog::PreferencesDialog(EngineAdapter* adapter, QList<ShortcutDescr
     setObjectName("preferencesDialog");
     resize(design::dialogInitialSize(design::DialogSize::Preferences));
     auto* sections = createSections();
-    auto* headerLayout = sections->headerLayout();
-    auto* header = headerLayout->parentWidget();
-    auto* heading = new design::Text(tr("Settings"), header);
-    heading->setTextStyle(design::TextStyle::Headline);
-    headerLayout->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close settings"));
-    dismiss->setObjectName("preferencesDismiss");
-    connect(dismiss, &QPushButton::clicked, this, &PreferencesDialog::reject);
+    sections->addHeader(tr("Settings"), tr("Close settings"), "preferencesDismiss");
     auto* pages = new QTabWidget(this);
     pages->setObjectName("preferencesSections");
     pages->setAccessibleName(tr("Preference sections"));
@@ -399,7 +392,7 @@ void PreferencesDialog::addShortcuts(QFormLayout& keys) {
         sequences_.append(key);
         auto* validation = new design::FieldValidation(key, keyboard);
         sequenceValidations_.append(validation);
-        keys.addRow(descriptor.label, validation);
+        design::DialogSections::addDataRow(&keys, descriptor.label, validation);
         connect(key, &QKeySequenceEdit::keySequenceChanged, validation,
                 [validation] { validation->setError({}); });
     }

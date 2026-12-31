@@ -229,6 +229,10 @@ std::optional<Cell> EngineAdapter::parseGridEditValue(const QString& driver,
         *error = fromRust(parsed.error);
     return parsed.valid ? std::optional<Cell>{gridCell(parsed.cell)} : std::nullopt;
 }
+QString EngineAdapter::objectKindLabel(const QString& kind) {
+    const auto bytes = kind.toUtf8();
+    return fromRust(object_kind_label_policy(utf8View(bytes)));
+}
 ObjectKindTraits EngineAdapter::objectKindTraits(const QString& kind) {
     static QMutex mutex;
     static QHash<QString, ObjectKindTraits> cache;
@@ -674,6 +678,15 @@ RowStatus EngineAdapter::rowStatus(RowStatusCause cause, const QString& detail) 
 QString EngineAdapter::gridEditNote(GridEditNote note) {
     return fromRust(grid_edit_note(static_cast<GridEditNoteDto>(note)));
 }
+QString EngineAdapter::objectDisplayName(const QString& qualifiedName) {
+    const auto name = qualifiedName.toUtf8();
+    return fromRust(object_display_name(bridge_detail::utf8View(name)));
+}
+
+QString EngineAdapter::counted(quint64 count, const QString& one) {
+    const auto noun = one.toUtf8();
+    return fromRust(counted_text(count, bridge_detail::utf8View(noun)));
+}
 QString EngineAdapter::changeCountText(quint64 count) {
     return fromRust(change_count_text(count));
 }
@@ -707,13 +720,6 @@ QString EngineAdapter::connectionFailure(const BridgeEvent& event) {
     if (!event.vendor_code.empty())
         reason += tr(" [Code: %1]").arg(fromRust(event.vendor_code));
     return failureMessage(reason, {}, failureHint(event, RecoveryHint::CheckProfile));
-}
-QString EngineAdapter::counted(quint64 count, const char* one) {
-    return fromRust(choscordb::counted(count, rust::Str(one)));
-}
-QString EngineAdapter::objectKindLabel(const QString& kind) {
-    const auto bytes = kind.toUtf8();
-    return fromRust(object_kind_label(utf8View(bytes)));
 }
 QString EngineAdapter::failureMessage(const QString& failure, const QString& detail,
                                       RecoveryHint hint) {
@@ -770,6 +776,10 @@ ApplicationDataDirectory EngineAdapter::applicationDataDirectory(const QString& 
     const auto dto = application_data_directory(toRust(platformDefault));
     return {fromRust(dto.path), dto.overridden, fromRust(dto.error)};
 }
+QString EngineAdapter::diagnosticCategoryLabel(const QString& category) {
+    const auto bytes = category.toUtf8();
+    return fromRust(diagnostic_category_label(utf8View(bytes)));
+}
 HistorySqlPreview EngineAdapter::historySqlPreview(const QString& sql, quint32 maxChars) {
     const auto bytes = sql.toUtf8();
     const auto preview = history_sql_preview(utf8View(bytes), maxChars);
@@ -811,6 +821,17 @@ bool EngineAdapter::gridBinaryColumn(const QString& databaseType) {
 QString EngineAdapter::gridTemporalKind(const QString& driver, const QString& databaseType) {
     const auto driverBytes = driver.toUtf8(), typeBytes = databaseType.toUtf8();
     return fromRust(grid_temporal_kind_policy(utf8View(driverBytes), utf8View(typeBytes)));
+}
+std::optional<QDateTime> EngineAdapter::gridTemporalStart(const QString& kind,
+                                                          const QString& text) {
+    const auto kindBytes = kind.toUtf8(), textBytes = text.toUtf8();
+    const auto start = grid_temporal_start_policy(utf8View(kindBytes), utf8View(textBytes));
+    const auto& picked = start.picked;
+    const QDateTime value(QDate(picked.year, int(picked.month), int(picked.day)),
+                          QTime(int(picked.hour), int(picked.minute), int(picked.second)));
+    if (!start.known || !value.isValid())
+        return std::nullopt;
+    return value;
 }
 GridTemporalText EngineAdapter::gridTemporalText(const QString& kind, const QDateTime& picked) {
     const auto bytes = kind.toUtf8();

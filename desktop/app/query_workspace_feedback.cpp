@@ -46,7 +46,9 @@ void QueryWorkspace::showQueryFailure(const BridgeEvent& event, const QString& f
         return;
     ExecutionMetrics outcome;
     outcome.nextStep = EngineAdapter::failureMessage(
-        tr("Failed"), {}, EngineAdapter::failureHint(event, RecoveryHint::CorrectQuery));
+        tr("Failed"), {},
+        EngineAdapter::failureHint(event, widgets_.objectReadOnly ? RecoveryHint::RefreshNavigator
+                                                                  : RecoveryHint::CorrectQuery));
     setExecutionState(QueryState::Failed, failure, outcome);
 }
 void QueryWorkspace::showRefreshFailure(const QString& reason) {

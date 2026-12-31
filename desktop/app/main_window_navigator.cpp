@@ -57,6 +57,20 @@ CompletionService completionCatalog(QList<CompletionCandidate> items, Completion
 }
 }
 
+void MainWindow::openTableImport(quint64 connection, TableImportRequest request,
+                                 const QString& targetName, const QString& refreshObjectId) {
+    request.driver = workspace_->driverForConnection(connection);
+    auto* dialog = new TableImportDialog(workspace_->adapter(), connection, request,
+                                         EngineAdapter::objectDisplayName(targetName), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (!refreshObjectId.isEmpty())
+        connect(dialog, &TableImportDialog::imported, this,
+                [this, refreshObjectId](quint64 imported) {
+                    refreshNavigatorAfterChange(imported, refreshObjectId);
+                });
+    dialog->open();
+}
+
 void MainWindow::connectNavigator(const Ui& ui) {
     const auto newConnection = ui.newConnection;
     const auto refreshNavigator = ui.refreshNavigator;
@@ -166,19 +180,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
                 dialog->open();
             });
     connect(navigatorController, &NavigatorController::tableImportRequested, this,
-            [this](quint64 connection, TableImportRequest request, const QString& targetName,
-                   const QString& refreshObjectId) {
-                request.driver = workspace_->driverForConnection(connection);
-                auto* dialog = new TableImportDialog(workspace_->adapter(), connection, request,
-                                                     targetName, this);
-                dialog->setAttribute(Qt::WA_DeleteOnClose);
-                if (!refreshObjectId.isEmpty())
-                    connect(dialog, &TableImportDialog::imported, this,
-                            [this, refreshObjectId](quint64 imported) {
-                                refreshNavigatorAfterChange(imported, refreshObjectId);
-                            });
-                dialog->open();
-            });
+            &MainWindow::openTableImport);
     connect(navigatorController, &NavigatorController::tableDesignRequested, this,
             [this](quint64 connection, StructureTable table, const QString& targetName,
                    const QString& refreshObjectId) {

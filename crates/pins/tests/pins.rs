@@ -66,10 +66,7 @@ fn load_skips_malformed_and_duplicate_entries_but_keeps_first_valid_pin() {
     assert_eq!(loaded.pins.len(), 1);
     assert_eq!(loaded.pins[0].object_id, "pg:relation:42");
     assert_eq!(loaded.pins[0].parent_object_id, "pg:group:3:table");
-    assert_eq!(
-        loaded.error,
-        "Skipped 2 invalid or duplicate pin record(s)."
-    );
+    assert_eq!(loaded.error, "Skipped 2 pin records: invalid or duplicate.");
 
     fs::write(&file, b"{\"version\":99,\"pins\":[]}").unwrap();
     assert_eq!(

@@ -191,9 +191,10 @@ void NavigatorSqlWorkspaceTest::startNewAfterRestoreFailureResolvesNotice() {
     QTRY_VERIFY(startNew->isEnabled());
     QVERIFY(!recovery->isReady());
     QVERIFY(toast->isVisible());
-    auto* history = window.findChild<QLabel*>("historyPlaceholder");
+    auto* history = window.findChild<QLabel*>("sidebarHistoryStatus");
     QVERIFY(history);
-    QTRY_COMPARE(history->property("state").toString(), QString("error"));
+    window.findChild<QPushButton*>("sidebarHistory")->click();
+    QTRY_VERIFY(history->isVisible() && history->text().startsWith("Could not load"));
     window.findChild<choscordb::ToastRegion*>("toastRegion", Qt::FindDirectChildrenOnly)
         ->showToast(QStringLiteral("Warning"), QStringLiteral("Independent notice"),
                     choscordb::ToastVariant::Warning);

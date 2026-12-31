@@ -63,6 +63,46 @@
 
 namespace choscordb {
 using namespace main_window_detail;
+namespace {
+design::Button* addClearHistory(SidebarSection& section) {
+    auto* clear = new design::Button({}, &section);
+    clear->setObjectName("clearHistory");
+    clear->setAccessibleName(MainWindow::tr("Clear history"));
+    clear->setToolTip(MainWindow::tr("Clear history…"));
+    clear->setVariant(design::ButtonVariant::Ghost);
+    clear->setButtonSize(design::ButtonSize::IconSmall);
+    clear->setDesignIcon(design::Icon::Trash);
+    clear->setEnabled(false);
+    section.addAction(clear);
+    return clear;
+}
+
+QLabel* addHistoryRecordingOff(SidebarSection& section) {
+    auto* note = design::createDescription(EngineAdapter::historyRecordingOffNote(), &section);
+    note->setObjectName("sidebarHistoryRecordingOff");
+    note->hide();
+    section.contentLayout()->addWidget(note);
+    return note;
+}
+
+design::Text* addHistoryStatus(SidebarSection& section) {
+    auto* status = design::createPanelStateText({}, &section);
+    status->setObjectName("sidebarHistoryStatus");
+    section.contentLayout()->addWidget(status);
+    return status;
+}
+
+QListWidget* createHistoryItems(QWidget* parent) {
+    auto* items = new QListWidget(parent);
+    items->setObjectName("sidebarHistoryItems");
+    items->setAccessibleName(MainWindow::tr("Query history"));
+    items->setItemDelegate(new design::RecentHistoryRowDelegate(items));
+    items->setMouseTracking(true);
+    items->setSpacing(design::spacing(design::Spacing::Half));
+    items->setProperty("designSurface", "sidebar");
+    return items;
+}
+}
 
 MainWindow::Ui MainWindow::buildUi() {
     resize(design::layoutMetrics().defaultWorkspaceWidth,
@@ -255,6 +295,7 @@ MainWindow::Ui MainWindow::buildUi() {
     historyLayout->setContentsMargins(sidebarInset, 0, sidebarInset, 0);
     auto* historySection = new SidebarSection(tr("Query history"), historyPanel);
     historySection->setObjectName("sidebarHistorySection");
+    auto* clearHistory = addClearHistory(*historySection);
     historyLayout->addWidget(historySection);
     const auto alignSidebarHeadings = [connectionSection, savedSection, historySection,
                                        addConnection] {
@@ -267,16 +308,9 @@ MainWindow::Ui MainWindow::buildUi() {
     historySearch->setPlaceholderText(tr("Filter query history…"));
     historySearch->setAccessibleName(tr("Filter query history"));
     historySection->contentLayout()->addWidget(historySearch);
-    auto* historyStatus = design::createPanelStateText({}, historySection);
-    historyStatus->setObjectName("sidebarHistoryStatus");
-    historySection->contentLayout()->addWidget(historyStatus);
-    auto* historyItems = new QListWidget(historySection);
-    historyItems->setObjectName("sidebarHistoryItems");
-    historyItems->setAccessibleName(tr("Query history"));
-    historyItems->setItemDelegate(new design::RecentHistoryRowDelegate(historyItems));
-    historyItems->setMouseTracking(true);
-    historyItems->setSpacing(design::spacing(design::Spacing::Half));
-    historyItems->setProperty("designSurface", "sidebar");
+    auto* historyRecordingOff = addHistoryRecordingOff(*historySection);
+    auto* historyStatus = addHistoryStatus(*historySection);
+    auto* historyItems = createHistoryItems(historySection);
     historySection->contentLayout()->addWidget(historyItems, 1);
     sidebarPanels->addWidget(historyPanel);
     navLayout->addWidget(sidebarPanels, 1);
@@ -489,7 +523,7 @@ MainWindow::Ui MainWindow::buildUi() {
                     change->menuAction()->setEnabled(!live.isEmpty());
                     const QPointer<SqlEditor> target(editor);
                     for (const auto& connection : live) {
-                        auto* action = change->addAction(connection.label);
+                        auto* action = change->addAction(design::literalText(connection.label));
                         action->setCheckable(true);
                         action->setChecked(editor->connectionTarget() == connection.id);
                         connect(action, &QAction::triggered, this, [this, target, connection] {
@@ -667,7 +701,9 @@ MainWindow::Ui MainWindow::buildUi() {
         .historySearch = historySearch,
         .historySection = historySection,
         .historyStatus = historyStatus,
+        .historyRecordingOff = historyRecordingOff,
         .historyItems = historyItems,
+        .clearHistory = clearHistory,
         .resetLayout = resetLayout,
         .toolbar = toolbar,
         .run = run,

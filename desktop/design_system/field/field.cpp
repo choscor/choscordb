@@ -45,6 +45,17 @@ FieldSize fieldSize(const QWidget& field) {
                : FieldSize::Default;
 }
 
+QLabel* createDescription(const QString& text, QWidget* parent) {
+    return styleDescription(new QLabel(text, parent));
+}
+
+QLabel* styleDescription(QLabel* label) {
+    label->setProperty("designRole", "description");
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(true);
+    return label;
+}
+
 QLabel* createFieldError(QWidget* parent) {
     auto* label = new QLabel(parent);
     label->setProperty("state", "error");

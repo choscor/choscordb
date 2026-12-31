@@ -9,6 +9,8 @@
 #include <QDropEvent>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPushButton>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
@@ -106,6 +108,32 @@ class ConnectionFoldersTest final : public QObject {
         QVERIFY(desk.answer("Home"));
         QTRY_VERIFY(desk.folder("Home"));
         QTRY_VERIFY(!dialog);
+    }
+
+    void aPromptThatSavesCannotBeEditedOrDismissed() {
+        QSemaphore saving;
+        TextPromptDialog prompt(
+            {"busyPrompt", "New folder", "Name the folder.", "Name", "Work", "Create"},
+            [&saving](const QString&) {
+                saving.acquire();
+                return QStringLiteral("This name is in use.");
+            });
+        prompt.show();
+        auto* field = prompt.findChild<QLineEdit*>();
+        auto* cancel = prompt.findChild<QPushButton*>("busyPromptCancel");
+        QTest::keyClick(field, Qt::Key_Return);
+        const bool locked = !field->isEnabled() && !cancel->isEnabled();
+        QTest::keyClick(&prompt, Qt::Key_Escape);
+        prompt.close();
+        const bool stayed = prompt.isVisible();
+        saving.release();
+        QTRY_VERIFY(!field->accessibleDescription().isEmpty());
+        QVERIFY(locked);
+        QVERIFY(stayed);
+        QVERIFY(field->isEnabled() && cancel->isEnabled());
+        QTRY_COMPARE(prompt.focusWidget(), field);
+        QTest::keyClick(&prompt, Qt::Key_Escape);
+        QVERIFY(!prompt.isVisible());
     }
 
     void draggingMovesAConnectionInAndOut() {

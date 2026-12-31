@@ -275,6 +275,9 @@ class QueryWorkspace final : public QObject {
     [[nodiscard]] bool inspectsAfterResult() const;
     std::vector<StatementResult> statementResults_;
     RunAllState runAll_;
+    QString statementMessage_;
+    void startStatements(const QList<RunAllStatement>& statements);
+    void reportStatementText(const QString& text);
     QString runningStatementLabel_;
     QString resultSetStatement_;
     int resultSet_ = 1;
@@ -373,6 +376,7 @@ class QueryWorkspace final : public QObject {
     bool jsonResultCurrent() const;
     void setupCellEditor();
     bool cellEditEligible(const QPersistentModelIndex& index) const;
+    void buildCellEditSheet();
     void openCellEditor(const QPersistentModelIndex& index);
     void clearCellEditor();
     void saveCellEditor();

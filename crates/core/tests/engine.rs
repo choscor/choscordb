@@ -161,6 +161,7 @@ fn query_pages_are_sequential() {
     assert_eq!(*log.lock().unwrap(), vec!["first"]);
     engine.release_query(q).unwrap();
     assert_eq!(engine.cancel(q), Err(SubmitError::StaleHandle));
+    assert_eq!(engine.release_query(q), Ok(()));
 }
 #[test]
 fn cancellation_settles_before_following_query_and_other_connections_progress() {

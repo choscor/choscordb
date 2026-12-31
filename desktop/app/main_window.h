@@ -45,7 +45,6 @@ class SidebarSection;
 class NavigatorController;
 class PinnedTreeModel;
 class WorkspaceRecoveryController;
-class HistoryDock;
 class SearchPanel;
 class EditorCompletionController;
 class EditorPreferencesController;
@@ -148,6 +147,14 @@ class MainWindow final : public QMainWindow {
     quint64 trackProfileChange(const QString& failure, bool relists = true);
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
+    void connectHistory(const Ui& ui);
+    void connectHistoryResults(const Ui& ui, const std::shared_ptr<quint64>& listToken,
+                               const std::shared_ptr<quint64>& clearToken,
+                               const std::function<void()>& filterHistory);
+    void connectHistoryRecordingNote(const Ui& ui);
+    void showHistoryMenu(QListWidget& list, const QPoint& point);
+    bool historyAvailable() const;
+    void openHistoryEntry(const SavedHistoryEntry& entry);
     void connectNavigator(const Ui& ui);
     void connectDatabaseJobs();
     void attachTabsToConnection(quint64 connection);
@@ -195,6 +202,8 @@ class MainWindow final : public QMainWindow {
     void openPinnedDetail(const PinRecord& pin, quint64 connection);
     void markPinUnavailable(const QString& key, bool background = false);
     void failPinExpansion(const QString& key, const RowStatus& status, bool rebinding);
+    void openTableImport(quint64 connection, TableImportRequest request, const QString& targetName,
+                         const QString& refreshObjectId);
     void requestObjectAction(const QString& action, quint64 connection, const QString& objectId,
                              const QString& shortName, const QString& kind,
                              const QString& parentObjectId, const QString& qualifiedName,
@@ -202,6 +211,9 @@ class MainWindow final : public QMainWindow {
     std::optional<ObjectActionStatement> execObjectActionForm(ObjectActionRequest& request,
                                                               const QString& shortName,
                                                               const QString& displayKind);
+    bool confirmObjectDrop(const ObjectActionRequest& request, const QString& displayKind,
+                           const QString& sql);
+    void finishObjectScript(const BridgeEvent& event);
     void copyObjectScript(const QString& script, quint64 connection, const QString& objectId,
                           const QString& kind, const QString& qualifiedName,
                           const QString& relationSubtype);
@@ -332,9 +344,6 @@ class MainWindow final : public QMainWindow {
     bool recoveryCloseApproved_ = false;
     bool appearanceCloseApproved_ = false;
     bool databaseClosePending_ = false, databaseCloseApproved_ = false;
-    HistoryDock* history_ = nullptr;
-    quint64 sidebarHistoryToken_ = 0;
-    bool sidebarHistoryOpen_ = false;
     std::function<void()> refreshSavedFiles_;
     std::function<void()> rebuildCompletion_;
     std::function<void()> scheduleTabTags_;

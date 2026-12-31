@@ -1,4 +1,4 @@
-pub fn counted(count: u64, one: &str) -> String {
+pub fn counted(count: usize, one: &str) -> String {
     let digits = count.to_string();
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.chars().enumerate() {
@@ -17,13 +17,14 @@ pub fn counted(count: u64, one: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::counted;
 
     #[test]
-    fn one_thing_is_singular_and_a_large_number_has_groups() {
+    fn one_thing_has_no_plural_and_large_counts_are_grouped() {
         assert_eq!(counted(0, "row"), "0 rows");
         assert_eq!(counted(1, "row"), "1 row");
-        assert_eq!(counted(2, "match"), "2 matches");
-        assert_eq!(counted(1_234_567, "foreign key"), "1,234,567 foreign keys");
+        assert_eq!(counted(2, "foreign key"), "2 foreign keys");
+        assert_eq!(counted(3, "match"), "3 matches");
+        assert_eq!(counted(1_234_567, "row"), "1,234,567 rows");
     }
 }

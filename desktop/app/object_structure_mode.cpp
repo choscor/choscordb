@@ -148,7 +148,7 @@ QString ObjectStructureMode::begin() {
             if (auto* toast = windowToast(this))
                 toast->showToast(
                     tr("Structure changed"),
-                    tr("Applied %1.").arg(EngineAdapter::counted(quint64(count), "change")),
+                    tr("Applied %1.").arg(EngineAdapter::changeCountText(quint64(count))),
                     ToastVariant::Success);
         });
         editor_->load();

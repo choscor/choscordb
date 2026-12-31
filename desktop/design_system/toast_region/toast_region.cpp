@@ -2,7 +2,7 @@
 #include "design_system/button/button.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/dialog_sections/dialog_sections.h"
-#include "design_system/dialog_shell/dialog_shell.h"
+#include "design_system/dialog_shell/text_details_dialog.h"
 #include "design_system/icons.h"
 #include "design_system/menu/menu.h"
 #include "design_system/metrics/metrics.h"
@@ -14,7 +14,6 @@
 #include <QDialog>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStyle>
@@ -108,11 +107,37 @@ void ToastRegion::applyCardMargins(int bottomExtra) {
     setContentsMargins(leadingInset(), inset, edge + dismiss_->width() + edge,
                        inset + bottomExtra + actionSpace());
 }
-void ToastRegion::showStatusIcon(design::Icon icon, const QColor& color) {
+void ToastRegion::applyVariantColors() {
+    const auto& colors = design::resolvedThemeForWidget(*this).colors;
+    const auto variant = property("variant").toString();
+    bodyColor_ = colors.textDefault;
+    if (variant == QLatin1String("progress")) {
+        titleColor_ = colors.textDefault;
+        return;
+    }
+    const bool success = variant == QLatin1String("success");
+    const bool warning = variant == QLatin1String("warning");
+    titleColor_ = success ? colors.textSuccess : warning ? colors.textWarning : colors.textDanger;
     const int size = design::dimension(design::Dimension::Icon);
-    icon_->setPixmap(design::themedIcon(icon, color, size).pixmap(QSize(size, size)));
-    spinner_->hide();
-    icon_->show();
+    icon_->setPixmap(design::themedIcon(success   ? design::Icon::CheckCircle
+                                        : warning ? design::Icon::Warning
+                                                  : design::Icon::Error,
+                                        titleColor_, size)
+                         .pixmap(QSize(size, size)));
+}
+void ToastRegion::refreshColors() {
+    const auto& colors = design::resolvedThemeForWidget(*this).colors;
+    if (fullContent_.isEmpty() || bodyColor_ == colors.textDefault)
+        return;
+    applyVariantColors();
+    fullContent_ = cardContent(fullTitle_, fullBody_, titleColor_, colors);
+    setText(fullContent_);
+    placeOverlay();
+}
+void ToastRegion::changeEvent(QEvent* event) {
+    QLabel::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)
+        refreshColors();
 }
 void ToastRegion::resizeEvent(QResizeEvent* event) {
     QLabel::resizeEvent(event);
@@ -283,27 +308,13 @@ void ToastRegion::openDetails() {
         detailsDialog_->activateWindow();
         return;
     }
-    auto* dialog = new DialogShell(overlayHost_ ? overlayHost_.data() : window());
-    dialog->setObjectName("toastDetailsDialog");
-    dialog->setWindowTitle(tr("Notification details"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->resize(design::dialogInitialSize(design::DialogSize::Detail));
-    auto* sections = dialog->createSections();
-    auto* heading = new design::Text(dialog->windowTitle(), sections);
-    heading->setTextStyle(design::TextStyle::Headline);
-    sections->headerLayout()->addWidget(heading);
-    auto* dismiss = sections->addDismissButton(tr("Close notification details"));
-    dismiss->setObjectName("toastDetailsDismiss");
-    connect(dismiss, &QPushButton::clicked, dialog, &QDialog::reject);
-    auto* text = new QPlainTextEdit(sections);
-    text->setObjectName("toastDetailsText");
-    text->setAccessibleName(tr("Full notification details"));
-    text->setReadOnly(true);
-    text->setPlainText(fullTitle_ + QStringLiteral("\n\n") + fullBody_);
-    sections->bodyLayout()->addWidget(text);
-    auto* close = sections->addAction(design::DialogActionRole::Dismiss, tr("Close"));
-    close->setObjectName("toastDetailsClose");
-    connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
+    auto* dialog =
+        new design::TextDetailsDialog({.objectPrefix = QStringLiteral("toastDetails"),
+                                       .title = tr("Notification details"),
+                                       .dismissName = tr("Close notification details"),
+                                       .textName = tr("Full notification details"),
+                                       .text = fullTitle_ + QStringLiteral("\n\n") + fullBody_},
+                                      overlayHost_ ? overlayHost_.data() : window());
     detailsDialog_ = dialog;
     connect(dialog, &QDialog::finished, this, [this] {
         detailsDialog_.clear();
@@ -366,13 +377,9 @@ void ToastRegion::renderToast(const QString& title, const QString& body, ToastVa
     style()->unpolish(this);
     style()->polish(this);
     const auto& colors = design::resolvedThemeForWidget(*this).colors;
-    titleColor_ = variant == ToastVariant::Success   ? colors.textSuccess
-                  : variant == ToastVariant::Warning ? colors.textWarning
-                                                     : colors.textDanger;
-    showStatusIcon(variant == ToastVariant::Success   ? design::Icon::CheckCircle
-                   : variant == ToastVariant::Warning ? design::Icon::Warning
-                                                      : design::Icon::Error,
-                   titleColor_);
+    applyVariantColors();
+    spinner_->hide();
+    icon_->show();
     setTextFormat(Qt::RichText);
     setAccessibleDescription(title + QStringLiteral(". ") + body);
     display(cardContent(title, body, titleColor_, colors));
@@ -486,7 +493,7 @@ void ToastRegion::renderProgress(const QString& title, const QString& detail) {
     style()->unpolish(this);
     style()->polish(this);
     const auto& colors = design::resolvedThemeForWidget(*this).colors;
-    titleColor_ = colors.textDefault;
+    applyVariantColors();
     icon_->hide();
     action_->hide();
     spinner_->show();
@@ -502,8 +509,6 @@ void ToastRegion::renderProgress(const QString& title, const QString& detail) {
     } else {
         display(content);
     }
-    setAccessibleDescription(title +
-                             (detail.isEmpty() ? QString() : QStringLiteral(". ") + detail));
 }
 void ToastRegion::display(const QString& text) {
     fullContent_ = text;
