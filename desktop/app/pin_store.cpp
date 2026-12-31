@@ -119,6 +119,20 @@ std::optional<QList<PinRecord>> PinStore::withoutProfile(const QList<PinRecord>&
     return fromChange(pin_remove_profile(toDtos(pins), utf8View(bytes)));
 }
 
+std::optional<QList<PinRecord>> PinStore::withUnavailable(const QList<PinRecord>& pins,
+                                                          const QString& key) {
+    const auto bytes = key.toUtf8();
+    return fromChange(pin_mark_unavailable(toDtos(pins), utf8View(bytes)));
+}
+
+std::optional<QList<PinRecord>> PinStore::followingObject(const QList<PinRecord>& pins,
+                                                          const PinnedObjectChange& change) {
+    return fromChange(pin_follow_object(
+        toDtos(pins), {toRust(change.profileId), toRust(change.objectId), toRust(change.kind),
+                       toRust(change.qualifiedName), change.dropped, toRust(change.newObjectId),
+                       toRust(change.newQualifiedName), toRust(change.newName)}));
+}
+
 bool PinStore::save(const QList<PinRecord>& pins, QString* error) const {
     const auto path = storageLocation_.toUtf8();
     const auto result = pin_save(utf8View(path), profileStorage_, toDtos(pins));

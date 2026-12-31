@@ -1,5 +1,5 @@
-use crate::ffi::{PinChangeDto, PinLoadDto, PinRecordDto, PinSaveDto};
-use choscordb_pins::{PinRecord, PinStore};
+use crate::ffi::{PinChangeDto, PinLoadDto, PinObjectChangeDto, PinRecordDto, PinSaveDto};
+use choscordb_pins::{ObjectChange, PinRecord, PinStore, PinnedObject};
 use std::path::Path;
 
 fn to_record(pin: PinRecordDto) -> PinRecord {
@@ -103,4 +103,30 @@ pub fn pin_save(path: &str, profile_storage: bool, pins: Vec<PinRecordDto>) -> P
             error: error.to_string(),
         },
     }
+}
+
+pub fn pin_mark_unavailable(pins: Vec<PinRecordDto>, key: &str) -> PinChangeDto {
+    change(choscordb_pins::mark_pin_unavailable(&records(pins), key))
+}
+
+pub fn pin_follow_object(pins: Vec<PinRecordDto>, object: PinObjectChangeDto) -> PinChangeDto {
+    let follow = if object.dropped {
+        ObjectChange::Dropped
+    } else {
+        ObjectChange::Renamed {
+            object_id: &object.new_object_id,
+            qualified_name: &object.new_qualified_name,
+            name: &object.new_name,
+        }
+    };
+    change(choscordb_pins::follow_object_change(
+        &records(pins),
+        PinnedObject {
+            profile_id: &object.profile_id,
+            object_id: &object.object_id,
+            kind: &object.kind,
+            qualified_name: &object.qualified_name,
+        },
+        follow,
+    ))
 }

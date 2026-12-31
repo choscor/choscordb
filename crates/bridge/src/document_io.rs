@@ -2,7 +2,7 @@ use crate::ffi::DocumentIoResultDto;
 use std::path::Path;
 
 pub fn read_sql_document_file(path: &str) -> DocumentIoResultDto {
-    match choscordb_core::read_sql_document(Path::new(path)) {
+    match choscordb_core::open_sql_document(Path::new(path)) {
         Ok(bytes) => DocumentIoResultDto {
             bytes,
             error: String::new(),

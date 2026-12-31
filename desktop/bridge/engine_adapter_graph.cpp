@@ -85,3 +85,29 @@ void EngineAdapter::loadObjectGraph(quint64 connection, const QString& object,
     }
 }
 }
+
+namespace choscordb {
+ObjectGraphReport EngineAdapter::objectGraphReport(const ObjectGraph& graph, const QString& label,
+                                                   const QString& selectedTable) {
+    using bridge_detail::fromRust;
+    using bridge_detail::toRust;
+    GraphFactsDto facts;
+    facts.label = toRust(label);
+    facts.whole_schema = selectedTable.isEmpty();
+    facts.has_selected_table =
+        std::any_of(graph.tables.begin(), graph.tables.end(),
+                    [&](const ObjectGraphTable& table) { return table.id == selectedTable; });
+    facts.availability = graph.availability == MetadataAvailability::Unsupported
+                             ? GraphAvailabilityDto::Unsupported
+                         : graph.availability == MetadataAvailability::Unavailable
+                             ? GraphAvailabilityDto::Unavailable
+                             : GraphAvailabilityDto::Available;
+    facts.reason = toRust(graph.reason);
+    for (const auto& warning : graph.warnings)
+        facts.warnings.push_back(toRust(warning));
+    facts.tables = static_cast<quint64>(graph.tables.size());
+    facts.foreign_keys = static_cast<quint64>(graph.edges.size());
+    const auto report = object_graph_report(facts);
+    return {report.drawn, static_cast<PanelEvent>(report.event), fromRust(report.message)};
+}
+}

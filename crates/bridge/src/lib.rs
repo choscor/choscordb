@@ -1,8 +1,16 @@
 mod appearance;
+mod appearance_session;
+pub use appearance_session::{
+    RustAppearanceSession, appearance_editor_split, appearance_session_failed,
+    appearance_session_new, appearance_session_preview, appearance_session_replied,
+    appearance_session_status, appearance_session_step,
+};
+mod graph_report;
 pub use appearance::{
     appearance_layout_default, appearance_layout_get, appearance_layout_reset,
     appearance_layout_set, appearance_theme_valid,
 };
+pub use graph_report::object_graph_report;
 mod completion;
 mod data_directory;
 mod data_search;
@@ -98,7 +106,7 @@ pub use data_search::{
     start_data_search,
 };
 pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
-pub use sql_file::{run_sql_file, sql_file_modes};
+pub use sql_file::{run_sql_file, sql_file_modes, sql_file_report};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
     structure_types, structure_unavailable_reason,
@@ -142,8 +150,9 @@ pub use document_io::{
 pub use edit_value::parse_grid_edit_value_policy;
 pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_filterable_policy};
 pub use grid_edit::{
-    RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_edit_review,
-    grid_editability_policy, grid_paste_plan, grid_row_insert_error_policy, grid_set_value_policy,
+    RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_cell_locked_error,
+    grid_edit_refusal_text, grid_edit_review, grid_editability_policy, grid_paste_plan,
+    grid_row_duplicate_error_policy, grid_row_insert_error_policy, grid_set_value_policy,
     grid_temporal_kind_policy, grid_temporal_text_policy, review_grid_edits, set_value_kinds,
 };
 pub use metadata_policy::{
@@ -164,9 +173,12 @@ pub use profile_draft::{
     profile_held_secrets, profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
-    QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_plan,
-    quick_search_query, quick_search_score, quick_search_status, text_filter_accepts,
-    text_filter_blank, text_filter_query, text_finder, text_finder_find_all,
+    QuickSearchQuery, RustEditorScan, TextFilterQuery, TextFinderQuery, editor_scan_begin_pass,
+    editor_scan_can_read, editor_scan_finish, editor_scan_incomplete, editor_scan_keep_rows,
+    editor_scan_line, editor_scan_new, editor_scan_pass_has_room, editor_scan_row_room,
+    quick_history_step, quick_search_limits, quick_search_plan, quick_search_query,
+    quick_search_score, quick_search_status, text_filter_accepts, text_filter_blank,
+    text_filter_query, text_finder, text_finder_find_all,
 };
 mod result_columns;
 pub use result_columns::{
@@ -187,7 +199,8 @@ mod object_action;
 pub use object_action::*;
 mod pins;
 pub use pins::{
-    pin_identity_key, pin_load, pin_remove, pin_remove_profile, pin_save, pin_toggle, pin_valid,
+    pin_follow_object, pin_identity_key, pin_load, pin_mark_unavailable, pin_remove,
+    pin_remove_profile, pin_save, pin_toggle, pin_valid,
 };
 mod preview_capture;
 pub use preview_capture::write_preview_capture_file;
@@ -244,6 +257,9 @@ pub use update::{
         data_search_error,
         deferred_assembler_initial_error,
         diagnostics_warning,
+        grid_cell_locked_error,
+        grid_edit_refusal_text,
+        grid_row_duplicate_error_policy,
         grid_row_insert_error_policy,
         initialization_error,
         migration_error,
@@ -297,7 +313,8 @@ pub use update::{
         result_export_dialect,
         saved_sql_root,
         ssh_known_hosts_path_rule,
-        ssh_trust_note
+        ssh_trust_note,
+        value_preview_row_text
     )
 )]
 #[cxx::bridge(namespace = "choscordb")]
@@ -1882,6 +1899,153 @@ pub mod ffi {
         target_columns: Vec<String>,
     }
     #[derive(Default)]
+    struct GraphFactsDto {
+        label: String,
+        whole_schema: bool,
+        has_selected_table: bool,
+        availability: GraphAvailabilityDto,
+        reason: String,
+        warnings: Vec<String>,
+        tables: u64,
+        foreign_keys: u64,
+    }
+    #[derive(Default)]
+    struct GraphReportDto {
+        drawn: bool,
+        event: PanelEventDto,
+        message: String,
+    }
+    #[derive(Default)]
+    struct SqlFileReportDto {
+        failed: bool,
+        message: String,
+    }
+    #[derive(Default)]
+    struct ObjectActionGateDto {
+        another_action_active: bool,
+        connection_available: bool,
+        object_current: bool,
+        database_work_active: bool,
+        inspection_active: bool,
+        object_data_active: bool,
+    }
+    #[derive(Default)]
+    struct ObjectActionRefusalDto {
+        message: String,
+        failed: bool,
+    }
+    #[derive(Default)]
+    struct GridRowDuplicateDto {
+        can_insert: bool,
+        rows: u64,
+        has_partial_value: bool,
+        has_unloaded_value: bool,
+        needed_bytes: u64,
+        free_bytes: u64,
+    }
+    #[derive(Debug)]
+    enum GridEditRefusalDto {
+        CellClosed,
+        ResultChanged,
+        ValueTooLarge,
+        ValuesTooLarge,
+        OutOfMemory,
+    }
+    #[derive(Debug)]
+    enum EditorLineDto {
+        Stop,
+        Skip,
+        Read,
+    }
+    #[derive(Debug)]
+    enum QuickHistoryStepKind {
+        Stopped,
+        Continue,
+        Finished,
+    }
+    #[derive(Default)]
+    struct QuickHistoryStepDto {
+        kind: QuickHistoryStepKind,
+        rows: u32,
+        incomplete: bool,
+        message: String,
+    }
+    #[derive(Default)]
+    struct PinObjectChangeDto {
+        profile_id: String,
+        object_id: String,
+        kind: String,
+        qualified_name: String,
+        dropped: bool,
+        new_object_id: String,
+        new_qualified_name: String,
+        new_name: String,
+    }
+    #[derive(Debug)]
+    enum AppearanceEventDto {
+        Load,
+        Reset,
+        LayoutChanged,
+        SaveLayout,
+        CancelPreview,
+        ApplyPreview,
+        PreviewReset,
+        ResetLayout,
+        Flush,
+    }
+    #[derive(Debug)]
+    enum AppearanceRequestDto {
+        None,
+        Load,
+        Save,
+        Reset,
+        AutomaticSave,
+    }
+    #[derive(Debug)]
+    enum AppearanceRestoreDto {
+        Nothing,
+        Theme,
+        ThemeAndLayout,
+    }
+    #[derive(Debug)]
+    enum AppearanceTimerDto {
+        Keep,
+        Start,
+        Stop,
+    }
+    #[derive(Debug)]
+    enum AppearanceFlushDto {
+        Waiting,
+        Ready,
+        Failed,
+    }
+    #[derive(Default)]
+    struct AppearanceStepDto {
+        accepted: bool,
+        adopt_reply: bool,
+        adopt_defaults: bool,
+        restore: AppearanceRestoreDto,
+        warning_changed: bool,
+        warning: String,
+        ready_changed: bool,
+        ready: bool,
+        choices_loaded: bool,
+        save_finished: bool,
+        saved: bool,
+        save_message: String,
+        timer: AppearanceTimerDto,
+        submit: AppearanceRequestDto,
+        flush: AppearanceFlushDto,
+        flush_error: String,
+    }
+    #[derive(Default)]
+    struct AppearanceStatusDto {
+        loaded: bool,
+        can_save: bool,
+        saves_defaults: bool,
+        warning: String,
+    }
+    #[derive(Default)]
     struct RelatedTableDto {
         object: String,
         qualified_name: String,
@@ -2692,6 +2856,50 @@ pub mod ffi {
         fn grid_editability_policy(request: GridEditRequestDto) -> GridEditabilityDto;
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
+        fn grid_row_duplicate_error_policy(facts: GridRowDuplicateDto) -> String;
+        fn grid_edit_refusal_text(refusal: GridEditRefusalDto) -> String;
+        fn grid_cell_locked_error(row: u64, column: &str) -> String;
+        fn object_action_gate(gate: ObjectActionGateDto) -> ObjectActionRefusalDto;
+        fn object_graph_report(facts: &GraphFactsDto) -> GraphReportDto;
+        fn sql_file_report(event: &BridgeEvent) -> SqlFileReportDto;
+        fn pin_mark_unavailable(pins: Vec<PinRecordDto>, key: &str) -> PinChangeDto;
+        fn pin_follow_object(pins: Vec<PinRecordDto>, object: PinObjectChangeDto) -> PinChangeDto;
+        type RustEditorScan;
+        fn editor_scan_new() -> Box<RustEditorScan>;
+        fn editor_scan_begin_pass(scan: &mut RustEditorScan);
+        fn editor_scan_pass_has_room(scan: &RustEditorScan) -> bool;
+        fn editor_scan_can_read(scan: &RustEditorScan) -> bool;
+        fn editor_scan_row_room(scan: &RustEditorScan) -> u32;
+        fn editor_scan_line(scan: &mut RustEditorScan, chars: u64) -> EditorLineDto;
+        fn editor_scan_keep_rows(scan: &mut RustEditorScan, found: u32);
+        fn editor_scan_finish(scan: &mut RustEditorScan, text_left: bool);
+        fn editor_scan_incomplete(scan: &RustEditorScan) -> bool;
+        fn quick_history_step(
+            rows_found: u32,
+            page_incomplete: bool,
+            cursor: u64,
+            next_cursor: u64,
+        ) -> QuickHistoryStepDto;
+        type RustAppearanceSession;
+        fn appearance_session_new() -> Box<RustAppearanceSession>;
+        fn appearance_session_status(session: &RustAppearanceSession) -> AppearanceStatusDto;
+        fn appearance_session_step(
+            session: &mut RustAppearanceSession,
+            event: AppearanceEventDto,
+        ) -> AppearanceStepDto;
+        fn appearance_session_preview(
+            session: &mut RustAppearanceSession,
+            theme: &str,
+        ) -> AppearanceStepDto;
+        fn appearance_session_replied(
+            session: &mut RustAppearanceSession,
+            has_saved: bool,
+        ) -> AppearanceStepDto;
+        fn appearance_session_failed(
+            session: &mut RustAppearanceSession,
+            error: &str,
+        ) -> AppearanceStepDto;
+        fn appearance_editor_split(editor: u32, results: u32, current: u16) -> u16;
         type RustReviewedEdits;
         fn review_grid_edits(
             request: GridEditRequestDto,
@@ -3112,6 +3320,7 @@ pub mod ffi {
             more_follows: bool,
             row_bytes: u32,
         ) -> ValuePreviewRowsDto;
+        fn value_preview_row_text(bytes: &[u8], binary: bool) -> String;
         fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64;
         fn value_text_char_start(text: &[u8], target: u64) -> u64;
         fn value_preview_error(bytes: u64) -> String;
@@ -4420,6 +4629,9 @@ pub fn value_preview_rows(
         boundaries: rows.boundaries,
     }
 }
+pub fn value_preview_row_text(bytes: &[u8], binary: bool) -> String {
+    choscordb_result_store::preview_row_text(bytes, binary)
+}
 pub fn value_text_boundary_after(window: &[u8], window_offset: u64, target: u64) -> u64 {
     choscordb_result_store::text_boundary_after(window, window_offset, target)
 }
@@ -5692,4 +5904,10 @@ pub fn explain(
         e.explain(unpack(connection), driver?, statement, request_token)
             .map(|()| connection)
     })
+}
+
+impl Default for ffi::GraphAvailabilityDto {
+    fn default() -> Self {
+        Self::Unavailable
+    }
 }

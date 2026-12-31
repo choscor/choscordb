@@ -80,4 +80,53 @@ const QuickSearchLimits& QuickSearchNeedle::limits() {
     return cached;
 }
 
+QuickHistoryStep quickHistoryStep(qsizetype rowsFound, bool pageIncomplete, quint64 cursor,
+                                  quint64 nextCursor) {
+    const auto step =
+        quick_history_step(static_cast<quint32>(rowsFound), pageIncomplete, cursor, nextCursor);
+    const auto kind = step.kind == QuickHistoryStepKind::Continue ? QuickHistoryStep::Kind::Continue
+                      : step.kind == QuickHistoryStepKind::Finished
+                          ? QuickHistoryStep::Kind::Finished
+                          : QuickHistoryStep::Kind::Stopped;
+    return {kind, step.rows, step.incomplete, bridge_detail::fromRust(step.message)};
+}
+
+struct EditorScan::Rust {
+    rust::Box<RustEditorScan> scan;
+};
+EditorScan::EditorScan() : rust_(std::make_unique<Rust>(Rust{editor_scan_new()})) {}
+EditorScan::~EditorScan() = default;
+void EditorScan::beginPass() {
+    editor_scan_begin_pass(*rust_->scan);
+}
+bool EditorScan::passHasRoom() const {
+    return editor_scan_pass_has_room(*rust_->scan);
+}
+bool EditorScan::canRead() const {
+    return editor_scan_can_read(*rust_->scan);
+}
+int EditorScan::rowRoom() const {
+    return static_cast<int>(editor_scan_row_room(*rust_->scan));
+}
+EditorScan::Line EditorScan::offerLine(quint64 chars) {
+    switch (editor_scan_line(*rust_->scan, chars)) {
+    case EditorLineDto::Read:
+        return Line::Read;
+    case EditorLineDto::Skip:
+        return Line::Skip;
+    case EditorLineDto::Stop:
+        break;
+    }
+    return Line::Stop;
+}
+void EditorScan::keepRows(qsizetype found) {
+    editor_scan_keep_rows(*rust_->scan, static_cast<quint32>(found));
+}
+void EditorScan::finish(bool textLeft) {
+    editor_scan_finish(*rust_->scan, textLeft);
+}
+bool EditorScan::incomplete() const {
+    return editor_scan_incomplete(*rust_->scan);
+}
+
 }

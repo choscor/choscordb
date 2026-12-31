@@ -1,5 +1,7 @@
 use crate::{BridgeEngine, code_label, ffi, pack, sql_edit::sql_dialect, submit, unpack};
-use choscordb_core::{SqlFileMode, SqlFileRun};
+use choscordb_core::{
+    SqlFileMode, SqlFileRun, sql_file_failure, sql_file_progress, sql_file_result,
+};
 
 pub fn sql_file_modes(driver: &str) -> Vec<ffi::CodeLabelDto> {
     SqlFileMode::available(sql_dialect(driver, ""))
@@ -29,4 +31,19 @@ pub fn run_sql_file(
             .map(pack)
             .map_err(|error| error.to_string())
     })
+}
+
+pub fn sql_file_report(event: &ffi::BridgeEvent) -> ffi::SqlFileReportDto {
+    let (statements, failed) = (event.exported_rows, event.exported_tables);
+    let report = match event.kind.as_str() {
+        "sql_file_progress" => {
+            sql_file_progress(statements, event.exported_bytes, event.total_bytes)
+        }
+        "sql_file_finished" => sql_file_result(statements, failed),
+        _ => sql_file_failure(statements, &event.error),
+    };
+    ffi::SqlFileReportDto {
+        failed: report.failed,
+        message: report.message,
+    }
 }

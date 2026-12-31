@@ -14,7 +14,6 @@
 #include <Qsci/qscilexerjavascript.h>
 #include <Qsci/qscilexersql.h>
 
-#include <QStringDecoder>
 namespace choscordb {
 namespace {
 class KeywordApis final : public QsciAbstractAPIs {
@@ -217,15 +216,9 @@ void SqlEditor::openFileFrom(const QString& root, const QString& path) {
                 if (error.isEmpty() && revision != revision_)
                     error = tr("Document changed while loading; loaded text was discarded.");
                 if (error.isEmpty()) {
-                    QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
-                    const QString decoded = decoder.decode(result.bytes);
-                    if (decoder.hasError())
-                        error = tr("File is not valid UTF-8.");
-                    else {
-                        setText(decoded);
-                        setModified(false);
-                        path_ = path;
-                    }
+                    setText(QString::fromUtf8(result.bytes));
+                    setModified(false);
+                    path_ = path;
                 }
                 emit fileOpened(path, error);
             });

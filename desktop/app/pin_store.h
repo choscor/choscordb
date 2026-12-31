@@ -21,6 +21,12 @@ struct PinRecord {
     bool unavailable = false;
 };
 
+struct PinnedObjectChange {
+    QString profileId, objectId, kind, qualifiedName;
+    bool dropped = false;
+    QString newObjectId, newQualifiedName, newName;
+};
+
 class PinStore {
   public:
     explicit PinStore(QString storagePath = {});
@@ -34,6 +40,11 @@ class PinStore {
                                                       const QString& key);
     static std::optional<QList<PinRecord>> withoutProfile(const QList<PinRecord>& pins,
                                                           const QString& profileId);
+
+    static std::optional<QList<PinRecord>> withUnavailable(const QList<PinRecord>& pins,
+                                                           const QString& key);
+    static std::optional<QList<PinRecord>> followingObject(const QList<PinRecord>& pins,
+                                                           const PinnedObjectChange& change);
 
   private:
     QString storageLocation_;
