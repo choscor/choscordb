@@ -169,7 +169,7 @@ fn split_at_top<'a>(sql: &'a str, word: &str) -> Vec<&'a str> {
     parts
 }
 
-fn portable(statement: &str) -> String {
+fn portable(kind: &str, statement: &str) -> String {
     let plain = statement.trim().trim_end_matches(';');
     let mut parts = split_at_top(plain, "WITH").into_iter();
     let head = parts.next().unwrap_or_default().trim().to_owned();
@@ -181,11 +181,12 @@ fn portable(statement: &str) -> String {
         .map(str::trim)
         .filter(|option| {
             let mut kept = KEPT_OPTIONS.iter();
-            kept.any(|name| {
-                option
-                    .get(..name.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(name))
-            })
+            kind != INDEX
+                && kept.any(|name| {
+                    option
+                        .get(..name.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(name))
+                })
         })
         .collect();
     if kept.is_empty() {
@@ -528,7 +529,7 @@ impl<F: Flavor> Transfer for CqlStore<F> {
         let statement = if definition.engine == engine::<F>() {
             definition.statement
         } else {
-            portable(&definition.statement)
+            portable(&part.kind, &definition.statement)
         };
         if part.kind == TYPE && self.has_type(part, &statement).await? {
             return Ok(());
@@ -663,10 +664,17 @@ mod tests {
     fn a_table_for_another_product_keeps_only_the_shared_options() {
         let statement = "CREATE TABLE t (\n    id int,\n    \"a WITH b\" text,\n    PRIMARY KEY (id, \"a WITH b\")\n) WITH CLUSTERING ORDER BY (\"a WITH b\" DESC)\n    AND comment = 'one AND two WITH three'\n    AND compaction = {'class': 'X', 'y': 'AND z'}\n    AND default_time_to_live = 60;";
         assert_eq!(
-            portable(statement),
+            portable(TABLE, statement),
             "CREATE TABLE t (\n    id int,\n    \"a WITH b\" text,\n    PRIMARY KEY (id, \"a WITH b\")\n) WITH CLUSTERING ORDER BY (\"a WITH b\" DESC) AND comment = 'one AND two WITH three' AND default_time_to_live = 60"
         );
-        assert_eq!(portable("CREATE TYPE a (b int);"), "CREATE TYPE a (b int)");
+        assert_eq!(
+            portable(TYPE, "CREATE TYPE a (b int);"),
+            "CREATE TYPE a (b int)"
+        );
+        assert_eq!(
+            portable(INDEX, "CREATE INDEX i ON t(a) WITH comment = '' AND x = 1;"),
+            "CREATE INDEX i ON t(a)"
+        );
     }
 
     fn column(name: &str, place: Place) -> StoredColumn {
