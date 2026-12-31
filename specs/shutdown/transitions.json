@@ -1,0 +1,15 @@
+{
+  "states": ["Open", "Disconnecting", "Flushing", "Stopped"],
+  "events": ["Close", "Disconnected", "Flushed", "HistoryLost", "FlushFailed", "Discard"],
+  "transitions": [
+    ["Disconnecting", "Discard", "Stopped"],
+    ["Disconnecting", "Disconnected", "Flushing"],
+    ["Flushing", "Discard", "Stopped"],
+    ["Flushing", "FlushFailed", "Open"],
+    ["Flushing", "Flushed", "Stopped"],
+    ["Flushing", "HistoryLost", "Open"],
+    ["Open", "Close", "Disconnecting"],
+    ["Open", "Discard", "Stopped"],
+    ["Stopped", "Discard", "Stopped"]
+  ]
+}

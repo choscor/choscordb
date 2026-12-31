@@ -1,8 +1,9 @@
 use crate::{convert, ffi};
+use choscordb_core::ReviewedEdits;
 use choscordb_driver_api::{
-    GridCellExpression, GridEditColumn, GridEditDriver, GridEditError, GridEditPlan,
-    GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind, SetValueOutcome,
-    grid_edit_history, grid_editability, grid_set_value, plan_grid_edits, review_text,
+    ConnectionId, EditBatch, GridCellExpression, GridEditColumn, GridEditDriver, GridEditError,
+    GridEditPlan, GridEditRequest, GridEditRow, GridEditability, NosqlEngine, SetValueKind,
+    SetValueOutcome, grid_edit_history, grid_editability, grid_set_value, plan_grid_edits,
 };
 use choscordb_sql_language::{
     SqlDialect, nosql_editability, nosql_set_value, nosql_temporal_kind, plan_nosql_edits,
@@ -254,33 +255,48 @@ pub fn grid_editability_policy(source: ffi::GridEditRequestDto) -> ffi::GridEdit
     }
 }
 
-pub fn plan_grid_edits_policy(source: ffi::GridEditRequestDto) -> ffi::GridEditPlanDto {
-    match edit_plan(source) {
-        Ok((history, plan)) => ffi::GridEditPlanDto {
-            review: review_text(&plan),
-            history,
-            statements: plan
-                .statements
-                .into_iter()
-                .map(|planned| ffi::PlannedGridEditDto {
-                    statement: ffi::EditStatementDto {
-                        sql: planned.statement.sql,
-                        params: planned
-                            .statement
-                            .params
-                            .into_iter()
-                            .map(convert::cell)
-                            .collect(),
-                        has_expected_rows: planned.statement.expected_rows.is_some(),
-                        expected_rows: planned.statement.expected_rows.unwrap_or_default(),
-                    },
-                    parameter_types: planned.parameter_types,
-                })
-                .collect(),
+pub struct RustReviewedEdits(Result<ReviewedEdits, String>);
+
+impl RustReviewedEdits {
+    pub(crate) fn failed(error: String) -> Self {
+        Self(Err(error))
+    }
+
+    pub(crate) fn approved(
+        &self,
+        connection: ConnectionId,
+        revision: u64,
+    ) -> Result<(EditBatch, String), String> {
+        self.0
+            .as_ref()
+            .map_err(Clone::clone)?
+            .approved(connection, revision)
+            .map_err(|error| error.to_string())
+    }
+}
+
+pub fn review_grid_edits(
+    source: ffi::GridEditRequestDto,
+    connection: u64,
+    revision: u64,
+) -> Box<RustReviewedEdits> {
+    let reviewed = edit_plan(source)
+        .map(|(history, plan)| {
+            ReviewedEdits::new(plan, history, crate::unpack(connection), revision)
+        })
+        .map_err(|error| error.to_string());
+    Box::new(RustReviewedEdits(reviewed))
+}
+
+pub fn grid_edit_review(reviewed: &RustReviewedEdits) -> ffi::GridEditReviewDto {
+    match &reviewed.0 {
+        Ok(edits) => ffi::GridEditReviewDto {
+            text: edits.review_text(),
+            note: edits.note().into(),
             error: String::new(),
         },
-        Err(error) => ffi::GridEditPlanDto {
-            error: error.to_string(),
+        Err(error) => ffi::GridEditReviewDto {
+            error: error.clone(),
             ..Default::default()
         },
     }

@@ -282,7 +282,10 @@ class QueryWorkspace final : public QObject {
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
     void applyStagedEdits(EditsResolved done = {});
-    void applyEditPlan(const GridEditPlan& plan, quint64 connection);
+    void declineGridEdit();
+    void confirmReviewedEdits(const GridEditReview& review, const std::function<bool()>& current,
+                              quint64 connection, quint64 revision);
+    void applyReviewedEdits(const GridEditReview& review, quint64 connection, quint64 revision);
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);
     void loadResultPage(bool next);

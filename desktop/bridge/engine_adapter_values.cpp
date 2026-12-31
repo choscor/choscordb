@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <memory>
 #include <utility>
 
 namespace choscordb {
@@ -73,37 +74,13 @@ Cell gridCell(const CellDto& value) {
     }
 }
 }
-bool EngineAdapter::applyEditBatch(quint64 connection,
-                                   const std::vector<ReviewedEditStatement>& statements,
-                                   const EditHistoryRecord& history, quint64 token) {
-    rust::Vec<EditStatementDto> batch;
-    for (const auto& statement : statements) {
-        EditStatementDto dto;
-        dto.sql = toRust(statement.sql);
-        dto.has_expected_rows = statement.expectedRows.has_value();
-        dto.expected_rows = statement.expectedRows.value_or(0);
-        if (statement.params.size() != statement.paramKinds.size()) {
-            emit commandFailed(tr("The reviewed edit values changed before application."));
-            return false;
-        }
-        for (size_t i = 0; i < statement.params.size(); ++i) {
-            auto cell = bridge_detail::cellDto(statement.params[i]);
-            if (cell.kind == CellKindDto::InvalidUnicode || cell.kind == CellKindDto::Deferred ||
-                cell.kind == CellKindDto::DeferredFallback ||
-                cell.kind == CellKindDto::FallbackText || cell.kind == CellKindDto::Unavailable) {
-                emit commandFailed(tr("Deferred values cannot be bound to grid edits."));
-                return false;
-            }
-            cell.kind = static_cast<CellKindDto>(statement.paramKinds[i]);
-            dto.params.push_back(std::move(cell));
-        }
-        batch.push_back(std::move(dto));
-    }
-    auto reply = apply_edit_batch(*d_->engine, connection, std::move(batch), toRust(history.text),
-                                  toRust(history.profileId), token);
-    if (!reply.accepted)
-        emit commandFailed(fromRust(reply.error));
-    return reply.accepted;
+QString EngineAdapter::applyReviewedEdits(const GridEditReview& review, quint64 connection,
+                                          quint64 revision, const QString& profileId,
+                                          quint64 token) {
+    const auto profileBytes = profileId.toUtf8();
+    const auto reply = apply_reviewed_edits(*d_->engine, **review.edits, connection, revision,
+                                            utf8View(profileBytes), token);
+    return reply.accepted ? QString() : fromRust(reply.error);
 }
 GridEditEligibility EngineAdapter::gridEditability(const GridEditRequest& request) {
     const auto source = grid_editability_policy(gridRequestDto(request, true));
@@ -119,24 +96,12 @@ GridEditEligibility EngineAdapter::gridEditability(const GridEditRequest& reques
     result.reason = fromRust(source.reason);
     return result;
 }
-GridEditPlan EngineAdapter::planGridEdits(const GridEditRequest& request) {
-    auto source = plan_grid_edits_policy(gridRequestDto(request, false));
-    GridEditPlan result;
-    result.error = fromRust(source.error);
-    result.review = fromRust(source.review);
-    result.history = fromRust(source.history);
-    for (const auto& planned : source.statements) {
-        ReviewedEditStatement statement;
-        statement.sql = fromRust(planned.statement.sql);
-        if (planned.statement.has_expected_rows)
-            statement.expectedRows = planned.statement.expected_rows;
-        for (const auto& param : planned.statement.params) {
-            statement.params.push_back(gridCell(param));
-            statement.paramKinds.push_back(static_cast<CellKind>(param.kind));
-        }
-        result.statements.push_back(std::move(statement));
-    }
-    return result;
+GridEditReview EngineAdapter::reviewGridEdits(const GridEditRequest& request, quint64 connection,
+                                              quint64 revision) {
+    auto edits = std::make_shared<rust::Box<RustReviewedEdits>>(
+        review_grid_edits(gridRequestDto(request, false), connection, revision));
+    const auto review = grid_edit_review(**edits);
+    return {std::move(edits), fromRust(review.text), fromRust(review.note), fromRust(review.error)};
 }
 QList<CellFilterOption> EngineAdapter::quickFilterOptions(const QString& column,
                                                           const Cell& value) {
@@ -477,6 +442,7 @@ CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Edit);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Clean);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Pending);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Planning);
+CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Reviewing);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Applying);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Failed);
 CHOSCORDB_SAME_ENUMERATOR(EditPhase, EditPhaseDto, Unknown);
@@ -487,6 +453,7 @@ CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Edit);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Plan);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Planned);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, PlanFailed);
+CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Decline);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Apply);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, Applied);
 CHOSCORDB_SAME_ENUMERATOR(GridEditEvent, GridEditEventDto, ApplyFailed);

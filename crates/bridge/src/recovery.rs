@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit, submit_open};
 use choscordb_core::{WorkspaceTab, WorkspaceTabUpdate};
 pub fn workspace_tabs_save(
     engine: &mut BridgeEngine,
@@ -6,7 +6,7 @@ pub fn workspace_tabs_save(
     active_tab: u32,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let tabs = tabs
             .into_iter()
             .map(|tab| {
@@ -37,7 +37,7 @@ pub fn workspace_tabs_save(
     })
 }
 pub fn workspace_tabs_restore(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.workspace_tabs_restore(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -73,7 +73,7 @@ pub(crate) fn workspace_tab(tab: choscordb_core::WorkspaceTab) -> ffi::Workspace
     }
 }
 pub fn history_list(engine: &mut BridgeEngine, limit: u32, offset: u32, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_list(limit, offset, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -86,14 +86,14 @@ pub fn history_search(
     offset: u64,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_search(query.to_owned(), limit, offset, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
 }
 pub fn history_clear(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_clear(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -108,7 +108,7 @@ pub fn history_policy_default() -> ffi::HistoryPolicyDto {
     }
 }
 pub fn history_policy_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_policy_get(token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -119,7 +119,7 @@ pub fn history_policy_set(
     policy: ffi::HistoryPolicyDto,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.history_policy_set(
             choscordb_core::HistoryPolicy {
                 enabled: policy.enabled,
