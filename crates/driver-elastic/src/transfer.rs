@@ -53,6 +53,8 @@ struct Hit<'a> {
     sort: Option<&'a RawValue>,
 }
 
+const WITHOUT_VECTORS: &str = "exclude_vectors";
+
 #[derive(Clone)]
 pub(crate) struct Reading {
     view: String,
@@ -226,11 +228,18 @@ impl ElasticStore {
         Ok(indexes)
     }
 
+    async fn offers_whole_vectors(&mut self, index: &str) -> Result<bool> {
+        let path = format!("/{}/_search", elastic_path(index));
+        let probe = json!({ "size": 0, "_source": { WITHOUT_VECTORS: false } });
+        match self.ask(Method::POST, &path, &probe).await {
+            Ok(_) => Ok(true),
+            Err(error) if error.message.contains(WITHOUT_VECTORS) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn start(&mut self, index: &str) -> Result<Reading> {
-        let body = self.whole(index).await?;
-        let whole_vectors = body
-            .pointer("/settings/index/mapping/exclude_source_vectors")
-            .is_some();
+        let whole_vectors = self.offers_whole_vectors(index).await?;
         let path = format!("/{}/_pit?keep_alive={KEEP_ALIVE}", elastic_path(index));
         let opened = self.ask(Method::POST, &path, &Json::Null).await?;
         let view = opened
@@ -261,7 +270,7 @@ impl ElasticStore {
                 body.insert("search_after".into(), after);
             }
             if reading.whole_vectors {
-                body.insert("_source".into(), json!({ "exclude_vectors": false }));
+                body.insert("_source".into(), json!({ WITHOUT_VECTORS: false }));
             }
         }
         let path = "/_search?allow_partial_search_results=false";

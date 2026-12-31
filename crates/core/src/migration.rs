@@ -159,6 +159,9 @@ impl MigrationLimit {
             (Self::NotCopied, NosqlEngine::Elasticsearch) => {
                 "It does not copy data streams, templates, pipelines or permissions."
             }
+            (Self::NotCopied, NosqlEngine::Redis) => {
+                "It does not copy users or permissions. Streams, modules and hashes with fields that expire can need a target of the same product and version."
+            }
             (Self::NotCopied, _) => "It does not copy users or permissions.",
             (Self::Refused, NosqlEngine::Redis) => {
                 "It does not change a key that exists. If one key cannot be copied, the copy stops and removes the new keys."

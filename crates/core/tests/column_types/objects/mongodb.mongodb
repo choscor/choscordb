@@ -1,4 +1,4 @@
-db.createCollection('people', { collation: { locale: 'vi', strength: 2 }, validator: { $jsonSchema: { required: ['name'], properties: { name: { bsonType: 'string' } } } }, validationLevel: 'moderate' })
+db.createCollection('people', { collation: { locale: 'vi', strength: 2 }, validator: { $jsonSchema: { required: ['name'], properties: { name: { bsonType: 'string' } } } }, validationLevel: 'moderate', validationAction: 'error' })
 GO
 db.people.insertMany([{ _id: 1, name: 'An', at: ISODate('2024-01-01T00:00:00Z'), place: [105.8, 21.0] }, { _id: 2, name: 'Bình', tags: ['a', 'b'] }, { _id: { a: 1, b: 2 }, name: 'Chi', 'odd.field': 1 }])
 GO

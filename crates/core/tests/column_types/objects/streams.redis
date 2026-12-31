@@ -1,0 +1,7 @@
+XADD shop:events 1-1 kind made
+GO
+XADD shop:events 2-1 kind sold
+GO
+XGROUP CREATE shop:events readers 0
+GO
+XREADGROUP GROUP readers an COUNT 1 STREAMS shop:events >

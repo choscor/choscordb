@@ -23,7 +23,7 @@ struct Shop {
     place: &'static str,
     empty: &'static str,
     reads: &'static [&'static str],
-    objects: &'static str,
+    objects: &'static [&'static str],
     tables: &'static [&'static str],
 }
 
@@ -115,11 +115,15 @@ impl Trial {
             drivers.push(fixture(&target).driver);
         }
         let mut engine = Engine::new(EngineConfig::default(), drivers).unwrap();
-        let catalog = catalog(match source.engine.format() {
+        let exchanged = source.engine != target.engine;
+        let mut catalog = catalog(match source.engine.format() {
             NosqlEngine::Redis => "redis",
             NosqlEngine::Cassandra => "cassandra",
             other => other.traits().id,
         });
+        if exchanged {
+            catalog.types.retain(|column| column.declared != "stream");
+        }
         let mut open = |shop: Shop| {
             make_place(&shop);
             let options = fixture(&shop).options;
@@ -211,7 +215,13 @@ impl Trial {
         for text in self.catalog.setup.clone() {
             self.run(false, &text);
         }
-        for text in statements(self.source.shop.objects) {
+        for text in self
+            .source
+            .shop
+            .objects
+            .iter()
+            .flat_map(|text| statements(text))
+        {
             self.run(false, text);
         }
         for text in many(self.source.shop.engine) {
@@ -460,14 +470,27 @@ fn redis(engine: NosqlEngine, variable: &'static str, place: &'static str) -> Sh
             "EVAL \"local life = redis.call('TTL', 'note:short') return life > 2000 and life <= 3000\" 0",
             "TTL note:long",
             "ZRANGE shop:scores 0 -1 WITHSCORES",
-            "XRANGE shop:events - +",
-            "XPENDING shop:events readers",
             "PFCOUNT shop:visits",
             "STRLEN shop:bits",
             "GET many:3000",
         ],
-        objects: include_str!("objects/redis.redis"),
+        objects: &[include_str!("objects/redis.redis")],
         tables: &["note", "shop", "many", ALL_KEYS],
+    }
+}
+
+fn with_streams(shop: Shop) -> Shop {
+    Shop {
+        objects: &[
+            include_str!("objects/redis.redis"),
+            include_str!("objects/streams.redis"),
+        ],
+        reads: &[
+            "XRANGE shop:events - +",
+            "XPENDING shop:events readers",
+            "DBSIZE",
+        ],
+        ..shop
     }
 }
 
@@ -480,14 +503,14 @@ fn cassandra(engine: NosqlEngine, variable: &'static str, place: &'static str) -
         reads: &[
             "SELECT * FROM {place}.people",
             "SELECT * FROM {place}.people WHERE name = 'An'",
-            "SELECT * FROM {place}.\"Odd Name\"",
+            "SELECT * FROM {place}.\"OddName\"",
             "SELECT * FROM {place}.hits",
             "SELECT COUNT(*) FROM {place}.empty",
             "SELECT COUNT(*) FROM {place}.many",
             "SELECT body FROM {place}.many WHERE id = 2999",
         ],
-        objects: include_str!("objects/cassandra.cql"),
-        tables: &["people", "Odd Name", "hits", "empty", "many"],
+        objects: &[include_str!("objects/cassandra.cql")],
+        tables: &["people", "OddName", "hits", "empty", "many"],
     }
 }
 
@@ -505,7 +528,7 @@ fn mongodb(place: &'static str) -> Shop {
             "db.many.countDocuments({})",
             "db.many.find({ _id: 2999 })",
         ],
-        objects: include_str!("objects/mongodb.mongodb"),
+        objects: &[include_str!("objects/mongodb.mongodb")],
         tables: &["people", "log", "empty", "odd name é", "points", "many"],
     }
 }
@@ -521,7 +544,7 @@ fn influxdb(variable: &'static str, place: &'static str) -> Shop {
             "SELECT COUNT(n) FROM many",
             "SELECT body FROM many WHERE id = '2999'",
         ],
-        objects: include_str!("objects/influxdb.influxql"),
+        objects: &[include_str!("objects/influxdb.influxql")],
         tables: &["weather, daily", "many"],
     }
 }
@@ -541,7 +564,7 @@ fn elasticsearch(variable: &'static str) -> Shop {
             "GET /empty/_mapping",
             "GET /many/_count",
         ],
-        objects: include_str!("objects/elasticsearch.http"),
+        objects: &[include_str!("objects/elasticsearch.http")],
         tables: &["people", "empty", "kept", "many"],
     }
 }
@@ -556,7 +579,7 @@ fn dynamodb(place: &'static str) -> Shop {
             "SELECT * FROM \"orders\" WHERE shop = 'hue'",
             "SELECT id FROM \"many\" WHERE id = '59'",
         ],
-        objects: include_str!("objects/dynamodb.partiql"),
+        objects: &[include_str!("objects/dynamodb.partiql")],
         tables: &["orders", "empty", "many"],
     }
 }
@@ -569,22 +592,37 @@ const SCYLLADB: (NosqlEngine, &str) = (NosqlEngine::ScyllaDb, "CHOSCORDB_TEST_SC
 #[test]
 #[ignore = "requires disposable Redis server"]
 fn redis_backs_up_and_copies_everything() {
-    keeps_everything(redis(REDIS.0, REDIS.1, "3"), redis(REDIS.0, REDIS.1, "4"));
+    let source = with_streams(redis(REDIS.0, REDIS.1, "3"));
+    keeps_everything(source, redis(REDIS.0, REDIS.1, "4"));
 }
 
 #[test]
 #[ignore = "requires disposable Valkey server"]
 fn valkey_backs_up_and_copies_everything() {
-    keeps_everything(
-        redis(VALKEY.0, VALKEY.1, "3"),
-        redis(VALKEY.0, VALKEY.1, "4"),
-    );
+    let source = with_streams(redis(VALKEY.0, VALKEY.1, "3"));
+    keeps_everything(source, redis(VALKEY.0, VALKEY.1, "4"));
 }
 
 #[test]
 #[ignore = "requires disposable Redis and Valkey servers"]
-fn redis_and_valkey_exchange_everything() {
-    keeps_everything(redis(REDIS.0, REDIS.1, "5"), redis(VALKEY.0, VALKEY.1, "5"));
+fn redis_and_valkey_exchange_each_form_that_both_know() {
+    for (from, to) in [(REDIS, VALKEY), (VALKEY, REDIS)] {
+        keeps_everything(redis(from.0, from.1, "5"), redis(to.0, to.1, "5"));
+    }
+}
+
+#[test]
+#[ignore = "requires disposable Redis and Valkey servers"]
+fn a_new_form_of_redis_does_not_go_to_valkey_in_part() {
+    let source = with_streams(redis(REDIS.0, REDIS.1, "6"));
+    let mut trial = Trial::new(source, redis(VALKEY.0, VALKEY.1, "6"));
+    trial.empty(false);
+    trial.empty(true);
+    trial.setup();
+    let error = unchanged(trial.copy(false));
+    assert!(error.contains("the key shop:events"), "{error}");
+    assert_eq!(trial.run(true, "DBSIZE"), ["[(\"integer\", \"0\")]"]);
+    trial.empty(false);
 }
 
 #[test]

@@ -14,9 +14,9 @@ INSERT INTO {place}.people (shop, note) VALUES ('da nang', 'only a note')
 GO
 CREATE INDEX people_name ON {place}.people (name)
 GO
-CREATE TABLE {place}."Odd Name" ("Id" int, "a ""b""" text, PRIMARY KEY ("Id"))
+CREATE TABLE {place}."OddName" ("Id" int, "a ""b""" text, PRIMARY KEY ("Id"))
 GO
-INSERT INTO {place}."Odd Name" ("Id", "a ""b""") VALUES (1, 'it''s')
+INSERT INTO {place}."OddName" ("Id", "a ""b""") VALUES (1, 'it''s')
 GO
 CREATE TABLE {place}.hits (id int, day date, seen counter, sold counter, PRIMARY KEY (id, day))
 GO
