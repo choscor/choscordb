@@ -1,8 +1,10 @@
 mod actor;
 mod catalog;
+mod client_tools;
 mod csv_fields;
 mod data_directory;
 mod data_file;
+pub use client_tools::ToolLocations;
 pub use data_directory::{
     DATA_DIRECTORY_OVERRIDE, DataDirectory, DataDirectoryError, resolve_data_directory,
 };

@@ -6,7 +6,7 @@ use crate::profiles::ProfileBackup;
 use crate::{
     BACKUP_OUTPUT_TRUNCATED, BackupDirection, BackupFamily, BackupPlan, BackupRequest,
     BackupTarget, ExportId, MAX_BACKUP_LINE_BYTES, MAX_BACKUP_OUTPUT_LINES, ToolCommand,
-    backup_next_step, backup_output_line, kept_copy, plan_backup,
+    ToolLocations, backup_next_step, backup_output_line, kept_copy, plan_backup,
 };
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -106,6 +106,13 @@ fn tool_error(name: &str, state: &str, error: std::io::Error) -> DriverError {
             choscordb_driver_api::disk_failure(&error)
         ),
     )
+}
+
+fn tool_folders(target: &BackupTarget) -> Vec<PathBuf> {
+    let path = std::env::var_os("PATH");
+    target.family().map_or_else(Vec::new, |family| {
+        ToolLocations::for_system().folders(family, path.as_deref())
+    })
 }
 
 fn start_tool(command: &ToolCommand) -> Result<tokio::process::Child> {
@@ -253,9 +260,8 @@ fn publish(family: BackupFamily, staged: &Path, file: &Path) -> Result<()> {
 
 impl Work<'_, '_> {
     async fn run_plan(&mut self, request: &BackupRequest) -> Result<()> {
-        let path = std::env::var_os("PATH");
         let direction = request.direction;
-        match plan_backup(self.target, request, path.as_deref())? {
+        match plan_backup(self.target, request, &tool_folders(self.target))? {
             BackupPlan::SqliteVacuum { sql } => {
                 self.output.line(sql.clone()).await;
                 super::sql_file::execute(self.connection, &sql, self.stops)
@@ -484,15 +490,16 @@ async fn run_request(
         None => session,
     };
     let Some(family) = target.family() else {
-        return plan_backup(target, &request, None).map(|_| (None, Vec::new()));
+        return plan_backup(target, &request, &[]).map(|_| (None, Vec::new()));
     };
-    let path = std::env::var_os("PATH");
-    plan_backup(target, &request, path.as_deref()).map_err(|error| match request.direction {
-        BackupDirection::Backup => with_note(
-            error,
-            BackupPhase::Unchanged.failure_note(request.direction),
-        ),
-        BackupDirection::Restore => error,
+    plan_backup(target, &request, &tool_folders(target)).map_err(|error| {
+        match request.direction {
+            BackupDirection::Backup => with_note(
+                error,
+                BackupPhase::Unchanged.failure_note(request.direction),
+            ),
+            BackupDirection::Restore => error,
+        }
     })?;
     let mut work = Work {
         connection,
