@@ -1,0 +1,35 @@
+db.createCollection('people', { collation: { locale: 'vi', strength: 2 }, validator: { $jsonSchema: { required: ['name'], properties: { name: { bsonType: 'string' } } } }, validationLevel: 'moderate' })
+GO
+db.people.insertMany([{ _id: 1, name: 'An', at: ISODate('2024-01-01T00:00:00Z'), place: [105.8, 21.0] }, { _id: 2, name: 'Bình', tags: ['a', 'b'] }, { _id: { a: 1, b: 2 }, name: 'Chi', 'odd.field': 1 }])
+GO
+db.runCommand({ insert: 'people', documents: [{ _id: 9, title: 'no name' }], bypassDocumentValidation: true })
+GO
+db.people.createIndex({ name: 1 }, { unique: true, partialFilterExpression: { name: { $type: 'string' } } })
+GO
+db.people.createIndex({ at: 1 }, { expireAfterSeconds: 2000000000 })
+GO
+db.people.createIndex({ name: 'text' }, { default_language: 'none', collation: { locale: 'simple' } })
+GO
+db.people.createIndex({ place: '2dsphere' })
+GO
+db.people.createIndex({ 'tags.$**': 1 })
+GO
+db.people.createIndex({ tags: 1 }, { hidden: true, sparse: true })
+GO
+db.createCollection('log', { capped: true, size: 4096, max: 3 })
+GO
+db.log.insertMany([{ _id: 3 }, { _id: 1 }, { _id: 2 }])
+GO
+db.createCollection('empty')
+GO
+db.createCollection('odd name é')
+GO
+db.runCommand({ insert: 'odd name é', documents: [{ _id: 1, v: 1 }] })
+GO
+db.createCollection('points', { timeseries: { timeField: 't', metaField: 'm', granularity: 'minutes' } })
+GO
+db.points.insertMany([{ _id: 1, t: ISODate('2024-01-01T00:00:00Z'), m: 'a', v: 1 }, { _id: 2, t: ISODate('2024-01-02T00:00:00Z'), m: 'b', v: 2 }])
+GO
+db.createView('names', 'people', [{ $match: { name: { $exists: true } } }, { $project: { name: 1 } }], { collation: { locale: 'vi', strength: 2 } })
+GO
+db.createView('all_names', 'names', [{ $sort: { name: 1 } }], { collation: { locale: 'vi', strength: 2 } })

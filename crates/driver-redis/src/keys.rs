@@ -10,13 +10,13 @@ use choscordb_nosql::{
 };
 use std::collections::BTreeMap;
 
-const ALL_KEYS: &str = "*";
+pub(crate) const ALL_KEYS: &str = "*";
 const SAMPLED_KEYS: usize = 10_000;
-const SCAN_COUNT: usize = 1000;
+pub(crate) const SCAN_COUNT: usize = 1000;
 const SHOWN_ITEMS: usize = 1000;
 const SHOWN_BYTES: usize = 1024 * 1024;
-const NO_EXPIRY: i64 = -1;
-const NO_KEY: i64 = -2;
+pub(crate) const NO_EXPIRY: i64 = -1;
+pub(crate) const NO_KEY: i64 = -2;
 
 fn escaped(prefix: &str) -> String {
     let mut pattern = String::new();
@@ -120,7 +120,7 @@ struct Found {
 }
 
 impl<F: Flavor> RedisStore<F> {
-    async fn scan(
+    pub(crate) async fn scan(
         &mut self,
         pattern: &str,
         cursor: Option<Vec<u8>>,

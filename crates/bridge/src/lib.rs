@@ -85,7 +85,9 @@ pub use data_search::{
     data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
     start_data_search,
 };
-pub use migration::{migration_copies, migration_error, migration_limits, start_migration};
+pub use migration::{
+    migration_blocked, migration_copies, migration_error, migration_form, start_migration,
+};
 pub use sql_file::{run_sql_file, sql_file_modes};
 pub use structure_edit::{
     apply_structure, edit_structure_grid, structure_change_kinds, structure_grid, structure_plan,
@@ -234,6 +236,7 @@ pub use update::{
         diagnostics_warning,
         grid_row_insert_error_policy,
         initialization_error,
+        migration_blocked,
         migration_error,
         object_action_unavailable_reason,
         object_script_unavailable_reason,
@@ -631,6 +634,13 @@ pub mod ffi {
         code: String,
         label: String,
         default_on: bool,
+    }
+    #[derive(Default)]
+    struct MigrationFormDto {
+        one: String,
+        many: String,
+        label: String,
+        limits: Vec<String>,
     }
     #[derive(Default)]
     struct BackupFormDto {
@@ -3532,7 +3542,8 @@ pub mod ffi {
         ) -> ClosingQuestionDto;
         fn trigger_script_kinds() -> Vec<TriggerScriptKindDto>;
         fn trigger_script(request: &TriggerScriptDto) -> SqlPlanDto;
-        fn migration_limits() -> Vec<String>;
+        fn migration_form(source: &str) -> MigrationFormDto;
+        fn migration_blocked(source: &str, target: &str) -> String;
         fn migration_copies(object: &TableExportObjectDto) -> bool;
         fn migration_error(tables: &[TableExportObjectDto]) -> String;
         fn start_migration(

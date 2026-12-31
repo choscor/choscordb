@@ -1,6 +1,6 @@
 use super::*;
+use crate::backup::ScriptProduct;
 use crate::backup_machine::{BackupEvent, BackupJob, BackupPhase, step};
-use crate::migration::plan::Product;
 use crate::operation::{Stops, session_lost};
 use crate::profiles::ProfileBackup;
 use crate::{
@@ -269,7 +269,7 @@ impl Work<'_, '_> {
         }
     }
 
-    fn product(&self) -> Result<Product> {
+    fn product(&self) -> Result<ScriptProduct> {
         self.family.script_product().ok_or_else(|| {
             DriverError::new(
                 ErrorKind::Internal,
@@ -301,9 +301,9 @@ impl Work<'_, '_> {
         let restored = script_restore::run(script_restore::Restore {
             connection: &mut *self.connection,
             product,
-            request,
+            origin: script_restore::Origin::File(request),
             stops: self.stops,
-            output: self.output,
+            report: self.output,
         })
         .await;
         self.restored = Some(restored.event);

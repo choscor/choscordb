@@ -514,6 +514,18 @@ pub trait Connection: Send {
     async fn backup_script(&mut self) -> Result<BackupScript> {
         BackupScript::unsupported()
     }
+    async fn copy_script(&mut self, _objects: &[ObjectId]) -> Result<BackupScript> {
+        BackupScript::unsupported()
+    }
+    async fn read_records(&mut self, _source: &str, _after: Option<String>) -> Result<RecordChunk> {
+        BackupScript::unsupported()
+    }
+    async fn backup_step(&mut self, _step: &str) -> Result<Option<String>> {
+        BackupScript::unsupported()
+    }
+    async fn keep_restored(&mut self) -> Result<()> {
+        Ok(())
+    }
     async fn commit(&mut self) -> Result<()>;
     async fn rollback(&mut self) -> Result<()>;
     async fn close(&mut self) -> Result<()>;

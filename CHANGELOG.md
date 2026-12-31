@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - You can now copy tables, with their rows, primary keys and foreign keys, into another open database of any supported type. Right-click a table or a list of tables in the sidebar. If the copy fails or you stop it, ChoscorDB removes the tables that it made and does not change the other tables. A list shows each difference between the two databases.
+- You can now back up and restore MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB from the Database menu. The backup keeps the exact stored values, their types and indexes, and the time that a value has left before it expires. A restore only adds new data. If it fails or you stop it, ChoscorDB removes what it added.
+- You can now copy collections, keys, tables, measurements and indices between two connections of the same NoSQL database, between Redis and Valkey, and between Cassandra and ScyllaDB. When a copy is not possible, the dialog says why.
 - Fixed ClickHouse connections that ran statements in the default database of the user, not in the database that you chose.
 - When PostgreSQL requires a password that the connection does not have, the error now says so.
 - Suggestions in the SQL editor now understand the query. After an alias such as `c.`, they list only the columns of that table. After `JOIN` and `ON`, they write the join condition from the foreign keys.

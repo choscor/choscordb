@@ -14,7 +14,7 @@ const ALL_OR_NONE: &str = "has all of the backup or none of it.";
 const NO_FILE: &str = "No backup file was written.";
 const LEFT: &str = "drop them: ";
 const USER_TABLE: &str = "customers";
-const PRODUCTS: [&str; 3] = ["oracle", "sqlserver", "clickhouse"];
+const PRODUCTS: [&str; 5] = ["oracle", "sqlserver", "clickhouse", "mongodb", "influxdb"];
 const FAULTS: [Fault; 5] = [
     Fault::Refused,
     Fault::LostBefore,
@@ -52,7 +52,11 @@ fn options(id: &str) -> ConnectionOptions {
         "sqlserver" => options!(SqlServer {
             database: "SHOP".into()
         }),
-        _ => options!(ClickHouse {
+        "clickhouse" => options!(ClickHouse {
+            database: "SHOP".into()
+        }),
+        id => options!(Nosql {
+            engine: NosqlEngine::from_id(id).unwrap(),
             database: "SHOP".into()
         }),
     }
@@ -281,6 +285,9 @@ fn a_restore_gives_back_each_object_and_row() {
             "The database already has people. Rename or drop it, or restore into an empty database. The database did not change."
         );
         assert_eq!(trial.state().0, whole(), "{id}");
+        if NosqlEngine::from_id(id).is_some() {
+            continue;
+        }
         trial.set(before(), Vec::new());
         trial.restore(&["tables_only"]).unwrap();
         let tables = trial.state().0;
@@ -384,6 +391,22 @@ fn a_backup_goes_only_to_the_same_product_and_place() {
     assert_eq!(
         error.message,
         "This backup is from Oracle. Choose a connection of the same product. The database did not change."
+    );
+    let mut redis = Trial::new("redis");
+    redis.backup(&[]).unwrap();
+    let mut valkey = Trial::new("valkey");
+    valkey.set(before(), Vec::new());
+    valkey
+        .start(BackupDirection::Restore, &redis.file(), &[])
+        .unwrap();
+    assert_eq!(valkey.state().0, whole());
+    let mut mongodb = Trial::new("mongodb");
+    let error = mongodb
+        .start(BackupDirection::Restore, &redis.file(), &[])
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "This backup is from Redis. Choose a connection of the same product. The database did not change."
     );
     other.set(whole(), Vec::new());
     other.server.lock().unwrap().script = Some(BackupScript {

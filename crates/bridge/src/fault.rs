@@ -142,6 +142,7 @@ reports_the_fault!(
     ffi::HistoryPolicyDto,
     ffi::HistoryPreviewDto,
     ffi::MemoryUsageDto,
+    ffi::MigrationFormDto,
     ffi::NavigatorSearchBudgetDto,
     ffi::ObjectDisplayDto,
     ffi::ObjectKindTraitsDto,

@@ -39,5 +39,5 @@ jobs:
           mongosh --quiet -u choscor -p Choscordb_test1 --eval "db.runCommand({ ping: 1 })"; do sleep 1; done'
       - name: Run MongoDB driver integration tests
         run: cargo test -p choscordb-driver-mongodb --locked -- --include-ignored --test-threads=1
-      - name: Show each MongoDB value type
-        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mongodb_shows
+      - name: Show, back up and copy each MongoDB value type
+        run: cargo test -p choscordb-core --test column_types --locked -- --include-ignored mongodb_shows mongodb_backs

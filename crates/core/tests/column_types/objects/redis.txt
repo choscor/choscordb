@@ -1,0 +1,21 @@
+SET note:long "a value that stays"
+GO
+SET note:short soon EX 3000
+GO
+SET "odd name\x00\xff:1" binary
+GO
+HSET shop:people an 1 binh 2
+GO
+ZADD shop:scores 1.5 an -2 binh inf chi
+GO
+XADD shop:events 1-1 kind made
+GO
+XADD shop:events 2-1 kind sold
+GO
+XGROUP CREATE shop:events readers 0
+GO
+XREADGROUP GROUP readers an COUNT 1 STREAMS shop:events >
+GO
+PFADD shop:visits a b c
+GO
+SETBIT shop:bits 1000000 1

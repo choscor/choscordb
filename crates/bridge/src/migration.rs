@@ -1,5 +1,6 @@
 use crate::{BridgeEngine, ffi, pack, submit, table_export::export_object, unpack};
 use choscordb_core::{MigrationLimit, MigrationRequest};
+use choscordb_driver_api::Dataset;
 
 fn request(tables: &[ffi::TableExportObjectDto]) -> MigrationRequest {
     MigrationRequest {
@@ -7,11 +8,21 @@ fn request(tables: &[ffi::TableExportObjectDto]) -> MigrationRequest {
     }
 }
 
-pub fn migration_limits() -> Vec<String> {
-    MigrationLimit::ALL
-        .iter()
-        .map(|limit| limit.text().into())
-        .collect()
+pub fn migration_form(source: &str) -> ffi::MigrationFormDto {
+    let dataset = Dataset::of(source);
+    ffi::MigrationFormDto {
+        one: dataset.one.into(),
+        many: dataset.many.into(),
+        label: dataset.label.into(),
+        limits: MigrationLimit::ALL
+            .iter()
+            .map(|limit| limit.text(source).into())
+            .collect(),
+    }
+}
+
+pub fn migration_blocked(source: &str, target: &str) -> String {
+    MigrationRequest::blocked(source, target).unwrap_or_default()
 }
 
 pub fn migration_copies(object: &ffi::TableExportObjectDto) -> bool {

@@ -3,7 +3,7 @@ use super::migration_session::{
     SavedSession, cell_text, check_character_set, check_no_transaction, first_row,
 };
 use super::migration_source::CANCELLED;
-use super::new_objects::{CopySteps, NewObjects, perform};
+use super::new_objects::{CopySteps, NewObjects, copy_failure, perform};
 use super::*;
 use crate::ExportId;
 use crate::migration::SourceMessage;
@@ -14,7 +14,7 @@ use crate::operation::{Stops, connection_closing, session_lost};
 use std::collections::BTreeMap;
 use tokio::sync::mpsc::Receiver;
 
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+pub(super) const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 pub(super) type SourceReceiver = Receiver<Result<SourceMessage>>;
 
@@ -22,14 +22,14 @@ fn refused(message: impl Into<String>) -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, message)
 }
 
-fn source_stopped() -> DriverError {
+pub(super) fn source_stopped() -> DriverError {
     DriverError::new(
         ErrorKind::Io,
         "The source connection stopped before it sent all rows.",
     )
 }
 
-fn from_source(error: DriverError) -> DriverError {
+pub(super) fn from_source(error: DriverError) -> DriverError {
     let kind = if session_lost(&error) {
         ErrorKind::Io
     } else {
@@ -267,33 +267,6 @@ impl Target<'_> {
         self.objects.commit(self.connection, self.stops).await
     }
 
-    fn explained(
-        &self,
-        phase: MigrationPhase,
-        error: DriverError,
-        undo: Option<&DriverError>,
-    ) -> DriverError {
-        let note = match phase {
-            MigrationPhase::Partial => self
-                .objects
-                .explained_leftover(undo, ("tables", "the target database")),
-            MigrationPhase::Unknown => {
-                " The target database has all of the new tables or none of them.".to_owned()
-            }
-            _ => " The target database did not change.".to_owned(),
-        };
-        let kind = match (phase, error.kind) {
-            (MigrationPhase::Partial, ErrorKind::Cancelled) => ErrorKind::Query,
-            (MigrationPhase::Unknown, _) => ErrorKind::OutcomeUnknown,
-            (_, kind) => kind,
-        };
-        DriverError {
-            message: format!("{}{note}", error.message),
-            kind,
-            ..error
-        }
-    }
-
     fn notes(&self) -> Vec<String> {
         let emptied = self
             .emptied
@@ -343,21 +316,21 @@ pub(super) async fn run(
         events,
         messages: Some(messages),
         plan: MigrationPlan::default(),
-        objects: NewObjects::new(product.driver),
+        objects: NewObjects::new(Some(product.driver)),
         sent: Vec::new(),
         emptied: BTreeMap::new(),
         saved: None,
         reported: None,
     };
     let safety = target.objects.safety();
-    let ended = perform(safety, &mut target).await;
+    let mut ended = perform(safety, &mut target).await;
     target.messages = None;
     let restored = match target.saved.take() {
         Some(saved) => stops.until_closed(saved.restore(target.connection)).await,
         None => Ok(()),
     };
     let lost = ended.lost() || restored.is_err();
-    let event = match ended.failure {
+    let event = match ended.failure.take() {
         None => Event::MigrationFinished {
             run,
             tables: target.plan.tables.len() as u64,
@@ -366,7 +339,7 @@ pub(super) async fn run(
         },
         Some(error) => Event::MigrationFailed {
             run,
-            error: target.explained(ended.phase, error, ended.undo_failure.as_ref()),
+            error: copy_failure(&ended, error, (&target.objects, "tables")),
         },
     };
     send(events, event).await;
