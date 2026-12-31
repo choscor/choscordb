@@ -20,7 +20,7 @@
 
 namespace choscordb {
 namespace {
-const QString reconnectChoice = QStringLiteral("reconnect");
+constexpr QLatin1StringView reconnectChoice("reconnect");
 }
 QueryWorkspace* MainWindow::currentGridWorkspace() const {
     if (!editors_)
@@ -202,7 +202,7 @@ void MainWindow::renderConnectionPicker() {
         rows.append({tr("Connection"),
                      tr("Reconnect to %1").arg(lost),
                      {},
-                     reconnectChoice,
+                     QString(reconnectChoice),
                      design::Icon::Refresh});
     for (const auto& connection : live)
         if (filter.matches(connection.label))

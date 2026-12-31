@@ -22,7 +22,7 @@ QString copyScope(const ResultTableModel& model, const QModelIndexList& indexes,
     auto snapshot = model.copySnapshot(selection, scope, resolved);
     if (!snapshot)
         return {};
-    auto evaluated = choscordb::renderCopy(std::move(*snapshot));
+    auto evaluated = choscordb::renderCopy(*snapshot);
     if (error)
         *error = evaluated.error;
     return evaluated.text;
@@ -45,7 +45,7 @@ evaluateJson(const ResultTableModel& model, ResultTableModel::JsonViewScope scop
              QString* error = nullptr) {
     ResultTableModel::JsonViewEvaluation evaluation;
     if (auto snapshot = model.jsonViewSnapshot(scope, row, column, resolved))
-        evaluation = choscordb::renderJsonView(std::move(*snapshot));
+        evaluation = choscordb::renderJsonView(*snapshot);
     else
         evaluation.error = QStringLiteral("This result is no longer available.");
     if (json)
@@ -190,8 +190,8 @@ class ResultModelTest : public QObject {
         auto snapshot = model.jsonViewSnapshot(ResultTableModel::JsonViewScope::Row, 0, 0);
         QVERIFY(snapshot.has_value());
         QVERIFY(model.setPage({column("payload", "json")}, {{QString("{\"new\":2}")}}, 0));
-        auto task = std::async(std::launch::async, [value = std::move(*snapshot)]() mutable {
-            return choscordb::renderJsonView(std::move(value));
+        auto task = std::async(std::launch::async, [value = std::move(*snapshot)] {
+            return choscordb::renderJsonView(value);
         });
         const auto rendered = task.get();
         QCOMPARE(rendered.state, ResultTableModel::JsonViewState::Ready);
