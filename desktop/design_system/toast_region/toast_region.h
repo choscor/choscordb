@@ -79,11 +79,11 @@ class ToastRegion final : public QLabel {
     void openDetails();
     QPointer<QWidget> overlayHost_;
     QTimer* timer_;
-    QLabel* icon_;
-    design::Spinner* spinner_;
-    design::Button* dismiss_;
-    design::Button* action_;
-    QToolButton* details_;
+    QLabel* icon_ = nullptr;
+    design::Spinner* spinner_ = nullptr;
+    design::Button* dismiss_ = nullptr;
+    design::Button* action_ = nullptr;
+    QToolButton* details_ = nullptr;
     QPointer<QDialog> detailsDialog_;
     QPointer<QDialog> avoidedDialog_;
     QPointer<QDialog> noticeDialog_;
@@ -92,7 +92,7 @@ class ToastRegion final : public QLabel {
     QString fullBody_;
     QString fullContent_;
     QColor bodyColor_;
-    QProgressBar* progress_;
+    QProgressBar* progress_ = nullptr;
     QVariantAnimation* fade_;
     bool dismissing_ = false;
     bool pinned_ = false;

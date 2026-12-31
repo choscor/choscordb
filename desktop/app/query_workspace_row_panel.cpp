@@ -34,7 +34,7 @@ void QueryWorkspace::setupCellView(QTableView& view) {
             [this, &view](const QPoint& point) { showCellMenu(view, point); });
 }
 void QueryWorkspace::setupRowPanel() {
-    auto* panel = widgets_.rowPanel;
+    auto* panel = widgets_.rowPanel.data();
     if (!panel)
         return;
     auto* grid = widgets_.grid;
@@ -96,7 +96,7 @@ void QueryWorkspace::restorePanelRow() {
         widgets_.grid->setCurrentIndex(model_->index(*row, panelRow_->column));
 }
 void QueryWorkspace::toggleRowPanel() {
-    auto* panel = widgets_.rowPanel;
+    auto* panel = widgets_.rowPanel.data();
     auto* grid = widgets_.grid;
     if (panel->isOpen()) {
         const auto* focus = QApplication::focusWidget();
@@ -113,7 +113,7 @@ void QueryWorkspace::toggleRowPanel() {
     syncRowPanelAction();
 }
 void QueryWorkspace::syncRowPanelAction() {
-    const auto* panel = widgets_.rowPanel;
+    const auto* panel = widgets_.rowPanel.data();
     const bool open = panel && panel->isOpen();
     const bool enabled = panel && (open || model_->columnCount() > 0);
     if (relatedSync_)
