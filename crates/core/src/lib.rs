@@ -30,8 +30,9 @@ mod metadata_cache;
 mod saved_sql;
 pub use document_io::{
     DocumentIoError, MAX_SQL_DOCUMENT_BYTES, document_path_exists, ensure_saved_sql_directory,
-    read_cell_file, read_saved_sql_document, read_sql_document, saved_sql_document_identity,
-    saved_sql_root, write_cell_file, write_sql_document,
+    open_saved_sql_document, open_sql_document, read_cell_file, read_saved_sql_document,
+    read_sql_document, saved_sql_document_identity, saved_sql_root, write_cell_file,
+    write_sql_document,
 };
 pub use saved_sql::{
     MAX_SAVED_SQL_DOCUMENTS, MAX_SAVED_SQL_SCAN_ENTRIES, MAX_SNIPPET_FILE_BYTES,
@@ -53,9 +54,10 @@ mod result_export;
 mod table_export;
 mod table_import;
 pub use object_action::{
-    ObjectAction, ObjectActionStatement, ObjectScript, ObjectScriptText, SCRIPT_SELECT_ROWS,
-    TruncateTraits, clone_object_name, object_action_availability, object_display_identity,
-    object_script, object_script_availability, prepare_object_action, truncate_traits,
+    ObjectAction, ObjectActionGate, ObjectActionRefusal, ObjectActionStatement, ObjectScript,
+    ObjectScriptText, SCRIPT_SELECT_ROWS, TruncateTraits, clone_object_name,
+    object_action_availability, object_action_refusal, object_display_identity, object_script,
+    object_script_availability, prepare_object_action, truncate_traits,
 };
 pub use result_export::{
     RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
@@ -78,6 +80,8 @@ mod database_action;
 pub use database_action::{
     DatabaseActionFields, DatabaseActionKind, DatabaseActionRequest, plan_database_action,
 };
+pub mod appearance_session;
+pub mod graph_report;
 mod schema_graph_layout;
 pub use schema_graph_layout::{GraphCell, schema_graph_layout};
 mod closing_question;
@@ -118,7 +122,8 @@ mod sql_file;
 pub mod sql_file_machine;
 pub use sql_file::{
     MAX_SQL_FILE_ERRORS, MAX_SQL_FILE_STATEMENT_BYTES, SQL_FILE_PROGRESS_STATEMENTS,
-    SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileRun, SqlFileSplitter, SqlFileStatement,
+    SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileReport, SqlFileRun, SqlFileSplitter,
+    SqlFileStatement, sql_file_failure, sql_file_progress, sql_file_result,
 };
 mod grid_history;
 pub use grid_history::{

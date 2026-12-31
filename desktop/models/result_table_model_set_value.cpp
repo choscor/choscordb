@@ -1,3 +1,4 @@
+#include "bridge/engine_adapter.h"
 #include "models/result_table_model.h"
 #include "models/result_table_model_p.h"
 #include <limits>
@@ -67,9 +68,8 @@ QString ResultTableModel::stageCells(std::vector<StagedCell> cells, GridHistoryA
     std::size_t released = 0;
     for (const auto& cell : cells) {
         if (!cellWritable(cell.row, cell.column))
-            return tr("Row %1, column %2 cannot be edited.")
-                .arg(cell.row + 1)
-                .arg(headerData(cell.column, Qt::Horizontal, HeaderNameRole).toString());
+            return EngineAdapter::gridCellLockedError(
+                cell.row, headerData(cell.column, Qt::Horizontal, HeaderNameRole).toString());
         if (seen.insert(cellKey(cell.row, cell.column)).second)
             released += editBytes(cell.row, cell.column);
         const auto* bytes = std::get_if<QByteArray>(&cell.value);
@@ -77,10 +77,8 @@ QString ResultTableModel::stageCells(std::vector<StagedCell> cells, GridHistoryA
         if (bytes)
             needed.binary(*bytes);
     }
-    auto budgetError = tr("These values exceed the remaining edit memory budget. Change "
-                          "fewer cells or discard other staged edits.");
     if (needed.bytes > byteBudget_ - residentBytes_ - stagedBytes_ + released)
-        return budgetError;
+        return EngineAdapter::gridEditRefusal(GridEditRefusal::ValuesTooLarge);
     if (cells.empty())
         return {};
     int top = rowCount(), bottom = -1, left = columnCount(), right = -1;
@@ -90,7 +88,7 @@ QString ResultTableModel::stageCells(std::vector<StagedCell> cells, GridHistoryA
             auto partial = std::move(step.changes);
             recording_.reset();
             replayChanges(partial, true);
-            return budgetError;
+            return EngineAdapter::gridEditRefusal(GridEditRefusal::ValuesTooLarge);
         }
         top = std::min(top, cell.row);
         bottom = std::max(bottom, cell.row);

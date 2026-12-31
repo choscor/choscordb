@@ -375,3 +375,26 @@ pub fn object_action_unavailable_reason(
         Err(reason) => reason.into(),
     }
 }
+
+pub fn object_action_gate(gate: ffi::ObjectActionGateDto) -> ffi::ObjectActionRefusalDto {
+    use choscordb_core::ObjectActionRefusal;
+    let refusal = choscordb_core::object_action_refusal(choscordb_core::ObjectActionGate {
+        another_action_active: gate.another_action_active,
+        connection_available: gate.connection_available,
+        object_current: gate.object_current,
+        database_work_active: gate.database_work_active,
+        inspection_active: gate.inspection_active,
+        object_data_active: gate.object_data_active,
+    });
+    match refusal {
+        None => ffi::ObjectActionRefusalDto::default(),
+        Some(ObjectActionRefusal::Wait(message)) => ffi::ObjectActionRefusalDto {
+            message,
+            failed: false,
+        },
+        Some(ObjectActionRefusal::Failed(message)) => ffi::ObjectActionRefusalDto {
+            message,
+            failed: true,
+        },
+    }
+}

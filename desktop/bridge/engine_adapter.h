@@ -392,6 +392,15 @@ struct ObjectGraph {
     PanelState relatedState = PanelState::Idle;
     QString relatedDetail;
 };
+struct ObjectGraphReport {
+    bool drawn = false;
+    PanelEvent event = PanelEvent::LoadFailed;
+    QString message;
+};
+struct SqlFileReport {
+    bool failed = false;
+    QString message;
+};
 class EngineAdapter final : public QObject {
     Q_OBJECT
   public:
@@ -649,6 +658,13 @@ class EngineAdapter final : public QObject {
                                                   QString* error = nullptr);
     static const GridCellPolicy& gridCellPolicy(GridCell kind);
     static QString gridRowInsertError(qsizetype rows);
+    static QString gridRowDuplicateError(const GridRowDuplicate& facts);
+    static QString gridEditRefusal(GridEditRefusal refusal);
+    static QString gridCellLockedError(int row, const QString& column);
+    static ObjectActionRefusal objectActionRefusal(const ObjectActionGate& gate);
+    static ObjectGraphReport objectGraphReport(const ObjectGraph& graph, const QString& label,
+                                               const QString& selectedTable);
+    static SqlFileReport sqlFileReport(const BridgeEvent& event);
     static ObjectKindTraits objectKindTraits(const QString& kind);
     static const QList<CodeLabel>& copyFormats();
     static QList<CodeLabel> setValueKinds(const QString& driver);

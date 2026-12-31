@@ -35,6 +35,8 @@ class QuickSearchDialog;
 class DataSearchDialog;
 class SqlEditor;
 class TextFinder;
+class EditorScan;
+struct ObjectActionGate;
 class QueryWorkspace;
 class ObjectExplorer;
 class ConnectionTree;
@@ -197,6 +199,7 @@ class MainWindow final : public QMainWindow {
                           const QString& relationSubtype);
     void handleObjectActionEvent(const BridgeEvent& event);
     void syncObjectSectionBusy();
+    void addOpenObjectWork(ObjectActionGate& gate, quint64 connection) const;
     bool objectActionReady(quint64 connection, const QString& objectId, const QString& kind,
                            const QString& parentObjectId, const QString& qualifiedName,
                            const QString& relationSubtype);
@@ -281,7 +284,10 @@ class MainWindow final : public QMainWindow {
     void updateQuickSearch(const QString& query);
     void renderQuickSearch();
     void updateQuickObjectRows();
-    void scanQuickSearchEditors(quint64 generation, int tabIndex, int line, int remainingChars);
+    void scanQuickSearchEditors(quint64 generation, int tabIndex, int line,
+                                const std::shared_ptr<EditorScan>& scan);
+    qsizetype addQuickEditorMatches(quint64 generation, int tabIndex, SqlEditor* editor, int line,
+                                    int limit);
     void refreshQuickSearchIfOpen();
     std::optional<quint64> quickSearchConnection() const;
     void recordQuickObjectVisit(quint64 connection, const QString& objectId);

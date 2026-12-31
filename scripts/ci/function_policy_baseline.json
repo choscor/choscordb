@@ -337,9 +337,6 @@
   "crates/update/src/network.rs": {
     "UpdateNetworkService::download lines": 82
   },
-  "desktop/app/appearance_controller.cpp": {
-    "AppearanceController::AppearanceController lines": 100
-  },
   "desktop/app/main.cpp": {
     "main lines": 130
   },
@@ -371,10 +368,9 @@
   },
   "desktop/app/main_window_quick_search.cpp": {
     "MainWindow::activateQuickSearch lines": 167,
-    "MainWindow::scanQuickSearchEditors lines": 74,
-    "MainWindow::showQuickSearch lines": 173,
+    "MainWindow::showQuickSearch lines": 172,
     "MainWindow::updateQuickObjectRows lines": 86,
-    "MainWindow::updateQuickSearch lines": 119
+    "MainWindow::updateQuickSearch lines": 117
   },
   "desktop/app/main_window_saved_sql.cpp": {
     "MainWindow::connectSavedSql lines": 323

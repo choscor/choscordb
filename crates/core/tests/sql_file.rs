@@ -244,3 +244,22 @@ fn the_engine_runs_a_file_in_each_mode() {
         "{event:?}"
     );
 }
+
+#[test]
+fn a_run_with_a_failed_statement_is_never_reported_as_a_success() {
+    use choscordb_core::{sql_file_failure, sql_file_progress, sql_file_result};
+    let done = sql_file_result(3, 0);
+    assert!(!done.failed);
+    assert_eq!(done.message, "Ran 3 statements.");
+    let partial = sql_file_result(3, 1);
+    assert!(partial.failed);
+    assert_eq!(partial.message, "Ran 3 statements. 1 statement failed.");
+    let stopped = sql_file_failure(1, "disk full");
+    assert!(stopped.failed);
+    assert_eq!(stopped.message, "Ran 1 statement. disk full");
+    let progress = |read, total| sql_file_progress(2, read, total).message;
+    assert_eq!(progress(1, 3), "Ran 2 statements. Read 33% of the file.");
+    assert_eq!(progress(0, 0), "Ran 2 statements. Read 100% of the file.");
+    assert!(progress(u64::MAX, u64::MAX).contains("100%"));
+    assert!(progress(9, 3).contains("100%"));
+}

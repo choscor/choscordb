@@ -10,6 +10,16 @@ struct ObjectActionRequest {
     bool cascade = false, restartIdentity = false, withData = false;
 };
 
+struct ObjectActionGate {
+    bool anotherActionActive = false, connectionAvailable = false, objectCurrent = false;
+    bool databaseWorkActive = false, inspectionActive = false, objectDataActive = false;
+};
+
+struct ObjectActionRefusal {
+    QString message{};
+    bool failed = false;
+};
+
 struct ObjectActionStatement {
     bool valid = false;
     QString sql{};

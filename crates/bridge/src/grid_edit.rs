@@ -332,3 +332,34 @@ pub fn grid_paste_plan(
         },
     }
 }
+
+pub fn grid_row_duplicate_error_policy(facts: ffi::GridRowDuplicateDto) -> String {
+    choscordb_driver_api::grid_row_duplicate_error(&choscordb_driver_api::GridRowDuplicate {
+        can_insert: facts.can_insert,
+        rows: usize::try_from(facts.rows).unwrap_or(usize::MAX),
+        has_partial_value: facts.has_partial_value,
+        has_unloaded_value: facts.has_unloaded_value,
+        needed_bytes: facts.needed_bytes,
+        free_bytes: facts.free_bytes,
+    })
+    .unwrap_or_default()
+    .into()
+}
+
+pub fn grid_edit_refusal_text(refusal: ffi::GridEditRefusalDto) -> String {
+    use choscordb_driver_api::GridEditRefusal as Refusal;
+    use ffi::GridEditRefusalDto as Dto;
+    match refusal {
+        Dto::ResultChanged => Refusal::ResultChanged,
+        Dto::ValueTooLarge => Refusal::ValueTooLarge,
+        Dto::ValuesTooLarge => Refusal::ValuesTooLarge,
+        Dto::OutOfMemory => Refusal::OutOfMemory,
+        _ => Refusal::CellClosed,
+    }
+    .message()
+    .into()
+}
+
+pub fn grid_cell_locked_error(row: u64, column: &str) -> String {
+    choscordb_driver_api::grid_cell_locked_error(row, column)
+}
