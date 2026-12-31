@@ -140,14 +140,12 @@ fn start_tool(command: &ToolCommand) -> Result<tokio::process::Child> {
         )
         .stdin(stdin)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     match &command.password {
         Some(secret) => process.env(command.password_env, secret.expose()),
         None => process.env_remove(command.password_env),
     };
-    process
-        .spawn()
+    choscordb_driver_api::spawn_without_window(&mut process)
         .map_err(|error| tool_error(&command.name(), "cannot start", error))
 }
 

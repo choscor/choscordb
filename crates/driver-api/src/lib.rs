@@ -1,6 +1,7 @@
 mod backup_script;
 mod blocking_call;
 pub use backup_script::*;
+pub use child_process::spawn_without_window;
 mod bootstrap_transaction;
 pub use blocking_call::{CallGuard, Interrupt, interruptible};
 mod cancellation;
@@ -77,6 +78,7 @@ pub use server_address::{ServerAddress, ServerRoute};
 mod socks;
 mod socks_relay;
 pub use socks_relay::SocksRelay;
+mod child_process;
 mod sqlite_uri;
 mod ssh_askpass;
 mod ssh_command;
