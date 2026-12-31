@@ -40,7 +40,7 @@ QString matchSnippet(const QString& text, qsizetype match, qsizetype length) {
 
 void MainWindow::showQuickSearch() {
     if (!quickSearch_) {
-        quickSearch_ = new design::QuickSearchDialog(this);
+        quickSearch_ = new design::QuickSearchDialog(this, maxQuickSearchCharacters());
         connect(quickSearch_, &design::QuickSearchDialog::queryChanged, this,
                 &MainWindow::updateQuickSearch);
         connect(quickSearch_, &design::QuickSearchDialog::activated, this,

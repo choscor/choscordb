@@ -1,14 +1,13 @@
 #include "app/appearance_controller.h"
-#include "app/application_data.h"
-#include "app/diagnostics_service.h"
 #include "app/main_window.h"
 #include "app/updater.h"
+#include "bridge/application_data.h"
+#include "bridge/diagnostics_service.h"
 #ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
-#include "app/update_readiness.h"
 #include "app/workspace_recovery.h"
+#include "bridge/update_readiness.h"
 #endif
 #include "bridge/engine_adapter.h"
-#include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -32,7 +31,7 @@ std::future<bool> startDiagnostics(choscordb::DiagnosticsService& diagnostics) {
     }
 }
 int helperExitCode() {
-    const auto askpass = choscordb::ssh_askpass_exit_code();
+    const auto askpass = choscordb::EngineAdapter::askpassExitCode();
     return askpass >= 0
                ? askpass
                : choscordb::EngineAdapter::assistantExitCode(choscordb::platformDataDirectory());

@@ -3,6 +3,7 @@
 #include "bridge/grid_edit_types.h"
 #include "bridge/related_rows.h"
 #include "bridge/result_cell.h"
+#include "bridge/result_rendering.h"
 #include <QAbstractTableModel>
 #include <QByteArray>
 #include <QHash>
@@ -42,47 +43,16 @@ class ResultTableModel final : public QAbstractTableModel {
     static constexpr int HeaderSortRole = Qt::UserRole + 5;
     static constexpr qsizetype DisplayPreviewChars = 512;
     void setSortRanks(const QHash<int, int>& ranks);
-    using Row = std::vector<Cell>;
-    using ResolvedCells = std::map<std::pair<int, int>, Cell>;
-    enum class JsonViewScope { Cell, Row, Page };
-    enum class JsonViewState { Ready, NeedsDeferred, Invalid, Unavailable };
-    struct JsonViewSnapshot {
-        JsonViewScope scope = JsonViewScope::Row;
-        std::vector<ResultColumn> columns;
-        std::vector<Row> rows;
-        std::vector<std::vector<bool>> touched;
-        std::vector<bool> inserted;
-        ResolvedCells resolved;
-        std::size_t byteBudget = 0;
-        int column = 0;
-    };
-    struct JsonViewEvaluation {
-        JsonViewState state = JsonViewState::Invalid;
-        QString json;
-        QString error;
-    };
-    struct CopyCellSnapshot {
-        Cell original;
-        std::optional<Cell> resolved;
-        bool insertedOmitted = false;
-    };
-    struct CopyResolutionSnapshot {
-        std::optional<Cell> original;
-        Cell resolved;
-    };
-    struct CopySnapshot {
-        std::vector<std::vector<std::optional<CopyCellSnapshot>>> rows;
-        std::vector<CopyResolutionSnapshot> resolutions;
-        std::size_t byteBudget = 0;
-        QString format = QStringLiteral("tsv");
-        QString driver;
-        QStringList columns;
-        QStringList sourceTables;
-    };
-    struct CopyEvaluation {
-        QString text;
-        QString error;
-    };
+    using Row = ResultRow;
+    using ResolvedCells = choscordb::ResolvedCells;
+    using JsonViewScope = choscordb::JsonViewScope;
+    using JsonViewState = choscordb::JsonViewState;
+    using JsonViewSnapshot = choscordb::JsonViewSnapshot;
+    using JsonViewEvaluation = choscordb::JsonViewEvaluation;
+    using CopyCellSnapshot = choscordb::CopyCellSnapshot;
+    using CopyResolutionSnapshot = choscordb::CopyResolutionSnapshot;
+    using CopySnapshot = choscordb::CopySnapshot;
+    using CopyEvaluation = choscordb::CopyEvaluation;
     enum class CellEditState { Ready, TypeRejected, ResourceRefused, Ineligible };
     struct CellEditSnapshot {
         QString driver;
@@ -97,8 +67,8 @@ class ResultTableModel final : public QAbstractTableModel {
         QString error;
         std::size_t bytes = 0;
     };
-    static std::size_t defaultBytes();
-    explicit ResultTableModel(QObject* parent = nullptr, std::size_t byteBudget = defaultBytes());
+    explicit ResultTableModel(QObject* parent = nullptr,
+                              std::size_t byteBudget = resultViewBytes());
     ~ResultTableModel() override;
     std::size_t residentBytes() const { return residentBytes_; }
     std::size_t byteBudget() const { return byteBudget_; }
@@ -195,10 +165,8 @@ class ResultTableModel final : public QAbstractTableModel {
                                              const ResolvedCells& resolved = {}) const;
     std::vector<std::pair<int, int>> copyDeferredCells(const QItemSelection& selection,
                                                        int scope) const;
-    static CopyEvaluation evaluateCopy(CopySnapshot snapshot);
     std::optional<JsonViewSnapshot> jsonViewSnapshot(JsonViewScope scope, int row, int column,
                                                      const ResolvedCells& resolved = {}) const;
-    static JsonViewEvaluation evaluateJsonView(JsonViewSnapshot snapshot);
 
   signals:
     void pendingEditsChanged(bool pending);

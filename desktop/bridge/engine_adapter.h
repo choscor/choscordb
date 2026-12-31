@@ -89,7 +89,9 @@ struct ProfileTagOptions {
 };
 struct QueryPreferenceLimits {
     quint32 version, minPageSize, maxPageSize, defaultPageSize, maxTimeoutSeconds;
-    quint32 defaultConnectionTimeoutSeconds, maxConnectionTimeoutSeconds;
+    quint32 defaultConnectionTimeoutSeconds, minConnectionTimeoutSeconds,
+        maxConnectionTimeoutSeconds;
+    quint32 minHistoryDays, minHistoryRecords;
 };
 struct AppearanceLayout {
     AppearanceLayout();
@@ -267,19 +269,6 @@ enum class UpdaterState : uint8_t {
     Cancelled,
     Failed
 };
-enum class UpdaterEvent : uint8_t {
-    Check,
-    NoUpdate,
-    Found,
-    Download,
-    Downloaded,
-    Install,
-    Cancel,
-    CancelSettled,
-    Fail,
-    Dismiss,
-    Staged
-};
 enum class EditPhase : uint8_t { Clean, Pending, Planning, Reviewing, Applying, Failed, Unknown };
 enum class TransactionPhase : uint8_t { Inactive, Active, Ending };
 struct GridEditState {
@@ -411,6 +400,10 @@ class EngineAdapter final : public QObject {
     std::optional<quint64> execute(quint64 connection, const QString& sql,
                                    const QString& profileId = {},
                                    const QueryPreferences& preferences = {});
+    static int askpassExitCode();
+    static const QList<CodeLabel>& historyStatuses();
+    static QString historyStatusLabel(const QString& code);
+    static HistorySqlPreview historySqlPreview(const QString& sql, quint32 maxChars);
     static int assistantExitCode(const QString& platformDefault);
     static AssistantSetup assistantSetup(const QString& program);
     bool getAssistantEnabled(quint64 token);
@@ -705,7 +698,6 @@ class EngineAdapter final : public QObject {
                                            const QString& detail = {});
     static Transition<ExportState> exportTransition(ExportState state, ExportEvent event);
     static Presentation updaterPresentation(UpdaterState state, const QString& detail = {});
-    static Transition<UpdaterState> updaterTransition(UpdaterState state, UpdaterEvent event);
     static Presentation gridEditPresentation(GridEditState state, const QString& detail = {});
     static Transition<GridEditState> gridEditTransition(GridEditState state, GridEditEvent event);
     static Presentation pinPresentation(PinState state, const QString& detail = {});
@@ -740,7 +732,6 @@ class EngineAdapter final : public QObject {
     static int signalCoalesceMs();
     static int startupPollMs();
     static ApplicationDataDirectory applicationDataDirectory(const QString& platformDefault);
-    static quint32 historyPageRows();
     static quint32 recentHistoryRows();
     static bool sidebarChildVisible(const QString& parentKind, const QString& kind);
     static bool relationSubtypeHasHistory(const QString& subtype);

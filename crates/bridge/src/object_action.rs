@@ -345,10 +345,6 @@ pub fn startup_poll_milliseconds() -> u32 {
     choscordb_driver_api::STARTUP_POLL_MILLISECONDS
 }
 
-pub fn history_page_rows() -> u32 {
-    choscordb_driver_api::HISTORY_PAGE_ROWS
-}
-
 pub fn recent_history_rows() -> u32 {
     choscordb_driver_api::RECENT_HISTORY_ROWS
 }

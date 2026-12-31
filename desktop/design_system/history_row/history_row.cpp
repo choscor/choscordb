@@ -19,20 +19,6 @@ StatusTint historyStatusTint(const Colors& colors, QStringView status) {
     return {colors.textSubtle, colors.elevated};
 }
 
-namespace {
-QString statusLabel(const QString& status) {
-    if (status == "completed")
-        return RecentHistoryRowDelegate::tr("Completed");
-    if (status == "failed")
-        return RecentHistoryRowDelegate::tr("Failed");
-    if (status == "cancelled")
-        return RecentHistoryRowDelegate::tr("Cancelled");
-    if (status == "disconnected")
-        return RecentHistoryRowDelegate::tr("Disconnected");
-    return status;
-}
-}
-
 QSize RecentHistoryRowDelegate::sizeHint(const QStyleOptionViewItem& option,
                                          const QModelIndex&) const {
     return {option.rect.width(), 2 * dimension(Dimension::Row)};
@@ -70,7 +56,7 @@ void RecentHistoryRowDelegate::paint(QPainter* painter, const QStyleOptionViewIt
     const QFontMetrics detailMetrics(detailFont);
     const QFont badgeFont = resolveTypography(TextStyle::Caption);
     const QFontMetrics badgeMetrics(badgeFont);
-    const QString status = statusLabel(index.data(StatusRole).toString());
+    const QString status = index.data(StatusLabelRole).toString();
     const int badgeWidth = badgeMetrics.horizontalAdvance(status) + 2 * spacing(Spacing::Two);
     const int badgeHeight = dimension(Dimension::Badge);
     const QRect badge(firstLine.right() - badgeWidth + 1,

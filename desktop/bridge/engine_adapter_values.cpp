@@ -442,17 +442,6 @@ CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Installing);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Cancelling);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Cancelled);
 CHOSCORDB_SAME_ENUMERATOR(UpdaterState, UpdaterStateDto, Failed);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Check);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, NoUpdate);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Found);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Download);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Downloaded);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Install);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Cancel);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, CancelSettled);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Fail);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Dismiss);
-CHOSCORDB_SAME_ENUMERATOR(UpdaterEvent, UpdaterEventDto, Staged);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Test);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, Passed);
 CHOSCORDB_SAME_ENUMERATOR(ProfileTestEvent, ProfileTestEventDto, TestFailed);
@@ -620,10 +609,6 @@ Presentation EngineAdapter::updaterPresentation(UpdaterState state, const QStrin
     const auto bytes = detail.toUtf8();
     return fromDto(updater_presentation(static_cast<UpdaterStateDto>(state), utf8View(bytes)));
 }
-Transition<UpdaterState> EngineAdapter::updaterTransition(UpdaterState state, UpdaterEvent event) {
-    return fromDto<UpdaterState>(updater_transition(static_cast<UpdaterStateDto>(state),
-                                                    static_cast<UpdaterEventDto>(event)));
-}
 Presentation EngineAdapter::gridEditPresentation(GridEditState state, const QString& detail) {
     const auto bytes = detail.toUtf8();
     return fromDto(grid_edit_presentation(toDto(state), utf8View(bytes)));
@@ -761,9 +746,19 @@ ApplicationDataDirectory EngineAdapter::applicationDataDirectory(const QString& 
     const auto dto = application_data_directory(toRust(platformDefault));
     return {fromRust(dto.path), dto.overridden, fromRust(dto.error)};
 }
-quint32 EngineAdapter::historyPageRows() {
-    static const quint32 rows = history_page_rows();
-    return rows;
+HistorySqlPreview EngineAdapter::historySqlPreview(const QString& sql, quint32 maxChars) {
+    const auto bytes = sql.toUtf8();
+    const auto preview = history_sql_preview(utf8View(bytes), maxChars);
+    return {fromRust(preview.text), preview.truncated};
+}
+ValuePreviewRows valuePreviewRows(const QByteArray& bytes, bool binary, bool moreFollows) {
+    const auto rows = value_preview_rows(bridge_detail::byteView(bytes), binary, moreFollows);
+    return {{rows.boundaries.begin(), rows.boundaries.end()}, static_cast<qsizetype>(rows.end)};
+}
+QString valuePreviewRowText(QByteArrayView bytes, bool binary) {
+    return fromRust(value_preview_row_text(
+        {reinterpret_cast<const uint8_t*>(bytes.data()), static_cast<size_t>(bytes.size())},
+        binary));
 }
 quint32 EngineAdapter::recentHistoryRows() {
     static const quint32 rows = recent_history_rows();

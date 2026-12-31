@@ -53,6 +53,7 @@ pub fn quick_search_limits() -> ffi::QuickSearchLimitsDto {
         editor_rows: MAX_QUICK_SEARCH_EDITOR_ROWS as u32,
         recent_objects: MAX_RECENT_OBJECTS as u32,
         history_rows: QUICK_SEARCH_HISTORY_ROWS,
+        query_characters: choscordb_core::quick_search::MAX_QUERY_CHARS as u32,
     }
 }
 

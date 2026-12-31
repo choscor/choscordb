@@ -50,10 +50,29 @@
 namespace choscordb {
 namespace {
 QString historyPreview(const QString& sql, quint32 maxChars, bool markTruncation) {
-    const auto bytes = sql.toUtf8();
-    const auto preview = history_sql_preview(bridge_detail::utf8View(bytes), maxChars);
-    return bridge_detail::fromRust(preview.text) +
-           (markTruncation && preview.truncated ? QStringLiteral("…") : QString{});
+    const auto preview = EngineAdapter::historySqlPreview(sql, maxChars);
+    return preview.text + (markTruncation && preview.truncated ? QStringLiteral("…") : QString{});
+}
+
+struct HistoryItemText {
+    QString preview, profileName, when, driver;
+};
+
+void addHistoryItem(QListWidget* list, const SavedHistoryEntry& entry,
+                    const HistoryItemText& text) {
+    using Row = design::RecentHistoryRowDelegate;
+    auto* item =
+        new QListWidgetItem(QStringLiteral("%1\n%2 · %3 · %4")
+                                .arg(text.preview, text.profileName, text.when, entry.status),
+                            list);
+    item->setData(Qt::UserRole, QVariant::fromValue(entry));
+    item->setData(Row::SqlRole, text.preview);
+    item->setData(Row::ConnectionRole, text.profileName);
+    item->setData(Row::WhenRole, text.when);
+    item->setData(Row::StatusRole, entry.status);
+    item->setData(Row::StatusLabelRole, EngineAdapter::historyStatusLabel(entry.status));
+    item->setData(Row::DriverRole, text.driver);
+    item->setToolTip(historyPreview(entry.sql, 2000, true));
 }
 }
 
@@ -257,17 +276,7 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
                         driver = profile.driver;
                     }
                     const auto profileName = HistoryModel::connectionLabel(entry, profileNames);
-                    auto* item =
-                        new QListWidgetItem(QStringLiteral("%1\n%2 · %3 · %4")
-                                                .arg(preview, profileName, when, entry.status),
-                                            historyItems);
-                    item->setData(Qt::UserRole, QVariant::fromValue(entry));
-                    item->setData(design::RecentHistoryRowDelegate::SqlRole, preview);
-                    item->setData(design::RecentHistoryRowDelegate::ConnectionRole, profileName);
-                    item->setData(design::RecentHistoryRowDelegate::WhenRole, when);
-                    item->setData(design::RecentHistoryRowDelegate::StatusRole, entry.status);
-                    item->setData(design::RecentHistoryRowDelegate::DriverRole, driver);
-                    item->setToolTip(historyPreview(entry.sql, 2000, true));
+                    addHistoryItem(historyItems, entry, {preview, profileName, when, driver});
                 }
                 presentPanel(historyStatus, PanelKind::History,
                              {.loaded = true, .hasRows = !entries.isEmpty()});

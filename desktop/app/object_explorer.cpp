@@ -7,8 +7,8 @@
 #include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/navigator_rules.h"
+#include "bridge/object_title.h"
 #include "bridge/request_token.h"
-#include "bridge/rust_text.h"
 #include "bridge/sql_highlight.h"
 #include "bridge/template_service.h"
 #include "design_system/button/button.h"
@@ -589,14 +589,10 @@ void ObjectExplorer::requestPane() {
     setRefreshEnabled(false);
     if (tabs_->currentIndex() == 0 && ObjectPaneTabs::basicObject(kind_)) {
         pages_->setCurrentIndex(0);
-        const auto idBytes = object_.toUtf8();
-        const auto labelBytes = label_.toUtf8();
-        const auto display = object_display_identity_policy(bridge_detail::utf8View(idBytes),
-                                                            bridge_detail::utf8View(labelBytes));
-        const auto name = bridge_detail::fromRust(display.name);
-        const auto schema = display.has_schema
-                                ? bridge_detail::fromRust(display.schema)
-                                : tr("Unavailable: schema metadata was not provided");
+        const auto display = objectDisplayIdentity(object_, label_);
+        const auto name = display.name;
+        const auto schema =
+            display.schema.value_or(tr("Unavailable: schema metadata was not provided"));
         const QString title = objectKindTitle(kind_);
         model_->setHorizontalHeaderLabels({tr("Field"), tr("Value")});
         for (const auto& pair : {qMakePair(tr("Name"), name), qMakePair(tr("Kind"), title),

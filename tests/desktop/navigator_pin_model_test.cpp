@@ -1,6 +1,6 @@
 #include "app/navigator_controller.h"
-#include "app/pin_store.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/pin_store.h"
 #include "models/navigator_model.h"
 #include <QAction>
 #include <QItemSelectionModel>

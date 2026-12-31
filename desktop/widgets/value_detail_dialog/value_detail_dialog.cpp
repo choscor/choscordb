@@ -68,18 +68,19 @@ ValueDetailDialog::ValueDetailDialog(EngineAdapter* adapter, QWidget* parent)
     close->setObjectName("valueClose");
     connect(close, &QPushButton::clicked, this, &ValueDetailDialog::reject);
     connect(previous_, &QPushButton::clicked, this, &ValueDetailDialog::previousChunk);
-    connect(retry_, &QPushButton::clicked, this, [this] { request(offset_); });
+    connect(retry_, &QPushButton::clicked, this, [this] { load(window_.current()); });
     connect(table_->verticalScrollBar(), &QScrollBar::valueChanged, this,
             [this] { sizeVisibleColumns(); });
-    connect(next_, &QPushButton::clicked, this, [this] { request(nextOffset_); });
+    connect(next_, &QPushButton::clicked, this, [this] { load(window_.following()); });
     connect(adapter, &EngineAdapter::eventReady, this, &ValueDetailDialog::handleEvent);
     connect(adapter, &EngineAdapter::valueChunkSubmissionFailed, this,
             [this](quint64 query, quint64 handle, quint64 offset, const QString& error) {
                 if (previewing_ && query_ == query && handle_ == handle &&
-                    previewOffset_ == offset) {
+                    collected_.offset() == offset) {
                     previewing_ = false;
                     fail(error);
-                } else if (loading_ && query_ == query && handle_ == handle && offset_ == offset)
+                } else if (window_.view().loading && query_ == query && handle_ == handle &&
+                           window_.view().offset == offset)
                     fail(error);
             });
     updateActions();
@@ -111,11 +112,11 @@ void ValueDetailDialog::openValue(quint64 query, quint64 handle, const QString& 
     query_ = query;
     handle_ = handle;
     type_ = type;
-    total_ = length.value_or(0);
+    window_ = ValueWindow(length.value_or(0));
     setWindowTitle(type.isEmpty() ? tr("Value detail")
                                   : tr("Value detail · %1").arg(type.left(128)));
     show();
-    request(0);
+    load(window_.current());
 }
 QString ValueDetailDialog::openInlineValue(QByteArray bytes, const QString& type, bool binary) {
     clearValue();
@@ -125,16 +126,15 @@ QString ValueDetailDialog::openInlineValue(QByteArray bytes, const QString& type
     type_ = type;
     inlineMode_ = true;
     inlineBinary_ = binary;
-    total_ = static_cast<quint64>(inlineBytes_.size());
+    window_ = ValueWindow(static_cast<quint64>(inlineBytes_.size()));
     setWindowTitle(type.isEmpty() ? tr("Value detail")
                                   : tr("Value detail · %1").arg(type.left(128)));
     show();
-    request(0);
+    load(window_.current());
     return {};
 }
 void ValueDetailDialog::dropChunk() {
     model_->clear();
-    hasChunk_ = false;
     if (lease_) {
         const auto lease = *lease_;
         lease_.reset();
@@ -147,14 +147,11 @@ void ValueDetailDialog::clearValue() {
     inlineMode_ = false;
     inlineBinary_ = false;
     inlineBytes_.clear();
-    alignmentTarget_.reset();
-    loading_ = false;
     previewing_ = false;
     previewBytes_.clear();
     type_.clear();
     dropChunk();
-    offset_ = total_ = nextOffset_ = 0;
-    windowBytes_ = EngineAdapter::valueChunkBytes();
+    window_ = ValueWindow();
     statusLine_->clearReport();
     retry_->hide();
     updateActions();
@@ -179,93 +176,74 @@ void ValueDetailDialog::sizeVisibleColumns() {
     table_->setColumnWidth(1, std::max(width, available));
 }
 void ValueDetailDialog::previousChunk() {
-    if ((!query_ && !inlineMode_) || loading_)
-        return;
-    auto target = offset_ > windowBytes_ ? offset_ - windowBytes_ : 0;
-    if (inlineMode_) {
-        if (!inlineBinary_)
-            target = value_text_char_start(bridge_detail::byteView(inlineBytes_), target);
-        request(target);
-        return;
-    }
-    if (target == 0) {
-        request(0);
-        return;
-    }
-    alignmentTarget_ = target;
-    request(target > 3 ? target - 3 : 0, 7);
+    load(inlineMode_ ? window_.precedingWithin(inlineBytes_, !inlineBinary_) : window_.preceding());
 }
-void ValueDetailDialog::request(quint64 offset, quint32 maxBytes) {
-    if ((!query_ && !inlineMode_) || loading_)
+void ValueDetailDialog::load(std::optional<ValueRequest> request) {
+    if (!request || (!query_ && !inlineMode_))
         return;
     retry_->hide();
     dropChunk();
-    offset_ = offset;
     if (inlineMode_) {
-        if (offset > total_) {
-            fail(tr("The inline value window is invalid."));
+        const auto bytes = inlineBytes_.mid(static_cast<qsizetype>(request->offset),
+                                            static_cast<qsizetype>(request->maxBytes));
+        const auto total = static_cast<quint64>(inlineBytes_.size());
+        const auto step = window_.received(request->offset, total, bridge_detail::byteView(bytes),
+                                           !inlineBinary_);
+        if (!step.error.isEmpty() ||
+            !model_->setChunk(bytes, request->offset, total, inlineBinary_)) {
+            fail(step.error);
             return;
         }
-        const auto length = static_cast<qsizetype>(std::min<quint64>(
-            std::min<quint32>(maxBytes, EngineAdapter::valueChunkBytes()), total_ - offset));
-        if (!model_->setChunk(inlineBytes_.mid(static_cast<qsizetype>(offset), length), offset,
-                              total_, inlineBinary_)) {
-            fail(tr("The inline value window is invalid."));
-            return;
-        }
-        hasChunk_ = true;
-        nextOffset_ = model_->nextOffset();
-        windowBytes_ = EngineAdapter::valueChunkBytes();
-        statusLine_->showInfo(
-            tr("Bytes %1–%2 of %3 · %4")
-                .arg(offset_)
-                .arg(nextOffset_)
-                .arg(total_)
-                .arg(inlineBinary_ ? tr("Hexadecimal") : tr("Escaped UTF-8 text")));
-        table_->scrollToTop();
-        table_->setColumnWidth(1, initialValueColumnWidth());
-        sizeVisibleColumns();
-        updateActions();
+        showChunk(inlineBinary_);
         return;
     }
-    loading_ = true;
-    statusLine_->showProgress(tr("Loading bytes at offset %1…").arg(offset));
+    statusLine_->showProgress(tr("Loading bytes at offset %1…").arg(request->offset));
     updateActions();
-    if (adapter_ && query_)
-        adapter_->loadValueChunk(*query_, handle_, offset, maxBytes);
+    if (adapter_)
+        adapter_->loadValueChunk(*query_, handle_, request->offset, request->maxBytes);
     else
         fail(tr("The connection is no longer available."));
 }
+void ValueDetailDialog::showChunk(bool binary) {
+    window_.show(model_->nextOffset());
+    statusLine_->showInfo(
+        tr("%1 · %2").arg(window_.range(), binary ? tr("Hexadecimal") : tr("Escaped UTF-8 text")));
+    table_->scrollToTop();
+    table_->setColumnWidth(1, initialValueColumnWidth());
+    sizeVisibleColumns();
+    updateActions();
+}
 void ValueDetailDialog::fail(const QString& error) {
-    loading_ = false;
-    alignmentTarget_.reset();
+    window_.failed();
     statusLine_->showError(
         EngineAdapter::failureMessage(tr("Could not load the value"), error, RecoveryHint::Retry));
     retry_->show();
     updateActions();
 }
 void ValueDetailDialog::startPreview() {
-    if ((!query_ && !inlineMode_) || loading_ || previewing_)
+    if ((!query_ && !inlineMode_) || window_.view().loading || previewing_)
         return;
     if (inlineMode_) {
         finishPreview(inlineBytes_, inlineBinary_);
         return;
     }
-    if (const auto error = EngineAdapter::valuePreviewError(total_); !error.isEmpty()) {
+    if (const auto error = EngineAdapter::valuePreviewError(window_.view().total);
+        !error.isEmpty()) {
         statusLine_->showError(error);
         return;
     }
     previewing_ = true;
     previewBytes_.clear();
-    previewOffset_ = 0;
+    collected_ = ValueCollection();
     updateActions();
     requestPreviewChunk();
 }
 void ValueDetailDialog::requestPreviewChunk() {
-    statusLine_->showProgress(
-        tr("Loading the value for the preview: %1 of %2 bytes…").arg(previewOffset_).arg(total_));
+    statusLine_->showProgress(tr("Loading the value for the preview: %1 of %2 bytes…")
+                                  .arg(collected_.offset())
+                                  .arg(window_.view().total));
     if (adapter_ && query_)
-        adapter_->loadValueChunk(*query_, handle_, previewOffset_);
+        adapter_->loadValueChunk(*query_, handle_, collected_.offset());
     else {
         previewing_ = false;
         fail(tr("The connection is no longer available."));
@@ -289,10 +267,17 @@ void ValueDetailDialog::handlePreviewChunk(const BridgeEvent& event) {
         updateActions();
         return;
     }
+    const auto step =
+        collected_.received(event.chunk_offset, event.chunk_bytes.size(), event.total_bytes);
+    if (!step.error.isEmpty()) {
+        previewing_ = false;
+        previewBytes_.clear();
+        fail(step.error);
+        return;
+    }
     previewBytes_.append(reinterpret_cast<const char*>(event.chunk_bytes.data()),
                          static_cast<qsizetype>(event.chunk_bytes.size()));
-    previewOffset_ += event.chunk_bytes.size();
-    if (previewOffset_ < event.total_bytes && !event.chunk_bytes.empty()) {
+    if (!step.complete) {
         requestPreviewChunk();
         return;
     }
@@ -317,12 +302,12 @@ void ValueDetailDialog::finishPreview(const QByteArray& bytes, bool binary) {
 }
 void ValueDetailDialog::handleEvent(const BridgeEvent& event) {
     if (previewing_ && query_ && event.id == *query_ && event.value_handle == handle_ &&
-        event.chunk_offset == previewOffset_) {
+        event.chunk_offset == collected_.offset()) {
         handlePreviewChunk(event);
         return;
     }
-    if (!loading_ || !query_ || event.id != *query_ || event.value_handle != handle_ ||
-        event.chunk_offset != offset_)
+    if (!window_.view().loading || !query_ || event.id != *query_ ||
+        event.value_handle != handle_ || event.chunk_offset != window_.view().offset)
         return;
     const auto kind = fromRust(event.kind);
     if (kind == "value_chunk_failed") {
@@ -331,26 +316,19 @@ void ValueDetailDialog::handleEvent(const BridgeEvent& event) {
     }
     if (kind != "value_chunk")
         return;
-    if (!event.has_lease || event.chunk_bytes.size() > EngineAdapter::valueChunkBytes()) {
-        fail(tr("Invalid value chunk."));
+    const bool binary = fromRust(event.chunk_kind) == "binary";
+    const auto step =
+        window_.received(event.chunk_offset, event.total_bytes,
+                         {event.chunk_bytes.data(), event.chunk_bytes.size()}, !binary);
+    if (step.error.isEmpty() && step.next) {
+        load(step.next);
         return;
     }
-    const auto chunkKind = fromRust(event.chunk_kind);
-    if (alignmentTarget_) {
-        auto target = *alignmentTarget_;
-        if (chunkKind == "text")
-            target = value_text_boundary_after({event.chunk_bytes.data(), event.chunk_bytes.size()},
-                                               event.chunk_offset, target);
-        alignmentTarget_.reset();
-        loading_ = false;
-        request(target);
-        return;
-    }
-    if ((chunkKind != "text" && chunkKind != "binary") ||
+    if (!step.error.isEmpty() ||
         !model_->setChunk(QByteArray(reinterpret_cast<const char*>(event.chunk_bytes.data()),
                                      static_cast<qsizetype>(event.chunk_bytes.size())),
-                          event.chunk_offset, event.total_bytes, chunkKind == "binary")) {
-        fail(tr("Invalid value chunk."));
+                          event.chunk_offset, event.total_bytes, binary)) {
+        fail(step.error);
         return;
     }
     if (!adapter_ || !adapter_->retainTransfer(event.lease_id, model_->residentBytes())) {
@@ -359,28 +337,13 @@ void ValueDetailDialog::handleEvent(const BridgeEvent& event) {
         return;
     }
     lease_ = event.lease_id;
-    hasChunk_ = true;
-    loading_ = false;
-    total_ = event.total_bytes;
-    nextOffset_ = model_->nextOffset();
-    if (!event.chunk_bytes.empty())
-        windowBytes_ = event.chunk_bytes.size();
-    statusLine_->showInfo(
-        tr("Bytes %1–%2 of %3 · %4")
-            .arg(offset_)
-            .arg(nextOffset_)
-            .arg(total_)
-            .arg(chunkKind == "binary" ? tr("Hexadecimal") : tr("Escaped UTF-8 text")));
-    table_->scrollToTop();
-    table_->setColumnWidth(1, initialValueColumnWidth());
-    sizeVisibleColumns();
-    updateActions();
+    showChunk(binary);
 }
 void ValueDetailDialog::updateActions() {
     const bool available = query_.has_value() || inlineMode_;
-    previous_->setEnabled(available && !loading_ && offset_ > 0);
-    preview_->setEnabled(available && !loading_ && !previewing_);
-    next_->setEnabled(available && !loading_ && hasChunk_ && nextOffset_ > offset_ &&
-                      nextOffset_ < total_);
+    const auto window = window_.view();
+    previous_->setEnabled(available && window.has_previous);
+    preview_->setEnabled(available && !window.loading && !previewing_);
+    next_->setEnabled(available && window.has_next);
 }
 }

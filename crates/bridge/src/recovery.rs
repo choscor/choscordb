@@ -148,7 +148,6 @@ pub(crate) fn document(d: choscordb_core::EditorDocument) -> ffi::EditorDocument
     }
 }
 pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntryDto {
-    use choscordb_core::HistoryStatus;
     ffi::HistoryEntryDto {
         id: h.id,
         has_profile: h.profile_id.is_some(),
@@ -161,13 +160,7 @@ pub(crate) fn history_entry(h: choscordb_core::HistoryEntry) -> ffi::HistoryEntr
         sql: h.sql,
         timestamp: h.timestamp,
         duration_ms: h.duration_ms,
-        status: match h.status {
-            HistoryStatus::Completed => "completed",
-            HistoryStatus::Failed => "failed",
-            HistoryStatus::Cancelled => "cancelled",
-            HistoryStatus::Disconnected => "disconnected",
-        }
-        .into(),
+        status: h.status.code().into(),
         has_row_count: h.row_count.is_some(),
         row_count: h.row_count.unwrap_or_default(),
         assistant: h.assistant,

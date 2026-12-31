@@ -1,9 +1,9 @@
 #include "screens/screen_stage.h"
 
 #include "app/appearance_controller.h"
-#include "app/diagnostics_service.h"
 #include "app/object_explorer.h"
 #include "app/query_workspace.h"
+#include "bridge/diagnostics_service.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/history_row/history_row.h"

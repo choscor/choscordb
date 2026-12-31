@@ -941,18 +941,16 @@ void PreviewWindow::rebuildSpecimens() {
             list->setMouseTracking(true);
             struct Example {
                 const char* sql;
-                const char* connection;
-                const char* when;
-                const char* status;
+                const char *connection, *when, *status, *label;
                 const char* driver;
             };
             const Example examples[] = {
                 {"SELECT *\nFROM customers\nWHERE id = 6;", "Example Postgres", "Sep 26, 14:24",
-                 "completed", "postgres"},
+                 "completed", "Completed", "postgres"},
                 {"SELECT id, email\nFROM customers WHERE id = 6;", "Example Postgres",
-                 "Sep 23, 22:32", "failed", "postgres"},
+                 "Sep 23, 22:32", "failed", "Failed", "postgres"},
                 {"PRAGMA table_info(customers);", "Local SQLite", "Sep 22, 14:53", "cancelled",
-                 "sqlite"},
+                 "Cancelled", "sqlite"},
             };
             for (const auto& example : examples) {
                 auto* item = new QListWidgetItem(example.sql, list);
@@ -960,6 +958,7 @@ void PreviewWindow::rebuildSpecimens() {
                 item->setData(RecentHistoryRowDelegate::ConnectionRole, example.connection);
                 item->setData(RecentHistoryRowDelegate::WhenRole, example.when);
                 item->setData(RecentHistoryRowDelegate::StatusRole, example.status);
+                item->setData(RecentHistoryRowDelegate::StatusLabelRole, example.label);
                 item->setData(RecentHistoryRowDelegate::DriverRole, example.driver);
             }
             list->setFixedHeight(8 * dimension(Dimension::Row));

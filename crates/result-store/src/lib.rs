@@ -20,7 +20,8 @@ use std::{
     path::Path,
 };
 pub use value_preview::{
-    PreviewRows, preview_row_text, preview_rows, text_boundary_after, text_char_start,
+    PreviewRows, preview_row_bytes, preview_row_text, preview_rows, text_boundary_after,
+    text_char_start,
 };
 
 #[derive(thiserror::Error)]

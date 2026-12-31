@@ -109,9 +109,8 @@ void QueryWorkspace::renderCopy(ResultTableModel::CopySnapshot snapshot,
                 else
                     QApplication::clipboard()->setText(result.text);
             });
-    watcher->setFuture(QtConcurrent::run([snapshot = std::move(snapshot)]() mutable {
-        return ResultTableModel::evaluateCopy(std::move(snapshot));
-    }));
+    watcher->setFuture(QtConcurrent::run(
+        [snapshot = std::move(snapshot)]() mutable { return choscordb::renderCopy(snapshot); }));
 }
 
 void QueryWorkspace::requestCopyChunk() {

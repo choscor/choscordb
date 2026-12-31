@@ -22,5 +22,6 @@ class HistoryModel final : public QAbstractTableModel {
     QString displayText(const SavedHistoryEntry& value, int column) const;
     QList<SavedHistoryEntry> entries_;
     QHash<QString, QString> profileNames_;
+    QHash<QString, QString> statusLabels_;
 };
 }

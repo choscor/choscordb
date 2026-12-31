@@ -1,7 +1,7 @@
 #pragma once
 
-#include "app/pin_store.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/pin_store.h"
 
 #include <QAbstractItemModel>
 #include <QHash>

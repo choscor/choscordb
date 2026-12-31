@@ -1,5 +1,5 @@
 #pragma once
-#include "widgets/document_io/document_io.h"
+#include "bridge/document_io.h"
 #include <QList>
 #include <Qsci/qsciscintilla.h>
 #include <optional>

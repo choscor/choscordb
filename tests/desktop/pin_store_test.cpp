@@ -1,4 +1,4 @@
-#include "app/pin_store.h"
+#include "bridge/pin_store.h"
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>

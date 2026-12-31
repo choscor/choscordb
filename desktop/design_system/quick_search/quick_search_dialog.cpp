@@ -109,7 +109,7 @@ void QuickSearchResultRow::refreshAppearance() {
     refreshing_ = false;
 }
 
-QuickSearchDialog::QuickSearchDialog(QWidget* parent)
+QuickSearchDialog::QuickSearchDialog(QWidget* parent, int maxQueryCharacters)
     : QDialog(parent), presentation_(*this, DialogPresentation::Placement::TopCenter) {
     presentation_.makeModal();
     setAttribute(Qt::WA_TranslucentBackground);
@@ -139,7 +139,7 @@ QuickSearchDialog::QuickSearchDialog(QWidget* parent)
     input_->setObjectName("quickSearchInput");
     input_->setAccessibleName(tr("Search destinations"));
     input_->setPlaceholderText(tr("Search screens, tabs, objects, and SQL…"));
-    input_->setMaxLength(128);
+    input_->setMaxLength(maxQueryCharacters);
     input_->installEventFilter(this);
     headerLayout->addWidget(input_, 1);
     layout->addWidget(header);

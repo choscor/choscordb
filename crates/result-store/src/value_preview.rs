@@ -4,6 +4,10 @@ pub struct PreviewRows {
     pub boundaries: Vec<u32>,
 }
 
+pub const fn preview_row_bytes(binary: bool) -> usize {
+    if binary { 16 } else { 256 }
+}
+
 pub fn preview_rows(
     bytes: &[u8],
     binary: bool,

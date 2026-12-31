@@ -296,6 +296,16 @@ ClosingQuestion EngineAdapter::closeConnectionsQuestion(const QStringList& drive
 QList<CodeLabel> EngineAdapter::savedSqlSorts() {
     return codeLabels(saved_sql_sorts());
 }
+const QList<CodeLabel>& EngineAdapter::historyStatuses() {
+    static const auto statuses = codeLabels(history_statuses());
+    return statuses;
+}
+QString EngineAdapter::historyStatusLabel(const QString& code) {
+    for (const auto& status : historyStatuses())
+        if (status.code == code)
+            return status.label;
+    return code;
+}
 QString EngineAdapter::savedSqlSetKeyword(const QString& root, const QString& path,
                                           const QString& keyword) {
     return fromRust(saved_sql_set_keyword(toRust(root), toRust(path), toRust(keyword)));

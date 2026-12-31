@@ -1,6 +1,6 @@
-#include "app/pin_store.h"
+#include "bridge/pin_store.h"
 
-#include "app/application_data.h"
+#include "bridge/application_data.h"
 #include "bridge/rust_text.h"
 #include <utility>
 

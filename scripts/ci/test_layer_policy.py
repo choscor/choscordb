@@ -67,6 +67,27 @@ class LayerPolicyTest(unittest.TestCase):
             [],
         )
 
+    def test_rejects_engine_use_outside_the_bridge_directory(self):
+        bridge = (
+            'mod ffi {\n    extern "Rust" {\n        fn cancel(engine: &Engine);\n'
+            "        fn pin_valid(pin: PinRecordDto) -> bool;\n    }\n}\n"
+        )
+        self.assertEqual(
+            self.rules(
+                {
+                    "crates/bridge/src/lib.rs": bridge,
+                    "desktop/app/pins.cpp": "bool ok = pin_valid(pin);\n",
+                    "desktop/bridge/pins.cpp": "bool ok = pin_valid(pin);\n",
+                    "desktop/models/pins.cpp": "store.pin_valid(pin);\ncancel();\n",
+                    "desktop/widgets/pins.h": "rust::Vec<Pin> pins;\n",
+                }
+            ),
+            [
+                ("desktop/app/pins.cpp", 1, "engine use outside desktop/bridge"),
+                ("desktop/widgets/pins.h", 1, "engine use outside desktop/bridge"),
+            ],
+        )
+
     def test_rejects_an_unranked_desktop_directory(self):
         self.assertEqual(
             self.rules({"desktop/plugins/loader.cpp": "int x;\n"}),
