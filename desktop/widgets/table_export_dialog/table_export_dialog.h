@@ -29,6 +29,7 @@ class TableExportDialog final : public TransferDialog {
     void handleRunEvent(const QString& kind, const BridgeEvent& event) override;
     void updateActions() override;
     void createForm(design::DialogSections& sections, design::PathRow& pathRow);
+    void chooseDestination();
     TableExportRequest request() const;
     quint64 connection_;
     TableExportRequest base_;

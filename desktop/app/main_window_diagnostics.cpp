@@ -11,10 +11,10 @@
 #include "design_system/field/field.h"
 #include "design_system/field/path_row.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/text/text.h"
 #include <QDesktopServices>
-#include <QFileDialog>
 #include <QFutureWatcher>
 #include <QLabel>
 #include <QLineEdit>
@@ -222,8 +222,8 @@ void MainWindow::showDiagnosticsExport() {
             [destinationValidation] { destinationValidation->setError({}); });
     connect(browse, &QPushButton::clicked, dialog, [destination, dialog] {
         const auto path =
-            QFileDialog::getSaveFileName(dialog, tr("Save diagnostics bundle"), destination->text(),
-                                         tr("Diagnostics bundles (*.zip)"));
+            design::chooseSaveFile(dialog, tr("Save diagnostics bundle"), destination->text(),
+                                   QStringLiteral("zip"), design::ReplaceQuestion::LeftToCaller);
         if (!path.isEmpty())
             destination->setText(path);
     });
@@ -300,11 +300,7 @@ void MainWindow::showDiagnosticsExport() {
                                        RecoveryHint::CheckFile);
                         return;
                     }
-                    if (result.exists &&
-                        !ConfirmationDialog::confirm(
-                            dialog, tr("Replace diagnostics bundle"),
-                            tr("Replace the existing file at the chosen destination?"),
-                            tr("Replace"), ConfirmationDialog::Consequence::Destructive))
+                    if (result.exists && !ConfirmationDialog::confirmReplace(dialog, path))
                         return;
                     if (!guard || !guard->isVisible() || !diagnostics_)
                         return;

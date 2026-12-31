@@ -101,7 +101,9 @@ mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
-pub use backup::{backup_form, backup_presentation, backup_problem, start_backup};
+pub use backup::{
+    backup_extension, backup_form, backup_presentation, backup_problem, start_backup,
+};
 pub use closing::{begin_shutdown, shutdown};
 pub use closing_question::{close_connections_question, disconnect_question};
 pub use data_search::{
@@ -311,6 +313,7 @@ pub use value_window::{
         value_preview_error
     ),
     text(
+        backup_extension,
         change_count_text,
         clone_object_name,
         counted_text,
@@ -2271,6 +2274,7 @@ pub mod ffi {
     struct TableExportFormatDto {
         code: String,
         label: String,
+        extension: String,
         csv_options: bool,
         sql_options: bool,
     }
@@ -4072,7 +4076,8 @@ pub mod ffi {
         fn sql_file_path_error(path: &str) -> String;
         fn history_recording_off_note() -> String;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
-        fn backup_problem(request: &BackupRequestDto) -> BackupProblemDto;
+        fn backup_problem(driver: &str, request: &BackupRequestDto) -> BackupProblemDto;
+        fn backup_extension(driver: &str, options: Vec<String>) -> String;
         fn start_backup(
             engine: &mut BridgeEngine,
             connection: u64,

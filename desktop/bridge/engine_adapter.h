@@ -591,7 +591,8 @@ class EngineAdapter final : public QObject {
     static QString connectionFailure(const BridgeEvent& event);
     static QString objectKindLabel(const QString& kind);
     static BackupForm backupForm(const QString& driver, bool restore);
-    static BackupProblem backupProblem(const BackupRequest& request);
+    static BackupProblem backupProblem(const QString& driver, const BackupRequest& request);
+    static QString backupExtension(const QString& driver, const QStringList& options);
     static MigrationForm migrationForm(const QString& source);
     static QString migrationBlocked(const QString& source, const QString& target);
     static bool migrationCopies(const TableExportObject& object);

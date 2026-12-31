@@ -283,7 +283,7 @@ void ToastRegion::placeOverlay() {
     for (bool moved = true; moved && card.top() > 0;) {
         moved = false;
         for (const auto* obstacle : obstacles) {
-            if (!obstacle->isVisible())
+            if (!obstacle->isVisibleTo(overlayHost_))
                 continue;
             const QRect area(obstacle->mapTo(overlayHost_.data(), QPoint()), obstacle->size());
             if (!area.intersects(card))

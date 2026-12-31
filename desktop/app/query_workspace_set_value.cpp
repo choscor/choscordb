@@ -3,6 +3,7 @@
 #include "bridge/document_io.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "models/result_table_model.h"
 
 #include <QAction>
@@ -163,7 +164,8 @@ void QueryWorkspace::saveCellFile(const QPersistentModelIndex& index) {
         reportBlocked(tr("This value is still saving. Wait until it is saved."));
         return;
     }
-    const auto path = QFileDialog::getSaveFileName(widgets_.dialogParent, tr("Save value to file"));
+    const auto path = design::chooseSaveFile(widgets_.dialogParent, tr("Save value to file"), {},
+                                             {}, design::ReplaceQuestion::InPicker);
     if (path.isEmpty())
         return;
     if (deferred) {

@@ -102,8 +102,8 @@ void MainWindow::promptSaveSql(const QPointer<SqlEditor>& editor, const QString&
     auto showDialog = [this, editor, title, suggested, closes] {
         if (!editor)
             return;
-        const auto path = design::chooseSaveFile(this, title, suggested, tr("SQL files (*.sql)"),
-                                                 QStringLiteral("sql"));
+        const auto path = design::chooseSaveFile(this, title, suggested, QStringLiteral("sql"),
+                                                 design::ReplaceQuestion::InPicker);
         if (path.isEmpty() || !editor)
             return;
         if (closes)

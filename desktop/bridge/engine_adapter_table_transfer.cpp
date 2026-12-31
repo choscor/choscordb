@@ -116,8 +116,8 @@ rust::Vec<StructureChangeDto> structureChangeDtos(const QList<StructureChange>& 
 QList<TableExportFormatChoice> formatChoices(const rust::Vec<TableExportFormatDto>& values) {
     QList<TableExportFormatChoice> result;
     for (const auto& format : values)
-        result.push_back({fromRust(format.code), fromRust(format.label), format.csv_options,
-                          format.sql_options});
+        result.push_back({fromRust(format.code), fromRust(format.label), fromRust(format.extension),
+                          format.csv_options, format.sql_options});
     return result;
 }
 }
@@ -387,8 +387,13 @@ BackupRequestDto backupDto(const BackupRequest& request) {
     return dto;
 }
 }
-BackupProblem EngineAdapter::backupProblem(const BackupRequest& request) {
-    const auto problem = backup_problem(backupDto(request));
+QString EngineAdapter::backupExtension(const QString& driver, const QStringList& options) {
+    const auto bytes = driver.toUtf8();
+    return fromRust(backup_extension(utf8View(bytes), toRustStrings(options)));
+}
+BackupProblem EngineAdapter::backupProblem(const QString& driver, const BackupRequest& request) {
+    const auto bytes = driver.toUtf8();
+    const auto problem = backup_problem(utf8View(bytes), backupDto(request));
     return {fromRust(problem.file), fromRust(problem.tool_folder)};
 }
 std::optional<quint64> EngineAdapter::startBackup(quint64 connection, const BackupRequest& request,

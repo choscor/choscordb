@@ -1,4 +1,5 @@
 #include "widgets/transfer_dialog/transfer_dialog.h"
+#include "bridge/document_io.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
@@ -9,10 +10,12 @@
 #include "design_system/toast_region/toast_region.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QCloseEvent>
+#include <QFutureWatcher>
 #include <QMetaMethod>
 #include <QMetaProperty>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QtConcurrentRun>
 #include <utility>
 
 namespace choscordb {
@@ -52,7 +55,7 @@ void TransferDialog::createFooter(const QString& startLabel, const QString& succ
     followInputs();
 }
 void TransferDialog::followInputs() {
-    const auto changed = metaObject()->method(metaObject()->indexOfSlot("forgetFailure()"));
+    const auto changed = metaObject()->method(metaObject()->indexOfSlot("forgetOutcome()"));
     QList<QWidget*> fields = inputs();
     for (const auto* container : inputs())
         fields.append(container->findChildren<QWidget*>());
@@ -60,8 +63,9 @@ void TransferDialog::followInputs() {
         if (const auto value = field->metaObject()->userProperty(); value.hasNotifySignal())
             connect(field, value.notifySignal(), this, changed, Qt::UniqueConnection);
 }
-void TransferDialog::forgetFailure() {
-    if (state_ != ExportState::Failed || !apply(ExportEvent::Reset))
+void TransferDialog::forgetOutcome() {
+    if ((state_ != ExportState::Failed && state_ != ExportState::Cancelled) ||
+        !apply(ExportEvent::Reset))
         return;
     start_->setText(startLabel_);
     updateActions();
@@ -107,7 +111,48 @@ void TransferDialog::launched(std::optional<quint64> run, const QString& submitE
     apply(ExportEvent::Start, detail);
     updateActions();
 }
+void TransferDialog::submitTo(const QString& path, const QString& cancelled,
+                              std::function<void()> launch) {
+    if (!apply(ExportEvent::Submit, tr("Checking destination…")))
+        return;
+    updateActions();
+    cancelledCheck_ = cancelled;
+    auto* watcher = new QFutureWatcher<DocumentPathStatus>(this);
+    connect(watcher, &QFutureWatcher<DocumentPathStatus>::finished, this,
+            [this, watcher, check = ++destinationCheck_, path, launch = std::move(launch)] {
+                const auto destination = watcher->result();
+                watcher->deleteLater();
+                const QPointer<TransferDialog> self(this);
+                const auto current = [self, check] {
+                    return self && self->adapter_ && self->destinationCheck_ == check &&
+                           self->state_ == ExportState::Submitting;
+                };
+                if (!current())
+                    return;
+                if (!destination.error.isEmpty())
+                    return settle(
+                        ExportEvent::Fail,
+                        EngineAdapter::failureMessage(tr("Could not check the destination"),
+                                                      destination.error, RecoveryHint::CheckFile));
+                const bool wanted =
+                    !destination.exists || ConfirmationDialog::confirmReplace(this, path);
+                if (!current())
+                    return;
+                if (wanted)
+                    launch();
+                else
+                    cancelDestinationCheck();
+            });
+    watcher->setFuture(QtConcurrent::run([path] { return documentPathStatus(path); }));
+}
+void TransferDialog::cancelDestinationCheck() {
+    ++destinationCheck_;
+    apply(ExportEvent::Cancel);
+    settle(ExportEvent::CancelSettled, cancelledCheck_);
+}
 void TransferDialog::cancel() {
+    if (state_ == ExportState::Submitting && !run_)
+        return cancelDestinationCheck();
     if (!run_ || state_ == ExportState::Cancelling || !adapter_)
         return;
     const auto run = *run_;

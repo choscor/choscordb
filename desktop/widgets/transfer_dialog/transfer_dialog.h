@@ -4,6 +4,7 @@
 #include "design_system/theme.h"
 #include <QList>
 #include <QPointer>
+#include <functional>
 #include <optional>
 
 namespace choscordb {
@@ -47,6 +48,7 @@ class TransferDialog : public DialogShell {
                                   design::FieldValidation* validation);
     bool apply(ExportEvent event, const QString& detail = {});
     void showState(const QString& detail = {});
+    void submitTo(const QString& path, const QString& cancelled, std::function<void()> launch);
     void launched(std::optional<quint64> run, const QString& submitError,
                   const QString& detail = {});
     void settle(ExportEvent event, const QString& detail = {});
@@ -60,15 +62,18 @@ class TransferDialog : public DialogShell {
     void closeWhenSettled() { closeAfter_ = true; }
 
   private slots:
-    void forgetFailure();
+    void forgetOutcome();
 
   private:
     bool cancelBeforeClose();
+    void cancelDestinationCheck();
     QPointer<EngineAdapter> adapter_;
     design::DialogSections* sections_ = nullptr;
     std::optional<quint64> run_;
     ExportState state_ = ExportState::Idle;
     bool closeAfter_ = false;
+    quint64 destinationCheck_ = 0;
+    QString cancelledCheck_;
     QString namePrefix_;
     QString startLabel_;
     QString successTitle_;

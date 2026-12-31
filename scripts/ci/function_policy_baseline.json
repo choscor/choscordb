@@ -345,7 +345,7 @@
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
-    "MainWindow::showDiagnosticsExport lines": 194
+    "MainWindow::showDiagnosticsExport lines": 190
   },
   "desktop/app/main_window_lifecycle.cpp": {
     "MainWindow::connectLifecycle lines": 219
@@ -435,7 +435,7 @@
     "ConfirmationDialog::prepareContent lines": 135
   },
   "desktop/design_system/dialog_presentation/dialog_presentation.cpp": {
-    "DialogPresentation::eventFilter lines": 74
+    "DialogPresentation::eventFilter lines": 71
   },
   "desktop/design_system/history_row/history_row.cpp": {
     "RecentHistoryRowDelegate::paint lines": 72
@@ -490,9 +490,6 @@
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 69
   },
-  "desktop/widgets/export_dialog/export_dialog.cpp": {
-    "ExportDialog::startExportToDialect lines": 69
-  },
   "desktop/widgets/object_erd_widget.cpp": {
     "ObjectErdWidget::ObjectErdWidget lines": 70,
     "ObjectErdWidget::eventFilter lines": 115,
@@ -508,7 +505,7 @@
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 94
+    "SshHostKeyDialog::SshHostKeyDialog lines": 93
   },
   "desktop/widgets/result_column_header/result_column_header.h": {
     "ResultColumnHeader::paintSection lines": 118
@@ -519,9 +516,6 @@
   },
   "desktop/widgets/structure_editor/structure_editor.cpp": {
     "StructureEditor::StructureEditor lines": 71
-  },
-  "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 67
   },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
     "TableImportDialog::TableImportDialog lines": 134

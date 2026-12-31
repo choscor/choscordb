@@ -5,6 +5,7 @@
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/field/path_row.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/switch/switch.h"
 #include "design_system/text_area/text_area_style.h"
 #include "widgets/screen_state/screen_state.h"
@@ -76,9 +77,12 @@ void BackupDialog::connectPaths(const QString& title) {
     connect(path_, &QLineEdit::textChanged, this, [this] { validation_->setError({}); });
     connect(toolFolder_, &QLineEdit::textChanged, this, [this] { toolValidation_->setError({}); });
     connect(browse_, &QPushButton::clicked, this, [this, title] {
-        const auto path = target_.restore
-                              ? QFileDialog::getOpenFileName(this, title, path_->text())
-                              : QFileDialog::getSaveFileName(this, title, path_->text());
+        const auto path =
+            target_.restore ? QFileDialog::getOpenFileName(this, title, path_->text())
+                            : design::chooseSaveFile(
+                                  this, title, path_->text(),
+                                  EngineAdapter::backupExtension(target_.driver, request().options),
+                                  design::ReplaceQuestion::LeftToCaller);
         if (!path.isEmpty())
             path_->setText(path);
     });
@@ -133,7 +137,7 @@ void BackupDialog::start() {
     if (!adapter() || isRunning())
         return;
     const auto wanted = request();
-    const auto problem = EngineAdapter::backupProblem(wanted);
+    const auto problem = EngineAdapter::backupProblem(target_.driver, wanted);
     validation_->setError(problem.file);
     toolValidation_->setError(problem.toolFolder);
     if (!problem.file.isEmpty() || !problem.toolFolder.isEmpty()) {
@@ -143,14 +147,19 @@ void BackupDialog::start() {
     const auto restore = form_.onlyAdds ? GatedJob::RestoreNew : GatedJob::Restore;
     if (!confirmJob(target_.safety, target_.restore ? restore : GatedJob::Backup, validation_))
         return;
-    if (!apply(ExportEvent::Submit))
-        return;
-    emit toolFolderChosen(toolFolder_->text());
-    output_->clear();
-    output_->hide();
-    QString submitError;
-    const auto started = adapter()->startBackup(target_.connection, wanted, &submitError);
-    launched(started, submitError);
+    const auto launch = [this, wanted] {
+        showState();
+        emit toolFolderChosen(toolFolder_->text());
+        output_->clear();
+        output_->hide();
+        QString submitError;
+        const auto started = adapter()->startBackup(target_.connection, wanted, &submitError);
+        launched(started, submitError);
+    };
+    if (!target_.restore)
+        submitTo(wanted.file.trimmed(), {}, launch);
+    else if (apply(ExportEvent::Submit))
+        launch();
 }
 void BackupDialog::runEnded() {
     if (target_.restore)
