@@ -379,7 +379,7 @@ fn many(engine: NosqlEngine) -> Vec<String> {
         )],
         NosqlEngine::Cassandra => numbers
             .collect::<Vec<_>>()
-            .chunks(500)
+            .chunks(60)
             .map(|ids| {
                 ids.iter()
                     .map(|id| format!("INSERT INTO many (id, body) VALUES ({id}, 'row {id}');\n"))
@@ -628,19 +628,28 @@ fn a_new_form_of_redis_does_not_go_to_valkey_in_part() {
 #[test]
 #[ignore = "requires disposable Cassandra server"]
 fn cassandra_backs_up_and_copies_everything() {
-    keeps_everything(
-        cassandra(CASSANDRA.0, CASSANDRA.1, "backup_source"),
-        cassandra(CASSANDRA.0, CASSANDRA.1, "backup_target"),
-    );
+    let source = Shop {
+        objects: &[
+            include_str!("objects/cassandra.cql"),
+            include_str!("objects/vectors.cql"),
+        ],
+        tables: &["people", "OddName", "hits", "empty", "many", "meanings"],
+        ..cassandra(CASSANDRA.0, CASSANDRA.1, "backup_source")
+    };
+    keeps_everything(source, cassandra(CASSANDRA.0, CASSANDRA.1, "backup_target"));
 }
 
 #[test]
 #[ignore = "requires disposable ScyllaDB server"]
 fn scylladb_backs_up_and_copies_everything() {
-    keeps_everything(
-        cassandra(SCYLLADB.0, SCYLLADB.1, "backup_source"),
-        cassandra(SCYLLADB.0, SCYLLADB.1, "backup_target"),
-    );
+    let source = Shop {
+        objects: &[
+            include_str!("objects/cassandra.cql"),
+            include_str!("objects/views.cql"),
+        ],
+        ..cassandra(SCYLLADB.0, SCYLLADB.1, "backup_source")
+    };
+    keeps_everything(source, cassandra(SCYLLADB.0, SCYLLADB.1, "backup_target"));
 }
 
 #[test]
