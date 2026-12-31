@@ -431,7 +431,7 @@
     "NativeUpdater::NativeUpdater lines": 83
   },
   "desktop/bridge/engine_adapter.cpp": {
-    "EngineAdapter::EngineAdapter lines": 253
+    "EngineAdapter::EngineAdapter lines": 231
   },
   "desktop/design_system/button/button.cpp": {
     "Button::paintEvent lines": 150

@@ -176,3 +176,9 @@ fn profile_form_step_matches_the_spec() {
         step,
     );
 }
+
+#[test]
+fn shutdown_step_matches_the_spec() {
+    use choscordb_core::shutdown_machine::{ShutdownEvent, ShutdownState, step};
+    crate::table::load("shutdown").assert_step(&ShutdownState::ALL, &ShutdownEvent::ALL, step);
+}

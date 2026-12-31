@@ -74,12 +74,14 @@ fn sql_plan(result: std::result::Result<String, String>) -> ffi::SqlPlanDto {
 pub use trigger_script::{has_triggers, trigger_script, trigger_script_kinds};
 mod value_preview;
 pub use value_preview::{pdf_page_image, value_preview, value_preview_error};
+mod closing;
 mod closing_question;
 mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
 pub use backup::{backup_form, backup_presentation, start_backup};
+pub use closing::{begin_shutdown, shutdown};
 pub use closing_question::{close_connections_question, disconnect_question};
 pub use data_search::{
     data_search_error, data_search_modes, data_search_scopes, data_search_time_limits,
@@ -132,9 +134,9 @@ pub use document_io::{
 pub use edit_value::parse_grid_edit_value_policy;
 pub use foreign_key_filter::{foreign_key_predicate_policy, foreign_key_value_filterable_policy};
 pub use grid_edit::{
-    grid_binary_column_policy, grid_cell_kind_policies, grid_editability_policy, grid_paste_plan,
-    grid_row_insert_error_policy, grid_set_value_policy, grid_temporal_kind_policy,
-    grid_temporal_text_policy, plan_grid_edits_policy, set_value_kinds,
+    RustReviewedEdits, grid_binary_column_policy, grid_cell_kind_policies, grid_edit_review,
+    grid_editability_policy, grid_paste_plan, grid_row_insert_error_policy, grid_set_value_policy,
+    grid_temporal_kind_policy, grid_temporal_text_policy, review_grid_edits, set_value_kinds,
 };
 pub use metadata_policy::{
     navigator_object_visible_policy, system_schema_node_policy, system_schemas_hidden_policy,
@@ -152,7 +154,7 @@ mod quick_search;
 pub use profile_draft::{
     profile_draft_credentials, profile_draft_defaults, profile_draft_normalize,
     profile_draft_validate, profile_driver_form, profile_has_saved_credentials,
-    profile_port_for_driver, profile_tls_off_help,
+    profile_held_secrets, profile_port_for_driver, profile_tls_off_help,
 };
 pub use quick_search::{
     QuickSearchQuery, TextFilterQuery, TextFinderQuery, quick_search_limits, quick_search_plan,
@@ -230,6 +232,7 @@ pub use update::{
 )]
 #[choscordb_bridge_guard::guarded(
     error_text(
+        begin_shutdown,
         create_template_unavailable_reason,
         data_search_error,
         deferred_assembler_initial_error,
@@ -431,12 +434,6 @@ pub mod ffi {
         condition: ResultFilterDto,
         error: String,
     }
-    struct EditStatementDto {
-        sql: String,
-        params: Vec<CellDto>,
-        has_expected_rows: bool,
-        expected_rows: u64,
-    }
     struct GridEditColumnDto {
         name: String,
         result_name: String,
@@ -500,15 +497,10 @@ pub mod ffi {
         can_delete: bool,
         reason: String,
     }
-    struct PlannedGridEditDto {
-        statement: EditStatementDto,
-        parameter_types: Vec<String>,
-    }
     #[derive(Default)]
-    struct GridEditPlanDto {
-        statements: Vec<PlannedGridEditDto>,
-        review: String,
-        history: String,
+    struct GridEditReviewDto {
+        text: String,
+        note: String,
         error: String,
     }
     #[derive(Debug)]
@@ -836,6 +828,11 @@ pub mod ffi {
         tls_modified: bool,
         ssh_private_key: String,
         ssh_private_key_modified: bool,
+    }
+    #[derive(Default)]
+    struct ProfileHeldSecretsDto {
+        held: bool,
+        secrets: ProfileSecretDraftsDto,
     }
     #[derive(Default)]
     struct ProfileFieldErrorDto {
@@ -1344,6 +1341,7 @@ pub mod ffi {
         Clean,
         Pending,
         Planning,
+        Reviewing,
         Applying,
         Failed,
         Unknown,
@@ -1363,7 +1361,6 @@ pub mod ffi {
     #[derive(Debug)]
     enum GridEditNoteDto {
         PlanUnfinished,
-        SubmitFailed,
         WorkspaceClosed,
         ReadOnly,
     }
@@ -1401,6 +1398,7 @@ pub mod ffi {
         Plan,
         Planned,
         PlanFailed,
+        Decline,
         Apply,
         Applied,
         ApplyFailed,
@@ -1865,6 +1863,7 @@ pub mod ffi {
         lease_id: u64,
         reserved_bytes: u64,
         request_token: u64,
+        retryable: bool,
         profile_id: String,
         profiles: Vec<ProfileDto>,
         profile_folders: Vec<ProfileFolderDto>,
@@ -2622,7 +2621,13 @@ pub mod ffi {
         fn grid_editability_policy(request: GridEditRequestDto) -> GridEditabilityDto;
         fn grid_cell_kind_policies() -> Vec<GridCellKindPolicyDto>;
         fn grid_row_insert_error_policy(rows: u32) -> String;
-        fn plan_grid_edits_policy(request: GridEditRequestDto) -> GridEditPlanDto;
+        type RustReviewedEdits;
+        fn review_grid_edits(
+            request: GridEditRequestDto,
+            connection: u64,
+            revision: u64,
+        ) -> Box<RustReviewedEdits>;
+        fn grid_edit_review(reviewed: &RustReviewedEdits) -> GridEditReviewDto;
         fn set_value_kinds(driver: &str) -> Vec<CodeLabelDto>;
         fn grid_binary_column_policy(database_type: &str) -> bool;
         fn grid_temporal_kind_policy(driver: &str, database_type: &str) -> String;
@@ -3172,6 +3177,10 @@ pub mod ffi {
         fn driver_engine_cancel(engine: &BridgeEngine, driver: &str) -> DriverEngineDto;
         fn profile_tls_off_help(driver: &str, tls: &str) -> String;
         fn profile_has_saved_credentials(profile: &ProfileDto) -> bool;
+        fn profile_held_secrets(
+            profile: &ProfileDto,
+            drafts: &ProfileSecretDraftsDto,
+        ) -> ProfileHeldSecretsDto;
         fn ssh_known_hosts_path_error(path: &str) -> String;
         fn ssh_known_hosts_path_rule() -> String;
         fn ssh_private_key_text_error(text: &str) -> String;
@@ -3308,11 +3317,11 @@ pub mod ffi {
             page_size: u32,
             timeout_ms: u64,
         ) -> Submit;
-        fn apply_edit_batch(
+        fn apply_reviewed_edits(
             engine: &mut BridgeEngine,
+            reviewed: &RustReviewedEdits,
             connection: u64,
-            statements: Vec<EditStatementDto>,
-            history: &str,
+            revision: u64,
             profile_id: &str,
             request_token: u64,
         ) -> Submit;
@@ -3601,6 +3610,7 @@ pub mod ffi {
         fn cancel(engine: &mut BridgeEngine, query: u64) -> Submit;
         fn disconnect(engine: &mut BridgeEngine, connection: u64) -> Submit;
         fn release_query(engine: &mut BridgeEngine, query: u64) -> Submit;
+        fn begin_shutdown(engine: &mut BridgeEngine) -> String;
         fn shutdown(engine: &mut BridgeEngine) -> Submit;
         fn drain_events(engine: &mut BridgeEngine) -> Vec<BridgeEvent>;
         type EventWaiter;
@@ -3645,6 +3655,7 @@ pub struct BridgeEngine {
     driver_engines: driver_engine::DriverEngines,
     error: String,
     leases: Arc<Mutex<Arena<choscordb_core::PageLease>>>,
+    closing: choscordb_core::Shutdown,
 }
 pub(crate) fn code_label(code: &str, label: &str) -> ffi::CodeLabelDto {
     ffi::CodeLabelDto {
@@ -3718,6 +3729,7 @@ fn make_engine(config: EngineConfig) -> Box<BridgeEngine> {
                 engine: Some(engine),
                 driver_engines,
                 leases,
+                closing: choscordb_core::Shutdown::default(),
                 error: String::new(),
             })
         }
@@ -3742,8 +3754,27 @@ fn submit(
             .and_then(f),
     )
 }
+fn submit_open(
+    engine: &mut BridgeEngine,
+    f: impl FnOnce(&mut Engine) -> std::result::Result<u64, String>,
+) -> ffi::Submit {
+    match engine.closing.refusal() {
+        Some(reason) => submitted(Err(reason.into())),
+        None => submit(engine, f),
+    }
+}
+fn submit_connection(
+    engine: &mut BridgeEngine,
+    f: impl FnOnce(&mut Engine) -> std::result::Result<u64, String>,
+) -> ffi::Submit {
+    let reply = submit_open(engine, f);
+    if reply.accepted {
+        engine.closing.connection_opened(unpack(reply.id));
+    }
+    reply
+}
 pub fn connect_sqlite(engine: &mut BridgeEngine, path: &str, read_only: bool) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_connection(engine, |e| {
         e.connect(
             "sqlite",
             ConnectionOptions::Sqlite {
@@ -3829,7 +3860,7 @@ pub fn execute_with_profile(
     timeout_ms: u64,
     profile_id: &str,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         if profile_id.len() > 256 {
             return Err("Invalid connection identifier".into());
         }
@@ -4027,12 +4058,6 @@ macro_rules! command {
 command!(cancel);
 command!(disconnect);
 command!(release_query);
-pub fn shutdown(engine: &mut BridgeEngine) -> ffi::Submit {
-    submit(engine, |e| {
-        e.initiate_shutdown();
-        Ok(0)
-    })
-}
 #[derive(Default)]
 pub struct EventWaiter(Arc<choscordb_core::EventSignal>);
 
@@ -4068,9 +4093,10 @@ pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
                     .collect();
             }
         }
-        let mut events = forwarder
+        let events = forwarder
             .take()
             .unwrap_or_else(|()| vec![event_forwarder::failed()]);
+        let mut events = closing::observe(engine, events);
         events.extend(reported);
         events
     }))
@@ -4643,14 +4669,14 @@ pub fn profile_duplicate(
     token: u64,
 ) -> ffi::Submit {
     let (id, name) = choscordb_core::profile_draft::duplicate_identity(name);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_duplicate(source.into(), id, name, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
     })
 }
 pub fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_delete(id.into(), token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -4663,7 +4689,7 @@ pub fn profile_set_row_limit(
     row_limit: u32,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.profile_set_row_limit(id.into(), row_limit, token)
             .map(|()| token)
             .map_err(|e| e.to_string())
@@ -5013,7 +5039,7 @@ pub fn open_object_data(
     page_size: u32,
     timeout_ms: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.open_object_data(
             unpack(connection),
             ObjectId(object.into()),
@@ -5024,60 +5050,23 @@ pub fn open_object_data(
         .map_err(|e| e.to_string())
     })
 }
-pub fn apply_edit_batch(
+pub fn apply_reviewed_edits(
     engine: &mut BridgeEngine,
+    reviewed: &RustReviewedEdits,
     connection: u64,
-    statements: Vec<ffi::EditStatementDto>,
-    history: &str,
+    revision: u64,
     profile_id: &str,
     request_token: u64,
 ) -> ffi::Submit {
     submit(engine, |e| {
-        let statements = statements
-            .into_iter()
-            .map(|statement| {
-                let params = statement
-                    .params
-                    .into_iter()
-                    .map(|cell| match convert::value(cell) {
-                        Ok(
-                            value @ (Value::Null
-                            | Value::Bool(_)
-                            | Value::Integer(_)
-                            | Value::Real(_)
-                            | Value::Decimal(_)
-                            | Value::Text(_)
-                            | Value::Date(_)
-                            | Value::Time(_)
-                            | Value::Timestamp(_)
-                            | Value::Uuid(_)
-                            | Value::Json(_)
-                            | Value::Binary(_)),
-                        ) => Ok(value),
-                        _ => Err("Invalid edit value".to_string()),
-                    })
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                Ok(EditStatement {
-                    sql: statement.sql,
-                    params,
-                    expected_rows: statement
-                        .has_expected_rows
-                        .then_some(statement.expected_rows),
-                })
-            })
-            .collect::<std::result::Result<Vec<_>, String>>()?;
-        let history = (!history.is_empty()).then(|| choscordb_core::EditHistory {
-            sql: history.into(),
+        let (batch, sql) = reviewed.approved(unpack(connection), revision)?;
+        let history = choscordb_core::EditHistory {
+            sql,
             profile_id: (!profile_id.is_empty()).then(|| profile_id.into()),
-        });
-        e.apply_edit_batch(
-            unpack(connection),
-            EditBatch { statements },
-            history,
-            request_token,
-        )
-        .map(|()| connection)
-        .map_err(|error| error.to_string())
+        };
+        e.apply_edit_batch(unpack(connection), batch, Some(history), request_token)
+            .map(|()| connection)
+            .map_err(|error| error.to_string())
     })
 }
 pub fn edit_target_request(
@@ -5351,7 +5340,7 @@ pub fn profile_save_credentials(
     token: u64,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let (ssh_jumps, ssh_jump_private_keys) = hop_updates(credentials.ssh_hops)?;
         let updates = choscordb_core::CredentialUpdates {
             ssh_private_key: owned_private_key_update(
@@ -5413,7 +5402,7 @@ pub fn profile_connect_credentials(
     credentials: ffi::ProfileCredentialsDto,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_connection(engine, |e| {
         let (profile, secrets) = profile_request(dto, credentials)?;
         e.connect_profile_with_secrets(profile, secrets)
             .map(pack)
@@ -5487,7 +5476,7 @@ pub fn profile_inspect_ssh_host_keys(
     token: u64,
 ) -> ffi::Submit {
     let credentials = ProtectedCredentials::from(credentials);
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         let target = match target_kind {
             "target" => choscordb_driver_api::SshHostKeyTarget::Target,
             "jump" => choscordb_driver_api::SshHostKeyTarget::Jump(target_id.into()),
@@ -5546,7 +5535,7 @@ pub fn approve_ssh_host_key(
     known_hosts_path: &str,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         if candidate_json.len() > 32 * 1024
             || expected_sha256.len() > 128
             || choscordb_driver_api::validate_known_hosts_path(known_hosts_path).is_err()

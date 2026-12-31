@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit_open};
 
 pub fn result_columns_context(profile_id: &str, object_id: &str) -> String {
     choscordb_core::result_columns_context(profile_id, object_id)
@@ -23,7 +23,7 @@ pub fn result_column_toggle(
 }
 
 pub fn result_columns_get(engine: &mut BridgeEngine, context: &str, token: u64) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.result_columns_get(context.to_owned(), token)
             .map(|()| token)
             .map_err(|error| error.to_string())
@@ -36,7 +36,7 @@ pub fn result_columns_set(
     hidden: Vec<String>,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |e| {
+    submit_open(engine, |e| {
         e.result_columns_set(context.to_owned(), hidden, token)
             .map(|()| token)
             .map_err(|error| error.to_string())

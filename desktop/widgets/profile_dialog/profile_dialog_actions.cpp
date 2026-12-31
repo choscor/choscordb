@@ -182,22 +182,7 @@ void ProfileDialog::saveDraft(const SavedProfile& profile, bool connectAfter) {
     restoreSecrets(secrets);
     dirty_ = true;
     ++revision_;
-    heldSecrets_.reset();
-    if (!secrets.saveCredentials) {
-        heldSecrets_ = secrets;
-        if (profile.sshAuthentication == "agent") {
-            heldSecrets_->ssh.clear();
-            heldSecrets_->sshModified = false;
-        }
-        if (profile.tlsClientIdentity.isEmpty()) {
-            heldSecrets_->tls.clear();
-            heldSecrets_->tlsModified = false;
-        }
-        if (!profile.sshEnabled || profile.sshIdentitySource != "inline") {
-            heldSecrets_->sshPrivateKey.clear();
-            heldSecrets_->sshPrivateKeyModified = false;
-        }
-    }
+    heldSecrets_ = EngineAdapter::heldProfileSecrets(profile, secrets);
     stepForm(connectAfter ? ProfileFormEvent::ChangeToConnect : ProfileFormEvent::Change);
     present(ProfileOperation::Saving);
     adapter_->saveProfileDraft(profile, secrets, ++token_);

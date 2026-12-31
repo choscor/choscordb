@@ -24,6 +24,8 @@ mod event_channel;
 pub use event_channel::EventSignal;
 mod document_io;
 mod edit_outcome;
+mod reviewed_edits;
+pub use reviewed_edits::{ReviewChanged, ReviewedEdits};
 mod metadata_cache;
 mod saved_sql;
 pub use document_io::{
@@ -156,6 +158,9 @@ mod result_predicate;
 mod result_view;
 pub mod row_panel_machine;
 pub mod run_all_machine;
+mod shutdown;
+pub mod shutdown_machine;
+pub use shutdown::{Shutdown, ShutdownSignal, ShutdownStep};
 mod signal_machine;
 mod ssh_trust;
 pub mod updater_machine;

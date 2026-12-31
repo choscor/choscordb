@@ -1,37 +1,39 @@
 ---- MODULE GridEdit ----
 EXTENDS Naturals, Sequences, TLC
 
-Phases == {"Clean", "Pending", "Planning", "Applying", "Failed", "Unknown"}
+Phases == {"Clean", "Pending", "Planning", "Reviewing", "Applying", "Failed", "Unknown"}
 Transactions == {"Inactive", "Active", "Ending"}
 Name(e, t) == "GridEditState { edits: " \o e \o ", transaction: " \o t \o " }"
 States == {Name(e, t) : e \in Phases, t \in Transactions}
-Events == {"Edit", "Plan", "Planned", "PlanFailed", "Apply", "Applied", "ApplyFailed", "ApplyUnknown",
+Events == {"Edit", "Plan", "Planned", "PlanFailed", "Decline", "Apply", "Applied", "ApplyFailed", "ApplyUnknown",
            "Discard", "Begin", "Commit", "Rollback", "Ended", "EndFailed", "Disconnect"}
 EditResults == {"Planned", "PlanFailed", "Applied", "ApplyFailed", "ApplyUnknown"}
 TransactionResults == {"Ended", "EndFailed"}
 
 Illegal == <<"Illegal", "Illegal">>
 Move(e, t, ev) ==
-    CASE ev = "Edit" /\ e \in {"Clean", "Pending", "Failed", "Unknown"} -> <<"Pending", t>>
+    CASE ev = "Edit" /\ e \in {"Clean", "Pending", "Reviewing", "Failed", "Unknown"} -> <<"Pending", t>>
       [] ev = "Plan" /\ e = "Pending" -> <<"Planning", t>>
-      [] ev = "Planned" /\ e = "Planning" -> <<"Pending", t>>
+      [] ev = "Planned" /\ e = "Planning" -> <<"Reviewing", t>>
       [] ev = "PlanFailed" /\ e = "Planning" -> <<"Failed", t>>
-      [] ev = "Apply" /\ e = "Pending" /\ t = "Inactive" -> <<"Applying", t>>
+      [] ev = "Decline" /\ e = "Reviewing" -> <<"Pending", t>>
+      [] ev = "Apply" /\ e = "Reviewing" /\ t = "Inactive" -> <<"Applying", t>>
       [] ev = "Applied" /\ e = "Applying" -> <<"Clean", t>>
       [] ev = "ApplyFailed" /\ e = "Applying" -> <<"Failed", t>>
       [] ev = "ApplyUnknown" /\ e = "Applying" -> <<"Unknown", t>>
-      [] ev = "Discard" /\ e \in {"Pending", "Failed", "Unknown"} -> <<"Clean", t>>
+      [] ev = "Discard" /\ e \in {"Pending", "Reviewing", "Failed", "Unknown"} -> <<"Clean", t>>
       [] ev = "Begin" /\ t = "Inactive" /\ e # "Applying" -> <<e, "Active">>
       [] ev \in {"Commit", "Rollback"} /\ t = "Active" /\ e # "Applying" -> <<e, "Ending">>
       [] ev = "Ended" /\ t = "Ending" -> <<e, "Inactive">>
       [] ev = "EndFailed" /\ t = "Ending" -> <<e, "Active">>
       [] ev = "Disconnect" -> <<CASE e = "Planning" -> "Failed"
+                                      [] e = "Reviewing" -> "Pending"
                                       [] e = "Applying" -> "Unknown"
                                       [] OTHER -> e, "Inactive">>
       [] OTHER -> Illegal
 
-VARIABLES edits, transaction, failing, saved
-vars == <<edits, transaction, failing, saved>>
+VARIABLES edits, transaction, failing, saved, current, submitted
+vars == <<edits, transaction, failing, saved, current, submitted>>
 
 StepPair(e, t, ev) == Move(e, t, ev)
 Transitions == {<<Name(e, t), ev, Name(StepPair(e, t, ev)[1], StepPair(e, t, ev)[2])>> :
@@ -46,8 +48,11 @@ Presentation == {<<Name(e, t), Tone(e, t), Busy(e, t), Body(e, t), "Unchanged", 
                  e \in Phases, t \in Transactions}
 
 TypeOK == edits \in Phases /\ transaction \in Transactions /\ failing \in BOOLEAN /\ saved \in BOOLEAN
+          /\ current \in BOOLEAN /\ submitted \in {"Nothing", "Reviewed", "Changed"}
 Init == edits = "Clean" /\ transaction = "Inactive" /\ failing = FALSE /\ saved = FALSE
+        /\ current = FALSE /\ submitted = "Nothing"
 ServerAnswerIsTrue(ev) == (ev = "Applied" => saved) /\ (ev = "ApplyFailed" => ~saved)
+EngineTakes == IF current THEN "Reviewed" ELSE "Nothing"
 Fire(ev) ==
     /\ Move(edits, transaction, ev) # Illegal
     /\ ServerAnswerIsTrue(ev)
@@ -56,10 +61,17 @@ Fire(ev) ==
     /\ transaction' = Move(edits, transaction, ev)[2]
     /\ failing' = IF ev \in {"PlanFailed", "ApplyFailed", "ApplyUnknown"} \/ (ev = "Disconnect" /\ edits \in {"Planning", "Applying"})
                   THEN TRUE ELSE IF ev \in {"Edit", "Discard"} THEN FALSE ELSE failing
-ServerSaves == /\ edits \in {"Applying", "Unknown"} /\ ~saved
+    /\ current' = CASE ev = "Planned" -> TRUE
+                     [] ev \in {"Edit", "Discard", "Disconnect"} -> FALSE
+                     [] OTHER -> current
+    /\ submitted' = IF ev = "Apply" THEN EngineTakes ELSE submitted
+GridChanges == /\ current /\ edits # "Applying"
+               /\ current' = FALSE
+               /\ UNCHANGED <<edits, transaction, failing, saved, submitted>>
+ServerSaves == /\ edits \in {"Applying", "Unknown"} /\ ~saved /\ submitted # "Nothing"
                /\ saved' = TRUE
-               /\ UNCHANGED <<edits, transaction, failing>>
-Next == ServerSaves \/ \E ev \in Events : Fire(ev)
+               /\ UNCHANGED <<edits, transaction, failing, current, submitted>>
+Next == ServerSaves \/ GridChanges \/ \E ev \in Events : Fire(ev)
 SettleEdits == \E ev \in EditResults : Fire(ev)
 SettleTransaction == \E ev \in TransactionResults : Fire(ev)
 Spec == Init /\ [][Next]_vars /\ WF_vars(SettleEdits) /\ WF_vars(SettleTransaction)
@@ -72,6 +84,9 @@ FailedMeansNotSaved == edits = "Failed" => ~saved
 CleanAfterApplyMeansSaved ==
     [][edits = "Applying" /\ edits' = "Clean" => saved]_vars
 NoTransactionDuringApply == edits = "Applying" => transaction = "Inactive"
+ApplyNeedsReview == [][edits' = "Applying" /\ edits # "Applying" => edits = "Reviewing"]_vars
+OnlyReviewedChangesAreSubmitted == submitted # "Changed"
+SavedWereReviewed == [][saved' /\ ~saved => submitted = "Reviewed"]_vars
 PlanningEnds == edits = "Planning" ~> edits # "Planning"
 ApplyingEnds == edits = "Applying" ~> edits # "Applying"
 EndingEnds == transaction = "Ending" ~> transaction # "Ending"

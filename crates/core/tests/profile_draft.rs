@@ -1,7 +1,8 @@
 use choscordb_core::profile_draft::{
     DraftAction, DraftField, DraftSecrets, ORACLE_CONNECT_BY, ProfileDraft, SecretDraft, SecretUse,
-    TLS_MODES, default_port, duplicate_identity, field_error, has_saved_credentials, normalize,
-    port_for_driver, private_key_text_error, saved_action, secret_use, tls_off_help, with_defaults,
+    TLS_MODES, default_port, duplicate_identity, field_error, has_saved_credentials, held_secrets,
+    normalize, port_for_driver, private_key_text_error, saved_action, secret_use, tls_off_help,
+    with_defaults,
 };
 
 fn server(driver: &str) -> ProfileDraft {
@@ -196,6 +197,35 @@ fn secrets_apply_only_to_the_transport_that_uses_them() {
     draft.ssh_identity_source = "inline".into();
     let used = secret_use(&draft);
     assert!(used.ssh && used.ssh_private_key);
+}
+
+#[test]
+fn secrets_that_are_not_saved_stay_in_the_form_only_when_the_connection_uses_them() {
+    let typed = DraftSecrets {
+        database: secret("db", true),
+        ssh: secret("ssh", true),
+        tls: secret("tls", true),
+        ssh_private_key: secret("key", true),
+    };
+    let held = |draft: &ProfileDraft| {
+        let kept = held_secrets(draft, false, &typed).unwrap();
+        [kept.database, kept.ssh, kept.tls, kept.ssh_private_key]
+            .map(|kept| (kept.text.to_owned(), kept.modified))
+    };
+    let kept = |text: &str| (text.to_owned(), true);
+    let dropped = || (String::new(), false);
+    assert_eq!(
+        held(&ssh(server("mysql"), "agent")),
+        [kept("db"), dropped(), dropped(), dropped()]
+    );
+    let mut every = ssh(server("mysql"), "public_key");
+    every.ssh_identity_source = "inline".into();
+    every.tls_client_identity = "/certs/client.p12".into();
+    assert_eq!(
+        held(&every),
+        [kept("db"), kept("ssh"), kept("tls"), kept("key")]
+    );
+    assert!(held_secrets(&every, true, &typed).is_none());
 }
 
 #[test]

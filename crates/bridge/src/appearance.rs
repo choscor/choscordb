@@ -1,4 +1,4 @@
-use crate::{BridgeEngine, ffi, submit};
+use crate::{BridgeEngine, ffi, submit_open};
 use choscordb_core::{
     AppearanceLayout, ResultColumnWidth, SidebarTab, ThemeMode, WindowGeometry, WorkspaceLayout,
 };
@@ -90,7 +90,7 @@ fn model(value: ffi::AppearanceLayoutDto) -> Result<AppearanceLayout, String> {
 }
 
 pub fn appearance_layout_get(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |core| {
+    submit_open(engine, |core| {
         core.appearance_layout_get(token)
             .map(|()| token)
             .map_err(|error| error.to_string())
@@ -102,7 +102,7 @@ pub fn appearance_layout_set(
     value: ffi::AppearanceLayoutDto,
     token: u64,
 ) -> ffi::Submit {
-    submit(engine, |core| {
+    submit_open(engine, |core| {
         core.appearance_layout_set(model(value)?, token)
             .map(|()| token)
             .map_err(|error| error.to_string())
@@ -110,7 +110,7 @@ pub fn appearance_layout_set(
 }
 
 pub fn appearance_layout_reset(engine: &mut BridgeEngine, token: u64) -> ffi::Submit {
-    submit(engine, |core| {
+    submit_open(engine, |core| {
         core.appearance_layout_reset(token)
             .map(|()| token)
             .map_err(|error| error.to_string())

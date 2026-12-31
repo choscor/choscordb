@@ -104,7 +104,7 @@ macro_rules! reports_the_fault {
 
 returns_the_fault!(error:
     CopyResultDto, DataDirectoryDto, DeferredAssemblyDto, DiagnosticClearDto, DiagnosticExportDto,
-    DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditPlanDto,
+    DocumentIoResultDto, DocumentPathStatusDto, ExportTransitionDto, GridEditReviewDto,
     GridEditTransitionDto, GridPastePlanDto, GridSetValueDto, GridTemporalTextDto,
     HiddenColumnsToggleDto, JsonViewResultDto, ObjectActionStatementDto, ObjectScriptDto,
     PanelTransitionDto, ParsedGridEditValueDto, PdfPageDto, PinLoadDto, PinSaveDto,
@@ -153,6 +153,7 @@ reports_the_fault!(
     ffi::ProfileCredentialsDto,
     ffi::ProfileDriverFormDto,
     ffi::ProfileDto,
+    ffi::ProfileHeldSecretsDto,
     ffi::ProfileTagOptionsDto,
     ffi::QueryPreferenceLimitsDto,
     ffi::QueryStateDto,
@@ -205,6 +206,12 @@ boxes_a_default_after_reporting!(
 impl AfterFault for Box<crate::OpenedConnectionImport> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::OpenedConnectionImport::failed(fault.message))
+    }
+}
+
+impl AfterFault for Box<crate::RustReviewedEdits> {
+    fn after_fault(fault: Fault) -> Self {
+        Self::new(crate::RustReviewedEdits::failed(fault.message))
     }
 }
 

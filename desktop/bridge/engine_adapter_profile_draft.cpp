@@ -111,6 +111,22 @@ QString EngineAdapter::profileTlsOffHelp(const QString& driver, const QString& t
     const auto tlsBytes = tls.toUtf8();
     return fromRust(profile_tls_off_help(utf8View(driverBytes), utf8View(tlsBytes)));
 }
+std::optional<ProfileSecretDrafts>
+EngineAdapter::heldProfileSecrets(const SavedProfile& profile, const ProfileSecretDrafts& secrets) {
+    const auto held = profile_held_secrets(profileDto(profile), secretDraftsDto(secrets));
+    if (!held.held)
+        return std::nullopt;
+    const auto& kept = held.secrets;
+    return ProfileSecretDrafts{kept.save_credentials,
+                               fromRust(kept.database),
+                               kept.database_modified,
+                               fromRust(kept.ssh),
+                               kept.ssh_modified,
+                               fromRust(kept.tls),
+                               kept.tls_modified,
+                               fromRust(kept.ssh_private_key),
+                               kept.ssh_private_key_modified};
+}
 bool EngineAdapter::profileHasSavedCredentials(const SavedProfile& profile) {
     return profile_has_saved_credentials(profileDto(profile));
 }

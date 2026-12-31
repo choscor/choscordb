@@ -106,7 +106,7 @@ class HistoryTest : public QObject {
                          choscordb::design::resolvedThemeForWidget(history).colors.dangerTint,
                          choscordb::design::resolvedThemeForWidget(history).colors.base));
         QVERIFY(!status->accessibleName().isEmpty());
-        QVERIFY(footer->toolTip().contains("Workspace is closed."));
+        QVERIFY(footer->toolTip().contains("Workspace is closing."));
         QVERIFY(!status->wordWrap());
     }
     void historyOperationFailureShowsTheFailedPlaceholder() {
@@ -123,7 +123,7 @@ class HistoryTest : public QObject {
         refresh->trigger();
         QTRY_VERIFY(placeholder->isVisible());
         QVERIFY(placeholder->text().startsWith("Could not load query history: "));
-        QVERIFY(placeholder->text().contains("Workspace is closed."));
+        QVERIFY(placeholder->text().contains("Workspace is closing."));
         QCOMPARE(placeholder->property("state").toString(), QString("error"));
         auto* toast = choscordb::windowToast(&history);
         QVERIFY(!toast || toast->isHidden());
