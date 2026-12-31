@@ -103,6 +103,7 @@ pub fn import_sources(locations: &ImportLocations) -> Vec<ImportSource> {
 }
 
 fn add(found: &mut Vec<ImportSource>, app: ImportApp, place: Option<String>, path: PathBuf) {
+    let path = with_system_separators(&path);
     if !path.is_file() || found.iter().any(|source| source.path == path) {
         return;
     }
@@ -111,6 +112,10 @@ fn add(found: &mut Vec<ImportSource>, app: ImportApp, place: Option<String>, pat
         |place| format!("{} ({place})", app.title()),
     );
     found.push(ImportSource { app, title, path });
+}
+
+fn with_system_separators(path: &Path) -> PathBuf {
+    path.components().collect()
 }
 
 fn name(folder: &Path) -> Option<String> {

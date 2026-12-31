@@ -85,7 +85,7 @@ class ConnectionImportTest final : public QObject {
         auto* rows = part<QTableView>(dialog, "Rows");
         QTRY_COMPARE(rows->model()->rowCount(), 3);
         QCOMPARE(part<QComboBox>(dialog, "Source")->currentText(), QString("DBeaver (General)"));
-        QCOMPARE(part<QLineEdit>(dialog, "Path")->text(), file);
+        QCOMPARE(part<QLineEdit>(dialog, "Path")->text(), QDir::toNativeSeparators(file));
         QCOMPARE(cell(dialog, 0, 3)->text(), QString("Work"));
         QVERIFY(!cell(dialog, 2, 0)->isCheckable());
         QCOMPARE(cell(dialog, 2, 4)->text(),
