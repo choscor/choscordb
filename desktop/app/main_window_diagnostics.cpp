@@ -1,9 +1,9 @@
 #include "app/main_window.h"
 
-#include "app/diagnostics_service.h"
 #include "app/query_workspace.h"
+#include "bridge/diagnostics_service.h"
+#include "bridge/document_io.h"
 #include "bridge/engine_adapter.h"
-#include "bridge/rust_text.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/dialog_sections/dialog_sections.h"
@@ -47,72 +47,17 @@ template <typename Result> class BackgroundTask final : public QObject {
     QFutureWatcher<Result> watcher_;
 };
 
-struct ClearOutcome {
-    bool success = false;
-    QString error;
-    DiagnosticSummary summary;
-};
-
-using bridge_detail::fromRust;
-
 void showFailedStep(design::StatusLine* status, const QString& failure, const QString& error,
                     RecoveryHint hint = RecoveryHint::Retry) {
     status->showError(EngineAdapter::failureMessage(failure, error, hint));
 }
 
-class DiagnosticsWorker final {
-  public:
-    explicit DiagnosticsWorker(const RustDiagnostics& source)
-        : backend_(diagnostics_clone(source)) {}
-
-    DiagnosticSummary preview() const {
-        const auto source = diagnostics_preview(*backend_);
-        DiagnosticSummary result;
-        result.estimatedBytes = qint64(source.estimated_bytes);
-        for (const auto& count : source.category_counts)
-            result.categoryCounts.insert(fromRust(count.name), int(count.count));
-        for (const auto& count : source.duration_bucket_counts)
-            result.durationBucketCounts.insert(fromRust(count.name), int(count.count));
-        result.fromUtc = QDateTime::fromString(fromRust(source.from_utc), Qt::ISODateWithMs);
-        result.toUtc = QDateTime::fromString(fromRust(source.to_utc), Qt::ISODateWithMs);
-        for (const auto& name : source.unavailable_categories)
-            result.unavailableCategories.append(fromRust(name));
-        result.droppedRecords = source.dropped_records;
-        result.hasHistory = source.has_history;
-        return result;
-    }
-
-    ClearOutcome clearThenPreview() const {
-        const auto source = diagnostics_clear(*backend_);
-        ClearOutcome result;
-        result.success = source.success;
-        result.error = fromRust(source.error);
-        if (result.success)
-            result.summary = preview();
-        return result;
-    }
-
-    DiagnosticExportResult exportZip(const QString& destination,
-                                     const DiagnosticCancellation& cancellation) const {
-        const auto path = destination.toUtf8();
-        const auto source =
-            diagnostics_export_zip(*backend_, bridge_detail::utf8View(path), cancellation);
-        return {.success = source.success,
-                .cancelled = source.cancelled,
-                .error = fromRust(source.error)};
-    }
-
-  private:
-    rust::Box<RustDiagnostics> backend_;
-};
-
 class ExportTask final : public QObject {
   public:
     explicit ExportTask(QObject* parent)
-        : QObject(parent), cancellation_(std::make_shared<rust::Box<DiagnosticCancellation>>(
-                               diagnostics_new_cancellation())) {}
+        : QObject(parent), cancellation_(std::make_shared<DiagnosticsExportCancellation>()) {}
     ~ExportTask() override { cancel(); }
-    void cancel() { diagnostics_cancel(**cancellation_); }
+    void cancel() { cancellation_->cancel(); }
     void start(std::shared_ptr<DiagnosticsWorker> service, QString destination,
                std::function<void(const DiagnosticExportResult&)> completed) {
         connect(&watcher_, &QFutureWatcher<DiagnosticExportResult>::finished, this,
@@ -123,12 +68,12 @@ class ExportTask final : public QObject {
         const auto cancellation = cancellation_;
         watcher_.setFuture(QtConcurrent::run(
             [service = std::move(service), cancellation, destination = std::move(destination)] {
-                return service->exportZip(destination, **cancellation);
+                return service->exportZip(destination, *cancellation);
             }));
     }
 
   private:
-    std::shared_ptr<rust::Box<DiagnosticCancellation>> cancellation_;
+    std::shared_ptr<DiagnosticsExportCancellation> cancellation_;
     QFutureWatcher<DiagnosticExportResult> watcher_;
 };
 
@@ -196,7 +141,7 @@ void MainWindow::connectDiagnostics() {
     });
     tabCount->start();
     auto* sampler = new QTimer(this);
-    sampler->setInterval(std::chrono::seconds(diagnostics_memory_sample_interval_seconds()));
+    sampler->setInterval(diagnosticsMemorySampleInterval());
     connect(sampler, &QTimer::timeout, this, [this] {
         if (diagnostics_)
             diagnostics_->sampleMemory(editors_ ? editors_->count() : 0);
@@ -309,13 +254,13 @@ void MainWindow::showDiagnosticsExport() {
                     save->setEnabled(false);
                     *previewReady = false;
                     status->showProgress(tr("Clearing local diagnostics…"));
-                    auto* task = new BackgroundTask<ClearOutcome>(this);
+                    auto* task = new BackgroundTask<DiagnosticsClearResult>(this);
                     const QPointer<DialogShell> guard(dialog);
-                    auto service = std::make_shared<DiagnosticsWorker>(diagnostics_->backend());
+                    auto service = std::make_shared<DiagnosticsWorker>(*diagnostics_);
                     task->start(
                         [service = std::move(service)] { return service->clearThenPreview(); },
                         [this, guard, summary, status, clear, save,
-                         previewReady](const ClearOutcome& outcome) {
+                         previewReady](const DiagnosticsClearResult& outcome) {
                             if (!guard || !diagnostics_)
                                 return;
                             *previewReady = true;
@@ -343,25 +288,20 @@ void MainWindow::showDiagnosticsExport() {
                 destination->setFocus();
                 return;
             }
-            const auto chosen = destination->text().toUtf8();
-            const QString path =
-                fromRust(diagnostics_export_destination(bridge_detail::utf8View(chosen)));
+            const QString path = diagnosticsExportDestination(destination->text());
             save->setEnabled(false);
-            auto* preflight = new BackgroundTask<DocumentPathStatusDto>(this);
+            auto* preflight = new BackgroundTask<DocumentPathStatus>(this);
             const QPointer<DialogShell> guard(dialog);
             preflight->start(
-                [path] {
-                    const auto bytes = path.toUtf8();
-                    return document_path_status(bridge_detail::utf8View(bytes));
-                },
+                [path] { return documentPathStatus(path); },
                 [this, guard, dialog, destination, browse, folder, clear, save, status,
-                 path](const DocumentPathStatusDto& result) {
+                 path](const DocumentPathStatus& result) {
                     if (!guard || !guard->isVisible() || !diagnostics_)
                         return;
                     save->setEnabled(true);
-                    if (!result.error.empty()) {
-                        showFailedStep(status, tr("Could not check the destination"),
-                                       fromRust(result.error), RecoveryHint::CheckFile);
+                    if (!result.error.isEmpty()) {
+                        showFailedStep(status, tr("Could not check the destination"), result.error,
+                                       RecoveryHint::CheckFile);
                         return;
                     }
                     if (result.exists &&
@@ -381,7 +321,7 @@ void MainWindow::showDiagnosticsExport() {
                     auto* task = new ExportTask(this);
                     connect(dialog, &QDialog::finished, task, [task] { task->cancel(); });
                     const QPointer<DialogShell> dialogGuard(dialog);
-                    auto service = std::make_shared<DiagnosticsWorker>(diagnostics_->backend());
+                    auto service = std::make_shared<DiagnosticsWorker>(*diagnostics_);
                     task->start(
                         std::move(service), path,
                         [this, dialogGuard, destination, browse, folder, clear, save, status,
@@ -412,7 +352,7 @@ void MainWindow::showDiagnosticsExport() {
     if (diagnostics_) {
         auto* task = new BackgroundTask<DiagnosticSummary>(this);
         const QPointer<DialogShell> guard(dialog);
-        auto service = std::make_shared<DiagnosticsWorker>(diagnostics_->backend());
+        auto service = std::make_shared<DiagnosticsWorker>(*diagnostics_);
         task->start(
             [service = std::move(service)] { return service->preview(); },
             [this, guard, summary, clear, save, previewReady](const DiagnosticSummary& result) {

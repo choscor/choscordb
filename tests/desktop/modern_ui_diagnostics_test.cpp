@@ -1,7 +1,7 @@
-#include "app/diagnostics_service.h"
 #include "app/main_window.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
+#include "bridge/diagnostics_service.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "confirmation_checks.h"
 #include "design_system/toast_region/toast_region.h"

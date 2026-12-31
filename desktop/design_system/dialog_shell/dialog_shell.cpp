@@ -52,12 +52,33 @@ design::DialogSections* DialogShell::createSections() {
     return sections;
 }
 
-QLabel* DialogShell::createDescription(const QString& text, QWidget* parent) {
-    auto* description = new QLabel(text, parent);
+namespace {
+class UncutLabel final : public QLabel {
+  public:
+    using QLabel::QLabel;
+
+  protected:
+    void resizeEvent(QResizeEvent* event) override {
+        QLabel::resizeEvent(event);
+        if (event->oldSize().width() != width())
+            setMinimumHeight(heightForWidth(width()));
+    }
+};
+
+QLabel* describe(QLabel* description) {
     description->setProperty("designRole", "description");
     description->setTextFormat(Qt::PlainText);
     description->setWordWrap(true);
     return description;
+}
+}
+
+QLabel* DialogShell::createNotes(const QStringList& notes, QWidget* parent) {
+    return describe(new UncutLabel(notes.join(QLatin1Char('\n')), parent));
+}
+
+QLabel* DialogShell::createDescription(const QString& text, QWidget* parent) {
+    return describe(new QLabel(text, parent));
 }
 
 QLabel* DialogShell::createInlineStatus(QWidget* parent) {

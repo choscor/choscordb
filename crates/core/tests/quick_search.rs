@@ -1,4 +1,7 @@
-use choscordb_core::quick_search::QuickSearchNeedle;
+use choscordb_core::quick_search::{
+    EditorLine, EditorScan, HistoryStep, MAX_QUICK_SEARCH_EDITOR_ROWS, QuickSearchNeedle,
+    history_step,
+};
 
 fn score(query: &str, name: &str) -> Option<u32> {
     QuickSearchNeedle::new(query).score(name)
@@ -178,4 +181,89 @@ fn an_empty_search_does_not_say_twice_that_nothing_matches() {
         ..QuickSearchStatus::default()
     };
     assert_eq!(status(&nothing), "");
+}
+
+#[test]
+fn an_editor_scan_ends_when_a_line_is_longer_than_the_characters_that_are_left() {
+    let mut scan = EditorScan::default();
+    let mut lines = 0;
+    while scan.can_read() {
+        scan.begin_pass();
+        while scan.pass_has_room() {
+            lines += 1;
+            if scan.offer_line(5000) == EditorLine::Stop {
+                break;
+            }
+        }
+        assert!(lines <= 300, "the scan must end");
+    }
+    assert_eq!(lines, 1024 * 1024 / 5000 + 1);
+    assert!(scan.incomplete());
+}
+
+#[test]
+fn an_editor_scan_reads_a_bounded_slice_for_each_pass() {
+    let mut scan = EditorScan::default();
+    for chars in [0, 10, 1000] {
+        scan.begin_pass();
+        let mut read = 0;
+        while scan.pass_has_room() {
+            assert_eq!(scan.offer_line(chars), EditorLine::Read);
+            read += 1;
+        }
+        assert_eq!(read, if chars == 1000 { 17 } else { 80 });
+    }
+    assert!(!scan.incomplete());
+}
+
+#[test]
+fn an_editor_scan_skips_long_lines_within_the_pass_limit() {
+    let mut scan = EditorScan::default();
+    let mut skipped = 0;
+    scan.begin_pass();
+    while scan.pass_has_room() {
+        assert_eq!(scan.offer_line(8193), EditorLine::Skip);
+        skipped += 1;
+    }
+    assert_eq!(skipped, 80);
+    assert!(scan.incomplete());
+}
+
+#[test]
+fn an_editor_scan_stops_at_the_row_limit_and_reports_text_that_it_did_not_read() {
+    let mut scan = EditorScan::default();
+    scan.keep_rows(MAX_QUICK_SEARCH_EDITOR_ROWS - 1);
+    assert_eq!(scan.row_room(), 1);
+    assert!(scan.can_read() && !scan.incomplete());
+    scan.keep_rows(5);
+    assert_eq!(scan.row_room(), 0);
+    assert!(!scan.can_read() && scan.incomplete());
+
+    let mut complete = EditorScan::default();
+    complete.finish(false);
+    assert!(!complete.incomplete());
+    complete.finish(true);
+    assert!(complete.incomplete());
+}
+
+#[test]
+fn a_history_search_continues_only_when_the_cursor_moves_and_rows_are_missing() {
+    assert_eq!(
+        history_step(4, true, 10, 20),
+        HistoryStep::Continue { rows: 26 }
+    );
+    assert_eq!(
+        history_step(4, false, 10, 20),
+        HistoryStep::Finished { incomplete: false }
+    );
+    assert_eq!(
+        history_step(30, true, 10, 20),
+        HistoryStep::Finished { incomplete: true }
+    );
+    for stalled in [0, 10] {
+        assert_eq!(
+            history_step(4, true, 10, stalled),
+            HistoryStep::Stopped("History search stopped. Retry the query.".into())
+        );
+    }
 }

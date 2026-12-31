@@ -684,3 +684,50 @@ fn clickhouse_inserts_rows_but_never_changes_existing_rows() {
         );
     }
 }
+
+#[test]
+fn a_row_duplicate_names_the_first_reason_that_stops_it() {
+    use choscordb_driver_api::{GridRowDuplicate, grid_row_duplicate_error};
+    let allowed = GridRowDuplicate {
+        can_insert: true,
+        rows: 10,
+        needed_bytes: 100,
+        free_bytes: 100,
+        ..Default::default()
+    };
+    assert_eq!(grid_row_duplicate_error(&allowed), None);
+    let blocked = |facts: GridRowDuplicate| grid_row_duplicate_error(&facts).unwrap();
+    let too_large = GridRowDuplicate {
+        needed_bytes: 101,
+        ..allowed
+    };
+    assert!(blocked(too_large).contains("memory limit"));
+    let unloaded = GridRowDuplicate {
+        has_unloaded_value: true,
+        ..too_large
+    };
+    assert!(blocked(unloaded).starts_with("Load a complete value"));
+    let partial = GridRowDuplicate {
+        has_partial_value: true,
+        ..unloaded
+    };
+    assert!(blocked(partial).contains("fallback"));
+    let full = GridRowDuplicate {
+        rows: choscordb_driver_api::MAX_PAGE_SIZE as usize,
+        ..partial
+    };
+    assert!(blocked(full).contains("maximum number of rows"));
+    let read_only = GridRowDuplicate {
+        can_insert: false,
+        ..full
+    };
+    assert!(blocked(read_only).contains("cannot insert"));
+}
+
+#[test]
+fn a_locked_cell_is_named_by_its_position_on_the_screen() {
+    assert_eq!(
+        choscordb_driver_api::grid_cell_locked_error(0, "name"),
+        "Row 1, column name cannot be edited."
+    );
+}

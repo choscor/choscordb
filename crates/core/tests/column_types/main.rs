@@ -3,6 +3,7 @@ mod copies;
 mod nosql_values;
 mod script_backups;
 mod servers;
+mod store_backups;
 
 use catalog::{Catalog, ColumnType, catalog};
 use choscordb_driver_api::{

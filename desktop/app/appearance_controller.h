@@ -1,5 +1,6 @@
 #pragma once
 #include "app/result_column_widths.h"
+#include "bridge/appearance_session.h"
 #include "bridge/engine_adapter.h"
 #include <QList>
 #include <QObject>
@@ -31,9 +32,11 @@ class AppearanceController final : public QObject {
                          std::shared_ptr<ResultColumnWidths> columnWidths);
     [[nodiscard]] AppearanceLayout persisted() const { return persisted_; }
     [[nodiscard]] AppearanceLayout current() const;
-    [[nodiscard]] bool isReady() const { return loaded_; }
-    [[nodiscard]] bool canSave() const { return loaded_ && (automaticAllowed_ || resetPreview_); }
-    [[nodiscard]] QString currentWarning() const { return persistentWarning_; }
+    [[nodiscard]] bool isReady() const { return session_.status().loaded; }
+    [[nodiscard]] bool canSave() const { return session_.status().can_save; }
+    [[nodiscard]] QString currentWarning() const {
+        return bridge_detail::fromRust(session_.status().warning);
+    }
     [[nodiscard]] bool forcedContrast() const;
     [[nodiscard]] bool reducedMotion() const;
     [[nodiscard]] bool preview(const QString& theme);
@@ -58,9 +61,10 @@ class AppearanceController final : public QObject {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
-    enum class Request { None, Load, Save, Reset, AutomaticSave };
     void apply(const AppearanceLayout& value, bool includeLayout);
-    void submitSave(Request request, const std::optional<AppearanceLayout>& layout = std::nullopt);
+    void run(const AppearanceSession::Step& step, const AppearanceLayout& reply = {},
+             const std::optional<AppearanceLayout>& layout = std::nullopt);
+    void submit(AppearanceSession::Request request, const std::optional<AppearanceLayout>& layout);
     design::ThemeManager* theme_;
     EngineAdapter* adapter_;
     QMainWindow* window_;
@@ -70,13 +74,10 @@ class AppearanceController final : public QObject {
     std::shared_ptr<ResultColumnWidths> columnWidths_;
     QTimer* saveTimer_;
     AppearanceLayout persisted_;
+    AppearanceSession session_;
     quint64 token_ = 0;
-    Request request_ = Request::None;
-    bool loaded_ = false, applying_ = false, previewing_ = false;
-    bool automaticAllowed_ = false, dirty_ = false, resetPreview_ = false;
-    bool flushRequested_ = false;
+    bool applying_ = false;
     bool defaultSidebar_ = false;
     bool sidebarResizePending_ = false;
-    QString persistentWarning_;
 };
 }

@@ -287,10 +287,14 @@ class QueryWorkspace final : public QObject {
     quint64 executionModeCursor_ = 0, executionModeStart_ = 0, executionModeEnd_ = 0;
     std::optional<quint64> executionModeConnection_;
     void applyStagedEdits(EditsResolved done = {});
-    struct GridEditPlans {
-        GridEditPlan change, undo;
+    struct AppliedEdits {
+        GridEditReview change, undo;
+        quint64 connection = 0, revision = 0;
     };
-    void applyEditPlans(const std::shared_ptr<GridEditPlans>& plans, quint64 connection);
+    void declineGridEdit();
+    void confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
+                              const std::function<bool()>& current);
+    void applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits);
     void undoAppliedEdits();
     [[nodiscard]] bool canUndoAppliedEdits() const;
     void finishGridEdit(bool applied);
@@ -397,7 +401,7 @@ class QueryWorkspace final : public QObject {
     void handleCopyEvent(const BridgeEvent& event);
     void failCopy(const QString& error);
     void settleGridEdit(const BridgeEvent& e, bool applied);
-    ToastAction offerEditUndo(quint64 connection);
+    ToastAction offerEditUndo();
     void handleEvent(const BridgeEvent& event);
     void takeCellMetadata(const BridgeEvent& event, bool loaded);
     void showPage(const BridgeEvent& page, ResultTableModel::PreparedPage prepared);
@@ -536,8 +540,7 @@ class QueryWorkspace final : public QObject {
     quint64 editPolicyGeneration_ = 0, editabilityJobToken_ = 0;
     bool editabilityPlanning_ = false, editApplied_ = false;
     EditsResolved editDone_;
-    std::shared_ptr<GridEditPlans> applyingEdits_;
-    std::optional<std::pair<quint64, std::shared_ptr<GridEditPlans>>> appliedEdits_;
+    std::shared_ptr<AppliedEdits> applyingEdits_, appliedEdits_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;

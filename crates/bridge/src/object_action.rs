@@ -350,27 +350,8 @@ pub fn startup_poll_milliseconds() -> u32 {
     choscordb_driver_api::STARTUP_POLL_MILLISECONDS
 }
 
-pub fn object_lookup_request_limit() -> u32 {
-    choscordb_driver_api::MAX_OBJECT_LOOKUP_REQUESTS
-}
-
-pub fn history_page_rows() -> u32 {
-    choscordb_driver_api::HISTORY_PAGE_ROWS
-}
-
 pub fn recent_history_rows() -> u32 {
     choscordb_driver_api::RECENT_HISTORY_ROWS
-}
-
-pub fn navigator_search_budget() -> ffi::NavigatorSearchBudgetDto {
-    let budget = choscordb_driver_api::NAVIGATOR_SEARCH_BUDGET;
-    ffi::NavigatorSearchBudgetDto {
-        quick_visits: budget.quick_visits,
-        quick_requests: budget.quick_requests,
-        quick_results: budget.quick_results,
-        filter_visits: budget.filter_visits,
-        filter_requests: budget.filter_requests,
-    }
 }
 
 pub fn sidebar_child_visible_policy(parent_kind: &str, kind: &str) -> bool {
@@ -393,5 +374,28 @@ pub fn object_action_unavailable_reason(
     match choscordb_core::object_action_availability(action, driver, kind, relation_subtype) {
         Ok(()) => String::new(),
         Err(reason) => reason.into(),
+    }
+}
+
+pub fn object_action_gate(gate: ffi::ObjectActionGateDto) -> ffi::ObjectActionRefusalDto {
+    use choscordb_core::ObjectActionRefusal;
+    let refusal = choscordb_core::object_action_refusal(choscordb_core::ObjectActionGate {
+        another_action_active: gate.another_action_active,
+        connection_available: gate.connection_available,
+        object_current: gate.object_current,
+        database_work_active: gate.database_work_active,
+        inspection_active: gate.inspection_active,
+        object_data_active: gate.object_data_active,
+    });
+    match refusal {
+        None => ffi::ObjectActionRefusalDto::default(),
+        Some(ObjectActionRefusal::Wait(message)) => ffi::ObjectActionRefusalDto {
+            message,
+            failed: false,
+        },
+        Some(ObjectActionRefusal::Failed(message)) => ffi::ObjectActionRefusalDto {
+            message,
+            failed: true,
+        },
     }
 }

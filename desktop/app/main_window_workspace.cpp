@@ -1,7 +1,6 @@
 #include "app/main_window.h"
 
 #include "app/appearance_controller.h"
-#include "app/application_data.h"
 #include "app/connection_tone.h"
 #include "app/editor_preferences.h"
 #include "app/main_window_ui.h"
@@ -10,9 +9,11 @@
 #include "app/query_workspace.h"
 #include "app/query_workspace_p.h"
 #include "app/workspace_recovery.h"
+#include "bridge/application_data.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
+#include "bridge/saved_sql.h"
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/confirmation_dialog/confirmation_dialog.h"
@@ -67,16 +68,8 @@
 namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
-using bridge_detail::utf8View;
 RecoveryHint connectionHint(const BridgeEvent& event) {
     return EngineAdapter::failureHint(event, RecoveryHint::CheckConnection);
-}
-
-QString prepareSavedSqlDirectory(const QString& root) {
-    if (!root.isValidUtf16())
-        return QObject::tr("Path is not valid Unicode.");
-    const auto encoded = root.toUtf8();
-    return fromRust(saved_sql_prepare_directory(utf8View(encoded)));
 }
 
 }

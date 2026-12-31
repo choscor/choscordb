@@ -58,6 +58,14 @@ impl MetadataProperty {
     pub fn flag(name: &str, value: bool) -> Self {
         Self::available(name, Self::flag_text(value))
     }
+    pub fn unavailable(name: &str, reason: &str) -> Self {
+        Self {
+            name: name.into(),
+            value: String::new(),
+            availability: MetadataAvailability::Unavailable,
+            reason: reason.into(),
+        }
+    }
     pub fn available(name: &str, value: impl ToString) -> Self {
         Self {
             name: name.into(),
@@ -66,6 +74,15 @@ impl MetadataProperty {
             reason: String::new(),
         }
     }
+}
+pub fn column_inspection(column: &Column) -> Vec<MetadataProperty> {
+    vec![
+        MetadataProperty::available("Type", &column.database_type),
+        column.nullable.map_or_else(
+            || MetadataProperty::unavailable("Nullable", "The driver cannot determine nullability"),
+            |nullable| MetadataProperty::flag("Nullable", nullable),
+        ),
+    ]
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SchemaObject {
@@ -513,6 +530,18 @@ pub trait Connection: Send {
     }
     async fn backup_script(&mut self) -> Result<BackupScript> {
         BackupScript::unsupported()
+    }
+    async fn copy_script(&mut self, _objects: &[ObjectId]) -> Result<BackupScript> {
+        BackupScript::unsupported()
+    }
+    async fn read_records(&mut self, _source: &str, _after: Option<String>) -> Result<RecordChunk> {
+        BackupScript::unsupported()
+    }
+    async fn backup_step(&mut self, _step: &str) -> Result<Option<String>> {
+        BackupScript::unsupported()
+    }
+    async fn keep_restored(&mut self) -> Result<()> {
+        Ok(())
     }
     async fn commit(&mut self) -> Result<()>;
     async fn rollback(&mut self) -> Result<()>;

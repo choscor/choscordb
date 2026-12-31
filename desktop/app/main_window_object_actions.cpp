@@ -2,14 +2,14 @@
 #include "widgets/sidebar_section/sidebar_section.h"
 
 #include "app/navigator_controller.h"
-#include "app/object_action_sql.h"
 #include "app/object_data_workspace.h"
 #include "app/object_explorer.h"
 #include "app/object_kind_icon.h"
-#include "app/object_tab_title.h"
 #include "app/query_workspace.h"
 #include "app/workspace_recovery.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/object_action_sql.h"
+#include "bridge/object_title.h"
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
@@ -46,47 +46,39 @@ QString dropQuestion(const QString& kind, const QString& name, const QString& sq
 bool MainWindow::objectActionReady(quint64 connection, const QString& objectId, const QString& kind,
                                    const QString& parentObjectId, const QString& qualifiedName,
                                    const QString& relationSubtype) {
-    if (pendingObjectAction_ || pendingObjectRefresh_) {
-        reportNotice(tr("Finish the current object action and navigator refresh before trying "
-                        "again."));
-        return false;
+    ObjectActionGate gate;
+    gate.anotherActionActive = pendingObjectAction_ || pendingObjectRefresh_;
+    gate.connectionAvailable = !databaseClosePending_ && workspace_ && navigatorController_ &&
+                               workspace_->liveConnectionLabel(connection) &&
+                               !workspace_->driverForConnection(connection).isEmpty();
+    if (gate.connectionAvailable) {
+        gate.objectCurrent = navigatorController_->model()->matchesObject(
+            connection, objectId, kind, qualifiedName, parentObjectId, relationSubtype);
+        gate.databaseWorkActive = !workspace_->navigationAllowed() ||
+                                  workspace_->hasPendingEdits() ||
+                                  workspace_->activeTransaction(connection);
+        addOpenObjectWork(gate, connection);
     }
-    if (databaseClosePending_ || !workspace_ || !navigatorController_ ||
-        !workspace_->liveConnectionLabel(connection) ||
-        workspace_->driverForConnection(connection).isEmpty()) {
-        reportFailure(tr("The selected connection is no longer available"), {},
-                      RecoveryHint::ReconnectAndRefreshNavigator);
-        return false;
-    }
-    if (!navigatorController_->model()->matchesObject(connection, objectId, kind, qualifiedName,
-                                                      parentObjectId, relationSubtype)) {
-        reportNotice(tr("The selected object changed. %1")
-                         .arg(EngineAdapter::recoveryHint(RecoveryHint::RefreshNavigator)));
-        return false;
-    }
-    if (!workspace_->navigationAllowed() || workspace_->hasPendingEdits() ||
-        workspace_->activeTransaction(connection)) {
-        reportNotice(tr("Finish or cancel active database work and pending edits before changing "
-                        "this object."));
-        return false;
-    }
+    const auto refusal = EngineAdapter::objectActionRefusal(gate);
+    if (refusal.message.isEmpty())
+        return true;
+    if (refusal.failed)
+        reportError(refusal.message);
+    else
+        reportNotice(refusal.message);
+    return false;
+}
+
+void MainWindow::addOpenObjectWork(ObjectActionGate& gate, quint64 connection) const {
     for (int i = 0; i < editors_->count(); ++i) {
-        auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+        const auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
         if (!object || object->property("objectConnection").toULongLong() != connection)
             continue;
-        if (object->operationInFlight()) {
-            reportNotice(tr("Finish the active object inspection before changing this object."));
-            return false;
-        }
-        if (auto* objectData = object->findChild<ObjectDataWorkspace*>())
-            for (auto* result : objectData->findChildren<QueryWorkspace*>())
-                if (!result->navigationAllowed() || result->hasPendingEdits()) {
-                    reportNotice(tr("Finish or cancel active object data work and pending edits "
-                                    "before changing this object."));
-                    return false;
-                }
+        gate.inspectionActive |= object->operationInFlight();
+        if (const auto* objectData = object->findChild<ObjectDataWorkspace*>())
+            for (const auto* result : objectData->findChildren<QueryWorkspace*>())
+                gate.objectDataActive |= !result->navigationAllowed() || result->hasPendingEdits();
     }
-    return true;
 }
 
 std::optional<ObjectActionStatement> MainWindow::execObjectActionForm(ObjectActionRequest& base,

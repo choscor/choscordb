@@ -8,7 +8,7 @@ use choscordb_core::{
     profile_form_machine::{self, ProfileFormEvent, ProfileFormState},
     profile_test_machine::{self, ProfileTestEvent, ProfileTestState},
     query_machine::{self, QueryEvent, QueryState},
-    updater_machine::{self, UpdaterEvent, UpdaterState},
+    updater_machine::{self, UpdaterState},
 };
 use choscordb_driver_api::{
     Body, Pane, Presentation, RetryAction, ToastVariant, Tone, TransitionError,
@@ -646,6 +646,7 @@ fn grid_edit_state(dto: ffi::GridEditStateDto) -> Result<GridEditState, String> 
         E::Clean => EditPhase::Clean,
         E::Pending => EditPhase::Pending,
         E::Planning => EditPhase::Planning,
+        E::Reviewing => EditPhase::Reviewing,
         E::Applying => EditPhase::Applying,
         E::Failed => EditPhase::Failed,
         E::Unknown => EditPhase::Unknown,
@@ -667,6 +668,7 @@ fn grid_edit_state_dto(state: GridEditState) -> ffi::GridEditStateDto {
             EditPhase::Clean => E::Clean,
             EditPhase::Pending => E::Pending,
             EditPhase::Planning => E::Planning,
+            EditPhase::Reviewing => E::Reviewing,
             EditPhase::Applying => E::Applying,
             EditPhase::Failed => E::Failed,
             EditPhase::Unknown => E::Unknown,
@@ -686,6 +688,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::Plan => GridEditEvent::Plan,
         D::Planned => GridEditEvent::Planned,
         D::PlanFailed => GridEditEvent::PlanFailed,
+        D::Decline => GridEditEvent::Decline,
         D::Apply => GridEditEvent::Apply,
         D::Applied => GridEditEvent::Applied,
         D::ApplyFailed => GridEditEvent::ApplyFailed,
@@ -747,7 +750,7 @@ fn updater_state(dto: ffi::UpdaterStateDto) -> Result<UpdaterState, String> {
     })
 }
 
-fn updater_state_dto(state: UpdaterState) -> ffi::UpdaterStateDto {
+pub(crate) fn updater_state_dto(state: UpdaterState) -> ffi::UpdaterStateDto {
     use ffi::UpdaterStateDto as D;
     match state {
         UpdaterState::Idle => D::Idle,
@@ -763,43 +766,10 @@ fn updater_state_dto(state: UpdaterState) -> ffi::UpdaterStateDto {
     }
 }
 
-fn updater_event(dto: ffi::UpdaterEventDto) -> Result<UpdaterEvent, String> {
-    use ffi::UpdaterEventDto as D;
-    Ok(match dto {
-        D::Check => UpdaterEvent::Check,
-        D::NoUpdate => UpdaterEvent::NoUpdate,
-        D::Found => UpdaterEvent::Found,
-        D::Download => UpdaterEvent::Download,
-        D::Downloaded => UpdaterEvent::Downloaded,
-        D::Install => UpdaterEvent::Install,
-        D::Cancel => UpdaterEvent::Cancel,
-        D::CancelSettled => UpdaterEvent::CancelSettled,
-        D::Fail => UpdaterEvent::Fail,
-        D::Dismiss => UpdaterEvent::Dismiss,
-        D::Staged => UpdaterEvent::Staged,
-        _ => return Err(unknown("updater event", dto.repr)),
-    })
-}
-
 pub fn updater_presentation(state: ffi::UpdaterStateDto, detail: &str) -> ffi::PresentationDto {
     match updater_state(state) {
         Ok(state) => presentation(updater_machine::present(&state, detail)),
         Err(error) => invalid(error),
-    }
-}
-
-pub fn updater_transition(
-    state: ffi::UpdaterStateDto,
-    event: ffi::UpdaterEventDto,
-) -> ffi::UpdaterTransitionDto {
-    let (allowed, next, error) = match (updater_state(state), updater_event(event)) {
-        (Ok(current), Ok(event)) => transition(current, updater_machine::step(&current, &event)),
-        (Err(error), _) | (_, Err(error)) => (false, UpdaterState::Failed, error),
-    };
-    ffi::UpdaterTransitionDto {
-        allowed,
-        state: updater_state_dto(next),
-        error,
     }
 }
 
@@ -808,7 +778,6 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     use ffi::GridEditNoteDto as Dto;
     let note = match note {
         Dto::PlanUnfinished => Note::PlanUnfinished,
-        Dto::SubmitFailed => Note::SubmitFailed,
         Dto::WorkspaceClosed => Note::WorkspaceClosed,
         Dto::ReadOnly => Note::ReadOnly,
         _ => return format!("Unknown grid edit note {}.", note.repr),

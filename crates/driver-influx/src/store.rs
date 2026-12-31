@@ -5,7 +5,7 @@ use crate::{
 use async_trait::async_trait;
 use choscordb_driver_api::{DatabaseList, Result, Value};
 use choscordb_nosql::{
-    Http, HttpReply, Method, Output, Store,
+    Http, HttpReply, Method, Output, SeriesColumn, Store,
     error::{invalid, unsupported},
 };
 use choscordb_sql_language::{InfluxStatement, influx_name, needs_influxql, parse_influx};
@@ -19,8 +19,9 @@ const NO_DATABASE: &str = "Choose a database first with USE \"name\".";
 pub struct InfluxStore {
     pub(crate) server: Arc<Influx>,
     http: Http,
-    generation: Generation,
+    pub(crate) generation: Generation,
     database: String,
+    pub(crate) reading: Option<Vec<SeriesColumn>>,
 }
 
 impl InfluxStore {
@@ -30,11 +31,24 @@ impl InfluxStore {
             http,
             generation,
             database: String::new(),
+            reading: None,
         }
     }
 
     pub(crate) async fn influxql(&mut self, database: &str, statement: &str) -> Result<HttpReply> {
-        let form = path("", &[("db", database), ("q", statement)]);
+        self.ask(&[("db", database), ("q", statement)]).await
+    }
+
+    pub(crate) async fn exact(&mut self, database: &str, statement: &str) -> Result<HttpReply> {
+        let reply = self
+            .ask(&[("db", database), ("q", statement), ("epoch", "ns")])
+            .await?;
+        statements(&self.server.endpoint, &reply)?;
+        Ok(reply)
+    }
+
+    async fn ask(&mut self, parameters: &[(&str, &str)]) -> Result<HttpReply> {
+        let form = path("", parameters);
         let form = form.trim_start_matches('?').as_bytes();
         self.server
             .send(&mut self.http, Method::POST, "/query", (FORM, form))
@@ -71,7 +85,7 @@ impl InfluxStore {
         Ok(())
     }
 
-    fn current(&self) -> Result<String> {
+    pub(crate) fn current(&self) -> Result<String> {
         if self.database.is_empty() {
             return Err(invalid(NO_DATABASE));
         }
@@ -138,7 +152,7 @@ impl InfluxStore {
         Ok(())
     }
 
-    async fn insert(&mut self, line: &str) -> Result<()> {
+    pub(crate) async fn insert(&mut self, line: &str) -> Result<()> {
         if line.is_empty() {
             return Err(invalid(
                 "Enter the point in line protocol, for example INSERT weather,city=Hue temperature=31.5",
@@ -156,7 +170,11 @@ impl InfluxStore {
             .map(drop)
     }
 
-    async fn drop_measurement(&mut self, database: &str, measurement: &str) -> Result<()> {
+    pub(crate) async fn drop_measurement(
+        &mut self,
+        database: &str,
+        measurement: &str,
+    ) -> Result<()> {
         if self.generation == Generation::Sql {
             let target = path(
                 "/api/v3/configure/table",

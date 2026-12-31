@@ -1,6 +1,6 @@
 use crate::{
     Driver, DurationBucket, EngineBoundaryEvent, ErrorClass, Event, ExportResult, Record, Summary,
-    date, memory, zip,
+    date, memory, watchdog::Watchdog, zip,
 };
 use fs2::FileExt;
 use serde_json::{Value, json};
@@ -68,6 +68,7 @@ struct State {
     synced_dropped: AtomicU64,
     worker: Mutex<Option<JoinHandle<()>>>,
     query_starts: Mutex<HashMap<u64, Instant>>,
+    watchdog: Mutex<Watchdog>,
 }
 
 pub struct Service {
@@ -90,6 +91,7 @@ impl Service {
                 synced_dropped: AtomicU64::new(0),
                 worker: Mutex::new(None),
                 query_starts: Mutex::new(HashMap::new()),
+                watchdog: Mutex::new(Watchdog::new(Instant::now())),
             }),
         }
     }
@@ -354,6 +356,38 @@ impl Service {
             utc: date::now_utc(),
         });
         self.state.changed.notify_one();
+    }
+    fn watchdog(&self) -> std::sync::MutexGuard<'_, Watchdog> {
+        self.state
+            .watchdog
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+    pub fn watchdog_start(&self) {
+        *self.watchdog() = Watchdog::new(Instant::now());
+    }
+    pub fn watchdog_tick(&self) -> bool {
+        let tick = self.watchdog().tick(Instant::now());
+        if tick.hang_started {
+            self.record(Record {
+                event: Event::UiHangStart,
+                ..Record::default()
+            });
+        }
+        tick.ask
+    }
+    pub fn watchdog_answer(&self) {
+        let hang = self.watchdog().answer(Instant::now());
+        if let Some(duration_ms) = hang {
+            self.record(Record {
+                event: Event::UiHangEnd,
+                duration_ms,
+                ..Record::default()
+            });
+        }
+    }
+    pub fn watchdog_not_asked(&self) {
+        self.watchdog().not_asked();
     }
     pub fn sample_memory(&self, open_tabs: i32, force: bool) {
         self.set_open_tabs(open_tabs);

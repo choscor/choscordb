@@ -5,6 +5,7 @@
 #include "app/object_pane_tabs.h"
 #include "app/query_workspace.h"
 #include "app/window_areas.h"
+#include "bridge/quick_search.h"
 #include "bridge/text_filter.h"
 #include "design_system/button/button.h"
 #include "design_system/quick_search/quick_search_dialog.h"
@@ -171,7 +172,7 @@ void MainWindow::showConnectionPicker() {
     if (!editor)
         return;
     if (!connectionPicker_) {
-        connectionPicker_ = new design::QuickSearchDialog(this);
+        connectionPicker_ = new design::QuickSearchDialog(this, maxQuickSearchCharacters());
         connectionPicker_->setObjectName("connectionPicker");
         connectionPicker_->setPurpose(tr("Switch connection"), tr("Search connections…"));
         connect(connectionPicker_, &design::QuickSearchDialog::queryChanged, this,

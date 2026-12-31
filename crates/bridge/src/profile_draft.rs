@@ -94,6 +94,33 @@ fn secrets(dto: &ffi::ProfileSecretDraftsDto) -> DraftSecrets<'_> {
     }
 }
 
+fn secret_dto(secret: SecretDraft<'_>) -> (String, bool) {
+    (secret.text.to_owned(), secret.modified)
+}
+
+pub fn profile_held_secrets(
+    profile: &ffi::ProfileDto,
+    drafts: &ffi::ProfileSecretDraftsDto,
+) -> ffi::ProfileHeldSecretsDto {
+    let held =
+        profile_draft::held_secrets(&draft(profile), drafts.save_credentials, &secrets(drafts));
+    let Some(held) = held else {
+        return ffi::ProfileHeldSecretsDto::default();
+    };
+    let mut kept = ffi::ProfileSecretDraftsDto {
+        save_credentials: drafts.save_credentials,
+        ..Default::default()
+    };
+    (kept.database, kept.database_modified) = secret_dto(held.database);
+    (kept.ssh, kept.ssh_modified) = secret_dto(held.ssh);
+    (kept.tls, kept.tls_modified) = secret_dto(held.tls);
+    (kept.ssh_private_key, kept.ssh_private_key_modified) = secret_dto(held.ssh_private_key);
+    ffi::ProfileHeldSecretsDto {
+        held: true,
+        secrets: kept,
+    }
+}
+
 pub fn profile_draft_defaults(profile: ffi::ProfileDto) -> ffi::ProfileDto {
     let value = profile_draft::with_defaults(draft(&profile));
     let mut dto = apply(profile, value);

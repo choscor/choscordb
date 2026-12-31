@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge/engine_adapter.h"
+#include "bridge/value_window.h"
 #include "design_system/dialog_shell/dialog_shell.h"
 #include <QByteArray>
 #include <QPointer>
@@ -31,7 +32,8 @@ class ValueDetailDialog final : public DialogShell {
 
   private:
     void configureTable();
-    void request(quint64 offset, quint32 maxBytes = EngineAdapter::valueChunkBytes());
+    void load(std::optional<ValueRequest> request);
+    void showChunk(bool binary);
     void previousChunk();
     void sizeVisibleColumns();
     void handleEvent(const BridgeEvent& event);
@@ -54,19 +56,13 @@ class ValueDetailDialog final : public DialogShell {
     QString type_;
     bool previewing_ = false;
     QByteArray previewBytes_;
-    quint64 previewOffset_ = 0;
+    ValueCollection collected_;
     std::optional<quint64> query_;
     QByteArray inlineBytes_;
     bool inlineMode_ = false;
     bool inlineBinary_ = false;
     quint64 handle_ = 0;
-    quint64 offset_ = 0;
-    quint64 total_ = 0;
-    quint64 nextOffset_ = 0;
-    quint64 windowBytes_ = EngineAdapter::valueChunkBytes();
-    bool loading_ = false;
-    bool hasChunk_ = false;
+    ValueWindow window_;
     std::optional<quint64> lease_;
-    std::optional<quint64> alignmentTarget_;
 };
 }

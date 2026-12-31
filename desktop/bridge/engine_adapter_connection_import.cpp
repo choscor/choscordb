@@ -13,16 +13,23 @@ QList<ConnectionImportSource> EngineAdapter::connectionImportSources() {
     return sources;
 }
 
-ConnectionImport EngineAdapter::readConnectionImport(const QString& path,
+ConnectionImport EngineAdapter::readConnectionImport(const QString& path, const QString& password,
                                                      const QList<SavedProfile>& saved) {
     rust::Vec<ProfileDto> known;
     known.reserve(static_cast<std::size_t>(saved.size()));
     for (const auto& profile : saved)
         known.push_back(profileDto(profile));
     const auto bytes = path.toUtf8();
-    d_->connectionImport.emplace(connection_import_read(utf8View(bytes), std::move(known)));
+    const auto secret = password.toUtf8();
+    d_->connectionImport.emplace(
+        connection_import_read(utf8View(bytes), utf8View(secret), std::move(known)));
     const auto shown = connection_import_shown(**d_->connectionImport);
-    ConnectionImport import{{}, fromRust(shown.notes), fromRust(shown.error), shown.has_passwords};
+    ConnectionImport import{{},
+                            fromRust(shown.notes),
+                            fromRust(shown.error),
+                            fromRust(shown.password_note),
+                            shown.has_passwords,
+                            shown.locked};
     import.rows.reserve(static_cast<qsizetype>(shown.rows.size()));
     for (const auto& row : shown.rows)
         import.rows.push_back({fromRust(row.name), fromRust(row.driver), fromRust(row.address),

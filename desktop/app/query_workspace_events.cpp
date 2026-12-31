@@ -184,13 +184,13 @@ void QueryWorkspace::takeCellMetadata(const BridgeEvent& e, bool loaded) {
     }
     updateActions();
 }
-ToastAction QueryWorkspace::offerEditUndo(quint64 connection) {
-    const auto plans = std::exchange(applyingEdits_, {});
-    if (!plans || !plans->undo.error.isEmpty())
+ToastAction QueryWorkspace::offerEditUndo() {
+    const auto edits = std::exchange(applyingEdits_, {});
+    if (!edits || !edits->undo.error.isEmpty())
         return {};
-    appliedEdits_ = {connection, plans};
-    return {tr("Undo"), [self = QPointer<QueryWorkspace>(this), plans] {
-                if (self && self->appliedEdits_ && self->appliedEdits_->second == plans)
+    appliedEdits_ = edits;
+    return {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
+                if (self && self->appliedEdits_ == edits)
                     self->undoAppliedEdits();
             }};
 }
@@ -212,7 +212,7 @@ void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
                    tr("Applied %1 (%2).")
                        .arg(EngineAdapter::counted(e.edit_affected_rows.size(), "grid change"))
                        .arg(affectedRowsText(total)),
-                   offerEditUndo(e.id));
+                   offerEditUndo());
         preserveViewOnRefresh_ = true;
         if (widgets_.objectReadOnly && queryConnection_)
             openObjectData(*queryConnection_, objectId_, resultOrigin_,

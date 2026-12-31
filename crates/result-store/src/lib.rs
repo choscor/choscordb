@@ -19,7 +19,10 @@ use std::{
     io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::Path,
 };
-pub use value_preview::{PreviewRows, preview_rows, text_boundary_after, text_char_start};
+pub use value_preview::{
+    PreviewRows, preview_row_bytes, preview_row_text, preview_rows, text_boundary_after,
+    text_char_start,
+};
 
 #[derive(thiserror::Error)]
 pub enum StoreError {

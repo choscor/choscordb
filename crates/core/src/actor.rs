@@ -10,6 +10,8 @@ mod plan;
 mod script_backup;
 mod script_restore;
 mod sql_file;
+mod store_backup;
+mod store_copy;
 mod table_export;
 mod table_import;
 pub(crate) mod transfer;

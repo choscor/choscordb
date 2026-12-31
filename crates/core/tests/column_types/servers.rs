@@ -242,20 +242,20 @@ pub fn clickhouse() -> Fixture {
     with(choscordb_driver_clickhouse::ClickHouseDriver, options)
 }
 
-fn nosql_driver(engine: NosqlEngine) -> Box<dyn DatabaseDriver> {
+fn nosql_driver(engine: NosqlEngine) -> Arc<dyn DatabaseDriver> {
     match engine {
-        NosqlEngine::MongoDb => Box::new(choscordb_driver_mongodb::MongoDbDriver::default()),
-        NosqlEngine::Redis => Box::new(choscordb_driver_redis::RedisDriver::default()),
-        NosqlEngine::Valkey => Box::new(choscordb_driver_redis::ValkeyDriver::default()),
-        NosqlEngine::Cassandra => Box::new(choscordb_driver_cassandra::CassandraDriver::default()),
-        NosqlEngine::ScyllaDb => Box::new(choscordb_driver_cassandra::ScyllaDriver::default()),
-        NosqlEngine::InfluxDb => Box::new(choscordb_driver_influx::InfluxDriver::default()),
-        NosqlEngine::Elasticsearch => Box::new(choscordb_driver_elastic::ElasticDriver::default()),
-        NosqlEngine::DynamoDb => Box::new(choscordb_driver_dynamodb::DynamoDriver::default()),
+        NosqlEngine::MongoDb => Arc::new(choscordb_driver_mongodb::MongoDbDriver::default()),
+        NosqlEngine::Redis => Arc::new(choscordb_driver_redis::RedisDriver::default()),
+        NosqlEngine::Valkey => Arc::new(choscordb_driver_redis::ValkeyDriver::default()),
+        NosqlEngine::Cassandra => Arc::new(choscordb_driver_cassandra::CassandraDriver::default()),
+        NosqlEngine::ScyllaDb => Arc::new(choscordb_driver_cassandra::ScyllaDriver::default()),
+        NosqlEngine::InfluxDb => Arc::new(choscordb_driver_influx::InfluxDriver::default()),
+        NosqlEngine::Elasticsearch => Arc::new(choscordb_driver_elastic::ElasticDriver::default()),
+        NosqlEngine::DynamoDb => Arc::new(choscordb_driver_dynamodb::DynamoDriver::default()),
     }
 }
 
-pub async fn nosql(engine: NosqlEngine, variable: &str) -> Box<dyn Connection> {
+pub fn store(engine: NosqlEngine, variable: &str) -> Fixture {
     let address = address(variable);
     let options = ConnectionOptions::Nosql {
         engine,
@@ -275,7 +275,15 @@ pub async fn nosql(engine: NosqlEngine, variable: &str) -> Box<dyn Connection> {
         tls_identity: None,
         ssh: None,
     };
-    nosql_driver(engine)
+    Fixture {
+        driver: nosql_driver(engine),
+        options,
+    }
+}
+
+pub async fn nosql(engine: NosqlEngine, variable: &str) -> Box<dyn Connection> {
+    let Fixture { driver, options } = store(engine, variable);
+    driver
         .connect(options)
         .await
         .unwrap_or_else(|error| panic!("{}", error.message))

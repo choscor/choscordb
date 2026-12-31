@@ -15,12 +15,12 @@ use choscordb_sql_language::cql_plain_select;
 
 const TABLES: &str = "table";
 const VIEWS: &str = "view";
-const COUNTER: &str = "counter";
+pub(crate) const COUNTER: &str = "counter";
 const VIEW_REASON: &str =
     "The data of a materialized view is read-only. Change the rows in its table.";
 const SYSTEM_REASON: &str = "The tables of the system keyspaces are read-only.";
 
-fn text(value: Option<&Value>) -> String {
+pub(crate) fn text(value: Option<&Value>) -> String {
     match value {
         Some(Value::Text(text) | Value::Json(text) | Value::FallbackText { text, .. }) => {
             text.clone()

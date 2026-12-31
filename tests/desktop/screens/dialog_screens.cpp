@@ -269,9 +269,19 @@ const QList<Screen>& dialogScreens() {
          [](ScreenStage& stage) {
              const MigrationSource source{stage.connection(),
                                           "Shop",
+                                          "sqlite",
                                           {{"customers", R"("main"."customers")", "table", {}},
                                            {"orders", R"("main"."orders")", "table", {}}}};
-             const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", {}}};
+             const QList<MigrationTarget> targets{{stage.connection(), "Warehouse", "sqlite", {}}};
+             return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
+                                                         targets, &stage.window()));
+         }},
+        {"copy-collections",
+         [](ScreenStage& stage) {
+             const MigrationSource source{
+                 stage.connection(), "Shop", "mongodb", {{"orders", "orders", "table", {}}}};
+             const QList<MigrationTarget> targets{
+                 {stage.connection(), "Search", "elasticsearch", {}}};
              return stage.showDialog(new MigrationDialog(stage.workspace().adapter(), source,
                                                          targets, &stage.window()));
          }},

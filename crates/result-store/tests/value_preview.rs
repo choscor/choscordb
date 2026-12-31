@@ -37,3 +37,26 @@ fn backward_paging_lands_on_character_boundaries() {
     assert_eq!(text_char_start(&text, 1), 1);
     assert_eq!(text_char_start(&text, 0), 0);
 }
+
+#[test]
+fn a_text_row_shows_each_control_character_as_an_escape() {
+    use choscordb_result_store::preview_row_text;
+    assert_eq!(
+        preview_row_text(
+            "a\\\n\r\t\0\u{1}\u{7f}\u{2028}\u{2029}é😀".as_bytes(),
+            false
+        ),
+        "a\\\\\\n\\r\\t\\0\\u0001\\u007f\\u2028\\u2029é😀"
+    );
+}
+
+#[test]
+fn binary_and_invalid_text_rows_show_spaced_hexadecimal() {
+    use choscordb_result_store::preview_row_text;
+    assert_eq!(preview_row_text(&[0x00, 0xff, 0x1a], true), "00 ff 1a");
+    assert_eq!(
+        preview_row_text(&[b'a', 0xff], false),
+        "[Invalid UTF-8; hex] 61 ff"
+    );
+    assert_eq!(preview_row_text(&[], true), "");
+}

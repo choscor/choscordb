@@ -23,13 +23,26 @@ fn an_open_transaction_blocks_apply_and_explains_why() {
     let pending = state(EditPhase::Pending, TransactionPhase::Active);
     assert!(step(&pending, &GridEditEvent::Apply).is_err());
     assert_eq!(present(&pending, "").message, EDITS_NEED_NO_TRANSACTION);
-    assert_eq!(
+    let reviewing = state(EditPhase::Reviewing, TransactionPhase::Active);
+    assert!(step(&reviewing, &GridEditEvent::Apply).is_err());
+    assert_eq!(present(&reviewing, "").message, EDITS_NEED_NO_TRANSACTION);
+}
+
+#[test]
+fn only_reviewed_changes_are_applied() {
+    let apply = |edits| {
         step(
-            &state(EditPhase::Pending, TransactionPhase::Inactive),
-            &GridEditEvent::Apply
-        ),
-        Ok(state(EditPhase::Applying, TransactionPhase::Inactive))
-    );
+            &state(edits, TransactionPhase::Inactive),
+            &GridEditEvent::Apply,
+        )
+    };
+    for edits in EditPhase::ALL {
+        let applying = state(EditPhase::Applying, TransactionPhase::Inactive);
+        assert_eq!(
+            apply(edits).ok(),
+            (edits == EditPhase::Reviewing).then_some(applying)
+        );
+    }
 }
 
 #[test]

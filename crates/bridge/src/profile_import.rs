@@ -1,9 +1,9 @@
 use crate::{BridgeEngine, ffi, profile_draft, submit};
 use choscordb_core::connection_import::{
-    self, ImportLocations, ImportPlan, ImportedConnection, SkippedConnection,
+    self, ImportFailure, ImportLocations, ImportPlan, ImportedConnection, SkippedConnection,
 };
 use choscordb_core::profile_draft::driver_form;
-use choscordb_core::{ConnectionProfile, ImportedIds, ProfileImport};
+use choscordb_core::{ConnectionProfile, ImportedIds, ProfileImport, SafetyLevel};
 use choscordb_driver_api::Secret;
 use std::path::Path;
 
@@ -46,11 +46,18 @@ pub fn connection_import_sources() -> Vec<ffi::ConnectionImportSourceDto> {
 
 pub fn connection_import_read(
     path: &str,
+    password: &str,
     saved: Vec<ffi::ProfileDto>,
 ) -> Box<OpenedConnectionImport> {
-    Box::new(match connection_import::read_import(Path::new(path)) {
+    let locations = ImportLocations::for_user().unwrap_or_default();
+    let read = connection_import::read_import(Path::new(path), password, &locations);
+    Box::new(match read {
         Ok(plan) => prepared(plan, &saved),
-        Err(error) => OpenedConnectionImport::failed(error),
+        Err(failure) => {
+            let mut import = OpenedConnectionImport::failed(failure.to_string());
+            import.shown.locked = matches!(failure, ImportFailure::Locked { .. });
+            import
+        }
     })
 }
 
@@ -62,14 +69,17 @@ fn prepared(plan: ImportPlan, saved: &[ffi::ProfileDto]) -> OpenedConnectionImpo
     let saved: Vec<_> = saved.iter().map(profile_draft::draft).collect();
     let mut import = OpenedConnectionImport::default();
     import.shown.has_passwords = plan.has_passwords();
+    import.shown.locked = plan.locked;
+    import.shown.password_note = plan.password_note().unwrap_or_default().into();
     import.shown.notes = plan.notes.join(" ");
+    let plan_has_passwords = import.shown.has_passwords;
     let mut skipped = plan.skipped;
     for connection in plan.connections {
         let known = saved
             .iter()
             .any(|draft| connection_import::same_target(draft, &connection.details.draft));
         let name = connection.details.draft.name.clone();
-        match entry(connection, known) {
+        match entry(connection, known, plan_has_passwords) {
             Ok((entry, row)) => {
                 import.entries.push(entry);
                 import.shown.rows.push(row);
@@ -90,9 +100,14 @@ fn prepared(plan: ImportPlan, saved: &[ffi::ProfileDto]) -> OpenedConnectionImpo
 fn entry(
     connection: ImportedConnection,
     known: bool,
+    others_have_passwords: bool,
 ) -> Result<(Entry, ffi::ConnectionImportRowDto), String> {
+    let safety = connection.safety();
     let details = connection.details;
     let draft = &details.draft;
+    let form = driver_form(&draft.driver);
+    let asks_password = form.server && !form.user_optional;
+    let lost = others_have_passwords && asks_password && details.password.is_empty();
     let row = ffi::ConnectionImportRowDto {
         name: draft.name.clone(),
         driver: driver_title(&draft.driver).into(),
@@ -100,6 +115,8 @@ fn entry(
         folder: connection.folder.clone(),
         status: [if known { "Already saved." } else { "Ready." }]
             .into_iter()
+            .chain((safety == SafetyLevel::ReadOnly).then_some("It opens read-only."))
+            .chain(lost.then_some("Enter the password after the import."))
             .chain(details.notes.iter().map(String::as_str))
             .collect::<Vec<_>>()
             .join(" "),
@@ -108,6 +125,7 @@ fn entry(
     };
     let dto = ffi::ProfileDto {
         environment: connection.environment.code().into(),
+        safety: safety.code().into(),
         ..Default::default()
     };
     let profile = crate::profile_for_save(profile_draft::apply(dto, details.draft))?;

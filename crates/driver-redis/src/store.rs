@@ -1,7 +1,9 @@
 use crate::{
     command::{Refusal, refusal},
+    key_restore_machine::KeyLedger,
     resp::{Channel, Reply, Request, request},
     show::{show, text},
+    transfer::Reading,
 };
 use async_trait::async_trait;
 use choscordb_driver_api::{DatabaseList, DriverError, ErrorKind, NosqlEngine, Result};
@@ -12,6 +14,7 @@ use choscordb_nosql::{
 use choscordb_sql_language::{parse_redis, redis_database};
 use std::{marker::PhantomData, sync::Arc};
 
+pub(crate) const BAD_PAYLOAD: &str = "DUMP payload version or checksum are wrong";
 const CLIENT_NAME: &str = "choscordb";
 const DEFAULT_DATABASES: u32 = 16;
 
@@ -46,6 +49,8 @@ pub struct RedisStore<F> {
     id: i64,
     database: u32,
     queueing: bool,
+    pub(crate) reading: Reading,
+    pub(crate) ledger: KeyLedger,
 }
 
 fn kind(code: &str) -> ErrorKind {
@@ -160,6 +165,10 @@ impl<F: Flavor> RedisStore<F> {
             .into_iter()
             .map(checked)
             .collect()
+    }
+
+    pub(crate) fn current(&self) -> String {
+        format!("db{}", self.database)
     }
 
     async fn select(&mut self, database: u32) -> Result<()> {
@@ -290,6 +299,8 @@ impl<F: Flavor> Server for RedisServer<F> {
             id,
             database: chosen,
             queueing: false,
+            reading: Reading::default(),
+            ledger: KeyLedger::default(),
         };
         if chosen != 0 {
             store.select(chosen).await?;

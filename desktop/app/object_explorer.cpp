@@ -6,8 +6,9 @@
 #include "app/object_structure_mode.h"
 #include "app/window_areas.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/navigator_rules.h"
+#include "bridge/object_title.h"
 #include "bridge/request_token.h"
-#include "bridge/rust_text.h"
 #include "bridge/sql_highlight.h"
 #include "bridge/template_service.h"
 #include "design_system/button/button.h"
@@ -588,14 +589,10 @@ void ObjectExplorer::requestPane() {
     setRefreshEnabled(false);
     if (tabs_->currentIndex() == 0 && ObjectPaneTabs::basicObject(kind_)) {
         pages_->setCurrentIndex(0);
-        const auto idBytes = object_.toUtf8();
-        const auto labelBytes = label_.toUtf8();
-        const auto display = object_display_identity_policy(bridge_detail::utf8View(idBytes),
-                                                            bridge_detail::utf8View(labelBytes));
-        const auto name = bridge_detail::fromRust(display.name);
-        const auto schema = display.has_schema
-                                ? bridge_detail::fromRust(display.schema)
-                                : tr("Unavailable: schema metadata was not provided");
+        const auto display = objectDisplayIdentity(object_, label_);
+        const auto name = display.name;
+        const auto schema =
+            display.schema.value_or(tr("Unavailable: schema metadata was not provided"));
         const QString title = objectKindTitle(kind_);
         model_->setHorizontalHeaderLabels({tr("Field"), tr("Value")});
         for (const auto& pair : {qMakePair(tr("Name"), name), qMakePair(tr("Kind"), title),
@@ -800,51 +797,15 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
             : tr("%1 · %2 rows").arg(label_).arg(inspection.rows.size()));
 }
 void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
-    if (graph.availability == MetadataAvailability::Unsupported) {
-        erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadUnsupported;
-        graphMessage_ = tr("Unsupported: %1").arg(graph.reason);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
     const bool schemaDiagram = EngineAdapter::objectKindTraits(kind_).schemaDiagram;
-    if (!schemaDiagram &&
-        std::none_of(graph.tables.begin(), graph.tables.end(),
-                     [this](const ObjectGraphTable& table) { return table.id == object_; })) {
+    const auto report =
+        EngineAdapter::objectGraphReport(graph, label_, schemaDiagram ? QString() : object_);
+    if (report.drawn)
+        erd_->setGraph(graph, schemaDiagram ? QString() : object_);
+    else
         erd_->clearGraph();
-        graphEvent_ = PanelEvent::LoadedPartial;
-        graphMessage_ =
-            tr("%1 · ERD incomplete: selected table metadata is unavailable").arg(label_);
-        applyPanelEvent(graphEvent_, graphMessage_);
-        return;
-    }
-    erd_->setGraph(graph, schemaDiagram ? QString() : object_);
-    const auto foreignKeys = EngineAdapter::counted(quint64(graph.edges.size()), "foreign key");
-    if (schemaDiagram && graph.tables.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No tables").arg(label_);
-    } else if (graph.availability == MetadataAvailability::Unavailable ||
-               !graph.warnings.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedPartial;
-        QStringList details;
-        if (!graph.reason.isEmpty())
-            details.append(graph.reason);
-        details.append(graph.warnings);
-        graphMessage_ = tr("%1 · ERD incomplete: %2").arg(label_, details.join("; "));
-    } else if (schemaDiagram) {
-        graphEvent_ = PanelEvent::LoadedRows;
-        const auto tables = EngineAdapter::counted(quint64(graph.tables.size()), "table");
-        graphMessage_ = tr("%1 · %2, %3").arg(label_, tables, foreignKeys);
-    } else if (graph.edges.isEmpty()) {
-        graphEvent_ = PanelEvent::LoadedNone;
-        graphMessage_ = tr("%1 · No foreign-key relationships").arg(label_);
-    } else {
-        graphEvent_ = PanelEvent::LoadedRows;
-        const auto related = quint64(qMax(0, graph.tables.size() - 1));
-        graphMessage_ =
-            tr("%1 · %2, %3")
-                .arg(label_, EngineAdapter::counted(related, "related table"), foreignKeys);
-    }
+    graphEvent_ = report.event;
+    graphMessage_ = report.message;
     applyPanelEvent(graphEvent_, graphMessage_);
 }
 void ObjectExplorer::installDataWidget(QWidget* widget) {
@@ -958,7 +919,7 @@ void ObjectExplorer::fillTriggerMenu(QMenu& menu, int row) {
     menu.clear();
     int definitionColumn = -1;
     for (int column = 0; column < model_->columnCount(); ++column)
-        if (model_->horizontalHeaderItem(column)->text() == QStringLiteral("Definition"))
+        if (model_->horizontalHeaderItem(column)->text() == definitionName())
             definitionColumn = column;
     const bool hasTrigger = row >= 0 && row < model_->rowCount();
     const bool ready = connection_.has_value() && !operationBusy_;

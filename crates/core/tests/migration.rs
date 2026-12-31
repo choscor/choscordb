@@ -105,10 +105,47 @@ const SHOP: [&str; 5] = [
     "CREATE TABLE empty (id INTEGER PRIMARY KEY)",
 ];
 
+fn store() -> Shared {
+    let object = |name: &str| BackupObject {
+        label: name.into(),
+        taken: Some(format!("TAKEN {name}")),
+        create: vec![
+            format!("CREATE TABLE {name}"),
+            format!("ALTER TABLE {name}"),
+        ],
+        drop: Some(format!("DROP TABLE {name}")),
+        rows: Some(BackupRows {
+            source: name.into(),
+            columns: Vec::new(),
+            insert: String::new(),
+            batch: BackupInsert::Direct,
+            count: Some(format!("SELECT COUNT(*) FROM {name}")),
+        }),
+        ..Default::default()
+    };
+    let finish = BackupObject {
+        label: "the indexes of orders".into(),
+        create: vec!["ALTER TABLE orders".into()],
+        after_rows: true,
+        ..Default::default()
+    };
+    let server = Shared::default();
+    {
+        let mut server = server.lock().unwrap();
+        server.tables = tables(&[("orders", 3), ("people", 2), ("other", 1)]);
+        server.script = Some(BackupScript {
+            objects: vec![object("orders"), object("people"), object("other"), finish],
+            ..Default::default()
+        });
+    }
+    server
+}
+
 struct Trial {
     id: &'static str,
     engine: Engine,
     server: Shared,
+    origin: Option<Shared>,
     source: ConnectionId,
     target: ConnectionId,
     _folder: tempfile::TempDir,
@@ -126,20 +163,45 @@ impl Trial {
             cancellation_grace: Duration::from_millis(500),
             ..Default::default()
         };
-        let drivers: Vec<Arc<dyn DatabaseDriver>> = vec![Arc::new(SqliteDriver), Arc::new(driver)];
+        let origin = (id == "valkey").then(store);
+        let mut drivers: Vec<Arc<dyn DatabaseDriver>> =
+            vec![Arc::new(SqliteDriver), Arc::new(driver)];
+        drivers.extend(origin.clone().map(|server| {
+            let driver = FakeDriver {
+                id: "redis",
+                server,
+            };
+            Arc::new(driver) as Arc<dyn DatabaseDriver>
+        }));
         let mut engine = Engine::new(config, drivers).unwrap();
         let folder = tempfile::tempdir().unwrap();
-        let source = connect(&mut engine, "sqlite", &folder.path().join("shop.db"));
-        apply(&mut engine, source, &SHOP);
+        let source = if origin.is_some() {
+            connect(&mut engine, "redis", Path::new("fake"))
+        } else {
+            let source = connect(&mut engine, "sqlite", &folder.path().join("shop.db"));
+            apply(&mut engine, source, &SHOP);
+            source
+        };
         let target = connect(&mut engine, id, Path::new("fake"));
         Self {
             id,
             engine,
             server,
+            origin,
             source,
             target,
             _folder: folder,
         }
+    }
+
+    fn request(&self) -> MigrationRequest {
+        let mut request = request(&["orders", "people"]);
+        if self.origin.is_some() {
+            for (table, name) in request.tables.iter_mut().zip(["orders", "people"]) {
+                table.object_id = format!("redis:table:db0:{name}");
+            }
+        }
+        request
     }
 
     fn run(&mut self, faults: Vec<(usize, Fault)>) -> (Ended, Tables, usize) {
@@ -160,9 +222,10 @@ impl Trial {
                 |event| matches!(event, Event::Disconnected { connection } if *connection == old),
             );
         }
+        let request = self.request();
         let run = self
             .engine
-            .start_migration(self.source, self.target, request(&["orders", "people"]))
+            .start_migration(self.source, self.target, request)
             .unwrap();
         let server = self.server.clone();
         let engine = &mut self.engine;
@@ -266,6 +329,77 @@ fn a_fault_in_postgres_never_hides_a_partial_copy() {
 #[test]
 fn a_fault_in_sql_server_never_hides_a_partial_copy() {
     no_fault_pair_hides_a_partial_copy("sqlserver");
+}
+
+#[test]
+fn a_fault_in_a_store_never_hides_a_partial_copy() {
+    no_fault_pair_hides_a_partial_copy("valkey");
+}
+
+#[test]
+fn a_source_store_that_fails_leaves_nothing_in_the_target() {
+    let mut trial = Trial::new("valkey");
+    assert!(trial.run(Vec::new()).0.is_ok());
+    let origin = trial.origin.clone().unwrap();
+    let steps = origin.lock().unwrap().steps.len();
+    for step in 0..steps {
+        for fault in [Fault::Refused, Fault::LostBefore] {
+            {
+                let mut origin = origin.lock().unwrap();
+                origin.steps.clear();
+                origin.faults = vec![(step, fault)];
+                origin.lost = false;
+            }
+            trial.source = connect(&mut trial.engine, "redis", Path::new("fake"));
+            let (ended, after, _) = trial.run(Vec::new());
+            let error = ended.unwrap_err();
+            assert!(error.message.ends_with(UNCHANGED), "{step} {error:?}");
+            assert_eq!(after, tables(&[(USER_TABLE, 9)]), "{step} {fault:?}");
+        }
+    }
+}
+
+#[test]
+fn data_goes_only_to_a_database_that_stores_it_in_the_same_form() {
+    for (source, target) in [
+        ("redis", "valkey"),
+        ("valkey", "redis"),
+        ("scylladb", "cassandra"),
+        ("mongodb", "mongodb"),
+        ("sqlite", "clickhouse"),
+    ] {
+        assert_eq!(MigrationRequest::blocked(source, target), None);
+    }
+    for (source, target, choose) in [
+        (
+            "mongodb",
+            "elasticsearch",
+            "MongoDB data can only go to MongoDB.",
+        ),
+        (
+            "redis",
+            "sqlite",
+            "Redis data can only go to Redis or Valkey.",
+        ),
+        (
+            "sqlite",
+            "cassandra",
+            "Rows of a SQL database cannot go to Cassandra.",
+        ),
+    ] {
+        let reason = MigrationRequest::blocked(source, target).unwrap();
+        assert!(reason.starts_with(choose), "{reason}");
+    }
+    let mut trial = Trial::new("valkey");
+    let sqlite = connect(
+        &mut trial.engine,
+        "sqlite",
+        &trial._folder.path().join("a.db"),
+    );
+    let refused = trial
+        .engine
+        .start_migration(sqlite, trial.target, request(&["orders"]));
+    assert_eq!(refused, Err(SubmitError::Unsupported));
 }
 
 #[test]

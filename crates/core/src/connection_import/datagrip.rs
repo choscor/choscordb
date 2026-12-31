@@ -1,9 +1,11 @@
 use super::xml::{self, Element};
 use super::{
-    ImportApp, ImportPlan, ImportedConnection, driver_named, optional_contents, sources,
+    ImportApp, ImportLocations, ImportPlan, ImportedConnection, optional_contents, sources,
     unsupported,
 };
-use crate::connection_url::{ConnectionDetails, parse_connection_url, set_tls, tls_mode};
+use crate::connection_url::{
+    ConnectionDetails, driver_for_scheme, parse_connection_url, set_tls, tls_mode,
+};
 use std::path::Path;
 
 const LOCAL_FILE: &str = "dataSources.local.xml";
@@ -12,19 +14,28 @@ const TUNNEL_FILE: &str = "sshConfigs.xml";
 struct Project<'a> {
     folder: &'a Path,
     local: Element,
-    tunnels: Element,
+    tunnels: Vec<Element>,
 }
 
-pub(super) fn read(text: &str, file: &Path) -> Result<ImportPlan, String> {
+pub(super) fn read(
+    text: &str,
+    file: &Path,
+    locations: &ImportLocations,
+) -> Result<ImportPlan, String> {
     let root = xml::parse(&without_markers(text))?;
     let mut plan = ImportPlan::new(ImportApp::DataGrip);
-    plan.notes.push(
-        "DataGrip keeps passwords in the system keychain. Enter them after the import.".into(),
-    );
     let project = Project {
         folder: project_folder(file),
         local: beside(file, LOCAL_FILE, &mut plan.notes),
-        tunnels: beside(file, TUNNEL_FILE, &mut plan.notes),
+        tunnels: std::iter::once(file.with_file_name(TUNNEL_FILE))
+            .chain(
+                locations
+                    .jetbrains()
+                    .into_iter()
+                    .map(|ide| ide.join("options").join(TUNNEL_FILE)),
+            )
+            .map(|path| beside(&path, TUNNEL_FILE, &mut plan.notes))
+            .collect(),
     };
     let mut found = Vec::new();
     root.descendants("data-source", &mut found);
@@ -78,13 +89,18 @@ fn read_source(source: &Element, project: &Project<'_>) -> Result<ImportedConnec
     if url.is_empty() {
         return Err("The data source has no URL.".into());
     }
-    if driver_named(url.split("//").next().unwrap_or(url)).is_none() {
+    if url_driver(url).is_none() {
         return Err(unsupported(driver));
     }
     let mut details = parse_connection_url(url)?;
     details.draft.name.clear();
     details.draft.path = expanded(&details.draft.path, project.folder);
-    details.draft.read_only = source.child_text("read-only") == "true";
+    details.draft.read_only = [
+        source.attribute("read-only"),
+        source.child_text("read-only"),
+    ]
+    .iter()
+    .any(|value| value.eq_ignore_ascii_case("true"));
     for settings in [Some(source), local].into_iter().flatten() {
         let user = settings.child_text("user-name");
         if !user.is_empty() {
@@ -98,6 +114,13 @@ fn read_source(source: &Element, project: &Project<'_>) -> Result<ImportedConnec
         folder: folder(source),
         ..Default::default()
     })
+}
+
+fn url_driver(url: &str) -> Option<&'static str> {
+    let url = url.strip_prefix("jdbc:").unwrap_or(url);
+    let url = url.strip_prefix("jtds:").unwrap_or(url);
+    let scheme = url.split(':').next().unwrap_or_default();
+    driver_for_scheme(scheme.strip_suffix("+srv").unwrap_or(scheme))
 }
 
 fn folder(source: &Element) -> String {
@@ -142,14 +165,16 @@ fn read_tunnel(details: &mut ConnectionDetails, settings: &Element, project: &Pr
     };
     let id = ssh.child_text("ssh-config-id");
     let mut tunnels = Vec::new();
-    project.tunnels.descendants("sshConfig", &mut tunnels);
+    for file in &project.tunnels {
+        file.descendants("sshConfig", &mut tunnels);
+    }
     let Some(tunnel) = tunnels
         .into_iter()
         .find(|tunnel| tunnel.attribute("id") == id)
     else {
-        details
-            .notes
-            .push("The SSH tunnel is not in this folder. Enter it on the SSH tab.".into());
+        details.notes.push(
+            "ChoscorDB did not find the SSH tunnel of DataGrip. Enter it on the SSH tab.".into(),
+        );
         return;
     };
     let draft = &mut details.draft;

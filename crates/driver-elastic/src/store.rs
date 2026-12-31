@@ -3,6 +3,7 @@ use crate::{
         affected, aggregation, column, document, failure, hit, parsed, partial_failure, table,
     },
     connect::Elastic,
+    transfer::Reading,
 };
 use async_trait::async_trait;
 use choscordb_driver_api::{DatabaseList, DriverError, Result, Value};
@@ -18,6 +19,7 @@ pub struct ElasticStore {
     pub(crate) server: Arc<Elastic>,
     http: Http,
     pub(crate) cluster: String,
+    pub(crate) reading: Option<Reading>,
 }
 
 fn method(request: &ElasticRequest) -> Result<Method> {
@@ -53,6 +55,7 @@ impl ElasticStore {
             server,
             http,
             cluster,
+            reading: None,
         }
     }
 

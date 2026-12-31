@@ -1,10 +1,12 @@
 use crate::{
     DatasetGroup, DatasetRef, Document, DocumentBatch, DocumentStore, Documents, Endpoint,
-    FieldValue, Index, KeyedDocument, Login, Output, PageLimit, Server, Store, error,
-    object::Dataset,
+    FieldValue, Index, KeyedDocument, Login, Output, PageLimit, PartName, Records, Server, Store,
+    Stored, StoredPart, Transfer, error, object::Dataset,
 };
 use async_trait::async_trait;
-use choscordb_driver_api::{CatalogWindow, DatabaseList, NosqlEngine, Result, Value};
+use choscordb_driver_api::{
+    CatalogWindow, DatabaseList, DriverError, ErrorKind, NosqlEngine, Result, Value,
+};
 use std::{
     collections::BTreeMap,
     sync::{
@@ -21,6 +23,7 @@ pub(crate) struct FakeServer {
     pub(crate) stops: AtomicBool,
     pub(crate) fails: AtomicBool,
     pub(crate) rows: Mutex<BTreeMap<i64, String>>,
+    pub(crate) late: AtomicBool,
 }
 
 pub(crate) struct FakeStore {
@@ -156,5 +159,72 @@ impl DocumentStore for FakeStore {
         _: PageLimit,
     ) -> Result<Option<(DatasetRef, Vec<Document>)>> {
         Ok(None)
+    }
+}
+
+#[async_trait]
+impl Transfer for FakeStore {
+    async fn contents(&mut self, chosen: Option<&[DatasetRef]>) -> Result<Stored> {
+        let source = DatasetRef {
+            namespace: String::new(),
+            name: "rows".into(),
+        };
+        let names = chosen.map(|chosen| chosen.contains(&source));
+        let mut rows = StoredPart::new("collection", "rows", "made".into()).with_records(source);
+        rows.finish = Some(("the index of rows".into(), "indexed".into()));
+        Ok(Stored {
+            scope: "MongoDB".into(),
+            parts: if names == Some(false) {
+                Vec::new()
+            } else {
+                vec![rows]
+            },
+            left_out: vec!["other".into()],
+        })
+    }
+    async fn taken(&mut self, part: &PartName) -> Result<bool> {
+        Ok(self.statements.contains(&format!("create {}", part.name)))
+    }
+    async fn create(&mut self, part: &PartName, _: &str) -> Result<()> {
+        self.statements.push(format!("create {}", part.name));
+        if self.server.late.load(Ordering::SeqCst) {
+            return Err(DriverError::new(ErrorKind::Timeout, "late"));
+        }
+        Ok(())
+    }
+    async fn records(&mut self, source: &DatasetRef, after: Option<String>) -> Result<Records> {
+        let after = after.map(|after| after.parse::<i64>().unwrap());
+        let rows = self.server.rows.lock().unwrap();
+        let mut following = rows.iter().filter(|(id, _)| Some(**id) > after);
+        let page: BTreeMap<_, _> = following.by_ref().take(2).collect();
+        Ok(Records {
+            part: PartName {
+                kind: "collection".into(),
+                name: source.name.clone(),
+            },
+            count: page.len() as u64,
+            next: following
+                .next()
+                .and(page.keys().last().map(|id| id.to_string())),
+            content: serde_json::to_string(&page).unwrap(),
+        })
+    }
+    async fn add(&mut self, _: &PartName, content: &str) -> Result<()> {
+        let page: BTreeMap<i64, String> =
+            serde_json::from_str(content).map_err(|_| crate::damaged())?;
+        self.server.rows.lock().unwrap().extend(page);
+        Ok(())
+    }
+    async fn count(&mut self, _: &PartName) -> Result<Option<u64>> {
+        Ok(Some(self.server.rows.lock().unwrap().len() as u64))
+    }
+    async fn finish(&mut self, part: &PartName, definition: &str) -> Result<()> {
+        self.statements.push(format!("{definition} {}", part.name));
+        Ok(())
+    }
+    async fn remove(&mut self, part: &PartName) -> Result<()> {
+        self.statements.push(format!("remove {}", part.name));
+        self.server.rows.lock().unwrap().clear();
+        Ok(())
     }
 }

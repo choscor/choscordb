@@ -1,4 +1,4 @@
-#include "app/object_action_sql.h"
+#include "bridge/object_action_sql.h"
 #include <QtTest>
 
 namespace {

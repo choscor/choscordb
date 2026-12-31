@@ -664,11 +664,8 @@ void MainWindow::openPinnedDetail(const PinRecord& pin, quint64 connection) {
 }
 
 void MainWindow::markPinUnavailable(const QString& key, bool background) {
-    auto updated = pins_;
-    for (auto& entry : updated)
-        if (PinStore::identityKey(entry) == key)
-            entry.unavailable = true;
-    savePinsAsync(std::move(updated), tr("Could not save unavailable pin state"), background);
+    if (auto updated = PinStore::withUnavailable(pins_, key))
+        savePinsAsync(std::move(*updated), tr("Could not save unavailable pin state"), background);
 }
 
 void MainWindow::failPinExpansion(const QString& key, const RowStatus& status, bool rebinding) {
@@ -718,27 +715,15 @@ void MainWindow::savePinsAsync(QList<PinRecord> updated, const QString& failure,
 }
 
 void MainWindow::updatePinsForObjectAction(const PendingObjectAction& action) {
-    const auto profileId = workspace_->profileIdForConnection(action.connection);
-    if (profileId.isEmpty())
-        return;
-    auto updated = pins_;
-    bool changed = false;
-    for (auto& pin : updated) {
-        if (pin.profileId != profileId || pin.objectId != action.objectId ||
-            pin.kind != action.kind || pin.qualifiedName != action.qualifiedName)
-            continue;
-        if (action.action == QStringLiteral("drop"))
-            pin.unavailable = true;
-        else {
-            pin.objectId = action.newObjectId;
-            pin.qualifiedName = action.newQualifiedName;
-            pin.name = action.newName;
-            pin.unavailable = false;
-        }
-        changed = true;
-    }
-    if (!changed)
-        return;
-    savePinsAsync(std::move(updated), tr("Could not save the pin of the changed object"));
+    const PinnedObjectChange change{workspace_->profileIdForConnection(action.connection),
+                                    action.objectId,
+                                    action.kind,
+                                    action.qualifiedName,
+                                    action.action == QStringLiteral("drop"),
+                                    action.newObjectId,
+                                    action.newQualifiedName,
+                                    action.newName};
+    if (auto updated = PinStore::followingObject(pins_, change))
+        savePinsAsync(std::move(*updated), tr("Could not save the pin of the changed object"));
 }
 }

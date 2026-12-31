@@ -411,6 +411,7 @@ class ComponentsTest final : public QObject {
             auto* item = new QListWidgetItem("select 1", &list);
             item->setData(RecentHistoryRowDelegate::SqlRole, "select 1");
             item->setData(RecentHistoryRowDelegate::StatusRole, "completed");
+            item->setData(RecentHistoryRowDelegate::StatusLabelRole, "Completed");
             list.resize(240, 120);
             root.resize(250, 130);
             root.show();

@@ -2,7 +2,7 @@ use crate::ffi::DocumentIoResultDto;
 use std::path::Path;
 
 pub fn read_sql_document_file(path: &str) -> DocumentIoResultDto {
-    match choscordb_core::read_sql_document(Path::new(path)) {
+    match choscordb_core::open_sql_document(Path::new(path)) {
         Ok(bytes) => DocumentIoResultDto {
             bytes,
             error: String::new(),
@@ -58,4 +58,8 @@ pub fn write_cell_file(path: &str, bytes: &[u8]) -> DocumentIoResultDto {
         bytes: Vec::new(),
         error,
     }
+}
+
+pub fn path_not_unicode_text() -> String {
+    "Path is not valid Unicode.".into()
 }

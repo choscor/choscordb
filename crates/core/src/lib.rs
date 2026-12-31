@@ -25,12 +25,15 @@ mod event_channel;
 pub use event_channel::EventSignal;
 mod document_io;
 mod edit_outcome;
+mod reviewed_edits;
+pub use reviewed_edits::{ReviewChanged, ReviewedEdits};
 mod metadata_cache;
 mod saved_sql;
 pub use document_io::{
     DocumentIoError, MAX_SQL_DOCUMENT_BYTES, document_path_exists, ensure_saved_sql_directory,
-    read_cell_file, read_saved_sql_document, read_sql_document, saved_sql_document_identity,
-    saved_sql_root, write_cell_file, write_sql_document,
+    open_saved_sql_document, open_sql_document, read_cell_file, read_saved_sql_document,
+    read_sql_document, saved_sql_document_identity, saved_sql_root, write_cell_file,
+    write_sql_document,
 };
 pub use saved_sql::{
     MAX_SAVED_SQL_DOCUMENTS, MAX_SAVED_SQL_SCAN_ENTRIES, MAX_SNIPPET_FILE_BYTES,
@@ -39,6 +42,7 @@ pub use saved_sql::{
     create_saved_sql_folder, import_saved_sql_files, move_saved_sql_entry, next_document_number,
     saved_sql_suggested_path, saved_sql_tree, set_saved_sql_keyword,
 };
+pub mod history_pages;
 mod hot_cache;
 mod jobs;
 pub use hot_cache::CacheUsage;
@@ -52,9 +56,10 @@ mod result_export;
 mod table_export;
 mod table_import;
 pub use object_action::{
-    ObjectAction, ObjectActionStatement, ObjectScript, ObjectScriptText, SCRIPT_SELECT_ROWS,
-    TruncateTraits, clone_object_name, object_action_availability, object_display_identity,
-    object_script, object_script_availability, prepare_object_action, truncate_traits,
+    ObjectAction, ObjectActionGate, ObjectActionRefusal, ObjectActionStatement, ObjectScript,
+    ObjectScriptText, SCRIPT_SELECT_ROWS, TruncateTraits, clone_object_name,
+    object_action_availability, object_action_refusal, object_display_identity, object_script,
+    object_script_availability, prepare_object_action, truncate_traits,
 };
 pub use result_export::{
     RESULT_EXPORT_DESTINATION_REQUIRED, RESULT_EXPORT_DIALECT_UNSUPPORTED,
@@ -77,6 +82,8 @@ mod database_action;
 pub use database_action::{
     DatabaseActionFields, DatabaseActionKind, DatabaseActionRequest, plan_database_action,
 };
+pub mod appearance_session;
+pub mod graph_report;
 mod schema_graph_layout;
 pub use schema_graph_layout::{GraphCell, schema_graph_layout};
 mod closing_question;
@@ -100,6 +107,9 @@ mod assistant;
 pub use assistant::{ASSISTANT_ENDPOINT_FILE, AssistantNotice, AssistantQuestion};
 pub mod assistant_machine;
 mod mysql_tree;
+pub mod navigator_page;
+pub mod navigator_search;
+pub mod object_lookup;
 mod plan_measure;
 mod plan_timing;
 pub use plan_measure::{MeasureOffer, MeasureRequest};
@@ -115,7 +125,8 @@ mod sql_file;
 pub mod sql_file_machine;
 pub use sql_file::{
     MAX_SQL_FILE_ERRORS, MAX_SQL_FILE_STATEMENT_BYTES, SQL_FILE_PROGRESS_STATEMENTS,
-    SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileRun, SqlFileSplitter, SqlFileStatement,
+    SQL_FILE_READ_BYTES, SqlFileError, SqlFileMode, SqlFileReport, SqlFileRun, SqlFileSplitter,
+    SqlFileStatement, sql_file_failure, sql_file_progress, sql_file_result,
 };
 mod grid_history;
 pub use grid_history::{
@@ -158,9 +169,14 @@ mod result_predicate;
 mod result_view;
 pub mod row_panel_machine;
 pub mod run_all_machine;
+mod shutdown;
+pub mod shutdown_machine;
+pub use shutdown::{Shutdown, ShutdownSignal, ShutdownStep};
 mod signal_machine;
 mod ssh_trust;
+pub mod updater_flow;
 pub mod updater_machine;
+pub mod value_window;
 pub use choscordb_storage::{
     APPEARANCE_LAYOUT_VERSION, AppearanceLayout, AssistantAccess, AssistantPreferences,
     ColumnLayoutError, ConnectionColor, ConnectionEnvironment, ConnectionProfile, ConnectionTags,
@@ -170,7 +186,8 @@ pub use choscordb_storage::{
     MAX_APPEARANCE_LAYOUT_BYTES, MAX_COLLECTION_BYTES, MAX_CONNECTION_TIMEOUT_SECONDS,
     MAX_EDITOR_FONT_SIZE, MAX_ENVIRONMENT_LABEL_BYTES, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT,
     MAX_QUERY_TIMEOUT_SECONDS, MAX_SCREEN_NAME_BYTES, MAX_SHORTCUT_SEQUENCE_BYTES, MAX_SQL_BYTES,
-    MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT,
+    MAX_WINDOW_DIMENSION, MAX_WORKSPACE_DOCUMENTS, MIN_CONNECTION_TIMEOUT_SECONDS,
+    MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, MIN_HISTORY_DAYS, MIN_HISTORY_RECORDS,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, ObjectTab, PostgresTls, ProfileConfiguration,
     ProfileFolder, QUERY_PREFERENCES_VERSION, QueryPreferences, ResultColumnWidth, SafetyLevel,
     ShortcutCommand, ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry,
@@ -707,20 +724,17 @@ impl Engine {
             },
         )
     }
-    fn migration_product(
+    fn migration_pair(
         &self,
-        connection: ConnectionId,
-    ) -> std::result::Result<migration::plan::Product, SubmitError> {
-        let id = self
-            .connections
-            .get(connection)
-            .ok_or(SubmitError::StaleHandle)?
-            .driver;
-        let driver = choscordb_driver_api::GridEditDriver::from_id(id);
-        Ok(migration::plan::Product {
-            id,
-            driver: driver.ok_or(SubmitError::Unsupported)?,
-        })
+        source: ConnectionId,
+        target: ConnectionId,
+    ) -> std::result::Result<migration::MigrationPair, SubmitError> {
+        let driver = |connection| {
+            let slot = self.connections.get(connection);
+            slot.map(|slot| slot.driver).ok_or(SubmitError::StaleHandle)
+        };
+        migration::MigrationPair::between(driver(source)?, driver(target)?)
+            .map_err(|_| SubmitError::Unsupported)
     }
     pub fn start_migration(
         &mut self,
@@ -732,10 +746,7 @@ impl Engine {
         if source == target || request.error().is_some() {
             return Err(SubmitError::InvalidInput);
         }
-        let products = (
-            self.migration_product(source)?,
-            self.migration_product(target)?,
-        );
+        let pair = self.migration_pair(source, target)?;
         if self.jobs.is_busy(source, jobs::Lane::Session) {
             return Err(SubmitError::ResourceLimit);
         }
@@ -756,7 +767,7 @@ impl Engine {
                 stop = Some(cancellation.clone());
                 Transfer::Migration(Migration::In {
                     run,
-                    products,
+                    pair,
                     messages,
                     cancellation,
                 })
@@ -765,7 +776,7 @@ impl Engine {
         self.jobs.lend(source, run);
         sending.send(actor::Request {
             command: actor::Command::Transfer(Transfer::Migration(Migration::Out {
-                product: products.0,
+                pair,
                 request,
                 cancellation: stop.unwrap_or_default(),
                 sender,

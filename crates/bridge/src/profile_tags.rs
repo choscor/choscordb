@@ -195,10 +195,10 @@ const RESTORE_NEW_GATE: GateTexts = GateTexts {
 };
 
 const MIGRATION_GATE: GateTexts = GateTexts {
-    title: "Copy tables?",
-    destructive: "The copy creates tables in the target database.",
-    accept: "Copy tables",
-    rejected: "The target connection is read-only. A copy creates tables.",
+    title: "Copy data?",
+    destructive: "The copy adds new data to the target database.",
+    accept: "Copy data",
+    rejected: "The target connection is read-only. A copy adds new data.",
 };
 
 pub fn sql_execution_gate(

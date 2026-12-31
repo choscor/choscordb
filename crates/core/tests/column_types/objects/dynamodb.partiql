@@ -1,0 +1,9 @@
+CREATE TABLE {"TableName":"orders","AttributeDefinitions":[{"AttributeName":"shop","AttributeType":"S"},{"AttributeName":"n","AttributeType":"N"},{"AttributeName":"day","AttributeType":"B"}],"KeySchema":[{"AttributeName":"shop","KeyType":"HASH"},{"AttributeName":"n","KeyType":"RANGE"}],"GlobalSecondaryIndexes":[{"IndexName":"by_n","KeySchema":[{"AttributeName":"n","KeyType":"HASH"}],"Projection":{"ProjectionType":"INCLUDE","NonKeyAttributes":["name"]},"ProvisionedThroughput":{"ReadCapacityUnits":3,"WriteCapacityUnits":2}}],"LocalSecondaryIndexes":[{"IndexName":"by_day","KeySchema":[{"AttributeName":"shop","KeyType":"HASH"},{"AttributeName":"day","KeyType":"RANGE"}],"Projection":{"ProjectionType":"KEYS_ONLY"}}],"ProvisionedThroughput":{"ReadCapacityUnits":5,"WriteCapacityUnits":4},"StreamSpecification":{"StreamEnabled":true,"StreamViewType":"NEW_IMAGE"}};
+GO
+INSERT INTO "orders" VALUE {'shop': 'hue', 'n': 1, 'name': 'it''s', 'tags': <<'a', 'b'>>, 'nums': <<1, 2.5>>, 'm': {'a': [1, true, NULL]}, 'price': 12345678901234567890.123}
+GO
+INSERT INTO "orders" VALUE {'shop': 'hue', 'n': -2.5, 'name': ''}
+GO
+CREATE TABLE {"TableName":"empty","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}],"BillingMode":"PAY_PER_REQUEST"};
+GO
+CREATE TABLE {"TableName":"many","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}],"BillingMode":"PAY_PER_REQUEST"};

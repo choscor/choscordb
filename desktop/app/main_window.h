@@ -1,9 +1,9 @@
 #pragma once
-#include "app/object_action_sql.h"
-#include "app/pin_store.h"
 #include "app/result_column_widths.h"
 #include "bridge/completion_service.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/object_action_sql.h"
+#include "bridge/pin_store.h"
 #include "design_system/quick_search/quick_search_dialog.h"
 #include "design_system/toast_region/toast_region.h"
 #include <QHash>
@@ -35,6 +35,8 @@ class QuickSearchDialog;
 class DataSearchDialog;
 class SqlEditor;
 class TextFinder;
+class EditorScan;
+struct ObjectActionGate;
 class QueryWorkspace;
 class ObjectExplorer;
 class ObjectStructureMode;
@@ -205,6 +207,7 @@ class MainWindow final : public QMainWindow {
                           const QString& relationSubtype);
     void handleObjectActionEvent(const BridgeEvent& event);
     void syncObjectSectionBusy();
+    void addOpenObjectWork(ObjectActionGate& gate, quint64 connection) const;
     bool objectActionReady(quint64 connection, const QString& objectId, const QString& kind,
                            const QString& parentObjectId, const QString& qualifiedName,
                            const QString& relationSubtype);
@@ -296,7 +299,10 @@ class MainWindow final : public QMainWindow {
     void updateQuickSearch(const QString& query);
     void renderQuickSearch();
     void updateQuickObjectRows();
-    void scanQuickSearchEditors(quint64 generation, int tabIndex, int line, int remainingChars);
+    void scanQuickSearchEditors(quint64 generation, int tabIndex, int line,
+                                const std::shared_ptr<EditorScan>& scan);
+    qsizetype addQuickEditorMatches(quint64 generation, int tabIndex, SqlEditor* editor, int line,
+                                    int limit);
     void refreshQuickSearchIfOpen();
     std::optional<quint64> quickSearchConnection() const;
     void recordQuickObjectVisit(quint64 connection, const QString& objectId);

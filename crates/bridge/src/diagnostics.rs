@@ -235,8 +235,20 @@ pub fn diagnostics_watchdog_tick_milliseconds() -> u32 {
     choscordb_diagnostics::WATCHDOG_TICK_MILLISECONDS
 }
 
-pub fn diagnostics_hang_threshold_milliseconds() -> u32 {
-    choscordb_diagnostics::HANG_THRESHOLD_MILLISECONDS
+pub fn diagnostics_watchdog_start(service: &RustDiagnostics) {
+    protect(|| service.service.watchdog_start());
+}
+
+pub fn diagnostics_watchdog_tick(service: &RustDiagnostics) -> bool {
+    protect(|| service.service.watchdog_tick())
+}
+
+pub fn diagnostics_watchdog_answer(service: &RustDiagnostics) {
+    protect(|| service.service.watchdog_answer());
+}
+
+pub fn diagnostics_watchdog_not_asked(service: &RustDiagnostics) {
+    protect(|| service.service.watchdog_not_asked());
 }
 
 pub fn diagnostics_cancel_poll_milliseconds() -> u32 {

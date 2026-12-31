@@ -29,11 +29,8 @@
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <limits>
 namespace choscordb {
 namespace {
-// ui-budget: characters of SQL the preview pane shows per page; it is display paging only.
-constexpr qsizetype PreviewChars = 65536;
 class HistoryRowDelegate final : public QStyledItemDelegate {
   public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -127,16 +124,13 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
     search_->setAccessibleName(tr("Filter this history page"));
     search_->setToolTip(
         tr("Search visible SQL excerpts, connection names, and statuses on this page."));
-    search_->setMaxLength(256);
     filters->addWidget(search_, 1);
     statusFilter_ = new QComboBox(body);
     statusFilter_->setObjectName("historyStatusFilter");
     statusFilter_->setAccessibleName(tr("History status filter"));
     statusFilter_->addItem(tr("All statuses"), QString{});
-    statusFilter_->addItem(tr("Completed"), "completed");
-    statusFilter_->addItem(tr("Failed"), "failed");
-    statusFilter_->addItem(tr("Cancelled"), "cancelled");
-    statusFilter_->addItem(tr("Disconnected"), "disconnected");
+    for (const auto& status : EngineAdapter::historyStatuses())
+        statusFilter_->addItem(status.label, status.code);
     filters->addWidget(statusFilter_);
     layout->addLayout(filters);
 
@@ -270,17 +264,11 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
             &HistoryDock::selectEntry);
     connect(model_, &QAbstractItemModel::modelReset, this, &HistoryDock::selectEntry);
     connect(previewNext_, &QPushButton::clicked, this, [this] {
-        const auto* entry = model_->entry(table_->currentIndex().row());
-        if (!entry || previewLength_ == 0 || previewOffset_ + previewLength_ >= entry->sql.size())
-            return;
-        previewOffsets_.push_back(previewOffset_);
-        previewOffset_ += previewLength_;
+        ++previewPart_;
         renderPreview();
     });
     connect(previewPrevious_, &QPushButton::clicked, this, [this] {
-        if (previewOffsets_.isEmpty())
-            return;
-        previewOffset_ = previewOffsets_.takeLast();
+        --previewPart_;
         renderPreview();
     });
     connect(table_, &QTableView::activated, this, [this] { openSelection(); });
@@ -288,12 +276,11 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
     connect(refresh_, &QAction::triggered, this, &HistoryDock::refresh);
     connect(previous_, &QPushButton::clicked, this, [this] {
         failed_ = false;
-        if (!visitedOffsets_.isEmpty())
-            loadPage(visitedOffsets_.back());
+        loadPage(pages_.previous());
     });
     connect(next_, &QPushButton::clicked, this, [this] {
         failed_ = false;
-        loadPage(offset_ + quint32(model_->rowCount()));
+        loadPage(pages_.following());
     });
     connect(record_, &QAction::triggered, this, [this](bool checked) {
         if (!adapter_ || !havePolicy_ || policyToken_)
@@ -326,13 +313,7 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
                 if (!listToken_ || id != listToken_)
                     return;
                 listToken_ = 0;
-                if (pendingOffset_ == 0)
-                    visitedOffsets_.clear();
-                else if (pendingOffset_ > offset_)
-                    visitedOffsets_.push_back(offset_);
-                else if (pendingOffset_ < offset_ && !visitedOffsets_.isEmpty())
-                    visitedOffsets_.pop_back();
-                offset_ = pendingOffset_;
+                pages_.loaded();
                 model_->setEntries(entries);
                 selectEntry();
                 updateControls();
@@ -351,7 +332,7 @@ HistoryDock::HistoryDock(EngineAdapter* adapter, QWidget* parent)
         if (!clearToken_ || id != clearToken_)
             return;
         clearToken_ = 0;
-        loadPage(0);
+        loadPage(pages_.first());
     });
     connect(adapter, &EngineAdapter::recoveryFailed, this,
             [this](quint64 id, const QString& error) {
@@ -414,44 +395,39 @@ void HistoryDock::refresh() {
         policyToken_ = nextRequestToken();
         adapter_->getHistoryPolicy(policyToken_);
     }
-    loadPage(0);
+    loadPage(pages_.first());
 }
-void HistoryDock::loadPage(quint32 offset) {
-    if (!adapter_)
+void HistoryDock::loadPage(HistoryPages::Request request) {
+    if (!adapter_ || !request)
         return;
     listToken_ = nextRequestToken();
-    pendingOffset_ = offset;
     if (!failed_)
         statusText_.clear();
     updateControls();
-    adapter_->listHistory(EngineAdapter::historyPageRows(), offset, listToken_);
+    adapter_->listHistory(request->limit, request->offset, listToken_);
 }
 void HistoryDock::selectEntry() {
-    previewOffsets_.clear();
-    previewOffset_ = 0;
+    pages_.showRows(model_->rowCount());
+    previewPart_ = 0;
     renderPreview();
     updateControls();
 }
 void HistoryDock::renderPreview() {
     const auto* entry = model_->entry(table_->currentIndex().row());
-    QString text = entry ? entry->sql.mid(previewOffset_, PreviewChars) : QString{};
-    if (!text.isEmpty() && text.back().isHighSurrogate())
-        text.chop(1);
-    previewLength_ = text.size();
-    preview_->setPlainText(text);
-    const bool partial = entry && entry->sql.size() > PreviewChars;
+    const auto shown = entry ? HistoryPages::sqlPart(entry->sql, previewPart_) : HistorySqlPart{};
+    preview_->setPlainText(shown.text);
+    const bool partial = shown.more || previewPart_ > 0;
     if (partial) {
         previewStatus_->setText(
             tr("Preview truncated to part %1. Use Earlier text / Later text to read all SQL.")
-                .arg(previewOffsets_.size() + 1));
+                .arg(previewPart_ + 1));
         emit noticeRequested(previewStatus_->text());
     } else {
         previewStatus_->clear();
     }
     previewStatus_->setVisible(partial);
-    previewPrevious_->setEnabled(!previewOffsets_.isEmpty());
-    previewNext_->setEnabled(entry && previewLength_ > 0 &&
-                             previewOffset_ + previewLength_ < entry->sql.size());
+    previewPrevious_->setEnabled(previewPart_ > 0);
+    previewNext_->setEnabled(shown.more);
 }
 void HistoryDock::applyFilter() {
     const TextFilter needle(search_->text());
@@ -483,16 +459,11 @@ void HistoryDock::updateControls() {
     record_->setEnabled(adapter_ && havePolicy_ && !policyToken_ && !clearToken_);
     refresh_->setEnabled(idle && !policyToken_);
     clear_->setEnabled(idle && !policyToken_);
-    previous_->setEnabled(idle && !visitedOffsets_.isEmpty());
-    next_->setEnabled(idle && model_->rowCount() > 0 &&
-                      offset_ <= std::numeric_limits<quint32>::max() - quint32(model_->rowCount()));
+    const auto pages = pages_.view();
+    previous_->setEnabled(idle && pages.has_previous);
+    next_->setEnabled(idle && pages.has_next);
     open_->setEnabled(model_->entry(table_->currentIndex().row()) != nullptr &&
                       !table_->isRowHidden(table_->currentIndex().row()));
-    const auto range =
-        model_->rowCount() > 0
-            ? tr("Rows %1–%2").arg(quint64(offset_) + 1).arg(quint64(offset_) + model_->rowCount())
-        : offset_ == 0 ? tr("No rows")
-                       : tr("After row %1").arg(offset_);
     const auto work = clearToken_    ? PanelWork::Clearing
                       : policyToken_ ? PanelWork::Saving
                       : listToken_   ? PanelWork::Loading
@@ -505,7 +476,8 @@ void HistoryDock::updateControls() {
                                                         .paged = true},
                                                        statusText_)
                            .presentation;
-    footer_->setContent({{}, shown.message, {}, {}, {}, range}, statusLineState(shown.tone));
+    footer_->setContent({{}, shown.message, {}, {}, {}, bridge_detail::fromRust(pages.range)},
+                        statusLineState(shown.tone));
     showPanelState(placeholder_, shown);
 }
 }

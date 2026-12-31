@@ -1,0 +1,5 @@
+INSERT weather\,\ daily,city=Da\ Nang,odd\=tag=a\,b\=c temp=31.5,rain=2i,"note"="two\nlines \"quoted\" \\" 1700000000000000001
+GO
+INSERT weather\,\ daily,city=Hue temp=-1.25 1700000000000000001
+GO
+INSERT weather\,\ daily temp=12,ok=true 1700000000000000002

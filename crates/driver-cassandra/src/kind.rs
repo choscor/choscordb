@@ -298,6 +298,10 @@ fn real(kind: &Kind, raw: &[u8]) -> io::Result<f64> {
     number.to_string().parse().map_err(|_| damaged())
 }
 
+pub(crate) fn is_simple(name: &str) -> bool {
+    name == "varchar" || SIMPLE.iter().any(|(_, known, _, _)| *known == name)
+}
+
 pub(crate) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }

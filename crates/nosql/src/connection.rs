@@ -6,13 +6,15 @@ use crate::{
     output::Output,
     session::{Guard, Job, Session},
     store::{DatasetGroup, Family, Server, Store},
+    transfer::{Transfer, perform, read, script},
 };
 use async_trait::async_trait;
 use choscordb_driver_api::{
-    CancelHandle, CancelSignal, CatalogWindow, Column, Connection, DatabaseList, DriverError,
-    EditBatchSummary, EditQueryTarget, EditStatement, EditStream, EditTarget, ErrorKind,
-    MAX_CATALOG_OBJECTS, MetadataPage, ObjectDataTime, ObjectId, QueryOptions, Result,
-    ResultCursor, ResultSpool, Row, SchemaObject, SessionOpener, ValueSpool, catalog_limit,
+    BackupScript, CancelHandle, CancelSignal, CatalogWindow, Column, Connection, DatabaseList,
+    DriverError, EditBatchSummary, EditQueryTarget, EditStatement, EditStream, EditTarget,
+    ErrorKind, MAX_CATALOG_OBJECTS, MetadataPage, ObjectDataTime, ObjectId, QueryOptions,
+    RecordChunk, Result, ResultCursor, ResultSpool, Row, SchemaObject, SessionOpener, ValueSpool,
+    catalog_limit,
 };
 use choscordb_sql_language::{SqlDialect, statement_ranges};
 use std::{sync::Arc, time::Duration};
@@ -121,6 +123,10 @@ impl<S: Server> StoreConnection<S> {
     }
     async fn inspect_in_session<T: Send + 'static>(&self, job: Job<S::Store, T>) -> Result<T> {
         self.session.call(Guard::within(CATALOG_TIMEOUT), job).await
+    }
+    async fn transfer<T: Send + 'static>(&mut self, job: Job<S::Store, T>) -> Result<T> {
+        let cancel = self.take_cancellation()?;
+        self.session.call(Guard::cancelled_by(cancel), job).await
     }
     fn take_cancellation(&mut self) -> Result<Arc<CancelSignal>> {
         let cancel = std::mem::replace(&mut self.next, CancelSignal::new());
@@ -258,6 +264,46 @@ impl<S: Server> Connection for StoreConnection<S> {
     async fn list_databases(&mut self) -> Result<DatabaseList> {
         self.inspect_in_session(Box::new(|store| store.databases()))
             .await
+    }
+    async fn backup_script(&mut self) -> Result<BackupScript> {
+        self.transfer(Box::new(|store| {
+            Box::pin(async move { script(store.contents(None).await?) })
+        }))
+        .await
+    }
+    async fn copy_script(&mut self, objects: &[ObjectId]) -> Result<BackupScript> {
+        let mut chosen = Vec::with_capacity(objects.len());
+        for object in objects {
+            let (dataset, group) = Self::dataset(object)?;
+            if group.view {
+                return Err(invalid(format!("{} has no data of its own.", dataset.name)));
+            }
+            chosen.push(dataset);
+        }
+        self.transfer(Box::new(move |store| {
+            Box::pin(async move { script(store.contents(Some(&chosen)).await?) })
+        }))
+        .await
+    }
+    async fn read_records(&mut self, source: &str, after: Option<String>) -> Result<RecordChunk> {
+        let source = source.to_owned();
+        self.transfer(Box::new(move |store| {
+            Box::pin(async move { read(store, &source, after).await })
+        }))
+        .await
+    }
+    async fn backup_step(&mut self, step: &str) -> Result<Option<String>> {
+        let step = step.to_owned();
+        self.transfer(Box::new(move |store| {
+            Box::pin(async move { perform(store, &step).await })
+        }))
+        .await
+    }
+    async fn keep_restored(&mut self) -> Result<()> {
+        self.transfer(Box::new(|store| {
+            Box::pin(async move { store.keep().await })
+        }))
+        .await
     }
     async fn commit(&mut self) -> Result<()> {
         Err(no_transactions(S::ENGINE.traits().label))

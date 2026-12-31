@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
+<data-source source="LOCAL" name="pg" read-only="true" group="Client A/Live" uuid="48dadcc5-e57d-4d30-8038-88b81c8cf559">
+  <driver-ref>postgresql</driver-ref>
+  <jdbc-url>jdbc:postgresql://db.example.test:5433/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mysql" uuid="453e410c-c7e1-4d00-9937-e7a59c6da70f">
+  <driver-ref>mysql.8</driver-ref>
+  <jdbc-url>jdbc:mysql://db.example.test:3306/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mysql bare" uuid="217f4223-8909-40b6-9272-4c51c4361194">
+  <driver-ref>mysql.8</driver-ref>
+  <jdbc-url>jdbc:mysql://db.example.test:3306</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="maria" uuid="b8ffe0ab-30f8-4d25-9596-7eb48a33140e">
+  <driver-ref>mariadb</driver-ref>
+  <jdbc-url>jdbc:mariadb://db.example.test:3306/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mssql" uuid="d45d732a-ae57-4c08-b622-28bd47d670bb">
+  <driver-ref>sqlserver.ms</driver-ref>
+  <jdbc-url>jdbc:sqlserver://db.example.test:1433;database=app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mssql named" uuid="ddcf79ca-60be-4f34-9dc3-433f2b95fcfb">
+  <driver-ref>sqlserver.ms</driver-ref>
+  <jdbc-url>jdbc:sqlserver://db.example.test\SQLEXPRESS;database=app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="jtds" uuid="8713eebe-06dd-4ce5-82b6-eeebf6cecc4c">
+  <driver-ref>sqlserver.jtds</driver-ref>
+  <jdbc-url>jdbc:jtds:sqlserver://db.example.test:1433/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="azure" uuid="49b38fb0-ea58-487f-a64c-40b14f8d4091">
+  <driver-ref>azure.ms</driver-ref>
+  <jdbc-url>jdbc:sqlserver://db.example.test:1433;database=app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="oracle sid" uuid="01fa6a03-3aa3-4000-b3b9-e2d2e044d57b">
+  <driver-ref>oracle.19</driver-ref>
+  <jdbc-url>jdbc:oracle:thin:@db.example.test:1521:XE</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="oracle service" uuid="be05affb-7db8-40cd-9ca3-2d18de76a2e1">
+  <driver-ref>oracle.19</driver-ref>
+  <jdbc-url>jdbc:oracle:thin:@//db.example.test:1521/FREEPDB1</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="click" uuid="de32df4e-7b5e-4735-9525-63a1446e4e68">
+  <driver-ref>clickhouse</driver-ref>
+  <jdbc-url>jdbc:clickhouse://db.example.test:8123/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="sqlite" uuid="d36ed333-eca5-4ded-a7e7-8468d162b60c">
+  <driver-ref>sqlite.xerial</driver-ref>
+  <jdbc-url>jdbc:sqlite:/data/app.db</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="duck" uuid="8dada1cc-3740-4913-9f60-5337a62e0943">
+  <driver-ref>duckdb</driver-ref>
+  <jdbc-url>jdbc:duckdb:/data/a.duckdb</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="cockroach" uuid="a3a79051-039b-46e2-a545-b96907ce3d15">
+  <driver-ref>cockroach</driver-ref>
+  <jdbc-url>jdbc:postgresql://db.example.test:26257/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="redshift" uuid="6b604ac6-97bb-410e-b0a3-e3494be5d1ba">
+  <driver-ref>redshift</driver-ref>
+  <jdbc-url>jdbc:redshift://db.example.test:5439/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mongo" uuid="80d9972b-dad9-4da3-b528-8a00e539998d">
+  <driver-ref>mongo.4</driver-ref>
+  <jdbc-url>mongodb://db.example.test:27017/app?authSource=admin</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="mongo jdbc" uuid="8524ab31-5c85-49e4-86de-ade5eb9bd0e8">
+  <driver-ref>mongo.4</driver-ref>
+  <jdbc-url>jdbc:mongodb://db.example.test:27017/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="atlas" uuid="b11eee9d-5284-4fa9-a517-01e773a454ca">
+  <driver-ref>mongo.4</driver-ref>
+  <jdbc-url>mongodb+srv://cluster.example.test/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="docdb" uuid="e0837c43-eef8-422c-af7a-168830044929">
+  <driver-ref>documentdb</driver-ref>
+  <jdbc-url>mongodb://db.example.test:27017/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="redis" uuid="59d2467e-f475-40ee-9d31-0fd934f52f0e">
+  <driver-ref>redis</driver-ref>
+  <jdbc-url>jdbc:redis://db.example.test:6379/2</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="redis cluster" uuid="1f01350e-ab5a-4dbb-b024-46e54a6492c4">
+  <driver-ref>redis</driver-ref>
+  <jdbc-url>jdbc:redis:cluster://a.example.test:6379,b.example.test:6379/0</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="cassandra" uuid="26a6a3df-0984-4613-92a2-4756696d0599">
+  <driver-ref>cassandra</driver-ref>
+  <jdbc-url>jdbc:cassandra://db.example.test:9042/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="dynamo" uuid="8468000d-b948-4001-82fa-75fd74810707">
+  <driver-ref>dynamo</driver-ref>
+  <jdbc-url>jdbc:dynamodb://?region=eu-west-1</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="dynamo local" uuid="8de75b9e-f7f5-4fa0-a4b8-d2c8b0ac31f6">
+  <driver-ref>dynamo</driver-ref>
+  <jdbc-url>jdbc:dynamodb://localhost:8000?region=eu-west-1</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="elastic" uuid="972626e1-02be-4846-a08e-82d6651bf4ca">
+  <driver-ref>elasticsearch</driver-ref>
+  <jdbc-url>jdbc:es://https://db.example.test:9200/</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="elastic plain" uuid="7011e03f-bef6-42d5-a625-b1e518526283">
+  <driver-ref>elasticsearch</driver-ref>
+  <jdbc-url>jdbc:es://db.example.test:9200/</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="influx" uuid="23f4c231-c045-463c-b373-610b666cc2ba">
+  <driver-ref>influxdb</driver-ref>
+  <jdbc-url>jdbc:arrow-flight-sql://db.example.test:8181/?database=app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="snow" uuid="6dccbd33-911b-4107-83ae-0cbbb0ba4bbf">
+  <driver-ref>snowflake</driver-ref>
+  <jdbc-url>jdbc:snowflake://a.snowflakecomputing.com</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+<data-source source="LOCAL" name="tls no verify" uuid="b12384ff-bedc-4ba4-9ace-8416f1b7bcbd">
+  <driver-ref>mysql.8</driver-ref>
+  <jdbc-url>jdbc:mysql://db.example.test:3306/app</jdbc-url>
+  <working-dir>$ProjectFileDir$</working-dir>
+</data-source>
+  </component>
+</project>

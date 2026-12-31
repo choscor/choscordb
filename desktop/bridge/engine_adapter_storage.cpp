@@ -66,7 +66,10 @@ QueryPreferenceLimits EngineAdapter::queryPreferenceLimits() {
             limits.default_page_size,
             limits.max_timeout_seconds,
             limits.default_connection_timeout_seconds,
-            limits.max_connection_timeout_seconds};
+            limits.min_connection_timeout_seconds,
+            limits.max_connection_timeout_seconds,
+            limits.min_history_days,
+            limits.min_history_records};
 }
 bool EngineAdapter::listHistory(quint32 limit, quint32 offset, quint64 token) {
     return submitRecovery(token, [this, limit, offset, token] {

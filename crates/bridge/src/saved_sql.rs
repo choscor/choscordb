@@ -141,7 +141,7 @@ pub fn saved_sql_document_identity(path: &str) -> SavedSqlPathDto {
 }
 
 pub fn saved_sql_read_file(root: &str, path: &str) -> DocumentIoResultDto {
-    match choscordb_core::read_saved_sql_document(Path::new(root), Path::new(path)) {
+    match choscordb_core::open_saved_sql_document(Path::new(root), Path::new(path)) {
         Ok(bytes) => DocumentIoResultDto {
             bytes,
             error: String::new(),

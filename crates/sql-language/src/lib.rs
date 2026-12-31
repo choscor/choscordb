@@ -69,9 +69,9 @@ pub use search::{
 mod templates;
 mod tsql;
 pub use completion::{
-    Completion, CompletionError, CompletionKind, CompletionPage, MAX_COMPLETION_METADATA_BYTES,
-    MAX_COMPLETION_METADATA_ENTRIES, MAX_COMPLETION_METADATA_VISITS, MAX_COMPLETION_PREFIX_BYTES,
-    MAX_COMPLETION_RESULTS, bounded_completions, completions,
+    Completion, CompletionBudget, CompletionError, CompletionKind, CompletionPage,
+    MAX_COMPLETION_METADATA_BYTES, MAX_COMPLETION_METADATA_ENTRIES, MAX_COMPLETION_METADATA_VISITS,
+    MAX_COMPLETION_PREFIX_BYTES, MAX_COMPLETION_RESULTS, bounded_completions, completions,
 };
 pub use editor::{ExecutionScope, execution_range};
 pub use safety::{Safety, classify, parse, unknown_start};

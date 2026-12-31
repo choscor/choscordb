@@ -144,3 +144,42 @@ impl SqlFileSplitter {
         Ok(statements)
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SqlFileReport {
+    pub failed: bool,
+    pub message: String,
+}
+
+fn count(statements: u64) -> String {
+    choscordb_driver_api::counted(statements, "statement")
+}
+
+pub fn sql_file_progress(statements: u64, read: u64, total: u64) -> SqlFileReport {
+    let percent = match total {
+        0 => 100,
+        _ => u128::from(read.min(total)) * 100 / u128::from(total),
+    };
+    SqlFileReport {
+        failed: false,
+        message: format!("Ran {}. Read {percent}% of the file.", count(statements)),
+    }
+}
+
+pub fn sql_file_result(statements: u64, failed: u64) -> SqlFileReport {
+    let ran = format!("Ran {}.", count(statements));
+    SqlFileReport {
+        failed: failed > 0,
+        message: match failed {
+            0 => ran,
+            _ => format!("{ran} {} failed.", count(failed)),
+        },
+    }
+}
+
+pub fn sql_file_failure(statements: u64, error: &str) -> SqlFileReport {
+    SqlFileReport {
+        failed: true,
+        message: format!("Ran {}. {error}", count(statements)),
+    }
+}

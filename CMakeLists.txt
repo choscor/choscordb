@@ -23,7 +23,10 @@ choscordb_remove_unavailable_agl()
 find_path(QSCINTILLA_INCLUDE_DIR Qsci/qsciscintilla.h REQUIRED)
 find_library(QSCINTILLA_LIBRARY NAMES qscintilla2_qt6 qscintilla2-qt6 REQUIRED)
 include(cmake/DesktopComponents.cmake)
-choscordb_add_library(choscordb-update-metadata desktop/app/update_readiness.cpp)
+choscordb_add_library(choscordb-update-metadata
+  desktop/bridge/update_readiness.cpp
+  desktop/bridge/update_session.cpp
+)
 target_include_directories(choscordb-update-metadata PUBLIC desktop)
 target_link_libraries(choscordb-update-metadata PUBLIC choscordb-rust Qt6::Core)
 choscordb_add_executable(choscordb WIN32 MACOSX_BUNDLE desktop/app/main.cpp)

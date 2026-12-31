@@ -28,8 +28,8 @@ pub use profile_folders::{
 };
 pub use query_preferences::{
     DEFAULT_CONNECTION_TIMEOUT_SECONDS, DEFAULT_STOP_ON_FIRST_ERROR,
-    MAX_CONNECTION_TIMEOUT_SECONDS, MAX_QUERY_TIMEOUT_SECONDS, QUERY_PREFERENCES_VERSION,
-    QueryPreferences,
+    MAX_CONNECTION_TIMEOUT_SECONDS, MAX_QUERY_TIMEOUT_SECONDS, MIN_CONNECTION_TIMEOUT_SECONDS,
+    QUERY_PREFERENCES_VERSION, QueryPreferences,
 };
 pub use result_columns::{
     ColumnLayoutError, MAX_HIDDEN_COLUMN_CONTEXT_BYTES, MAX_HIDDEN_COLUMN_CONTEXTS,
@@ -563,6 +563,30 @@ pub enum HistoryStatus {
     Failed,
     Cancelled,
     Disconnected,
+}
+impl HistoryStatus {
+    pub const ALL: [Self; 4] = [
+        Self::Completed,
+        Self::Failed,
+        Self::Cancelled,
+        Self::Disconnected,
+    ];
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Disconnected => "disconnected",
+        }
+    }
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Completed => "Completed",
+            Self::Failed => "Failed",
+            Self::Cancelled => "Cancelled",
+            Self::Disconnected => "Disconnected",
+        }
+    }
 }
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1919,9 +1943,12 @@ fn encode_bounded(value: &impl Serialize, limit: usize) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| StorageError::InvalidDocument)
 }
 
+pub const MIN_HISTORY_DAYS: u32 = 1;
+pub const MIN_HISTORY_RECORDS: u32 = 1;
+
 impl HistoryPolicy {
     pub fn validate(&self) -> Result<()> {
-        if self.max_age_days == 0 || self.max_records == 0 {
+        if self.max_age_days < MIN_HISTORY_DAYS || self.max_records < MIN_HISTORY_RECORDS {
             return Err(StorageError::InvalidRetention);
         }
         Ok(())

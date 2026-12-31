@@ -2,6 +2,7 @@ use super::insert_batch::Batch;
 use super::migration_session::{cell_text, check_no_transaction, first_row};
 use super::migration_source::{Reader, read_transaction, with_place};
 use super::*;
+use crate::backup::ScriptProduct;
 use crate::backup_archive::{ArchiveHead, ArchiveWriter, Archived, ArchivedObject};
 use crate::migration::SourceMessage;
 use crate::migration::literal::{RowLiterals, WrittenColumn, add_literal};
@@ -31,7 +32,7 @@ fn refused(message: impl Into<String>) -> DriverError {
     DriverError::new(ErrorKind::InvalidInput, message)
 }
 
-fn written(message: String) -> DriverError {
+pub(super) fn written(message: String) -> DriverError {
     DriverError::new(ErrorKind::Io, message)
 }
 
@@ -46,8 +47,8 @@ fn check_left_out(script: &BackupScript, allowed: bool) -> Result<()> {
     )))
 }
 
-fn head(product: Product, script: &BackupScript) -> ArchiveHead {
-    let mut head = ArchiveHead::new(product.id, script.scope.clone(), script.names_scope);
+pub(super) fn head(product: &str, script: &BackupScript) -> ArchiveHead {
+    let mut head = ArchiveHead::new(product, script.scope.clone(), script.names_scope);
     head.objects = script
         .objects
         .iter()
@@ -268,7 +269,7 @@ pub(super) struct Saved {
 async fn write_file(source: &mut Source<'_>, file: &Path) -> Result<Vec<u64>> {
     let driver = source.product.driver;
     let (sender, messages) = mpsc::channel(WAITING_PAGES);
-    let head = head(source.product, source.script);
+    let head = head(source.product.id, source.script);
     let tables: Vec<ArchivedTable> = source
         .tables()
         .map(|(label, rows)| ArchivedTable::new(driver, label, rows))
@@ -298,7 +299,7 @@ async fn write_file(source: &mut Source<'_>, file: &Path) -> Result<Vec<u64>> {
 
 pub(super) async fn write(
     connection: &mut dyn Connection,
-    product: Product,
+    product: ScriptProduct,
     backup: &ScriptBackup,
     stops: &Stops,
 ) -> Result<Saved> {
@@ -308,6 +309,13 @@ pub(super) async fn write(
         .interruptible(handle, connection.backup_script())
         .await?;
     check_left_out(&script, backup.leave_out)?;
+    let Some(driver) = product.sql else {
+        return store_backup::write_file(connection, product.id, script, &backup.file, stops).await;
+    };
+    let product = Product {
+        id: product.id,
+        driver,
+    };
     let mut source = Source {
         connection,
         product,

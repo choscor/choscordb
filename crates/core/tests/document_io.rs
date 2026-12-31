@@ -1,4 +1,7 @@
-use choscordb_core::{read_sql_document, write_sql_document};
+use choscordb_core::{
+    DocumentIoError, open_saved_sql_document, open_sql_document, read_sql_document,
+    write_sql_document,
+};
 use std::fs;
 
 const EXPECTED_LIMIT: usize = 16 * 1024 * 1024;
@@ -89,4 +92,20 @@ fn cell_files_round_trip_up_to_the_grid_binary_limit() {
         "Cell files are limited to 64 KiB."
     );
     assert!(choscordb_core::read_cell_file(directory.path()).is_err());
+}
+
+#[test]
+fn a_document_that_is_not_text_does_not_open_in_the_editor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(directory.path()).unwrap();
+    let path = root.join("query.sql");
+    std::fs::write(&path, b"SELECT '\xff';").unwrap();
+    for opened in [
+        open_sql_document(&path),
+        open_saved_sql_document(&root, &path),
+    ] {
+        assert!(matches!(opened, Err(DocumentIoError::NotUtf8)));
+    }
+    std::fs::write(&path, "SELECT 'é';").unwrap();
+    assert_eq!(open_sql_document(&path).unwrap(), "SELECT 'é';".as_bytes());
 }

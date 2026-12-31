@@ -298,7 +298,7 @@ void QueryWorkspace::saveCellEditor() {
     if (!cellEditEligible(cellEditIndex_) || cellOpenResultGeneration_ != cellResultGeneration_ ||
         cellOpenTargetToken_ != editTargetToken_ || cellOpenQuery_ != query_ ||
         cellOpenConnection_ != queryConnection_) {
-        cellEditError(tr("This cell is no longer editable. Cancel and reload the result."));
+        cellEditError(EngineAdapter::gridEditRefusal(GridEditRefusal::ResultChanged));
         return;
     }
     if (!cellDraftEdited_) {

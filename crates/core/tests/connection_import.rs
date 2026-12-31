@@ -1,15 +1,20 @@
-use aes::Aes128;
+use aes::{Aes128, Aes256};
 use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use choscordb_core::ConnectionEnvironment;
 use choscordb_core::connection_import::{
-    ImportApp, ImportLocations, ImportPlan, ImportedConnection, import_sources, read_import,
+    ImportApp, ImportFailure, ImportLocations, ImportPlan, ImportedConnection, import_sources,
     same_target,
 };
-use std::path::Path;
+use hmac::{Hmac, KeyInit, Mac};
+use std::path::{Path, PathBuf};
 
 const KEY: [u8; 16] = [
     0xba, 0xbb, 0x4a, 0x9f, 0x77, 0x4a, 0xb8, 0x53, 0xc9, 0x6c, 0x2d, 0x65, 0x3d, 0xfe, 0x54, 0x4a,
 ];
+
+fn read_import(path: &Path) -> Result<ImportPlan, ImportFailure> {
+    choscordb_core::connection_import::read_import(path, "", &ImportLocations::default())
+}
 
 fn write(folder: &Path, name: &str, contents: impl AsRef<[u8]>) {
     let file = folder.join(name);
@@ -212,7 +217,7 @@ fn datagrip_projects_join_their_local_files() {
         ("redis", "cache.example.com", 6380)
     );
     assert_eq!(cache.database, "2");
-    assert!(plan.notes[0].contains("keychain"));
+    assert!(plan.password_note().unwrap().contains("keychain"));
 }
 
 #[test]
@@ -288,12 +293,14 @@ fn other_files_give_a_reason() {
     let folder = tempfile::tempdir().unwrap();
     let refused = |name: &str, contents: &[u8]| {
         write(folder.path(), name, contents);
-        read_import(&folder.path().join(name)).unwrap_err()
+        read_import(&folder.path().join(name))
+            .unwrap_err()
+            .to_string()
     };
     let foreign = "This is not a connection file from TablePlus, DBeaver or DataGrip.";
     assert_eq!(refused("notes.txt", b"hello"), foreign);
     assert_eq!(refused("empty.txt", b""), foreign);
-    assert!(refused("a.tableplusconnection", &[3, 1, 200, 9]).contains("encrypts"));
+    assert!(refused("a.tableplusconnection", &[3, 1, 200, 9]).contains("not complete"));
     assert!(refused("half.json", b"{\"connections\": {").contains("not complete"));
     assert!(refused("half.xml", b"<project><data-source name=\"a\">").contains("not complete"));
     assert!(refused("half.plist", b"<plist><array>").contains("no TablePlus"));
@@ -316,6 +323,7 @@ fn other_files_give_a_reason() {
     assert!(
         read_import(folder.path())
             .unwrap_err()
+            .to_string()
             .contains("This folder")
     );
 }
@@ -373,4 +381,292 @@ fn the_same_server_and_user_is_the_same_target() {
     other.user = "someone".into();
     assert!(!same_target(&draft, &other));
     assert!(!same_target(&draft, &named(&plan, "File").details.draft));
+}
+
+fn saved_by_the_apps() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/connection_files")
+}
+
+fn read_saved(app: &str) -> ImportPlan {
+    let files = saved_by_the_apps();
+    let locations = ImportLocations {
+        settings: vec![files.join("settings")],
+        ..Default::default()
+    };
+    choscordb_core::connection_import::read_import(&files.join(app), "", &locations).unwrap()
+}
+
+fn summary(plan: &ImportPlan) -> Vec<String> {
+    plan.connections
+        .iter()
+        .map(|connection| {
+            let draft = &connection.details.draft;
+            let target = if draft.path.is_empty() {
+                format!("{}:{}/{}", draft.host, draft.port, draft.database)
+            } else {
+                draft.path.clone()
+            };
+            format!("{} | {} {target} {}", draft.name, draft.driver, draft.tls)
+        })
+        .collect()
+}
+
+#[test]
+fn files_saved_by_dbeaver_26_keep_every_setting() {
+    let plan = read_saved("dbeaver");
+    assert_eq!(
+        summary(&plan),
+        [
+            "pg | postgres db.example.test:5433/app verify_full",
+            "mysql | mysql db.example.test:3306/app verify_ca",
+            "mysql tls no verify | mysql db.example.test:3306/app prefer",
+            "maria | mariadb db.example.test:3306/app prefer",
+            "oracle sid | oracle db.example.test:1521/ORCL prefer",
+            "oracle service | oracle db.example.test:1521/FREEPDB1 prefer",
+            "mssql | sqlserver db.example.test:1433/app verify_full",
+            "mssql windows | sqlserver db.example.test:1433/app prefer",
+            "azure | sqlserver db.example.test:1433/app prefer",
+            "click | clickhouse db.example.test:8123/app verify_full",
+            "redshift | postgres db.example.test:5439/app prefer",
+            "cockroach | postgres db.example.test:26257/app prefer",
+            "timescale | postgres db.example.test:5432/app prefer",
+            "yugabyte | postgres db.example.test:5433/app prefer",
+            "elastic | elasticsearch db.example.test:9200/app prefer",
+            "sqlite | sqlite /data/app.db prefer",
+            "duck | duckdb /data/a.duckdb prefer",
+            "pg by url | postgres u.example.test:5444/shop require",
+        ]
+    );
+    let skipped: Vec<_> = plan.skipped.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(
+        skipped,
+        [
+            "opensearch",
+            "oceanbase",
+            "sap",
+            "tidb",
+            "h2",
+            "libsql",
+            "motherduck"
+        ]
+    );
+    let first = named(&plan, "pg");
+    let draft = &first.details.draft;
+    assert_eq!(first.folder, "Client A / Production");
+    assert_eq!(first.environment, ConnectionEnvironment::Production);
+    assert_eq!(
+        (draft.user.as_str(), first.details.password.as_str()),
+        ("reader", "Sample-Pass1")
+    );
+    assert_eq!(
+        (
+            draft.ssh_host.as_str(),
+            draft.ssh_port,
+            draft.ssh_user.as_str()
+        ),
+        ("bastion.example.test", 2222, "jump")
+    );
+    assert_eq!(draft.ssh_authentication, "password");
+    assert_eq!(first.details.ssh_secret, "Sample-Ssh1");
+    assert_eq!(
+        [
+            &draft.root_certificate,
+            &draft.tls_client_identity,
+            &draft.tls_client_key
+        ],
+        ["/certs/ca.pem", "/certs/c.pem", "/certs/c.key"]
+    );
+    let keyed = &named(&plan, "mysql").details.draft;
+    assert_eq!(
+        (
+            keyed.ssh_authentication.as_str(),
+            keyed.ssh_identity_file.as_str()
+        ),
+        ("public_key", "/keys/id_ed25519")
+    );
+    assert_eq!(
+        named(&plan, "maria").details.draft.ssh_authentication,
+        "agent"
+    );
+    assert_eq!(named(&plan, "oracle sid").details.draft.connect_by, "sid");
+    assert!(named(&plan, "mssql").details.notes.is_empty());
+    assert!(named(&plan, "mssql windows").details.notes[0].contains("sqlserver_windows"));
+    assert!(named(&plan, "sqlite").details.password.is_empty());
+}
+
+#[test]
+fn files_saved_by_datagrip_2026_keep_every_setting() {
+    let plan = read_saved("datagrip");
+    assert_eq!(
+        summary(&plan),
+        [
+            "pg | postgres db.example.test:5433/app verify_full",
+            "mysql | mysql db.example.test:3306/app prefer",
+            "mysql bare | mysql db.example.test:3306/ prefer",
+            "maria | mariadb db.example.test:3306/app prefer",
+            "mssql | sqlserver db.example.test:1433/app prefer",
+            "mssql named | sqlserver db.example.test:1433/app prefer",
+            "jtds | sqlserver db.example.test:1433/app prefer",
+            "azure | sqlserver db.example.test:1433/app prefer",
+            "oracle sid | oracle db.example.test:1521/XE prefer",
+            "oracle service | oracle db.example.test:1521/FREEPDB1 prefer",
+            "click | clickhouse db.example.test:8123/app prefer",
+            "sqlite | sqlite /data/app.db prefer",
+            "duck | duckdb /data/a.duckdb prefer",
+            "cockroach | postgres db.example.test:26257/app prefer",
+            "redshift | postgres db.example.test:5439/app prefer",
+            "mongo | mongodb db.example.test:27017/app prefer",
+            "mongo jdbc | mongodb db.example.test:27017/app prefer",
+            "docdb | mongodb db.example.test:27017/app prefer",
+            "redis | redis db.example.test:6379/2 prefer",
+            "cassandra | cassandra db.example.test:9042/app prefer",
+            "dynamo | dynamodb dynamodb.eu-west-1.amazonaws.com:443/eu-west-1 verify_full",
+            "dynamo local | dynamodb localhost:8000/eu-west-1 prefer",
+            "elastic | elasticsearch db.example.test:9200/ verify_full",
+            "elastic plain | elasticsearch db.example.test:9200/ prefer",
+            "influx | influxdb db.example.test:8181/app verify_full",
+            "tls no verify | mysql db.example.test:3306/app require",
+        ]
+    );
+    let first = named(&plan, "pg");
+    let draft = &first.details.draft;
+    assert!(draft.read_only);
+    assert!(!named(&plan, "mysql").details.draft.read_only);
+    assert_eq!(first.folder, "Client A / Live");
+    assert_eq!(draft.user, "reader");
+    assert_eq!(draft.root_certificate, "/certs/ca.pem");
+    assert_eq!(
+        (draft.ssh_host.as_str(), draft.ssh_identity_file.as_str()),
+        ("bastion.example.test", "/keys/id_ed25519")
+    );
+    let password = &named(&plan, "tls no verify").details.draft;
+    assert_eq!(
+        (
+            password.ssh_host.as_str(),
+            password.ssh_authentication.as_str()
+        ),
+        ("bastion2.example.test", "password")
+    );
+    assert!(reason(&plan, "atlas").contains("SRV"));
+    assert!(reason(&plan, "redis cluster").contains("more than one host"));
+    assert!(reason(&plan, "snow").contains("snowflake"));
+}
+
+#[test]
+fn databases_without_sql_are_read_under_the_names_that_dbeaver_uses() {
+    let connection = |provider: &str, driver: &str, extra: &str| {
+        format!(
+            r#""{provider}{driver}": {{"provider": "{provider}", "driver": "{driver}", "name": "{driver}",
+            "configuration": {{"host": "db", "port": "1234", "auth-model": "native"{extra}}}}}"#
+        )
+    };
+    let tls = r#", "handlers": {"mongo_ssl": {"enabled": true, "properties": {}}}"#;
+    let region = r#", "provider-properties": {"regionName": "eu-west-1"}"#;
+    let list = [
+        connection("mongodb", "cql", tls),
+        connection("redis", "redis_jedis", ""),
+        connection("redis", "valkey_jedis", ""),
+        connection("cassandra", "scylla-cassandra", ""),
+        connection("dynamodb", "dynamodb", region),
+        connection("influxdb2", "influxdb2", ""),
+        connection("ycql", "ysql", ""),
+    ]
+    .join(",");
+    let folder = tempfile::tempdir().unwrap();
+    write(
+        folder.path(),
+        "data-sources.json",
+        format!(r#"{{"connections": {{{list}}}}}"#),
+    );
+    let plan = read_import(folder.path()).unwrap();
+    assert_eq!(
+        summary(&plan),
+        [
+            "cql | mongodb db:1234/ verify_full",
+            "redis_jedis | redis db:1234/ prefer",
+            "valkey_jedis | valkey db:1234/ prefer",
+            "scylla-cassandra | scylladb db:1234/ prefer",
+            "dynamodb | dynamodb db:1234/eu-west-1 prefer",
+            "influxdb2 | influxdb db:1234/ prefer",
+        ]
+    );
+    assert_eq!(plan.skipped.len(), 1);
+}
+
+const TABLEPLUS_EXPORT: &str = r#"[
+,
+{"ID": "a", "ConnectionName": "Ledger", "Driver": "PostgreSQL", "DatabaseHost": "db.example.test",
+ "DatabasePort": "5432", "DatabaseUser": "reader", "DatabaseName": "app", "DatabasePassword": "Sample-Pass1",
+ "tLSMode": 5, "GroupID": "g2", "isOverSSH": true, "ServerAddress": "bastion.example.test",
+ "ServerPort": "2222", "ServerUser": "jump", "isUsePrivateKey": true, "ServerPrivateKeyName": "/keys/id"},
+{"ID": "b", "ConnectionName": "Shop", "Driver": "MySQL", "DatabaseHost": "db.example.test",
+ "DatabasePort": "3306", "DatabaseUser": "reader", "DatabasePassword": "Sample-Pass2", "tLSMode": 3,
+ "isOverSSH": true, "ServerAddress": "bastion.example.test", "ServerUser": "jump", "ServerPassword": "Sample-Ssh1"},
+{"ID": "c", "ConnectionName": "Cache", "Driver": "Redis", "DatabaseHost": "db.example.test", "tLSMode": 1},
+{"ID": "d", "ConnectionName": "Events", "Driver": "Mongo", "DatabaseHost": "db.example.test", "tLSMode": 9, "SafeModeLevel": 2,
+ "TlsKeyPaths": ["", "/certs/ca.pem"]},
+{"ID": "e", "ConnectionName": "Sentinel", "Driver": "Redis", "DatabaseHost": "db.example.test", "DriverVersion": 1},
+{"ID": "f", "ConnectionName": "Lost", "Driver": "MariaDB", "DatabaseHost": "db.example.test", "GroupID": "gone"},
+{"ID": "g1", "Name": "Client A"},
+{"ID": "g2", "Name": "Live", "GroupID": "g1"}
+]"#;
+
+fn sealed(text: &str, password: &str) -> Vec<u8> {
+    let key = |salt: &[u8]| {
+        pbkdf2::pbkdf2_hmac_array::<sha1::Sha1, 32>(password.as_bytes(), salt, 10_000)
+    };
+    let (cipher_salt, seal_salt, iv) = ([1_u8; 8], [2_u8; 8], [3_u8; 16]);
+    let mut body = text.as_bytes().to_vec();
+    let length = body.len();
+    body.resize(length + 16, 0);
+    let body = cbc::Encryptor::<Aes256>::new(&key(&cipher_salt).into(), &iv.into())
+        .encrypt_padded::<Pkcs7>(&mut body, length)
+        .unwrap();
+    let signed = [&[3, 1][..], &cipher_salt, &seal_salt, &iv, body].concat();
+    let mut seal = Hmac::<sha2::Sha256>::new_from_slice(&key(&seal_salt)).unwrap();
+    seal.update(&signed);
+    [&signed[..], &seal.finalize().into_bytes()].concat()
+}
+
+#[test]
+fn a_tableplus_export_opens_with_its_password() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.tableplusconnection");
+    std::fs::write(&file, sealed(TABLEPLUS_EXPORT, "choscor-test")).unwrap();
+    let open = |password: &str| {
+        choscordb_core::connection_import::read_import(&file, password, &ImportLocations::default())
+    };
+    assert_eq!(
+        open("").unwrap_err(),
+        ImportFailure::Locked { tried: false }
+    );
+    assert_eq!(
+        open("no").unwrap_err(),
+        ImportFailure::Locked { tried: true }
+    );
+    let plan = open("choscor-test").unwrap();
+    assert_eq!(plan.password_note(), None);
+    assert_eq!(
+        summary(&plan),
+        [
+            "Ledger | postgres db.example.test:5432/app verify_full",
+            "Shop | mysql db.example.test:3306/ verify_ca",
+            "Cache | redis db.example.test:6379/ require",
+            "Events | mongodb db.example.test:27017/ prefer",
+            "Lost | mariadb db.example.test:3306/ prefer",
+        ]
+    );
+    let ledger = named(&plan, "Ledger");
+    assert_eq!(ledger.folder, "Client A / Live");
+    assert_eq!(ledger.details.password, "Sample-Pass1");
+    assert_eq!(ledger.details.draft.ssh_authentication, "public_key");
+    assert!(ledger.details.notes.is_empty());
+    let shop = named(&plan, "Shop");
+    assert_eq!(shop.details.ssh_secret, "Sample-Ssh1");
+    assert!(shop.details.notes[0].contains("not sure of the SSL mode"));
+    let notes = named(&plan, "Events").details.notes.join(" ");
+    assert!(notes.contains("not sure of the SSL mode") && notes.contains("certificate files"));
+    assert!(notes.contains("safe mode"));
+    assert!(named(&plan, "Lost").details.notes[0].contains("group"));
+    assert!(reason(&plan, "Sentinel").contains("Sentinel"));
 }

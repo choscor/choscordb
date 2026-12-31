@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 class QLabel;
@@ -24,6 +25,7 @@ class DialogShell : public QDialog {
     void open() override;
     [[nodiscard]] design::DialogSections* createSections();
     [[nodiscard]] QLabel* createDescription(const QString& text, QWidget* parent);
+    [[nodiscard]] QLabel* createNotes(const QStringList& notes, QWidget* parent);
     [[nodiscard]] QLabel* createInlineStatus(QWidget* parent);
     void markDraftClean();
     [[nodiscard]] virtual bool hasDraft() const;

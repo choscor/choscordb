@@ -296,6 +296,16 @@ ClosingQuestion EngineAdapter::closeConnectionsQuestion(const QStringList& drive
 QList<CodeLabel> EngineAdapter::savedSqlSorts() {
     return codeLabels(saved_sql_sorts());
 }
+const QList<CodeLabel>& EngineAdapter::historyStatuses() {
+    static const auto statuses = codeLabels(history_statuses());
+    return statuses;
+}
+QString EngineAdapter::historyStatusLabel(const QString& code) {
+    for (const auto& status : historyStatuses())
+        if (status.code == code)
+            return status.label;
+    return code;
+}
 QString EngineAdapter::savedSqlSetKeyword(const QString& root, const QString& path,
                                           const QString& keyword) {
     return fromRust(saved_sql_set_keyword(toRust(root), toRust(path), toRust(keyword)));
@@ -327,8 +337,13 @@ std::optional<quint64> EngineAdapter::runSqlFile(quint64 connection, const QStri
     }
     return reply.id;
 }
-QStringList EngineAdapter::migrationLimits() {
-    return fromRustStrings(migration_limits());
+MigrationForm EngineAdapter::migrationForm(const QString& source) {
+    const auto dto = migration_form(toRust(source));
+    return {fromRust(dto.one), fromRust(dto.many), fromRust(dto.label),
+            fromRustStrings(dto.limits)};
+}
+QString EngineAdapter::migrationBlocked(const QString& source, const QString& target) {
+    return fromRust(migration_blocked(toRust(source), toRust(target)));
 }
 bool EngineAdapter::migrationCopies(const TableExportObject& object) {
     return migration_copies(objectDto(object));

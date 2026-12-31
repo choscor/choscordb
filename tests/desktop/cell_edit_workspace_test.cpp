@@ -299,7 +299,7 @@ class CellEditWorkspaceTest : public QObject {
         QVERIFY(text->accessibleDescription().contains("memory budget"));
         QCOMPARE(model->index(0, 0).data().toString(), QString("original"));
         QVERIFY(!model->hasPendingEdits());
-        QVERIFY(model->setByteBudget(ResultTableModel::defaultBytes()));
+        QVERIFY(model->setByteBudget(choscordb::resultViewBytes()));
         save->click();
         QTRY_VERIFY(!sheet->isVisible());
         QCOMPARE(model->index(0, 0).data(Qt::EditRole).toString(), draft);

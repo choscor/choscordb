@@ -1,0 +1,22 @@
+[
+  {
+    "fault": "The history is flushed while a connection is open.",
+    "find": "/\\ open = {} /\\ Fire(\"Disconnected\")",
+    "replace": "/\\ Fire(\"Disconnected\")"
+  },
+  {
+    "fault": "Lost history closes the workspace without a report.",
+    "find": "IF lost\n",
+    "replace": "IF FALSE\n"
+  },
+  {
+    "fault": "A closing workspace opens a connection.",
+    "find": "Accepts == state = \"Open\"",
+    "replace": "Accepts == state # \"Stopped\""
+  },
+  {
+    "fault": "The last connection does not start the flush.",
+    "find": "WF_vars(EveryConnectionEnds) /\\ WF_vars(AllEnded)",
+    "replace": "WF_vars(EveryConnectionEnds)"
+  }
+]
