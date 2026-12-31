@@ -48,6 +48,22 @@ fn fixture(shop: &Shop) -> Fixture {
     fixture
 }
 
+fn make_place(shop: &Shop) {
+    if shop.engine.format() != NosqlEngine::Cassandra {
+        return;
+    }
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let mut connection = servers::nosql(shop.engine, shop.variable).await;
+        let sql = format!(
+            "CREATE KEYSPACE IF NOT EXISTS {} WITH replication = {{'class': 'NetworkTopologyStrategy', 'replication_factor': 1}}",
+            shop.place
+        );
+        crate::query(&mut *connection, &sql).await.unwrap();
+        connection.close().await.unwrap();
+    });
+}
+
 fn statements(text: &str) -> impl Iterator<Item = &str> {
     text.split("\nGO\n")
         .map(str::trim)
@@ -105,6 +121,7 @@ impl Trial {
             other => other.traits().id,
         });
         let mut open = |shop: Shop| {
+            make_place(&shop);
             let options = fixture(&shop).options;
             let connection = engine.connect(shop.engine.traits().id, options).unwrap();
             wait(&mut engine, |event| {
