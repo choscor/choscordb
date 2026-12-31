@@ -1,0 +1,12 @@
+<application>
+  <component name="SshConfigs">
+    <configs>
+<sshConfig authType="KEY_PAIR" host="bastion.example.test" id="11111111-1111-4111-8111-111111111111" keyPath="/keys/id_ed25519" localPort="" port="2222" nameFormat="DESCRIPTIVE" username="jump" useOpenSSHConfig="">
+  <option name="customName" />
+</sshConfig>
+<sshConfig authType="OPEN_SSH" host="bastion3.example.test" id="33333333-3333-4333-8333-333333333333" keyPath="" localPort="" port="22" nameFormat="DESCRIPTIVE" username="jump" useOpenSSHConfig="">
+  <option name="customName" />
+</sshConfig>
+    </configs>
+  </component>
+</application>

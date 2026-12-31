@@ -397,7 +397,7 @@ fn push_nested(
     column_type: &ColumnType,
     row: usize,
 ) -> Option<()> {
-    match (&column_type.native, vector.cell(&column_type.native, row)) {
+    match (&column_type.native, vector.cell(row)) {
         (_, Cell::Null) => out.push_str("NULL"),
         (Native::List(element) | Native::Array(element, _), Cell::Items { elements, range }) => {
             push_list(out, ['[', ']'], range, |out, index| {
@@ -444,7 +444,7 @@ fn push_nested(
 
 fn decoded(vector: &Vector, column_type: &ColumnType, row: usize) -> Option<Value> {
     let native = &column_type.native;
-    let cell = vector.cell(native, row);
+    let cell = vector.cell(row);
     Some(match (native, &cell) {
         (_, Cell::Null) => Value::Null,
         (_, Cell::Boolean(value)) => Value::Bool(*value),

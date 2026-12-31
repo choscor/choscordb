@@ -118,6 +118,7 @@ returns_the_fault!(error:
     UpdateInstallDto, UpdaterTransitionDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
+returns_the_fault!(message: ObjectLookupStepDto);
 returns_the_fault!(reason: GridEditabilityDto);
 
 reports_the_fault!(
@@ -143,7 +144,8 @@ reports_the_fault!(
     ffi::HistoryPreviewDto,
     ffi::MemoryUsageDto,
     ffi::MigrationFormDto,
-    ffi::NavigatorSearchBudgetDto,
+    ffi::NavigatorSearchSummaryDto,
+    ffi::NavigatorVisitDto,
     ffi::ObjectDisplayDto,
     ffi::ObjectKindTraitsDto,
     ffi::ObjectTabContextDto,
@@ -198,7 +200,10 @@ boxes_a_default_after_reporting!(
     QuickSearchQuery,
     RustDeferredAssembler,
     RustDiagnostics,
+    RustCompletionBudget,
     RustGridHistory,
+    RustNavigatorSearch,
+    RustObjectLookup,
     TextFilterQuery,
     TextFinderQuery,
 );

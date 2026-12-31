@@ -65,7 +65,7 @@ pub(crate) fn texts(link: &Arc<Link>, sql: &str, values: &[&str]) -> Result<Vec<
             rows.push(
                 chunk
                     .columns()
-                    .map(|(vector, column_type)| cell_text(vector.cell(&column_type.native, row)))
+                    .map(|(vector, _)| cell_text(vector.cell(row)))
                     .collect::<Result<Texts>>()?,
             );
         }

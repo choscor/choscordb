@@ -47,6 +47,17 @@ AppearanceLayout appearanceLayout(const AppearanceLayoutDto& dto) {
     assignAppearance(value, dto);
     return value;
 }
+MetadataAvailability availability(const QString& code) {
+    return code == "unsupported"   ? MetadataAvailability::Unsupported
+           : code == "unavailable" ? MetadataAvailability::Unavailable
+                                   : MetadataAvailability::Available;
+}
+void appendInspection(ObjectInspectionRow& row, const rust::Vec<MetadataPropertyDto>& properties) {
+    for (const auto& property : properties)
+        row.properties.append({fromRust(property.name), fromRust(property.value),
+                               availability(fromRust(property.availability)),
+                               fromRust(property.reason), fromRust(property.name)});
+}
 QueryPreferences queryPreferences(const QueryPreferencesDto& dto) {
     QueryPreferences value;
     value.version = dto.version;
@@ -124,33 +135,8 @@ EngineAdapter::EngineAdapter(QObject* parent, const QString& storagePath)
                         row.name = fromRust(object.name);
                         row.kind = objectKind;
                         row.primaryKey = object.primary_key;
-                        if (object.has_column) {
-                            row.properties.append({tr("Type"),
-                                                   fromRust(object.column.database_type),
-                                                   MetadataAvailability::Available,
-                                                   {},
-                                                   QStringLiteral("Type")});
-                            row.properties.append(
-                                {tr("Nullable"),
-                                 object.column.nullability < 0
-                                     ? QString()
-                                     : (object.column.nullability == 1 ? tr("Yes") : tr("No")),
-                                 object.column.nullability < 0 ? MetadataAvailability::Unavailable
-                                                               : MetadataAvailability::Available,
-                                 object.column.nullability < 0
-                                     ? tr("The driver cannot determine nullability")
-                                     : QString(),
-                                 QStringLiteral("Nullable")});
-                        }
-                        for (const auto& property : object.properties) {
-                            const auto availability = fromRust(property.availability);
-                            row.properties.append(
-                                {fromRust(property.name), fromRust(property.value),
-                                 availability == "unsupported"   ? MetadataAvailability::Unsupported
-                                 : availability == "unavailable" ? MetadataAvailability::Unavailable
-                                                                 : MetadataAvailability::Available,
-                                 fromRust(property.reason), fromRust(property.name)});
-                        }
+                        appendInspection(row, object.inspection);
+                        appendInspection(row, object.properties);
                         result.rows.append(row);
                     }
                     emit objectInspectionReady(request.connection, request.object, request.token,

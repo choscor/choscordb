@@ -181,10 +181,6 @@ ResultFilterDraft EngineAdapter::resultFilterDraft(const QString& expression) {
 quint32 EngineAdapter::savedObjectPane(quint32 pane) {
     return saved_object_pane(pane);
 }
-int EngineAdapter::objectLookupRequestLimit() {
-    static const int limit = int(object_lookup_request_limit());
-    return limit;
-}
 QString EngineAdapter::cloneObjectName(const QString& source) {
     const auto bytes = source.toUtf8();
     return fromRust(clone_object_name(utf8View(bytes)));
@@ -837,15 +833,6 @@ const ProfileTagOptions& EngineAdapter::profileTagOptions() {
                                  int(dto.max_environment_label_bytes)};
     }();
     return options;
-}
-const NavigatorSearchBudget& EngineAdapter::navigatorSearchBudget() {
-    static const NavigatorSearchBudget budget = [] {
-        const auto dto = navigator_search_budget();
-        return NavigatorSearchBudget{int(dto.quick_visits), int(dto.quick_requests),
-                                     int(dto.quick_results), int(dto.filter_visits),
-                                     int(dto.filter_requests)};
-    }();
-    return budget;
 }
 bool EngineAdapter::sidebarChildVisible(const QString& parentKind, const QString& kind) {
     static QMutex mutex;

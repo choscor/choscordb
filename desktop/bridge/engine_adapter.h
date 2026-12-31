@@ -350,9 +350,6 @@ enum class PlanEvent : uint8_t {
 struct PlanMeasure {
     QString statement, driver, sqlMode, safety;
 };
-struct NavigatorSearchBudget {
-    int quickVisits = 0, quickRequests = 0, quickResults = 0, filterVisits = 0, filterRequests = 0;
-};
 enum class RunScope { Current, All };
 enum class GatedJob { Backup, Restore, RestoreNew, Migration, SqlFile };
 enum class MetadataAvailability { Available, Unsupported, Unavailable };
@@ -490,7 +487,8 @@ class EngineAdapter final : public QObject {
     static bool connectionUrlDetected(const QString& text);
     static ConnectionUrlFill fillFromConnectionUrl(const SavedProfile& current, const QString& url);
     static QList<ConnectionImportSource> connectionImportSources();
-    ConnectionImport readConnectionImport(const QString& path, const QList<SavedProfile>& saved);
+    ConnectionImport readConnectionImport(const QString& path, const QString& password,
+                                          const QList<SavedProfile>& saved);
     void importConnections(const QList<quint32>& rows, bool passwords, quint64 token);
     void undoConnectionImport(const QStringList& profiles, const QStringList& folders,
                               quint64 token);
@@ -645,7 +643,6 @@ class EngineAdapter final : public QObject {
     static QString pageShapeError(const BridgeEvent& event, std::size_t columns);
     static ResultFilterDraft resultFilterDraft(const QString& expression);
     static quint32 savedObjectPane(quint32 pane);
-    static int objectLookupRequestLimit();
     static QString cloneObjectName(const QString& source);
     static std::optional<Cell> parseGridEditValue(const QString& driver,
                                                   const QString& databaseType, const QString& text,
@@ -653,7 +650,6 @@ class EngineAdapter final : public QObject {
     static const GridCellPolicy& gridCellPolicy(GridCell kind);
     static QString gridRowInsertError(qsizetype rows);
     static ObjectKindTraits objectKindTraits(const QString& kind);
-    static const NavigatorSearchBudget& navigatorSearchBudget();
     static const QList<CodeLabel>& copyFormats();
     static QList<CodeLabel> setValueKinds(const QString& driver);
     static bool gridBinaryColumn(const QString& databaseType);
