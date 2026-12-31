@@ -149,15 +149,12 @@ Section "Install"
     Abort
   registration_check:
   ${If} $HadPreviousInstall == "0"
-    StrCpy $R2 "0"
-  find_registration:
-    ClearErrors
-    EnumRegKey $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall" $R2
-    IfErrors registration_failed
-    StrCmp $R1 "" registration_absent
-    StrCmp $R1 "ChoscorDB" unknown_registration
-    IntOp $R2 $R2 + 1
-    Goto find_registration
+    System::Call 'advapi32::RegOpenKeyExW(p 0x80000001, w "Software\Microsoft\Windows\CurrentVersion\Uninstall\ChoscorDB", i 0, i 0x20019, *p .r1) i .r2'
+    ${If} $2 == 0
+      System::Call 'advapi32::RegCloseKey(p r1)'
+      Goto unknown_registration
+    ${EndIf}
+    StrCmp $2 "2" registration_absent registration_failed
   registration_failed:
     MessageBox MB_ICONSTOP "ChoscorDB installation registration could not be checked." /SD IDOK
     Call FailInstall
