@@ -49,7 +49,7 @@
   },
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
-    "execute lines": 213,
+    "execute lines": 208,
     "resolve_options lines": 95,
     "start lines": 114
   },
@@ -376,7 +376,7 @@
     "MainWindow::buildUi lines": 601
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 411
+    "MainWindow::connectWorkspace lines": 410
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 107,

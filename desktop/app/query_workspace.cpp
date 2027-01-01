@@ -616,10 +616,11 @@ std::optional<quint64> QueryWorkspace::connectSqlite(const QString& path) {
     return id;
 }
 std::optional<quint64> QueryWorkspace::connectSavedProfile(const SavedProfile& profile,
-                                                           const ProfileSecretDrafts& secrets) {
+                                                           const ProfileSecretDrafts& secrets,
+                                                           std::optional<quint64> passwordSave) {
     if (stopping_ || workInFlight())
         return std::nullopt;
-    const auto id = adapter_->connectProfileDraft(profile, secrets);
+    const auto id = adapter_->connectProfileDraft(profile, secrets, passwordSave);
     if (id) {
         pendingConnections_.insert(*id, profile.name);
         showConnectionAttempt(*id, profile.id, profile.name);

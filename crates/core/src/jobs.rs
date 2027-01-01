@@ -62,6 +62,9 @@ impl Jobs {
     pub(crate) fn cancellation(&self, job: ExportId) -> Option<&Cancellation> {
         self.running.get(job).map(|job| &job.cancellation)
     }
+    pub(crate) fn delay(&mut self, event: Event) {
+        self.delayed.push_back(event);
+    }
     pub(crate) fn take_delayed(&mut self) -> Option<Event> {
         self.delayed.pop_front()
     }

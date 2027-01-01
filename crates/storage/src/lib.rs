@@ -1185,7 +1185,51 @@ macro_rules! server_options {
     };
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileLogin {
+    driver: &'static str,
+    host: String,
+    port: u16,
+    user: String,
+    tunnel: Option<(String, u16, String)>,
+}
+
 impl ProfileConfiguration {
+    pub fn login(&self) -> Option<ProfileLogin> {
+        let (host, port, user) = match self {
+            Self::Sqlite { .. } | Self::Duckdb { .. } => return None,
+            Self::Mysql {
+                host, port, user, ..
+            }
+            | Self::Mariadb {
+                host, port, user, ..
+            }
+            | Self::Oracle {
+                host, port, user, ..
+            }
+            | Self::SqlServer {
+                host, port, user, ..
+            }
+            | Self::ClickHouse {
+                host, port, user, ..
+            }
+            | Self::Nosql {
+                host, port, user, ..
+            }
+            | Self::Postgres {
+                host, port, user, ..
+            } => (host, *port, user),
+        };
+        Some(ProfileLogin {
+            driver: self.driver_id(),
+            host: host.clone(),
+            port,
+            user: user.clone(),
+            tunnel: self
+                .ssh()
+                .map(|ssh| (ssh.host.clone(), ssh.port, ssh.user.clone())),
+        })
+    }
     pub fn driver_id(&self) -> &'static str {
         match self {
             Self::Sqlite { .. } => "sqlite",

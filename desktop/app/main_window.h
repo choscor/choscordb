@@ -170,12 +170,12 @@ class MainWindow final : public QMainWindow {
     void inheritTarget(SqlEditor* editor);
     void attachTabsToConnection(quint64 connection);
     void syncVisibleProfiles();
-    void browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets = {});
+    void browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets = {},
+                       bool savePassword = false);
     void showSession(const QString& profileId, quint64 connection);
     void reportConnectFailure(const QString& profileId, const QString& message);
     void settleConnectFailure(const QString& profileId);
     void askForPassword(const SavedProfile& profile, const QString& reason);
-    void savePassword(const QString& profileId);
     void deleteSavedConnection(const SavedProfile& profile);
     void offerDeleteUndo(const QString& profileId, const QString& warning);
     std::optional<QString> editableProfile() const;
@@ -245,6 +245,7 @@ class MainWindow final : public QMainWindow {
         quint64 placeholder = 0;
         std::optional<quint64> connection;
         QString name;
+        std::optional<quint64> passwordSave = {};
     };
     std::optional<quint64> browsingConnection_;
     QPointer<QWidget> chosenArea_;
@@ -252,8 +253,8 @@ class MainWindow final : public QMainWindow {
     QSet<QString> selectedProfileIds_;
     QHash<QString, PendingBrowse> pendingBrowseProfiles_;
     QHash<QString, QString> connectFailures_;
-    QHash<QString, std::pair<SavedProfile, ProfileSecretDrafts>> unsavedPasswords_;
     PendingBrowse takePendingBrowse(const QString& profileId);
+    PendingBrowse dropPendingBrowse(const QString& profileId);
     void retirePendingBrowse(const QString& profileId);
     QString pendingProfile(quint64 connection) const;
     QHash<quint64, QString> sessionProfileIds_;

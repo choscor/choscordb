@@ -181,6 +181,16 @@ fn profile_form_step_matches_the_spec() {
 }
 
 #[test]
+fn password_save_step_matches_the_spec() {
+    use choscordb_core::password_save_machine::{PasswordSaveEvent, PasswordSaveState, step};
+    crate::table::load("password_save").assert_step(
+        &PasswordSaveState::ALL,
+        &PasswordSaveEvent::ALL,
+        step,
+    );
+}
+
+#[test]
 fn shutdown_step_matches_the_spec() {
     use choscordb_core::shutdown_machine::{ShutdownEvent, ShutdownState, step};
     crate::table::load("shutdown").assert_step(&ShutdownState::ALL, &ShutdownEvent::ALL, step);

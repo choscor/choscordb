@@ -1,0 +1,37 @@
+[
+  {
+    "fault": "A password that the server refused is stored.",
+    "find": "/\\ accepted /\\ Fire(\"Connected\")",
+    "replace": "/\\ Fire(\"Connected\")"
+  },
+  {
+    "fault": "The save brings back the copy of the connection from before the connect.",
+    "find": "/\\ SameLogin /\\ storeWorks /\\ Fire(\"Store\")\n    /\\ profile' = [profile EXCEPT !.password = \"typed\"]",
+    "replace": "/\\ storeWorks /\\ Fire(\"Store\")\n    /\\ profile' = [exists |-> TRUE, edits |-> 0, login |-> \"asked\", password |-> \"typed\"]"
+  },
+  {
+    "fault": "The save changes back the other edits.",
+    "find": "[profile EXCEPT !.password = \"typed\"]",
+    "replace": "[profile EXCEPT !.password = \"typed\", !.edits = 0]"
+  },
+  {
+    "fault": "The password goes to a server that the user entered after the connect started.",
+    "find": "SameLogin == profile.exists /\\ profile.login = \"asked\"",
+    "replace": "SameLogin == profile.exists"
+  },
+  {
+    "fault": "The save replaces a newer password.",
+    "find": "/\\ profile.login = \"asked\" /\\ profile.password = \"old\"",
+    "replace": "/\\ profile.login = \"asked\""
+  },
+  {
+    "fault": "A refused save is silent.",
+    "find": "Fire(\"Refuse\") /\\ reported' = TRUE",
+    "replace": "Fire(\"Refuse\") /\\ reported' = FALSE"
+  },
+  {
+    "fault": "A save waits for a connection that ended.",
+    "find": "WF_vars(Connect \\/ ConnectionEnds)",
+    "replace": "WF_vars(Connect)"
+  }
+]
