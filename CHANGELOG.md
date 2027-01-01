@@ -24,6 +24,7 @@
 - Opening a data file shows its progress, and an empty file is refused with the reason.
 - The window opens in your theme. Before, it was white for a moment when you use the dark theme.
 - When you close a tab with the keyboard, the focus goes to the next tab. Before, it jumped to the sidebar.
+- When you undo applied changes, the message now says that the changes are undone. When an added row cannot be undone, the message says why and what to do.
 - In the dark theme, the key markers in diagrams, the MySQL logo and the structure editor are easier to see.
 
 ## [0.4.0]

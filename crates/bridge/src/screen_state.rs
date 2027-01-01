@@ -798,6 +798,18 @@ pub fn grid_undo_rule(applied: ffi::AppliedChangesDto) -> ffi::GridUndoRuleDto {
     }
 }
 
+pub fn grid_applied_report(
+    undone: bool,
+    affected: &[u64],
+    undo_error: &str,
+) -> ffi::AppliedReportDto {
+    let report = grid_edit_machine::applied_report(undone, affected, undo_error);
+    ffi::AppliedReportDto {
+        title: report.title.to_owned(),
+        text: report.text,
+    }
+}
+
 pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     use choscordb_core::grid_edit_machine::GridEditNote as Note;
     use ffi::GridEditNoteDto as Dto;

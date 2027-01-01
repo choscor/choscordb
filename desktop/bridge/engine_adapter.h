@@ -287,6 +287,9 @@ struct GridUndoRule {
     bool offered = false;
     QString refusal;
 };
+struct AppliedReport {
+    QString title, text;
+};
 enum class GridEditNote : uint8_t {
     PlanUnfinished,
     WorkspaceClosed,
@@ -750,6 +753,8 @@ class EngineAdapter final : public QObject {
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }
     static GridUndoRule gridUndoRule(const AppliedChanges& applied);
+    static AppliedReport appliedReport(bool undone, const BridgeEvent& applied,
+                                       const QString& undoError);
     static QString gridEditNote(GridEditNote note);
     static QString changeCountText(quint64 count);
     static QString counted(quint64 count, const QString& one);

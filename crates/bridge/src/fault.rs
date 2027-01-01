@@ -400,6 +400,15 @@ impl AfterFault for ffi::TransactionGuardDto {
     }
 }
 
+impl AfterFault for ffi::AppliedReportDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            title: fault.message,
+            text: String::new(),
+        }
+    }
+}
+
 impl AfterFault for ffi::GridUndoRuleDto {
     fn after_fault(fault: Fault) -> Self {
         Self {
