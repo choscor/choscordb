@@ -599,9 +599,9 @@ QString MainWindow::newDocumentTitle() {
 }
 void MainWindow::inheritTarget(SqlEditor* editor) {
     const auto chosen = chosenInSidebar();
-    const auto label = chosen ? workspace_->liveConnectionLabel(*chosen) : std::nullopt;
-    if (chosen && label) {
-        editor->setConnectionTarget(chosen, *label);
+    const auto chosenLabel = chosen ? workspace_->liveConnectionLabel(*chosen) : std::nullopt;
+    if (chosen && chosenLabel) {
+        editor->setConnectionTarget(chosen, *chosenLabel);
         editor->setProfileId(workspace_->profileIdForConnection(*chosen));
     } else if (const auto* previous = qobject_cast<SqlEditor*>(editors_->currentWidget())) {
         editor->setConnectionTarget(previous->connectionTarget(), previous->targetLabel());
