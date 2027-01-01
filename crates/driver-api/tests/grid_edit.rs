@@ -340,7 +340,7 @@ fn unsafe_originals_and_oversized_binary_parameters_are_rejected() {
 fn inserts_only_target_allows_new_rows_but_rejects_updates() {
     let mut input = request(GridEditDriver::Mysql);
     input.columns[0].key = false;
-    input.reason = "No stable primary key; inserts only".into();
+    input.reason = choscordb_driver_api::INSERTS_ONLY.into();
     let eligibility = grid_editability(&input);
     assert!(eligibility.can_insert);
     assert!(!eligibility.can_delete);
@@ -635,7 +635,7 @@ fn sql_server_edits_use_named_parameters_and_literal_nulls() {
 #[test]
 fn clickhouse_inserts_rows_but_never_changes_existing_rows() {
     let mut input = request(GridEditDriver::ClickHouse);
-    input.reason = "No stable primary key; inserts only".into();
+    input.reason = choscordb_driver_api::INSERTS_ONLY.into();
     input.columns = vec![
         column(r"a\b", "Nullable(UInt8)", true),
         column("at", "DateTime", false),

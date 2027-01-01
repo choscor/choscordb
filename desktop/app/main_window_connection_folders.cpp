@@ -14,9 +14,10 @@
 #include <QMenu>
 
 namespace choscordb {
-quint64 MainWindow::trackProfileChange(const QString& failure, bool relists) {
+quint64 MainWindow::trackProfileChange(const QString& failure, bool relists,
+                                       std::function<void()> changed) {
     const auto token = nextRequestToken();
-    profileChanges_.insert(token, {failure, relists});
+    profileChanges_.insert(token, {failure, relists, std::move(changed)});
     return token;
 }
 
@@ -93,10 +94,29 @@ void MainWindow::promptConnectionFolder(const ProfileFolder& folder, const QStri
     dialog->open();
 }
 
+void MainWindow::offerFolderUndo(const ProfileFolder& folder, const QStringList& members) {
+    const auto undo = [this, folder, members] {
+        auto* adapter = workspace_->adapter();
+        adapter->saveProfileFolder(folder.id, folder.name, {},
+                                   trackProfileChange(tr("Could not restore the folder")));
+        for (const auto& profile : members)
+            adapter->moveProfileToFolder(profile, folder.id,
+                                         trackProfileChange(tr("Could not move the connection")));
+    };
+    toast_->showToast(tr("Folder deleted"),
+                      members.isEmpty()
+                          ? folder.name
+                          : tr("The connections of %1 are in the list.").arg(folder.name),
+                      ToastVariant::Success, {tr("Undo"), undo});
+}
+
 void MainWindow::showConnectionFolderMenu(const ConnectionTree& connections,
                                           const QTreeWidgetItem& item, const QPoint& position) {
     const ProfileFolder folder{ConnectionTree::folderId(item), item.text(0)};
     const bool empty = item.childCount() == 0;
+    QStringList members;
+    for (int child = 0; child < item.childCount(); ++child)
+        members.append(ConnectionTree::profile(*item.child(child)).id);
     auto* menu = new QMenu(savedConnectionsList_);
     menu->setObjectName("connectionFolderMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
@@ -108,7 +128,7 @@ void MainWindow::showConnectionFolderMenu(const ConnectionTree& connections,
     menu->addSeparator();
     auto* remove = menu->addAction(tr("Delete folder…"));
     remove->setObjectName("deleteConnectionFolder");
-    connect(remove, &QAction::triggered, this, [this, folder, empty] {
+    connect(remove, &QAction::triggered, this, [this, folder, empty, members] {
         if (!empty &&
             !ConfirmationDialog::confirm(
                 this, tr("Delete folder"),
@@ -116,7 +136,9 @@ void MainWindow::showConnectionFolderMenu(const ConnectionTree& connections,
                 tr("Delete"), ConfirmationDialog::Consequence::Destructive))
             return;
         workspace_->adapter()->deleteProfileFolder(
-            folder.id, trackProfileChange(tr("Could not delete the folder")));
+            folder.id,
+            trackProfileChange(tr("Could not delete the folder"), true,
+                               [this, folder, members] { offerFolderUndo(folder, members); }));
     });
     design::popupContextMenu(*menu, connections.viewport()->mapToGlobal(position));
 }

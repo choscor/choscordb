@@ -40,22 +40,12 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
       conflict_(codeLabelChoices(EngineAdapter::tableImportConflicts(base_.driver), this)),
       previewModel_(new QStandardItemModel(this)), preview_(new QTableView(this)),
       mappingFields_(new QWidget(this)), sqlPreview_(new QPlainTextEdit(this)) {
-    path_->setObjectName("tableImportPath");
+    nameFields();
     auto* pathRow = new design::PathRow(path_, this);
     browse_ = pathRow->browse();
     browse_->setObjectName("tableImportBrowse");
     validation_ = pathRow->validation();
-    format_->setObjectName("tableImportFormat");
-    encoding_->setObjectName("tableImportEncoding");
-    delimiter_->setObjectName("tableImportDelimiter");
-    quote_->setObjectName("tableImportQuote");
-    nullText_->setObjectName("tableImportNullText");
-    header_->setObjectName("tableImportHeader");
-    tableName_->setObjectName("tableImportTableName");
-    conflict_->setObjectName("tableImportConflict");
-    preview_->setObjectName("tableImportPreview");
-    preview_->setAccessibleName(tr("File preview"));
-    mappingFields_->setObjectName("tableImportMapping");
+    pathRow->reviewBeforeAccept([this] { reviewFile(); });
     const auto defaults = EngineAdapter::tableImportDefaults();
     format_->setCurrentIndex(format_->findData(defaults.format));
     encoding_->setCurrentIndex(encoding_->findData(defaults.encoding));
@@ -161,6 +151,25 @@ TableImportDialog::TableImportDialog(EngineAdapter* adapter, quint64 connection,
             targetError_ = tr("The table columns could not be loaded.");
     }
     refreshPreview();
+}
+void TableImportDialog::nameFields() {
+    path_->setObjectName("tableImportPath");
+    format_->setObjectName("tableImportFormat");
+    encoding_->setObjectName("tableImportEncoding");
+    delimiter_->setObjectName("tableImportDelimiter");
+    quote_->setObjectName("tableImportQuote");
+    nullText_->setObjectName("tableImportNullText");
+    header_->setObjectName("tableImportHeader");
+    tableName_->setObjectName("tableImportTableName");
+    conflict_->setObjectName("tableImportConflict");
+    preview_->setObjectName("tableImportPreview");
+    preview_->setAccessibleName(tr("File preview"));
+    mappingFields_->setObjectName("tableImportMapping");
+}
+void TableImportDialog::reviewFile() {
+    refreshPreview();
+    if (canStart())
+        preview_->setFocus();
 }
 TableImportRequest TableImportDialog::request() const {
     auto request = base_;

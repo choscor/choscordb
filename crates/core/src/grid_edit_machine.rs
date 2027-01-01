@@ -204,6 +204,9 @@ pub enum GridEditNote {
     PlanUnfinished,
     WorkspaceClosed,
     ReadOnly,
+    NeedsConnection,
+    ConnectedAgain,
+    LockedCell,
 }
 
 pub fn change_count_text(count: u64) -> String {
@@ -231,5 +234,12 @@ pub fn note(note: GridEditNote) -> &'static str {
         GridEditNote::PlanUnfinished => "The change check did not finish.",
         GridEditNote::WorkspaceClosed => "The workspace closed.",
         GridEditNote::ReadOnly => "This result is read only.",
+        GridEditNote::NeedsConnection => {
+            "The connection is closed. Your changes are kept. Reconnect, then apply them."
+        }
+        GridEditNote::ConnectedAgain => "Connected again. Your changes are kept.",
+        GridEditNote::LockedCell => {
+            "Key values and computed values of an existing row cannot be changed here."
+        }
     }
 }

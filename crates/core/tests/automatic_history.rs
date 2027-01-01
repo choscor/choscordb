@@ -177,6 +177,7 @@ fn partial_release_records_unknown_count_and_disabled_policy_prevents_new_record
     };
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].row_count, None);
+    assert_eq!(entries[0].status, HistoryStatus::Completed);
     engine.history_clear(2).unwrap();
     until(&mut engine, |e| matches!(e, Event::HistoryCleared { .. }));
     engine
@@ -379,4 +380,42 @@ fn applied_grid_edits_record_their_history_text_and_outcome() {
         .find(|e| e.sql == history(missing).sql)
         .unwrap();
     assert_eq!(failed.status, HistoryStatus::Failed);
+}
+
+#[test]
+fn a_query_that_showed_rows_stays_completed_when_the_connection_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.sqlite");
+    let mut engine = Engine::new(
+        EngineConfig {
+            storage_path: Some(path),
+            ..Default::default()
+        },
+        vec![Arc::new(SqliteDriver)],
+    )
+    .unwrap();
+    let options = ConnectionOptions::Sqlite {
+        path: ":memory:".into(),
+        read_only: false,
+    };
+    let connection = engine.connect("sqlite", options).unwrap();
+    until(&mut engine, |e| matches!(e, Event::Connected { .. }));
+    let sql =
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n LIMIT 1000) SELECT i FROM n";
+    let query = engine.execute(connection, sql.into(), paged()).unwrap();
+    until(&mut engine, |e| matches!(e, Event::Schema { .. }));
+    engine.fetch_page(query).unwrap();
+    until(&mut engine, |e| matches!(e, Event::Page { .. }));
+    engine.disconnect(connection).unwrap();
+    until(&mut engine, |e| matches!(e, Event::Disconnected { .. }));
+    engine.history_flush(4).unwrap();
+    until(&mut engine, |e| matches!(e, Event::HistoryFlushed { .. }));
+    engine.history_list(10, 0, 5).unwrap();
+    let Event::HistoryListed { entries, .. } =
+        until(&mut engine, |e| matches!(e, Event::HistoryListed { .. }))
+    else {
+        unreachable!()
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].status, HistoryStatus::Completed);
 }

@@ -105,7 +105,7 @@ class GridEditWorkspaceTest : public QObject {
         QTest::keyClick(grid, Qt::Key_D, Qt::ControlModifier);
         QCOMPARE(model->rowCount(), 4);
         QCOMPARE(model->index(3, 1).data().toString(), QString("b"));
-        QCOMPARE(model->index(3, 0).data().toString(), QString());
+        QCOMPARE(model->index(3, 0).data().toString(), QString("not set"));
         grid->clearSelection();
         grid->selectionModel()->select(model->index(0, 0),
                                        QItemSelectionModel::Select | QItemSelectionModel::Rows);
@@ -837,6 +837,7 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(!grid->model()->index(1, 0).data(Qt::ToolTipRole).toString().contains("deletion"));
         QVERIFY(grid->model()->setData(grid->model()->index(0, 1), QString("after")));
         QVERIFY(explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
+        grid->setCurrentIndex(grid->model()->index(1, 1));
         QTimer reviewPoll;
         bool firstReview = false;
         bool reviewSectioned = false;
@@ -901,6 +902,7 @@ class GridEditWorkspaceTest : public QObject {
         QTRY_VERIFY(secondReview);
         reviewPoll.stop();
         QTRY_VERIFY(!explorer.findChild<QPushButton*>("objectDataApply")->isEnabled());
+        QTRY_COMPARE(grid->currentIndex(), grid->model()->index(1, 1));
         editor->setText("SELECT name FROM editable_rows WHERE id = 1;");
         editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
         QTRY_VERIFY(run->isEnabled());
@@ -945,6 +947,16 @@ class GridEditWorkspaceTest : public QObject {
         QTRY_COMPARE(grid->model()->rowCount(), 2);
         QTRY_COMPARE(grid->model()->index(0, 1).data().toString(), QString("fresh"));
         QTRY_VERIFY(refresh->isEnabled());
+        auto* filter = explorer.findChild<QLineEdit*>("resultFilterSql");
+        QVERIFY(filter);
+        filter->setText("id > 1");
+        emit filter->returnPressed();
+        QTRY_COMPARE(grid->model()->rowCount(), 1);
+        explorer.selectPane(1);
+        explorer.selectPane(5);
+        QTRY_VERIFY(refresh->isEnabled());
+        QCOMPARE(filter->text(), QString("id > 1"));
+        QTRY_COMPARE(grid->model()->rowCount(), 1);
     }
 };
 QTEST_MAIN(GridEditWorkspaceTest)

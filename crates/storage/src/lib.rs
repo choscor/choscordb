@@ -392,7 +392,7 @@ impl SafetyLevel {
     pub fn name(self) -> &'static str {
         match self {
             Self::Silent => "Silent",
-            Self::ConfirmWrites => "Confirm writes",
+            Self::ConfirmWrites => "Confirm destructive",
             Self::ConfirmAll => "Confirm all",
             Self::ReadOnly => "Read-only",
         }

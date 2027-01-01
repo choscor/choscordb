@@ -76,6 +76,9 @@ fn success_toasts_name_their_result() {
         title(present_operation(ProfileOperation::Deleted, "")),
         "Connection deleted"
     );
+    let copy = present_operation(ProfileOperation::Duplicated, "");
+    assert_eq!(copy.message, "Save this copy to keep it.");
+    assert!(copy.toast.is_none());
     assert_eq!(
         title(present_operation(ProfileOperation::Connected, "")),
         "Connected"

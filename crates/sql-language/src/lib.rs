@@ -50,7 +50,9 @@ pub use parameters::{
     Parameter, ParameterError, ParameterKind, ParameterValue, apply_parameters, parameters,
 };
 pub use partiql::{PartiQlStatement, parse_partiql, partiql_whole_table};
+mod object_changes;
 mod reads_only;
+pub use object_changes::changes_objects;
 pub use reads_only::{explained_statement, reads_only};
 mod history_preview;
 mod known_functions;

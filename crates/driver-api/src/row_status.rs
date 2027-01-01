@@ -48,6 +48,7 @@ pub const JSON_MENU_RETRY_MILLISECONDS: u32 = 20;
 pub const TRUST_VALIDITY_POLL_MILLISECONDS: u32 = 50;
 pub const SIGNAL_COALESCE_MILLISECONDS: u32 = 200;
 pub const STARTUP_POLL_MILLISECONDS: u32 = 10;
+pub const RUN_CLOCK_MILLISECONDS: u32 = 1_000;
 pub const RECENT_HISTORY_ROWS: u32 = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,12 +86,13 @@ pub enum RecoveryHint {
     CheckProfile,
     CorrectChanges,
     CorrectImport,
+    CorrectSqlFile,
     ReconnectThenRetry,
     ReportFault,
 }
 
 impl RecoveryHint {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Retry,
         Self::RetryQuery,
         Self::RefineOrRetry,
@@ -124,6 +126,7 @@ impl RecoveryHint {
         Self::CheckProfile,
         Self::CorrectChanges,
         Self::CorrectImport,
+        Self::CorrectSqlFile,
         Self::ReconnectThenRetry,
         Self::ReportFault,
     ];
@@ -155,7 +158,7 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::ReconnectManually => "Reconnect manually.",
         RecoveryHint::ReconnectAndRefreshNavigator => "Reconnect and refresh the navigator.",
         RecoveryHint::CheckFile => "Check the file and its folder, then retry.",
-        RecoveryHint::CheckValue => "Check the value and retry.",
+        RecoveryHint::CheckValue => "Correct this, then try again.",
         RecoveryHint::CheckCredentials => "Check the user name and the password, then retry.",
         RecoveryHint::CheckSsl => "Check the SSL settings of the connection, then retry.",
         RecoveryHint::CheckNetwork => {
@@ -170,6 +173,7 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
         RecoveryHint::CheckProfile => "Check the connection details, then try again.",
         RecoveryHint::CorrectChanges => "Correct the changes, then apply them again.",
         RecoveryHint::CorrectImport => "Correct the file or the settings, then import again.",
+        RecoveryHint::CorrectSqlFile => "Correct the file, then run it again.",
         RecoveryHint::ReconnectThenRetry => "Reconnect, then try again.",
         RecoveryHint::ReportFault => "Retry, or export the diagnostics from Help.",
     }

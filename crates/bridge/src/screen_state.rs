@@ -249,6 +249,16 @@ pub fn panel_presentation(
     }
 }
 
+pub fn start_screen(connected: bool) -> ffi::StartScreenDto {
+    let shown = panel_machine::start_screen(connected);
+    ffi::StartScreenDto {
+        message: shown.message,
+        action: shown.action.into(),
+        status: shown.status.into(),
+        new_query: shown.new_query,
+    }
+}
+
 pub fn panel_transition(
     state: ffi::PanelStateDto,
     event: ffi::PanelEventDto,
@@ -780,6 +790,9 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
         Dto::PlanUnfinished => Note::PlanUnfinished,
         Dto::WorkspaceClosed => Note::WorkspaceClosed,
         Dto::ReadOnly => Note::ReadOnly,
+        Dto::NeedsConnection => Note::NeedsConnection,
+        Dto::ConnectedAgain => Note::ConnectedAgain,
+        Dto::LockedCell => Note::LockedCell,
         _ => return format!("Unknown grid edit note {}.", note.repr),
     };
     grid_edit_machine::note(note).to_owned()
@@ -832,6 +845,7 @@ pub fn profile_operation_presentation(
         Dto::ConnectUnsubmitted => Operation::ConnectUnsubmitted,
         Dto::ConnectionClosed => Operation::ConnectionClosed,
         Dto::ProfileMissing => Operation::ProfileMissing,
+        Dto::Duplicated => Operation::Duplicated,
         Dto::ListRefreshFailed => Operation::ListRefreshFailed,
         Dto::FailedAfterClose => Operation::FailedAfterClose,
         _ => return invalid(format!("Unknown connection operation {}.", operation.repr)),

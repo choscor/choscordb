@@ -320,7 +320,7 @@ class ResultViewWorkspaceTest : public QObject {
         triggerTableAction(grid, "Duplicate row");
         QCOMPARE(model->rowCount(), 3);
         QVERIFY(model->inserted()[2]);
-        QCOMPARE(model->index(2, 0).data().toString(), QString());
+        QCOMPARE(model->index(2, 0).data().toString(), QString("not set"));
         QCOMPARE(model->index(2, 1).data().toString(), QString("clicked"));
     }
     void tableHeadersDoNotOpenParentMenus() {

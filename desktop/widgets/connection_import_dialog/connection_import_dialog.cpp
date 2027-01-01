@@ -111,6 +111,11 @@ void ConnectionImportDialog::buildSource(design::DialogSections* sections) {
     pathRow->browse()->setObjectName("connectionImportBrowse");
     connect(pathRow->browse(), &QPushButton::clicked, this, &ConnectionImportDialog::browse);
     validation_ = pathRow->validation();
+    pathRow->reviewBeforeAccept([this] {
+        readFile();
+        if (rows_->rowCount() > 0)
+            table_->setFocus();
+    });
     filePassword_->setObjectName("connectionImportFilePassword");
     filePassword_->setEchoMode(QLineEdit::Password);
     filePassword_->setMaxLength(EngineAdapter::profileSecretMaxBytes());

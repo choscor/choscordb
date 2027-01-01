@@ -105,6 +105,9 @@ QString marker(const ObjectGraphColumn& column) {
         return QStringLiteral("FK");
     return {};
 }
+QColor markerColor(const design::Colors& colors) {
+    return design::readableColor(colors.brand, colors.canvas, colors.textDefault);
+}
 }
 
 ObjectErdWidget::ObjectErdWidget(QWidget* parent)
@@ -681,7 +684,7 @@ void ObjectErdWidget::render() {
         for (int row = 0; row < table.columns.size(); ++row) {
             const auto& column = table.columns.at(row);
             const qreal y = placement.rect.y() + headerHeight + row * rowHeight;
-            addText(box, marker(column), rowFont, colors.brand, placement.rect.x() + pad,
+            addText(box, marker(column), rowFont, markerColor(colors), placement.rect.x() + pad,
                     y + (rowHeight - rowMeasure.height()) / 2);
             addText(box, column.name, rowFont, colors.textDefault, placement.rect.x() + pad * 7,
                     y + (rowHeight - rowMeasure.height()) / 2);

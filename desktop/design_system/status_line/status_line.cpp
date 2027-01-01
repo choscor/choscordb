@@ -29,6 +29,19 @@
 #include <utility>
 
 namespace choscordb::design {
+namespace {
+constexpr qsizetype SummaryCharacters = 240;
+constexpr qsizetype AdviceCharacters = 120;
+QString keepingAdvice(const QString& summary) {
+    if (summary.size() <= SummaryCharacters)
+        return summary;
+    const auto cause = summary.lastIndexOf(QLatin1Char(' '), SummaryCharacters - AdviceCharacters);
+    const auto advice = summary.indexOf(QLatin1Char(' '), summary.size() - AdviceCharacters);
+    const auto head = cause > 0 ? cause : SummaryCharacters - AdviceCharacters;
+    const auto tail = advice > 0 ? advice + 1 : summary.size() - AdviceCharacters;
+    return summary.left(head) + QStringLiteral(" … ") + summary.mid(tail);
+}
+}
 
 StatusLine::StatusLine(QWidget* parent) : QWidget(parent) {
     setProperty("designSurface", "banner");
@@ -148,6 +161,10 @@ void StatusLine::setContent(const Content& content, State state) {
     feedbackMessage_.clear();
     setState(state);
     refreshContentDescription();
+    fitContent();
+}
+void StatusLine::setDuration(const QString& duration) {
+    values_.duration = duration;
     fitContent();
 }
 void StatusLine::refreshContentDescription() {
@@ -318,7 +335,7 @@ bool StatusLine::fitContent(bool reserveDetails) {
         x += widths[i];
         hasPrevious = true;
     }
-    const bool needsDetails = fullMessage_.size() > 240 ||
+    const bool needsDetails = fullMessage_.size() > SummaryCharacters ||
                               fullMessage_.contains(QLatin1Char('\n')) ||
                               (showsOutcome && fields_.outcome &&
                                fields_.outcome->text() != values[outcome].simplified());
@@ -354,14 +371,9 @@ void StatusLine::setMessage(const QString& message) {
     if (fullMessage_ == message)
         return;
     fullMessage_ = message;
-    constexpr qsizetype SummaryCharacters = 240;
-    const auto summary = message.simplified();
     const bool shortened =
         message.size() > SummaryCharacters || message.contains(QLatin1Char('\n'));
-    auto length = qMin(SummaryCharacters, summary.size());
-    if (length > 0 && length < summary.size() && summary.at(length - 1).isHighSurrogate())
-        --length;
-    message_->setText(shortened ? summary.left(length) + QStringLiteral("…") : message);
+    message_->setText(shortened ? keepingAdvice(message.simplified()) : message);
     message_->setVisible(!message.isEmpty());
     details_->setVisible(shortened);
     refreshDetailsVisibility();

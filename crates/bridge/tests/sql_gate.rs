@@ -8,6 +8,7 @@ fn gate(safety: &str, sql: &str) -> ffi::SqlGateDto {
         range.reads_only,
         range.confirmation_required,
         &range.unknown_word,
+        "Shop",
     )
 }
 
@@ -26,7 +27,7 @@ fn safety_levels_decide_how_statements_run() {
     let rejected = gate("read_only", "INSERT INTO t VALUES (1)");
     assert_eq!(rejected.decision, "reject");
     assert!(rejected.message.contains("read-only"));
-    let unknown = sql_execution_gate("loose", true, false, "");
+    let unknown = sql_execution_gate("loose", true, false, "", "Shop");
     assert_eq!(unknown.decision, "reject");
     assert_eq!(unknown.message, "Unknown safety level");
 }
@@ -39,7 +40,7 @@ fn a_misspelled_statement_asks_to_check_the_spelling() {
     );
     assert_eq!(
         gate("", "DROP TABLE t").message,
-        "This statement can change or delete data."
+        "This statement can change or delete data in Shop. ChoscorDB cannot undo it."
     );
     assert_eq!(gate("silent", "selct 1").decision, "run");
 }

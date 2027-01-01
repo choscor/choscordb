@@ -104,6 +104,45 @@ QListWidget* createHistoryItems(QWidget* parent) {
 }
 }
 
+QWidget* MainWindow::makeStartScreen() {
+    auto* start = new QWidget;
+    start->setObjectName("startScreen");
+    start->setProperty("designSurface", "panel");
+    start->setAttribute(Qt::WA_StyledBackground);
+    auto* startLayout = new QVBoxLayout(start);
+    startLayout->setContentsMargins(0, 0, 0, 0);
+    startLayout->addStretch();
+    auto* startHint = design::createPanelStateText({}, start);
+    startHint->setObjectName("startHint");
+    auto* startState = design::createIconPanelState(design::Icon::Database, startHint, start);
+    startState->setObjectName("startState");
+    startLayout->addWidget(startState);
+    auto* startAction = new design::Button({}, start);
+    startAction->setObjectName("startAction");
+    start->setFocusProxy(startAction);
+    startAction->setButtonSize(design::ButtonSize::Default);
+    startLayout->addWidget(startAction, 0, Qt::AlignHCenter);
+    startLayout->addStretch();
+    auto* startFooter = new design::StatusLine(start);
+    startFooter->setObjectName("startFooter");
+    auto* startStatus = new design::Text({}, startFooter);
+    startFooter->configure({nullptr, startStatus}, true);
+    startLayout->addWidget(startFooter);
+    connect(startAction, &QPushButton::clicked, this, [this] {
+        const auto shown = EngineAdapter::startScreen(!workspace_->liveConnections().isEmpty());
+        findChild<QAction*>(shown.newQuery ? "newQuery" : "newConnection")->trigger();
+    });
+    showStart_ = [this, startHint, startAction, startFooter] {
+        const auto shown =
+            EngineAdapter::startScreen(workspace_ && !workspace_->liveConnections().isEmpty());
+        design::showPanelState(startHint, design::PanelStateKind::Empty, shown.message);
+        startAction->setText(shown.action);
+        startFooter->setContent({{}, shown.status, {}, {}, {}, {}},
+                                design::StatusLine::State::Neutral);
+    };
+    showStart_();
+    return start;
+}
 MainWindow::Ui MainWindow::buildUi() {
     resize(design::layoutMetrics().defaultWorkspaceWidth,
            design::layoutMetrics().defaultWorkspaceHeight);
@@ -636,28 +675,7 @@ MainWindow::Ui MainWindow::buildUi() {
     connect(editors_, &QTabWidget::currentChanged, search_, &SearchPanel::editorChanged);
     screens_ = new QStackedWidget(this);
     screens_->setObjectName("centralScreens");
-    auto* start = new QWidget;
-    start->setObjectName("startScreen");
-    start->setProperty("designSurface", "panel");
-    start->setAttribute(Qt::WA_StyledBackground);
-    auto* startLayout = new QVBoxLayout(start);
-    startLayout->setContentsMargins(0, 0, 0, 0);
-    startLayout->addStretch();
-    auto* startHint = design::createPanelStateText(
-        EngineAdapter::panelPresentation(PanelKind::Welcome, PanelState::Empty).message, start);
-    startHint->setObjectName("startHint");
-    auto* startState = design::createIconPanelState(design::Icon::Database, startHint, start);
-    startState->setObjectName("startState");
-    startLayout->addWidget(startState);
-    startLayout->addStretch();
-    auto* startFooter = new design::StatusLine(start);
-    startFooter->setObjectName("startFooter");
-    auto* startStatus = new design::Text({}, startFooter);
-    startFooter->configure({nullptr, startStatus}, true);
-    startFooter->setContent({{}, tr("Choose a connection to get started"), {}, {}, {}, {}},
-                            design::StatusLine::State::Neutral);
-    startLayout->addWidget(startFooter);
-    screens_->addWidget(start);
+    screens_->addWidget(makeStartScreen());
     screens_->addWidget(central);
     auto* object = new QWidget;
     object->setObjectName("objectScreen");

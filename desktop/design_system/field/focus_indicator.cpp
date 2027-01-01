@@ -1,8 +1,10 @@
 #include "design_system/field/focus_indicator.h"
+#include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/metrics/pixel_frame.h"
 #include "design_system/theme.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QEvent>
 #include <QPainter>
 #include <QPointer>
@@ -15,8 +17,13 @@ QColor ringColor(const QStyleOption* option, const QWidget* widget) {
     return widget ? resolvedThemeForWidget(*widget).colors.brand
                   : option->palette.color(QPalette::Dark);
 }
+bool coveredByDialog(const QWidget& area) {
+    const auto* dialog = DialogPresentation::activeDialog(area.window());
+    return dialog && dialog != &area && !dialog->isAncestorOf(&area);
+}
 bool lostByControlIn(const QWidget& area, const QWidget* old) {
-    return old && area.isAncestorOf(old) && !(old->isEnabled() && old->isVisible());
+    return old && area.isAncestorOf(old) && !(old->isEnabled() && old->isVisible()) &&
+           !coveredByDialog(area);
 }
 class FocusReturn final : public QObject {
   public:

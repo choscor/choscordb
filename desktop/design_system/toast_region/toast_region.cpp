@@ -466,6 +466,14 @@ void ToastRegion::showProgress(const QString& title, const QString& detail) {
     currentNotice_ = notice;
     renderProgress(title, detail);
 }
+void ToastRegion::clearProgress(const QString& title) {
+    const auto same = [&title](const Notice& notice) {
+        return notice.progress && notice.title == title;
+    };
+    std::erase_if(queuedNotices_, same);
+    if (!pinned_ && currentNotice_ && !dismissing_ && same(*currentNotice_))
+        showNextNotice();
+}
 void ToastRegion::showNextNotice() {
     if (currentNotice_ && currentNotice_->count > 0 && !replacingNotices_.empty()) {
         replacingNotices_.pop_back();

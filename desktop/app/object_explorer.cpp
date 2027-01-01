@@ -151,7 +151,7 @@ class DdlHighlighter final : public QSyntaxHighlighter {
         const auto base = editor_->palette().color(QPalette::Base);
         const auto foreground = editor_->palette().color(QPalette::Text);
         const auto readable = [&](const QColor& color) {
-            return design::contrastRatio(color, base) >= 4.5 ? color : foreground;
+            return design::readableColor(color, base, foreground);
         };
         QTextCharFormat keyword;
         keyword.setForeground(readable(colors.codeKeyword));
@@ -227,7 +227,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     table_->verticalHeader()->setResizeContentsPrecision(50);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    design::moveLostFocus(this, [pages = pages_] { return pages->currentWidget(); });
+    design::moveLostFocus(this, [this] { return focusTarget(); });
     pages_->addWidget(table_);
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
@@ -367,7 +367,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         updateFooter();
         emit paneChanged(index);
         if (panelState_ == PanelState::Disconnected)
-            setStatus(PanelState::Disconnected, {});
+            setStatus(PanelState::Disconnected, keptChanges());
         else if (!restoredInert_ && !showStagedData())
             requestPane();
     });
@@ -501,7 +501,10 @@ void ObjectExplorer::activateRestoredObject() {
     if (!restoredInert_ || !connection_)
         return;
     restoredInert_ = false;
-    requestPane();
+    if (hasStagedRows())
+        findChild<ObjectDataWorkspace*>()->resume(*connection_);
+    if (!showStagedData())
+        requestPane();
 }
 void ObjectExplorer::showPanes() {
     tabs_->setObject(kind_, driver());
@@ -529,6 +532,9 @@ QString ObjectExplorer::reload() {
     refreshAction_->trigger();
     return {};
 }
+QString ObjectExplorer::keptChanges() const {
+    return hasStagedRows() ? EngineAdapter::gridEditNote(GridEditNote::NeedsConnection) : QString();
+}
 void ObjectExplorer::setDisconnected() {
     connection_.reset();
     restoredInert_ = true;
@@ -538,10 +544,11 @@ void ObjectExplorer::setDisconnected() {
     model_->clear();
     ddl_->clear();
     reconnect_->setEnabled(true);
+    applyPanelEvent(PanelEvent::Disconnect, keptChanges());
+    showReconnect();
     setRefreshEnabled(false);
     updateActions();
     updateFooter();
-    applyPanelEvent(PanelEvent::Disconnect, {});
     emit objectChanged();
 }
 void ObjectExplorer::requestPane() {
@@ -620,9 +627,15 @@ void ObjectExplorer::requestPane() {
                                    static_cast<ObjectInspectionPane>(tabs_->currentIndex()),
                                    requestToken_);
 }
-bool ObjectExplorer::showStagedData() {
+bool ObjectExplorer::hasStagedRows() const {
     const auto* rows = findChild<ObjectDataWorkspace*>();
-    if (tabs_->currentIndex() != 5 || !rows || !rows->results()->hasPendingEdits())
+    return rows && rows->results()->hasPendingEdits();
+}
+bool ObjectExplorer::hasPendingChanges() const {
+    return hasStagedRows() || structure_->hasPendingChanges();
+}
+bool ObjectExplorer::showStagedData() {
+    if (tabs_->currentIndex() != 5 || !hasStagedRows())
         return false;
     pages_->setCurrentIndex(3);
     setStatus(PanelState::Idle, tr("%1 · Data").arg(label_));
@@ -643,8 +656,23 @@ void ObjectExplorer::setStatus(PanelState state, const QString& detail) {
     showStatus(paneStatus_.text, paneStatus_.tone, paneStatus_.busy);
     showPanelState(placeholder_, shown);
     showPresentationToast(this, shown);
-    reconnectButton_->setVisible(state == PanelState::Disconnected);
-    pages_->setVisible(!placeholderShown && state != PanelState::Disconnected);
+    const bool pagesShown = !placeholderShown && state != PanelState::Disconnected;
+    if (pagesShown)
+        pages_->show();
+    showReconnect();
+    pages_->setVisible(pagesShown);
+}
+void ObjectExplorer::focusInEvent(QFocusEvent* event) {
+    focusTarget()->setFocus(event->reason());
+}
+QWidget* ObjectExplorer::focusTarget() const {
+    if (reconnectButton_->isVisibleTo(this))
+        return reconnectButton_;
+    return pages_->isVisibleTo(this) ? pages_->currentWidget() : tabs_->viewTabs();
+}
+void ObjectExplorer::showReconnect() {
+    reconnectButton_->setVisible(!connection_ && (panelState_ == PanelState::Disconnected ||
+                                                  panelState_ == PanelState::Failed));
 }
 void ObjectExplorer::applyPanelEvent(PanelEvent event, const QString& detail) {
     const auto next = EngineAdapter::panelTransition(panelState_, event);

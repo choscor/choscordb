@@ -287,6 +287,7 @@ fn recovery_hint_value(
         Dto::CheckProfile => Hint::CheckProfile,
         Dto::CorrectChanges => Hint::CorrectChanges,
         Dto::CorrectImport => Hint::CorrectImport,
+        Dto::CorrectSqlFile => Hint::CorrectSqlFile,
         Dto::ReconnectThenRetry => Hint::ReconnectThenRetry,
         Dto::ReportFault => Hint::ReportFault,
         _ => return Err(format!("Unknown recovery hint {}.", hint.repr)),
@@ -352,6 +353,10 @@ pub fn trust_validity_poll_milliseconds() -> u32 {
 
 pub fn signal_coalesce_milliseconds() -> u32 {
     choscordb_driver_api::SIGNAL_COALESCE_MILLISECONDS
+}
+
+pub fn run_clock_milliseconds() -> u32 {
+    choscordb_driver_api::RUN_CLOCK_MILLISECONDS
 }
 
 pub fn startup_poll_milliseconds() -> u32 {

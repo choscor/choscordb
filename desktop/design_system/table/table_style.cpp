@@ -13,6 +13,8 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QMetaProperty>
 #include <QMouseEvent>
 #include <QPainter>
@@ -148,7 +150,35 @@ bool ResultTableDelegate::eventFilter(QObject* watched, QEvent* event) {
         QTimer::singleShot(0, this, [this] { updateLinkAction(); });
     if (!table_.tabKeyNavigation() && (watched == &table_ || watched == table_.viewport()))
         return false;
+    if (auto* editor = qobject_cast<QLineEdit*>(watched);
+        editor && event->type() == QEvent::KeyPress &&
+        commitFromKey(*editor, *static_cast<QKeyEvent*>(event)))
+        return true;
     return QStyledItemDelegate::eventFilter(watched, event);
+}
+
+bool ResultTableDelegate::commitFromKey(QWidget& editor, const QKeyEvent& key) {
+    if (key.key() == Qt::Key_Escape) {
+        settleRefusal();
+        return false;
+    }
+    const auto hint = key.key() == Qt::Key_Tab       ? EditNextItem
+                      : key.key() == Qt::Key_Backtab ? EditPreviousItem
+                                                     : SubmitModelCache;
+    if (hint == SubmitModelCache && key.key() != Qt::Key_Return && key.key() != Qt::Key_Enter)
+        return false;
+    emit commitData(&editor);
+    if (!refusedIndex_.isValid())
+        emit closeEditor(&editor, hint);
+    return true;
+}
+
+void ResultTableDelegate::settleRefusal() const {
+    const bool refused = refusedIndex_.isValid();
+    refusedIndex_ = QPersistentModelIndex();
+    refusedDraft_.clear();
+    if (refused)
+        emit const_cast<ResultTableDelegate*>(this)->refusalSettled();
 }
 
 void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const QModelIndex& index,
@@ -200,7 +230,9 @@ void ResultTableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
     const auto& colors = theme(*option.widget).colors;
     painter->drawPixmap(
         iconRect,
-        linkPixmap(option.state & QStyle::State_Selected ? colors.textDefault : colors.brand,
+        linkPixmap(option.state & QStyle::State_Selected
+                       ? colors.textDefault
+                       : readableColor(colors.brand, colors.base, colors.textDefault),
                    iconSize, painter->device() ? painter->device()->devicePixelRatioF() : 1.0));
 }
 
@@ -224,10 +256,22 @@ QWidget* ResultTableDelegate::createEditor(QWidget* parent, const QStyleOptionVi
     return combo;
 }
 
+void ResultTableDelegate::updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
+                                               const QModelIndex& index) const {
+    QStyledItemDelegate::updateEditorGeometry(editor, option, index);
+    auto place = editor->geometry();
+    place.moveTop(option.rect.center().y() - place.height() / 2);
+    if (const auto* area = editor->parentWidget())
+        place.moveTop(qMax(0, qMin(place.top(), area->height() - place.height())));
+    editor->setGeometry(place);
+}
+
 void ResultTableDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const {
     auto* combo = qobject_cast<QComboBox*>(editor);
     if (!combo) {
         QStyledItemDelegate::setEditorData(editor, index);
+        if (auto* line = qobject_cast<QLineEdit*>(editor); line && refusedIndex_ == index)
+            line->setText(refusedDraft_);
         return;
     }
     const QString value = index.data(Qt::EditRole).toString();
@@ -241,7 +285,13 @@ void ResultTableDelegate::setModelData(QWidget* editor, QAbstractItemModel* mode
                                        const QModelIndex& index) const {
     auto* combo = qobject_cast<QComboBox*>(editor);
     if (!combo) {
-        QStyledItemDelegate::setModelData(editor, model, index);
+        const auto draft = editor->metaObject()->userProperty().read(editor);
+        if (model->setData(index, draft, Qt::EditRole)) {
+            settleRefusal();
+        } else {
+            refusedIndex_ = index;
+            refusedDraft_ = draft.toString();
+        }
         return;
     }
     if (combo->currentIndex() < 0)

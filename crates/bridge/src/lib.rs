@@ -142,7 +142,7 @@ pub use screen_state::{
     pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
     profile_operation_presentation, profile_test_presentation, profile_test_transition,
     query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation,
+    ssh_trust_note, start_screen, updater_presentation,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -313,6 +313,7 @@ pub use value_window::{
         value_preview_error
     ),
     text(
+        password_prompt,
         backup_extension,
         change_count_text,
         clone_object_name,
@@ -887,6 +888,13 @@ pub mod ffi {
         session_safety: Vec<SessionSafetyDto>,
         max_environment_label_bytes: u32,
     }
+    #[derive(Default)]
+    struct StartScreenDto {
+        message: String,
+        action: String,
+        status: String,
+        new_query: bool,
+    }
     struct SessionSafetyDto {
         code: String,
         unavailable: String,
@@ -1199,6 +1207,7 @@ pub mod ffi {
         CheckProfile,
         CorrectChanges,
         CorrectImport,
+        CorrectSqlFile,
         ReconnectThenRetry,
         ReportFault,
     }
@@ -1423,6 +1432,9 @@ pub mod ffi {
         PlanUnfinished,
         WorkspaceClosed,
         ReadOnly,
+        NeedsConnection,
+        ConnectedAgain,
+        LockedCell,
     }
     #[derive(Debug)]
     enum ProfileOperationDto {
@@ -1433,6 +1445,7 @@ pub mod ffi {
         Connecting,
         Listed,
         Saved,
+        Duplicated,
         Deleted,
         Connected,
         Failed,
@@ -2191,6 +2204,7 @@ pub mod ffi {
         page_index: u64,
         first_row: u64,
         has_more: bool,
+        has_duration: bool,
         duration_ms: u64,
         has_transaction_state: bool,
         transaction_active: bool,
@@ -3376,6 +3390,8 @@ pub mod ffi {
         fn trust_validity_poll_milliseconds() -> u32;
         fn signal_coalesce_milliseconds() -> u32;
         fn startup_poll_milliseconds() -> u32;
+        fn run_clock_milliseconds() -> u32;
+        fn start_screen(connected: bool) -> StartScreenDto;
         fn recent_history_rows() -> u32;
         fn query_presentation(state: QueryStateDto, detail: &str) -> PresentationDto;
         fn query_transition(state: QueryStateDto, event: QueryEventDto) -> QueryTransitionDto;
@@ -3728,6 +3744,7 @@ pub mod ffi {
         fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
         fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
         fn asks_for_password(error_kind: &str) -> bool;
+        fn password_prompt(server_message: &str) -> String;
         fn profile_set_row_limit(
             engine: &mut BridgeEngine,
             id: &str,
@@ -4137,6 +4154,7 @@ pub mod ffi {
             block: bool,
             driver: &str,
         ) -> SqlTextEditDto;
+        fn sql_changes_objects(sql: &str, driver: &str, sql_mode: &str) -> bool;
         fn sql_execution_range(
             sql: &str,
             cursor: u64,
@@ -4151,6 +4169,7 @@ pub mod ffi {
             reads_only: bool,
             destructive: bool,
             unknown_word: &str,
+            connection: &str,
         ) -> SqlGateDto;
         fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
@@ -4613,6 +4632,10 @@ pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     }))
     .unwrap_or_else(|_| vec![event_forwarder::failed()])
 }
+pub fn sql_changes_objects(sql: &str, driver: &str, sql_mode: &str) -> bool {
+    choscordb_sql_language::changes_objects(sql, sql_edit::sql_dialect(driver, sql_mode))
+}
+
 pub fn sql_execution_range(
     sql: &str,
     cursor: u64,
@@ -5199,6 +5222,14 @@ pub fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> f
 }
 pub fn asks_for_password(error_kind: &str) -> bool {
     ErrorKind::from_name(error_kind) == Some(ErrorKind::Authentication)
+}
+
+pub fn password_prompt(server_message: &str) -> String {
+    let refused = "The server did not accept the sign-in. Enter the password to connect.";
+    match server_message.trim() {
+        "" => refused.into(),
+        message => format!("{refused}\nServer message: {message}"),
+    }
 }
 
 pub fn profile_set_row_limit(

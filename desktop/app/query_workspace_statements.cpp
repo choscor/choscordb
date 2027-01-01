@@ -98,6 +98,8 @@ void QueryWorkspace::followRun(RunAllStep step) {
     }
     if (!step.message.isEmpty())
         message(step.message);
+    if (const auto changed = std::exchange(changedObjects_, std::nullopt))
+        emit objectsChanged(*changed);
 }
 
 void QueryWorkspace::startStatements(const QList<RunAllStatement>& statements) {

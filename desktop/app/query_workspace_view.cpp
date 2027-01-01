@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTableView>
@@ -220,6 +221,7 @@ void QueryWorkspace::setExecutionState(QueryState state, const QString& detail,
         completedDurationMs_.reset();
         completedAffectedRows_.clear();
     }
+    followRunClock(state);
     if (auto* editor = resultEditor_.data()) {
         editor->setProperty("resultStatus",
                             QVariantMap{{"state", int(state)},
@@ -312,9 +314,9 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     const auto& status = metrics.nextStep.isEmpty() ? shown.message : metrics.nextStep;
     if (auto* footer = qobject_cast<design::StatusLine*>(widgets_.summary->parentWidget())) {
         footer->setBusy(shown.busy);
-        footer->setContent(
-            {source, status, metrics.duration, metrics.visibleSize, metrics.page, metrics.rows},
-            statusLineState(shown.tone));
+        footer->setContent({source, status, shown.busy ? elapsedText() : metrics.duration,
+                            metrics.visibleSize, metrics.page, metrics.rows},
+                           statusLineState(shown.tone));
         widgets_.summary->setAccessibleName(tr("Execution status: %1").arg(footer->toolTip()));
         emit executionStateChanged(state);
         return;
@@ -351,7 +353,64 @@ void QueryWorkspace::presentExecutionState(QueryState state, const QString& deta
     emit executionStateChanged(state);
 }
 
+void QueryWorkspace::followRunClock(QueryState state) {
+    if (!EngineAdapter::queryPresentation(state).busy) {
+        runClock_.invalidate();
+        if (runTick_)
+            runTick_->stop();
+        return;
+    }
+    if (runClock_.isValid())
+        return;
+    runClock_.start();
+    if (!runTick_) {
+        runTick_ = new QTimer(this);
+        runTick_->setInterval(EngineAdapter::runClockMs());
+        connect(runTick_, &QTimer::timeout, this, [this] {
+            if (!widgets_.objectReadOnly && widgets_.currentEditor() != resultEditor_)
+                return;
+            if (auto* footer = qobject_cast<design::StatusLine*>(widgets_.summary->parentWidget()))
+                footer->setDuration(elapsedText());
+        });
+    }
+    runTick_->start();
+}
+QString QueryWorkspace::elapsedText() const {
+    const auto seconds = runClock_.isValid() ? runClock_.elapsed() / 1000 : 0;
+    if (seconds < 1)
+        return {};
+    return seconds < 60 ? tr("%1 s").arg(seconds)
+                        : tr("%1 min %2 s").arg(seconds / 60).arg(seconds % 60);
+}
+void QueryWorkspace::rememberPlace() {
+    if (returnTo_ || !currentPage_ || model_->rowCount() == 0)
+        return;
+    const auto current = widgets_.grid->currentIndex();
+    returnTo_ = ResultPlace{*currentPage_, current.row(), current.column(),
+                            widgets_.grid->verticalScrollBar()->value(),
+                            widgets_.grid->horizontalScrollBar()->value()};
+}
+void QueryWorkspace::restorePlace() {
+    if (!returnTo_ || viewBusy_)
+        return;
+    const auto page = currentPage_.value_or(0);
+    if (page < returnTo_->page && hasMore_) {
+        fetching_ = true;
+        busy_ = true;
+        fetchPage(page + 1);
+        return;
+    }
+    const auto place = *std::exchange(returnTo_, std::nullopt);
+    auto* grid = widgets_.grid;
+    if (place.row >= 0 && model_->rowCount() > 0)
+        grid->setCurrentIndex(model_->index(qMin(place.row, model_->rowCount() - 1),
+                                            qBound(0, place.column, model_->columnCount() - 1)));
+    grid->doItemsLayout();
+    grid->verticalScrollBar()->setValue(place.vertical);
+    grid->horizontalScrollBar()->setValue(place.horizontal);
+}
 void QueryWorkspace::clearViewState() {
+    returnTo_.reset();
     viewFilters_.clear();
     proposedViewFilters_.clear();
     deferredViewFilters_.clear();

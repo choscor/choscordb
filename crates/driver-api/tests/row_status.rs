@@ -174,7 +174,7 @@ fn a_reason_that_gives_the_next_step_gets_no_second_one() {
             RecoveryHint::CheckValue
         ),
         "Could not apply the changes: ERROR. Check constraint 'price' is violated. \
-         Check the value and retry."
+         Correct this, then try again."
     );
 }
 

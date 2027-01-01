@@ -350,6 +350,7 @@ CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckDataFirst);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CheckProfile);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectChanges);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectImport);
+CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, CorrectSqlFile);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReconnectThenRetry);
 CHOSCORDB_SAME_ENUMERATOR(RecoveryHint, RecoveryHintDto, ReportFault);
 CHOSCORDB_SAME_ENUMERATOR(GridHistoryAction, GridHistoryActionDto, EditCell);
@@ -768,6 +769,15 @@ int EngineAdapter::signalCoalesceMs() {
     return milliseconds;
 }
 
+int EngineAdapter::runClockMs() {
+    static const int milliseconds = int(run_clock_milliseconds());
+    return milliseconds;
+}
+StartScreen EngineAdapter::startScreen(bool connected) {
+    const auto shown = start_screen(connected);
+    return {fromRust(shown.message), fromRust(shown.action), fromRust(shown.status),
+            shown.new_query};
+}
 int EngineAdapter::startupPollMs() {
     static const int milliseconds = int(startup_poll_milliseconds());
     return milliseconds;

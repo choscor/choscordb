@@ -5,6 +5,7 @@
 #include "confirmation_checks.h"
 #include "design_system/menu/menu.h"
 #include "design_system/spinner/spinner.h"
+#include "design_system/status_line/status_line.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
 #include "main_window_ready.h"
@@ -471,7 +472,12 @@ void ModernUiTest::savedConnectionMenuDuplicatesTheChosenProfileWithoutConnectin
         found |= profiles->connectionItem(i)->text(0).startsWith("Beta copy");
     QVERIFY(found);
     QCOMPARE(connected.count(), 0);
-    window.findChild<QDialog*>("profileDialog")->reject();
+    auto* dialog = window.findChild<QDialog*>("profileDialog");
+    QTRY_VERIFY(dialog->findChild<QLabel*>("profileStatus")->text().startsWith("Save this copy"));
+    QVERIFY(toastMessage(&window).isEmpty());
+    dialog->reject();
+    QTRY_COMPARE(profiles->count(), 2);
+    QVERIFY(toastMessage(&window).isEmpty());
 }
 
 void ModernUiTest::deletedConnectionComesBackWithUndo() {

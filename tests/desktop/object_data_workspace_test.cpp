@@ -88,10 +88,10 @@ class ObjectDataWorkspaceTest : public QObject {
         choscordb::ObjectDataWorkspace data(sql);
         data.resize(900, 600);
         data.show();
-        data.invalidate();
+        data.invalidate({}, false);
         auto* summary = data.findChild<QLabel*>("objectDataSummary");
         QTRY_COMPARE(summaryState(summary), choscordb::QueryState::Idle);
-        data.invalidate(true);
+        data.invalidate({}, true);
         QTRY_COMPARE(summaryState(summary), choscordb::QueryState::Disconnected);
         QCOMPARE(data.findChild<QLabel*>("objectDataOutcome")->property("fullOutcome").toString(),
                  QString("Not connected. Reconnect to load this object."));
@@ -531,7 +531,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QTRY_VERIFY(add->isEnabled());
         triggerTableAction(grid, "Add row");
         QVERIFY(grid->model()->setData(grid->model()->index(0, 0), QString("3")));
-        QCOMPARE(grid->model()->index(0, 1).data().toString(), QString());
+        QCOMPARE(grid->model()->index(0, 1).data().toString(), QString("not set"));
         triggerTableAction(grid, "Add row");
         QVERIFY(grid->model()->setData(grid->model()->index(1, 0), QString("4")));
         grid->setCurrentIndex(grid->model()->index(1, 1));
@@ -605,7 +605,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QCoreApplication::processEvents();
         triggerTableAction(grid, "Duplicate row");
         QCOMPARE(model->rowCount(), 2);
-        QCOMPARE(model->index(1, 0).data().toString(), QString());
+        QCOMPARE(model->index(1, 0).data().toString(), QString("not set"));
         QCOMPARE(model->index(1, 1).data().toString(), QString("original"));
         QTimer::singleShot(0, &data, [] {
             auto* dialog =
@@ -899,7 +899,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QVERIFY(bytes.startsWith("\"id\",\"txt\",\"payload\"\r\n\"7\",\"object\","));
         exportDialog->close();
         QCOMPARE(sqlTable->model()->index(0, 0).data().toString(), QString("99"));
-        data.invalidate();
+        data.invalidate({}, false);
         QCOMPARE(table->model()->rowCount(), 0);
         QVERIFY(!detail->isVisible());
     }
@@ -968,7 +968,7 @@ class ObjectDataWorkspaceTest : public QObject {
         QTRY_VERIFY2(sqlTable->model()->rowCount() == 1,
                      qPrintable(window.findChild<QPlainTextEdit*>("queryMessages")->toPlainText()));
         QCOMPARE(sqlTable->model()->index(0, 0).data().toString(), QString("11001"));
-        data.invalidate();
+        data.invalidate({}, false);
         QCOMPARE(objectTable->model()->rowCount(), 0);
         QCOMPARE(sqlTable->model()->index(0, 0).data().toString(), QString("11001"));
     }

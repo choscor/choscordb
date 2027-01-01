@@ -34,6 +34,8 @@ class ResultTableDelegate final : public QStyledItemDelegate {
                const QModelIndex& index) const override;
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option,
                           const QModelIndex& index) const override;
+    void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
+                              const QModelIndex& index) const override;
     void setEditorData(QWidget* editor, const QModelIndex& index) const override;
     void setModelData(QWidget* editor, QAbstractItemModel* model,
                       const QModelIndex& index) const override;
@@ -44,9 +46,12 @@ class ResultTableDelegate final : public QStyledItemDelegate {
 
   signals:
     void linkActivated(const QModelIndex& index);
+    void refusalSettled();
 
   private:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    bool commitFromKey(QWidget& editor, const QKeyEvent& key);
+    void settleRefusal() const;
     void bindSelectionModel();
     void updateLinkAction();
     const ResolvedTheme& theme(const QWidget& widget) const;
@@ -64,6 +69,8 @@ class ResultTableDelegate final : public QStyledItemDelegate {
     QAction* linkAction_ = nullptr;
     QPointer<QItemSelectionModel> selectionModel_;
     QPointer<QAbstractItemModel> model_;
+    mutable QPersistentModelIndex refusedIndex_;
+    mutable QString refusedDraft_;
 };
 
 void paintCellChangeTint(QPainter& painter, QStyleOptionViewItem& option, const QModelIndex& index,

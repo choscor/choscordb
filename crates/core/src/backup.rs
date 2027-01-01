@@ -432,6 +432,7 @@ impl BackupRequest {
         let request = Self::unchecked(direction, file, tool_folder, &[]);
         request.path_problem().or_else(|| {
             check_file(family, &request)
+                .and_then(|()| recognise_archive(family, &request))
                 .err()
                 .map(|message| (BackupField::File, message))
         })
@@ -886,6 +887,13 @@ fn plan_script(request: &BackupRequest) -> BackupPlan {
             tables_only: request.has(TABLES_ONLY),
         }),
     }
+}
+
+fn recognise_archive(family: BackupFamily, request: &BackupRequest) -> Result<(), String> {
+    if request.direction == BackupDirection::Backup || family.script_product().is_none() {
+        return Ok(());
+    }
+    crate::backup_archive::ArchiveReader::open(&request.file).map(drop)
 }
 
 fn check_file(family: BackupFamily, request: &BackupRequest) -> Result<(), String> {

@@ -86,7 +86,8 @@ class ResultCopyWorkspaceTest : public QObject {
         QCOMPARE(model.index(1, 1).data(Qt::UserRole).toBool(), true);
         QVERIFY(model.addRow());
         QCOMPARE(model.rowCount(), 3);
-        QCOMPARE(model.index(2, 1).data(Qt::DisplayRole).toString(), QString(""));
+        QCOMPARE(model.index(2, 1).data(Qt::DisplayRole).toString(), QString("not set"));
+        QCOMPARE(model.index(2, 1).data(Qt::EditRole).toString(), QString());
         model.markDeleted({model.index(0, 0), model.index(1, 1)}, true);
         QVERIFY(model.hasPendingEdits());
         QVERIFY(model.deleted()[0] && model.deleted()[1]);

@@ -177,7 +177,7 @@ async fn edit_target_uses_catalog_key_and_quotes_table_name() {
         .await
         .unwrap();
     assert!(target.key_columns.is_empty());
-    assert!(target.reason.contains("inserts only"));
+    assert_eq!(target.reason, choscordb_driver_api::INSERTS_ONLY);
     run(
         &mut c,
         "CREATE TABLE unique_key(code TEXT NOT NULL UNIQUE, value TEXT)",

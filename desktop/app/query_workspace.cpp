@@ -3,6 +3,7 @@
 #include "app/query_workspace_p.h"
 #include "app/result_filter_bar.h"
 #include "bridge/engine_adapter.h"
+#include "bridge/object_title.h"
 #include "bridge/result_column_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
 #include "design_system/button/button.h"
@@ -43,6 +44,18 @@
 namespace choscordb {
 using query_workspace_detail::nextEditRequestToken;
 using query_workspace_detail::text;
+void QueryWorkspace::setupQuerySettings() {
+    querySettings_ = widgets_.sharedSettings ? widgets_.sharedSettings
+                                             : new QuerySettingsController(adapter_, this);
+    connect(querySettings_, &QuerySettingsController::readyChanged, this,
+            [this](bool) { updateActions(); });
+    if (!widgets_.sharedSettings)
+        connect(querySettings_, &QuerySettingsController::failed, this,
+                [this](const QString& error) {
+                    reportFailure(tr("Could not use the query settings"), error,
+                                  RecoveryHint::OpenPreferences);
+                });
+}
 QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     : QObject(parent), widgets_(std::move(widgets)),
       adapter_(widgets_.sharedAdapter ? widgets_.sharedAdapter
@@ -64,14 +77,9 @@ QueryWorkspace::QueryWorkspace(Widgets widgets, QObject* parent)
     setupResultViewControls();
     setupStatementResults();
     setupColumnChooser();
-    querySettings_ = new QuerySettingsController(adapter_, this);
+    setupQuerySettings();
     setupStopOnFirstError();
     setupCellEditor();
-    connect(querySettings_, &QuerySettingsController::readyChanged, this,
-            [this](bool) { updateActions(); });
-    connect(querySettings_, &QuerySettingsController::failed, this, [this](const QString& error) {
-        reportFailure(tr("Could not use the query settings"), error, RecoveryHint::OpenPreferences);
-    });
     connect(adapter_, &EngineAdapter::historyWriteFailed, this,
             [this](quint64, const QString& error) {
                 reportFailure(tr("Could not save the query to history"), error,
@@ -231,13 +239,34 @@ void QueryWorkspace::loadResultPage(bool next) {
         fetchPage(next ? page + 1 : page - 1);
     });
 }
+QString QueryWorkspace::pendingEditsQuestion() const {
+    const auto changes = model_->pendingChanges();
+    const auto count =
+        EngineAdapter::pendingChangesText(changes.edited, changes.added, changes.deleted);
+    const auto owner =
+        widgets_.objectReadOnly ? objectTabTitle(objectId_, resultOrigin_) : QString{};
+    return owner.isEmpty()
+               ? tr("The result has changes that are not saved (%1). Apply or discard them first.")
+                     .arg(count)
+               : tr("“%1” has changes that are not saved (%2). Apply or discard them first.")
+                     .arg(owner, count);
+}
+void QueryWorkspace::resumeStagedEdits(quint64 connection) {
+    if (!model_->hasPendingEdits())
+        return;
+    if (!liveConnectionLabel(connection))
+        liveConnections_.append({connection, resultOrigin_});
+    queryConnection_ = connection;
+    applyExecutionEvent(QueryEvent::Reset,
+                        EngineAdapter::gridEditNote(GridEditNote::ConnectedAgain));
+    updateActions();
+}
 void QueryWorkspace::resolvePendingEdits(EditsResolved done) {
     if (gridEditBusy())
         return done(false);
     if (!model_->hasPendingEdits())
         return done(true);
-    ConfirmationDialog box(QMessageBox::Warning, tr("Pending grid changes"),
-                           tr("Apply or discard the staged grid changes before continuing."),
+    ConfirmationDialog box(QMessageBox::Warning, tr("Pending grid changes"), pendingEditsQuestion(),
                            QMessageBox::Cancel, widgets_.dialogParent);
     auto* discard =
         box.addActionButton(tr("Discard changes"), ConfirmationDialog::Consequence::Destructive);
@@ -402,16 +431,11 @@ void QueryWorkspace::showProfiles(const QString& profileId) {
         profiles_ = new ProfileDialog(adapter_, widgets_.dialogParent);
         connect(profiles_, &ProfileDialog::openQueryRequested, this,
                 &QueryWorkspace::openQueryRequested);
+        connect(profiles_, &ProfileDialog::copyDiscarded, this, &QueryWorkspace::copyDiscarded);
         connect(profiles_, &ProfileDialog::connectionSubmitted, this,
                 [this](const SavedProfile& profile, quint64 id, bool savedProfile) {
                     pendingConnections_.insert(id, profile.name);
-                    connectionAttemptEditors_.insert(id, widgets_.currentEditor());
-                    connectionAttemptStatus_.insert(
-                        id, widgets_.currentEditor()
-                                ? widgets_.currentEditor()->property("resultStatus").toMap()
-                                : QVariantMap{});
-                    setDocumentStatus(widgets_.currentEditor(), QueryState::Connecting, {},
-                                      profile.name);
+                    showConnectionAttempt(id, profile.id, profile.name);
                     rememberProfile(id, profile);
                     if (!savedProfile) {
                         connectionProfiles_.remove(id);
@@ -470,6 +494,8 @@ void QueryWorkspace::readObjectData(quint64 connection, const QString& object, c
         clearViewState();
     if (query_)
         adapter_->releaseQuery(*query_);
+    if (preserveView)
+        rememberPlace();
     clearResult();
     initialFilter_ = initialFilter;
     initialFilterPending_ = !initialFilter.isEmpty();
@@ -564,16 +590,21 @@ void QueryWorkspace::dropResult(bool connectionLost) {
         applyExecutionEvent(QueryEvent::Reset, tr("No rows loaded."));
     updateActions();
 }
+void QueryWorkspace::showConnectionAttempt(quint64 connection, const QString& profileId,
+                                           const QString& source) {
+    auto* editor = widgets_.currentEditor();
+    if (!editor || (editor->hasAssignedTarget() &&
+                    (profileId.isEmpty() || editor->property("profileId").toString() != profileId)))
+        return;
+    connectionAttemptEditors_.insert(connection, editor);
+    connectionAttemptStatus_.insert(connection, editor->property("resultStatus").toMap());
+    setDocumentStatus(editor, QueryState::Connecting, {}, source);
+}
 std::optional<quint64> QueryWorkspace::connectSqlite(const QString& path) {
     const auto id = adapter_->connectSqlite(path);
     if (id) {
         pendingConnections_.insert(*id, path);
-        connectionAttemptEditors_.insert(*id, widgets_.currentEditor());
-        connectionAttemptStatus_.insert(
-            *id, widgets_.currentEditor()
-                     ? widgets_.currentEditor()->property("resultStatus").toMap()
-                     : QVariantMap{});
-        setDocumentStatus(widgets_.currentEditor(), QueryState::Connecting, {}, path);
+        showConnectionAttempt(*id, {}, path);
         connectionDrivers_.insert(*id, QStringLiteral("sqlite"));
         SavedProfile source;
         source.name = path;
@@ -591,12 +622,7 @@ std::optional<quint64> QueryWorkspace::connectSavedProfile(const SavedProfile& p
     const auto id = adapter_->connectProfileDraft(profile, secrets);
     if (id) {
         pendingConnections_.insert(*id, profile.name);
-        connectionAttemptEditors_.insert(*id, widgets_.currentEditor());
-        connectionAttemptStatus_.insert(
-            *id, widgets_.currentEditor()
-                     ? widgets_.currentEditor()->property("resultStatus").toMap()
-                     : QVariantMap{});
-        setDocumentStatus(widgets_.currentEditor(), QueryState::Connecting, {}, profile.name);
+        showConnectionAttempt(*id, profile.id, profile.name);
         rememberProfile(*id, profile);
     }
     return id;
@@ -781,6 +807,19 @@ void QueryWorkspace::execute(RunScope scope) {
                 runDocument(scope, connection, editor);
         });
 }
+bool QueryWorkspace::passesGate(const SqlSelection& range, quint64 connection) {
+    const auto gate =
+        EngineAdapter::executionGate(connectionTags_.value(connection).safety, range,
+                                     liveConnectionLabel(connection).value_or(QString{}));
+    if (gate.decision == SqlGateDecision::Reject)
+        reportBlocked(gate.message);
+    if (gate.decision != SqlGateDecision::Confirm)
+        return gate.decision != SqlGateDecision::Reject;
+    return ConfirmationDialog::confirm(widgets_.dialogParent, gate.title, gate.message, gate.accept,
+                                       range.confirmation
+                                           ? ConfirmationDialog::Consequence::Destructive
+                                           : ConfirmationDialog::Consequence::Safe);
+}
 void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor* editor) {
     const std::optional<quint64> connection = connectionId;
     if (EngineAdapter::driverWorkflow(driverForConnection(*connection)).sqlModeBeforeExecution &&
@@ -815,17 +854,7 @@ void QueryWorkspace::runDocument(RunScope scope, quint64 connectionId, SqlEditor
     }
     if (!askForParameters(sql, range, *connection))
         return;
-    const auto gate =
-        EngineAdapter::executionGate(connectionTags_.value(*connection).safety, range);
-    if (gate.decision == SqlGateDecision::Reject) {
-        reportBlocked(gate.message);
-        return;
-    }
-    if (gate.decision == SqlGateDecision::Confirm &&
-        !ConfirmationDialog::confirm(widgets_.dialogParent, gate.title, gate.message, gate.accept,
-                                     range.confirmation
-                                         ? ConfirmationDialog::Consequence::Destructive
-                                         : ConfirmationDialog::Consequence::Safe))
+    if (!passesGate(range, *connection))
         return;
     if (!connectionAvailable(*connection) || workInFlight() || widgets_.currentEditor() != editor)
         return;

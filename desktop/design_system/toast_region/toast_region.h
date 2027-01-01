@@ -37,6 +37,7 @@ class ToastRegion final : public QLabel {
     void clearReplacingToast(const QString& body);
     void clearPinnedToast();
     void showProgress(const QString& title, const QString& detail = {});
+    void clearProgress(const QString& title);
     void clearNotice();
 
   protected:

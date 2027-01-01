@@ -38,6 +38,7 @@ class ObjectExplorer final : public QWidget {
                        const QString& label, const QString& kind = QString(),
                        const QVariantList& properties = {});
     void activateRestoredObject();
+    const QString& objectId() const { return object_; }
     int paneIndex() const { return activePane_; }
     ObjectPaneTabs* paneTabs() const { return tabs_; }
     void saveChanges();
@@ -56,6 +57,7 @@ class ObjectExplorer final : public QWidget {
     ObjectStructureMode* structureMode() const { return structure_; }
     void beginStructureEdit();
     void resolvePendingChanges(std::function<void(bool resolved)> done);
+    [[nodiscard]] bool hasPendingChanges() const;
   signals:
     void dataRequested(quint64 connection, const QString& object, const QString& label,
                        const QString& relationSubtype);
@@ -66,11 +68,18 @@ class ObjectExplorer final : public QWidget {
     void relatedTableActivated(quint64 connection, const QString& objectId, const QString& label);
     void structureChanged(quint64 connection, const QString& objectId);
 
+  protected:
+    void focusInEvent(QFocusEvent* event) override;
+
   private:
+    [[nodiscard]] QWidget* focusTarget() const;
     void showPanes();
     std::optional<QString> driver() const;
     void requestPane();
     bool showStagedData();
+    [[nodiscard]] bool hasStagedRows() const;
+    void showReconnect();
+    [[nodiscard]] QString keptChanges() const;
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
     [[nodiscard]] QString displayName() const;

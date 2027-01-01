@@ -17,7 +17,7 @@ pub(crate) struct Outcome<T> {
     pub poisoned: bool,
 }
 impl<T> Outcome<T> {
-    fn finished(result: Result<T>) -> Self {
+    pub(crate) fn finished(result: Result<T>) -> Self {
         let poisoned = result.as_ref().is_err_and(session_lost);
         Self { result, poisoned }
     }

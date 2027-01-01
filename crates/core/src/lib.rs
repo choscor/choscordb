@@ -499,6 +499,26 @@ impl Engine {
     ) -> std::result::Result<QueryId, SubmitError> {
         self.execute_source(connection, sql, options, profile_id, None)
     }
+    fn history_ticket(
+        &self,
+        query: QueryId,
+        sql: Arc<String>,
+        profile_id: Option<String>,
+    ) -> std::result::Result<crate::query_history::Ticket, SubmitError> {
+        let _entered = self
+            .runtime
+            .as_ref()
+            .ok_or(SubmitError::ShuttingDown)?
+            .enter();
+        Ok(crate::query_history::Ticket::new(
+            query,
+            sql,
+            profile_id,
+            self.assistant.history_memory(),
+            self.profiles.clone(),
+            self.events_tx.clone(),
+        ))
+    }
     fn execute_source(
         &mut self,
         connection: ConnectionId,
@@ -522,7 +542,7 @@ impl Engine {
         let command_permit = tx.try_reserve().map_err(map_send)?;
         let event_sender = self.events_tx.clone();
         let event_permit = event_sender.try_reserve().map_err(map_send)?;
-        let (id, cancel_rx) = self.insert_query(connection, options.page_size);
+        let (id, cancel_rx, released) = self.insert_query(connection, options.page_size);
         event_permit.send(Event::QueryState {
             query: id,
             state: QueryState::Queued,
@@ -547,22 +567,9 @@ impl Engine {
             }));
         }
         let sql = Arc::new(sql);
-        let history = if object.is_some() {
-            None
-        } else {
-            let _entered = self
-                .runtime
-                .as_ref()
-                .ok_or(SubmitError::ShuttingDown)?
-                .enter();
-            Some(crate::query_history::Ticket::new(
-                id,
-                sql.clone(),
-                profile_id,
-                self.assistant.history_memory(),
-                self.profiles.clone(),
-                self.events_tx.clone(),
-            ))
+        let history = match object {
+            Some(_) => None,
+            None => Some(self.history_ticket(id, sql.clone(), profile_id)?),
         };
         command_permit.send(actor::Request {
             command: actor::Command::Execute {
@@ -572,6 +579,7 @@ impl Engine {
                 history,
                 options,
                 cancellation: cancel_rx,
+                released,
             },
         });
         self.query_count += 1;
@@ -869,9 +877,9 @@ impl Engine {
         &mut self,
         connection: ConnectionId,
         page_size: PageSize,
-    ) -> (QueryId, watch::Receiver<bool>) {
+    ) -> (QueryId, watch::Receiver<bool>, watch::Receiver<bool>) {
         let (cancellation, cancel_rx) = watch::channel(false);
-        let (released, _) = watch::channel(false);
+        let (released, released_rx) = watch::channel(false);
         let (view_cancellation, _) = watch::channel(false);
         let id = self.queries.insert(QuerySlot {
             connection,
@@ -880,7 +888,7 @@ impl Engine {
             released,
             view_cancellation,
         });
-        (id, cancel_rx)
+        (id, cancel_rx, released_rx)
     }
     pub fn next_result_set(&mut self, query: QueryId) -> std::result::Result<QueryId, SubmitError> {
         self.ensure_running()?;
@@ -897,12 +905,13 @@ impl Engine {
             .clone()
             .try_reserve_owned()
             .map_err(map_send)?;
-        let (into, cancel_rx) = self.insert_query(connection, page_size);
+        let (into, cancel_rx, released) = self.insert_query(connection, page_size);
         permit.send(actor::Request {
             command: actor::Command::NextResult {
                 from: query,
                 into,
                 cancellation: cancel_rx,
+                released,
             },
         });
         self.query_count += 1;
@@ -1396,8 +1405,8 @@ impl Engine {
             return Ok(());
         };
         let owner = slot.connection;
-        slot.cancellation.send_replace(true);
         slot.released.send_replace(true);
+        slot.cancellation.send_replace(true);
         slot.view_cancellation.send_replace(true);
         self.submit_release(owner, query)?;
         self.queries.remove(query);
