@@ -185,22 +185,23 @@ void QueryWorkspace::declineGridEdit() {
         stepGridEdit(GridEditEvent::Decline);
     finishGridEdit(false);
 }
+GridUndoRule QueryWorkspace::undoRule(quint64 connection) const {
+    return EngineAdapter::gridUndoRule({.shown = queryConnection_ == connection,
+                                        .connected = connectionAvailable(connection),
+                                        .busy = workInFlight(),
+                                        .staged = model_->hasPendingEdits(),
+                                        .transactionActive = editTransactionActive()});
+}
 bool QueryWorkspace::canUndoAppliedEdits() const {
-    return appliedEdits_ && queryConnection_ == appliedEdits_->connection &&
-           connectionAvailable(appliedEdits_->connection) && !model_->hasPendingEdits();
+    return appliedEdits_ && undoRule(appliedEdits_->connection).offered;
 }
 void QueryWorkspace::undoAppliedEdits() {
     if (!appliedEdits_)
         return;
     const auto edits = appliedEdits_;
-    if (!connectionAvailable(edits->connection) || workInFlight() || gridEditBusy())
-        return reportBlocked(tr("Finish the active work, then undo the applied changes."));
-    if (model_->hasPendingEdits())
-        return reportBlocked(tr("Apply or discard the staged changes, then undo."));
-    if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty())
-        return reportBlocked(blocked);
-    if (!stepGridEdit(GridEditEvent::Edit) || !stepGridEdit(GridEditEvent::Plan) ||
-        !stepGridEdit(GridEditEvent::Planned))
+    if (const auto rule = undoRule(edits->connection); !rule.refusal.isEmpty())
+        return reportBlocked(rule.refusal);
+    if (!stepGridEdit(GridEditEvent::Undo))
         return;
     const QPointer<QueryWorkspace> self(this);
     const bool accepted = confirmSqlReview(widgets_.dialogParent,
@@ -209,12 +210,9 @@ void QueryWorkspace::undoAppliedEdits() {
                                             edits->undo.text, tr("Undo changes")});
     if (!self)
         return;
-    if (!accepted || workInFlight() || model_->hasPendingEdits() ||
-        !connectionAvailable(edits->connection)) {
-        declineGridEdit();
-        if (!model_->hasPendingEdits())
-            stepGridEdit(GridEditEvent::Discard);
-        return;
+    if (!accepted || !undoRule(edits->connection).refusal.isEmpty()) {
+        stepGridEdit(GridEditEvent::Discard);
+        return finishGridEdit(false);
     }
     applyReviewedEdits(std::make_shared<AppliedEdits>(
         AppliedEdits{edits->undo, edits->change, edits->connection, edits->revision}));

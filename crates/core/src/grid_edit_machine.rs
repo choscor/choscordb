@@ -1,6 +1,6 @@
 use choscordb_driver_api::{
     Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, counted,
-    detail_or,
+    detail_or, transaction_guard,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,7 @@ pub enum GridEditEvent {
     ApplyFailed,
     ApplyUnknown,
     Discard,
+    Undo,
     Begin,
     Commit,
     Rollback,
@@ -82,7 +83,7 @@ impl GridEditState {
 }
 
 impl GridEditEvent {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Edit,
         Self::Plan,
         Self::Planned,
@@ -93,6 +94,7 @@ impl GridEditEvent {
         Self::ApplyFailed,
         Self::ApplyUnknown,
         Self::Discard,
+        Self::Undo,
         Self::Begin,
         Self::Commit,
         Self::Rollback,
@@ -118,6 +120,11 @@ fn edit_step(state: &GridEditState, event: GridEditEvent) -> Option<EditPhase> {
         (P::Applying, E::ApplyFailed) => P::Failed,
         (P::Applying, E::ApplyUnknown) => P::Unknown,
         (P::Pending | P::Reviewing | P::Failed | P::Unknown, E::Discard) => P::Clean,
+        (P::Clean | P::Pending | P::Failed, E::Undo)
+            if state.transaction == TransactionPhase::Inactive =>
+        {
+            P::Reviewing
+        }
         _ => return None,
     })
 }
@@ -196,6 +203,35 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
             Presentation::idle(detail_or(detail, "Changes pending."))
         }
         (P::Clean, _) => Presentation::idle(detail.trim()),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AppliedChanges {
+    pub shown: bool,
+    pub connected: bool,
+    pub busy: bool,
+    pub staged: bool,
+    pub transaction_active: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UndoRule {
+    pub offered: bool,
+    pub refusal: Option<&'static str>,
+}
+
+pub fn undo_rule(applied: AppliedChanges) -> UndoRule {
+    let refusal = if !applied.connected || applied.busy {
+        Some("Finish the active work, then undo the applied changes.")
+    } else if applied.staged {
+        Some("Apply or discard the staged changes, then undo.")
+    } else {
+        transaction_guard(applied.transaction_active).apply_edits
+    };
+    UndoRule {
+        offered: applied.shown && applied.connected && !applied.staged,
+        refusal,
     }
 }
 

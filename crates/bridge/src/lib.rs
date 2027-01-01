@@ -137,12 +137,12 @@ pub use sql_edit::{
 mod screen_state;
 pub use screen_state::{
     change_count_text, counted_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
-    panel_observation, panel_presentation, panel_transition, pending_changes_text,
-    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
-    profile_operation_presentation, profile_test_presentation, profile_test_transition,
-    query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, start_screen, updater_presentation,
+    grid_edit_presentation, grid_edit_transition, grid_undo_rule, import_presentation,
+    migration_presentation, panel_observation, panel_presentation, panel_transition,
+    pending_changes_text, pin_presentation, pin_transition, plan_presentation, plan_transition,
+    profile_form_transition, profile_operation_presentation, profile_test_presentation,
+    profile_test_transition, query_presentation, query_result_state, query_transition,
+    sql_file_presentation, ssh_trust_note, start_screen, updater_presentation,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -1427,6 +1427,19 @@ pub mod ffi {
         edits: EditPhaseDto,
         transaction: TransactionPhaseDto,
     }
+    #[derive(Clone, Copy, Default)]
+    struct AppliedChangesDto {
+        shown: bool,
+        connected: bool,
+        busy: bool,
+        staged: bool,
+        transaction_active: bool,
+    }
+    #[derive(Default)]
+    struct GridUndoRuleDto {
+        offered: bool,
+        refusal: String,
+    }
     #[derive(Debug)]
     enum GridEditNoteDto {
         PlanUnfinished,
@@ -1477,6 +1490,7 @@ pub mod ffi {
         ApplyFailed,
         ApplyUnknown,
         Discard,
+        Undo,
         Begin,
         Commit,
         Rollback,
@@ -3419,6 +3433,7 @@ pub mod ffi {
         fn export_transition(state: ExportStateDto, event: ExportEventDto) -> ExportTransitionDto;
         fn updater_presentation(state: UpdaterStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
+        fn grid_undo_rule(applied: AppliedChangesDto) -> GridUndoRuleDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
         fn change_count_text(count: u64) -> String;
         fn counted_text(count: u64, one: &str) -> String;
