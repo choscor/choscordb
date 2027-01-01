@@ -77,6 +77,16 @@ pub(crate) struct CacheTarget {
     pub profile: String,
     pub store: mpsc::Sender<crate::profiles::Command>,
 }
+pub(crate) struct SavedChildren {
+    pub cache: CacheTarget,
+    pub parent: Option<ObjectId>,
+    pub children: Vec<CachedChild>,
+}
+impl SavedChildren {
+    pub(crate) async fn write(self) -> Result<(), DriverError> {
+        self.cache.write(self.parent, self.children).await
+    }
+}
 impl CacheTarget {
     async fn request<T>(
         &self,
@@ -118,7 +128,7 @@ impl CacheTarget {
                 .collect()
         }))
     }
-    pub(crate) async fn write(
+    async fn write(
         &self,
         parent: Option<ObjectId>,
         children: Vec<CachedChild>,

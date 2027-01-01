@@ -1,7 +1,7 @@
 {
   "crates/bridge/src/convert.rs": {
     "cell lines": 90,
-    "event lines": 823,
+    "event lines": 822,
     "profile lines": 113
   },
   "crates/bridge/src/lib.rs": {
@@ -15,8 +15,8 @@
     "update_session_download lines": 76
   },
   "crates/core/src/actor.rs": {
-    "catalog_read lines": 105,
-    "run lines": 1603
+    "catalog_read lines": 88,
+    "run lines": 1600
   },
   "crates/core/src/actor/export.rs": {
     "Source::next_page lines": 79,
@@ -30,10 +30,10 @@
     "BackupTarget::from_options lines": 113
   },
   "crates/core/src/catalog.rs": {
-    "run lines": 89
+    "run lines": 87
   },
   "crates/core/src/lib.rs": {
-    "Engine::execute_source lines": 79
+    "Engine::execute_source lines": 67
   },
   "crates/core/src/object_action.rs": {
     "identity complexity": 16,
@@ -337,18 +337,17 @@
     "UpdateNetworkService::download lines": 82
   },
   "desktop/app/main.cpp": {
-    "main lines": 130
+    "main lines": 118
   },
   "desktop/app/main_window.cpp": {
-    "MainWindow::addEditor lines": 74,
-    "MainWindow::makeObjectExplorer lines": 103,
+    "MainWindow::makeObjectExplorer lines": 102,
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
-    "MainWindow::showDiagnosticsExport lines": 194
+    "MainWindow::showDiagnosticsExport lines": 190
   },
   "desktop/app/main_window_lifecycle.cpp": {
-    "MainWindow::connectLifecycle lines": 219
+    "MainWindow::connectLifecycle lines": 214
   },
   "desktop/app/main_window_menus.cpp": {
     "MainWindow::arrangeMenus lines": 108
@@ -374,13 +373,13 @@
     "MainWindow::connectSavedSql lines": 303
   },
   "desktop/app/main_window_ui.cpp": {
-    "MainWindow::buildUi lines": 622
+    "MainWindow::buildUi lines": 601
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 412
+    "MainWindow::connectWorkspace lines": 411
   },
   "desktop/app/navigator_controller.cpp": {
-    "NavigatorController::NavigatorController lines": 110,
+    "NavigatorController::NavigatorController lines": 107,
     "NavigatorController::lookupObject lines": 80,
     "NavigatorController::populateContextMenu lines": 280
   },
@@ -396,8 +395,8 @@
     "PinnedTreeModel::PinnedTreeModel lines": 75
   },
   "desktop/app/query_workspace.cpp": {
-    "QueryWorkspace::QueryWorkspace lines": 162,
-    "QueryWorkspace::runDocument lines": 90,
+    "QueryWorkspace::QueryWorkspace lines": 157,
+    "QueryWorkspace::runDocument lines": 80,
     "QueryWorkspace::updateActions lines": 77
   },
   "desktop/app/query_workspace_cell_edit.cpp": {
@@ -408,8 +407,8 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 309,
-    "QueryWorkspace::showPage lines": 63
+    "QueryWorkspace::handleEvent lines": 305,
+    "QueryWorkspace::showPage lines": 62
   },
   "desktop/app/query_workspace_json.cpp": {
     "QueryWorkspace::appendJsonViewActions lines": 96,
@@ -435,10 +434,10 @@
     "ConfirmationDialog::prepareContent lines": 135
   },
   "desktop/design_system/dialog_presentation/dialog_presentation.cpp": {
-    "DialogPresentation::eventFilter lines": 74
+    "DialogPresentation::eventFilter lines": 71
   },
   "desktop/design_system/history_row/history_row.cpp": {
-    "RecentHistoryRowDelegate::paint lines": 72
+    "RecentHistoryRowDelegate::paint lines": 70
   },
   "desktop/design_system/menu/embedded_popup.h": {
     "EmbeddedPopup::eventFilter lines": 155
@@ -463,11 +462,11 @@
   },
   "desktop/models/navigator_model.cpp": {
     "NavigatorModel::completionSnapshot lines": 67,
-    "NavigatorModel::insertChildren lines": 79,
+    "NavigatorModel::insertChildren lines": 71,
     "NavigatorModel::reconcileSaved lines": 81
   },
   "desktop/models/result_table_model.cpp": {
-    "ResultTableModel::cellData lines": 72
+    "ResultTableModel::cellData lines": 70
   },
   "desktop/tools/preview/preview_capture.cpp": {
     "PreviewWindow::exportCapture lines": 216
@@ -490,9 +489,6 @@
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
     "DatabaseActionDialog::DatabaseActionDialog lines": 69
   },
-  "desktop/widgets/export_dialog/export_dialog.cpp": {
-    "ExportDialog::startExportToDialect lines": 69
-  },
   "desktop/widgets/object_erd_widget.cpp": {
     "ObjectErdWidget::ObjectErdWidget lines": 70,
     "ObjectErdWidget::eventFilter lines": 115,
@@ -508,7 +504,7 @@
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 94
+    "SshHostKeyDialog::SshHostKeyDialog lines": 93
   },
   "desktop/widgets/result_column_header/result_column_header.h": {
     "ResultColumnHeader::paintSection lines": 118
@@ -520,11 +516,8 @@
   "desktop/widgets/structure_editor/structure_editor.cpp": {
     "StructureEditor::StructureEditor lines": 71
   },
-  "desktop/widgets/table_export_dialog/table_export_dialog.cpp": {
-    "TableExportDialog::TableExportDialog lines": 67
-  },
   "desktop/widgets/table_import_dialog/table_import_dialog.cpp": {
-    "TableImportDialog::TableImportDialog lines": 134
+    "TableImportDialog::TableImportDialog lines": 124
   },
   "desktop/widgets/value_preview_dialog/value_preview_dialog.cpp": {
     "ValuePreviewDialog::ValuePreviewDialog lines": 77

@@ -15,6 +15,7 @@ struct Opens {
     closed: AtomicUsize,
     fail: bool,
     transaction: AtomicUsize,
+    lost_reads: AtomicUsize,
 }
 struct Driver(Arc<Opens>);
 struct Session {
@@ -84,6 +85,17 @@ impl Connection for Session {
         Err(DriverError::new(ErrorKind::Unsupported, "no SQL"))
     }
     async fn load_metadata(&mut self, _: Option<ObjectId>) -> Result<Vec<SchemaObject>> {
+        let counted = |left: usize| left.checked_sub(1);
+        let lost = self
+            .opens
+            .lost_reads
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, counted);
+        if lost.is_ok() {
+            return Err(DriverError::new(
+                ErrorKind::Disconnected,
+                "server went away",
+            ));
+        }
         Ok(vec![SchemaObject {
             id: ObjectId(self.name.into()),
             parent: None,
@@ -275,4 +287,28 @@ fn a_database_switch_replaces_the_catalog_session() {
         );
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+#[test]
+fn a_read_on_a_lost_catalog_session_is_answered_by_a_new_session() {
+    let opens = Arc::new(Opens::default());
+    let (mut engine, connection) = connected(opens.clone());
+    assert_eq!(answered_by(&mut engine, connection), "catalog");
+    opens.lost_reads.store(1, Ordering::SeqCst);
+    assert_eq!(answered_by(&mut engine, connection), "catalog");
+    assert_eq!(opens.count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_read_that_loses_the_new_session_too_shows_its_error_once() {
+    let opens = Arc::new(Opens::default());
+    let (mut engine, connection) = connected(opens.clone());
+    assert_eq!(answered_by(&mut engine, connection), "catalog");
+    opens.lost_reads.store(2, Ordering::SeqCst);
+    engine.load_metadata(connection, None).unwrap();
+    match next(&mut engine) {
+        Event::MetadataFailed { error, .. } => assert_eq!(error.message, "server went away"),
+        _ => panic!("the second loss must show its error"),
+    }
+    assert_eq!(opens.count.load(Ordering::SeqCst), 2);
 }

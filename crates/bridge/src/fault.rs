@@ -118,7 +118,7 @@ returns_the_fault!(error:
     UpdateInstallDto, UpdateFlowStepDto, ValueChunkStepDto, ValueCollectionStepDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
-returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto);
+returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto, StartScreenDto);
 returns_the_fault!(reason: GridEditabilityDto);
 
 reports_the_fault!(
@@ -396,6 +396,24 @@ impl AfterFault for ffi::TransactionGuardDto {
     fn after_fault(fault: Fault) -> Self {
         Self {
             apply_edits: fault.message,
+        }
+    }
+}
+
+impl AfterFault for ffi::AppliedReportDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            title: fault.message,
+            text: String::new(),
+        }
+    }
+}
+
+impl AfterFault for ffi::GridUndoRuleDto {
+    fn after_fault(fault: Fault) -> Self {
+        Self {
+            offered: false,
+            refusal: fault.message,
         }
     }
 }

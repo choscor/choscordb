@@ -1,6 +1,6 @@
 use choscordb_driver_api::{
     Body, EDITS_NEED_NO_TRANSACTION, Presentation, RecoveryHint, TransitionError, counted,
-    detail_or,
+    detail_or, transaction_guard,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,7 @@ pub enum GridEditEvent {
     ApplyFailed,
     ApplyUnknown,
     Discard,
+    Undo,
     Begin,
     Commit,
     Rollback,
@@ -82,7 +83,7 @@ impl GridEditState {
 }
 
 impl GridEditEvent {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Edit,
         Self::Plan,
         Self::Planned,
@@ -93,6 +94,7 @@ impl GridEditEvent {
         Self::ApplyFailed,
         Self::ApplyUnknown,
         Self::Discard,
+        Self::Undo,
         Self::Begin,
         Self::Commit,
         Self::Rollback,
@@ -118,6 +120,11 @@ fn edit_step(state: &GridEditState, event: GridEditEvent) -> Option<EditPhase> {
         (P::Applying, E::ApplyFailed) => P::Failed,
         (P::Applying, E::ApplyUnknown) => P::Unknown,
         (P::Pending | P::Reviewing | P::Failed | P::Unknown, E::Discard) => P::Clean,
+        (P::Clean | P::Pending | P::Failed, E::Undo)
+            if state.transaction == TransactionPhase::Inactive =>
+        {
+            P::Reviewing
+        }
         _ => return None,
     })
 }
@@ -199,11 +206,67 @@ pub fn present(state: &GridEditState, detail: &str) -> Presentation {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AppliedChanges {
+    pub shown: bool,
+    pub connected: bool,
+    pub busy: bool,
+    pub staged: bool,
+    pub transaction_active: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UndoRule {
+    pub offered: bool,
+    pub refusal: Option<&'static str>,
+}
+
+pub fn undo_rule(applied: AppliedChanges) -> UndoRule {
+    let refusal = if !applied.connected || applied.busy {
+        Some("Finish the active work, then undo the applied changes.")
+    } else if applied.staged {
+        Some("Apply or discard the staged changes, then undo.")
+    } else {
+        transaction_guard(applied.transaction_active).apply_edits
+    };
+    UndoRule {
+        offered: applied.shown && applied.connected && !applied.staged,
+        refusal,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppliedReport {
+    pub title: &'static str,
+    pub text: String,
+}
+
+pub fn applied_report(undone: bool, affected: &[u64], undo_error: &str) -> AppliedReport {
+    let (title, verb) = if undone {
+        ("Changes undone", "Undid")
+    } else {
+        ("Changes applied", "Applied")
+    };
+    let rows = affected.iter().copied().fold(0, u64::saturating_add);
+    let mut text = format!(
+        "{verb} {} ({} affected).",
+        change_count_text(affected.len() as u64),
+        counted(rows as usize, "row")
+    );
+    if !undo_error.is_empty() {
+        text.push_str(&format!(" Undo is not available. {undo_error}"));
+    }
+    AppliedReport { title, text }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridEditNote {
     PlanUnfinished,
     WorkspaceClosed,
     ReadOnly,
+    NeedsConnection,
+    ConnectedAgain,
+    LockedCell,
 }
 
 pub fn change_count_text(count: u64) -> String {
@@ -231,5 +294,12 @@ pub fn note(note: GridEditNote) -> &'static str {
         GridEditNote::PlanUnfinished => "The change check did not finish.",
         GridEditNote::WorkspaceClosed => "The workspace closed.",
         GridEditNote::ReadOnly => "This result is read only.",
+        GridEditNote::NeedsConnection => {
+            "The connection is closed. Your changes are kept. Reconnect, then apply them."
+        }
+        GridEditNote::ConnectedAgain => "Connected again. Your changes are kept.",
+        GridEditNote::LockedCell => {
+            "Key values and computed values of an existing row cannot be changed here."
+        }
     }
 }

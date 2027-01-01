@@ -29,7 +29,7 @@ pub enum TableExportFormat {
 }
 
 impl TableExportFormat {
-    fn extension(&self) -> &'static str {
+    pub fn extension(&self) -> &'static str {
         match self {
             Self::Csv(_) => "csv",
             Self::Json => "json",

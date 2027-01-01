@@ -23,5 +23,25 @@
     "fault": "The changes are saved without a review.",
     "find": "ev = \"Apply\" /\\ e = \"Reviewing\"",
     "replace": "ev = \"Apply\" /\\ e \\in {\"Pending\", \"Reviewing\"}"
+  },
+  {
+    "fault": "An undo stays possible for an older change after a new save starts.",
+    "find": "ev \\notin {\"Apply\", \"Disconnect\"}",
+    "replace": "ev # \"Disconnect\""
+  },
+  {
+    "fault": "An undo is saved without a review.",
+    "find": "e \\in {\"Clean\", \"Pending\", \"Failed\"} /\\ t = \"Inactive\" -> <<\"Reviewing\", t>>",
+    "replace": "e \\in {\"Clean\", \"Pending\", \"Failed\"} /\\ t = \"Inactive\" -> <<\"Applying\", t>>"
+  },
+  {
+    "fault": "An undo starts during an open transaction.",
+    "find": "e \\in {\"Clean\", \"Pending\", \"Failed\"} /\\ t = \"Inactive\"",
+    "replace": "e \\in {\"Clean\", \"Pending\", \"Failed\"}"
+  },
+  {
+    "fault": "A change in the grid replaces the undo that the user reviewed.",
+    "find": "/\\ ~undoing /\\ edits # \"Applying\"",
+    "replace": "/\\ edits # \"Applying\""
   }
 ]

@@ -63,6 +63,7 @@ class MainWindow final : public QMainWindow {
     void reportNotice(const QString& message, ToastVariant variant = ToastVariant::Warning);
     void clearNotice(const QString& message);
     void disableDiagnostics();
+    void open();
     std::optional<quint64> browsingConnection() const { return browsingConnection_; }
   signals:
     void browsingConnectionChanged(quint64 connection);
@@ -91,6 +92,7 @@ class MainWindow final : public QMainWindow {
     struct Ui;
     struct PendingObjectAction;
     Ui buildUi();
+    QWidget* makeStartScreen();
     struct MenuCommand {
         QAction* action;
         std::function<bool()> available;
@@ -125,7 +127,10 @@ class MainWindow final : public QMainWindow {
     SqlEditor* currentEditor() const;
     ObjectExplorer* currentObject() const;
     ObjectStructureMode* targetStructure(const QWidget* target) const;
+    void reloadObjectTabs(quint64 connection, const QString& name);
     std::optional<quint64> currentConnection() const;
+    std::optional<quint64> chosenInSidebar() const;
+    std::optional<quint64> tabConnection() const;
     QWidget* editTarget() const;
     QueryWorkspace* targetGrid(const QWidget* target) const;
     QList<QPointer<QWidget>> otherTabs(int index) const;
@@ -139,12 +144,14 @@ class MainWindow final : public QMainWindow {
     void renderConnectionPicker();
     void connectWorkspace(const Ui& ui, const QString& storagePath);
     void connectConnectionFolders(ConnectionTree* connections);
+    void offerFolderUndo(const ProfileFolder& folder, const QStringList& members);
     void promptConnectionFolder(const ProfileFolder& folder, const QString& profile);
     void showConnectionFolderMenu(const ConnectionTree& connections, const QTreeWidgetItem& item,
                                   const QPoint& position);
     void addFolderChoices(QMenu* menu, const SavedProfile& profile);
     void importConnections();
-    quint64 trackProfileChange(const QString& failure, bool relists = true);
+    quint64 trackProfileChange(const QString& failure, bool relists = true,
+                               std::function<void()> changed = {});
     QString connectSavedSql(const Ui& ui, const QString& storagePath);
     void connectLifecycle(const Ui& ui, const QString& storagePath);
     void connectHistory(const Ui& ui);
@@ -157,6 +164,10 @@ class MainWindow final : public QMainWindow {
     void openHistoryEntry(const SavedHistoryEntry& entry);
     void connectNavigator(const Ui& ui);
     void connectDatabaseJobs();
+    void followChosenArea();
+    void showRestoredTabs(bool hasTabs);
+    void requestDocumentClose(int index);
+    void inheritTarget(SqlEditor* editor);
     void attachTabsToConnection(quint64 connection);
     void syncVisibleProfiles();
     void browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets = {});
@@ -174,6 +185,7 @@ class MainWindow final : public QMainWindow {
     bool browseDataFiles(const QList<DataFile>& files, bool show);
     bool reopenDataFile(const QString& path);
     void showOpenedDataFiles();
+    void reportDataFileFailure(const QString& path, const QString& error);
     void connectDiagnostics();
     void showInternalFaults();
     void showDiagnosticsExport();
@@ -235,6 +247,8 @@ class MainWindow final : public QMainWindow {
         QString name;
     };
     std::optional<quint64> browsingConnection_;
+    QPointer<QWidget> chosenArea_;
+    std::function<void()> showStart_;
     QSet<QString> selectedProfileIds_;
     QHash<QString, PendingBrowse> pendingBrowseProfiles_;
     QHash<QString, QString> connectFailures_;
@@ -340,6 +354,7 @@ class MainWindow final : public QMainWindow {
     QString newDocumentTitle();
     void markPendingChanges(ObjectExplorer* explorer, QueryWorkspace* results,
                             ObjectStructureMode* structure);
+    void showPendingChanges(ObjectExplorer* explorer);
     WorkspaceRecoveryController* recovery_ = nullptr;
     bool recoveryCloseApproved_ = false;
     bool appearanceCloseApproved_ = false;
@@ -406,11 +421,14 @@ class MainWindow final : public QMainWindow {
     std::function<bool(const QString&)> reconnectProfile_;
     QMap<QString, DataFile> dataFiles_;
     QStringList openingDataFiles_;
+    QStringList dataFileFailures_;
     struct ProfileChange {
         QString failure;
         bool relists = true;
+        std::function<void()> changed;
     };
     QHash<quint64, ProfileChange> profileChanges_;
+    QSet<QString> discardedCopies_;
     QPointer<ConnectionTree> savedConnectionsList_;
     std::function<void()> activateFocusedSavedProfile_;
     design::PlatformAccessibilityMonitor* platformAccessibility_ = nullptr;

@@ -199,6 +199,10 @@ enum class Tone : uint8_t { Neutral, Success, Error, Warning };
 enum class ToastTone : uint8_t { Error, Success, Warning };
 enum class PanelBody : uint8_t { Content, Empty, NoMatch, FailedPlaceholder, None };
 enum class ResultPane : uint8_t { Grid, Messages, Unchanged };
+struct StartScreen {
+    QString message, action, status;
+    bool newQuery = false;
+};
 struct Presentation {
     Tone tone = Tone::Neutral;
     bool busy = false;
@@ -276,7 +280,24 @@ struct GridEditState {
     TransactionPhase transaction = TransactionPhase::Inactive;
     bool operator==(const GridEditState&) const = default;
 };
-enum class GridEditNote : uint8_t { PlanUnfinished, WorkspaceClosed, ReadOnly };
+struct AppliedChanges {
+    bool shown = false, connected = false, busy = false, staged = false, transactionActive = false;
+};
+struct GridUndoRule {
+    bool offered = false;
+    QString refusal;
+};
+struct AppliedReport {
+    QString title, text;
+};
+enum class GridEditNote : uint8_t {
+    PlanUnfinished,
+    WorkspaceClosed,
+    ReadOnly,
+    NeedsConnection,
+    ConnectedAgain,
+    LockedCell
+};
 enum class SshTrustNote : uint8_t {
     Inspecting,
     SettingsChanged,
@@ -296,6 +317,7 @@ enum class GridEditEvent : uint8_t {
     ApplyFailed,
     ApplyUnknown,
     Discard,
+    Undo,
     Begin,
     Commit,
     Rollback,
@@ -591,7 +613,8 @@ class EngineAdapter final : public QObject {
     static QString connectionFailure(const BridgeEvent& event);
     static QString objectKindLabel(const QString& kind);
     static BackupForm backupForm(const QString& driver, bool restore);
-    static BackupProblem backupProblem(const BackupRequest& request);
+    static BackupProblem backupProblem(const QString& driver, const BackupRequest& request);
+    static QString backupExtension(const QString& driver, const QStringList& options);
     static MigrationForm migrationForm(const QString& source);
     static QString migrationBlocked(const QString& source, const QString& target);
     static bool migrationCopies(const TableExportObject& object);
@@ -699,6 +722,7 @@ class EngineAdapter final : public QObject {
     static Presentation queryPresentation(QueryState state, const QString& detail);
     static Transition<QueryState> queryTransition(QueryState state, QueryEvent event);
     static QueryState queryResultState(bool hasColumns, quint64 rows);
+    static StartScreen startScreen(bool connected);
     static const Presentation& panelPresentation(PanelKind kind, PanelState state);
     static Presentation panelPresentation(PanelKind kind, PanelState state, const QString& detail);
     static Transition<PanelState> panelTransition(PanelState state, PanelEvent event);
@@ -728,6 +752,9 @@ class EngineAdapter final : public QObject {
     static QString failureMessage(const QString& failure, const QString& detail, RecoveryHint hint);
     void setCommandOwner(const QObject* owner) { commandOwner_ = owner; }
     const QObject* commandOwner() const { return commandOwner_; }
+    static GridUndoRule gridUndoRule(const AppliedChanges& applied);
+    static AppliedReport appliedReport(bool undone, const BridgeEvent& applied,
+                                       const QString& undoError);
     static QString gridEditNote(GridEditNote note);
     static QString changeCountText(quint64 count);
     static QString counted(quint64 count, const QString& one);
@@ -738,6 +765,7 @@ class EngineAdapter final : public QObject {
                                                      const QString& detail = {});
     static int panelNoticeMs();
     static int filterDelayMs();
+    static int runClockMs();
     static int savedSqlDragExpandMs();
     static int layoutSaveDelayMs();
     static int tabCountSampleMs();
@@ -785,12 +813,15 @@ class EngineAdapter final : public QObject {
     static const QList<quint32>& rowLimitChoices();
     static SqlTextEdit toggleSqlComment(const QString& sql, quint64 start, quint64 end, bool block,
                                         const QString& driver);
+    static bool changesObjects(const QString& sql, const QString& driver, const QString& sqlMode);
+    static QString passwordPrompt(const QString& serverMessage);
     static SqlSelection executionRange(const QString& sql, quint64 cursor, quint64 start,
                                        quint64 end, RunScope scope, const QString& driver = {},
                                        const QString& sqlMode = {});
     static StatementPlan statementPlan(const QString& sql, quint64 start, quint64 end,
                                        const QString& driver, const QString& sqlMode);
-    static SqlGate executionGate(const QString& safety, const SqlSelection& range);
+    static SqlGate executionGate(const QString& safety, const SqlSelection& range,
+                                 const QString& connection);
     static SqlGate jobGate(const QString& safety, GatedJob job);
   signals:
     void assistantEnabledReady(quint64 token, bool enabled);

@@ -3,6 +3,7 @@
 #include "bridge/engine_adapter.h"
 #include "main_window_ready.h"
 #include "models/history_label.h"
+#include "toast_checks.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QAction>
 #include <QDialog>
@@ -70,6 +71,19 @@ class DataFilesTest final : public QObject {
         QTRY_VERIFY(!window.findChild<QDialog*>("driverEngineDialog"));
         QCOMPARE(tabs->count(), 0);
         QCOMPARE(window.findChild<QTreeView*>("databaseNavigator")->model()->rowCount(), 0);
+    }
+
+    void anEmptyDataFileIsRefusedUntilTheNextFileOpens() {
+        QTemporaryDir folder;
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        window.show();
+        QTRY_VERIFY(mainWindowReady(window));
+        QVERIFY(drop(window, {write(folder, "empty.csv", "")}));
+        QTRY_VERIFY(toastMessage(&window).contains("The file is empty."));
+        QCOMPARE(window.findChild<QTabWidget*>("editorTabs")->count(), 0);
+        QVERIFY(!window.findChild<QDialog*>("driverEngineDialog"));
+        QVERIFY(drop(window, {write(folder, "sales.csv", "id\n1\n")}));
+        QTRY_VERIFY(!toastMessage(&window).contains("The file is empty."));
     }
 
     void theSqlEditorLeavesADroppedDataFileToTheWindow() {

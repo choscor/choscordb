@@ -24,6 +24,7 @@ class ConfirmationDialog final : public QMessageBox {
     enum class Consequence { Safe, Destructive };
     static bool confirm(QWidget* parent, const QString& title, const QString& text,
                         const QString& action, Consequence consequence);
+    static bool confirmReplace(QWidget* parent, const QString& path);
     void showAppMark();
     QPushButton* addActionButton(const QString& text, Consequence consequence);
     template <typename... Arguments> static void question(Arguments&&...) = delete;

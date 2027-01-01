@@ -5,6 +5,7 @@
 #include "design_system/field/field.h"
 #include "design_system/field/path_row.h"
 #include "design_system/metrics/metrics.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/switch/switch.h"
 #include "widgets/screen_state/screen_state.h"
@@ -79,15 +80,18 @@ TableExportDialog::TableExportDialog(EngineAdapter* adapter, quint64 connection,
         connect(option, &QCheckBox::toggled, this, [this] { optionsValidation_->setError({}); });
     connect(format_, &QComboBox::currentIndexChanged, this,
             [this] { optionsValidation_->setError({}); });
-    connect(browse_, &QPushButton::clicked, this, [this] {
-        const bool folder = target_->currentData().toBool();
-        const auto path =
-            folder ? QFileDialog::getExistingDirectory(this, tr("Export folder"), path_->text())
-                   : QFileDialog::getSaveFileName(this, tr("Export file"), path_->text());
-        if (!path.isEmpty())
-            path_->setText(path);
-    });
+    connect(browse_, &QPushButton::clicked, this, &TableExportDialog::chooseDestination);
     updateActions();
+}
+void TableExportDialog::chooseDestination() {
+    const bool folder = target_->currentData().toBool();
+    const auto path =
+        folder ? QFileDialog::getExistingDirectory(this, tr("Export folder"), path_->text())
+               : design::chooseSaveFile(this, tr("Export file"), path_->text(),
+                                        format_->currentData(ExtensionRole).toString(),
+                                        design::ReplaceQuestion::LeftToCaller);
+    if (!path.isEmpty())
+        path_->setText(path);
 }
 void TableExportDialog::createForm(design::DialogSections& sections, design::PathRow& pathRow) {
     tables_->setObjectName("tableExportTables");
@@ -175,11 +179,16 @@ void TableExportDialog::start() {
         field->setError(error.message);
         return;
     }
-    if (!apply(ExportEvent::Submit, tr("Starting export…")))
-        return;
-    QString submitError;
-    const auto started = adapter()->exportTables(connection_, current, &submitError);
-    launched(started, submitError);
+    const auto launch = [this, current] {
+        showState(tr("Starting export…"));
+        QString submitError;
+        const auto started = adapter()->exportTables(connection_, current, &submitError);
+        launched(started, submitError);
+    };
+    if (!current.folder)
+        submitTo(current.path, tr("Export cancelled."), launch);
+    else if (apply(ExportEvent::Submit))
+        launch();
 }
 void TableExportDialog::handleRunEvent(const QString& kind, const BridgeEvent& value) {
     if (kind == "table_export_progress") {

@@ -43,6 +43,8 @@ class TableImportDialog final : public TransferDialog {
         QComboBox* source = nullptr;
     };
     TableImportRequest request() const;
+    void nameFields();
+    void reviewFile();
     void refreshPreview();
     void rebuildMapping();
     void updateReview();

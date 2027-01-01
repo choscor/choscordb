@@ -283,7 +283,7 @@ void ToastRegion::placeOverlay() {
     for (bool moved = true; moved && card.top() > 0;) {
         moved = false;
         for (const auto* obstacle : obstacles) {
-            if (!obstacle->isVisible())
+            if (!obstacle->isVisibleTo(overlayHost_))
                 continue;
             const QRect area(obstacle->mapTo(overlayHost_.data(), QPoint()), obstacle->size());
             if (!area.intersects(card))
@@ -465,6 +465,14 @@ void ToastRegion::showProgress(const QString& title, const QString& detail) {
     }
     currentNotice_ = notice;
     renderProgress(title, detail);
+}
+void ToastRegion::clearProgress(const QString& title) {
+    const auto same = [&title](const Notice& notice) {
+        return notice.progress && notice.title == title;
+    };
+    std::erase_if(queuedNotices_, same);
+    if (!pinned_ && currentNotice_ && !dismissing_ && same(*currentNotice_))
+        showNextNotice();
 }
 void ToastRegion::showNextNotice() {
     if (currentNotice_ && currentNotice_->count > 0 && !replacingNotices_.empty()) {

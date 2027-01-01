@@ -22,7 +22,7 @@ void DocumentTabBar::setTabTag(int index, std::optional<StatusTone> tone, const 
     if (tabData(index) == value)
         return;
     setTabData(index, value);
-    update(tabRect(index));
+    setTabText(index, tabText(index));
 }
 
 std::optional<StatusTone> DocumentTabBar::tabTone(int index) const {
@@ -34,6 +34,13 @@ std::optional<StatusTone> DocumentTabBar::tabTone(int index) const {
 
 QString DocumentTabBar::tabTagLabel(int index) const {
     return tabData(index).toMap().value("label").toString();
+}
+
+QSize DocumentTabBar::tabSizeHint(int index) const {
+    auto size = QTabBar::tabSizeHint(index);
+    if (tabTone(index))
+        size.rwidth() += spacing(Spacing::Two) + spacing(Spacing::One);
+    return size;
 }
 
 namespace {

@@ -73,6 +73,9 @@ fn field<'a>(columns: &[GridEditColumn], row: &'a GridEditRow, name: &str) -> Fi
 }
 
 fn inserted(key: &Field<'_>, value: &Field<'_>, ttl: &Field<'_>) -> Result<String, GridEditError> {
+    if *key.current == Value::Null {
+        return Err(GridEditError::MissingKey);
+    }
     let expires = seconds(ttl.current)?.map_or(String::new(), |seconds| format!(" EX {seconds}"));
     let written = match value.current {
         Value::Null => redis_word(b""),

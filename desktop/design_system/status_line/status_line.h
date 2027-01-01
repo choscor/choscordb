@@ -40,6 +40,7 @@ class StatusLine final : public QWidget {
     void setInset(const QMargins& outer = {});
     void configure(const Fields& fields, bool centered = false);
     void setContent(const Content& content, State state);
+    void setDuration(const QString& duration);
     void setLeadingWidget(QWidget* widget);
     void setPendingWidget(QWidget* widget);
     State state() const { return state_; }

@@ -26,6 +26,7 @@ pub fn table_import_formats() -> Vec<ffi::TableExportFormatDto> {
     let format = |code: &str, label: &str| ffi::TableExportFormatDto {
         code: code.into(),
         label: label.into(),
+        extension: code.into(),
         csv_options: code == "csv",
         sql_options: false,
     };

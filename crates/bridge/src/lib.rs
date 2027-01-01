@@ -101,7 +101,9 @@ mod migration;
 mod structure_edit;
 mod table_export;
 mod table_import;
-pub use backup::{backup_form, backup_presentation, backup_problem, start_backup};
+pub use backup::{
+    backup_extension, backup_form, backup_presentation, backup_problem, start_backup,
+};
 pub use closing::{begin_shutdown, shutdown};
 pub use closing_question::{close_connections_question, disconnect_question};
 pub use data_search::{
@@ -134,13 +136,13 @@ pub use sql_edit::{
 };
 mod screen_state;
 pub use screen_state::{
-    change_count_text, counted_text, export_presentation, export_transition, grid_edit_note,
-    grid_edit_presentation, grid_edit_transition, import_presentation, migration_presentation,
-    panel_observation, panel_presentation, panel_transition, pending_changes_text,
-    pin_presentation, pin_transition, plan_presentation, plan_transition, profile_form_transition,
-    profile_operation_presentation, profile_test_presentation, profile_test_transition,
-    query_presentation, query_result_state, query_transition, sql_file_presentation,
-    ssh_trust_note, updater_presentation,
+    change_count_text, counted_text, export_presentation, export_transition, grid_applied_report,
+    grid_edit_note, grid_edit_presentation, grid_edit_transition, grid_undo_rule,
+    import_presentation, migration_presentation, panel_observation, panel_presentation,
+    panel_transition, pending_changes_text, pin_presentation, pin_transition, plan_presentation,
+    plan_transition, profile_form_transition, profile_operation_presentation,
+    profile_test_presentation, profile_test_transition, query_presentation, query_result_state,
+    query_transition, sql_file_presentation, ssh_trust_note, start_screen, updater_presentation,
 };
 mod result_json;
 pub use choscordb_core::CLIPBOARD_SQL_TABLE_REQUIRED;
@@ -311,6 +313,8 @@ pub use value_window::{
         value_preview_error
     ),
     text(
+        password_prompt,
+        backup_extension,
         change_count_text,
         clone_object_name,
         counted_text,
@@ -884,6 +888,13 @@ pub mod ffi {
         session_safety: Vec<SessionSafetyDto>,
         max_environment_label_bytes: u32,
     }
+    #[derive(Default)]
+    struct StartScreenDto {
+        message: String,
+        action: String,
+        status: String,
+        new_query: bool,
+    }
     struct SessionSafetyDto {
         code: String,
         unavailable: String,
@@ -1196,6 +1207,7 @@ pub mod ffi {
         CheckProfile,
         CorrectChanges,
         CorrectImport,
+        CorrectSqlFile,
         ReconnectThenRetry,
         ReportFault,
     }
@@ -1415,11 +1427,32 @@ pub mod ffi {
         edits: EditPhaseDto,
         transaction: TransactionPhaseDto,
     }
+    #[derive(Clone, Copy, Default)]
+    struct AppliedChangesDto {
+        shown: bool,
+        connected: bool,
+        busy: bool,
+        staged: bool,
+        transaction_active: bool,
+    }
+    #[derive(Default)]
+    struct GridUndoRuleDto {
+        offered: bool,
+        refusal: String,
+    }
+    #[derive(Default)]
+    struct AppliedReportDto {
+        title: String,
+        text: String,
+    }
     #[derive(Debug)]
     enum GridEditNoteDto {
         PlanUnfinished,
         WorkspaceClosed,
         ReadOnly,
+        NeedsConnection,
+        ConnectedAgain,
+        LockedCell,
     }
     #[derive(Debug)]
     enum ProfileOperationDto {
@@ -1430,6 +1463,7 @@ pub mod ffi {
         Connecting,
         Listed,
         Saved,
+        Duplicated,
         Deleted,
         Connected,
         Failed,
@@ -1461,6 +1495,7 @@ pub mod ffi {
         ApplyFailed,
         ApplyUnknown,
         Discard,
+        Undo,
         Begin,
         Commit,
         Rollback,
@@ -2188,6 +2223,7 @@ pub mod ffi {
         page_index: u64,
         first_row: u64,
         has_more: bool,
+        has_duration: bool,
         duration_ms: u64,
         has_transaction_state: bool,
         transaction_active: bool,
@@ -2271,6 +2307,7 @@ pub mod ffi {
     struct TableExportFormatDto {
         code: String,
         label: String,
+        extension: String,
         csv_options: bool,
         sql_options: bool,
     }
@@ -3372,6 +3409,8 @@ pub mod ffi {
         fn trust_validity_poll_milliseconds() -> u32;
         fn signal_coalesce_milliseconds() -> u32;
         fn startup_poll_milliseconds() -> u32;
+        fn run_clock_milliseconds() -> u32;
+        fn start_screen(connected: bool) -> StartScreenDto;
         fn recent_history_rows() -> u32;
         fn query_presentation(state: QueryStateDto, detail: &str) -> PresentationDto;
         fn query_transition(state: QueryStateDto, event: QueryEventDto) -> QueryTransitionDto;
@@ -3399,6 +3438,12 @@ pub mod ffi {
         fn export_transition(state: ExportStateDto, event: ExportEventDto) -> ExportTransitionDto;
         fn updater_presentation(state: UpdaterStateDto, detail: &str) -> PresentationDto;
         fn grid_edit_presentation(state: GridEditStateDto, detail: &str) -> PresentationDto;
+        fn grid_undo_rule(applied: AppliedChangesDto) -> GridUndoRuleDto;
+        fn grid_applied_report(
+            undone: bool,
+            affected: &[u64],
+            undo_error: &str,
+        ) -> AppliedReportDto;
         fn grid_edit_note(note: GridEditNoteDto) -> String;
         fn change_count_text(count: u64) -> String;
         fn counted_text(count: u64, one: &str) -> String;
@@ -3724,6 +3769,7 @@ pub mod ffi {
         fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
         fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
         fn asks_for_password(error_kind: &str) -> bool;
+        fn password_prompt(server_message: &str) -> String;
         fn profile_set_row_limit(
             engine: &mut BridgeEngine,
             id: &str,
@@ -4072,7 +4118,8 @@ pub mod ffi {
         fn sql_file_path_error(path: &str) -> String;
         fn history_recording_off_note() -> String;
         fn backup_form(driver: &str, restore: bool) -> BackupFormDto;
-        fn backup_problem(request: &BackupRequestDto) -> BackupProblemDto;
+        fn backup_problem(driver: &str, request: &BackupRequestDto) -> BackupProblemDto;
+        fn backup_extension(driver: &str, options: Vec<String>) -> String;
         fn start_backup(
             engine: &mut BridgeEngine,
             connection: u64,
@@ -4132,6 +4179,7 @@ pub mod ffi {
             block: bool,
             driver: &str,
         ) -> SqlTextEditDto;
+        fn sql_changes_objects(sql: &str, driver: &str, sql_mode: &str) -> bool;
         fn sql_execution_range(
             sql: &str,
             cursor: u64,
@@ -4146,6 +4194,7 @@ pub mod ffi {
             reads_only: bool,
             destructive: bool,
             unknown_word: &str,
+            connection: &str,
         ) -> SqlGateDto;
         fn job_gate(safety: &str, job: GatedJobDto) -> SqlGateDto;
     }
@@ -4608,6 +4657,10 @@ pub fn drain_events(engine: &mut BridgeEngine) -> Vec<ffi::BridgeEvent> {
     }))
     .unwrap_or_else(|_| vec![event_forwarder::failed()])
 }
+pub fn sql_changes_objects(sql: &str, driver: &str, sql_mode: &str) -> bool {
+    choscordb_sql_language::changes_objects(sql, sql_edit::sql_dialect(driver, sql_mode))
+}
+
 pub fn sql_execution_range(
     sql: &str,
     cursor: u64,
@@ -5194,6 +5247,14 @@ pub fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> f
 }
 pub fn asks_for_password(error_kind: &str) -> bool {
     ErrorKind::from_name(error_kind) == Some(ErrorKind::Authentication)
+}
+
+pub fn password_prompt(server_message: &str) -> String {
+    let refused = "The server did not accept the sign-in. Enter the password to connect.";
+    match server_message.trim() {
+        "" => refused.into(),
+        message => format!("{refused}\nServer message: {message}"),
+    }
 }
 
 pub fn profile_set_row_limit(

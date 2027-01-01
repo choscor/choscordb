@@ -95,7 +95,9 @@ pub enum GridEditError {
     DriverUnsupported,
     IntegerRange,
     InvalidValue,
+    MissingKey,
     NotReversible,
+    AddedValueUnknown,
 }
 
 pub(crate) const INTEGER_RANGE: &str =
@@ -133,9 +135,23 @@ impl GridEditError {
             }
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
+            Self::NotReversible | Self::AddedValueUnknown => self.undo_message(),
+            Self::IntegerRange | Self::InvalidValue | Self::MissingKey => self.value_message(),
+        }
+    }
+    fn undo_message(self) -> &'static str {
+        match self {
+            Self::AddedValueUnknown => {
+                "The database filled in values of the new row. To remove the row, delete it and apply."
+            }
+            _ => "The database cannot restore these rows exactly.",
+        }
+    }
+    fn value_message(self) -> &'static str {
+        match self {
             Self::IntegerRange => INTEGER_RANGE,
-            Self::NotReversible => "The database cannot restore these rows exactly.",
-            Self::InvalidValue => "A value does not match the type of its field.",
+            Self::MissingKey => "Enter a value in the key column of each new row.",
+            _ => "A value does not match the type of its field.",
         }
     }
 }
@@ -299,8 +315,10 @@ pub fn grid_row_editability<D>(
     result
 }
 
+pub const INSERTS_ONLY: &str = "Existing rows cannot be changed here, because the table has no unique row key. You can add rows.";
+
 pub fn inserts_allowed(reason: &str) -> bool {
-    reason.is_empty() || reason.to_ascii_lowercase().contains("inserts only")
+    reason.is_empty() || reason == INSERTS_ONLY
 }
 
 pub(crate) fn identifier_delimiter(driver: GridEditDriver) -> char {

@@ -11,6 +11,7 @@ enum class ProfileOperation : uint8_t {
     Connecting,
     Listed,
     Saved,
+    Duplicated,
     Deleted,
     Connected,
     Failed,

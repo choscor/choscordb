@@ -2,6 +2,7 @@
 #include "app/query_workspace_p.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/toast_region/toast_region.h"
 #include "widgets/sql_review_dialog/sql_review_dialog.h"
 #include <QFutureWatcher>
 #include <QPointer>
@@ -104,6 +105,10 @@ void QueryWorkspace::configureEditability() {
     watcher->setFuture(QtConcurrent::run(
         [request = std::move(request)] { return EngineAdapter::gridEditability(request); }));
 }
+QString QueryWorkspace::applyRefusal() const {
+    return queryConnection_ ? editTransactionGuard().applyEdits
+                            : EngineAdapter::gridEditNote(GridEditNote::NeedsConnection);
+}
 void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     const auto finish = [&done](bool applied) {
         if (done)
@@ -112,10 +117,10 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     if (!model_->hasPendingEdits())
         return finish(true);
     const auto editConnection = queryConnection_;
-    if (!editConnection || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
-        editQualifiedName_.isEmpty())
+    if (editConnection &&
+        (workInFlight() || editabilityPlanning_ || gridEditBusy() || editQualifiedName_.isEmpty()))
         return finish(false);
-    if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty()) {
+    if (const auto blocked = applyRefusal(); !editConnection || !blocked.isEmpty()) {
         reportBlocked(blocked);
         return finish(false);
     }
@@ -181,22 +186,23 @@ void QueryWorkspace::declineGridEdit() {
         stepGridEdit(GridEditEvent::Decline);
     finishGridEdit(false);
 }
+GridUndoRule QueryWorkspace::undoRule(quint64 connection) const {
+    return EngineAdapter::gridUndoRule({.shown = queryConnection_ == connection,
+                                        .connected = connectionAvailable(connection),
+                                        .busy = workInFlight(),
+                                        .staged = model_->hasPendingEdits(),
+                                        .transactionActive = editTransactionActive()});
+}
 bool QueryWorkspace::canUndoAppliedEdits() const {
-    return appliedEdits_ && queryConnection_ == appliedEdits_->connection &&
-           connectionAvailable(appliedEdits_->connection) && !model_->hasPendingEdits();
+    return appliedEdits_ && undoRule(appliedEdits_->connection).offered;
 }
 void QueryWorkspace::undoAppliedEdits() {
     if (!appliedEdits_)
         return;
     const auto edits = appliedEdits_;
-    if (!connectionAvailable(edits->connection) || workInFlight() || gridEditBusy())
-        return reportBlocked(tr("Finish the active work, then undo the applied changes."));
-    if (model_->hasPendingEdits())
-        return reportBlocked(tr("Apply or discard the staged changes, then undo."));
-    if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty())
-        return reportBlocked(blocked);
-    if (!stepGridEdit(GridEditEvent::Edit) || !stepGridEdit(GridEditEvent::Plan) ||
-        !stepGridEdit(GridEditEvent::Planned))
+    if (const auto rule = undoRule(edits->connection); !rule.refusal.isEmpty())
+        return reportBlocked(rule.refusal);
+    if (!stepGridEdit(GridEditEvent::Undo))
         return;
     const QPointer<QueryWorkspace> self(this);
     const bool accepted = confirmSqlReview(widgets_.dialogParent,
@@ -205,15 +211,12 @@ void QueryWorkspace::undoAppliedEdits() {
                                             edits->undo.text, tr("Undo changes")});
     if (!self)
         return;
-    if (!accepted || workInFlight() || model_->hasPendingEdits() ||
-        !connectionAvailable(edits->connection)) {
-        declineGridEdit();
-        if (!model_->hasPendingEdits())
-            stepGridEdit(GridEditEvent::Discard);
-        return;
+    if (!accepted || !undoRule(edits->connection).refusal.isEmpty()) {
+        stepGridEdit(GridEditEvent::Discard);
+        return finishGridEdit(false);
     }
-    applyReviewedEdits(std::make_shared<AppliedEdits>(
-        AppliedEdits{edits->undo, edits->change, edits->connection, edits->revision}));
+    applyReviewedEdits(std::make_shared<AppliedEdits>(AppliedEdits{
+        edits->undo, edits->change, edits->connection, edits->revision, !edits->undone}));
 }
 void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits) {
     if (!stepGridEdit(GridEditEvent::Apply))
@@ -222,6 +225,8 @@ void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edi
     editApplied_ = false;
     applyingEdits_ = edits;
     appliedEdits_.reset();
+    if (auto* toast = windowToast(widgets_.dialogParent))
+        toast->withdrawToast(appliedReport_.title, appliedReport_.text);
     updateActions();
     const auto refused =
         adapter_ ? adapter_->applyReviewedEdits(edits->change, edits->connection, edits->revision,

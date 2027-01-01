@@ -66,7 +66,7 @@ pub(crate) async fn inspect_target(
         });
     }
     if target.key_columns.is_empty() {
-        target.reason = "No stable primary key; inserts only".into();
+        target.reason = choscordb_driver_api::INSERTS_ONLY.into();
     }
     Ok(target)
 }

@@ -3,6 +3,7 @@
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
 #include <QApplication>
 #include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QTreeWidgetItemIterator>
 
@@ -15,7 +16,7 @@ ConnectionTree::ConnectionTree(QWidget* parent)
     setItemDelegate(new design::NavigationProfileDelegate(this));
     connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) { choose(item); });
     connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
-        if (!isFolder(*item))
+        if (!doubleClicking_ && !isFolder(*item))
             choose(item);
     });
     connect(this, &QTreeWidget::itemExpanded, this,
@@ -106,6 +107,11 @@ void ConnectionTree::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && item && !isFolder(*item))
         dragOrigin_ = position;
     FolderTree::mousePressEvent(event);
+}
+
+void ConnectionTree::mouseDoubleClickEvent(QMouseEvent* event) {
+    const QScopedValueRollback doubleClicking(doubleClicking_, true);
+    FolderTree::mouseDoubleClickEvent(event);
 }
 
 void ConnectionTree::mouseMoveEvent(QMouseEvent* event) {

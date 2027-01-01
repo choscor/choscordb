@@ -858,9 +858,9 @@ void PreviewTest::documentTabSpecimenShowsFixedWidthTabsInBothThemes() {
         QVERIFY(!tabs->tabIcon(0).isNull());
         QCOMPARE(tabs->tabBar()->font().pixelSize(),
                  choscordb::design::typographySpec(choscordb::design::TextStyle::Body).pixelSize);
-        QCOMPARE(tabs->tabBar()->tabRect(0).width(), tabs->tabBar()->tabRect(1).width());
-        QVERIFY(tabs->tabBar()->tabRect(0).width() >= 182);
-        QVERIFY(tabs->tabBar()->tabRect(0).width() <= 194);
+        QCOMPARE(tabs->tabBar()->tabRect(1).width(), tabs->tabBar()->tabRect(2).width());
+        QVERIFY(qAbs(tabs->tabBar()->tabRect(1).width() - 188) <= 6);
+        QVERIFY(tabs->tabBar()->tabRect(0).width() > tabs->tabBar()->tabRect(1).width());
         QCOMPARE(tabs->tabBar()->style()->pixelMetric(QStyle::PM_TabBarIconSize, nullptr,
                                                       tabs->tabBar()),
                  choscordb::design::dimension(choscordb::design::Dimension::IconSmall));

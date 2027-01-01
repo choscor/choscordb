@@ -276,6 +276,14 @@ void DialogPresentation::hidden() {
     }
     previousFocus_.clear();
 }
+void DialogPresentation::takeFocusFrom(QWidget* outside) {
+    if (!previousFocus_ || !previousFocus_->isVisible())
+        previousFocus_ = outside;
+    if (auto* focus = dialog_.focusWidget())
+        focus->setFocus();
+    else
+        dialog_.setFocus();
+}
 bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
     if (active_ && anchor_ && anchor_ != owner_ && watched == anchor_ &&
         event->type() == QEvent::Hide) {
@@ -309,10 +317,7 @@ bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
             case QEvent::Shortcut:
                 return true;
             case QEvent::FocusIn:
-                if (auto* focus = dialog_.focusWidget())
-                    focus->setFocus();
-                else
-                    dialog_.setFocus();
+                takeFocusFrom(widget);
                 break;
             default:
                 break;

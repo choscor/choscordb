@@ -428,6 +428,7 @@ pub enum Event {
         first_row: u64,
         page: std::sync::Arc<ResultPage>,
         lease: crate::PageLease,
+        elapsed: Option<std::time::Duration>,
     },
     Page {
         query: QueryId,

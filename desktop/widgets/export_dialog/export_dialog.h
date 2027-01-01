@@ -37,7 +37,6 @@ class ExportDialog final : public TransferDialog {
     void runEnded() override;
     std::optional<quint64> query_;
     std::optional<quint64> exportQuery_;
-    quint64 submissionToken_ = 0;
     QString submissionError_;
     QComboBox* format_;
     QComboBox* dialect_;

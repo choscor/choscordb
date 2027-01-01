@@ -38,6 +38,24 @@ int helperExitCode() {
 }
 }
 
+#ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
+static void acknowledgeUpdate(choscordb::MainWindow& window, const QString& readyPath) {
+    auto* recovery = window.findChild<choscordb::WorkspaceRecoveryController*>();
+    auto* appearance = window.findChild<choscordb::AppearanceController*>();
+    if (readyPath.isEmpty() || !recovery || !appearance)
+        return;
+    const auto acknowledge = [&window, recovery, readyPath] {
+        if (window.isVisible() && recovery->isReady())
+            (void)QtConcurrent::run(
+                [readyPath] { (void)choscordb::writeUpdateReadinessFile(readyPath); });
+    };
+    const auto later = [&window, acknowledge] { QTimer::singleShot(0, &window, acknowledge); };
+    QObject::connect(recovery, &choscordb::WorkspaceRecoveryController::restoreCompleted, &window,
+                     later);
+    QObject::connect(appearance, &choscordb::AppearanceController::readyChanged, &window, later);
+    later();
+}
+#endif
 int main(int argc, char** argv) {
     if (const auto code = helperExitCode(); code >= 0)
         return code;
@@ -92,7 +110,7 @@ int main(int argc, char** argv) {
                 window.resize(width, height);
         }
     };
-    window.show();
+    window.open();
     if (!diagnosticsStartup.valid()) {
         window.disableDiagnostics();
         window.reportNotice(QObject::tr("Local diagnostics could not be started."));
@@ -120,20 +138,8 @@ int main(int argc, char** argv) {
         startupPoll.start(choscordb::EngineAdapter::startupPollMs());
     choscordb::installNativeUpdater(window, unattended || applicationData.overridden);
 #ifdef CHOSCORDB_CROSS_PLATFORM_UPDATER
-    const auto readyPath = qEnvironmentVariable("CHOSCORDB_UPDATE_READY_FILE");
-    if (!readyPath.isEmpty() && !args.isSet("smoke-test") && !args.isSet("screenshot")) {
-        if (auto* recovery = window.findChild<choscordb::WorkspaceRecoveryController*>()) {
-            const auto acknowledge = [&window, recovery, readyPath] {
-                if (window.isVisible() && recovery->isReady())
-                    (void)QtConcurrent::run(
-                        [readyPath] { (void)choscordb::writeUpdateReadinessFile(readyPath); });
-            };
-            QObject::connect(
-                recovery, &choscordb::WorkspaceRecoveryController::restoreCompleted, &window,
-                [&, acknowledge](bool) { QTimer::singleShot(0, &window, acknowledge); });
-            QTimer::singleShot(0, &window, acknowledge);
-        }
-    }
+    if (!args.isSet("smoke-test") && !args.isSet("screenshot"))
+        acknowledgeUpdate(window, qEnvironmentVariable("CHOSCORDB_UPDATE_READY_FILE"));
 #endif
     if (args.isSet("screenshot")) {
         // ui-ok: the screenshot option waits for the first layout and paint

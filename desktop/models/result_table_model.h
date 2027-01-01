@@ -204,6 +204,7 @@ class ResultTableModel final : public QAbstractTableModel {
     QVariant cellData(int row, int column, int role) const;
     const GridCellPolicy& cellPolicy(const Cell& cell) const;
     bool cellEditable(int row, int column) const;
+    bool numericColumn(int column) const;
     bool cellFilterable(int row, int column) const;
     void stageValue(int row, int column, Cell value, QString display, std::size_t bytes);
     bool stageNull(int row, int column);

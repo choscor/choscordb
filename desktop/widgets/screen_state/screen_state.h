@@ -16,6 +16,7 @@ static_assert(int(design::StatusLine::State::Neutral) == int(Tone::Neutral) &&
 
 inline constexpr int CsvOptionsRole = Qt::UserRole + 1;
 inline constexpr int SqlOptionsRole = Qt::UserRole + 2;
+inline constexpr int ExtensionRole = Qt::UserRole + 3;
 
 inline QComboBox* codeLabelChoices(const QList<CodeLabel>& values, QWidget* parent) {
     auto* box = new QComboBox(parent);
@@ -31,6 +32,7 @@ inline QComboBox* transferFormatChoices(const QList<TableExportFormatChoice>& va
         box->addItem(format.label, format.code);
         box->setItemData(box->count() - 1, format.csvOptions, CsvOptionsRole);
         box->setItemData(box->count() - 1, format.sqlOptions, SqlOptionsRole);
+        box->setItemData(box->count() - 1, format.extension, ExtensionRole);
     }
     return box;
 }

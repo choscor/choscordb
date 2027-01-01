@@ -1,32 +1,25 @@
 #include "widgets/export_dialog/export_dialog.h"
-#include "bridge/document_io.h"
 #include "bridge/engine_adapter.h"
 #include "bridge/rust_text.h"
 #include "design_system/button/button.h"
-#include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/field/field.h"
 #include "design_system/field/path_row.h"
+#include "design_system/save_file_dialog/save_file_dialog.h"
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme.h"
 #include "widgets/screen_state/screen_state.h"
 #include <QComboBox>
-#include <QFileDialog>
 #include <QFormLayout>
-#include <QFutureWatcher>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
 #include <QVBoxLayout>
-#include <QtConcurrentRun>
 
 namespace choscordb {
 namespace {
 using bridge_detail::fromRust;
-QString destinationFailure(const QString& failure, const QString& error) {
-    return EngineAdapter::failureMessage(failure, error, RecoveryHint::CheckFile);
-}
 }
 ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     : TransferDialog(adapter, parent),
@@ -75,9 +68,9 @@ ExportDialog::ExportDialog(EngineAdapter* adapter, QWidget* parent)
     connect(table_, &QLineEdit::textChanged, this, &ExportDialog::updateActions);
     connect(table_, &QLineEdit::textChanged, this, [this] { tableValidation_->setError({}); });
     connect(browse_, &QPushButton::clicked, this, [this] {
-        const auto path =
-            QFileDialog::getSaveFileName(this, tr("Export destination"), destination_->text(), {},
-                                         nullptr, QFileDialog::DontConfirmOverwrite);
+        const auto path = design::chooseSaveFile(
+            this, tr("Export destination"), destination_->text(),
+            format_->currentData(ExtensionRole).toString(), design::ReplaceQuestion::LeftToCaller);
         if (!path.isEmpty())
             destination_->setText(path);
     });
@@ -112,7 +105,6 @@ void ExportDialog::clearQuery() {
         cancel();
         return;
     }
-    ++submissionToken_;
     submissionError_.clear();
     hide();
     updateActions();
@@ -154,71 +146,30 @@ void ExportDialog::startExportToDialect(const QString& path, const QString& form
     if (errors.found)
         return;
     const auto query = *query_;
-    const auto token = ++submissionToken_;
     destination_->setText(path);
     format_->setCurrentIndex(format_->findData(format));
     schema_->setText(table.size() == 2 ? table.first() : QString{});
     table_->setText(table.isEmpty() ? QString{} : table.last());
     dialect_->setCurrentIndex(dialect_->findData(dialect));
     submissionError_.clear();
-    apply(ExportEvent::Submit, tr("Checking destination…"));
-    if (state() != ExportState::Submitting)
-        return;
-    updateActions();
-    emit exportRunningChanged(true);
-    if (!adapter() || query_ != query || submissionToken_ != token)
-        return;
-    auto* watcher = new QFutureWatcher<DocumentPathStatus>(this);
-    connect(
-        watcher, &QFutureWatcher<DocumentPathStatus>::finished, this,
-        [this, watcher, query, token, path, format, table, dialect] {
-            const auto result = watcher->result();
-            watcher->deleteLater();
-            if (!adapter() || query_ != query || submissionToken_ != token ||
-                state() != ExportState::Submitting)
-                return;
-            if (!result.error.isEmpty()) {
-                settle(ExportEvent::Fail,
-                       destinationFailure(tr("Could not check the destination"), result.error));
-                return;
-            }
-            if (result.exists) {
-                const bool replace = ConfirmationDialog::confirm(
-                    this, tr("Replace destination"),
-                    tr("Replace the existing file after export completes?\n%1").arg(path),
-                    tr("Replace"), ConfirmationDialog::Consequence::Destructive);
-                if (!adapter() || query_ != query || submissionToken_ != token ||
-                    state() != ExportState::Submitting)
-                    return;
-                if (!replace) {
-                    apply(ExportEvent::Cancel);
-                    settle(ExportEvent::CancelSettled, tr("Export cancelled."));
-                    return;
-                }
-            }
-            submissionError_.clear();
-            showState(tr("Starting export…"));
-            const auto started = adapter()->startResultExport(query, path, format, table, dialect);
-            if (query_ != query || submissionToken_ != token ||
-                state() != ExportState::Submitting) {
-                if (started && adapter())
-                    adapter()->cancelExport(*started);
-                return;
-            }
-            exportQuery_ = started ? std::optional<quint64>(query) : std::nullopt;
-            launched(started, EngineAdapter::failureMessage(tr("Could not start the export"),
-                                                            submissionError_, RecoveryHint::Retry));
-        });
-    watcher->setFuture(QtConcurrent::run([path] { return documentPathStatus(path); }));
+    submitTo(path, tr("Export cancelled."), [this, query, path, format, table, dialect] {
+        submissionError_.clear();
+        showState(tr("Starting export…"));
+        const auto started = adapter()->startResultExport(query, path, format, table, dialect);
+        if (query_ != query || state() != ExportState::Submitting) {
+            if (started && adapter())
+                adapter()->cancelExport(*started);
+            return;
+        }
+        exportQuery_ = started ? std::optional<quint64>(query) : std::nullopt;
+        launched(started, EngineAdapter::failureMessage(tr("Could not start the export"),
+                                                        submissionError_, RecoveryHint::Retry));
+    });
+    if (isRunning())
+        emit exportRunningChanged(true);
 }
 
 void ExportDialog::cancel() {
-    if (state() == ExportState::Submitting) {
-        ++submissionToken_;
-        apply(ExportEvent::Cancel);
-        settle(ExportEvent::CancelSettled, tr("Export cancelled."));
-        return;
-    }
     submissionError_.clear();
     TransferDialog::cancel();
 }

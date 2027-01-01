@@ -1,6 +1,6 @@
 {
   "states": ["GridEditState { edits: Clean, transaction: Inactive }", "GridEditState { edits: Pending, transaction: Inactive }", "GridEditState { edits: Planning, transaction: Inactive }", "GridEditState { edits: Reviewing, transaction: Inactive }", "GridEditState { edits: Applying, transaction: Inactive }", "GridEditState { edits: Failed, transaction: Inactive }", "GridEditState { edits: Unknown, transaction: Inactive }", "GridEditState { edits: Clean, transaction: Active }", "GridEditState { edits: Pending, transaction: Active }", "GridEditState { edits: Planning, transaction: Active }", "GridEditState { edits: Reviewing, transaction: Active }", "GridEditState { edits: Applying, transaction: Active }", "GridEditState { edits: Failed, transaction: Active }", "GridEditState { edits: Unknown, transaction: Active }", "GridEditState { edits: Clean, transaction: Ending }", "GridEditState { edits: Pending, transaction: Ending }", "GridEditState { edits: Planning, transaction: Ending }", "GridEditState { edits: Reviewing, transaction: Ending }", "GridEditState { edits: Applying, transaction: Ending }", "GridEditState { edits: Failed, transaction: Ending }", "GridEditState { edits: Unknown, transaction: Ending }"],
-  "events": ["Edit", "Plan", "Planned", "PlanFailed", "Decline", "Apply", "Applied", "ApplyFailed", "ApplyUnknown", "Discard", "Begin", "Commit", "Rollback", "Ended", "EndFailed", "Disconnect"],
+  "events": ["Edit", "Plan", "Planned", "PlanFailed", "Decline", "Apply", "Applied", "ApplyFailed", "ApplyUnknown", "Discard", "Undo", "Begin", "Commit", "Rollback", "Ended", "EndFailed", "Disconnect"],
   "transitions": [
     ["GridEditState { edits: Applying, transaction: Active }", "Applied", "GridEditState { edits: Clean, transaction: Active }"],
     ["GridEditState { edits: Applying, transaction: Active }", "ApplyFailed", "GridEditState { edits: Failed, transaction: Active }"],
@@ -27,6 +27,7 @@
     ["GridEditState { edits: Clean, transaction: Inactive }", "Begin", "GridEditState { edits: Clean, transaction: Active }"],
     ["GridEditState { edits: Clean, transaction: Inactive }", "Disconnect", "GridEditState { edits: Clean, transaction: Inactive }"],
     ["GridEditState { edits: Clean, transaction: Inactive }", "Edit", "GridEditState { edits: Pending, transaction: Inactive }"],
+    ["GridEditState { edits: Clean, transaction: Inactive }", "Undo", "GridEditState { edits: Reviewing, transaction: Inactive }"],
     ["GridEditState { edits: Failed, transaction: Active }", "Commit", "GridEditState { edits: Failed, transaction: Ending }"],
     ["GridEditState { edits: Failed, transaction: Active }", "Discard", "GridEditState { edits: Clean, transaction: Active }"],
     ["GridEditState { edits: Failed, transaction: Active }", "Disconnect", "GridEditState { edits: Failed, transaction: Inactive }"],
@@ -41,6 +42,7 @@
     ["GridEditState { edits: Failed, transaction: Inactive }", "Discard", "GridEditState { edits: Clean, transaction: Inactive }"],
     ["GridEditState { edits: Failed, transaction: Inactive }", "Disconnect", "GridEditState { edits: Failed, transaction: Inactive }"],
     ["GridEditState { edits: Failed, transaction: Inactive }", "Edit", "GridEditState { edits: Pending, transaction: Inactive }"],
+    ["GridEditState { edits: Failed, transaction: Inactive }", "Undo", "GridEditState { edits: Reviewing, transaction: Inactive }"],
     ["GridEditState { edits: Pending, transaction: Active }", "Commit", "GridEditState { edits: Pending, transaction: Ending }"],
     ["GridEditState { edits: Pending, transaction: Active }", "Discard", "GridEditState { edits: Clean, transaction: Active }"],
     ["GridEditState { edits: Pending, transaction: Active }", "Disconnect", "GridEditState { edits: Pending, transaction: Inactive }"],
@@ -58,6 +60,7 @@
     ["GridEditState { edits: Pending, transaction: Inactive }", "Disconnect", "GridEditState { edits: Pending, transaction: Inactive }"],
     ["GridEditState { edits: Pending, transaction: Inactive }", "Edit", "GridEditState { edits: Pending, transaction: Inactive }"],
     ["GridEditState { edits: Pending, transaction: Inactive }", "Plan", "GridEditState { edits: Planning, transaction: Inactive }"],
+    ["GridEditState { edits: Pending, transaction: Inactive }", "Undo", "GridEditState { edits: Reviewing, transaction: Inactive }"],
     ["GridEditState { edits: Planning, transaction: Active }", "Commit", "GridEditState { edits: Planning, transaction: Ending }"],
     ["GridEditState { edits: Planning, transaction: Active }", "Disconnect", "GridEditState { edits: Failed, transaction: Inactive }"],
     ["GridEditState { edits: Planning, transaction: Active }", "PlanFailed", "GridEditState { edits: Failed, transaction: Active }"],

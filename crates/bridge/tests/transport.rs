@@ -1411,6 +1411,7 @@ fn row_status_policy_carries_kind_retry_and_message() {
     assert_eq!(update_startup_check_delay_milliseconds(), 5_000);
     assert_eq!(signal_coalesce_milliseconds(), 200);
     assert_eq!(startup_poll_milliseconds(), 10);
+    assert_eq!(run_clock_milliseconds(), 1_000);
     assert_eq!(recent_history_rows(), 50);
     assert_eq!(
         recovery_hint_text(ffi::RecoveryHintDto::RefineOrRetry),
@@ -1428,6 +1429,35 @@ fn open_transactions_explain_which_actions_wait_for_commit() {
     assert!(open.apply_edits.contains("before applying grid changes"));
     let idle = transaction_guard_policy(false);
     assert!(idle.apply_edits.is_empty());
+}
+
+#[test]
+fn the_undo_of_applied_changes_crosses_the_bridge_with_its_refusal() {
+    let live = ffi::AppliedChangesDto {
+        shown: true,
+        connected: true,
+        ..Default::default()
+    };
+    let free = grid_undo_rule(live);
+    assert!(free.offered && free.refusal.is_empty());
+    let staged = grid_undo_rule(ffi::AppliedChangesDto {
+        staged: true,
+        ..live
+    });
+    assert!(!staged.offered);
+    assert_eq!(
+        staged.refusal,
+        "Apply or discard the staged changes, then undo."
+    );
+    let transaction = grid_undo_rule(ffi::AppliedChangesDto {
+        transaction_active: true,
+        ..live
+    });
+    assert!(transaction.offered);
+    assert_eq!(
+        transaction.refusal,
+        transaction_guard_policy(true).apply_edits
+    );
 }
 
 #[test]

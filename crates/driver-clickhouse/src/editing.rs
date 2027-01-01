@@ -42,7 +42,7 @@ pub(crate) async fn inspect_target(client: &mut Client, object: &ObjectId) -> Re
             key: false,
         });
     }
-    target.reason = "No stable primary key; inserts only".into();
+    target.reason = choscordb_driver_api::INSERTS_ONLY.into();
     Ok(target)
 }
 

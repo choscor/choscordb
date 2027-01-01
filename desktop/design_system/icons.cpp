@@ -41,6 +41,15 @@ constexpr DriverIcon driverIcons[] = {
     {QLatin1String("dynamodb"), Icon::DynamoDb},
 };
 
+struct DimMark {
+    Icon icon;
+    const char* ink;
+    const char* inkOnDark;
+};
+constexpr DimMark dimMarks[] = {
+    {Icon::MySQL, "#00618A", "#86CBEA"},
+    {Icon::MariaDB, "#1f305f", "#aebdec"},
+};
 QByteArray themedSvg(Icon icon, const QColor& color) {
     QResource source(iconResourcePath(icon));
     if (!source.isValid()) {
@@ -48,7 +57,10 @@ QByteArray themedSvg(Icon icon, const QColor& color) {
     }
     auto svg = source.uncompressedData();
     if (icon == Icon::AppMark || std::ranges::contains(driverIcons, icon, &DriverIcon::icon)) {
-        return svg;
+        const auto* dim = std::ranges::find(dimMarks, icon, &DimMark::icon);
+        return dim != std::end(dimMarks) && color.lightnessF() > 0.5
+                   ? svg.replace(dim->ink, dim->inkOnDark)
+                   : svg;
     }
     return svg.replace("currentColor", color.name(QColor::HexRgb).toUtf8());
 }

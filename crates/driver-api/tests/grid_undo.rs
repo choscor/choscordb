@@ -101,7 +101,7 @@ fn a_change_without_exact_old_and_new_values_is_not_reversible() {
     added.inserted = true;
     assert_eq!(
         undo(&request(vec![added])).unwrap_err(),
-        GridEditError::UnsupportedTarget
+        GridEditError::AddedValueUnknown
     );
     let mut deleted = row(1, "gone", "gone");
     deleted.deleted = true;
@@ -111,6 +111,19 @@ fn a_change_without_exact_old_and_new_values_is_not_reversible() {
     partial.object_read_only = true;
     partial.columns[0].generated = true;
     assert_eq!(undo(&partial).unwrap_err(), GridEditError::NotReversible);
+}
+
+#[test]
+fn an_added_row_with_a_value_from_the_database_says_how_to_remove_it() {
+    for touched in [vec![true, false], vec![false, true]] {
+        let mut added = row(9, "", "");
+        added.original = vec![];
+        added.touched = touched;
+        added.inserted = true;
+        let error = undo(&request(vec![added])).unwrap_err();
+        assert_eq!(error, GridEditError::AddedValueUnknown);
+        assert!(error.message().contains("delete it and apply"));
+    }
 }
 
 #[test]

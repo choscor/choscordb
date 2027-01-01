@@ -379,7 +379,7 @@ const SMALLEST_SPLIT: u64 = 100;
 
 pub fn editor_split(editor: u32, results: u32) -> Option<u16> {
     let total = u64::from(editor) + u64::from(results);
-    if total == 0 {
+    if editor == 0 || results == 0 {
         return None;
     }
     let share = (u64::from(editor) * SPLIT_PARTS + total / 2) / total;
@@ -523,8 +523,8 @@ mod tests {
     fn the_editor_split_stays_inside_its_limits() {
         assert_eq!(editor_split(0, 0), None);
         assert_eq!(editor_split(1, 1), Some(500));
-        assert_eq!(editor_split(0, 10), Some(100));
-        assert_eq!(editor_split(10, 0), Some(900));
+        assert_eq!(editor_split(0, 10), None);
+        assert_eq!(editor_split(10, 0), None);
         assert_eq!(editor_split(u32::MAX, u32::MAX), Some(500));
     }
 }

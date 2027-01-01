@@ -6,6 +6,7 @@
 #include "models/result_table_model.h"
 #include "models/shortcut_catalog.h"
 #include "widgets/row_panel/row_panel.h"
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QPersistentModelIndex>
@@ -69,6 +70,7 @@ class QueryWorkspace final : public QObject {
         QPushButton* exportResult = nullptr;
         QString storagePath = {};
         EngineAdapter* sharedAdapter = nullptr;
+        QuerySettingsController* sharedSettings = nullptr;
         bool objectReadOnly = false;
         QPushButton* addRow = nullptr;
         QPushButton* applyEdits = nullptr;
@@ -189,6 +191,9 @@ class QueryWorkspace final : public QObject {
     void refreshEditActions() { updateActions(); }
     using EditsResolved = std::function<void(bool resolved)>;
     void resolvePendingEdits(EditsResolved done);
+    void resumeStagedEdits(quint64 connection);
+    QuerySettingsController* querySettings() const { return querySettings_; }
+    void abandonConnectionAttempt(quint64 connection);
     bool navigationAllowed() const { return !workInFlight() && !stopping_; }
     QueryState executionState() const { return executionState_; }
     void setGridShortcut(const QString& id, const QKeySequence& primary);
@@ -206,12 +211,12 @@ class QueryWorkspace final : public QObject {
   signals:
     void connectionReady(quint64 connection);
     void databaseSwitched(quint64 connection);
-    void databaseRestored(quint64 connection);
-    void tablesCopied(quint64 connection);
+    void objectsChanged(quint64 connection);
     void gridShortcutsChanged();
     void connectionNotice(const QString& notice);
     void documentTargetChanged();
     void openQueryRequested(quint64 connection);
+    void copyDiscarded(const QString& profile);
     void activityChanged(bool busy);
     void gridEditPlanningChanged(bool planning);
     void executionStateChanged(QueryState state);
@@ -250,6 +255,12 @@ class QueryWorkspace final : public QObject {
     };
     void openStatementResult(const StatementResult& result);
     void setupStatementResults();
+    void setupQuerySettings();
+    bool passesGate(const SqlSelection& range, quint64 connection);
+    void noteChangedObjects();
+    QString applyRefusal() const;
+    void settlePage(bool more);
+    void dropRefreshedView();
     void setupStopOnFirstError();
     bool submitStatement(const RunAllStatement& statement);
     void reportStatement(RunAllState::Event event);
@@ -293,12 +304,14 @@ class QueryWorkspace final : public QObject {
     struct AppliedEdits {
         GridEditReview change, undo;
         quint64 connection = 0, revision = 0;
+        bool undone = false;
     };
     void declineGridEdit();
     void confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
                               const std::function<bool()>& current);
     void applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits);
     void undoAppliedEdits();
+    [[nodiscard]] GridUndoRule undoRule(quint64 connection) const;
     [[nodiscard]] bool canUndoAppliedEdits() const;
     void finishGridEdit(bool applied);
     void continueWithoutEdits(std::function<void()> action);
@@ -369,6 +382,11 @@ class QueryWorkspace final : public QObject {
                           const QList<ResultSortKey>& sorts);
     void updateSortIndicator();
     void clearViewState();
+    void followRunClock(QueryState state);
+    QString elapsedText() const;
+    void rememberPlace();
+    void explainLockedCell(const QModelIndex& index);
+    void restorePlace();
     void clearResult();
     enum class JsonViewMode { Cell, Row, Table };
     void openJsonView(JsonViewMode mode, int row = 0, int column = 0);
@@ -405,7 +423,7 @@ class QueryWorkspace final : public QObject {
     void handleCopyEvent(const BridgeEvent& event);
     void failCopy(const QString& error);
     void settleGridEdit(const BridgeEvent& e, bool applied);
-    ToastAction offerEditUndo();
+    void reportAppliedEdits(const BridgeEvent& e);
     void handleEvent(const BridgeEvent& event);
     void takeCellMetadata(const BridgeEvent& event, bool loaded);
     void showPage(const BridgeEvent& page, ResultTableModel::PreparedPage prepared);
@@ -433,6 +451,8 @@ class QueryWorkspace final : public QObject {
     void handleCommandFailure(const QString& error);
     void handleConnectionFailure(const BridgeEvent& event);
     void forgetConnection(quint64 connection);
+    void showConnectionAttempt(quint64 connection, const QString& profileId, const QString& source);
+    [[nodiscard]] QString pendingEditsQuestion() const;
     QString endConnectionAttempt(quint64 connection);
     void fetchPage(quint64 page);
     void presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows);
@@ -533,8 +553,16 @@ class QueryWorkspace final : public QObject {
     QHash<quint64, QVariantMap> connectionAttemptStatus_;
     QString completedAffectedRows_;
     std::optional<quint64> completedDurationMs_;
+    QElapsedTimer runClock_;
+    QTimer* runTick_ = nullptr;
+    struct ResultPlace {
+        quint64 page = 0;
+        int row = -1, column = -1, vertical = 0, horizontal = 0;
+    };
+    std::optional<ResultPlace> returnTo_;
     QString objectId_;
     ObjectDataTime objectTime_;
+    std::optional<quint64> changedObjects_;
     QString executedSql_, editParameterStyle_;
     QString editQualifiedName_, editReason_;
     QString readOnlyReason() const;
@@ -545,6 +573,7 @@ class QueryWorkspace final : public QObject {
     bool editabilityPlanning_ = false, editApplied_ = false;
     EditsResolved editDone_;
     std::shared_ptr<AppliedEdits> applyingEdits_, appliedEdits_;
+    AppliedReport appliedReport_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;

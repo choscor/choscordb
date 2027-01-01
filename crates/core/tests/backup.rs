@@ -131,7 +131,8 @@ fn a_path_problem_names_its_field_before_the_backup_starts() {
     let file = file.to_str().unwrap();
     let missing = folder.path().join("none/shop.dump");
     let field = |direction, file: &str, tools: &str| {
-        BackupRequest::problem(direction, file, tools).map(|(field, _)| field)
+        BackupRequest::problem(BackupFamily::Postgres, direction, file, tools)
+            .map(|(field, _)| field)
     };
     let backup = BackupDirection::Backup;
     assert_eq!(field(backup, "", ""), Some(BackupField::File));
@@ -145,6 +146,40 @@ fn a_path_problem_names_its_field_before_the_backup_starts() {
         field(BackupDirection::Restore, file, ""),
         Some(BackupField::File)
     );
+}
+
+#[test]
+fn only_a_database_copy_needs_a_new_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("shop.backup");
+    std::fs::write(&file, "old").unwrap();
+    let problem = |driver| {
+        let family = BackupFamily::from_driver(driver).unwrap();
+        BackupRequest::problem(family, BackupDirection::Backup, file.to_str().unwrap(), "")
+    };
+    for (driver, name) in [("sqlite", "SQLite"), ("duckdb", "DuckDB")] {
+        let message = format!("Choose a new file. {name} cannot back up into an existing file.");
+        assert_eq!(problem(driver), Some((BackupField::File, message)));
+    }
+    for driver in ["postgres", "mysql", "mariadb", "oracle", "redis"] {
+        assert_eq!(problem(driver), None, "{driver}");
+    }
+}
+
+#[test]
+fn the_extension_names_the_kind_of_backup() {
+    let extension = |driver, options: &[&str]| {
+        let options: Vec<_> = options.iter().map(|code| (*code).to_owned()).collect();
+        BackupFamily::from_driver(driver)
+            .unwrap()
+            .extension(&options)
+    };
+    assert_eq!(extension("postgres", &["custom_format"]), "dump");
+    assert_eq!(extension("postgres", &["clean"]), "sql");
+    assert_eq!(extension("mysql", &[]), "sql");
+    assert_eq!(extension("sqlite", &[]), "sqlite");
+    assert_eq!(extension("duckdb", &[]), "duckdb");
+    assert_eq!(extension("clickhouse", &[]), "backup");
 }
 
 #[test]
@@ -1218,4 +1253,27 @@ fn the_engine_restores_a_sqlite_database_and_keeps_a_copy() {
     );
     assert!(!dir.path().join("notes.before-restore.sqlite").exists());
     assert_eq!(tables(&database), ["t"]);
+}
+
+#[test]
+fn a_restore_file_that_is_no_archive_is_refused_before_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("notes.bak");
+    std::fs::write(&file, "not a backup").unwrap();
+    let text = file.to_str().unwrap();
+    for family in [
+        BackupFamily::Oracle,
+        BackupFamily::SqlServer,
+        BackupFamily::ClickHouse,
+        BackupFamily::Postgres,
+        BackupFamily::Sqlite,
+    ] {
+        let problem = BackupRequest::problem(family, BackupDirection::Restore, text, "");
+        let reads_archive = family.only_adds();
+        assert_eq!(
+            problem.map(|(field, _)| field),
+            reads_archive.then_some(BackupField::File),
+            "{family:?}"
+        );
+    }
 }

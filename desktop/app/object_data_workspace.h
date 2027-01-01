@@ -6,6 +6,7 @@
 #include <functional>
 class QComboBox;
 class QLineEdit;
+class QStackedWidget;
 namespace choscordb {
 class QueryWorkspace;
 struct ObjectDataTime;
@@ -16,7 +17,8 @@ class ObjectDataWorkspace final : public QWidget {
     QueryWorkspace* results() const { return result_; }
     void openObject(quint64 connection, const QString& object, const QString& label,
                     const QString& relationSubtype = {});
-    void invalidate(bool connectionLost = false);
+    void invalidate(const QString& object, bool connectionLost);
+    void resume(quint64 connection);
     void setInitialFilter(const QString& expression) { initialFilter_ = expression; }
     void resolvePendingEdits(QueryWorkspace::EditsResolved done);
     QWidget* footerWidget() const { return footer_; }
@@ -29,11 +31,14 @@ class ObjectDataWorkspace final : public QWidget {
 
   private:
     bool canRead() const;
+    void bindConnection();
     ObjectDataTime time() const;
-    void read(const QString& filter, const std::function<void(bool opened)>& done = {});
+    void read(const QString& filter, bool keepView,
+              const std::function<void(bool opened)>& done = {});
     void readSelectedTime();
     QPointer<QueryWorkspace> sql_;
     QueryWorkspace* result_ = nullptr;
+    QStackedWidget* views_ = nullptr;
     QWidget* footer_ = nullptr;
     QWidget* toolbar_ = nullptr;
     QWidget* actions_ = nullptr;

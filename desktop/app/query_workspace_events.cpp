@@ -15,7 +15,6 @@
 #include <QTableView>
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
-#include <numeric>
 #include <string_view>
 #include <utility>
 namespace choscordb {
@@ -90,6 +89,13 @@ ResultTableModel::PreparedPage preparePage(const BridgeEvent& page,
                                          page.first_row);
 }
 }
+void QueryWorkspace::settlePage(bool more) {
+    busy_ = false;
+    if (more)
+        reportMoreRows();
+    restorePlace();
+    updateActions();
+}
 void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPage page) {
     fetching_ = false;
     if (!model_->setPage(std::move(page), cellMetadata_.size() == columns_.size()
@@ -116,6 +122,8 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
         }
         visibleLease_ = e.lease_id;
         currentPage_ = e.page_index;
+        if (e.has_duration && !completedDurationMs_)
+            completedDurationMs_ = e.duration_ms;
         jsonResultInvalidated_ = false;
         hasMore_ = e.has_more;
         presentLoadedResult(
@@ -148,10 +156,7 @@ void QueryWorkspace::showPage(const BridgeEvent& e, ResultTableModel::PreparedPa
                 submitResultView(viewFilters_, viewSorts_);
         }
     }
-    busy_ = false;
-    if (e.has_more)
-        reportMoreRows();
-    updateActions();
+    settlePage(e.has_more);
 }
 void QueryWorkspace::dropPageBuild() {
     pageBuild_ = nextRequestToken();
@@ -184,24 +189,19 @@ void QueryWorkspace::takeCellMetadata(const BridgeEvent& e, bool loaded) {
     }
     updateActions();
 }
-namespace {
-QString appliedChangesText(const BridgeEvent& e) {
-    const auto rows =
-        std::accumulate(e.edit_affected_rows.begin(), e.edit_affected_rows.end(), quint64{0});
-    return QueryWorkspace::tr("Applied %1 (%2).")
-        .arg(EngineAdapter::changeCountText(e.edit_affected_rows.size()), affectedRowsText(rows));
-}
-}
 
-ToastAction QueryWorkspace::offerEditUndo() {
+void QueryWorkspace::reportAppliedEdits(const BridgeEvent& e) {
     const auto edits = std::exchange(applyingEdits_, {});
+    appliedReport_ = EngineAdapter::appliedReport(edits && edits->undone, e,
+                                                  edits ? edits->undo.error : QString());
     if (!edits || !edits->undo.error.isEmpty())
-        return {};
+        return reportDone(appliedReport_.title, appliedReport_.text);
     appliedEdits_ = edits;
-    return {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
-                if (self && self->appliedEdits_ == edits)
-                    self->undoAppliedEdits();
-            }};
+    reportDone(appliedReport_.title, appliedReport_.text,
+               {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
+                    if (self && self->appliedEdits_ == edits)
+                        self->undoAppliedEdits();
+                }});
 }
 void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
     editApplied_ = applied;
@@ -213,8 +213,9 @@ void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
                                text(e.error), {},
                                EngineAdapter::failureHint(e, RecoveryHint::CorrectChanges)));
     if (editApplied_) {
+        rememberPlace();
         model_->clearAppliedEdits();
-        reportDone(tr("Changes applied"), appliedChangesText(e), offerEditUndo());
+        reportAppliedEdits(e);
         preserveViewOnRefresh_ = true;
         if (widgets_.objectReadOnly && queryConnection_)
             openObjectData(*queryConnection_, objectId_, resultOrigin_,
@@ -223,6 +224,7 @@ void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
             const auto previous = query_;
             if (query_)
                 adapter_->releaseQuery(*query_);
+            rememberPlace();
             clearResult();
             currentPage_.reset();
             query_ = submitOwned([this] {
@@ -246,6 +248,22 @@ void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
         deferredViewRequest_ = false;
         if (filterBar_)
             filterBar_->restoreApplied();
+    }
+}
+void QueryWorkspace::noteChangedObjects() {
+    if (queryConnection_ &&
+        EngineAdapter::changesObjects(executedSql_, driverForConnection(*queryConnection_),
+                                      connectionSqlModes_.value(*queryConnection_)))
+        changedObjects_ = queryConnection_;
+}
+void QueryWorkspace::dropRefreshedView() {
+    if (preserveViewOnRefresh_ && viewRefreshQuery_ == query_) {
+        preserveViewOnRefresh_ = false;
+        viewRefreshQuery_.reset();
+        const bool filtered = !viewFilters_.isEmpty() || !viewSorts_.isEmpty();
+        clearViewState();
+        if (filtered)
+            showRefreshFailure(tr("The previous result view is no longer valid"));
     }
 }
 void QueryWorkspace::handleEvent(const BridgeEvent& e) {
@@ -508,6 +526,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
             inspectResultEdit();
             requestCellMetadata();
         }
+        noteChangedObjects();
         cancellationPending_ = false;
         executionFinished_ = true;
         fetching_ = false;
@@ -539,12 +558,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
     } else if (eventKind == "query_failed") {
         if (queryConnection_)
             connectionSqlModes_.remove(*queryConnection_);
-        if (preserveViewOnRefresh_ && viewRefreshQuery_ == query_) {
-            preserveViewOnRefresh_ = false;
-            viewRefreshQuery_.reset();
-            clearViewState();
-            showRefreshFailure(tr("The previous result view is no longer valid"));
-        }
+        dropRefreshedView();
         cancellationPending_ = false;
         executionFinished_ = true;
         busy_ = false;

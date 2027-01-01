@@ -113,6 +113,23 @@ class ConnectionImportTest final : public QObject {
         QTRY_VERIFY(toastMessage(&desk.window).isEmpty());
     }
 
+    void returnInThePathShowsTheConnectionsBeforeTheImport() {
+        Desk desk(path());
+        const QPointer<ConnectionImportDialog> dialog = desk.open();
+        auto* field = part<QLineEdit>(dialog, "Path");
+        QSignalSpy listed(desk.adapter, &EngineAdapter::profilesReady);
+        QTRY_VERIFY(!listed.isEmpty());
+        field->setFocus();
+        field->setText(sample("copy.json"));
+        QTest::keyClick(field, Qt::Key_Return);
+        auto* rows = part<QTableView>(dialog, "Rows");
+        QTRY_COMPARE(rows->model()->rowCount(), 3);
+        QTRY_VERIFY(rows->hasFocus());
+        QVERIFY(dialog && dialog->isVisible());
+        QCOMPARE(desk.tree->count(), 0);
+        dialog->reject();
+    }
+
     void savedConnectionsAreNotChosenAgain() {
         QVERIFY(!sample(".local/share/DBeaverData/workspace6/General/.dbeaver/data-sources.json")
                      .isEmpty());

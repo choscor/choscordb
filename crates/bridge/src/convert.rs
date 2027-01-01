@@ -112,10 +112,27 @@ fn column(c: Column) -> ffi::ColumnDto {
         nullability: c.nullable.map(i8::from).unwrap_or(-1),
     }
 }
+fn stored_page(
+    mut stored: ffi::BridgeEvent,
+    first_row: u64,
+    elapsed: Option<std::time::Duration>,
+) -> ffi::BridgeEvent {
+    (stored.has_duration, stored.duration_ms) = measured(elapsed);
+    stored.kind = "stored_page".into();
+    stored.first_row = first_row;
+    stored
+}
+fn measured(elapsed: Option<std::time::Duration>) -> (bool, u64) {
+    let milliseconds = elapsed.unwrap_or_default().as_millis();
+    (
+        elapsed.is_some(),
+        u64::try_from(milliseconds).unwrap_or(u64::MAX),
+    )
+}
 fn property(property: choscordb_driver_api::MetadataProperty) -> ffi::MetadataPropertyDto {
     ffi::MetadataPropertyDto {
+        value: choscordb_driver_api::property_display(&property).to_owned(),
         name: property.name,
-        value: property.value,
         availability: format!("{:?}", property.availability).to_lowercase(),
         reason: property.reason,
     }
@@ -1078,11 +1095,10 @@ pub fn event(
             first_row,
             page,
             lease,
+            elapsed,
         } => {
-            let mut stored = self::event(Event::Page { query, page, lease }, leases);
-            stored.kind = "stored_page".into();
-            stored.first_row = first_row;
-            return stored;
+            let shown = self::event(Event::Page { query, page, lease }, leases);
+            return stored_page(shown, first_row, elapsed);
         }
         Event::Page { query, page, lease } => {
             transfer = Some(lease);
@@ -1105,7 +1121,7 @@ pub fn event(
             summary,
         } => {
             e.id = pack(query);
-            e.duration_ms = duration.as_millis().min(u64::MAX as u128) as u64;
+            (_, e.duration_ms) = measured(Some(duration));
             e.has_transaction_state = summary.transaction_active.is_some();
             e.transaction_active = summary.transaction_active.unwrap_or_default();
             e.has_affected_rows = summary.affected_rows.is_some();

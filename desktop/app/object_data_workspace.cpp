@@ -78,7 +78,6 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
         {tr("Object data"), tr("Object data messages"), tr("No rows loaded.")}, this, toolbar_);
     auto* table = pane.grid;
     setFocusProxy(table);
-    table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     table->horizontalHeader()->setDefaultSectionSize(
         design::dimension(design::Dimension::TableColumn));
     pane.messages->setMaximumBlockCount(1000);
@@ -133,6 +132,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     auto widgets =
         pane.workspaceWidgets(run, runAll, cancel, newConnection, [] { return nullptr; }, this);
     widgets.sharedAdapter = sql_->adapter();
+    widgets.sharedSettings = sql_->querySettings();
     widgets.objectReadOnly = true;
     widgets.transactionActive = [this](quint64 connection) {
         return sql_ && sql_->activeTransaction(connection);
@@ -177,7 +177,7 @@ ObjectDataWorkspace::ObjectDataWorkspace(QueryWorkspace* sqlWorkspace, QWidget* 
     connect(cancel, &QAction::changed, cancelButton, showCancel);
     showCancel();
     connect(cancelButton, &QPushButton::clicked, cancel, &QAction::trigger);
-    followExecutionPane(result_, pane.views);
+    followExecutionPane(result_, views_ = pane.views);
     connect(result_, &QueryWorkspace::activityChanged, this, [this, cancelButton](bool busy) {
         if (sql_)
             sql_->setExternalWork(this, busy);
@@ -214,10 +214,12 @@ void ObjectDataWorkspace::openObject(quint64 connection, const QString& object,
         asOf_->hide();
     }
     history_->setVisible(history);
+    const bool sameObject = object == object_;
     connection_ = connection;
     object_ = object;
     label_ = label;
-    read(std::exchange(initialFilter_, {}));
+    const auto filter = std::exchange(initialFilter_, {});
+    read(filter, sameObject && filter.isEmpty());
 }
 bool ObjectDataWorkspace::canRead() const {
     return sql_ && sql_->navigationAllowed() && result_->navigationAllowed();
@@ -226,13 +228,23 @@ ObjectDataTime ObjectDataWorkspace::time() const {
     const auto mode = ObjectDataTime::Mode(timeMode_->currentData().toInt());
     return {mode, mode == ObjectDataTime::Mode::AsOf ? asOf_->text() : QString{}};
 }
-void ObjectDataWorkspace::read(const QString& filter, const std::function<void(bool)>& done) {
+void ObjectDataWorkspace::bindConnection() {
     result_->setDriverForConnection(connection_, sql_->driverForConnection(connection_));
     result_->setProfileForConnection(connection_, sql_->profileIdForConnection(connection_));
+}
+void ObjectDataWorkspace::resume(quint64 connection) {
+    connection_ = connection;
+    bindConnection();
+    result_->resumeStagedEdits(connection);
+    views_->setCurrentIndex(0);
+}
+void ObjectDataWorkspace::read(const QString& filter, bool keepView,
+                               const std::function<void(bool)>& done) {
+    bindConnection();
     result_->setColumnContext(
         EngineAdapter::resultColumnsContext(sql_->profileIdForConnection(connection_), object_));
-    result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), false, filter,
-                            time(), done);
+    result_->openObjectData(connection_, object_, label_, sql_->queryPreferences(), keepView,
+                            filter, time(), done);
 }
 void ObjectDataWorkspace::readSelectedTime() {
     const auto settle = [this](bool opened) {
@@ -245,11 +257,13 @@ void ObjectDataWorkspace::readSelectedTime() {
         asOf_->setVisible(time().mode == ObjectDataTime::Mode::AsOf);
     };
     if (canRead())
-        read({}, settle);
+        read({}, false, settle);
     else
         settle(false);
 }
-void ObjectDataWorkspace::invalidate(bool connectionLost) {
+void ObjectDataWorkspace::invalidate(const QString& object, bool connectionLost) {
+    if (object == object_ && result_->hasPendingEdits())
+        return;
     result_->invalidateResult(connectionLost);
 }
 void ObjectDataWorkspace::resolvePendingEdits(QueryWorkspace::EditsResolved done) {

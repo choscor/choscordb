@@ -83,6 +83,13 @@ pub fn navigator_object_visible(
 
 pub const PRIMARY_KEY_POSITION: &str = "Primary key position";
 
+pub fn property_display(property: &crate::MetadataProperty) -> &str {
+    if property.name == PRIMARY_KEY_POSITION && property.value == "0" {
+        return "";
+    }
+    &property.value
+}
+
 pub fn primary_key_column(properties: &[crate::MetadataProperty]) -> bool {
     properties.iter().any(|property| {
         property.name == PRIMARY_KEY_POSITION

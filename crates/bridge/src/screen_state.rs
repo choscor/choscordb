@@ -249,6 +249,16 @@ pub fn panel_presentation(
     }
 }
 
+pub fn start_screen(connected: bool) -> ffi::StartScreenDto {
+    let shown = panel_machine::start_screen(connected);
+    ffi::StartScreenDto {
+        message: shown.message,
+        action: shown.action.into(),
+        status: shown.status.into(),
+        new_query: shown.new_query,
+    }
+}
+
 pub fn panel_transition(
     state: ffi::PanelStateDto,
     event: ffi::PanelEventDto,
@@ -694,6 +704,7 @@ fn grid_edit_event(dto: ffi::GridEditEventDto) -> Result<GridEditEvent, String> 
         D::ApplyFailed => GridEditEvent::ApplyFailed,
         D::ApplyUnknown => GridEditEvent::ApplyUnknown,
         D::Discard => GridEditEvent::Discard,
+        D::Undo => GridEditEvent::Undo,
         D::Begin => GridEditEvent::Begin,
         D::Commit => GridEditEvent::Commit,
         D::Rollback => GridEditEvent::Rollback,
@@ -773,6 +784,32 @@ pub fn updater_presentation(state: ffi::UpdaterStateDto, detail: &str) -> ffi::P
     }
 }
 
+pub fn grid_undo_rule(applied: ffi::AppliedChangesDto) -> ffi::GridUndoRuleDto {
+    let rule = grid_edit_machine::undo_rule(grid_edit_machine::AppliedChanges {
+        shown: applied.shown,
+        connected: applied.connected,
+        busy: applied.busy,
+        staged: applied.staged,
+        transaction_active: applied.transaction_active,
+    });
+    ffi::GridUndoRuleDto {
+        offered: rule.offered,
+        refusal: rule.refusal.unwrap_or_default().to_owned(),
+    }
+}
+
+pub fn grid_applied_report(
+    undone: bool,
+    affected: &[u64],
+    undo_error: &str,
+) -> ffi::AppliedReportDto {
+    let report = grid_edit_machine::applied_report(undone, affected, undo_error);
+    ffi::AppliedReportDto {
+        title: report.title.to_owned(),
+        text: report.text,
+    }
+}
+
 pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
     use choscordb_core::grid_edit_machine::GridEditNote as Note;
     use ffi::GridEditNoteDto as Dto;
@@ -780,6 +817,9 @@ pub fn grid_edit_note(note: ffi::GridEditNoteDto) -> String {
         Dto::PlanUnfinished => Note::PlanUnfinished,
         Dto::WorkspaceClosed => Note::WorkspaceClosed,
         Dto::ReadOnly => Note::ReadOnly,
+        Dto::NeedsConnection => Note::NeedsConnection,
+        Dto::ConnectedAgain => Note::ConnectedAgain,
+        Dto::LockedCell => Note::LockedCell,
         _ => return format!("Unknown grid edit note {}.", note.repr),
     };
     grid_edit_machine::note(note).to_owned()
@@ -832,6 +872,7 @@ pub fn profile_operation_presentation(
         Dto::ConnectUnsubmitted => Operation::ConnectUnsubmitted,
         Dto::ConnectionClosed => Operation::ConnectionClosed,
         Dto::ProfileMissing => Operation::ProfileMissing,
+        Dto::Duplicated => Operation::Duplicated,
         Dto::ListRefreshFailed => Operation::ListRefreshFailed,
         Dto::FailedAfterClose => Operation::FailedAfterClose,
         _ => return invalid(format!("Unknown connection operation {}.", operation.repr)),

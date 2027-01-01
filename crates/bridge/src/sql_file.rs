@@ -3,6 +3,9 @@ use choscordb_core::{
     SqlFileMode, SqlFileRun, sql_file_failure, sql_file_progress, sql_file_result,
 };
 
+use choscordb_driver_api::readable_file_problem;
+use std::path::Path;
+
 pub fn sql_file_modes(driver: &str) -> Vec<ffi::CodeLabelDto> {
     SqlFileMode::available(sql_dialect(driver, ""))
         .map(|mode| code_label(mode.code(), mode.label()))
@@ -12,10 +15,9 @@ pub fn sql_file_modes(driver: &str) -> Vec<ffi::CodeLabelDto> {
 const NO_FILE: &str = "Choose a SQL file to run.";
 
 pub fn sql_file_path_error(path: &str) -> String {
-    if path.trim().is_empty() {
-        NO_FILE.into()
-    } else {
-        String::new()
+    match path.trim() {
+        "" => NO_FILE.into(),
+        path => readable_file_problem(Path::new(path)).unwrap_or_default(),
     }
 }
 

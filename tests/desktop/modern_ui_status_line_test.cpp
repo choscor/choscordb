@@ -470,10 +470,21 @@ void ModernUiTest::operationFailureRemainsRedAfterDisconnectCleanup() {
                 ->toPlainText()
                 .contains("[Code: 08006]"));
     QVERIFY(window.findChild<QLabel*>("executionDuration")->text().isEmpty());
-    QSignalSpy recovered(workspace, &choscordb::QueryWorkspace::connectionReady);
-    workspace->connectSqlite(":memory:");
-    QTRY_COMPARE(recovered.count(), 1);
-    QCOMPARE(
+    choscordb::SavedProfile other;
+    other.id = "other";
+    other.name = "Other";
+    other.path = ":memory:";
+    QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
+    QVERIFY(workspace->connectSavedProfile(other, {}));
+    QTRY_COMPARE(connected.count(), 1);
+    QVERIFY(footer->toolTip().contains("Failed. Reconnect, then try again."));
+    auto own = other;
+    own.id = "own";
+    own.name = "Own";
+    editor->setProfileId(own.id);
+    QVERIFY(workspace->connectSavedProfile(own, {}));
+    QTRY_COMPARE(connected.count(), 2);
+    QTRY_COMPARE(
         footer->palette().color(QPalette::Window),
         choscordb::design::secondaryBanner(choscordb::design::resolvedThemeForWidget(window).colors)
             .fill);
