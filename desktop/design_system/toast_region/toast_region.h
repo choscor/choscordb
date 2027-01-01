@@ -9,7 +9,6 @@
 #include <vector>
 class QTimer;
 class QDialog;
-class QToolButton;
 namespace choscordb::design {
 class Button;
 class Spinner;
@@ -60,6 +59,8 @@ class ToastRegion final : public QLabel {
     };
     void renderNotice(const Notice& notice);
     [[nodiscard]] Notice replacingNotice() const;
+    [[nodiscard]] bool givesWay() const;
+    [[nodiscard]] bool coveredByProblem();
     void refreshReplacingNotice();
     void display(const QString& text);
     void renderToast(const QString& title, const QString& body, ToastVariant variant,
@@ -76,6 +77,7 @@ class ToastRegion final : public QLabel {
     void startReadingTimer(int durationMs);
     void dismissNotice();
     void placeOverlay();
+    void placeActions();
     void stackOver(const QDialog* dialog);
     void openDetails();
     QPointer<QWidget> overlayHost_;
@@ -84,7 +86,7 @@ class ToastRegion final : public QLabel {
     design::Spinner* spinner_ = nullptr;
     design::Button* dismiss_ = nullptr;
     design::Button* action_ = nullptr;
-    QToolButton* details_ = nullptr;
+    design::Button* details_ = nullptr;
     QPointer<QDialog> detailsDialog_;
     QPointer<QDialog> avoidedDialog_;
     QPointer<QDialog> noticeDialog_;

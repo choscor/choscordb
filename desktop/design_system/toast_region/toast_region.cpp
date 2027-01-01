@@ -18,7 +18,6 @@
 #include <QPushButton>
 #include <QStyle>
 #include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 #include <algorithm>
@@ -37,6 +36,16 @@ QString cardContent(const QString& title, const QString& body, const QColor& tit
     return heading + QStringLiteral("<br/><span style=\"color:%1\">%2</span>")
                          .arg(description.name(), body.toHtmlEscaped());
 }
+design::Button* createCardButton(const QString& text, const char* name, QWidget* card) {
+    auto* button = new design::Button(text, card);
+    button->setObjectName(name);
+    button->setFocusPolicy(Qt::TabFocus);
+    button->setVariant(design::ButtonVariant::Outline);
+    button->setButtonSize(design::ButtonSize::Small);
+    button->installEventFilter(card);
+    button->hide();
+    return button;
+}
 }
 ToastRegion::ToastRegion(QWidget* parent)
     : QLabel(parent), timer_(new QTimer(this)), fade_(new QVariantAnimation(this)) {
@@ -45,6 +54,8 @@ ToastRegion::ToastRegion(QWidget* parent)
     setAccessibleName(tr("Notifications"));
     setTextFormat(Qt::PlainText);
     setWordWrap(true);
+    setIndent(0);
+    setAlignment(Qt::AlignLeft | Qt::AlignTop);
     icon_ = new QLabel(this);
     icon_->setObjectName("toastIcon");
     icon_->setFixedSize(design::dimension(design::Dimension::Icon),
@@ -60,22 +71,12 @@ ToastRegion::ToastRegion(QWidget* parent)
     dismiss_->installEventFilter(this);
     dismiss_->setFixedSize(dismiss_->sizeHint());
     connect(dismiss_, &QPushButton::clicked, this, &ToastRegion::dismissNotice);
-    action_ = new design::Button(QString(), this);
-    action_->setFocusPolicy(Qt::TabFocus);
-    action_->setObjectName("toastAction");
-    action_->setVariant(design::ButtonVariant::Outline);
-    action_->setButtonSize(design::ButtonSize::Small);
-    action_->installEventFilter(this);
-    action_->hide();
+    action_ = createCardButton({}, "toastAction", this);
     connect(action_, &QPushButton::clicked, this, &ToastRegion::runAction);
     applyCardMargins(0);
-    details_ = new QToolButton(this);
-    details_->setObjectName("toastDetails");
-    details_->setText(tr("Details…"));
+    details_ = createCardButton(tr("Details…"), "toastDetails", this);
     details_->setAccessibleName(tr("Read full notification details"));
-    details_->installEventFilter(this);
-    details_->hide();
-    connect(details_, &QToolButton::clicked, this, &ToastRegion::openDetails);
+    connect(details_, &QPushButton::clicked, this, &ToastRegion::openDetails);
     timer_->setSingleShot(true);
     connect(timer_, &QTimer::timeout, this, &ToastRegion::clearNotice);
     design::detail::applyPopoverShadow(this);
@@ -146,8 +147,12 @@ void ToastRegion::resizeEvent(QResizeEvent* event) {
     dismiss_->move(qMax(0, width() - dismiss_->width() - edge), edge);
     icon_->move(inset, inset + design::spacing(design::Spacing::Half));
     spinner_->move(icon_->pos());
-    details_->move(inset, qMax(0, height() - details_->height() - inset));
-    action_->move(leadingInset(), qMax(0, height() - action_->height() - inset));
+    placeActions();
+}
+void ToastRegion::placeActions() {
+    const int bottom = height() - design::spacing(design::Spacing::Four);
+    action_->move(contentsRect().left(), qMax(0, bottom - action_->height()));
+    details_->move(contentsRect().left(), qMax(0, bottom - actionSpace() - details_->height()));
 }
 void ToastRegion::attachTo(QWidget* host) {
     if (!host)
@@ -262,8 +267,7 @@ void ToastRegion::placeOverlay() {
         progress_->setGeometry(spacing, qMax(0, height() - spacing - progressHeight - detailsSpace),
                                qMax(1, this->width() - 2 * spacing), progressHeight);
     }
-    details_->move(design::spacing(design::Spacing::Four),
-                   qMax(0, height() - details_->height() - design::spacing(design::Spacing::Four)));
+    placeActions();
     QRect card(qMax(0, overlayHost_->width() - this->width() - inset),
                qMax(0, overlayHost_->height() - this->height() - inset), this->width(),
                this->height());
@@ -345,7 +349,7 @@ void ToastRegion::showToast(const QString& title, const QString& body, ToastVari
         std::any_of(queuedNotices_.begin(), queuedNotices_.end(), same))
         return;
     const bool replacingShown = currentNotice_ && currentNotice_->count > 0;
-    if (pinned_ || (currentNotice_ && !dismissing_ && !replacingShown)) {
+    if (pinned_ || (currentNotice_ && !dismissing_ && !replacingShown && !givesWay())) {
         queuedNotices_.push_back(notice);
         return;
     }
@@ -390,28 +394,38 @@ ToastRegion::Notice ToastRegion::replacingNotice() const {
     notice.count = int(replacingNotices_.size());
     return notice;
 }
+bool ToastRegion::givesWay() const {
+    return timer_->isActive() && currentNotice_ && !currentNotice_->action.run;
+}
+bool ToastRegion::coveredByProblem() {
+    const bool success = !pinned_ && currentNotice_ && !dismissing_ && !currentNotice_->progress &&
+                         currentNotice_->variant == ToastVariant::Success;
+    if (!success ||
+        (replacingNotices_.back().variant != ToastVariant::Danger && !timer_->isActive()))
+        return false;
+    if (currentNotice_->action.run)
+        queuedNotices_.push_front(*currentNotice_);
+    return true;
+}
 void ToastRegion::refreshReplacingNotice() {
     const bool showing = currentNotice_ && currentNotice_->count > 0 && !dismissing_;
     if (showing && replacingNotices_.empty()) {
         clearNotice();
         return;
     }
-    const bool failure =
-        !replacingNotices_.empty() && replacingNotices_.back().variant == ToastVariant::Danger;
-    const bool coversSuccess = failure && !pinned_ && currentNotice_ && !currentNotice_->progress &&
-                               currentNotice_->variant == ToastVariant::Success;
-    if (showing || coversSuccess ||
-        (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
-         !replacingNotices_.empty())) {
+    if (showing || (!pinned_ && (!currentNotice_ || dismissing_) && queuedNotices_.empty() &&
+                    !replacingNotices_.empty()))
         renderNotice(currentNotice_.emplace(replacingNotice()));
-    }
 }
 void ToastRegion::showReplacingToast(const QString& title, const QString& body,
                                      ToastVariant variant) {
     std::erase_if(replacingNotices_,
                   [&body](const Notice& notice) { return notice.detail == body; });
     replacingNotices_.push_back(Notice{title, body, variant, 0, false, 1});
-    refreshReplacingNotice();
+    if (coveredByProblem())
+        renderNotice(currentNotice_.emplace(replacingNotice()));
+    else
+        refreshReplacingNotice();
 }
 void ToastRegion::clearReplacingToast(const QString& body) {
     if (std::erase_if(replacingNotices_,
@@ -453,7 +467,7 @@ void ToastRegion::clearPinnedToast() {
 }
 void ToastRegion::showProgress(const QString& title, const QString& detail) {
     const Notice notice{title, detail, ToastVariant::Success, 0, true};
-    if (pinned_ || (currentNotice_ && !currentNotice_->progress && !dismissing_)) {
+    if (pinned_ || (currentNotice_ && !currentNotice_->progress && !dismissing_ && !givesWay())) {
         for (auto& pending : queuedNotices_) {
             if (pending.progress && pending.title == title) {
                 pending = notice;

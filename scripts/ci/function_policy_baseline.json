@@ -452,7 +452,7 @@
     "styleTokens lines": 90
   },
   "desktop/design_system/toast_region/toast_region.cpp": {
-    "ToastRegion::placeOverlay lines": 96
+    "ToastRegion::placeOverlay lines": 95
   },
   "desktop/design_system/tokens/tokens.cpp": {
     "designTokens lines": 107
