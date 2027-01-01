@@ -99,7 +99,10 @@ class CellEditWorkspaceTest : public QObject {
         QCOMPARE(view.model->index(added, 1).data().toString(), QString("not set"));
         QVERIFY(view.model->setData(view.model->index(added, 1), QString("3")));
         QCOMPARE(view.model->index(added, 1).data().toString(), QString("3"));
-        QVERIFY(view.model->index(added, 1).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight);
+        QVERIFY(view.model->index(added, 1)
+                    .data(Qt::TextAlignmentRole)
+                    .value<Qt::Alignment>()
+                    .testFlag(Qt::AlignRight));
     }
     void dragDropCannotNormalizeTheLiteralDraft() {
         MainWindow window;

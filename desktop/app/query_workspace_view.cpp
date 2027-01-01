@@ -393,14 +393,15 @@ void QueryWorkspace::rememberPlace() {
 void QueryWorkspace::restorePlace() {
     if (!returnTo_ || viewBusy_)
         return;
+    const auto place = *returnTo_;
     const auto page = currentPage_.value_or(0);
-    if (page < returnTo_->page && hasMore_) {
+    if (page < place.page && hasMore_) {
         fetching_ = true;
         busy_ = true;
         fetchPage(page + 1);
         return;
     }
-    const auto place = *std::exchange(returnTo_, std::nullopt);
+    returnTo_.reset();
     auto* grid = widgets_.grid;
     if (place.row >= 0 && model_->rowCount() > 0)
         grid->setCurrentIndex(model_->index(qMin(place.row, model_->rowCount() - 1),

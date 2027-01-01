@@ -598,8 +598,10 @@ QString MainWindow::newDocumentTitle() {
     return tr("Untitled query %1").arg(documentNumber_);
 }
 void MainWindow::inheritTarget(SqlEditor* editor) {
-    if (const auto chosen = chosenInSidebar()) {
-        editor->setConnectionTarget(*chosen, *workspace_->liveConnectionLabel(*chosen));
+    const auto chosen = chosenInSidebar();
+    const auto label = chosen ? workspace_->liveConnectionLabel(*chosen) : std::nullopt;
+    if (chosen && label) {
+        editor->setConnectionTarget(chosen, *label);
         editor->setProfileId(workspace_->profileIdForConnection(*chosen));
     } else if (const auto* previous = qobject_cast<SqlEditor*>(editors_->currentWidget())) {
         editor->setConnectionTarget(previous->connectionTarget(), previous->targetLabel());
