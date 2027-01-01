@@ -97,6 +97,7 @@ pub enum GridEditError {
     InvalidValue,
     MissingKey,
     NotReversible,
+    AddedValueUnknown,
 }
 
 pub(crate) const INTEGER_RANGE: &str =
@@ -134,8 +135,16 @@ impl GridEditError {
             }
             Self::NoStatements => "There are no applicable grid changes.",
             Self::DriverUnsupported => "This connection does not support result edits.",
-            Self::NotReversible => "The database cannot restore these rows exactly.",
+            Self::NotReversible | Self::AddedValueUnknown => self.undo_message(),
             Self::IntegerRange | Self::InvalidValue | Self::MissingKey => self.value_message(),
+        }
+    }
+    fn undo_message(self) -> &'static str {
+        match self {
+            Self::AddedValueUnknown => {
+                "The database filled in values of the new row. To remove the row, delete it and apply."
+            }
+            _ => "The database cannot restore these rows exactly.",
         }
     }
     fn value_message(self) -> &'static str {

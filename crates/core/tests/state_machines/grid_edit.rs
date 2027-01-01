@@ -1,6 +1,6 @@
 use choscordb_core::grid_edit_machine::{
-    AppliedChanges, EditPhase, GridEditEvent, GridEditState, TransactionPhase, change_count_text,
-    pending_changes_text, present, step, undo_rule,
+    AppliedChanges, EditPhase, GridEditEvent, GridEditState, TransactionPhase, applied_report,
+    change_count_text, pending_changes_text, present, step, undo_rule,
 };
 use choscordb_driver_api::{EDITS_NEED_NO_TRANSACTION, Tone};
 
@@ -105,6 +105,20 @@ fn the_unsaved_changes_text_gives_the_total_and_only_the_kinds_that_exist() {
     assert_eq!(change_count_text(0), "No changes yet");
     assert_eq!(change_count_text(1), "1 change");
     assert_eq!(change_count_text(4), "4 changes");
+}
+
+#[test]
+fn the_report_says_if_changes_were_applied_or_undone_and_why_undo_is_missing() {
+    let applied = applied_report(false, &[1, 1], "");
+    assert_eq!(applied.title, "Changes applied");
+    assert_eq!(applied.text, "Applied 2 changes (2 rows affected).");
+    let undone = applied_report(true, &[1], "");
+    assert_eq!(undone.title, "Changes undone");
+    assert_eq!(undone.text, "Undid 1 change (1 row affected).");
+    assert_eq!(
+        applied_report(false, &[1], "The key is unknown.").text,
+        "Applied 1 change (1 row affected). Undo is not available. The key is unknown."
+    );
 }
 
 fn every_applied_changes() -> impl Iterator<Item = AppliedChanges> {

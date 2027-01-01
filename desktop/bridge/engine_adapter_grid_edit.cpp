@@ -85,4 +85,11 @@ GridUndoRule EngineAdapter::gridUndoRule(const AppliedChanges& applied) {
                                       applied.staged, applied.transactionActive});
     return {rule.offered, fromRust(rule.refusal)};
 }
+AppliedReport EngineAdapter::appliedReport(bool undone, const BridgeEvent& applied,
+                                           const QString& undoError) {
+    const auto report = grid_applied_report(
+        undone, {applied.edit_affected_rows.data(), applied.edit_affected_rows.size()},
+        toRust(undoError));
+    return {fromRust(report.title), fromRust(report.text)};
+}
 }

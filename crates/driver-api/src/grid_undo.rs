@@ -7,15 +7,26 @@ fn unknown(column: &GridEditColumn) -> Value {
     }
 }
 
+fn database_chose(row: &GridEditRow, index: usize) -> bool {
+    row.expressions.get(index).copied().flatten().is_some()
+        || (row.inserted && !row.touched.get(index).copied().unwrap_or_default())
+}
+
+fn added_value_unknown(row: &GridEditRow, columns: &[GridEditColumn]) -> bool {
+    row.inserted
+        && columns
+            .iter()
+            .enumerate()
+            .any(|(index, column)| !column.name.is_empty() && database_chose(row, index))
+}
+
 fn stored(row: &GridEditRow, columns: &[GridEditColumn]) -> Vec<Value> {
     columns
         .iter()
         .enumerate()
         .zip(&row.current)
         .map(|((index, column), value)| {
-            let chosen = row.expressions.get(index).copied().flatten().is_some();
-            let missing = row.inserted && !row.touched.get(index).copied().unwrap_or_default();
-            if chosen || missing {
+            if database_chose(row, index) {
                 unknown(column)
             } else {
                 value.clone()
@@ -61,6 +72,12 @@ pub fn grid_undo_request<D: Clone>(
                 || (!row.inserted && !row.deleted && row.touched.contains(&true))
         })
         .collect();
+    if changed
+        .iter()
+        .any(|row| added_value_unknown(row, &request.columns))
+    {
+        return Err(GridEditError::AddedValueUnknown);
+    }
     let restores = changed.iter().any(|row| row.deleted);
     let partial = !request.object_read_only
         || request

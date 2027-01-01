@@ -2,6 +2,7 @@
 #include "app/query_workspace_p.h"
 #include "bridge/engine_adapter.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "design_system/toast_region/toast_region.h"
 #include "widgets/sql_review_dialog/sql_review_dialog.h"
 #include <QFutureWatcher>
 #include <QPointer>
@@ -214,8 +215,8 @@ void QueryWorkspace::undoAppliedEdits() {
         stepGridEdit(GridEditEvent::Discard);
         return finishGridEdit(false);
     }
-    applyReviewedEdits(std::make_shared<AppliedEdits>(
-        AppliedEdits{edits->undo, edits->change, edits->connection, edits->revision}));
+    applyReviewedEdits(std::make_shared<AppliedEdits>(AppliedEdits{
+        edits->undo, edits->change, edits->connection, edits->revision, !edits->undone}));
 }
 void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edits) {
     if (!stepGridEdit(GridEditEvent::Apply))
@@ -224,6 +225,8 @@ void QueryWorkspace::applyReviewedEdits(const std::shared_ptr<AppliedEdits>& edi
     editApplied_ = false;
     applyingEdits_ = edits;
     appliedEdits_.reset();
+    if (auto* toast = windowToast(widgets_.dialogParent))
+        toast->withdrawToast(appliedReport_.title, appliedReport_.text);
     updateActions();
     const auto refused =
         adapter_ ? adapter_->applyReviewedEdits(edits->change, edits->connection, edits->revision,

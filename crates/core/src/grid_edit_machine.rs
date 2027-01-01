@@ -235,6 +235,30 @@ pub fn undo_rule(applied: AppliedChanges) -> UndoRule {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppliedReport {
+    pub title: &'static str,
+    pub text: String,
+}
+
+pub fn applied_report(undone: bool, affected: &[u64], undo_error: &str) -> AppliedReport {
+    let (title, verb) = if undone {
+        ("Changes undone", "Undid")
+    } else {
+        ("Changes applied", "Applied")
+    };
+    let rows = affected.iter().copied().fold(0, u64::saturating_add);
+    let mut text = format!(
+        "{verb} {} ({} affected).",
+        change_count_text(affected.len() as u64),
+        counted(rows as usize, "row")
+    );
+    if !undo_error.is_empty() {
+        text.push_str(&format!(" Undo is not available. {undo_error}"));
+    }
+    AppliedReport { title, text }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridEditNote {
     PlanUnfinished,

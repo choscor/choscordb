@@ -304,6 +304,7 @@ class QueryWorkspace final : public QObject {
     struct AppliedEdits {
         GridEditReview change, undo;
         quint64 connection = 0, revision = 0;
+        bool undone = false;
     };
     void declineGridEdit();
     void confirmReviewedEdits(const std::shared_ptr<AppliedEdits>& edits,
@@ -422,7 +423,7 @@ class QueryWorkspace final : public QObject {
     void handleCopyEvent(const BridgeEvent& event);
     void failCopy(const QString& error);
     void settleGridEdit(const BridgeEvent& e, bool applied);
-    ToastAction offerEditUndo();
+    void reportAppliedEdits(const BridgeEvent& e);
     void handleEvent(const BridgeEvent& event);
     void takeCellMetadata(const BridgeEvent& event, bool loaded);
     void showPage(const BridgeEvent& page, ResultTableModel::PreparedPage prepared);
@@ -572,6 +573,7 @@ class QueryWorkspace final : public QObject {
     bool editabilityPlanning_ = false, editApplied_ = false;
     EditsResolved editDone_;
     std::shared_ptr<AppliedEdits> applyingEdits_, appliedEdits_;
+    AppliedReport appliedReport_;
     GridEditState gridEdit_;
     bool exporting_ = false;
     std::optional<quint64> query_;

@@ -15,7 +15,6 @@
 #include <QTableView>
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
-#include <numeric>
 #include <string_view>
 #include <utility>
 namespace choscordb {
@@ -190,24 +189,19 @@ void QueryWorkspace::takeCellMetadata(const BridgeEvent& e, bool loaded) {
     }
     updateActions();
 }
-namespace {
-QString appliedChangesText(const BridgeEvent& e) {
-    const auto rows =
-        std::accumulate(e.edit_affected_rows.begin(), e.edit_affected_rows.end(), quint64{0});
-    return QueryWorkspace::tr("Applied %1 (%2).")
-        .arg(EngineAdapter::changeCountText(e.edit_affected_rows.size()), affectedRowsText(rows));
-}
-}
 
-ToastAction QueryWorkspace::offerEditUndo() {
+void QueryWorkspace::reportAppliedEdits(const BridgeEvent& e) {
     const auto edits = std::exchange(applyingEdits_, {});
+    appliedReport_ = EngineAdapter::appliedReport(edits && edits->undone, e,
+                                                  edits ? edits->undo.error : QString());
     if (!edits || !edits->undo.error.isEmpty())
-        return {};
+        return reportDone(appliedReport_.title, appliedReport_.text);
     appliedEdits_ = edits;
-    return {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
-                if (self && self->appliedEdits_ == edits)
-                    self->undoAppliedEdits();
-            }};
+    reportDone(appliedReport_.title, appliedReport_.text,
+               {tr("Undo"), [self = QPointer<QueryWorkspace>(this), edits] {
+                    if (self && self->appliedEdits_ == edits)
+                        self->undoAppliedEdits();
+                }});
 }
 void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
     editApplied_ = applied;
@@ -221,7 +215,7 @@ void QueryWorkspace::settleGridEdit(const BridgeEvent& e, bool applied) {
     if (editApplied_) {
         rememberPlace();
         model_->clearAppliedEdits();
-        reportDone(tr("Changes applied"), appliedChangesText(e), offerEditUndo());
+        reportAppliedEdits(e);
         preserveViewOnRefresh_ = true;
         if (widgets_.objectReadOnly && queryConnection_)
             openObjectData(*queryConnection_, objectId_, resultOrigin_,
