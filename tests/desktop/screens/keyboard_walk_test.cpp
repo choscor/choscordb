@@ -11,8 +11,10 @@ class KeyboardWalkTest final : public QObject {
   private slots:
     void mainScreensAreNamedAndReachable_data() { addRows(choscordb::test::mainScreens()); }
     void mainScreensAreNamedAndReachable() { walk(); }
-    void dialogsAreNamedAndReachable_data() { addRows(choscordb::test::dialogScreens()); }
-    void dialogsAreNamedAndReachable() { walk(); }
+    void firstDialogsAreNamedAndReachable_data() { addRows(choscordb::test::firstDialogScreens()); }
+    void firstDialogsAreNamedAndReachable() { walk(); }
+    void lastDialogsAreNamedAndReachable_data() { addRows(choscordb::test::lastDialogScreens()); }
+    void lastDialogsAreNamedAndReachable() { walk(); }
 
   private:
     static void pressEscape(choscordb::test::ScreenStage& stage) {

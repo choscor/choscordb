@@ -11,10 +11,14 @@ class ScreenPicturesTest final : public QObject {
     void lightMainScreensMatch() { compare("light"); }
     void darkMainScreensMatch_data() { addRows(choscordb::test::mainScreens()); }
     void darkMainScreensMatch() { compare("dark"); }
-    void lightDialogsMatch_data() { addRows(choscordb::test::dialogScreens()); }
-    void lightDialogsMatch() { compare("light"); }
-    void darkDialogsMatch_data() { addRows(choscordb::test::dialogScreens()); }
-    void darkDialogsMatch() { compare("dark"); }
+    void lightFirstDialogsMatch_data() { addRows(choscordb::test::firstDialogScreens()); }
+    void lightFirstDialogsMatch() { compare("light"); }
+    void lightLastDialogsMatch_data() { addRows(choscordb::test::lastDialogScreens()); }
+    void lightLastDialogsMatch() { compare("light"); }
+    void darkFirstDialogsMatch_data() { addRows(choscordb::test::firstDialogScreens()); }
+    void darkFirstDialogsMatch() { compare("dark"); }
+    void darkLastDialogsMatch_data() { addRows(choscordb::test::lastDialogScreens()); }
+    void darkLastDialogsMatch() { compare("dark"); }
     void everyApprovedPictureHasAScreen() {
         QStringList expected;
         for (const auto& screen : choscordb::test::allScreens())

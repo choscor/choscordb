@@ -11,5 +11,7 @@ struct Screen {
 
 [[nodiscard]] const QList<Screen>& mainScreens();
 [[nodiscard]] const QList<Screen>& dialogScreens();
+[[nodiscard]] QList<Screen> firstDialogScreens();
+[[nodiscard]] QList<Screen> lastDialogScreens();
 [[nodiscard]] QList<Screen> allScreens();
 }
