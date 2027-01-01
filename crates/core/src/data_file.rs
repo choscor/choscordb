@@ -36,6 +36,11 @@ pub fn data_file_profile(path: &str) -> Result<ConnectionProfile> {
             data_file_patterns().join(", ")
         )));
     }
+    if std::fs::metadata(file).is_ok_and(|found| found.len() == 0) {
+        return Err(unusable(
+            "The file is empty. Choose a file with rows.".into(),
+        ));
+    }
     Ok(ConnectionProfile {
         id: profile_id(path),
         name: file_name(file),
@@ -87,6 +92,18 @@ mod tests {
             Some("sales 2026.csv")
         );
         profile.validate().unwrap();
+    }
+
+    #[test]
+    fn an_empty_file_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("empty.csv");
+        std::fs::write(&file, "").unwrap();
+        let refused = data_file_profile(file.to_str().unwrap()).unwrap_err();
+        assert_eq!(
+            refused.message,
+            "The file is empty. Choose a file with rows."
+        );
     }
 
     #[test]

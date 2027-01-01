@@ -792,6 +792,15 @@ SqlTextEdit EngineAdapter::toggleSqlComment(const QString& sql, quint64 start, q
     const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8();
     return textEdit(sql_toggle_comment(utf8View(bytes), start, end, block, utf8View(driverBytes)));
 }
+bool EngineAdapter::changesObjects(const QString& sql, const QString& driver,
+                                   const QString& sqlMode) {
+    const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8(), modeBytes = sqlMode.toUtf8();
+    return sql_changes_objects(utf8View(bytes), utf8View(driverBytes), utf8View(modeBytes));
+}
+QString EngineAdapter::passwordPrompt(const QString& serverMessage) {
+    const auto bytes = serverMessage.toUtf8();
+    return fromRust(password_prompt(utf8View(bytes)));
+}
 SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, quint64 start,
                                            quint64 end, RunScope scope, const QString& driver,
                                            const QString& sqlMode) {
@@ -806,11 +815,13 @@ SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, q
             range.end,        range.confirmation_required,
             range.reads_only, fromRust(range.unknown_word)};
 }
-SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& range) {
+SqlGate EngineAdapter::executionGate(const QString& safety, const SqlSelection& range,
+                                     const QString& connection) {
     const auto word = range.unknownWord.toUtf8();
+    const auto name = connection.toUtf8();
     const auto bytes = safety.toUtf8();
-    return gateFrom(
-        sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation, utf8View(word)));
+    return gateFrom(sql_execution_gate(utf8View(bytes), range.readsOnly, range.confirmation,
+                                       utf8View(word), utf8View(name)));
 }
 SqlGate EngineAdapter::jobGate(const QString& safety, GatedJob job) {
     const auto bytes = safety.toUtf8();

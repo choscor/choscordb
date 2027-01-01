@@ -436,7 +436,7 @@ void ModernUiTest::quickSearchHistoryContextNamesTheConnectionLikeTheSidebar() {
     input->clear();
     input->setText("named_history_marker");
     QTRY_COMPARE(overlay->results().size(), 1);
-    QVERIFY2(overlay->results().first().context.startsWith(profileId + QStringLiteral(" · ")),
+    QVERIFY2(overlay->results().first().context.startsWith("Saved connection · "),
              qPrintable(overlay->results().first().context));
 }
 

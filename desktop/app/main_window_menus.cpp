@@ -98,7 +98,18 @@ SqlEditor* MainWindow::currentEditor() const {
 ObjectExplorer* MainWindow::currentObject() const {
     return documentTabShown() ? qobject_cast<ObjectExplorer*>(editors_->currentWidget()) : nullptr;
 }
+std::optional<quint64> MainWindow::chosenInSidebar() const {
+    return chosenArea_ != editors_ && browsingConnection_ &&
+                   workspace_->liveConnectionLabel(*browsingConnection_)
+               ? browsingConnection_
+               : std::nullopt;
+}
 std::optional<quint64> MainWindow::currentConnection() const {
+    if (const auto chosen = chosenInSidebar())
+        return chosen;
+    return tabConnection();
+}
+std::optional<quint64> MainWindow::tabConnection() const {
     std::optional<quint64> connection;
     if (const auto* editor = currentEditor())
         connection = editor->connectionTarget();

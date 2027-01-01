@@ -136,6 +136,7 @@ pub enum ProfileOperation {
     Connecting,
     Listed,
     Saved,
+    Duplicated,
     Deleted,
     Connected,
     Failed,
@@ -156,6 +157,9 @@ pub fn present_operation(operation: ProfileOperation, detail: &str) -> Presentat
         O::Connecting => Presentation::busy("Connecting…"),
         O::Listed => Presentation::idle(""),
         O::Saved => finished("Connection saved", detail),
+        O::Duplicated => {
+            Presentation::idle(format!("Save this copy to keep it. {}", detail.trim()).trim_end())
+        }
         O::Deleted => finished("Connection deleted", detail),
         O::Connected => finished("Connected", ""),
         O::Failed => Presentation::idle(detail.trim()).with_tone(Tone::Error),

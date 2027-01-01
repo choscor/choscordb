@@ -217,7 +217,8 @@ fn the_engine_runs_a_file_in_each_mode() {
     let event = run(&mut engine, SqlFileMode::StopOnError);
     assert!(
         matches!(&event, Event::SqlFileFailed { statements: 1, error, .. }
-            if error.message.starts_with("Line 2: ")),
+            if error.message.starts_with("Line 2: ")
+                && error.message.ends_with("so remove them from the file.")),
         "{event:?}"
     );
     assert_eq!(count(&database), 1);
@@ -240,7 +241,8 @@ fn the_engine_runs_a_file_in_each_mode() {
     let event = run(&mut engine, SqlFileMode::StopOnError);
     assert!(
         matches!(&event, Event::SqlFileFailed { statements: 0, error, .. }
-            if error.message.starts_with("The SQL file cannot be read: ")),
+            if error.message.starts_with("The SQL file cannot be read. ")
+                && !error.message.contains("os error")),
         "{event:?}"
     );
 }

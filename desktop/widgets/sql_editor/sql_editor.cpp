@@ -260,7 +260,7 @@ void SqlEditor::applyPalette() {
     lexer()->setColor(foreground, -1);
     const auto colors = design::resolvedThemeForWidget(*this).colors;
     const auto readable = [&](const QColor& color) {
-        return design::contrastRatio(color, base) >= 4.5 ? color : foreground;
+        return design::readableColor(color, base, foreground);
     };
     const auto styles = codeStyles(*lexer());
     for (const auto& [list, color] : {std::pair{styles.keywords, colors.codeKeyword},

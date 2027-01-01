@@ -115,15 +115,17 @@ void QueryWorkspace::forgetConnection(quint64 connection) {
     disconnecting_.remove(connection);
 }
 QString QueryWorkspace::endConnectionAttempt(quint64 connection) {
-    const auto name = pendingConnections_.take(connection);
+    abandonConnectionAttempt(connection);
+    return pendingConnections_.take(connection);
+}
+void QueryWorkspace::abandonConnectionAttempt(quint64 connection) {
     const auto editor = connectionAttemptEditors_.take(connection);
     const auto previous = connectionAttemptStatus_.take(connection);
-    if (!name.isEmpty() && editor) {
-        editor->setProperty("resultStatus", previous);
-        if (editor == widgets_.currentEditor())
-            documentChanged();
-    }
-    return name;
+    if (!editor)
+        return;
+    editor->setProperty("resultStatus", previous);
+    if (editor == widgets_.currentEditor())
+        documentChanged();
 }
 void QueryWorkspace::presentLoadedResult(const QString& detail, bool hasResultPage, quint64 rows) {
     QStringList rowMetric;

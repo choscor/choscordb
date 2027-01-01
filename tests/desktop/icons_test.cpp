@@ -180,6 +180,18 @@ class IconsTest final : public QObject {
         }
     }
 
+    static qreal brightness(const QImage& image) {
+        qreal sum = 0;
+        int opaque = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (const auto pixel = image.pixelColor(x, y); pixel.alpha() > 200) {
+                    sum += pixel.lightnessF();
+                    ++opaque;
+                }
+        return opaque ? sum / opaque : 0;
+    }
+
     void brandLogosKeepTheirColorsAndSquareViewBoxesAcrossThemes() {
         using namespace choscordb::design;
         for (const auto role :
@@ -192,7 +204,10 @@ class IconsTest final : public QObject {
             const auto dark = themedIcon(role, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
             QCOMPARE(light.devicePixelRatio(), 2.0);
             QCOMPARE(light.size(), QSize(64, 64));
-            QCOMPARE(light.toImage(), dark.toImage());
+            const bool dimOnDark = role == Icon::MySQL || role == Icon::MariaDB;
+            QCOMPARE(light.toImage() == dark.toImage(), !dimOnDark);
+            if (dimOnDark)
+                QVERIFY(brightness(dark.toImage()) > brightness(light.toImage()));
             QFile source(iconResourcePath(role));
             QVERIFY(source.open(QIODevice::ReadOnly));
             const auto viewBox = QSvgRenderer(source.readAll()).viewBoxF();
@@ -223,7 +238,7 @@ class IconsTest final : public QObject {
         QCOMPARE(driverIcon("mysql"), Icon::MySQL);
         QCOMPARE(iconResourcePath(Icon::MySQL), QString(":/icons/mysql.svg"));
         const auto image =
-            themedIcon(Icon::MySQL, Qt::white, 32).pixmap(QSize(32, 32), 2.0).toImage();
+            themedIcon(Icon::MySQL, Qt::black, 32).pixmap(QSize(32, 32), 2.0).toImage();
         int dolphinBlue = 0;
         for (int y = 0; y < image.height(); ++y)
             for (int x = 0; x < image.width(); ++x) {
@@ -257,20 +272,20 @@ class IconsTest final : public QObject {
         QCOMPARE(driverIcon("mariadb"), Icon::MariaDB);
         QCOMPARE(iconResourcePath(Icon::MariaDB), QString(":/icons/mariadb.svg"));
         QVERIFY(choscordb::test::iconResourceDecodes(Icon::MariaDB));
-        const auto light = themedIcon(Icon::MariaDB, Qt::black, 32).pixmap(QSize(32, 32), 2.0);
-        const auto dark = themedIcon(Icon::MariaDB, Qt::white, 32).pixmap(QSize(32, 32), 2.0);
-        QCOMPARE(light.toImage(), dark.toImage());
-        const auto image = light.toImage();
-        bool brown = false;
-        for (int y = 0; y < image.height(); ++y)
-            for (int x = 0; x < image.width(); ++x) {
-                const auto pixel = image.pixelColor(x, y);
-                brown |= pixel.alpha() > 200 && qAbs(pixel.red() - 0xc0) < 12 &&
-                         qAbs(pixel.green() - 0x76) < 12 && qAbs(pixel.blue() - 0x5a) < 12;
-            }
-        QVERIFY2(brown, "The MariaDB seal keeps its brand brown");
-        QVERIFY(image !=
-                themedIcon(Icon::MySQL, Qt::black, 32).pixmap(QSize(32, 32), 2.0).toImage());
+        for (const auto text : {Qt::black, Qt::white}) {
+            const auto image =
+                themedIcon(Icon::MariaDB, text, 32).pixmap(QSize(32, 32), 2.0).toImage();
+            bool brown = false;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const auto pixel = image.pixelColor(x, y);
+                    brown |= pixel.alpha() > 200 && qAbs(pixel.red() - 0xc0) < 12 &&
+                             qAbs(pixel.green() - 0x76) < 12 && qAbs(pixel.blue() - 0x5a) < 12;
+                }
+            QVERIFY2(brown, "The MariaDB seal keeps its brand brown");
+            QVERIFY(image !=
+                    themedIcon(Icon::MySQL, text, 32).pixmap(QSize(32, 32), 2.0).toImage());
+        }
     }
 
     void oracleUsesTheRedMarkAcrossThemes() {

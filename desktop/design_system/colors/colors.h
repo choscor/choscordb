@@ -70,6 +70,8 @@ struct EmphasisFill final {
 };
 
 [[nodiscard]] double contrastRatio(const QColor& foreground, const QColor& background);
+[[nodiscard]] QColor readableColor(const QColor& color, const QColor& background,
+                                   const QColor& fallback);
 [[nodiscard]] QColor composite(const QColor& top, const QColor& bottom);
 [[nodiscard]] Colors resolveColors(ResolvedAppearance appearance);
 [[nodiscard]] Colors resolveForcedContrastColors(const QPalette& palette);

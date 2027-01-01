@@ -91,7 +91,10 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
     showInternalFaults();
     new AssistantQuestions(this, workspace_->adapter());
     connectLifecycle(ui, storagePath);
+    if (recovery_)
+        recovery_->start();
     connectNavigator(ui);
+    followChosenArea();
     connectDataFiles();
     connectDatabaseJobs();
     initializePins(ui);
@@ -153,12 +156,32 @@ void MainWindow::closeDocument(QWidget* document) {
         return;
     if (!allowDocumentChange())
         return;
+    const bool focused = focusWidget() && document->isAncestorOf(focusWidget());
     editors_->removeTab(editors_->indexOf(document));
     document->deleteLater();
     if (!editors_->count())
         showScreen(Screen::Start);
+    if (focused)
+        (editors_->count() ? editors_->currentWidget() : screens_->currentWidget())->setFocus();
     if (recovery_)
         recovery_->changed();
+}
+void MainWindow::showPendingChanges(ObjectExplorer* explorer) {
+    if (explorer->hasPendingChanges())
+        editors_->setCurrentWidget(explorer);
+}
+void MainWindow::requestDocumentClose(int index) {
+    if (!allowDocumentChange())
+        return;
+    auto* closing = editors_->widget(index);
+    if (auto* object = qobject_cast<ObjectExplorer*>(closing)) {
+        showPendingChanges(object);
+        object->resolvePendingChanges([this, tab = QPointer<QWidget>(closing)](bool resolved) {
+            if (resolved && tab)
+                closeDocument(tab);
+        });
+    } else
+        closeDocument(closing);
 }
 bool MainWindow::resolveObjectChanges() {
     struct Outcome {
@@ -169,6 +192,7 @@ bool MainWindow::resolveObjectChanges() {
         auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
         if (!object)
             continue;
+        showPendingChanges(object);
         const auto outcome = std::make_shared<Outcome>();
         object->resolvePendingChanges([this, outcome](bool resolved) {
             outcome->resolved = resolved;
@@ -366,15 +390,14 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
     connect(objectData->results(), &QueryWorkspace::gridShortcutsChanged, structure,
             syncStructureShortcuts);
     connect(explorer, &ObjectExplorer::structureChanged, this,
-            [this](quint64 connection, const QString& objectId) {
-                refreshNavigatorAfterChange(connection, objectId);
-            });
+            &MainWindow::refreshNavigatorAfterChange);
     connect(explorer, &ObjectExplorer::relatedTableActivated, this,
             [this](quint64 connection, const QString& objectId, const QString& label) {
                 openObjectTab(connection, objectId, label, QStringLiteral("table"), {});
             });
-    connect(explorer, &ObjectExplorer::objectChanged, objectData,
-            [explorer, objectData] { objectData->invalidate(explorer->needsConnection()); });
+    connect(explorer, &ObjectExplorer::objectChanged, objectData, [explorer, objectData] {
+        objectData->invalidate(explorer->objectId(), explorer->needsConnection());
+    });
     connect(explorer, &ObjectExplorer::paneChanged, this, [this](int) {
         if (recovery_)
             recovery_->changed();
@@ -574,6 +597,29 @@ QString MainWindow::newDocumentTitle() {
     documentNumber_ = nextDocumentNumber();
     return tr("Untitled query %1").arg(documentNumber_);
 }
+void MainWindow::inheritTarget(SqlEditor* editor) {
+    if (const auto chosen = chosenInSidebar()) {
+        editor->setConnectionTarget(*chosen, *workspace_->liveConnectionLabel(*chosen));
+        editor->setProfileId(workspace_->profileIdForConnection(*chosen));
+    } else if (const auto* previous = qobject_cast<SqlEditor*>(editors_->currentWidget())) {
+        editor->setConnectionTarget(previous->connectionTarget(), previous->targetLabel());
+        editor->setProfileId(previous->property("profileId").toString());
+    } else if (const auto* object = qobject_cast<ObjectExplorer*>(editors_->currentWidget())) {
+        const auto id = object->property("objectConnection").toULongLong();
+        if (const auto label = workspace_->liveConnectionLabel(id)) {
+            editor->setConnectionTarget(id, *label);
+            editor->setProfileId(workspace_->profileIdForConnection(id));
+        }
+    } else {
+        auto target = browsingConnection_.value_or(0);
+        if (!browsingConnection_ && workspace_->liveConnections().size() == 1)
+            target = workspace_->liveConnections().constFirst().id;
+        if (const auto label = workspace_->liveConnectionLabel(target)) {
+            editor->setConnectionTarget(target, *label);
+            editor->setProfileId(workspace_->profileIdForConnection(target));
+        }
+    }
+}
 SqlEditor* MainWindow::addEditor() {
     if (!allowDocumentChange())
         return nullptr;
@@ -585,26 +631,8 @@ SqlEditor* MainWindow::addEditor() {
     connect(editor, &SqlEditor::textChanged, this, &MainWindow::refreshQuickSearchIfOpen);
     const auto title = newDocumentTitle();
     editor->setProperty("documentTitle", title);
-    if (workspace_) {
-        if (const auto* previous = qobject_cast<SqlEditor*>(editors_->currentWidget())) {
-            editor->setConnectionTarget(previous->connectionTarget(), previous->targetLabel());
-            editor->setProfileId(previous->property("profileId").toString());
-        } else if (const auto* object = qobject_cast<ObjectExplorer*>(editors_->currentWidget())) {
-            const auto id = object->property("objectConnection").toULongLong();
-            if (const auto label = workspace_->liveConnectionLabel(id)) {
-                editor->setConnectionTarget(id, *label);
-                editor->setProfileId(workspace_->profileIdForConnection(id));
-            }
-        } else {
-            auto target = browsingConnection_.value_or(0);
-            if (!browsingConnection_ && workspace_->liveConnections().size() == 1)
-                target = workspace_->liveConnections().constFirst().id;
-            if (const auto label = workspace_->liveConnectionLabel(target)) {
-                editor->setConnectionTarget(target, *label);
-                editor->setProfileId(workspace_->profileIdForConnection(target));
-            }
-        }
-    }
+    if (workspace_)
+        inheritTarget(editor);
     const int index = editors_->addTab(
         editor,
         design::themedIcon(design::Icon::Code, theme_->resolvedTheme().colors.textSubtle,

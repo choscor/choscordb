@@ -99,6 +99,15 @@ class SelectedConnectionProxy final : public QSortFilterProxyModel {
     TextFilter filter_;
 };
 }
+void NavigatorController::followTree() {
+    model_->setOpenResolver([this](const QModelIndex& source) {
+        return tree_->isExpanded(proxy_->mapFromSource(source));
+    });
+    connect(filter_, &FilterField::filterChanged, this, [this](const QString& query) {
+        static_cast<SelectedConnectionProxy*>(proxy_)->setText(query);
+        restartSearch();
+    });
+}
 NavigatorController::NavigatorController(EngineAdapter* engine, QTreeView* tree,
                                          FilterField* filter)
     : QObject(tree), model_(new NavigatorModel(this)), tree_(tree),
@@ -107,10 +116,7 @@ NavigatorController::NavigatorController(EngineAdapter* engine, QTreeView* tree,
     proxy->setSourceModel(model_);
     proxy->setRecursiveFilteringEnabled(true);
     tree->setModel(proxy);
-    connect(filter, &FilterField::filterChanged, this, [this](const QString& query) {
-        static_cast<SelectedConnectionProxy*>(proxy_)->setText(query);
-        restartSearch();
-    });
+    followTree();
     const auto restartLater = coalescedCall(this, [this] {
         const auto generation = searchGeneration_;
         QTimer::singleShot(0, this, [this, generation] { advanceSearch(generation); });
@@ -275,7 +281,9 @@ bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
     return true;
 }
 void NavigatorController::refreshCurrent() {
-    const auto source = proxy_->mapToSource(tree_->currentIndex());
+    auto source = proxy_->mapToSource(tree_->currentIndex());
+    while (source.parent().isValid())
+        source = source.parent();
     if (source.isValid())
         userLoad(source, &NavigatorModel::refresh);
 }
@@ -838,7 +846,13 @@ void NavigatorController::setVisibleConnections(const QList<quint64>& orderedIds
     auto* selected = static_cast<SelectedConnectionProxy*>(proxy_);
     if (selected->visible() == uniqueIds)
         return;
+    const auto shownBefore = selected->visible();
     selected->setVisible(uniqueIds);
+    for (int row = 0; row < proxy_->rowCount(); ++row) {
+        const auto root = proxy_->index(row, 0);
+        if (!shownBefore.contains(root.data(NavigatorModel::ConnectionRole).toULongLong()))
+            tree_->scrollTo(root);
+    }
     if (quickObjectSearch_ || !quickObjectResults_.isEmpty())
         cancelQuickObjectSearch();
     emit selectedConnectionsChanged();

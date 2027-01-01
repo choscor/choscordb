@@ -350,6 +350,7 @@ void ModernUiTest::emptyStatesUseOneTextWithOneLineBreak() {
     auto* start = window.findChild<QWidget*>("startScreen");
     auto* startHint = start->findChild<QLabel*>("startHint");
     QVERIFY(startHint);
+    QVERIFY(startHint->isVisibleTo(&window));
     QCOMPARE(startHint->text(), QString("Welcome to ChoscorDB\nSelect a connection in the sidebar, "
                                         "create a new one or drop a CSV or Parquet file here."));
     int startMessageLabels = 0;

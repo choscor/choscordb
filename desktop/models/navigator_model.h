@@ -86,6 +86,7 @@ class NavigatorModel final : public QAbstractItemModel {
                        const QString& qualifiedName, const QString& parentObjectId,
                        const QString& relationSubtype = {}, bool requireBrowsable = false) const;
     void setDriverResolver(std::function<QString(quint64)> resolver);
+    void setOpenResolver(std::function<bool(const QModelIndex&)> resolver);
     void setShowSystemSchemas(bool show);
     bool showSystemSchemas() const { return showSystemSchemas_; }
     bool canShowUnverifiedObject(quint64 connection, const QString& qualifiedName = {}) const;
@@ -113,9 +114,14 @@ class NavigatorModel final : public QAbstractItemModel {
     bool hiddenBySystemSchema(const Node* node) const;
     static void describeForCompletion(const Node* node, CompletionSnapshot& snapshot);
     void clearChildren(Node* node);
+    void dropPlaceholder(Node* node);
+    void keepOpenChildren(Node* node);
+    static void forgetAnswer(Node* node);
+    void refreshNextOpen(quint64 connection);
     void request(Node* node, bool fresh);
     bool insertChildren(Node* node, std::vector<NavigatorObject> children, bool hasMore,
                         quint64 nextOffset, bool cached);
+    std::unique_ptr<Node> makeContinuation(Node* value) const;
     std::unique_ptr<Node> makeChild(Node* parent, NavigatorObject object) const;
     bool reconcileSaved(Node* node, std::vector<NavigatorObject>& children);
     void setStatus(Node* node, RowStatusCause cause, const QString& detail = {});
@@ -125,6 +131,8 @@ class NavigatorModel final : public QAbstractItemModel {
     QHash<quint64, QMultiHash<QString, Node*>> nodesById_;
     mutable QHash<QString, bool> unverifiedVisibleByDriver_;
     std::function<QString(quint64)> driverResolver_;
+    std::function<bool(const QModelIndex&)> openResolver_;
+    QHash<quint64, QStringList> openToRefresh_;
     bool showSystemSchemas_ = false;
     quint64 nextToken_ = 0;
 };

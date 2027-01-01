@@ -118,7 +118,7 @@ returns_the_fault!(error:
     UpdateInstallDto, UpdateFlowStepDto, ValueChunkStepDto, ValueCollectionStepDto,
 );
 returns_the_fault!(unavailable: BackupFormDto);
-returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto);
+returns_the_fault!(message: ObjectLookupStepDto, GraphReportDto, QuickHistoryStepDto, StartScreenDto);
 returns_the_fault!(reason: GridEditabilityDto);
 
 reports_the_fault!(

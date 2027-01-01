@@ -104,6 +104,10 @@ Colors resolveColors(ResolvedAppearance appearance) {
     };
 }
 
+QColor readableColor(const QColor& color, const QColor& background, const QColor& fallback) {
+    return contrastRatio(color, background) >= 4.5 ? color : fallback;
+}
+
 Colors resolveForcedContrastColors(const QPalette& palette) {
     const QColor canvas = paletteColor(palette, QPalette::Window, QColor("#000000"));
     const QColor surface = paletteColor(palette, QPalette::Base, canvas);

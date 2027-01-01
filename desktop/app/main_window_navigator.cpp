@@ -23,6 +23,7 @@
 #include "widgets/table_import_dialog/table_import_dialog.h"
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QApplication>
 #include <QDockWidget>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -63,6 +64,8 @@ void MainWindow::openTableImport(quint64 connection, TableImportRequest request,
     auto* dialog = new TableImportDialog(workspace_->adapter(), connection, request,
                                          EngineAdapter::objectDisplayName(targetName), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &TableImportDialog::imported, this,
+            [this, targetName](quint64 imported) { reloadObjectTabs(imported, targetName); });
     if (!refreshObjectId.isEmpty())
         connect(dialog, &TableImportDialog::imported, this,
                 [this, refreshObjectId](quint64 imported) {
@@ -71,6 +74,17 @@ void MainWindow::openTableImport(quint64 connection, TableImportRequest request,
     dialog->open();
 }
 
+void MainWindow::followChosenArea() {
+    connect(workspace_, &QueryWorkspace::documentTargetChanged, this, [this] { showStart_(); });
+    connect(workspace_, &QueryWorkspace::connectionReady, this, [this] { showStart_(); });
+    connect(this, &MainWindow::browsingConnectionChanged, this,
+            [this] { chosenArea_ = savedConnectionsList_; });
+    connect(editors_, &QTabWidget::currentChanged, this, [this] { chosenArea_ = editors_; });
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
+        if (now && editors_->isAncestorOf(now))
+            chosenArea_ = editors_;
+    });
+}
 void MainWindow::connectNavigator(const Ui& ui) {
     const auto newConnection = ui.newConnection;
     const auto refreshNavigator = ui.refreshNavigator;
@@ -419,12 +433,10 @@ void MainWindow::searchData(quint64 connection, const QList<DataSearchPathStep>&
     dataSearch_->showScopes(EngineAdapter::dataSearchScopes(path));
 }
 void MainWindow::connectDatabaseJobs() {
-    connect(workspace_, &QueryWorkspace::databaseRestored, this,
+    connect(workspace_, &QueryWorkspace::objectsChanged, this,
             [this](quint64 connection) { refreshNavigatorAfterChange(connection, {}); });
     connect(navigatorController_, &NavigatorController::tableCopyRequested, workspace_,
             &QueryWorkspace::copyTables);
-    connect(workspace_, &QueryWorkspace::tablesCopied, this,
-            [this](quint64 connection) { refreshNavigatorAfterChange(connection, {}); });
 }
 void MainWindow::attachTabsToConnection(quint64 connection) {
     const auto profileId = workspace_->profileIdForConnection(connection);
@@ -494,6 +506,16 @@ void MainWindow::activateNavigatorObject(const QModelIndex& current) {
                           object.data(NavigatorModel::QualifiedNameRole).toString(), kind,
                           object.data(NavigatorModel::PropertiesRole).toList(), pane);
     }
+}
+void MainWindow::reloadObjectTabs(quint64 connection, const QString& name) {
+    QString refused;
+    for (int i = 0; i < editors_->count(); ++i)
+        if (auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+            object && object->connection() == connection && !object->hasPendingChanges() &&
+            object->property("objectLabel").toString() == name)
+            refused = object->reload();
+    if (!refused.isEmpty())
+        reportNotice(refused);
 }
 void MainWindow::refreshNavigatorAfterChange(quint64 connection, const QString& objectId) {
     navigatorController_->model()->refreshObject(connection, objectId);

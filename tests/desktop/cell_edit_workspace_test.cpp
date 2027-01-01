@@ -4,12 +4,14 @@
 #include "design_system/menu/embedded_popup.h"
 #include "menu_actions.h"
 #include "models/result_table_model.h"
+#include "toast_checks.h"
 #include <QAction>
 #include <QClipboard>
 #include <QDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QPlainTextEdit>
@@ -43,7 +45,62 @@ class CellEditWorkspaceTest : public QObject {
         });
         grid->customContextMenuRequested(grid->visualRect(index).center());
     }
+    struct NumberGrid {
+        MainWindow window;
+        ObjectDataWorkspace data{window.findChild<QueryWorkspace*>()};
+        QTableView* grid = data.findChild<QTableView*>("objectDataResults");
+        ResultTableModel* model = qobject_cast<ResultTableModel*>(grid->model());
+        NumberGrid() {
+            data.resize(800, 500);
+            data.show();
+            ResultColumn id{}, count{};
+            id.name = "id";
+            count.name = "count";
+            id.databaseType = count.databaseType = "integer";
+            model->setPage({id, count}, {{qint64(1), qint64(7)}}, 0);
+            model->setEditableColumns({false, true}, true, true);
+        }
+        QLineEdit* editor() const { return grid->findChild<QLineEdit*>(); }
+    };
   private slots:
+    void aRefusedValueStaysInTheEditorUntilItIsCorrected() {
+        NumberGrid view;
+        const auto cell = view.model->index(0, 1);
+        view.grid->setCurrentIndex(cell);
+        view.grid->edit(cell);
+        QVERIFY(view.editor());
+        view.editor()->setText("seven");
+        QTest::keyClick(view.editor(), Qt::Key_Return);
+        QTRY_VERIFY(toastMessage(&view.data).contains("Could not change the cell"));
+        QTRY_VERIFY(view.editor());
+        QCOMPARE(view.editor()->text(), QString("seven"));
+        QVERIFY(!view.model->hasPendingEdits());
+        view.editor()->setText("8");
+        QTest::keyClick(view.editor(), Qt::Key_Return);
+        QTRY_COMPARE(cell.data().toString(), QString("8"));
+        QTRY_VERIFY(toastMessage(&view.data).isEmpty());
+    }
+    void typingStartsToEditAndALockedCellSaysWhy() {
+        NumberGrid view;
+        view.grid->setFocus();
+        view.grid->setCurrentIndex(view.model->index(0, 1));
+        QTest::keyClicks(view.grid, "9");
+        QVERIFY(view.editor());
+        QTest::keyClick(view.editor(), Qt::Key_Return);
+        QTRY_COMPARE(view.model->index(0, 1).data().toString(), QString("9"));
+        view.grid->setCurrentIndex(view.model->index(0, 0));
+        QTest::keyClick(view.grid, Qt::Key_F2);
+        QTRY_VERIFY(toastMessage(&view.data).contains("cannot be changed here"));
+    }
+    void aNewRowShowsTheValuesThatAreNotSet() {
+        NumberGrid view;
+        QVERIFY(view.model->addRow());
+        const int added = view.model->rowCount() - 1;
+        QCOMPARE(view.model->index(added, 1).data().toString(), QString("not set"));
+        QVERIFY(view.model->setData(view.model->index(added, 1), QString("3")));
+        QCOMPARE(view.model->index(added, 1).data().toString(), QString("3"));
+        QVERIFY(view.model->index(added, 1).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight);
+    }
     void dragDropCannotNormalizeTheLiteralDraft() {
         MainWindow window;
         ObjectDataWorkspace data(window.findChild<QueryWorkspace*>());

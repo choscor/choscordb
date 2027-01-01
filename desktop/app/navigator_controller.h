@@ -183,6 +183,7 @@ class NavigatorController final : public QObject {
     void userLoad(const QModelIndex& source, void (NavigatorModel::*load)(const QModelIndex&));
     void childrenFailed(quint64 connection, const QString& parent, quint64 token,
                         const QString& error);
+    void followTree();
     void restartSearch();
     void finishSearch(const QString& notice);
     void revealSearchMatches();

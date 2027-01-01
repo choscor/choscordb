@@ -17,6 +17,7 @@ void QueryWorkspace::runSqlFile(std::optional<quint64> connection) {
                                       connectionTags_.value(*connection).safety,
                                       source ? source->name : driverForConnection(*connection)},
                                      widgets_.dialogParent);
+    connect(dialog, &SqlFileDialog::runEnded, this, &QueryWorkspace::objectsChanged);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -34,7 +35,7 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
         widgets_.dialogParent);
     connect(dialog, &BackupDialog::toolFolderChosen, this,
             [this](const QString& folder) { backupToolFolder_ = folder; });
-    connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::databaseRestored);
+    connect(dialog, &BackupDialog::restoreEnded, this, &QueryWorkspace::objectsChanged);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -57,7 +58,7 @@ void QueryWorkspace::copyTables(quint64 connection, const QList<TableExportObjec
                             {connection, liveConnectionLabel(connection).value_or(QString{}),
                              driverForConnection(connection), tables},
                             targets, widgets_.dialogParent);
-    connect(dialog, &MigrationDialog::tablesCopied, this, &QueryWorkspace::tablesCopied);
+    connect(dialog, &MigrationDialog::tablesCopied, this, &QueryWorkspace::objectsChanged);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }

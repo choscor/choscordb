@@ -33,7 +33,7 @@ QString withMnemonic(const QString& label, QSet<QChar>& used) {
 QLabel* addCaption(QFormLayout* form, QWidget* field) {
     auto* caption = new QLabel(form->parentWidget());
     caption->setProperty("designRole", "formLabel");
-    caption->setMinimumHeight(dimension(Dimension::Control));
+    caption->setFixedHeight(dimension(Dimension::Control));
     caption->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     caption->setBuddy(field);
     form->addRow(caption, field);

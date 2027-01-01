@@ -5,6 +5,26 @@
 - Fixed a data loss: Back up database and Export tables replaced an existing file without a question. Each export and backup now asks one time before it replaces a file.
 - A file name from Browse now gets the ending of its format when you do not type one.
 - When you close a dialog that you opened from the menu bar, the keyboard focus goes back to the SQL editor.
+- You no longer lose staged rows when the connection drops. Reconnect keeps them, and you can then apply them. A table tab that lost its connection now has a Reconnect button, and the keyboard focus goes to it.
+- Return in the file field of Import connections, Import into a table and Run SQL file now shows the preview first. Before, it started the import at once.
+- The sidebar now shows new, changed and removed tables after a statement or a SQL file changes them. A refresh keeps the folders that you opened and the row that you selected.
+- The app no longer stops when a field that had the focus goes away behind an open dialog.
+- A SQL file that fails now says which statements stay saved and what to do next. A file that is missing, or that is not a backup, is refused before the question.
+- When you close tabs or quit with changes in more than one table, the question now names the table and shows it.
+- A table tab keeps its filter and its place when you change the pane, apply changes or refresh. It also reloads after an import into that table.
+- A refused value stays in the cell so that you can correct it. Typing on a selected cell starts the edit, a field that you left out of a new row says "not set", and the app says when a cell cannot be changed.
+- A double click on a saved connection now opens it, and the start screen has a button for the next step.
+- Back up, Restore and New query now use the connection that you selected in the sidebar.
+- Query history no longer shows Cancelled for a query that showed its rows.
+- A running query shows its time, and a result with more pages shows how long it took.
+- The safety level "Confirm writes" is now named "Confirm destructive", because it asks only before statements such as DROP, or UPDATE and DELETE without WHERE. The question names the connection.
+- When you cancel Duplicate connection, no copy stays in the list. You can undo when you delete a connection folder.
+- Old error messages no longer come back after a later success, and a long error in a dialog shows its advice in full.
+- After a restart with many tabs, the saved query settings load again and the result area keeps its height.
+- Opening a data file shows its progress, and an empty file is refused with the reason.
+- The window opens in your theme. Before, it was white for a moment when you use the dark theme.
+- When you close a tab with the keyboard, the focus goes to the next tab. Before, it jumped to the sidebar.
+- In the dark theme, the key markers in diagrams, the MySQL logo and the structure editor are easier to see.
 
 ## [0.4.0]
 

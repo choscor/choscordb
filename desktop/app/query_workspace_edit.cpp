@@ -104,6 +104,10 @@ void QueryWorkspace::configureEditability() {
     watcher->setFuture(QtConcurrent::run(
         [request = std::move(request)] { return EngineAdapter::gridEditability(request); }));
 }
+QString QueryWorkspace::applyRefusal() const {
+    return queryConnection_ ? editTransactionGuard().applyEdits
+                            : EngineAdapter::gridEditNote(GridEditNote::NeedsConnection);
+}
 void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     const auto finish = [&done](bool applied) {
         if (done)
@@ -112,10 +116,10 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     if (!model_->hasPendingEdits())
         return finish(true);
     const auto editConnection = queryConnection_;
-    if (!editConnection || workInFlight() || editabilityPlanning_ || gridEditBusy() ||
-        editQualifiedName_.isEmpty())
+    if (editConnection &&
+        (workInFlight() || editabilityPlanning_ || gridEditBusy() || editQualifiedName_.isEmpty()))
         return finish(false);
-    if (const auto& blocked = editTransactionGuard().applyEdits; !blocked.isEmpty()) {
+    if (const auto blocked = applyRefusal(); !blocked.isEmpty()) {
         reportBlocked(blocked);
         return finish(false);
     }

@@ -26,6 +26,10 @@ bool ProfileDialog::busy() const {
 void ProfileDialog::connectForm() {
     auto* adapter = adapter_.data();
     connect(this, &QDialog::finished, this, &ProfileDialog::endWork);
+    connect(this, &QDialog::rejected, this, [this] {
+        if (!unsavedCopy_.isEmpty())
+            emit copyDiscarded(std::exchange(unsavedCopy_, {}));
+    });
     connect(adapter, &EngineAdapter::profilesReady, this,
             [this](quint64 token, const QList<SavedProfile>& profiles) {
                 if (token == token_)
@@ -35,6 +39,7 @@ void ProfileDialog::connectForm() {
             [this](quint64 token, const SavedProfile& profile, const QString& warning) {
                 if (token != token_)
                     return;
+                unsavedCopy_ = token == copyToken_ ? profile.id : QString();
                 if (!requested_) {
                     setDraft(profile);
                     if (heldSecrets_)
@@ -42,7 +47,9 @@ void ProfileDialog::connectForm() {
                     requested_ = profile.id;
                     updateTitle();
                 }
-                finishChange(ProfileOperation::Saved, warning);
+                finishChange(unsavedCopy_.isEmpty() ? ProfileOperation::Saved
+                                                    : ProfileOperation::Duplicated,
+                             warning);
             });
     connect(adapter, &EngineAdapter::profileDeleted, this,
             [this](quint64 token, const QString&, const QString&) {
