@@ -93,6 +93,7 @@ choscordb_add_library(choscordb-desktop-services
   desktop/bridge/engine_adapter.cpp
   desktop/bridge/engine_adapter_assistant.cpp
   desktop/bridge/engine_adapter_events.cpp
+  desktop/bridge/engine_adapter_grid_edit.cpp
   desktop/bridge/engine_adapter_values.cpp
   desktop/bridge/engine_adapter_data_files.cpp
   desktop/bridge/engine_adapter_databases.cpp
