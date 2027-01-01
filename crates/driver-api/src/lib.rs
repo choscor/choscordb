@@ -107,8 +107,8 @@ pub use presentation::{
 pub use row_status::{
     COMPLETION_DELAY_MILLISECONDS, FILTER_DELAY_MILLISECONDS, JSON_MENU_RETRY_MILLISECONDS,
     LAYOUT_SAVE_DELAY_MILLISECONDS, PANEL_NOTICE_MILLISECONDS, RECENT_HISTORY_ROWS,
-    RECOVERY_SAVE_DELAY_MILLISECONDS, RecoveryHint, RetryAction, RowStatus, RowStatusCause,
-    RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
+    RECOVERY_SAVE_DELAY_MILLISECONDS, RUN_CLOCK_MILLISECONDS, RecoveryHint, RetryAction, RowStatus,
+    RowStatusCause, RowStatusKind, SIGNAL_COALESCE_MILLISECONDS, STARTUP_POLL_MILLISECONDS,
     TAB_COUNT_SAMPLE_MILLISECONDS, TRUST_VALIDITY_POLL_MILLISECONDS, failure_hint, recovery_hint,
     row_status,
 };
@@ -125,7 +125,7 @@ mod value;
 pub use bootstrap_transaction::{
     Control as PostgresTransactionControl, classify as postgres_transaction_control,
 };
-pub use disk_failure::{DISK_FULL, DISK_NOT_SAVED, disk_failure};
+pub use disk_failure::{DISK_FULL, DISK_NOT_SAVED, disk_failure, readable_file_problem};
 pub use driver::*;
 pub use edit_query::*;
 pub use edit_value::*;

@@ -19,7 +19,7 @@ use crate::PlanSource;
 use crate::operation::Stops;
 use crate::{
     Event, QueryState,
-    operation::{Control, perform, wait_capacity},
+    operation::{Control, perform, session_lost, wait_capacity},
 };
 use choscordb_driver_api::*;
 pub use script_backup::ScriptBackup;
@@ -113,11 +113,13 @@ pub(crate) enum Command {
         history: Option<crate::query_history::Ticket>,
         options: QueryOptions,
         cancellation: watch::Receiver<bool>,
+        released: watch::Receiver<bool>,
     },
     NextResult {
         from: QueryId,
         into: QueryId,
         cancellation: watch::Receiver<bool>,
+        released: watch::Receiver<bool>,
     },
     Fetch {
         query: QueryId,
@@ -168,6 +170,7 @@ struct Active {
     completed: bool,
     cursor: Box<dyn ResultCursor>,
     cancellation: watch::Receiver<bool>,
+    released: watch::Receiver<bool>,
     cancel: Arc<dyn CancelHandle>,
     started: Instant,
     deadline: Option<Instant>,
@@ -398,63 +401,112 @@ async fn metadata_operation<T>(
         result = operation => result,
     }
 }
+pub(crate) struct CatalogAnswer {
+    event: Event,
+    saved: Option<crate::metadata_cache::SavedChildren>,
+    pub(crate) error: Option<DriverError>,
+}
+impl CatalogAnswer {
+    fn found(event: Event) -> Self {
+        Self {
+            event,
+            saved: None,
+            error: None,
+        }
+    }
+    fn failed(error: DriverError, event: impl FnOnce(DriverError) -> Event) -> Self {
+        Self {
+            event: event(error.clone()),
+            saved: None,
+            error: Some(error),
+        }
+    }
+    pub(crate) fn session_lost(&self) -> bool {
+        self.error
+            .as_ref()
+            .is_some_and(crate::operation::session_lost)
+    }
+    async fn deliver(self, connection: ConnectionId, events: &EventSink) -> bool {
+        let lost = self.session_lost();
+        self.send(connection, events).await;
+        lost
+    }
+    pub(crate) async fn send(self, connection: ConnectionId, events: &EventSink) {
+        send(events, self.event).await;
+        if let Some(saved) = self.saved
+            && let Err(error) = saved.write().await
+        {
+            send(events, Event::OperationFailed { connection, error }).await;
+        }
+    }
+}
+async fn databases(
+    connection: &mut dyn Connection,
+    id: ConnectionId,
+    request_token: u64,
+    shutdown: &mut watch::Receiver<bool>,
+) -> CatalogAnswer {
+    match metadata_operation(connection.list_databases(), shutdown).await {
+        Ok(databases) => CatalogAnswer::found(Event::Databases {
+            connection: id,
+            request_token,
+            databases,
+        }),
+        Err(error) => CatalogAnswer::failed(error, |error| Event::DatabasesFailed {
+            connection: id,
+            request_token,
+            error,
+        }),
+    }
+}
 async fn result_cells(
     id: ConnectionId,
     cells: impl std::future::Future<Output = Result<Vec<ResultCellMetadata>>>,
     request_token: u64,
     shutdown: &mut watch::Receiver<bool>,
-    events: &EventSink,
-) -> Option<DriverError> {
+) -> CatalogAnswer {
     let cells = metadata_operation(cells, shutdown)
         .await
         .and_then(|columns| {
             choscordb_driver_api::check_result_cell_metadata(&columns).map(|()| columns)
         });
-    let (event, error) = match cells {
-        Ok(columns) => (
-            Event::ResultCells {
-                connection: id,
-                request_token,
-                columns,
-            },
-            None,
-        ),
-        Err(error) => (
-            Event::ResultCellsFailed {
-                connection: id,
-                request_token,
-                error: error.clone(),
-            },
-            Some(error),
-        ),
-    };
-    send(events, event).await;
-    error
+    match cells {
+        Ok(columns) => CatalogAnswer::found(Event::ResultCells {
+            connection: id,
+            request_token,
+            columns,
+        }),
+        Err(error) => CatalogAnswer::failed(error, |error| Event::ResultCellsFailed {
+            connection: id,
+            request_token,
+            error,
+        }),
+    }
 }
 pub(crate) async fn catalog_read(
     connection: &mut dyn Connection,
     id: ConnectionId,
-    read: CatalogRead,
+    read: &CatalogRead,
     shutdown: &mut watch::Receiver<bool>,
-    events: &EventSink,
-) -> Option<DriverError> {
-    let (event, error) = match read {
+) -> CatalogAnswer {
+    match read {
         CatalogRead::ObjectCells {
             object,
             result_columns,
             request_token,
         } => {
-            let cells = connection.inspect_result_cells(Some(&object), "", result_columns);
-            return result_cells(id, cells, request_token, shutdown, events).await;
+            let cells = connection.inspect_result_cells(Some(object), "", result_columns.clone());
+            result_cells(id, cells, *request_token, shutdown).await
         }
         CatalogRead::EditTarget {
             object,
             time,
             request_token,
         } => {
+            let request_token = *request_token;
             let target = async {
-                if time == ObjectDataTime::Current {
-                    connection.inspect_edit_target(&object).await
+                if *time == ObjectDataTime::Current {
+                    connection.inspect_edit_target(object).await
                 } else {
                     Ok(EditTarget {
                         reason: "History rows are read-only".into(),
@@ -463,22 +515,16 @@ pub(crate) async fn catalog_read(
                 }
             };
             match metadata_operation(target, shutdown).await {
-                Ok(target) => (
-                    Event::EditTarget {
-                        connection: id,
-                        request_token,
-                        target,
-                    },
-                    None,
-                ),
-                Err(error) => (
-                    Event::EditTargetFailed {
-                        connection: id,
-                        request_token,
-                        error: error.clone(),
-                    },
-                    Some(error),
-                ),
+                Ok(target) => CatalogAnswer::found(Event::EditTarget {
+                    connection: id,
+                    request_token,
+                    target,
+                }),
+                Err(error) => CatalogAnswer::failed(error, |error| Event::EditTargetFailed {
+                    connection: id,
+                    request_token,
+                    error,
+                }),
             }
         }
         CatalogRead::Metadata {
@@ -488,53 +534,42 @@ pub(crate) async fn catalog_read(
             limit,
             cache,
         } => {
-            let page = connection.load_metadata_page(parent.clone(), offset, limit);
+            let (parent, request_token, offset) = (parent.clone(), *request_token, *offset);
+            let page = connection.load_metadata_page(parent.clone(), offset, *limit);
             match metadata_operation(page, shutdown).await {
                 Ok(page) => {
-                    let save = cache
-                        .filter(|_| page.next_offset.is_none())
-                        .map(|cache| (cache, crate::metadata_cache::saved_children(&page.objects)));
-                    send(
-                        events,
-                        Event::Metadata {
+                    let saved =
+                        cache
+                            .as_ref()
+                            .filter(|_| page.next_offset.is_none())
+                            .map(|cache| crate::metadata_cache::SavedChildren {
+                                cache: cache.clone(),
+                                parent: parent.clone(),
+                                children: crate::metadata_cache::saved_children(&page.objects),
+                            });
+                    CatalogAnswer {
+                        event: Event::Metadata {
                             connection: id,
-                            parent: parent.clone(),
+                            parent,
                             request_token,
                             objects: page.objects,
                             offset,
                             next_offset: page.next_offset,
                             cached: false,
                         },
-                    )
-                    .await;
-                    if let Some((cache, objects)) = save
-                        && let Err(error) = cache.write(parent, objects).await
-                    {
-                        send(
-                            events,
-                            Event::OperationFailed {
-                                connection: id,
-                                error,
-                            },
-                        )
-                        .await;
+                        saved,
+                        error: None,
                     }
-                    return None;
                 }
-                Err(error) => (
-                    Event::MetadataFailed {
-                        connection: id,
-                        parent,
-                        request_token,
-                        error: error.clone(),
-                    },
-                    Some(error),
-                ),
+                Err(error) => CatalogAnswer::failed(error, |error| Event::MetadataFailed {
+                    connection: id,
+                    parent,
+                    request_token,
+                    error,
+                }),
             }
         }
-    };
-    send(events, event).await;
-    error
+    }
 }
 async fn failure(events: &EventSink, query: QueryId, error: DriverError) {
     for state in crate::query_machine::failure_path(&events.query_state(query), error.kind) {
@@ -554,6 +589,13 @@ async fn send_finished(events: &EventSink, active: &mut Active, state: QueryStat
         },
     )
     .await;
+}
+fn stopped_rows_status(released: bool) -> crate::HistoryStatus {
+    if released {
+        crate::HistoryStatus::Completed
+    } else {
+        crate::HistoryStatus::Cancelled
+    }
 }
 async fn close_active(active: &mut Option<Active>, events: &EventSink) {
     if let Some(mut old) = active.take() {
@@ -578,6 +620,16 @@ async fn close_active(active: &mut Option<Active>, events: &EventSink) {
                 failure(events, old.id, error).await;
             }
         }
+    }
+}
+async fn settle_closed_history(closed: &mut Active) {
+    let Some(mut history) = closed.history.take() else {
+        return;
+    };
+    if closed.fetched_rows > 0 {
+        history.finish(crate::HistoryStatus::Completed, None).await;
+    } else {
+        history.fail(ErrorKind::Disconnected).await;
     }
 }
 async fn release_results(
@@ -988,7 +1040,8 @@ pub(crate) async fn run(
                 if let Some(mut old) = sql_active.take() {
                     let settled = tokio::time::timeout(grace, old.cancel.cancel()).await;
                     close_failed_cursor(old.cursor.as_mut()).await;
-                    if let Some(history) = &mut old.history { history.fail(ErrorKind::Cancelled).await; }
+                    let status = stopped_rows_status(*old.released.borrow());
+                    if let Some(history) = &mut old.history { history.finish(status, None).await; }
                     failure(&events, old.id, DriverError::new(ErrorKind::Cancelled, "Query cancelled")).await;
                     if !matches!(settled, Ok(Ok(()))) { break; }
                 }
@@ -1067,6 +1120,7 @@ pub(crate) async fn run(
             command,
             Command::Transfer(transfer::Transfer::RunSqlFile { .. })
         );
+        let mut lost = false;
         match command {
             Command::SqlMode { request_token } => {
                 let outcome = if let Some(current) = active.as_mut() {
@@ -1084,10 +1138,9 @@ pub(crate) async fn run(
                     )
                     .await
                 } else {
-                    crate::operation::Outcome {
-                        result: metadata_operation(connection.sql_mode(), &mut shutdown).await,
-                        poisoned: false,
-                    }
+                    crate::operation::Outcome::finished(
+                        metadata_operation(connection.sql_mode(), &mut shutdown).await,
+                    )
                 };
                 match outcome.result {
                     Ok(mode) => {
@@ -1146,6 +1199,7 @@ pub(crate) async fn run(
                         .await
                     }
                     Err(error) => {
+                        lost = session_lost(&error);
                         send(
                             &events,
                             Event::EditQueryFailed {
@@ -1164,7 +1218,8 @@ pub(crate) async fn run(
                 request_token,
             } => {
                 let cells = connection.inspect_result_cells(None, &sql, result_columns);
-                result_cells(id, cells, request_token, &mut shutdown, &events).await;
+                let answer = result_cells(id, cells, request_token, &mut shutdown).await;
+                lost = answer.deliver(id, &events).await;
             }
             Command::Catalog(mut read) => {
                 if route.in_transaction()
@@ -1172,7 +1227,8 @@ pub(crate) async fn run(
                 {
                     *cache = None;
                 }
-                catalog_read(&mut *connection, id, read, &mut shutdown, &events).await;
+                let answer = catalog_read(&mut *connection, id, &read, &mut shutdown).await;
+                lost = answer.deliver(id, &events).await;
             }
             Command::Explain {
                 driver: dialect,
@@ -1188,12 +1244,10 @@ pub(crate) async fn run(
                     request_token,
                 };
                 let limits = (shutdown.clone(), grace);
-                let (event, lost) =
+                let event;
+                (event, lost) =
                     plan::answer(connection.as_mut(), target, &request, stop, limits).await;
                 send(&events, event).await;
-                if lost {
-                    break;
-                }
             }
             Command::ApplyDdl {
                 statements,
@@ -1206,6 +1260,7 @@ pub(crate) async fn run(
                     match execute_ddl(connection.as_mut(), sql).await {
                         Ok(()) => affected_rows.push(0),
                         Err(mut error) => {
+                            lost = session_lost(&error);
                             error.message = format!("Statement {}: {}", index + 1, error.message);
                             failure = Some(error.at_statement(index));
                             break;
@@ -1247,6 +1302,7 @@ pub(crate) async fn run(
                 mut history,
                 options,
                 mut cancellation,
+                released,
             } => {
                 close_active(active, &events).await;
                 if *cancellation.borrow() {
@@ -1303,10 +1359,7 @@ pub(crate) async fn run(
                     {
                         cancel = handle;
                     }
-                    crate::operation::Outcome {
-                        result,
-                        poisoned: false,
-                    }
+                    crate::operation::Outcome::finished(result)
                 } else {
                     perform(
                         execute(&mut *connection, &*driver, &sql, options, raw_limit),
@@ -1404,6 +1457,7 @@ pub(crate) async fn run(
                             completed: false,
                             cursor,
                             cancellation,
+                            released,
                             cancel,
                             started,
                             deadline,
@@ -1428,6 +1482,7 @@ pub(crate) async fn run(
                 from,
                 into: query,
                 cancellation,
+                released,
             } => {
                 let Some(current) = active.as_mut().filter(|a| a.id == from) else {
                     failure(
@@ -1443,6 +1498,7 @@ pub(crate) async fn run(
                 }
                 current.id = query;
                 current.cancellation = cancellation;
+                current.released = released;
                 let outcome = perform(
                     current.cursor.next_result_set(),
                     current.cancel.clone(),
@@ -1619,6 +1675,7 @@ pub(crate) async fn run(
                                         first_row,
                                         page,
                                         lease,
+                                        elapsed: None,
                                     },
                                 )
                                 .await;
@@ -1675,6 +1732,7 @@ pub(crate) async fn run(
                     Ok((stored, lease)) => {
                         let finished = !stored.page.has_more;
                         let first_row = stored.first_row;
+                        let elapsed = current.started.elapsed();
                         let page = Arc::new(stored.page);
                         cache.insert(&memory, query, first_row, &page);
                         if index.is_some() {
@@ -1685,6 +1743,7 @@ pub(crate) async fn run(
                                     first_row,
                                     page,
                                     lease,
+                                    elapsed: Some(elapsed),
                                 },
                             )
                             .await;
@@ -2198,6 +2257,7 @@ pub(crate) async fn run(
                     .await
                 }
                 Err(error) => {
+                    lost = session_lost(&error);
                     send(
                         &events,
                         if request_token == 0 {
@@ -2326,20 +2386,8 @@ pub(crate) async fn run(
                 }
             }
             Command::Databases { request_token } => {
-                let event =
-                    match metadata_operation(connection.list_databases(), &mut shutdown).await {
-                        Ok(databases) => Event::Databases {
-                            connection: id,
-                            request_token,
-                            databases,
-                        },
-                        Err(error) => Event::DatabasesFailed {
-                            connection: id,
-                            request_token,
-                            error,
-                        },
-                    };
-                send(&events, event).await
+                let answer = databases(connection.as_mut(), id, request_token, &mut shutdown).await;
+                lost = answer.deliver(id, &events).await;
             }
             Command::ObjectGraph {
                 object,
@@ -2360,6 +2408,7 @@ pub(crate) async fn run(
                         .await
                     }
                     Err(error) => {
+                        lost = session_lost(&error);
                         send(
                             &events,
                             Event::ObjectGraphFailed {
@@ -2382,6 +2431,9 @@ pub(crate) async fn run(
                 }
                 events.forget_query(query);
             }
+        }
+        if lost {
+            break;
         }
         if statement && sql_active.as_ref().is_none_or(|a| a.completed) {
             let state = metadata_operation(connection.transaction_state(), &mut shutdown).await;
@@ -2419,10 +2471,7 @@ pub(crate) async fn run(
     let _ = tokio::time::timeout(grace, connection.close()).await;
     drop(connection);
     if let Some(mut old) = sql_active.take() {
-        if let Some(history) = &mut old.history {
-            history.fail(ErrorKind::Disconnected).await;
-        }
-        old.history.take();
+        settle_closed_history(&mut old).await;
         if !old.completed {
             failure(&events, old.id, connection_closed()).await;
         }

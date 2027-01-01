@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTableView>
+#include <QTimer>
 namespace choscordb {
 namespace {
 using GridCommand = QueryWorkspace::GridCommand;
@@ -207,8 +208,12 @@ void QueryWorkspace::showAddedRow() {
         ++column;
     const auto added = model_->index(row, column);
     widgets_.grid->setCurrentIndex(added);
-    widgets_.grid->scrollTo(added);
     widgets_.grid->setFocus(Qt::OtherFocusReason);
+    QTimer::singleShot(0, widgets_.grid,
+                       [grid = widgets_.grid, added = QPersistentModelIndex(added)] {
+                           if (added.isValid())
+                               grid->scrollTo(added);
+                       });
 }
 void QueryWorkspace::replayGridEdit(GridCommand command) {
     if (command == GridCommand::Undo && model_->undoLabel().isEmpty()) {
@@ -288,6 +293,13 @@ QString QueryWorkspace::gridBlockedReason(GridCommand command) const {
         return {};
     }
     return {};
+}
+void QueryWorkspace::explainLockedCell(const QModelIndex& index) {
+    if (!index.isValid() || !model_->canInsert() || workInFlight() ||
+        model_->flags(index).testFlag(Qt::ItemIsEditable))
+        return;
+    reportBlocked(editReason_.isEmpty() ? EngineAdapter::gridEditNote(GridEditNote::LockedCell)
+                                        : editReason_);
 }
 void QueryWorkspace::runGridCommand(GridCommand command) {
     if (!gridAction(command)->isEnabled()) {
@@ -404,6 +416,9 @@ bool QueryWorkspace::eventFilter(QObject* watched, QEvent* event) {
         selectOnlyCurrentCell();
     if (event->type() != QEvent::ShortcutOverride && event->type() != QEvent::KeyPress)
         return QObject::eventFilter(watched, event);
+    if (event->type() == QEvent::KeyPress && watched == view &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_F2)
+        explainLockedCell(modelIndex(*view, view->currentIndex()));
     const auto command = gridCommandForKey(static_cast<QKeyEvent*>(event)->keyCombination());
     if (!command)
         return QObject::eventFilter(watched, event);

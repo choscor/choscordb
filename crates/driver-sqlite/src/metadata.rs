@@ -704,7 +704,7 @@ pub(crate) fn edit_target(db: &Connection, id: &ObjectId) -> Result<EditTarget> 
         column.key = target.key_columns.contains(&column.name);
     }
     if target.key_columns.is_empty() {
-        target.reason = "No stable primary or nonnullable unique key; inserts only".into();
+        target.reason = choscordb_driver_api::INSERTS_ONLY.into();
     }
     Ok(target)
 }

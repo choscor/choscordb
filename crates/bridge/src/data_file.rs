@@ -29,7 +29,7 @@ pub fn data_file_path(profile_id: &str) -> String {
 }
 
 pub fn unsaved_profile_name(profile_id: &str) -> String {
-    data_file_name(profile_id).unwrap_or_else(|| profile_id.to_owned())
+    data_file_name(profile_id).unwrap_or_else(|| "Saved connection".to_owned())
 }
 
 pub fn data_file_supported(path: &str) -> bool {

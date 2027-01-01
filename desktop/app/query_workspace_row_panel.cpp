@@ -2,6 +2,7 @@
 #include "app/related_rows_controller.h"
 #include "bridge/engine_adapter.h"
 #include "design_system/menu/menu.h"
+#include "design_system/table/table_style.h"
 #include "widgets/row_panel/related_rows_view.h"
 #include "widgets/row_panel/row_panel.h"
 #include "widgets/value_detail_dialog/value_detail_dialog.h"
@@ -22,6 +23,9 @@ QModelIndex QueryWorkspace::modelIndex(const QTableView& view, const QModelIndex
     return &view == widgets_.grid ? index : widgets_.rowPanel->sourceIndex(index);
 }
 void QueryWorkspace::setupCellView(QTableView& view) {
+    if (auto* delegate = qobject_cast<design::ResultTableDelegate*>(view.itemDelegate()))
+        connect(delegate, &design::ResultTableDelegate::refusalSettled, this,
+                &QueryWorkspace::clearReport);
     view.installEventFilter(this);
     view.viewport()->installEventFilter(this);
     const auto detail = [this, &view](const QModelIndex& index) {
@@ -205,7 +209,7 @@ void QueryWorkspace::openCellDetail(const QModelIndex& index) {
         return;
     const auto value = model_->deferredValue(index);
     if (!value)
-        return;
+        return explainLockedCell(index);
     if (!detail_)
         detail_ = new ValueDetailDialog(adapter_, widgets_.dialogParent);
     detail_->openValue(*query_, value->handle,

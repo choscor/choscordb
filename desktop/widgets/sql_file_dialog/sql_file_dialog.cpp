@@ -65,6 +65,9 @@ Presentation SqlFileDialog::presentation(ExportState state, const QString& detai
 QList<QWidget*> SqlFileDialog::inputs() const {
     return {path_, browse_, mode_};
 }
+RecoveryHint SqlFileDialog::recovery() const {
+    return RecoveryHint::CorrectSqlFile;
+}
 void SqlFileDialog::start() {
     if (!adapter() || isRunning())
         return;
@@ -96,8 +99,10 @@ void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value
             errors_->show();
         }
         settle(report.failed ? ExportEvent::Fail : ExportEvent::Finish, report.message);
+        emit runEnded(target_.connection);
     } else if (kind == "sql_file_failed") {
         settleFailure(value, report.message, report.message);
+        emit runEnded(target_.connection);
     }
 }
 }

@@ -322,16 +322,19 @@ void NavigatorModel::loadObjects(quint64 connection, const QStringList& objectId
             fetchMore(indexFor(value));
     }
 }
+void NavigatorModel::dropPlaceholder(Node* value) {
+    if (value->children.empty() || !value->children.back()->placeholder)
+        return;
+    const auto last = static_cast<int>(value->children.size()) - 1;
+    beginRemoveRows(indexFor(value), last, last);
+    value->children.pop_back();
+    endRemoveRows();
+}
 void NavigatorModel::request(Node* value, bool fresh) {
     const auto parent = indexFor(value);
     if (!canFetchMore(parent))
         return;
-    if (!value->children.empty() && value->children.back()->placeholder) {
-        const auto last = static_cast<int>(value->children.size()) - 1;
-        beginRemoveRows(parent, last, last);
-        value->children.pop_back();
-        endRemoveRows();
-    }
+    dropPlaceholder(value);
     value->state = Node::Loading;
     value->token = ++nextToken_;
     value->error.clear();
@@ -399,6 +402,7 @@ bool NavigatorModel::removeConnection(quint64 id) {
     const auto row = static_cast<int>(it - roots_.begin());
     beginRemoveRows({}, row, row);
     nodesById_.remove(id);
+    openToRefresh_.remove(id);
     roots_.erase(it);
     for (auto index = static_cast<std::size_t>(row); index < roots_.size(); ++index)
         roots_[index]->row = static_cast<int>(index);
@@ -476,18 +480,8 @@ bool NavigatorModel::insertChildren(Node* value, std::vector<NavigatorObject> ch
     value->hasMore = hasMore;
     value->offset = nextOffset;
     value->error.clear();
-    if (hasMore) {
-        auto continuation = std::make_unique<Node>();
-        continuation->connection = connection;
-        continuation->parent = value;
-        continuation->placeholder = true;
-        continuation->state = Node::Loaded;
-        continuation->object = {QString(), tr("Load more…"), QString(), QString("load_more"),
-                                false};
-        continuation->sidebarChild =
-            EngineAdapter::sidebarChildVisible(value->object.kind, continuation->object.kind);
-        prepared.push_back(std::move(continuation));
-    }
+    if (hasMore)
+        prepared.push_back(makeContinuation(value));
     if (!prepared.empty()) {
         const auto first = static_cast<int>(value->children.size());
         beginInsertRows(parentIndex, first, first + static_cast<int>(prepared.size()) - 1);
@@ -503,7 +497,20 @@ bool NavigatorModel::insertChildren(Node* value, std::vector<NavigatorObject> ch
                      {ErrorRole, ChildrenLoadedRole, HasMoreRole, StatusRole, RetryRole,
                       Qt::ToolTipRole, Qt::AccessibleDescriptionRole});
     emit completionChanged(connection);
+    if (!cached)
+        refreshNextOpen(connection);
     return true;
+}
+std::unique_ptr<NavigatorModel::Node> NavigatorModel::makeContinuation(Node* value) const {
+    auto continuation = std::make_unique<Node>();
+    continuation->connection = value->connection;
+    continuation->parent = value;
+    continuation->placeholder = true;
+    continuation->state = Node::Loaded;
+    continuation->object = {QString(), tr("Load more…"), QString(), QString("load_more"), false};
+    continuation->sidebarChild =
+        EngineAdapter::sidebarChildVisible(value->object.kind, continuation->object.kind);
+    return continuation;
 }
 std::unique_ptr<NavigatorModel::Node> NavigatorModel::makeChild(Node* parent,
                                                                 NavigatorObject object) const {
@@ -616,6 +623,7 @@ bool NavigatorModel::failChildren(quint64 connection, const QString& parentObjec
     setStatus(value,
               value->cached ? RowStatusCause::ChildrenCachedFailed : RowStatusCause::ChildrenFailed,
               value->error);
+    openToRefresh_.remove(connection);
     emit completionChanged(connection);
     return true;
 }
@@ -627,14 +635,46 @@ void NavigatorModel::refresh(const QModelIndex& index) {
         value = value->parent;
     if (!value || !value->object.hasChildren)
         return;
-    clearChildren(value);
+    keepOpenChildren(value);
+    emit completionChanged(value->connection);
+    request(value, true);
+}
+void NavigatorModel::setOpenResolver(std::function<bool(const QModelIndex&)> resolver) {
+    openResolver_ = std::move(resolver);
+}
+void NavigatorModel::keepOpenChildren(Node* value) {
+    dropPlaceholder(value);
+    auto& waiting = openToRefresh_[value->connection];
+    bool open = false;
+    for (const auto& child : value->children) {
+        if (child->children.empty() && child->state == Node::Unloaded)
+            continue;
+        if (openResolver_ && openResolver_(indexFor(child.get()))) {
+            waiting.append(child->object.id);
+            open = true;
+        } else {
+            clearChildren(child.get());
+            forgetAnswer(child.get());
+        }
+    }
+    if (!open && !(openResolver_ && openResolver_(indexFor(value))))
+        clearChildren(value);
+    forgetAnswer(value);
+    value->cached = !value->children.empty();
+}
+void NavigatorModel::forgetAnswer(Node* value) {
     value->state = Node::Unloaded;
+    value->status = {};
     value->offset = 0;
     value->hasMore = false;
     value->cached = false;
     value->error.clear();
-    emit completionChanged(value->connection);
-    request(value, true);
+}
+void NavigatorModel::refreshNextOpen(quint64 connection) {
+    const auto waiting = openToRefresh_.find(connection);
+    while (waiting != openToRefresh_.end() && !waiting->isEmpty())
+        if (auto* next = find(connection, waiting->takeFirst()))
+            return refresh(indexFor(next));
 }
 bool NavigatorModel::refreshObject(quint64 connection, const QString& objectId) {
     auto* value = find(connection, objectId);

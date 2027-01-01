@@ -121,6 +121,34 @@ class DisconnectWorkspaceTest : public QObject {
         const auto& idle = choscordb::EngineAdapter::queryPresentation(choscordb::QueryState::Idle);
         QVERIFY2(f.summary.toolTip().contains(idle.message), qPrintable(f.summary.toolTip()));
     }
+    void aNewTableIsAnnouncedAndAnotherConnectionLeavesTheStatus() {
+        Fixture f;
+        QSignalSpy connected(&f.workspace, &choscordb::QueryWorkspace::connectionReady);
+        QSignalSpy changed(&f.workspace, &choscordb::QueryWorkspace::objectsChanged);
+        f.workspace.connectSqlite(":memory:");
+        QTRY_COMPARE(connected.count(), 1);
+        const auto run = [&f](const QString& sql) {
+            f.editor.setText(sql);
+            f.editor.SendScintilla(QsciScintilla::SCI_GOTOPOS, 0);
+            f.run.trigger();
+            QTRY_VERIFY(f.run.isEnabled());
+        };
+        QTRY_VERIFY(f.run.isEnabled());
+        run("SELECT 1");
+        QTRY_COMPARE(f.grid.model()->rowCount(), 1);
+        QCOMPARE(changed.count(), 0);
+        run("CREATE TABLE made(id INTEGER)");
+        QTRY_COMPARE(changed.count(), 1);
+        QCOMPARE(changed.first().first(), connected.first().first());
+        const auto first = connected.first().first().toULongLong();
+        QVERIFY(f.workspace.adapter()->disconnectConnection(first));
+        QTRY_COMPARE(f.workspace.liveConnections().size(), 0);
+        const auto status = f.summary.text();
+        f.workspace.connectSqlite(":memory:");
+        QCOMPARE(f.summary.text(), status);
+        QTRY_COMPARE(connected.count(), 2);
+        QCOMPARE(f.summary.text(), status);
+    }
     void suspendedResultRequiresCloseConfirmation() {
         Fixture f;
         QSignalSpy connected(&f.workspace, &choscordb::QueryWorkspace::connectionReady);

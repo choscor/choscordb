@@ -59,7 +59,7 @@ void MainWindow::requestDatabases(bool forActions) {
                                   RecoveryHint::CheckConnection);
                 });
     }
-    const auto connection = currentConnection();
+    const auto connection = forActions ? currentConnection() : tabConnection();
     if (!connection || !workspace_->connectionSource(*connection)) {
         reportNotice(tr("Connect this tab to a saved connection or a SQLite file before you "
                         "switch or manage databases."));

@@ -541,6 +541,24 @@ class WorkspaceShortcutsTest : public QObject {
             QVERIFY2(validation.ok(), qPrintable(name + ": " + validation.message));
         }
     }
+    void closingTheTabThatHasTheFocusMovesItToTheNextTabOrTheStartScreen() {
+        QTemporaryDir folder;
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(ready(window));
+        for (int i = 0; i < 2; ++i)
+            window.findChild<QAction*>("newQuery")->trigger();
+        auto* tabs = window.findChild<QTabWidget*>("editorTabs");
+        QCOMPARE(tabs->count(), 2);
+        tabs->currentWidget()->setFocus();
+        QVERIFY(tabs->isAncestorOf(window.focusWidget()));
+        emit tabs->tabCloseRequested(1);
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(tabs->currentWidget() == window.focusWidget() ||
+                tabs->currentWidget()->isAncestorOf(window.focusWidget()));
+        emit tabs->tabCloseRequested(0);
+        QCOMPARE(tabs->count(), 0);
+        QCOMPARE(window.focusWidget(), window.findChild<QPushButton*>("startAction"));
+    }
     void tabNumbersAndTheResultsToggleChangeTheView() {
         QTemporaryDir folder;
         choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));

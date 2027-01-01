@@ -83,8 +83,10 @@ MainWindow::PendingBrowse MainWindow::takePendingBrowse(const QString& profileId
     return pending;
 }
 void MainWindow::retirePendingBrowse(const QString& profileId) {
-    if (const auto pending = takePendingBrowse(profileId); pending.connection)
+    if (const auto pending = takePendingBrowse(profileId); pending.connection) {
         retiredBrowseConnections_.insert(*pending.connection);
+        workspace_->abandonConnectionAttempt(*pending.connection);
+    }
 }
 QString MainWindow::pendingProfile(quint64 connection) const {
     for (auto it = pendingBrowseProfiles_.cbegin(); it != pendingBrowseProfiles_.cend(); ++it)
@@ -171,18 +173,7 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         design::popupContextMenu(*menu,
                                  addConnection->mapToGlobal(addConnection->rect().bottomLeft()));
     });
-    connect(editors_, &QTabWidget::tabCloseRequested, this, [this](int index) {
-        if (!allowDocumentChange())
-            return;
-        auto* closing = editors_->widget(index);
-        if (auto* object = qobject_cast<ObjectExplorer*>(closing))
-            object->resolvePendingChanges([this, tab = QPointer<QWidget>(closing)](bool resolved) {
-                if (resolved && tab)
-                    closeDocument(tab);
-            });
-        else
-            closeDocument(closing);
-    });
+    connect(editors_, &QTabWidget::tabCloseRequested, this, &MainWindow::requestDocumentClose);
     connect(open, &QAction::triggered, this, [this] {
         if (!allowDocumentChange())
             return;
@@ -292,6 +283,11 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                               tree->currentIndex().data(NavigatorModel::PropertiesRole).toList(),
                               EngineAdapter::objectKindTraits(kind).initialPane);
             });
+    connect(workspace_, &QueryWorkspace::copyDiscarded, this, [this](const QString& profile) {
+        discardedCopies_.insert(profile);
+        workspace_->adapter()->deleteProfile(
+            profile, trackProfileChange(tr("Could not delete the connection")));
+    });
     connect(workspace_, &QueryWorkspace::openQueryRequested, this,
             &MainWindow::openConnectionQuery);
     connect(preferences_, &EditorPreferencesController::queryPreferencesSaveSubmitted, workspace_,
@@ -352,7 +348,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             });
     connect(workspace_->adapter(), &EngineAdapter::profileDeleted, this,
             [this, refreshProfiles](quint64, const QString& id, const QString& warning) {
-                offerDeleteUndo(id, warning);
+                if (!discardedCopies_.remove(id) || !warning.isEmpty())
+                    offerDeleteUndo(id, warning);
                 selectedProfileIds_.remove(id);
                 selectedSessionIds_.remove(id);
                 retirePendingBrowse(id);
@@ -361,8 +358,11 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             });
     connect(workspace_->adapter(), &EngineAdapter::profileFoldersChanged, this,
             [this, refreshProfiles](quint64 token) {
-                if (profileChanges_.take(token).relists)
+                const auto change = profileChanges_.take(token);
+                if (change.relists)
                     refreshProfiles();
+                if (change.changed)
+                    change.changed();
             });
     connectConnectionFolders(savedConnections);
     const auto selectProfile = [this](QTreeWidgetItem* item) {
@@ -494,7 +494,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                     const auto* item = savedConnectionsList_->connectionItem(profileId);
                     if (failed && item && EngineAdapter::asksForPassword(event))
                         askForPassword(ConnectionTree::profile(*item),
-                                       query_workspace_detail::failureText(event));
+                                       EngineAdapter::passwordPrompt(
+                                           query_workspace_detail::failureText(event)));
                     else if (failed && dataFiles_.contains(profileId))
                         reportFailure(tr("Could not open %1").arg(name),
                                       query_workspace_detail::failureText(event),

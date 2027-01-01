@@ -11,6 +11,62 @@ using namespace choscordb;
 class SchemaSidebarModelTest final : public QObject {
     Q_OBJECT
   private slots:
+    void aRefreshKeepsTheOpenTreeAndReadsItAgain() {
+        EngineAdapter engine;
+        QTreeView tree;
+        choscordb::FilterField filter;
+        NavigatorController controller(&engine, &tree, &filter);
+        auto* model = controller.model();
+        QObject::disconnect(model, &NavigatorModel::childrenRequested, &engine,
+                            &EngineAdapter::loadMetadata);
+        QSignalSpy requested(model, &NavigatorModel::childrenRequested);
+        const auto answer = [&](const QString& parent, const std::vector<NavigatorObject>& rows) {
+            return model->applyChildren(7, parent, requested.last().at(2).toULongLong(), rows);
+        };
+        tree.show();
+        controller.addConnection(7, "Shop");
+        controller.setSelectedConnection(7);
+        const auto shown = [&tree](const QModelIndex& parent) {
+            return tree.model()->index(0, 0, parent);
+        };
+        tree.expand(shown({}));
+        QTRY_COMPARE(requested.count(), 1);
+        QVERIFY(answer("", {{"s", "public", "public", "schema", true}}));
+        tree.expand(shown(shown({})));
+        QTRY_COMPARE(requested.count(), 2);
+        QVERIFY(answer("s", {{"t", "orders", "public.orders", "table", false}}));
+        const QPersistentModelIndex schema(shown(shown({}))), table(shown(schema));
+        QCOMPARE(table.data().toString(), QString("orders"));
+        tree.setCurrentIndex(table);
+        model->refresh(model->index(0, 0));
+        QTRY_COMPARE(requested.count(), 3);
+        QVERIFY(answer("", {{"s", "public", "public", "schema", true}}));
+        QTRY_COMPARE(requested.count(), 4);
+        QCOMPARE(requested.last().at(1).toString(), QString("s"));
+        QVERIFY(answer("s", {{"t", "orders", "public.orders", "table", false},
+                             {"n", "people", "public.people", "table", false}}));
+        QVERIFY(schema.isValid() && tree.isExpanded(schema));
+        QVERIFY(table.isValid());
+        QCOMPARE(QPersistentModelIndex(tree.currentIndex()), table);
+        QCOMPARE(tree.model()->rowCount(schema), 2);
+    }
+    void aConnectionThatOpensBelowTheListScrollsIntoView() {
+        EngineAdapter engine;
+        QTreeView tree;
+        choscordb::FilterField filter;
+        NavigatorController controller(&engine, &tree, &filter);
+        tree.resize(200, 120);
+        tree.show();
+        QList<quint64> ids;
+        for (quint64 id = 1; id <= 12; ++id) {
+            controller.addConnection(id, QString("Shop %1").arg(id, 2, 10, QLatin1Char('0')));
+            ids.append(id);
+            controller.setVisibleConnections(ids);
+        }
+        const auto last = tree.model()->index(11, 0);
+        QVERIFY(tree.viewport()->rect().intersects(tree.visualRect(last)));
+        QVERIFY(!tree.viewport()->rect().intersects(tree.visualRect(tree.model()->index(0, 0))));
+    }
     void bridgeMetadataKeepsEachColumnsExactDatabaseTypeWithoutChangingIdentity() {
         EngineAdapter engine;
         QTreeView tree;

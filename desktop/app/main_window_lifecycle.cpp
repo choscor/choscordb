@@ -32,6 +32,19 @@
 #include <utility>
 
 namespace choscordb {
+void MainWindow::open() {
+    if (appearance_->isReady())
+        return show();
+    connect(appearance_, &AppearanceController::readyChanged, this, &QWidget::show,
+            Qt::SingleShotConnection);
+}
+void MainWindow::showRestoredTabs(bool hasTabs) {
+    screens_->setCurrentIndex(static_cast<int>(hasTabs ? Screen::Sql : Screen::Start));
+    if (auto* object = qobject_cast<ObjectExplorer*>(editors_->currentWidget()))
+        object->activateRestoredObject();
+    if (hasTabs && editors_->currentWidget())
+        editors_->currentWidget()->setFocus();
+}
 void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
     const auto navigator = ui.navigator;
     const auto sidebarPanels = ui.sidebarPanels;
@@ -164,13 +177,8 @@ void MainWindow::connectLifecycle(const Ui& ui, const QString& storagePath) {
         });
         connect(recovery_, &WorkspaceRecoveryController::mutationEnabled, search_,
                 &QWidget::setEnabled);
-        connect(
-            recovery_, &WorkspaceRecoveryController::restoreCompleted, this, [this](bool hasTabs) {
-                screens_->setCurrentIndex(static_cast<int>(hasTabs ? Screen::Sql : Screen::Start));
-                if (auto* object = qobject_cast<ObjectExplorer*>(editors_->currentWidget()))
-                    object->activateRestoredObject();
-            });
-        recovery_->start();
+        connect(recovery_, &WorkspaceRecoveryController::restoreCompleted, this,
+                &MainWindow::showRestoredTabs);
     }
     appearance_ = new AppearanceController(theme_, workspace_->adapter(), this, navigator, splitter,
                                            {findChild<QAction*>("toggleSidebar"),

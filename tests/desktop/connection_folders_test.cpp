@@ -11,6 +11,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSemaphore>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
@@ -186,6 +187,29 @@ class ConnectionFoldersTest final : public QObject {
         QTRY_VERIFY(!desk.folder("Work"));
         QCOMPARE(desk.tree->count(), 1);
         QVERIFY(!desk.tree->connectionItem("alpha")->parent());
+        auto* undo = desk.window.findChild<QPushButton*>("toastAction");
+        QTRY_VERIFY(undo->isVisible());
+        undo->click();
+        QTRY_VERIFY(desk.folder("Work"));
+        QTRY_COMPARE(desk.tree->connectionItem("alpha")->parent(), desk.folder("Work"));
+    }
+
+    void aDoubleClickConnectsOnce() {
+        Desk desk(path());
+        desk.save("Alpha");
+        QTRY_COMPARE(desk.tree->count(), 1);
+        auto* workspace = desk.window.findChild<QueryWorkspace*>();
+        QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
+        auto* start = desk.window.findChild<QPushButton*>("startAction");
+        QVERIFY(start && start->isVisible());
+        QCOMPARE(start->text(), QString("New connection…"));
+        const auto place = desk.tree->visualItemRect(desk.tree->connectionItem("alpha")).center();
+        QTest::mouseClick(desk.tree->viewport(), Qt::LeftButton, {}, place);
+        QTest::mouseDClick(desk.tree->viewport(), Qt::LeftButton, {}, place);
+        QTRY_COMPARE(connected.count(), 1);
+        QTRY_VERIFY(desk.tree->connectionItem("alpha")->isSelected());
+        QCOMPARE(workspace->liveConnections().size(), 1);
+        QCOMPARE(start->text(), QString("New query"));
     }
 };
 

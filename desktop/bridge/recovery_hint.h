@@ -37,6 +37,7 @@ enum class RecoveryHint : uint8_t {
     CheckProfile,
     CorrectChanges,
     CorrectImport,
+    CorrectSqlFile,
     ReconnectThenRetry,
     ReportFault,
 };

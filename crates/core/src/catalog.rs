@@ -88,6 +88,17 @@ pub(crate) struct CatalogSession {
     pub grace: Duration,
 }
 
+async fn next_read(
+    reads: &mut mpsc::Receiver<CatalogRead>,
+    shutdown: &mut watch::Receiver<bool>,
+) -> Option<CatalogRead> {
+    tokio::select! {
+        biased;
+        _ = crate::operation::signalled(shutdown) => None,
+        read = reads.recv() => read,
+    }
+}
+
 async fn run(
     opener: Arc<dyn SessionOpener>,
     mut reads: mpsc::Receiver<CatalogRead>,
@@ -95,11 +106,11 @@ async fn run(
 ) {
     let mut session: Option<Box<dyn Connection>> = None;
     let mut retry_at: Option<Instant> = None;
+    let mut unanswered: Option<CatalogRead> = None;
     loop {
-        let read = tokio::select! {
-            biased;
-            _ = crate::operation::signalled(&mut task.shutdown) => break,
-            read = reads.recv() => match read {
+        let read = match unanswered.take() {
+            Some(read) => read,
+            None => match next_read(&mut reads, &mut task.shutdown).await {
                 Some(read) => read,
                 None => break,
             },
@@ -150,18 +161,16 @@ async fn run(
                 continue;
             }
         };
-        let error = catalog_read(
-            &mut **current,
-            task.id,
-            read,
-            &mut task.shutdown,
-            &task.events,
-        )
-        .await;
-        if error.is_some_and(|error| {
+        let answer = catalog_read(&mut **current, task.id, &read, &mut task.shutdown).await;
+        let lost = answer.error.as_ref().is_some_and(|error| {
             matches!(error.kind, ErrorKind::Disconnected | ErrorKind::Connection)
-        }) && let Some(mut lost) = session.take()
-        {
+        });
+        if lost && catalog == Catalog::Open {
+            unanswered = Some(read);
+        } else {
+            answer.send(task.id, &task.events).await;
+        }
+        if lost && let Some(mut lost) = session.take() {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the session is already lost; close only frees it"

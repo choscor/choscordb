@@ -241,6 +241,18 @@ void ResultTableModel::multiData(const QModelIndex& index, QModelRoleDataSpan ro
         roleData.setData(valid ? cellData(index.row(), index.column(), roleData.role())
                                : QVariant());
 }
+namespace {
+bool numeric(const Cell& cell) {
+    return std::holds_alternative<qint64>(cell) || std::holds_alternative<double>(cell) ||
+           std::holds_alternative<DecimalValue>(cell);
+}
+}
+bool ResultTableModel::numericColumn(int column) const {
+    constexpr std::size_t sampledRows = 8;
+    const auto count = std::min({rows_.size(), originalRowCount_, sampledRows});
+    return std::any_of(rows_.begin(), rows_.begin() + static_cast<std::ptrdiff_t>(count),
+                       [column](const Row& row) { return numeric(row[column]); });
+}
 QVariant ResultTableModel::cellData(int row, int column, int role) const {
     const auto& cell = rows_[row][column];
     const bool staged = touched(row, column);
@@ -274,13 +286,11 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
             return tr("Read-only text · %1 · open to load").arg(deferred->type);
     }
     if (role == Qt::FontRole) {
-        if (!std::holds_alternative<std::monostate>(cell))
+        if (!std::holds_alternative<std::monostate>(cell) && !(inserted_[row] && !staged))
             return {};
         return design::nullValueFont();
     }
-    if (role == Qt::TextAlignmentRole &&
-        (std::holds_alternative<qint64>(cell) || std::holds_alternative<double>(cell) ||
-         std::holds_alternative<DecimalValue>(cell)))
+    if (role == Qt::TextAlignmentRole && (numeric(cell) || (staged && numericColumn(column))))
         return int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::UserRole)
         return staged && std::holds_alternative<std::monostate>(cell);
@@ -305,7 +315,7 @@ QVariant ResultTableModel::cellData(int row, int column, int role) const {
     if (role != Qt::DisplayRole && role != Qt::EditRole)
         return {};
     if (inserted_[row] && !staged)
-        return QString{};
+        return role == Qt::DisplayRole ? tr("not set") : QString{};
     if (role == Qt::EditRole)
         return valueText(cell);
     if (const auto* value = edit(row, column))

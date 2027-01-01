@@ -53,7 +53,6 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
 
     changeList_ = new QWidget(this);
     changeList_->setObjectName("structureEditorChanges");
-    changeList_->setAutoFillBackground(false);
     changeLayout_ = new QVBoxLayout(changeList_);
     changeLayout_->setContentsMargins(0, 0, 0, 0);
     changeLayout_->setSpacing(design::spacing(design::Spacing::Three));
@@ -64,6 +63,7 @@ StructureEditor::StructureEditor(EngineAdapter* adapter, quint64 connection, Str
     auto* scroll = design::DialogSections::createFormScroll(changeList_, this);
     scroll->setObjectName("structureEditorScroll");
     scroll->viewport()->setAutoFillBackground(false);
+    changeList_->setAutoFillBackground(false);
     scroll->viewport()->installEventFilter(this);
     auto* split = new QHBoxLayout();
     split->setSpacing(design::spacing(design::Spacing::Four));

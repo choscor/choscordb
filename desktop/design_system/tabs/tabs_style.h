@@ -14,6 +14,7 @@ class DocumentTabBar : public QTabBar {
     [[nodiscard]] QString tabTagLabel(int index) const;
 
   protected:
+    QSize tabSizeHint(int index) const override;
     void paintEvent(QPaintEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;

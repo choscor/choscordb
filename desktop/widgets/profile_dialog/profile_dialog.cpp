@@ -308,7 +308,7 @@ ProfileDialog::ProfileDialog(EngineAdapter* adapter, QWidget* parent)
             return;
         stepForm(ProfileFormEvent::Change);
         present(ProfileOperation::Duplicating);
-        adapter_->duplicateProfile(current_.id, name_->text(), ++token_);
+        adapter_->duplicateProfile(current_.id, name_->text(), copyToken_ = ++token_);
     });
     connect(remove, &QPushButton::clicked, this, [this] {
         if (busy() || !adapter_ || current_.id.isEmpty())

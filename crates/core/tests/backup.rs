@@ -1254,3 +1254,26 @@ fn the_engine_restores_a_sqlite_database_and_keeps_a_copy() {
     assert!(!dir.path().join("notes.before-restore.sqlite").exists());
     assert_eq!(tables(&database), ["t"]);
 }
+
+#[test]
+fn a_restore_file_that_is_no_archive_is_refused_before_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("notes.bak");
+    std::fs::write(&file, "not a backup").unwrap();
+    let text = file.to_str().unwrap();
+    for family in [
+        BackupFamily::Oracle,
+        BackupFamily::SqlServer,
+        BackupFamily::ClickHouse,
+        BackupFamily::Postgres,
+        BackupFamily::Sqlite,
+    ] {
+        let problem = BackupRequest::problem(family, BackupDirection::Restore, text, "");
+        let reads_archive = family.only_adds();
+        assert_eq!(
+            problem.map(|(field, _)| field),
+            reads_archive.then_some(BackupField::File),
+            "{family:?}"
+        );
+    }
+}

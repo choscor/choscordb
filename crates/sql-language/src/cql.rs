@@ -216,7 +216,7 @@ fn inserted(table: &str, cells: &[Cell<'_>]) -> Result<String, GridEditError> {
         .filter_map(|cell| Some((cell.name.as_str(), cell.changed.as_deref()?)))
         .unzip();
     if names.is_empty() {
-        return Err(GridEditError::InvalidValue);
+        return Err(GridEditError::MissingKey);
     }
     Ok(format!(
         "INSERT INTO {table} ({}) VALUES ({}) IF NOT EXISTS",

@@ -24,6 +24,15 @@ QSize RecentHistoryRowDelegate::sizeHint(const QStyleOptionViewItem& option,
     return {option.rect.width(), 2 * dimension(Dimension::Row)};
 }
 
+QString RecentHistoryRowDelegate::metadataText(const QModelIndex& index,
+                                               const QFontMetrics& metrics, int width) {
+    const auto when = tr(" · %1").arg(index.data(WhenRole).toString());
+    const auto connection =
+        metrics.elidedText(index.data(ConnectionRole).toString(), Qt::ElideRight,
+                           qMax(0, width - metrics.horizontalAdvance(when)));
+    return metrics.elidedText(connection + when, Qt::ElideRight, width);
+}
+
 void RecentHistoryRowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                                      const QModelIndex& index) const {
     if (!option.widget)
@@ -86,13 +95,11 @@ void RecentHistoryRowDelegate::paint(QPainter* painter, const QStyleOptionViewIt
                               iconSize, iconSize));
     const int metadataLeft = secondLine.left() + iconSize + spacing(Spacing::OneHalf);
     const int metadataWidth = qMax(0, secondLine.right() - metadataLeft);
-    const auto metadata =
-        tr("%1 · %2").arg(index.data(ConnectionRole).toString(), index.data(WhenRole).toString());
     painter->setFont(detailFont);
     painter->setPen(selected && enabled ? colors.textDefault : muted);
     painter->drawText(QRect(metadataLeft, secondLine.top(), metadataWidth, row),
                       Qt::AlignLeft | Qt::AlignVCenter,
-                      detailMetrics.elidedText(metadata, Qt::ElideRight, metadataWidth));
+                      metadataText(index, detailMetrics, metadataWidth));
     paintRowFocusRing(*painter, option, option.widget, highlight, radius(Radius::Large));
     painter->restore();
 }

@@ -17,12 +17,17 @@ struct Tally {
 }
 
 const CANCELLED: &str = "The SQL file run was cancelled.";
+const RAN_STAYS: &str =
+    "The statements before it stay in the database, so remove them from the file.";
 const DISCARDED: &str = "The database rolls back the transaction.";
 
 fn file_error(error: std::io::Error) -> DriverError {
     DriverError::new(
         ErrorKind::InvalidInput,
-        format!("The SQL file cannot be read: {error}"),
+        format!(
+            "The SQL file cannot be read. {}",
+            choscordb_driver_api::disk_failure(&error)
+        ),
     )
 }
 
@@ -47,9 +52,13 @@ fn event_of(error: &DriverError) -> SqlFileEvent {
 
 fn with_note(error: DriverError, note: &str) -> DriverError {
     DriverError {
-        message: format!("{} {note}", error.message),
+        message: format!("{}. {note}", error.message.trim_end_matches(['.', ' '])),
         ..error
     }
+}
+
+fn keeps_ran_statements(mode: SqlFileMode, ran: u64, lost: bool) -> bool {
+    mode != SqlFileMode::Transaction && ran > 0 && !lost
 }
 
 async fn progress(events: &EventSink, run: ExportId, tally: &Tally) {
@@ -223,10 +232,8 @@ fn after(
             ))
         }
         (SqlFilePhase::RollingBack, SqlFileEvent::Lost, Err(lost), Some(first)) => {
-            Some(DriverError {
-                message: format!("{} {} {DISCARDED}", first.message, lost.message),
-                ..lost
-            })
+            let message = with_note(first, &lost.message).message;
+            Some(with_note(DriverError { message, ..lost }, DISCARDED))
         }
         (SqlFilePhase::Committing, SqlFileEvent::Lost, ..) => Some(crate::edit_outcome::unknown()),
         (_, SqlFileEvent::Lost, Err(error), _) if mode == SqlFileMode::Transaction => {
@@ -257,7 +264,11 @@ pub(super) async fn run(
         Err(error) => Event::SqlFileFailed {
             run: run_id,
             statements: tally.statements,
-            error,
+            error: if keeps_ran_statements(request.mode, tally.statements, lost) {
+                with_note(error, RAN_STAYS)
+            } else {
+                error
+            },
         },
     };
     send(events, event).await;

@@ -37,6 +37,7 @@ class ProfileDialog final : public DialogShell {
   signals:
     void connectionSubmitted(const choscordb::SavedProfile& profile, quint64 id, bool savedProfile);
     void openQueryRequested(quint64 connection);
+    void copyDiscarded(const QString& profile);
 
   private:
     enum class Tab { General, Ssl, Ssh, Labels };
@@ -111,11 +112,11 @@ class ProfileDialog final : public DialogShell {
     SavedProfile current_;
     std::optional<QString> requested_;
     std::optional<ProfileSecretDrafts> heldSecrets_;
-    QString managedProfile_, managedAction_;
+    QString managedProfile_, managedAction_, unsavedCopy_;
     std::optional<Presentation> refreshNotice_;
     ProfileFormState formState_ = ProfileFormState::Ready;
     bool openQueryAfterConnect_ = false;
-    quint64 token_ = 0;
+    quint64 token_ = 0, copyToken_ = 0;
     ProfileTestState trustState_ = ProfileTestState::Idle;
     quint64 revision_ = 0;
     QString connectionSubmissionError_;

@@ -1,4 +1,5 @@
 #include "design_system/button/button.h"
+#include "design_system/dialog_presentation/dialog_presentation.h"
 #include "design_system/field/focus_indicator.h"
 #include "design_system/icons.h"
 #include "design_system/pending_bar/pending_bar.h"
@@ -233,6 +234,45 @@ class DesignSystemTest final : public QObject {
         before.setFocus();
         after.setEnabled(true);
         QVERIFY(before.hasFocus());
+    }
+    void aDialogKeepsTheFocusThatTheAreaBehindItLost() {
+        using namespace choscordb::design;
+        QWidget host;
+        QVBoxLayout layout(&host);
+        QPushButton work("Work", &host);
+        QWidget holder(&host);
+        layout.addWidget(&work);
+        layout.addWidget(&holder);
+        returnLostFocus(&host, &holder);
+        host.resize(700, 500);
+        host.show();
+        host.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&host));
+        work.setFocus();
+        QTRY_VERIFY(work.hasFocus());
+        QDialog dialog(&host);
+        QVBoxLayout body(&dialog);
+        QPushButton answer("Answer", &dialog);
+        body.addWidget(&answer);
+        DialogPresentation presentation(dialog);
+        dialog.show();
+        answer.setFocus();
+        QTRY_VERIFY(answer.hasFocus());
+        work.setFocus();
+        work.setEnabled(false);
+        QTRY_VERIFY(answer.hasFocus());
+        QVERIFY(!holder.hasFocus());
+        dialog.reject();
+    }
+    void aLongReportKeepsItsAdvice() {
+        using namespace choscordb::design;
+        StatusLine line;
+        line.setMessage("The backup failed: " + QString("pg_dump stopped. ").repeated(30) +
+                        "Choose a tool folder with client tools that are as new as the server.");
+        const auto shown = line.findChild<QLabel*>("statusMessage")->text();
+        QVERIFY(shown.startsWith("The backup failed:"));
+        QVERIFY(shown.endsWith("as new as the server."));
+        QVERIFY(shown.size() < 260);
     }
     void statusTakesOneLineTheFirstTimeItShows() {
         using namespace choscordb::design;

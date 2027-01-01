@@ -200,7 +200,7 @@ fn texts(kind: PanelKind) -> Texts {
         PanelKind::Welcome => Texts {
             subject: "the start screen",
             loading: "Loading…",
-            empty: "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
+            empty: "Connected.\nSelect a table in the sidebar or write a new query.",
             no_match: FILTER,
             disconnected: "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
             hint: RecoveryHint::Refresh,
@@ -297,4 +297,33 @@ pub fn observe(kind: PanelKind, facts: &PanelFacts, error: &str) -> (PanelState,
         _ => String::new(),
     };
     (state, present(kind, &state, &detail))
+}
+
+pub struct StartScreen {
+    pub message: String,
+    pub action: &'static str,
+    pub status: &'static str,
+    pub new_query: bool,
+}
+
+pub fn start_screen(connected: bool) -> StartScreen {
+    let (state, action, status) = if connected {
+        (
+            PanelState::Empty,
+            "New query",
+            "Choose a table or write a query",
+        )
+    } else {
+        (
+            PanelState::Disconnected,
+            "New connection…",
+            "Choose a connection to get started",
+        )
+    };
+    StartScreen {
+        message: present(PanelKind::Welcome, &state, "").message,
+        action,
+        status,
+        new_query: connected,
+    }
 }

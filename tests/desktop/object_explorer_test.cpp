@@ -28,6 +28,7 @@
 #include <QTest>
 #include <QTextBlock>
 #include <QTextLayout>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 using namespace choscordb;
 class ObjectExplorerTest final : public QObject {
@@ -589,6 +590,39 @@ class ObjectExplorerTest final : public QObject {
         QVERIFY(header->width() - refresh->geometry().right() < refresh->width());
         QVERIFY(tabs->viewTabs()->geometry().top() <= refresh->geometry().top());
         QVERIFY(refresh->geometry().bottom() <= tabs->viewTabs()->geometry().bottom());
+    }
+    void theFocusStaysInTheTableTabWhenItsConnectionGoesAndComesBack() {
+        EngineAdapter adapter;
+        bool connected = false;
+        connect(&adapter, &EngineAdapter::eventReady, this,
+                [&](const BridgeEvent& event) { connected |= event.kind == "connected"; });
+        const auto connection = adapter.connectSqlite(":memory:");
+        QVERIFY(connection);
+        QTRY_VERIFY(connected);
+        QWidget window;
+        auto* layout = new QVBoxLayout(&window);
+        layout->addWidget(new QPushButton("New connection"));
+        auto* explorer = new ObjectExplorer(&adapter);
+        layout->addWidget(explorer);
+        window.resize(900, 600);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        const QString identity = R"(["main","sqlite_schema"])";
+        explorer->restoreObject(std::nullopt, identity, "sqlite_schema");
+        explorer->activateRestoredObject();
+        auto* reconnect = explorer->findChild<QPushButton*>("objectReconnectButton");
+        reconnect->setFocus();
+        QVERIFY(reconnect->hasFocus());
+        explorer->openObject(*connection, identity, "sqlite_schema");
+        QVERIFY(!reconnect->isVisible());
+        QVERIFY(explorer->isAncestorOf(window.focusWidget()));
+        auto* table = explorer->findChild<QTableView*>("objectMetadata");
+        QVERIFY(table);
+        QTRY_VERIFY(table->isVisible());
+        table->setFocus();
+        explorer->setDisconnected();
+        QVERIFY(reconnect->hasFocus());
     }
     void reopeningSameObjectKeepsSelectedPaneWithoutReadingAgain() {
         EngineAdapter adapter;

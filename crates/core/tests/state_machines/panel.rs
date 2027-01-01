@@ -1,4 +1,6 @@
-use choscordb_core::panel_machine::{PanelEvent, PanelKind, PanelState, present, step};
+use choscordb_core::panel_machine::{
+    PanelEvent, PanelKind, PanelState, present, start_screen, step,
+};
 use choscordb_driver_api::{Body, Tone};
 
 #[test]
@@ -65,7 +67,7 @@ fn screens_without_content_show_an_engine_owned_hint() {
         ),
         (
             PanelKind::Welcome,
-            "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here.",
+            "Connected.\nSelect a table in the sidebar or write a new query.",
         ),
         (
             PanelKind::ObjectSelection,
@@ -75,6 +77,10 @@ fn screens_without_content_show_an_engine_owned_hint() {
     for (kind, empty) in golden {
         assert_eq!(present(kind, &PanelState::Empty, "").message, empty);
     }
+    assert_eq!(
+        present(PanelKind::Welcome, &PanelState::Disconnected, "").message,
+        "Welcome to ChoscorDB\nSelect a connection in the sidebar, create a new one or drop a CSV or Parquet file here."
+    );
 }
 
 #[test]
@@ -297,4 +303,14 @@ fn a_disconnected_panel_settles_before_its_rows_load() {
         }),
         PanelState::Ready
     );
+}
+
+#[test]
+fn the_start_screen_offers_the_next_step() {
+    let first = start_screen(false);
+    assert!(first.message.starts_with("Welcome to ChoscorDB"));
+    assert_eq!((first.action, first.new_query), ("New connection…", false));
+    let connected = start_screen(true);
+    assert!(connected.message.starts_with("Connected."));
+    assert_eq!((connected.action, connected.new_query), ("New query", true));
 }

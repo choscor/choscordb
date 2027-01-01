@@ -24,5 +24,9 @@ class RecentHistoryRowDelegate final : public QStyledItemDelegate {
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override;
     void paint(QPainter*, const QStyleOptionViewItem&, const QModelIndex&) const override;
+
+  private:
+    [[nodiscard]] static QString metadataText(const QModelIndex& index, const QFontMetrics& metrics,
+                                              int width);
 };
 }

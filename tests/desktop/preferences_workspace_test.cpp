@@ -391,6 +391,26 @@ class PreferencesWorkspaceTest : public QObject {
         const auto discard = confirmNextPrompt();
         dialog->reject();
     }
+    void theFirstPictureOfTheWindowHasTheSavedTheme() {
+        using namespace choscordb;
+        QTemporaryDir directory;
+        const auto path = directory.filePath("dark.sqlite");
+        {
+            EngineAdapter writer(nullptr, path);
+            AppearanceLayout dark;
+            dark.theme = "dark";
+            QSignalSpy saved(&writer, &EngineAdapter::appearanceLayoutReady);
+            QVERIFY(writer.setAppearanceLayout(dark, 903));
+            QTRY_COMPARE(saved.count(), 1);
+        }
+        MainWindow window(nullptr, path);
+        window.open();
+        QVERIFY(!window.isVisible());
+        QTRY_VERIFY(window.isVisible());
+        QCOMPARE(window.findChild<AppearanceController*>()->persisted().theme, QString("dark"));
+        QVERIFY(design::resolvedThemeForWidget(window).appearance ==
+                design::ResolvedAppearance::Dark);
+    }
     void appearanceResetRequiresSaveAndSurvivesRestart_data() {
         QTest::addColumn<bool>("corrupt");
         QTest::addColumn<bool>("save");
