@@ -82,8 +82,14 @@ MainWindow::PendingBrowse MainWindow::takePendingBrowse(const QString& profileId
         finishReconnect(false);
     return pending;
 }
+MainWindow::PendingBrowse MainWindow::dropPendingBrowse(const QString& profileId) {
+    auto pending = takePendingBrowse(profileId);
+    if (pending.passwordSave)
+        profileChanges_.remove(*pending.passwordSave);
+    return pending;
+}
 void MainWindow::retirePendingBrowse(const QString& profileId) {
-    if (const auto pending = takePendingBrowse(profileId); pending.connection) {
+    if (const auto pending = dropPendingBrowse(profileId); pending.connection) {
         retiredBrowseConnections_.insert(*pending.connection);
         workspace_->abandonConnectionAttempt(*pending.connection);
     }
@@ -340,7 +346,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                 syncVisibleProfiles();
             });
     connect(workspace_->adapter(), &EngineAdapter::profileSaved, this,
-            [this, refreshProfiles](quint64, const SavedProfile& profile, const QString&) {
+            [this, refreshProfiles](quint64 token, const SavedProfile& profile, const QString&) {
+                profileChanges_.remove(token);
                 workspace_->refreshProfileTag(profile);
                 if (scheduleTabTags_)
                     scheduleTabTags_();
@@ -455,7 +462,6 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
         if (profileId.isEmpty())
             return;
         settleConnectFailure(profileId);
-        savePassword(profileId);
         if (reconnectingProfile_ == profileId)
             finishReconnect(true);
         sessionProfileIds_.insert(id, profileId);
@@ -487,10 +493,9 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             if (failed || kind == "disconnected")
                 if (const auto profileId = pendingProfile(event.id); !profileId.isEmpty()) {
                     const auto name = pendingBrowseProfiles_.value(profileId).name;
-                    takePendingBrowse(profileId);
+                    dropPendingBrowse(profileId);
                     selectedProfileIds_.remove(profileId);
                     syncVisibleProfiles();
-                    unsavedPasswords_.remove(profileId);
                     const auto* item = savedConnectionsList_->connectionItem(profileId);
                     if (failed && item && EngineAdapter::asksForPassword(event))
                         askForPassword(ConnectionTree::profile(*item),

@@ -3743,6 +3743,12 @@ pub mod ffi {
             profile: ProfileDto,
             credentials: ProfileCredentialsDto,
         ) -> Submit;
+        fn profile_connect_saving_password(
+            engine: &mut BridgeEngine,
+            profile: ProfileDto,
+            credentials: ProfileCredentialsDto,
+            token: u64,
+        ) -> Submit;
         fn profile_inspect_ssh_host_keys(
             engine: &mut BridgeEngine,
             profile: ProfileDto,
@@ -5979,6 +5985,21 @@ pub fn profile_connect_credentials(
     submit_connection(engine, |e| {
         let (profile, secrets) = profile_request(dto, credentials)?;
         e.connect_profile_with_secrets(profile, secrets)
+            .map(pack)
+            .map_err(|e| e.to_string())
+    })
+}
+
+pub fn profile_connect_saving_password(
+    engine: &mut BridgeEngine,
+    dto: ffi::ProfileDto,
+    credentials: ffi::ProfileCredentialsDto,
+    token: u64,
+) -> ffi::Submit {
+    let credentials = ProtectedCredentials::from(credentials);
+    submit_connection(engine, |e| {
+        let (profile, secrets) = profile_request(dto, credentials)?;
+        e.connect_profile_saving_password(profile, secrets, token)
             .map(pack)
             .map_err(|e| e.to_string())
     })

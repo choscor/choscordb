@@ -74,7 +74,8 @@ void MainWindow::showSession(const QString& profileId, quint64 connection) {
     emit browsingConnectionChanged(connection);
 }
 
-void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets) {
+void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets,
+                               bool savePassword) {
     settleConnectFailure(profile.id);
     selectedProfileIds_.insert(profile.id);
     for (const auto& live : workspace_->liveConnections()) {
@@ -85,15 +86,18 @@ void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretD
         }
     }
     const quint64 placeholder = --nextPendingPlaceholder_;
-    pendingBrowseProfiles_.insert(profile.id,
-                                  PendingBrowse{placeholder, std::nullopt, profile.name});
+    const auto passwordSave =
+        savePassword ? std::optional(trackProfileChange(tr("Could not save the password")))
+                     : std::nullopt;
+    pendingBrowseProfiles_.insert(
+        profile.id, PendingBrowse{placeholder, std::nullopt, profile.name, passwordSave});
     if (navigatorController_)
         navigatorController_->setPendingConnection(placeholder, profile.name);
     syncVisibleProfiles();
     submittingBrowseProfileId_ = profile.id;
     submissionError_.clear();
     submittingBrowseProfile_ = true;
-    const auto submitted = workspace_->connectSavedProfile(profile, secrets);
+    const auto submitted = workspace_->connectSavedProfile(profile, secrets, passwordSave);
     submittingBrowseProfile_ = false;
     submittingBrowseProfileId_.clear();
     if (submitted) {
@@ -101,7 +105,7 @@ void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretD
             pendingBrowseProfiles_[profile.id].connection = submitted;
         return;
     }
-    takePendingBrowse(profile.id);
+    dropPendingBrowse(profile.id);
     selectedProfileIds_.remove(profile.id);
     syncVisibleProfiles();
     if (submissionError_.isEmpty())
@@ -139,22 +143,9 @@ void MainWindow::askForPassword(const SavedProfile& profile, const QString& reas
                 ProfileSecretDrafts secrets;
                 secrets.database = password;
                 secrets.databaseModified = true;
-                if (save) {
-                    auto saved = secrets;
-                    saved.saveCredentials = true;
-                    unsavedPasswords_.insert(profile.id, {profile, saved});
-                }
-                browseProfile(profile, secrets);
+                browseProfile(profile, secrets, save);
             });
     dialog->open();
-}
-
-void MainWindow::savePassword(const QString& profileId) {
-    if (!unsavedPasswords_.contains(profileId))
-        return;
-    const auto [profile, secrets] = unsavedPasswords_.take(profileId);
-    workspace_->adapter()->saveProfileDraft(profile, secrets,
-                                            trackProfileChange(tr("Could not save the password")));
 }
 
 void MainWindow::deleteSavedConnection(const SavedProfile& profile) {

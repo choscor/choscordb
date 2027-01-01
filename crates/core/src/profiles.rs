@@ -63,6 +63,7 @@ pub(crate) enum Command {
     Delete(String, u64),
     UndoDelete(String, u64),
     SetRowLimit(String, u32, u64),
+    SavePassword(Box<crate::password_save::PasswordSave>),
     AssistantPolicy(oneshot::Sender<Result<(), DriverError>>),
     Folder(FolderChange, u64),
     Import(ImportCommand, u64),
@@ -94,6 +95,7 @@ impl Command {
             | Self::SetRowLimit(_, _, t)
             | Self::Folder(_, t)
             | Self::Import(_, t) => *t,
+            Self::SavePassword(save) => save.token(),
             Self::Resolve(..)
             | Self::HistoryWrite(_)
             | Self::MetadataCache(_)
@@ -108,6 +110,7 @@ impl Command {
             | Self::Duplicate(..)
             | Self::Delete(..)
             | Self::UndoDelete(..)
+            | Self::SavePassword(_)
             | Self::SetRowLimit(..) => true,
             Self::Recovery(command) => command.changes_assistant_policy(),
             _ => false,
@@ -297,7 +300,10 @@ pub(crate) fn storage_error(error: StorageError) -> DriverError {
     };
     DriverError::new(kind, message)
 }
-fn cleanup(storage: &mut Storage, credentials: &dyn CredentialStore) -> Result<(), DriverError> {
+pub(crate) fn cleanup(
+    storage: &mut Storage,
+    credentials: &dyn CredentialStore,
+) -> Result<(), DriverError> {
     let mut failed = false;
     let referenced: std::collections::HashSet<_> = storage
         .profiles()
@@ -532,13 +538,7 @@ pub(crate) fn execute(
                 discard_created_credentials(storage, credentials, &created);
                 return Err(storage_error(error));
             }
-            for reference in created {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a failed acknowledge only leaves the entry queued; cleanup retries it"
-                )]
-                let _ = storage.acknowledge_credential_cleanup(&reference);
-            }
+            acknowledge_created_credentials(storage, &created);
             let warning = cleanup(storage, credentials)
                 .err()
                 .map(|_| "Connection saved; credential cleanup will be retried".into());
@@ -581,6 +581,7 @@ pub(crate) fn execute(
                 warning: None,
             })
         }
+        Command::SavePassword(save) => save.store(storage, credentials),
         Command::UndoDelete(id, request_token) => {
             undo_delete(storage, credentials, deleted, &id, request_token)
         }
@@ -635,7 +636,7 @@ fn apply_folder_change(storage: &mut Storage, change: FolderChange) -> Result<()
     }
 }
 
-fn prepare_credential_update(
+pub(crate) fn prepare_credential_update(
     storage: &mut Storage,
     credentials: &dyn CredentialStore,
     previous: Option<String>,
@@ -662,7 +663,17 @@ fn prepare_credential_update(
     }
 }
 
-fn discard_created_credentials(
+pub(crate) fn acknowledge_created_credentials(storage: &mut Storage, references: &[String]) {
+    for reference in references {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a failed acknowledge only leaves the entry queued; cleanup retries it"
+        )]
+        let _ = storage.acknowledge_credential_cleanup(reference);
+    }
+}
+
+pub(crate) fn discard_created_credentials(
     storage: &mut Storage,
     credentials: &dyn CredentialStore,
     references: &[String],
@@ -872,6 +883,7 @@ impl Engine {
             }
             Command::Import(ImportCommand::Undo(_), _)
             | Command::List(_)
+            | Command::SavePassword(_)
             | Command::Resolve(..)
             | Command::Recovery(_)
             | Command::HistoryWrite(_)

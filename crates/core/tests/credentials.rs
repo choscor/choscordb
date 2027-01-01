@@ -1048,3 +1048,278 @@ fn a_failed_import_keeps_nothing() {
     let (profiles, folders) = listed(&mut engine);
     assert!(profiles.is_empty() && folders.is_empty());
 }
+
+struct SavedConnection {
+    engine: Engine,
+    vault: Arc<Vault>,
+    profile: ConnectionProfile,
+}
+
+fn saved_connection(driver: impl DatabaseDriver + 'static) -> SavedConnection {
+    let vault = Arc::new(Vault::default());
+    let mut engine = Engine::new_with_credentials(
+        EngineConfig::default(),
+        vec![Arc::new(driver)],
+        vault.clone(),
+    )
+    .unwrap();
+    let profile = save(&mut engine, profile(), "old");
+    SavedConnection {
+        engine,
+        vault,
+        profile,
+    }
+}
+
+fn accepting() -> PasswordDriver {
+    PasswordDriver {
+        received: Default::default(),
+    }
+}
+
+struct RefusingDriver;
+#[async_trait::async_trait]
+impl DatabaseDriver for RefusingDriver {
+    fn id(&self) -> &'static str {
+        "postgres"
+    }
+    fn capabilities(&self) -> DriverCapabilities {
+        DriverCapabilities::default()
+    }
+    async fn connect(
+        &self,
+        _: ConnectionOptions,
+    ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
+        Err(choscordb_driver_api::DriverError::new(
+            choscordb_driver_api::ErrorKind::Authentication,
+            "password authentication failed",
+        ))
+    }
+}
+
+impl SavedConnection {
+    fn connect_and_save(&mut self, password: &str) {
+        self.engine
+            .connect_profile_saving_password(
+                self.profile.clone(),
+                ProfileSecrets {
+                    database: Some(Secret::new(password)),
+                    ..Default::default()
+                },
+                40,
+            )
+            .unwrap();
+    }
+
+    fn change(&mut self, edit: impl FnOnce(&mut ConnectionProfile)) {
+        let mut changed = self.profile.clone();
+        edit(&mut changed);
+        self.engine.profile_save(changed, 30).unwrap();
+        assert!(matches!(
+            event(&mut self.engine),
+            Event::ProfileSaved { .. }
+        ));
+    }
+
+    fn outcome(&mut self) -> Result<ConnectionProfile, String> {
+        loop {
+            match event(&mut self.engine) {
+                Event::ProfileSaved {
+                    request_token: 40,
+                    profile,
+                    warning: None,
+                } => return Ok(*profile),
+                Event::ProfileFailed {
+                    request_token: 40,
+                    error,
+                } => return Err(error.message),
+                Event::Connected { .. } | Event::ProfileDeleted { .. } => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    fn stored(&mut self) -> Vec<ConnectionProfile> {
+        listed(&mut self.engine).0
+    }
+
+    fn password(&mut self) -> String {
+        let reference = self.stored()[0].credential_ref.clone().unwrap();
+        self.vault.get(&reference).unwrap().expose().to_owned()
+    }
+}
+
+#[test]
+fn a_password_that_worked_is_saved_and_changes_nothing_else() {
+    let mut saved = saved_connection(accepting());
+    saved.connect_and_save("typed");
+    let mut profile = saved.outcome().unwrap();
+    assert_eq!(saved.password(), "typed");
+    assert_eq!(saved.vault.items.lock().unwrap().len(), 1);
+    assert_ne!(profile.credential_ref, saved.profile.credential_ref);
+    profile.credential_ref = saved.profile.credential_ref.clone();
+    assert_eq!(profile, saved.profile);
+}
+
+#[test]
+fn a_password_that_the_server_refused_is_not_saved() {
+    let mut saved = saved_connection(RefusingDriver);
+    saved.connect_and_save("wrong");
+    assert!(matches!(
+        event(&mut saved.engine),
+        Event::ConnectionFailed { .. }
+    ));
+    assert_eq!(saved.password(), "old");
+}
+
+#[test]
+fn a_blank_password_keeps_the_saved_password() {
+    let mut saved = saved_connection(accepting());
+    saved.connect_and_save("");
+    assert!(matches!(event(&mut saved.engine), Event::Connected { .. }));
+    assert_eq!(saved.password(), "old");
+}
+
+#[test]
+fn a_rename_during_the_connect_is_kept_with_the_password() {
+    let mut saved = saved_connection(accepting());
+    saved.change(|profile| profile.name = "Renamed".into());
+    saved.connect_and_save("typed");
+    assert_eq!(saved.outcome().unwrap().name, "Renamed");
+    assert_eq!(saved.stored()[0].name, "Renamed");
+    assert_eq!(saved.password(), "typed");
+}
+
+#[test]
+fn a_connection_deleted_during_the_connect_stays_deleted() {
+    let mut saved = saved_connection(accepting());
+    saved
+        .engine
+        .profile_delete(saved.profile.id.clone(), 31)
+        .unwrap();
+    saved.connect_and_save("typed");
+    assert_eq!(saved.outcome().unwrap_err(), "Connection no longer exists");
+    assert!(saved.stored().is_empty());
+    assert!(saved.vault.items.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_password_is_not_saved_for_another_server() {
+    let mut saved = saved_connection(accepting());
+    saved.change(|profile| {
+        let ProfileConfiguration::Postgres { host, .. } = &mut profile.configuration else {
+            unreachable!()
+        };
+        *host = "other.example.com".into();
+    });
+    saved.connect_and_save("typed");
+    assert_eq!(
+        saved.outcome().unwrap_err(),
+        "The connection changed while it opened."
+    );
+    assert_eq!(saved.password(), "old");
+}
+
+#[test]
+fn a_newer_password_is_not_replaced() {
+    let mut saved = saved_connection(accepting());
+    save(&mut saved.engine, saved.profile.clone(), "newer");
+    saved.connect_and_save("typed");
+    assert!(saved.outcome().is_err());
+    assert_eq!(saved.password(), "newer");
+}
+
+#[test]
+fn a_password_that_the_credential_store_refuses_is_reported() {
+    let mut saved = saved_connection(accepting());
+    saved.vault.fail_put.store(true, Ordering::SeqCst);
+    saved.connect_and_save("typed");
+    assert!(saved.outcome().is_err());
+    assert_eq!(saved.password(), "old");
+}
+
+#[test]
+fn a_saved_password_keeps_the_proxy_password() {
+    let mut saved = saved_connection(accepting());
+    let ProfileConfiguration::Postgres { proxy, .. } = &mut saved.profile.configuration else {
+        unreachable!()
+    };
+    *proxy = Some(choscordb_driver_api::SocksProxy {
+        protocol: Default::default(),
+        host: "proxy.example.com".into(),
+        port: 1080,
+        username: Some("agent".into()),
+    });
+    saved
+        .engine
+        .profile_save_with_secrets(
+            saved.profile.clone(),
+            CredentialUpdates {
+                database: CredentialUpdate::Keep,
+                ssh: CredentialUpdate::Keep,
+                ssh_private_key: CredentialUpdate::Keep,
+                tls: CredentialUpdate::Keep,
+                proxy: CredentialUpdate::Replace(Secret::new("proxy-secret")),
+                ssh_jumps: Default::default(),
+                ssh_jump_private_keys: Default::default(),
+            },
+            32,
+        )
+        .unwrap();
+    let Event::ProfileSaved { profile, .. } = event(&mut saved.engine) else {
+        panic!("the proxy was not saved")
+    };
+    saved.profile = *profile;
+    saved.connect_and_save("typed");
+    let reference = saved.outcome().unwrap().proxy_credential_ref.unwrap();
+    assert_eq!(
+        saved.vault.get(&reference).unwrap().expose(),
+        "proxy-secret"
+    );
+    assert_eq!(saved.password(), "typed");
+}
+
+#[test]
+fn a_password_that_finds_a_full_queue_is_reported() {
+    let vault = Arc::new(BlockingVault::default());
+    let mut engine = Engine::new_with_credentials(
+        EngineConfig {
+            command_capacity: 1,
+            ..Default::default()
+        },
+        vec![Arc::new(accepting())],
+        vault.clone(),
+    )
+    .unwrap();
+    let mut blocked = profile();
+    blocked.credential_ref = Some("blocked".into());
+    engine.connect_profile(blocked, None).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while vault.entered.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    engine.profile_list(1).unwrap();
+    assert_eq!(engine.profile_list(2), Err(SubmitError::QueueFull));
+    engine
+        .connect_profile_saving_password(
+            profile(),
+            ProfileSecrets {
+                database: Some(Secret::new("typed")),
+                ..Default::default()
+            },
+            40,
+        )
+        .unwrap();
+    assert!(matches!(event(&mut engine), Event::Connected { .. }));
+    let Event::ProfileFailed {
+        request_token: 40,
+        error,
+    } = event(&mut engine)
+    else {
+        panic!("the lost password was not reported")
+    };
+    assert_eq!(error.message, SubmitError::QueueFull.to_string());
+    *vault.released.lock().unwrap() = true;
+    vault.changed.notify_all();
+}

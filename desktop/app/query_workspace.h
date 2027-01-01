@@ -143,7 +143,8 @@ class QueryWorkspace final : public QObject {
     void shutdown();
     std::optional<quint64> connectSqlite(const QString& path);
     std::optional<quint64> connectSavedProfile(const SavedProfile& profile,
-                                               const ProfileSecretDrafts& secrets = {});
+                                               const ProfileSecretDrafts& secrets = {},
+                                               std::optional<quint64> passwordSave = {});
     std::optional<SavedProfile> connectionSource(quint64 connection) const;
     void refreshProfileTag(const SavedProfile& profile);
     bool switchDatabase(quint64 connection, const SavedProfile& profile);

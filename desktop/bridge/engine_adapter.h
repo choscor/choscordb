@@ -476,7 +476,8 @@ class EngineAdapter final : public QObject {
     void testProfileDraft(const SavedProfile& profile, const ProfileSecretDrafts& secrets,
                           quint64 token);
     std::optional<quint64> connectProfileDraft(const SavedProfile& profile,
-                                               const ProfileSecretDrafts& secrets);
+                                               const ProfileSecretDrafts& secrets,
+                                               std::optional<quint64> passwordSave = {});
     void inspectSshHostKeys(const SavedProfile& profile, quint64 token);
     void approveSshHostKey(const SshHostKeyCandidate& candidate, const QString& knownHostsPath,
                            quint64 token);

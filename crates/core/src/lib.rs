@@ -158,6 +158,8 @@ pub use recovery::{
 pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
+mod password_save;
+pub mod password_save_machine;
 pub mod pin_machine;
 pub mod plan_machine;
 pub mod profile_form_machine;
@@ -269,6 +271,7 @@ pub struct Engine {
     released_memory: Arc<tokio::sync::Notify>,
     jobs: jobs::Jobs,
     connection_profiles: HashMap<ConnectionId, String>,
+    password_saves: HashMap<ConnectionId, password_save::PasswordSave>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
     plan_stops: HashMap<ConnectionId, (u64, choscordb_export::Cancellation)>,
     events_tx: crate::event_channel::EventSender,
@@ -289,6 +292,14 @@ fn invalid_profile_id(profile_id: &Option<String>) -> bool {
     profile_id
         .as_ref()
         .is_some_and(|id| id.is_empty() || id.len() > 256 || id.contains('\0'))
+}
+fn cached_memory(
+    config: &EngineConfig,
+) -> std::io::Result<(Arc<memory::Memory>, Arc<hot_cache::HotCache>)> {
+    let memory = memory::Memory::new(config.page_memory.clone())?;
+    let cache = hot_cache::HotCache::new(&config.page_memory);
+    memory.set_cache(&cache);
+    Ok((memory, cache))
 }
 fn require_capacities(config: &EngineConfig) -> std::io::Result<()> {
     if config.command_capacity == 0
@@ -329,9 +340,7 @@ impl Engine {
     ) -> std::io::Result<Self> {
         require_capacities(&config)?;
         let registry = registry(drivers)?;
-        let memory = memory::Memory::new(config.page_memory.clone())?;
-        let cache = hot_cache::HotCache::new(&config.page_memory);
-        memory.set_cache(&cache);
+        let (memory, cache) = cached_memory(&config)?;
         let runtime = runtime()?;
         let (events_tx, events) = event_channel::event_channel(config.event_capacity);
         let (shutdown, _) = watch::channel(false);
@@ -371,6 +380,7 @@ impl Engine {
             query_owners: HashMap::new(),
             jobs: jobs::Jobs::default(),
             connection_profiles: HashMap::new(),
+            password_saves: HashMap::new(),
             profile_backups: HashMap::new(),
             plan_stops: HashMap::new(),
             events_tx,
@@ -1467,6 +1477,7 @@ impl Engine {
             self.advance_recovery();
         }
         let event = self.jobs.observe(event)?;
+        self.follow_password_save(&event);
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {

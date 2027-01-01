@@ -1,0 +1,10 @@
+{
+  "states": ["Waiting", "Storing", "Stored", "Refused", "Dropped"],
+  "events": ["Connected", "ConnectionEnded", "Store", "Refuse"],
+  "transitions": [
+    ["Storing", "Refuse", "Refused"],
+    ["Storing", "Store", "Stored"],
+    ["Waiting", "Connected", "Storing"],
+    ["Waiting", "ConnectionEnded", "Dropped"]
+  ]
+}

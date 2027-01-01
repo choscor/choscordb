@@ -462,12 +462,16 @@ void EngineAdapter::testProfileDraft(const SavedProfile& profile,
         emit profileFailed(token, fromRust(result.error));
 }
 std::optional<quint64> EngineAdapter::connectProfileDraft(const SavedProfile& profile,
-                                                          const ProfileSecretDrafts& secrets) {
+                                                          const ProfileSecretDrafts& secrets,
+                                                          std::optional<quint64> passwordSave) {
     auto credentials =
         profile_draft_credentials(profileDto(profile), secretDraftsDto(secrets), false);
-    auto result = profile_connect_credentials(
-        *d_->engine, withConnectionTimeout(profile, d_->connectionTimeoutSeconds),
-        std::move(credentials));
+    auto dto = withConnectionTimeout(profile, d_->connectionTimeoutSeconds);
+    auto result =
+        passwordSave
+            ? profile_connect_saving_password(*d_->engine, std::move(dto), std::move(credentials),
+                                              *passwordSave)
+            : profile_connect_credentials(*d_->engine, std::move(dto), std::move(credentials));
     if (!result.accepted) {
         emit profileConnectFailed(fromRust(result.error));
         return std::nullopt;
