@@ -22,6 +22,7 @@ use crate::{
     operation::{Control, perform, session_lost, wait_capacity},
 };
 use choscordb_driver_api::*;
+use choscordb_sql_language::{SqlDialect, reads_only};
 pub use script_backup::ScriptBackup;
 pub use script_restore::ScriptRestore;
 use std::{collections::HashMap, sync::Arc, time::Duration};
@@ -174,6 +175,7 @@ struct Active {
     cancel: Arc<dyn CancelHandle>,
     started: Instant,
     deadline: Option<Instant>,
+    reads_only: bool,
 }
 async fn end_queued_history(
     commands: &mut mpsc::Receiver<Request>,
@@ -590,11 +592,14 @@ async fn send_finished(events: &EventSink, active: &mut Active, state: QueryStat
     )
     .await;
 }
-fn stopped_rows_status(released: bool) -> crate::HistoryStatus {
-    if released {
+async fn settle_stopped_history(stopped: &mut Active) {
+    let status = if stopped.reads_only && *stopped.released.borrow() {
         crate::HistoryStatus::Completed
     } else {
         crate::HistoryStatus::Cancelled
+    };
+    if let Some(history) = &mut stopped.history {
+        history.finish(status, None).await;
     }
 }
 async fn close_active(active: &mut Option<Active>, events: &EventSink) {
@@ -626,7 +631,7 @@ async fn settle_closed_history(closed: &mut Active) {
     let Some(mut history) = closed.history.take() else {
         return;
     };
-    if closed.fetched_rows > 0 {
+    if closed.reads_only && closed.fetched_rows > 0 {
         history.finish(crate::HistoryStatus::Completed, None).await;
     } else {
         history.fail(ErrorKind::Disconnected).await;
@@ -1040,8 +1045,7 @@ pub(crate) async fn run(
                 if let Some(mut old) = sql_active.take() {
                     let settled = tokio::time::timeout(grace, old.cancel.cancel()).await;
                     close_failed_cursor(old.cursor.as_mut()).await;
-                    let status = stopped_rows_status(*old.released.borrow());
-                    if let Some(history) = &mut old.history { history.finish(status, None).await; }
+                    settle_stopped_history(&mut old).await;
                     failure(&events, old.id, DriverError::new(ErrorKind::Cancelled, "Query cancelled")).await;
                     if !matches!(settled, Ok(Ok(()))) { break; }
                 }
@@ -1461,6 +1465,7 @@ pub(crate) async fn run(
                             cancel,
                             started,
                             deadline,
+                            reads_only: reads_only(&sql, SqlDialect::for_driver(driver.id(), "")),
                         });
                     }
                     Err(error) => {
