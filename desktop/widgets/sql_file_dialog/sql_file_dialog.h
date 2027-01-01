@@ -23,7 +23,7 @@ class SqlFileDialog final : public TransferDialog {
   public:
     SqlFileDialog(EngineAdapter* adapter, SqlFileTarget target, QWidget* parent = nullptr);
   signals:
-    void runEnded(quint64 connection);
+    void sqlFileEnded(quint64 connection);
 
   private:
     Presentation presentation(ExportState state, const QString& detail) const override;

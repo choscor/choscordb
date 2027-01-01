@@ -120,7 +120,7 @@ void QueryWorkspace::applyStagedEdits(EditsResolved done) {
     if (editConnection &&
         (workInFlight() || editabilityPlanning_ || gridEditBusy() || editQualifiedName_.isEmpty()))
         return finish(false);
-    if (const auto blocked = applyRefusal(); !blocked.isEmpty()) {
+    if (const auto blocked = applyRefusal(); !editConnection || !blocked.isEmpty()) {
         reportBlocked(blocked);
         return finish(false);
     }

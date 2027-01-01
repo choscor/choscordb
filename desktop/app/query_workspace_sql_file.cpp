@@ -17,7 +17,7 @@ void QueryWorkspace::runSqlFile(std::optional<quint64> connection) {
                                       connectionTags_.value(*connection).safety,
                                       source ? source->name : driverForConnection(*connection)},
                                      widgets_.dialogParent);
-    connect(dialog, &SqlFileDialog::runEnded, this, &QueryWorkspace::objectsChanged);
+    connect(dialog, &SqlFileDialog::sqlFileEnded, this, &QueryWorkspace::objectsChanged);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }

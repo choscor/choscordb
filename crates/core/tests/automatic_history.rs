@@ -1,12 +1,14 @@
 use choscordb_core::{Engine, EngineConfig, Event, HistoryStatus};
 use choscordb_driver_api::{
-    Connection, ConnectionOptions, DatabaseDriver, DriverCapabilities, PageSize, QueryOptions,
+    Connection, ConnectionId, ConnectionOptions, DatabaseDriver, DriverCapabilities, PageSize,
+    QueryId, QueryOptions,
 };
 use choscordb_driver_sqlite::SqliteDriver;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+type Stop = fn(&mut Engine, ConnectionId, QueryId);
 fn paged() -> QueryOptions {
     QueryOptions {
         page_size: PageSize::new(100).unwrap(),
@@ -418,4 +420,50 @@ fn a_query_that_showed_rows_stays_completed_when_the_connection_closes() {
     };
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].status, HistoryStatus::Completed);
+}
+
+#[test]
+fn a_write_that_showed_rows_is_never_completed_when_it_stops_early() {
+    let connection_closes = |engine: &mut Engine, connection, _| {
+        engine.disconnect(connection).unwrap();
+        until(engine, |e| matches!(e, Event::Disconnected { .. }));
+    };
+    let result_closes = |engine: &mut Engine, _, query| {
+        engine.release_query(query).unwrap();
+        until(engine, |e| matches!(e, Event::QueryFailed { .. }));
+    };
+    let stops: [(Stop, HistoryStatus); 2] = [
+        (connection_closes, HistoryStatus::Disconnected),
+        (result_closes, HistoryStatus::Cancelled),
+    ];
+    for (stop, expected) in stops {
+        let mut engine = Engine::new(Default::default(), vec![Arc::new(SqliteDriver)]).unwrap();
+        let options = ConnectionOptions::Sqlite {
+            path: ":memory:".into(),
+            read_only: false,
+        };
+        let connection = engine.connect("sqlite", options).unwrap();
+        until(&mut engine, |e| matches!(e, Event::Connected { .. }));
+        engine
+            .execute(connection, "CREATE TABLE t(i)".into(), paged())
+            .unwrap();
+        until(&mut engine, |e| matches!(e, Event::Schema { .. }));
+        let sql = "INSERT INTO t WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n LIMIT 1000) SELECT i FROM n RETURNING i";
+        let query = engine.execute(connection, sql.into(), paged()).unwrap();
+        until(
+            &mut engine,
+            |e| matches!(e, Event::Schema { query: id, .. } if *id == query),
+        );
+        engine.fetch_page(query).unwrap();
+        until(&mut engine, |e| matches!(e, Event::Page { .. }));
+        stop(&mut engine, connection, query);
+        engine.history_list(10, 0, 5).unwrap();
+        let Event::HistoryListed { entries, .. } =
+            until(&mut engine, |e| matches!(e, Event::HistoryListed { .. }))
+        else {
+            unreachable!()
+        };
+        let write = entries.iter().find(|e| e.sql == sql).unwrap();
+        assert_eq!(write.status, expected);
+    }
 }

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
 - Fixed a data loss: Back up database and Export tables replaced an existing file without a question. Each export and backup now asks one time before it replaces a file.
 - A file name from Browse now gets the ending of its format when you do not type one.
 - When you close a dialog that you opened from the menu bar, the keyboard focus goes back to the SQL editor.
@@ -26,9 +28,6 @@
 - When you close a tab with the keyboard, the focus goes to the next tab. Before, it jumped to the sidebar.
 - When you undo applied changes, the message now says that the changes are undone. When an added row cannot be undone, the message says why and what to do.
 - In the dark theme, the key markers in diagrams, the MySQL logo and the structure editor are easier to see.
-
-## [0.4.0]
-
 - Added connections for MongoDB, Redis, Valkey, Cassandra, ScyllaDB, InfluxDB, Elasticsearch and DynamoDB, with their own profile choices and logos. Browse their data, run statements in the language of the database, and edit data in the grid. The grid shows InfluxDB data but does not edit it.
 - Saving the first connection of one of these databases upgrades the profile store, after which earlier ChoscorDB versions cannot open it.
 - You can now open a CSV or Parquet file from the File menu, or drop it on the window, and query it as a read-only table. ChoscorDB reads the file in place with the DuckDB engine.

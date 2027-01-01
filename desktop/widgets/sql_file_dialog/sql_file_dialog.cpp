@@ -99,10 +99,10 @@ void SqlFileDialog::handleRunEvent(const QString& kind, const BridgeEvent& value
             errors_->show();
         }
         settle(report.failed ? ExportEvent::Fail : ExportEvent::Finish, report.message);
-        emit runEnded(target_.connection);
+        emit sqlFileEnded(target_.connection);
     } else if (kind == "sql_file_failed") {
         settleFailure(value, report.message, report.message);
-        emit runEnded(target_.connection);
+        emit sqlFileEnded(target_.connection);
     }
 }
 }
