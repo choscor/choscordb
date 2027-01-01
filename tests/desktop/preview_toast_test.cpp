@@ -25,6 +25,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QtTest>
+#include <functional>
 
 void PreviewTest::toastCardUsesTokenInsetsWidthAndSharedDismissButton() {
     using namespace choscordb::design;
@@ -51,6 +52,7 @@ void PreviewTest::toastCardUsesTokenInsetsWidthAndSharedDismissButton() {
     QCOMPARE(dismiss->geometry().top(), spacing(Spacing::Two));
     QCOMPARE(toast.width() - 1 - dismiss->geometry().right(), spacing(Spacing::Two));
     QVERIFY(toast.contentsRect().top() >= inset);
+    QCOMPARE(toast.alignment(), Qt::AlignLeft | Qt::AlignTop);
     QVERIFY(toast.height() - toast.contentsRect().bottom() - 1 >= inset);
     QTest::mouseClick(dismiss, Qt::LeftButton);
     QTRY_VERIFY(toast.isHidden());
@@ -94,11 +96,30 @@ void PreviewTest::toastActionRunsOnceAndClosesTheNotice() {
     QTRY_VERIFY(action->isVisible());
     QCOMPARE(action->text(), QString("Undo"));
     QVERIFY(action->geometry().top() > toast.contentsRect().bottom());
+    QCOMPARE(toast.indent(), 0);
+    QCOMPARE(action->geometry().left(), toast.contentsRect().left());
     QCOMPARE(toast.height() - 1 - action->geometry().bottom(), spacing(Spacing::Four));
     action->click();
     QCOMPARE(runs, 1);
     QTRY_VERIFY(toast.accessibleDescription().contains("The file was saved."));
     QVERIFY(action->isHidden());
+}
+
+void PreviewTest::longToastKeepsUndoAndDetailsApart() {
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showToast("Folder deleted", QString("A long sample sentence. ").repeated(60),
+                    choscordb::ToastVariant::Success, {"Undo", [] {}});
+    const auto* undo = toast.findChild<choscordb::design::Button*>("toastAction");
+    const auto* details = toast.findChild<choscordb::design::Button*>("toastDetails");
+    QTRY_VERIFY(undo->isVisible() && details->isVisible());
+    QCOMPARE(details->geometry().left(), toast.contentsRect().left());
+    QVERIFY(details->geometry().top() > toast.contentsRect().bottom());
+    QVERIFY(details->geometry().bottom() < undo->geometry().top());
+    QVERIFY(toast.rect().contains(undo->geometry()));
 }
 
 void PreviewTest::toastActionSpecimenShowsInBothThemes() {
@@ -298,29 +319,135 @@ void PreviewTest::pinnedToastSpecimenIsPresentInBothThemes() {
     }
 }
 
-void PreviewTest::ordinaryToastsWaitForReadingAndKeepEveryNotice() {
+void PreviewTest::aFailureStaysUntilItIsDismissedAndKeepsLaterNotices() {
     QWidget host;
     host.resize(480, 320);
     host.show();
     choscordb::ToastRegion toast(&host);
     toast.attachTo(&host);
-    toast.showToast("Saved", "First notice", choscordb::ToastVariant::Success, 100);
     auto* timer = toast.findChild<QTimer*>();
     QVERIFY(timer);
-    QVERIFY(timer->interval() >= 10000);
-    toast.showToast("Error", "Second notice", choscordb::ToastVariant::Danger);
-    toast.showToast("Saved", "Third notice", choscordb::ToastVariant::Success);
+    toast.showToast("Error", "First notice", choscordb::ToastVariant::Danger);
+    toast.showToast("Saved", "Second notice", choscordb::ToastVariant::Success, 100);
+    toast.showToast("Error", "Third notice", choscordb::ToastVariant::Danger);
     QVERIFY(toast.text().contains("First notice"));
+    QVERIFY(!timer->isActive());
     auto* dismiss = toast.findChild<QAbstractButton*>("toastDismiss");
     QVERIFY(dismiss);
     QTest::mouseClick(dismiss, Qt::LeftButton);
     QVERIFY(toast.text().contains("Second notice"));
-    QVERIFY(!timer->isActive());
-    QTest::mouseClick(dismiss, Qt::LeftButton);
-    QVERIFY(toast.text().contains("Third notice"));
     QVERIFY(timer->interval() >= 10000);
     QTest::mouseClick(dismiss, Qt::LeftButton);
+    QVERIFY(toast.text().contains("Third notice"));
+    QVERIFY(!timer->isActive());
+    QTest::mouseClick(dismiss, Qt::LeftButton);
     QTRY_VERIFY(toast.isHidden());
+}
+
+void PreviewTest::theNewestMessageReplacesATimedSuccessAtOnce_data() {
+    using choscordb::ToastRegion;
+    using choscordb::ToastVariant;
+    QTest::addColumn<std::function<void(ToastRegion&)>>("show");
+    QTest::newRow("success") << std::function([](ToastRegion& toast) {
+        toast.showToast("Backup complete", "Newest message", ToastVariant::Success);
+    });
+    QTest::newRow("failure") << std::function([](ToastRegion& toast) {
+        toast.showToast("Error", "Newest message", ToastVariant::Danger);
+    });
+    QTest::newRow("progress") << std::function(
+        [](ToastRegion& toast) { toast.showProgress("Opening", "Newest message"); });
+    QTest::newRow("blocked action") << std::function([](ToastRegion& toast) {
+        toast.showReplacingToast("Warning", "Newest message", ToastVariant::Warning);
+    });
+}
+
+void PreviewTest::theNewestMessageReplacesATimedSuccessAtOnce() {
+    QFETCH(std::function<void(choscordb::ToastRegion&)>, show);
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showToast("Connected", "Example connected.", choscordb::ToastVariant::Success);
+    QTRY_VERIFY(toast.isVisible());
+    show(toast);
+    QVERIFY(toast.accessibleDescription().contains("Newest message"));
+    toast.findChild<QAbstractButton*>("toastDismiss")->click();
+    QTRY_VERIFY(toast.isHidden());
+}
+
+void PreviewTest::aSuccessThatTheUserReadsKeepsItsPlace() {
+    using choscordb::ToastVariant;
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showToast("Exported", "Message under the pointer", ToastVariant::Success);
+    QTRY_VERIFY(toast.isVisible());
+    QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), QPointF(4, 4));
+    QCoreApplication::sendEvent(&toast, &enter);
+    toast.showToast("Saved", "Later success", ToastVariant::Success);
+    toast.showReplacingToast("Warning", "Later warning", ToastVariant::Warning);
+    QVERIFY(toast.accessibleDescription().contains("Message under the pointer"));
+    auto* dismiss = toast.findChild<QAbstractButton*>("toastDismiss");
+    dismiss->click();
+    QVERIFY(toast.accessibleDescription().contains("Later success"));
+    dismiss->click();
+    QVERIFY(toast.accessibleDescription().contains("Later warning"));
+}
+
+void PreviewTest::aProblemGivesTheUndoBackWhenItCloses_data() {
+    QTest::addColumn<choscordb::ToastVariant>("variant");
+    QTest::addColumn<bool>("dismissed");
+    QTest::newRow("dismissed warning") << choscordb::ToastVariant::Warning << true;
+    QTest::newRow("dismissed failure") << choscordb::ToastVariant::Danger << true;
+    QTest::newRow("settled warning") << choscordb::ToastVariant::Warning << false;
+    QTest::newRow("settled failure") << choscordb::ToastVariant::Danger << false;
+}
+
+void PreviewTest::aProblemGivesTheUndoBackWhenItCloses() {
+    QFETCH(choscordb::ToastVariant, variant);
+    QFETCH(bool, dismissed);
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    int undone = 0;
+    toast.showToast("Folder deleted", "Staging", choscordb::ToastVariant::Success,
+                    {"Undo", [&undone] { ++undone; }});
+    QTRY_VERIFY(toast.isVisible());
+    toast.showReplacingToast("Problem", "First problem", variant);
+    QVERIFY(toast.accessibleDescription().contains("First problem"));
+    auto* undo = toast.findChild<QPushButton*>("toastAction");
+    QVERIFY(undo->isHidden());
+    if (dismissed)
+        toast.findChild<QAbstractButton*>("toastDismiss")->click();
+    else
+        toast.clearReplacingToast("First problem");
+    QVERIFY(toast.accessibleDescription().contains("Folder deleted"));
+    QVERIFY(undo->isVisible());
+    undo->click();
+    QCOMPARE(undone, 1);
+    QTRY_VERIFY(toast.isHidden());
+}
+
+void PreviewTest::aSettledProblemDoesNotCoverANewerSuccess() {
+    using choscordb::ToastVariant;
+    QWidget host;
+    host.resize(480, 320);
+    host.show();
+    choscordb::ToastRegion toast(&host);
+    toast.attachTo(&host);
+    toast.showReplacingToast("Error", "Earlier failure", ToastVariant::Danger);
+    toast.showReplacingToast("Error", "Settled failure", ToastVariant::Danger);
+    toast.showToast("Saved", "The file was saved.", ToastVariant::Success);
+    QTRY_VERIFY(toast.isVisible());
+    toast.clearReplacingToast("Settled failure");
+    QVERIFY(toast.accessibleDescription().contains("The file was saved."));
+    toast.findChild<QAbstractButton*>("toastDismiss")->click();
+    QVERIFY(toast.accessibleDescription().contains("Earlier failure"));
 }
 
 void PreviewTest::hiddenHostPreservesUnreadToasts() {
@@ -373,7 +500,7 @@ void PreviewTest::longToastKeepsFullDetailsInsideReadableSurface() {
     const QString body = QString("backend detail ").repeated(300) + "FINAL DETAIL";
     toast.showToast("Could not save workspace", body, choscordb::ToastVariant::Danger);
     QVERIFY(host.rect().contains(toast.geometry()));
-    auto* details = toast.findChild<QToolButton*>("toastDetails");
+    auto* details = toast.findChild<choscordb::design::Button*>("toastDetails");
     QVERIFY(details && details->isVisible());
     details->click();
     auto* dialog = host.findChild<QDialog*>("toastDetailsDialog");

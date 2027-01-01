@@ -36,7 +36,13 @@ class PreviewTest final : public QObject {
     void toastCanAttachAcrossWidgetTrees();
     void windowToastClearsDestroyedModalOwner();
     void toastVariantsShowTitleBodyAndUseConfiguredTimeout();
-    void ordinaryToastsWaitForReadingAndKeepEveryNotice();
+    void aFailureStaysUntilItIsDismissedAndKeepsLaterNotices();
+    void theNewestMessageReplacesATimedSuccessAtOnce_data();
+    void theNewestMessageReplacesATimedSuccessAtOnce();
+    void aSuccessThatTheUserReadsKeepsItsPlace();
+    void aProblemGivesTheUndoBackWhenItCloses_data();
+    void aProblemGivesTheUndoBackWhenItCloses();
+    void aSettledProblemDoesNotCoverANewerSuccess();
     void hiddenHostPreservesUnreadToasts();
     void toastReadingPausesOnHoverAndFocus();
     void longToastKeepsFullDetailsInsideReadableSurface();
@@ -51,6 +57,7 @@ class PreviewTest final : public QObject {
     void toastActionRunsOnceAndClosesTheNotice();
     void aShownToastTakesTheColorsOfANewTheme();
     void toastActionSpecimenShowsInBothThemes();
+    void longToastKeepsUndoAndDetailsApart();
     void dismissingPinnedToastPreservesLaterOrdinaryNotice();
     void pinnedToastSpecimenIsPresentInBothThemes();
     void nonmodalDialogSurfaceHasNoOutline();
