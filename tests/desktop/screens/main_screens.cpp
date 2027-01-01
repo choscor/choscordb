@@ -120,6 +120,12 @@ const QList<Screen>& mainScreens() {
     return screens;
 }
 
+QList<Screen> firstDialogScreens() {
+    return dialogScreens().first(dialogScreens().size() / 2);
+}
+QList<Screen> lastDialogScreens() {
+    return dialogScreens().sliced(dialogScreens().size() / 2);
+}
 QList<Screen> allScreens() {
     return mainScreens() + dialogScreens();
 }

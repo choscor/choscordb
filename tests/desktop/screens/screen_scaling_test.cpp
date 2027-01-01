@@ -25,8 +25,10 @@ class ScreenScalingTest final : public QObject {
   private slots:
     void mainScreensStaySharpAndComplete_data() { addRows(choscordb::test::mainScreens()); }
     void mainScreensStaySharpAndComplete() { check(); }
-    void dialogsStaySharpAndComplete_data() { addRows(choscordb::test::dialogScreens()); }
-    void dialogsStaySharpAndComplete() { check(); }
+    void firstDialogsStaySharpAndComplete_data() { addRows(choscordb::test::firstDialogScreens()); }
+    void firstDialogsStaySharpAndComplete() { check(); }
+    void lastDialogsStaySharpAndComplete_data() { addRows(choscordb::test::lastDialogScreens()); }
+    void lastDialogsStaySharpAndComplete() { check(); }
     void focusRingsCoverWholePixels();
 
   private:
