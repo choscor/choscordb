@@ -81,7 +81,7 @@ class EmbeddedPopup final : public QObject {
             event->type() == QEvent::ApplicationPaletteChange ||
             (event->type() == QEvent::DynamicPropertyChange &&
              static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "designTheme");
-        if (themeChanged && origin_) {
+        if (themeChanged && origin_ && surface_->isVisible()) {
             auto* scope = qobject_cast<QWidget*>(watched);
             if (watched == qApp || scope == origin_ || (scope && scope->isAncestorOf(origin_)))
                 updateTheme();

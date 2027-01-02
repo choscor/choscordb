@@ -116,8 +116,12 @@ class Backdrop final : public QWidget {
         }
         painter.drawPixmap(0, 0, shadow_);
     }
+    void mousePressEvent(QMouseEvent* event) override {
+        pressed_ = event->type() == QEvent::MouseButtonPress && event->button() == Qt::LeftButton;
+        event->accept();
+    }
     void mouseReleaseEvent(QMouseEvent* event) override {
-        if (event->button() == Qt::LeftButton) {
+        if (pressed_ && event->button() == Qt::LeftButton) {
             dialog_.reject();
             event->accept();
         }
@@ -126,6 +130,7 @@ class Backdrop final : public QWidget {
   private:
     QDialog& dialog_;
     Scrim scrim_;
+    bool pressed_ = false;
     QPixmap shadow_;
     QRect shadowPanel_;
     QSize shadowSize_;
@@ -284,13 +289,31 @@ void DialogPresentation::takeFocusFrom(QWidget* outside) {
     else
         dialog_.setFocus();
 }
+namespace {
+bool mayReachBehindDialog(QEvent::Type type) {
+    switch (type) {
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+    case QEvent::MouseButtonDblClick:
+    case QEvent::Wheel:
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease:
+    case QEvent::Shortcut:
+    case QEvent::FocusIn:
+        return true;
+    default:
+        return false;
+    }
+}
+}
 bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
     if (active_ && anchor_ && anchor_ != owner_ && watched == anchor_ &&
         event->type() == QEvent::Hide) {
         dialog_.reject();
         return false;
     }
-    if (active_ && !dialog_.isWindow() && activeDialog(owner_) == &dialog_) {
+    if (active_ && mayReachBehindDialog(event->type()) && !dialog_.isWindow() &&
+        activeDialog(owner_) == &dialog_) {
         auto* widget = qobject_cast<QWidget*>(watched);
         if (event->type() == QEvent::Shortcut && !widget) {
             widget = qobject_cast<QWidget*>(watched->parent());
@@ -307,21 +330,9 @@ bool DialogPresentation::eventFilter(QObject* watched, QEvent* event) {
         const bool inside = belongsToDialog(widget, dialog_);
         const bool sameWindow = widget && widget->window() == owner_;
         if (sameWindow && !inside && widget != backdrop_ && !belongsToToast(widget)) {
-            switch (event->type()) {
-            case QEvent::MouseButtonPress:
-            case QEvent::MouseButtonRelease:
-            case QEvent::MouseButtonDblClick:
-            case QEvent::Wheel:
-            case QEvent::KeyPress:
-            case QEvent::KeyRelease:
-            case QEvent::Shortcut:
+            if (event->type() != QEvent::FocusIn)
                 return true;
-            case QEvent::FocusIn:
-                takeFocusFrom(widget);
-                break;
-            default:
-                break;
-            }
+            takeFocusFrom(widget);
         }
         if (widget && contains(widget) && event->type() == QEvent::KeyPress) {
             auto* key = static_cast<QKeyEvent*>(event);

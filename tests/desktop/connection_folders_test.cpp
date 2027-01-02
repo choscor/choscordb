@@ -211,6 +211,30 @@ class ConnectionFoldersTest final : public QObject {
         QCOMPARE(workspace->liveConnections().size(), 1);
         QCOMPARE(start->text(), QString("New query"));
     }
+    void theSecondClickOfADoubleClickKeepsTheConnectionShown() {
+        Desk desk(path());
+        desk.save("Alpha");
+        QTRY_COMPARE(desk.tree->count(), 1);
+        auto* workspace = desk.window.findChild<QueryWorkspace*>();
+        QSignalSpy connected(workspace, &QueryWorkspace::connectionReady);
+        auto* target = desk.tree->viewport();
+        const auto place = desk.tree->visualItemRect(desk.tree->connectionItem("alpha")).center();
+        const auto send = [target, place](QEvent::Type type, Qt::MouseButtons held) {
+            QMouseEvent event(type, place, target->mapToGlobal(place), Qt::LeftButton, held, {});
+            QApplication::sendEvent(target, &event);
+        };
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, {});
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, {});
+        QTRY_COMPARE(connected.count(), 1);
+        QVERIFY(desk.tree->connectionItem("alpha")->isSelected());
+        QEvent left(QEvent::Leave);
+        QApplication::sendEvent(desk.tree, &left);
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, {});
+        QTRY_VERIFY(!desk.tree->connectionItem("alpha")->isSelected());
+    }
 };
 
 QTEST_MAIN(ConnectionFoldersTest)
