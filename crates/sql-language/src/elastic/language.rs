@@ -101,6 +101,7 @@ enum Effect {
     Read,
     Write,
     Confirm,
+    Refused,
 }
 
 fn effect(request: &ElasticRequest) -> Effect {
@@ -119,7 +120,7 @@ fn effects(text: &str) -> Vec<Effect> {
     blocks(text)
         .iter()
         .filter_map(|block| text.get(block.range.clone()))
-        .map(|text| parse_elastic(text).map_or(Effect::Confirm, |request| effect(&request)))
+        .map(|text| parse_elastic(text).map_or(Effect::Refused, |request| effect(&request)))
         .collect()
 }
 

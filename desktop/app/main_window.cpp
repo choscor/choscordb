@@ -18,6 +18,7 @@
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QApplication>
@@ -87,6 +88,8 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
 #endif
     arrangeMenus(ui);
     connectWorkspace(ui, storagePath);
+    connect(savedConnectionsList_, &ConnectionTree::contentsReplaced, this,
+            &MainWindow::nameConnectionsOfTabs);
     connectDiagnostics();
     showInternalFaults();
     new AssistantQuestions(this, workspace_->adapter());
@@ -380,6 +383,11 @@ void MainWindow::markPendingChanges(ObjectExplorer* explorer, QueryWorkspace* re
 }
 ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
+    explorer->setConnectionNameResolver([this, explorer] {
+        return savedConnectionName(
+            EngineAdapter::parseObjectTabContext(explorer->property("objectProfileId").toString())
+                .profileId);
+    });
     auto* objectData = new ObjectDataWorkspace(workspace_, explorer);
     preferences_->addGrid(objectData->results());
     explorer->installDataWidget(objectData);

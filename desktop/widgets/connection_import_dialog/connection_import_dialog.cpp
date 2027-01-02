@@ -73,6 +73,7 @@ void ConnectionImportDialog::followEngine() {
                 saved_ = profiles;
                 listed_ = true;
                 readFile();
+                emit savedConnectionsListed();
             });
     connect(adapter_, &EngineAdapter::profilesImported, this,
             [this](quint64 token, const QStringList& profiles, const QStringList& folders) {
@@ -111,11 +112,7 @@ void ConnectionImportDialog::buildSource(design::DialogSections* sections) {
     pathRow->browse()->setObjectName("connectionImportBrowse");
     connect(pathRow->browse(), &QPushButton::clicked, this, &ConnectionImportDialog::browse);
     validation_ = pathRow->validation();
-    pathRow->reviewBeforeAccept([this] {
-        readFile();
-        if (rows_->rowCount() > 0)
-            table_->setFocus();
-    });
+    pathRow->reviewBeforeAccept([this] { reviewFile(); });
     filePassword_->setObjectName("connectionImportFilePassword");
     filePassword_->setEchoMode(QLineEdit::Password);
     filePassword_->setMaxLength(EngineAdapter::profileSecretMaxBytes());
@@ -199,6 +196,17 @@ void ConnectionImportDialog::readFile() {
     showRows(path_->text().isEmpty()
                  ? ConnectionImport{}
                  : adapter_->readConnectionImport(path_->text(), filePassword_->text(), saved_));
+}
+
+void ConnectionImportDialog::reviewFile() {
+    if (!listed_) {
+        connect(this, &ConnectionImportDialog::savedConnectionsListed, this,
+                &ConnectionImportDialog::reviewFile, Qt::SingleShotConnection);
+        return;
+    }
+    readFile();
+    if (rows_->rowCount() > 0)
+        table_->setFocus();
 }
 
 void ConnectionImportDialog::showRows(const ConnectionImport& import) {

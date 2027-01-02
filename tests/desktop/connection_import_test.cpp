@@ -117,8 +117,6 @@ class ConnectionImportTest final : public QObject {
         Desk desk(path());
         const QPointer<ConnectionImportDialog> dialog = desk.open();
         auto* field = part<QLineEdit>(dialog, "Path");
-        QSignalSpy listed(desk.adapter, &EngineAdapter::profilesReady);
-        QTRY_VERIFY(!listed.isEmpty());
         field->setFocus();
         field->setText(sample("copy.json"));
         QTest::keyClick(field, Qt::Key_Return);

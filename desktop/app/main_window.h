@@ -451,6 +451,8 @@ class MainWindow final : public QMainWindow {
     QueryWorkspace* currentGridWorkspace() const;
     void syncConnectionButton();
     [[nodiscard]] QString reconnectName(const SqlEditor& editor) const;
+    [[nodiscard]] QString savedConnectionName(const QString& profileId) const;
+    void nameConnectionsOfTabs();
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

@@ -50,6 +50,8 @@ class ObjectExplorer final : public QWidget {
     [[nodiscard]] QString reload();
     void setDisconnected();
     void leaveDatabase(const QString& database);
+    void setConnectionNameResolver(std::function<QString()> resolver);
+    void showReconnect();
     void installDataWidget(QWidget* widget);
     void setOperationBusy(bool busy);
     void showNotice(const QString& message, bool busy = false);
@@ -79,7 +81,6 @@ class ObjectExplorer final : public QWidget {
     void requestPane();
     bool showStagedData();
     [[nodiscard]] bool hasStagedRows() const;
-    void showReconnect();
     [[nodiscard]] QString disconnectedDetail() const;
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
@@ -98,6 +99,7 @@ class ObjectExplorer final : public QWidget {
     void showOperationNotice(const QString& text);
     EngineAdapter* adapter_;
     QString otherDatabase_;
+    std::function<QString()> connectionName_;
     ObjectPaneTabs* tabs_;
     QHBoxLayout* header_;
     QTableView* table_;

@@ -24,6 +24,7 @@ class ConnectionImportDialog final : public DialogShell {
     explicit ConnectionImportDialog(EngineAdapter* adapter, QWidget* parent = nullptr);
 
   signals:
+    void savedConnectionsListed();
     void imported(const QStringList& profiles, const QStringList& folders);
 
   private:
@@ -34,6 +35,7 @@ class ConnectionImportDialog final : public DialogShell {
     void followSource();
     void browse();
     void readFile();
+    void reviewFile();
     void showRows(const ConnectionImport& import);
     void keepRoomForStatus();
     void fitRows();

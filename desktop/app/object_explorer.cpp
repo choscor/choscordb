@@ -688,10 +688,15 @@ QWidget* ObjectExplorer::focusTarget() const {
         return reconnectButton_;
     return pages_->isVisibleTo(this) ? pages_->currentWidget() : tabs_->viewTabs();
 }
+void ObjectExplorer::setConnectionNameResolver(std::function<QString()> resolver) {
+    connectionName_ = std::move(resolver);
+}
 void ObjectExplorer::showReconnect() {
-    reconnect_->setText(otherDatabase_.isEmpty()
-                            ? tr("Reconnect…")
-                            : tr("Switch to %1").arg(EngineAdapter::databaseLabel(otherDatabase_)));
+    const auto name = connectionName_ ? connectionName_() : QString();
+    reconnect_->setText(!otherDatabase_.isEmpty()
+                            ? tr("Switch to %1").arg(EngineAdapter::databaseLabel(otherDatabase_))
+                        : name.isEmpty() ? tr("Reconnect…")
+                                         : tr("Reconnect to %1…").arg(name));
     reconnectButton_->setText(reconnect_->text());
     reconnectButton_->setAccessibleName(reconnect_->text());
     reconnectButton_->setVisible(!connection_ && (panelState_ == PanelState::Disconnected ||
