@@ -58,6 +58,12 @@ pub(crate) fn connection_closing() -> DriverError {
         "The connection closed before the work ended.",
     )
 }
+fn did_not_stop(what: &str) -> DriverError {
+    DriverError::new(
+        ErrorKind::Disconnected,
+        format!("The database did not stop {what} in time, so the connection closed."),
+    )
+}
 impl Stops {
     pub(crate) fn check(&self, cancelled: &str) -> Result<()> {
         if *self.shutdown.borrow() {
@@ -141,10 +147,7 @@ impl Stops {
     ) -> Result<T> {
         match settle(cancel, work, self.grace).await {
             Some((_, result)) => result,
-            None => Err(DriverError::new(
-                ErrorKind::Disconnected,
-                "The database did not stop the work in time, so the connection closed.",
-            )),
+            None => Err(did_not_stop("the work")),
         }
     }
 }
@@ -202,8 +205,13 @@ pub(crate) async fn perform<T>(
     });
     let (settled, _) = tokio::join!(settlement, notice);
     let poisoned = !matches!(settled, Some((Ok(()), _)));
+    let error = if poisoned && reason != ErrorKind::Disconnected {
+        did_not_stop("the query")
+    } else {
+        stopped(reason)
+    };
     Outcome {
-        result: Err(stopped(reason)),
+        result: Err(error),
         poisoned,
     }
 }

@@ -405,15 +405,15 @@ fn review_text_lists_each_statement_with_its_bound_values() {
     assert_eq!(
         review_text(&plan),
         "UPDATE t SET a = ?, b = ?, c = ? WHERE id = ?\n\
-         \x20 $1 = text \"say \\\"hi\\\"\\\\\\nbye\"\n\
-         \x20 $2 = NULL\n\
-         \x20 $3 = binary 0xab01 (2 bytes)\n\
-         \x20 $4 = 7\n\
+         \x20 Value 1 = text \"say \\\"hi\\\"\\\\\\nbye\"\n\
+         \x20 Value 2 = NULL\n\
+         \x20 Value 3 = binary 0xab01 (2 bytes)\n\
+         \x20 Value 4 = 7\n\
          \n\
          DELETE FROM t WHERE d = ? AND r = ? AND f = ?\n\
-         \x20 $1 = date \"2024-02-29\"\n\
-         \x20 $2 = 0.1234567891\n\
-         \x20 $3 = false\n"
+         \x20 Value 1 = date \"2024-02-29\"\n\
+         \x20 Value 2 = 0.1234567891\n\
+         \x20 Value 3 = false\n"
     );
 }
 
@@ -535,7 +535,7 @@ fn history_keeps_the_original_rows_before_the_statements() {
     assert!(statements.contains("\nINSERT INTO \"main\".\"items\""));
     assert!(lines.iter().all(|line| !line.is_empty()));
     assert!(lines[0].starts_with("UPDATE \"main\".\"items\" SET"));
-    assert_eq!(lines[1], "-- $1 = text \"new\"");
+    assert_eq!(lines[1], "-- Value 1 = text \"new\"");
     let inserts_only = GridEditRequest {
         rows: vec![input.rows[2].clone()],
         ..input
@@ -559,9 +559,9 @@ fn review_text_aligns_parameter_labels_past_nine_values() {
     };
     let review = review_text(&plan);
     let lines: Vec<&str> = review.lines().collect();
-    assert_eq!(lines[1], "  $1  = 1");
-    assert_eq!(lines[9], "  $9  = 9");
-    assert_eq!(lines[10], "  $10 = 10");
+    assert_eq!(lines[1], "  Value 1  = 1");
+    assert_eq!(lines[9], "  Value 9  = 9");
+    assert_eq!(lines[10], "  Value 10 = 10");
 }
 
 #[test]

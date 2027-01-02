@@ -57,6 +57,7 @@ class SchemaSidebarModelTest final : public QObject {
         NavigatorController controller(&engine, &tree, &filter);
         tree.resize(200, 120);
         tree.show();
+        QSignalSpy shown(&controller, &NavigatorController::connectionShown);
         QList<quint64> ids;
         for (quint64 id = 1; id <= 12; ++id) {
             controller.addConnection(id, QString("Shop %1").arg(id, 2, 10, QLatin1Char('0')));
@@ -64,6 +65,8 @@ class SchemaSidebarModelTest final : public QObject {
             controller.setVisibleConnections(ids);
         }
         const auto last = tree.model()->index(11, 0);
+        QCOMPARE(shown.count(), 12);
+        QCOMPARE(shown.last().first().toModelIndex(), last);
         QVERIFY(tree.viewport()->rect().intersects(tree.visualRect(last)));
         QVERIFY(!tree.viewport()->rect().intersects(tree.visualRect(tree.model()->index(0, 0))));
     }

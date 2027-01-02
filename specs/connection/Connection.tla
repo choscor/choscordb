@@ -116,7 +116,7 @@ TransactionChange(t) ==
     /\ emitted' = Silent
     /\ UNCHANGED <<slot, cause, report, shown, catalog, lastSql>>
 TransactionReport(t) ==
-    /\ \E x \in SqlSlots : slot[x] = "Running"
+    /\ \E x \in SqlSlots : slot[x] \in Busy
     /\ ConnectionEmits(IF t THEN TransactionOpened ELSE TransactionClosed,
                        [kind |-> "TransactionState", active |-> t])
 

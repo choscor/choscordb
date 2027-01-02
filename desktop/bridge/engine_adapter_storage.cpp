@@ -120,6 +120,10 @@ EditorPreferenceLimits EngineAdapter::editorPreferenceLimits() {
             limits.max_font_size,    limits.default_format_indent, limits.min_format_indent,
             limits.max_format_indent};
 }
+QString EngineAdapter::shortcutBlocksTyping(const QString& sequence) {
+    const auto bytes = sequence.toUtf8();
+    return bridge_detail::fromRust(shortcut_blocks_typing(bridge_detail::utf8View(bytes)));
+}
 QStringList EngineAdapter::displacedShortcutDefaults(const QList<ShortcutDefault>& defaults,
                                                      const QList<ShortcutOverride>& custom) {
     rust::Vec<ShortcutDefaultDto> defaultKeys;
@@ -239,13 +243,42 @@ bool EngineAdapter::saveWorkspaceTabs(const QList<SavedWorkspaceTab>& tabs, quin
 QString EngineAdapter::newDocumentId() {
     return bridge_detail::fromRust(recovery_document_id());
 }
-QString EngineAdapter::objectTabContext(const QString& profileId, quint64 connection) {
-    const auto bytes = profileId.toUtf8();
-    return bridge_detail::fromRust(object_tab_context(bridge_detail::utf8View(bytes), connection));
+QString EngineAdapter::objectTabContext(const SavedProfile& profile, quint64 connection) {
+    return bridge_detail::fromRust(
+        object_tab_context(engine_adapter_detail::profileDto(profile), connection));
 }
 EngineAdapter::ObjectTabContext EngineAdapter::parseObjectTabContext(const QString& context) {
     const auto bytes = context.toUtf8();
     const auto dto = parse_object_tab_context(bridge_detail::utf8View(bytes));
-    return {dto.session, bridge_detail::fromRust(dto.profile_id)};
+    return {dto.session, bridge_detail::fromRust(dto.profile_id),
+            bridge_detail::fromRust(dto.database)};
+}
+EngineAdapter::ObjectTabPlace EngineAdapter::objectTabPlace(const QString& tab,
+                                                            const QString& connection) {
+    const auto tabBytes = tab.toUtf8();
+    const auto connectionBytes = connection.toUtf8();
+    switch (object_tab_place(bridge_detail::utf8View(tabBytes),
+                             bridge_detail::utf8View(connectionBytes))) {
+    case ::choscordb::ObjectTabPlace::Here:
+        return ObjectTabPlace::Here;
+    case ::choscordb::ObjectTabPlace::OtherDatabase:
+        return ObjectTabPlace::OtherDatabase;
+    case ::choscordb::ObjectTabPlace::OtherConnection:
+        break;
+    }
+    return ObjectTabPlace::OtherConnection;
+}
+QString EngineAdapter::databaseLabel(const QString& database) {
+    const auto bytes = database.toUtf8();
+    return bridge_detail::fromRust(database_label(bridge_detail::utf8View(bytes)));
+}
+QString EngineAdapter::databaseLabel(const SavedProfile& profile) {
+    return bridge_detail::fromRust(
+        profile_database_label(engine_adapter_detail::profileDto(profile)));
+}
+QString EngineAdapter::otherDatabaseNote(const QString& database, bool changesKept) {
+    const auto bytes = database.toUtf8();
+    return bridge_detail::fromRust(
+        other_database_note(bridge_detail::utf8View(bytes), changesKept));
 }
 }

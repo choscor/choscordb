@@ -48,6 +48,53 @@ pub struct ProfileSecrets {
     pub ssh_jumps: std::collections::BTreeMap<String, Secret>,
     pub ssh_jump_private_keys: std::collections::BTreeMap<String, Secret>,
 }
+impl ProfileSecrets {
+    fn copied(&self) -> Self {
+        let one = |secret: &Option<Secret>| secret.as_ref().map(copy_secret);
+        let each = |secrets: &std::collections::BTreeMap<String, Secret>| {
+            secrets
+                .iter()
+                .map(|(hop, secret)| (hop.clone(), copy_secret(secret)))
+                .collect()
+        };
+        Self {
+            database: one(&self.database),
+            ssh: one(&self.ssh),
+            ssh_private_key: one(&self.ssh_private_key),
+            tls: one(&self.tls),
+            proxy: one(&self.proxy),
+            ssh_jumps: each(&self.ssh_jumps),
+            ssh_jump_private_keys: each(&self.ssh_jump_private_keys),
+        }
+    }
+    fn or_entered(self, entered: &Self) -> Self {
+        let Self {
+            database,
+            ssh,
+            ssh_private_key,
+            tls,
+            proxy,
+            ssh_jumps,
+            ssh_jump_private_keys,
+        } = entered.copied();
+        let mut merged = self;
+        merged.database = merged.database.or(database);
+        merged.ssh = merged.ssh.or(ssh);
+        merged.ssh_private_key = merged.ssh_private_key.or(ssh_private_key);
+        merged.tls = merged.tls.or(tls);
+        merged.proxy = merged.proxy.or(proxy);
+        for (hop, secret) in ssh_jumps {
+            merged.ssh_jumps.entry(hop).or_insert(secret);
+        }
+        for (hop, secret) in ssh_jump_private_keys {
+            merged.ssh_jump_private_keys.entry(hop).or_insert(secret);
+        }
+        merged
+    }
+}
+fn copy_secret(secret: &Secret) -> Secret {
+    Secret::new(secret.expose())
+}
 use tokio::{
     runtime::Handle,
     sync::{mpsc, watch},
@@ -1420,7 +1467,7 @@ async fn open_connection(
     read_only: bool,
 ) -> choscordb_driver_api::Result<Box<dyn Connection>> {
     let opens_read_only = read_only && options.require_read_only();
-    let mut connection = driver.connect(options).await?;
+    let mut connection = choscordb_driver_api::with_ssh_reason(driver.connect(options)).await?;
     if read_only && !opens_read_only {
         lock_read_only(connection.as_mut()).await?;
     }
@@ -1536,6 +1583,7 @@ impl Engine {
             read_only,
             backup: Arc::clone(&backup),
         });
+        let entered = secrets.copied();
         let connection = self.connect_driver_with_timeout(
             driver,
             profile_options(&profile, secrets),
@@ -1545,10 +1593,11 @@ impl Engine {
         )?;
         self.connection_profiles.insert(connection, profile.id);
         self.profile_backups.insert(connection, backup);
+        self.session_secrets.insert(connection, entered);
         Ok(connection)
     }
     pub fn switch_profile_database(
-        &self,
+        &mut self,
         connection: ConnectionId,
         mut profile: ConnectionProfile,
         secrets: ProfileSecrets,
@@ -1557,6 +1606,10 @@ impl Engine {
         if self.connection_profiles.get(&connection) != Some(&profile.id) {
             return Err(SubmitError::InvalidInput);
         }
+        let secrets = match self.session_secrets.get(&connection) {
+            Some(entered) => secrets.or_entered(entered),
+            None => secrets,
+        };
         validate_connection_request(&mut profile, &secrets)?;
         self.submit_database_switch(
             connection,

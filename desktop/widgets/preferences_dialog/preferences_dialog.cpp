@@ -485,11 +485,22 @@ bool PreferencesDialog::placeValidationError(const ShortcutValidation& validatio
     sequences_[validation.command]->setFocus();
     return true;
 }
+ShortcutValidation PreferencesDialog::typingConflict(const QList<ShortcutOverride>& custom) const {
+    for (const auto& shortcut : custom)
+        for (qsizetype i = 0; i < catalog_.size(); ++i)
+            if (catalog_[i].id == shortcut.command && catalog_[i].scope == ShortcutScope::Window)
+                if (const auto error = EngineAdapter::shortcutBlocksTyping(shortcut.sequence);
+                    !error.isEmpty())
+                    return {error, i};
+    return {};
+}
 void PreferencesDialog::apply() {
     if (busy_ || !ready_ || !appearanceValid_ || !adapter_)
         return;
     const auto value = draft();
-    const auto validation = validateShortcuts(value.shortcuts, catalog_);
+    auto validation = validateShortcuts(value.shortcuts, catalog_);
+    if (validation.ok())
+        validation = typingConflict(value.shortcuts);
     if (!validation.ok()) {
         if (!placeValidationError(validation))
             statusLine_->showError(validation.message);
@@ -500,6 +511,7 @@ void PreferencesDialog::apply() {
     query.timeoutSeconds = quint32(timeout_->value());
     query.connectionTimeoutSeconds = quint32(connectionTimeout_->value());
     query.showSystemSchemas = showSystemSchemas_->isChecked();
+    savedNote_ = query == loadedQuery_ ? QString() : tr("The query settings apply to new queries.");
     HistoryPolicy history;
     history.enabled = recordHistory_->isChecked();
     history.maxAgeDays = quint32(historyDays_->value());
@@ -562,7 +574,7 @@ void PreferencesDialog::finishRequests() {
         if (confirmedSystemSchemaVisibility_)
             emit systemSchemaVisibilitySaved(*confirmedSystemSchemaVisibility_);
         markDraftClean();
-        closeWithSuccess(tr("Settings saved"), tr("New settings apply to new queries."));
+        closeWithSuccess(tr("Settings saved"), savedNote_);
         return;
     }
     markDraftClean();

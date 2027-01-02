@@ -513,8 +513,12 @@ void WorkspaceTest::connectionFormRejectsMalformedHostsBeforeSubmission() {
              {"profileSave", "profileTest", "profileConnect", "profileSaveConnect"}) {
             dialog->findChild<QPushButton*>(action)->click();
             QVERIFY2(save->isEnabled(), action);
-            QVERIFY2(errorFor(host).contains("Host"), qPrintable(errorFor(host)));
-            QVERIFY(errorFor(host).contains("port"));
+            if (host->text().isEmpty()) {
+                QCOMPARE(errorFor(host), QString("Enter the host."));
+            } else {
+                QVERIFY2(errorFor(host).contains("Host"), qPrintable(errorFor(host)));
+                QVERIFY(errorFor(host).contains("port"));
+            }
             QVERIFY(host->property("invalid").toBool());
         }
     }

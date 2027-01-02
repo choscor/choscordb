@@ -39,7 +39,7 @@ async fn missing_and_empty_ssh_passwords_return_authentication_errors() {
             .connect(options(SshAuthentication::Password, secret))
             .await;
         let error = result.err().expect("SSH password must be required");
-        assert_eq!(error.kind, ErrorKind::Authentication);
+        assert_eq!(error.kind, ErrorKind::SshAuthentication);
     }
 }
 

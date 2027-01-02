@@ -1,8 +1,8 @@
 use choscordb_driver_api::{
     GridEditDriver, StructureChange, StructureChangeKind, StructureColumn, StructureDialect,
     StructureGridEdit, StructureGridField, StructureGridLine, StructureGridRow, StructureGridState,
-    StructureKey, StructurePane, StructureTable, edit_structure_grid, plan_structure,
-    structure_change_summary, structure_grid,
+    StructureKey, StructurePane, StructureReview, StructureTable, edit_structure_grid,
+    plan_structure, structure_change_summary, structure_grid, structure_review,
 };
 use std::collections::BTreeMap;
 
@@ -497,6 +497,22 @@ fn summaries_name_the_change_and_its_subject() {
         )),
         "Set primary key id, name"
     );
+}
+
+#[test]
+fn the_review_says_that_a_dropped_column_loses_its_data() {
+    let drop = |column| change(K::DropColumn, &[("column", column)]);
+    let add = change(K::AddColumn, &[("name", "email")]);
+    assert!(!structure_review(std::slice::from_ref(&add)).deletes_data);
+    let StructureReview { note, deletes_data } = structure_review(&[add, drop("active")]);
+    assert!(deletes_data);
+    assert!(
+        note.ends_with(
+            "The column active and all its data are deleted. ChoscorDB cannot undo this."
+        )
+    );
+    let note = structure_review(&[drop("active"), drop("age")]).note;
+    assert!(note.contains("The columns active, age and all their data are deleted."));
 }
 
 #[test]

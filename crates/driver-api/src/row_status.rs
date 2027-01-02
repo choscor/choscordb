@@ -181,7 +181,9 @@ pub fn recovery_hint(hint: RecoveryHint) -> &'static str {
 
 pub fn failure_hint(kind: ErrorKind, action: RecoveryHint) -> RecoveryHint {
     match kind {
-        ErrorKind::Authentication => RecoveryHint::CheckCredentials,
+        ErrorKind::Authentication
+        | ErrorKind::SshAuthentication
+        | ErrorKind::ProxyAuthentication => RecoveryHint::CheckCredentials,
         ErrorKind::Tls => RecoveryHint::CheckSsl,
         ErrorKind::Timeout => RecoveryHint::CheckNetwork,
         ErrorKind::Connection => RecoveryHint::CheckConnection,
@@ -189,7 +191,7 @@ pub fn failure_hint(kind: ErrorKind, action: RecoveryHint) -> RecoveryHint {
         ErrorKind::Unsupported => RecoveryHint::ChooseSupported,
         ErrorKind::StaleHandle => RecoveryHint::Refresh,
         ErrorKind::ResourceLimit => RecoveryHint::ReduceWork,
-        ErrorKind::OutcomeUnknown => RecoveryHint::CheckDataFirst,
+        ErrorKind::OutcomeUnknown | ErrorKind::Conflict => RecoveryHint::CheckDataFirst,
         ErrorKind::Internal => RecoveryHint::ReportFault,
         ErrorKind::Io => RecoveryHint::CheckFile,
         ErrorKind::InvalidInput if action == RecoveryHint::Retry => RecoveryHint::CheckValue,

@@ -109,6 +109,7 @@ class NavigatorController final : public QObject {
     void disconnectCurrent();
   signals:
     void selectedConnectionsChanged();
+    void connectionShown(const QModelIndex& root);
     void browsingVisibilityChanged();
     void disconnectRequested(quint64 connection);
     void sqlGenerated(quint64 connection, const QString& sql);

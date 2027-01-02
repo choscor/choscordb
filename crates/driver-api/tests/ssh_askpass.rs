@@ -225,5 +225,5 @@ async fn authentication_methods_select_only_the_requested_openssh_mechanism() {
     let Err(error) = result else {
         panic!("missing SSH password was accepted")
     };
-    assert_eq!(error.kind, ErrorKind::Authentication);
+    assert_eq!(error.kind, ErrorKind::SshAuthentication);
 }

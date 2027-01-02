@@ -49,6 +49,7 @@ class ObjectExplorer final : public QWidget {
     void stepPane(int delta);
     [[nodiscard]] QString reload();
     void setDisconnected();
+    void leaveDatabase(const QString& database);
     void installDataWidget(QWidget* widget);
     void setOperationBusy(bool busy);
     void showNotice(const QString& message, bool busy = false);
@@ -79,7 +80,7 @@ class ObjectExplorer final : public QWidget {
     bool showStagedData();
     [[nodiscard]] bool hasStagedRows() const;
     void showReconnect();
-    [[nodiscard]] QString keptChanges() const;
+    [[nodiscard]] QString disconnectedDetail() const;
     [[nodiscard]] bool refreshAllowed() const;
     void setRefreshEnabled(bool enabled);
     [[nodiscard]] QString displayName() const;
@@ -87,12 +88,16 @@ class ObjectExplorer final : public QWidget {
     void updateActions();
     void updateFooter();
     void render(const ObjectInspection& inspection);
+    [[nodiscard]] QString loadedDetail(const ObjectInspection& inspection) const;
+    void loseConnection();
+    [[nodiscard]] static QString partNoun(ObjectInspectionPane pane);
     void renderGraph(const ObjectGraph& graph);
     void setStatus(PanelState state, const QString& detail = {});
     void applyPanelEvent(PanelEvent event, const QString& detail = {});
     void showStatus(const QString& text, Tone tone, bool busy);
     void showOperationNotice(const QString& text);
     EngineAdapter* adapter_;
+    QString otherDatabase_;
     ObjectPaneTabs* tabs_;
     QHBoxLayout* header_;
     QTableView* table_;

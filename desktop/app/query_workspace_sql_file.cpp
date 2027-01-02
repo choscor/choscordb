@@ -10,13 +10,11 @@ void QueryWorkspace::runSqlFile(std::optional<quint64> connection) {
         reportBlocked(tr("Connect to a database to run a SQL file."));
         return;
     }
-    const auto source = connectionSource(*connection);
-    auto* dialog = new SqlFileDialog(adapter_,
-                                     {*connection, driverForConnection(*connection),
-                                      connectionSqlModes_.value(*connection),
-                                      connectionTags_.value(*connection).safety,
-                                      source ? source->name : driverForConnection(*connection)},
-                                     widgets_.dialogParent);
+    auto* dialog = new SqlFileDialog(
+        adapter_,
+        {*connection, driverForConnection(*connection), connectionSqlModes_.value(*connection),
+         connectionTags_.value(*connection).safety, connectionAndDatabase(*connection)},
+        widgets_.dialogParent);
     connect(dialog, &SqlFileDialog::sqlFileEnded, this, &QueryWorkspace::objectsChanged);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
@@ -27,11 +25,10 @@ void QueryWorkspace::backupDatabase(std::optional<quint64> connection, bool rest
                               : tr("Connect to a database to back it up."));
         return;
     }
-    const auto source = connectionSource(*connection);
     auto* dialog = new BackupDialog(
         adapter_,
         {*connection, driverForConnection(*connection), connectionTags_.value(*connection).safety,
-         source ? source->name : driverForConnection(*connection), restore, backupToolFolder_},
+         connectionAndDatabase(*connection), restore, backupToolFolder_},
         widgets_.dialogParent);
     connect(dialog, &BackupDialog::toolFolderChosen, this,
             [this](const QString& folder) { backupToolFolder_ = folder; });

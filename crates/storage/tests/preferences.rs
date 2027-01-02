@@ -301,3 +301,34 @@ fn each_command_has_one_id_and_the_old_stored_name_still_loads() {
         ShortcutCommand::ChoscorDBFile
     );
 }
+
+#[test]
+fn a_shortcut_cannot_take_a_key_that_the_editor_needs() {
+    use choscordb_storage::shortcut_blocks_typing;
+    for key in [
+        "Return",
+        "Shift+Return",
+        "A",
+        "Shift+A",
+        "Tab",
+        "Left",
+        "F",
+        "+",
+        "Space",
+        "Return, Ctrl+K",
+    ] {
+        assert!(shortcut_blocks_typing(key).is_some(), "{key}");
+    }
+    for key in [
+        "",
+        "F5",
+        "Shift+F12",
+        "Ctrl+Return",
+        "Alt+A",
+        "Meta+K",
+        "Ctrl++",
+        "Ctrl+K, S",
+    ] {
+        assert!(shortcut_blocks_typing(key).is_none(), "{key}");
+    }
+}

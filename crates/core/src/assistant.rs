@@ -380,10 +380,26 @@ impl Databases for Service {
 }
 
 pub(crate) struct Parts {
-    pub policy: watch::Receiver<Arc<Policy>>,
-    pub commands: mpsc::Sender<profiles::Command>,
-    pub drivers: HashMap<&'static str, Arc<dyn DatabaseDriver>>,
-    pub events: EventSender,
+    policy: watch::Receiver<Arc<Policy>>,
+    commands: mpsc::Sender<profiles::Command>,
+    drivers: HashMap<&'static str, Arc<dyn DatabaseDriver>>,
+    events: EventSender,
+}
+
+impl Parts {
+    pub(crate) fn new(
+        policy: watch::Receiver<Arc<Policy>>,
+        commands: &mpsc::Sender<profiles::Command>,
+        drivers: &HashMap<&'static str, Arc<dyn DatabaseDriver>>,
+        events: &EventSender,
+    ) -> Self {
+        Self {
+            policy,
+            commands: commands.clone(),
+            drivers: drivers.clone(),
+            events: events.clone(),
+        }
+    }
 }
 
 impl Service {

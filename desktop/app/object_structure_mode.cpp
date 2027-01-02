@@ -192,11 +192,16 @@ void ObjectStructureMode::review() {
     const auto sql = editor->plannedSql();
     if (!editor->canApply())
         return;
+    const auto plan = editor->plan();
     const bool accepted = confirmSqlReview(
-        window(), {QStringLiteral("structureChange"), tr("Review structure changes"),
+        window(), {QStringLiteral("structureChange"),
+                   tr("Review structure changes"),
                    tr("Close structure change review"),
-                   tr("The statements run in this order. Apply changes runs them now."), sql,
-                   tr("Apply changes")});
+                   plan.note,
+                   sql,
+                   tr("Apply changes"),
+                   {},
+                   plan.deletesData ? SqlReviewDefault::Cancel : SqlReviewDefault::Accept});
     if (accepted && editor && editor == editor_ && !blocked_)
         editor->apply(sql);
 }

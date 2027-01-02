@@ -422,7 +422,7 @@ pub trait Connection: Send {
     async fn inspect_edit_target(&mut self, _object: &ObjectId) -> Result<EditTarget> {
         Err(DriverError::new(
             ErrorKind::Unsupported,
-            "Editable table metadata is unavailable",
+            "ChoscorDB cannot edit the rows of this database in the table yet. Run an UPDATE, INSERT or DELETE statement instead.",
         ))
     }
     async fn inspect_edit_query(

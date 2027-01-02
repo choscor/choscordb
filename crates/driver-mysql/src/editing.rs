@@ -398,11 +398,7 @@ pub(crate) async fn apply_stream(
                         .map_err(|failure| failure.at_statement(index))?;
                 }
                 if expected.is_some_and(|expected| expected != count) {
-                    return Err(error(
-                        ErrorKind::Query,
-                        "Edit conflict: the original row has changed",
-                    )
-                    .at_statement(index));
+                    return Err(DriverError::edit_conflict().at_statement(index));
                 }
                 affected_rows.push(count);
                 stream.progress.advance();

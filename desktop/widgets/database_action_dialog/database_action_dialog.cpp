@@ -9,6 +9,7 @@
 #include "design_system/text_area/text_area_style.h"
 #include <QComboBox>
 #include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -19,10 +20,11 @@ namespace {
 using bridge_detail::fromRust;
 }
 DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 connection,
-                                           const QString& driver, const DatabaseList& databases,
-                                           QWidget* parent)
-    : DialogShell(parent), adapter_(adapter), connection_(connection), driver_(driver),
-      current_(databases.current), kinds_(EngineAdapter::databaseActionKinds()) {
+                                           const QString& connectionName, const QString& driver,
+                                           const DatabaseList& databases, QWidget* parent)
+    : DialogShell(parent), adapter_(adapter), connection_(connection),
+      connectionName_(connectionName), driver_(driver), current_(databases.current),
+      kinds_(EngineAdapter::databaseActionKinds(driver)) {
     setObjectName("databaseActionDialog");
     setWindowTitle(tr("Manage databases"));
     setAppModal();
@@ -44,7 +46,7 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     const auto lineEdit = [this](const char* name) {
         auto* edit = new QLineEdit(this);
         edit->setObjectName(name);
-        connect(edit, &QLineEdit::textChanged, this, &DatabaseActionDialog::updateReview);
+        connect(edit, &QLineEdit::textChanged, this, &DatabaseActionDialog::edited);
         return edit;
     };
     name_ = lineEdit("databaseActionName");
@@ -66,13 +68,10 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     row(tr("Encoding"), encoding_, design::FieldNeed::Optional);
     row(tr("Collation"), collation_, design::FieldNeed::Optional);
     row(tr("Type the name"), confirmation_);
-    bodyLayout->addWidget(createDescription(tr("SQL to execute"), body));
-    sqlPreview_ = new QPlainTextEdit(body);
-    sqlPreview_->setObjectName("databaseActionSql");
-    sqlPreview_->setAccessibleName(tr("SQL preview"));
-    design::configureCodePreview(*sqlPreview_);
-    sqlPreview_->setPlaceholderText(tr("Complete the fields to see the SQL."));
-    bodyLayout->addWidget(sqlPreview_);
+    warning_ = createDescription({}, body);
+    warning_->setObjectName("databaseActionWarning");
+    bodyLayout->addWidget(warning_);
+    addSqlPreview(*bodyLayout);
 
     statusLine_ = sections->addStatusLine();
     statusLine_->setObjectName("databaseActionStatusLine");
@@ -83,9 +82,19 @@ DatabaseActionDialog::DatabaseActionDialog(EngineAdapter* adapter, quint64 conne
     connect(cancel_, &QPushButton::clicked, this, &DatabaseActionDialog::reject);
     connect(apply_, &QPushButton::clicked, this, &DatabaseActionDialog::apply);
     connect(kind_, &QComboBox::currentIndexChanged, this, &DatabaseActionDialog::updateFields);
-    connect(target_, &QComboBox::currentIndexChanged, this, &DatabaseActionDialog::updateReview);
+    connect(target_, &QComboBox::currentIndexChanged, this, &DatabaseActionDialog::edited);
     connect(adapter, &EngineAdapter::eventReady, this, &DatabaseActionDialog::handleEvent);
     updateFields();
+}
+void DatabaseActionDialog::addSqlPreview(QVBoxLayout& layout) {
+    auto* body = layout.parentWidget();
+    layout.addWidget(createDescription(tr("SQL to execute"), body));
+    sqlPreview_ = new QPlainTextEdit(body);
+    sqlPreview_->setObjectName("databaseActionSql");
+    sqlPreview_->setAccessibleName(tr("SQL preview"));
+    design::configureCodePreview(*sqlPreview_);
+    sqlPreview_->setPlaceholderText(tr("Complete the fields to see the SQL."));
+    layout.addWidget(sqlPreview_);
 }
 DatabaseActionKindInfo DatabaseActionDialog::kind() const {
     const auto index = kind_->currentIndex();
@@ -127,13 +136,19 @@ void DatabaseActionDialog::updateFields() {
     showRow(target_, selected.existing);
     showRow(name_, !selected.existing);
     showRow(newName_, selected.newName);
-    showRow(encoding_, selected.settings);
-    showRow(collation_, selected.settings);
+    showRow(encoding_, selected.encoding);
+    showRow(collation_, selected.collation);
     showRow(confirmation_, selected.confirmation);
+    edited();
+}
+void DatabaseActionDialog::edited() {
+    showStatus({}, false, false);
     updateReview();
 }
 void DatabaseActionDialog::updateReview() {
-    const auto plan = EngineAdapter::databaseActionPlan(action());
+    const auto plan = EngineAdapter::databaseActionPlan(action(), connectionName_);
+    warning_->setText(plan.warning);
+    warning_->setVisible(!plan.warning.isEmpty());
     design::showCodePreview(*sqlPreview_, plan.sql);
     auto* field = fieldFor(plan.field);
     for (auto [control, validation] : validations_.asKeyValueRange()) {
@@ -180,7 +195,7 @@ void DatabaseActionDialog::handleEvent(const BridgeEvent& value) {
         updateReview();
         return;
     }
-    const auto plan = EngineAdapter::databaseActionPlan(action());
+    const auto plan = EngineAdapter::databaseActionPlan(action(), connectionName_);
     emit applied(connection_, kind().label);
     closeWithSuccess(plan.doneTitle, plan.doneMessage);
 }

@@ -4,11 +4,12 @@
 namespace choscordb {
 struct DatabaseActionKindInfo {
     QString code, label;
-    bool existing = false, newName = false, settings = false, confirmation = false;
+    bool existing = false, newName = false, encoding = false, collation = false,
+         confirmation = false;
 };
 enum class DatabaseActionField { Action, Name, NewName, Encoding, Collation, Confirmation };
 struct DatabaseActionPlan {
-    QString sql, doneTitle, doneMessage, error;
+    QString sql, warning, doneTitle, doneMessage, error;
     DatabaseActionField field = DatabaseActionField::Action;
     bool missing = false;
 };

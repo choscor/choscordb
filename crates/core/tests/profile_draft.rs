@@ -4,6 +4,7 @@ use choscordb_core::profile_draft::{
     host_for_driver, normalize, port_for_driver, private_key_text_error, saved_action, secret_use,
     tls_off_help, with_defaults,
 };
+use choscordb_driver_api::SignInLabels;
 
 fn server(driver: &str) -> ProfileDraft {
     ProfileDraft {
@@ -427,6 +428,7 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             server: true,
             user_optional: false,
             database_required: false,
+            sign_in: SignInLabels::USUAL,
             database_help: "If empty, the database name is the username.",
             certificate_files: true,
             connect_by: &[],
@@ -441,6 +443,7 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             server: true,
             user_optional: true,
             database_required: false,
+            sign_in: SignInLabels::USUAL,
             database_help: "If empty, the connection opens no database.",
             certificate_files: true,
             connect_by: &[],
@@ -456,6 +459,7 @@ fn driver_forms_describe_the_fields_each_driver_uses() {
             server: true,
             user_optional: false,
             database_required: true,
+            sign_in: SignInLabels::USUAL,
             database_help: "",
             certificate_files: false,
             connect_by: &ORACLE_CONNECT_BY,
@@ -832,4 +836,57 @@ fn the_host_follows_the_driver_until_the_user_changes_it() {
     assert_eq!(host_for_driver(amazon, "postgres"), "localhost");
     assert_eq!(host_for_driver("localhost", "mysql"), "localhost");
     assert_eq!(host_for_driver("db.internal", "dynamodb"), "db.internal");
+}
+
+#[test]
+fn the_form_names_the_sign_in_values_that_the_service_uses() {
+    let dynamo = choscordb_core::profile_draft::driver_form("dynamodb").sign_in;
+    assert_eq!(
+        (dynamo.database, dynamo.user, dynamo.password),
+        ("Region", "Access key ID", "Secret access key")
+    );
+    assert_eq!(
+        choscordb_core::profile_draft::driver_form("cassandra")
+            .sign_in
+            .database,
+        "Keyspace"
+    );
+    assert_eq!(
+        choscordb_core::profile_draft::driver_form("influxdb")
+            .sign_in
+            .password,
+        "Password or token"
+    );
+    assert_eq!(
+        choscordb_core::profile_draft::driver_form("postgres").sign_in,
+        SignInLabels::USUAL
+    );
+    let draft = ProfileDraft {
+        name: "Store".into(),
+        driver: "dynamodb".into(),
+        host: "localhost".into(),
+        ..Default::default()
+    };
+    let error = field_error(&draft, &DraftSecrets::default()).unwrap();
+    assert_eq!(error.message, "Enter the access key ID.");
+}
+
+#[test]
+fn an_empty_host_asks_for_the_host() {
+    let draft = ProfileDraft {
+        name: "Shop".into(),
+        driver: "postgres".into(),
+        user: "app".into(),
+        ..Default::default()
+    };
+    let message = |draft: &ProfileDraft| {
+        field_error(draft, &DraftSecrets::default()).map(|error| error.message)
+    };
+    assert_eq!(message(&draft).as_deref(), Some("Enter the host."));
+    let tunnel = ProfileDraft {
+        host: "db".into(),
+        ssh_enabled: true,
+        ..draft
+    };
+    assert_eq!(message(&tunnel).as_deref(), Some("Enter the SSH host."));
 }

@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 namespace choscordb {
 SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
                                    const QString& knownHostsPath, QWidget* parent)
@@ -28,13 +29,7 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
         tr("Compare the SHA256 fingerprint with a trusted source before approving a key. "
            "Inspection does not change SSH trust."),
         this));
-    list_ = new QListWidget(this);
-    list_->setObjectName("sshHostKeyCandidates");
-    list_->setAccessibleName(tr("Inspected SSH host keys"));
-    list_->setMaximumHeight(design::dimension(design::Dimension::Row) * 4);
-    for (const auto& candidate : candidates_)
-        list_->addItem(candidate.keyType + " · " + candidate.sha256);
-    list_->setCurrentRow(-1);
+    createCandidateList();
     layout->addWidget(list_);
     auto* form = sections->addForm();
     form_ = form;
@@ -54,12 +49,13 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     fingerprint_ = field("sshHostKeyFingerprint", tr("SHA256 fingerprint"));
     path_ = new QLineEdit(this);
     path_->setObjectName("sshHostKeyKnownHosts");
-    path_->setText(knownHostsPath);
+    path_->setText(knownHostsPath.isEmpty() ? EngineAdapter::sshDefaultKnownHostsPath()
+                                            : knownHostsPath);
     auto* pathRow = new design::PathRow(path_, this);
     pathValidation_ = pathRow->validation();
     auto* browse = pathRow->browse();
     sections->addFormRow(form, tr("Known-hosts file"), pathRow);
-    pathHelp_ = createDescription(EngineAdapter::sshKnownHostsPathRule(), this);
+    pathHelp_ = createDescription(EngineAdapter::sshKnownHostsPathNote(), this);
     pathHelp_->setObjectName("sshHostKeyKnownHostsHelp");
     form->addRow(QString(), pathHelp_);
     statusLine_ = sections->addStatusLine();
@@ -107,6 +103,16 @@ SshHostKeyDialog::SshHostKeyDialog(const QList<SshHostKeyCandidate>& candidates,
     });
     updateActions();
     path_->setFocus();
+}
+void SshHostKeyDialog::createCandidateList() {
+    list_ = new QListWidget(this);
+    list_->setObjectName("sshHostKeyCandidates");
+    list_->setAccessibleName(tr("Inspected SSH host keys"));
+    for (const auto& candidate : candidates_)
+        list_->addItem(candidate.keyType + " · " + candidate.sha256);
+    list_->setCurrentRow(-1);
+    list_->setFixedHeight(design::dimension(design::Dimension::Row) *
+                          int(std::clamp<qsizetype>(candidates_.size(), 2, 4)));
 }
 void SshHostKeyDialog::showPathError(const QString& error) {
     pathValidation_->setError(error);

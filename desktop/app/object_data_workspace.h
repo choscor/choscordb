@@ -19,6 +19,7 @@ class ObjectDataWorkspace final : public QWidget {
                     const QString& relationSubtype = {});
     void invalidate(const QString& object, bool connectionLost);
     void resume(quint64 connection);
+    void leaveConnection();
     void setInitialFilter(const QString& expression) { initialFilter_ = expression; }
     void resolvePendingEdits(QueryWorkspace::EditsResolved done);
     QWidget* footerWidget() const { return footer_; }

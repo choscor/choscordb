@@ -1,20 +1,22 @@
 use crate::{BridgeEngine, ffi, submit, unpack};
 use choscordb_core::{
     DatabaseActionError, DatabaseActionField, DatabaseActionKind, DatabaseActionRequest,
-    database_action_outcome, database_actions_unavailable, plan_database_action,
+    database_action_outcome, database_action_warning, database_actions_unavailable,
+    plan_database_action,
 };
 
-pub fn database_action_kinds() -> Vec<ffi::DatabaseActionKindDto> {
+pub fn database_action_kinds(driver: &str) -> Vec<ffi::DatabaseActionKindDto> {
     DatabaseActionKind::ALL
         .into_iter()
         .map(|kind| {
-            let fields = kind.fields();
+            let fields = kind.fields(driver);
             ffi::DatabaseActionKindDto {
                 code: kind.code().into(),
                 label: kind.label().into(),
                 existing: fields.existing,
                 new_name: fields.new_name,
-                settings: fields.settings,
+                encoding: fields.encoding,
+                collation: fields.collation,
                 confirmation: fields.confirmation,
             }
         })
@@ -66,13 +68,24 @@ fn field(field: DatabaseActionField) -> ffi::DatabaseActionFieldDto {
     }
 }
 
-pub fn database_action_plan(dto: &ffi::DatabaseActionDto) -> ffi::DatabaseActionPlanDto {
-    plan(dto).unwrap_or_else(|error| ffi::DatabaseActionPlanDto {
+fn warning(dto: &ffi::DatabaseActionDto, connection: &str) -> String {
+    DatabaseActionKind::from_code(&dto.kind)
+        .and_then(|kind| database_action_warning(kind, &dto.name, connection))
+        .unwrap_or_default()
+}
+
+pub fn database_action_plan(
+    dto: &ffi::DatabaseActionDto,
+    connection: &str,
+) -> ffi::DatabaseActionPlanDto {
+    let warning = warning(dto, connection);
+    let plan = plan(dto).unwrap_or_else(|error| ffi::DatabaseActionPlanDto {
         error: error.message,
         field: field(error.field),
         missing: error.missing,
         ..Default::default()
-    })
+    });
+    ffi::DatabaseActionPlanDto { warning, ..plan }
 }
 
 pub fn apply_database_action(

@@ -9,7 +9,7 @@ pub fn counted(count: usize, one: &str) -> String {
     }
     let plural = match (count, one) {
         (1, _) => "",
-        (_, "match") => "es",
+        (_, "match" | "index") => "es",
         _ => "s",
     };
     format!("{grouped} {one}{plural}")

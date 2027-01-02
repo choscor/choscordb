@@ -1,0 +1,8 @@
+{
+  "states": ["Settled", "Switching"],
+  "events": ["Requested", "Reported"],
+  "transitions": [
+    ["Settled", "Requested", "Switching"],
+    ["Switching", "Reported", "Settled"]
+  ]
+}

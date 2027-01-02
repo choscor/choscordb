@@ -116,7 +116,7 @@ void ModernUiTest::quickSearchEmptyQueryShowsScreensAndOpenTabs() {
     for (const auto& result : overlay->results()) {
         types.append(result.type);
         titles.append(result.title);
-        QCOMPARE(result.icon, choscordb::design::Icon::Square);
+        QCOMPARE(result.icon, choscordb::design::Icon::SidePanel);
     }
     QCOMPARE(types, QStringList({"Screen", "Screen", "Screen", "Screen"}));
     QVERIFY(titles.contains("Start page"));

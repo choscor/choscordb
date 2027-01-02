@@ -95,7 +95,7 @@ async fn ssh_password_authentication_requires_a_secret() {
     assert!(matches!(
         result,
         Err(DriverError {
-            kind: ErrorKind::Authentication,
+            kind: ErrorKind::SshAuthentication,
             ..
         })
     ));

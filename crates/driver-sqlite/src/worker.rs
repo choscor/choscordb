@@ -298,10 +298,7 @@ fn apply_edit_stream(db: &Db, mut stream: EditStream) -> Result<EditBatchSummary
             .execute(&edit.sql, rusqlite::params_from_iter(values))
             .map_err(normalize)? as u64;
         if edit.expected_rows.is_some_and(|expected| expected != count) {
-            return Err(DriverError::new(
-                ErrorKind::Query,
-                "Edit conflict: the original row has changed",
-            ));
+            return Err(DriverError::edit_conflict());
         }
         Ok(count)
     };

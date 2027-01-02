@@ -85,7 +85,7 @@ pub fn validate_socks_secret(proxy: &SocksProxy, secret: Option<&Secret>) -> Res
         && secret.is_none_or(|value| value.expose().is_empty() || value.expose().len() > 255)
     {
         return Err(DriverError::new(
-            ErrorKind::Authentication,
+            ErrorKind::ProxyAuthentication,
             "SOCKS5 requires a password of 1–255 bytes",
         ));
     }
@@ -140,7 +140,7 @@ async fn socks5(
         .map_err(connection_error)?;
     if selected != [5, method] {
         return Err(DriverError::new(
-            ErrorKind::Authentication,
+            ErrorKind::ProxyAuthentication,
             "SOCKS5 proxy rejected the configured authentication method",
         ));
     }
@@ -169,7 +169,7 @@ async fn socks5(
             .map_err(connection_error)?;
         if reply != [1, 0] {
             return Err(DriverError::new(
-                ErrorKind::Authentication,
+                ErrorKind::ProxyAuthentication,
                 "SOCKS5 password authentication failed",
             ));
         }

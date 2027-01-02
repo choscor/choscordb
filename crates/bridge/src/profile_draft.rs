@@ -232,6 +232,9 @@ pub fn profile_driver_form(driver: &str) -> ffi::ProfileDriverFormDto {
         file_example: form.file_example.into(),
         user_optional: form.user_optional,
         database_required: form.database_required,
+        database_label: form.sign_in.database.into(),
+        user_label: form.sign_in.user.into(),
+        password_label: form.sign_in.password.into(),
         database_help: form.database_help.into(),
         connect_by: form
             .connect_by

@@ -653,9 +653,11 @@ class GridEditWorkspaceTest : public QObject {
         QVERIFY(eligibility.canDelete);
         const auto plan = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
-        QCOMPARE(plan.text, QString("UPDATE \"main\".\"orders\" SET \"label\" = ? "
-                                    "WHERE \"id\" IS ? AND \"label\" IS ?\n"
-                                    "  $1 = text \"after\"\n  $2 = 7\n  $3 = text \"before\"\n"));
+        QCOMPARE(
+            plan.text,
+            QString("UPDATE \"main\".\"orders\" SET \"label\" = ? "
+                    "WHERE \"id\" IS ? AND \"label\" IS ?\n"
+                    "  Value 1 = text \"after\"\n  Value 2 = 7\n  Value 3 = text \"before\"\n"));
 
         request.driver = "postgres";
         request.qualifiedName = R"("public"."orders")";
@@ -717,9 +719,9 @@ class GridEditWorkspaceTest : public QObject {
         request.rows.push_back(std::move(row));
         const auto plan = choscordb::EngineAdapter::reviewGridEdits(request, 1, 1);
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
-        QVERIFY(plan.text.contains("$1 = date \"2026-09-29\"\n"));
-        QVERIFY(plan.text.contains("$2 = time \"13:00:00\"\n"));
-        QVERIFY(plan.text.contains("$3 = json \"{\\\"new\\\":true}\"\n"));
+        QVERIFY(plan.text.contains("Value 1 = date \"2026-09-29\"\n"));
+        QVERIFY(plan.text.contains("Value 2 = time \"13:00:00\"\n"));
+        QVERIFY(plan.text.contains("Value 3 = json \"{\\\"new\\\":true}\"\n"));
     }
     void keyedTableEditsStageAndApplyWithReview() {
         choscordb::MainWindow window;

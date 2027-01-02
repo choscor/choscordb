@@ -433,8 +433,12 @@ QStringList EngineAdapter::structureTypes(const QString& driver) {
 StructurePlan EngineAdapter::structurePlan(const StructureTable& table,
                                            const QList<StructureChange>& changes) {
     const auto dto = structure_plan(structureDto(table), structureChangeDtos(changes));
-    return {dto.valid, fromRust(dto.error), fromRustStrings(dto.summaries),
-            fromRustStrings(dto.statements)};
+    return {dto.valid,
+            fromRust(dto.error),
+            fromRustStrings(dto.summaries),
+            fromRustStrings(dto.statements),
+            fromRust(dto.note),
+            dto.deletes_data};
 }
 namespace {
 StructureGridRow gridRow(StructureGridRowDto row, const rust::String& column, std::size_t change) {
@@ -516,16 +520,18 @@ DatabaseActionDto databaseActionDto(const DatabaseAction& action) {
     return dto;
 }
 }
-QList<DatabaseActionKindInfo> EngineAdapter::databaseActionKinds() {
+QList<DatabaseActionKindInfo> EngineAdapter::databaseActionKinds(const QString& driver) {
     QList<DatabaseActionKindInfo> kinds;
-    for (const auto& kind : database_action_kinds())
+    for (const auto& kind : database_action_kinds(toRust(driver)))
         kinds.append({fromRust(kind.code), fromRust(kind.label), kind.existing, kind.new_name,
-                      kind.settings, kind.confirmation});
+                      kind.encoding, kind.collation, kind.confirmation});
     return kinds;
 }
-DatabaseActionPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action) {
-    const auto plan = database_action_plan(databaseActionDto(action));
+DatabaseActionPlan EngineAdapter::databaseActionPlan(const DatabaseAction& action,
+                                                     const QString& connection) {
+    const auto plan = database_action_plan(databaseActionDto(action), toRust(connection));
     return {fromRust(plan.sql),
+            fromRust(plan.warning),
             fromRust(plan.done_title),
             fromRust(plan.done_message),
             fromRust(plan.error),

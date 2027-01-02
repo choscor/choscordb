@@ -45,7 +45,7 @@
     "texts lines": 78
   },
   "crates/core/src/profile_draft.rs": {
-    "field_error lines": 131
+    "field_error lines": 125
   },
   "crates/core/src/profiles.rs": {
     "Engine::profile_save_with_secrets lines": 79,
@@ -257,7 +257,7 @@
     "schema_graph lines": 85
   },
   "crates/driver-sqlite/src/worker.rs": {
-    "apply_edit_stream lines": 86,
+    "apply_edit_stream lines": 83,
     "execute lines": 211,
     "run lines": 149
   },
@@ -340,7 +340,6 @@
     "main lines": 118
   },
   "desktop/app/main_window.cpp": {
-    "MainWindow::makeObjectExplorer lines": 102,
     "MainWindow::showScreen lines": 63
   },
   "desktop/app/main_window_diagnostics.cpp": {
@@ -353,7 +352,7 @@
     "MainWindow::arrangeMenus lines": 108
   },
   "desktop/app/main_window_navigator.cpp": {
-    "MainWindow::connectNavigator lines": 301
+    "MainWindow::connectNavigator lines": 292
   },
   "desktop/app/main_window_object_actions.cpp": {
     "MainWindow::execObjectActionForm lines": 118,
@@ -376,7 +375,7 @@
     "MainWindow::buildUi lines": 601
   },
   "desktop/app/main_window_workspace.cpp": {
-    "MainWindow::connectWorkspace lines": 410
+    "MainWindow::connectWorkspace lines": 389
   },
   "desktop/app/navigator_controller.cpp": {
     "NavigatorController::NavigatorController lines": 107,
@@ -387,8 +386,8 @@
     "ObjectDataWorkspace::ObjectDataWorkspace lines": 153
   },
   "desktop/app/object_explorer.cpp": {
-    "ObjectExplorer::ObjectExplorer lines": 221,
-    "ObjectExplorer::render lines": 89,
+    "ObjectExplorer::ObjectExplorer lines": 220,
+    "ObjectExplorer::render lines": 85,
     "ObjectExplorer::requestPane lines": 76
   },
   "desktop/app/pinned_tree_model.cpp": {
@@ -407,7 +406,7 @@
     "QueryWorkspace::requestCopyChunk lines": 61
   },
   "desktop/app/query_workspace_events.cpp": {
-    "QueryWorkspace::handleEvent lines": 305,
+    "QueryWorkspace::handleEvent lines": 283,
     "QueryWorkspace::showPage lines": 62
   },
   "desktop/app/query_workspace_json.cpp": {
@@ -432,9 +431,6 @@
   },
   "desktop/design_system/confirmation_dialog/confirmation_dialog.cpp": {
     "ConfirmationDialog::prepareContent lines": 135
-  },
-  "desktop/design_system/dialog_presentation/dialog_presentation.cpp": {
-    "DialogPresentation::eventFilter lines": 71
   },
   "desktop/design_system/history_row/history_row.cpp": {
     "RecentHistoryRowDelegate::paint lines": 70
@@ -487,7 +483,7 @@
     "populateDialog lines": 78
   },
   "desktop/widgets/database_action_dialog/database_action_dialog.cpp": {
-    "DatabaseActionDialog::DatabaseActionDialog lines": 69
+    "DatabaseActionDialog::DatabaseActionDialog lines": 67
   },
   "desktop/widgets/object_erd_widget.cpp": {
     "ObjectErdWidget::ObjectErdWidget lines": 70,
@@ -504,7 +500,7 @@
     "ProfileDialog::createTrustControls lines": 104
   },
   "desktop/widgets/profile_dialog/ssh_host_key_dialog.cpp": {
-    "SshHostKeyDialog::SshHostKeyDialog lines": 93
+    "SshHostKeyDialog::SshHostKeyDialog lines": 88
   },
   "desktop/widgets/result_column_header/result_column_header.h": {
     "ResultColumnHeader::paintSection lines": 118

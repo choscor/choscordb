@@ -298,25 +298,61 @@ fn new_documents_receive_distinct_identities() {
 }
 
 #[test]
-fn object_tab_contexts_round_trip_profiles_and_sessions() {
-    use choscordb_core::{ObjectTabContext, object_tab_context, parse_object_tab_context};
-    assert_eq!(object_tab_context("abc", 7), "profile:abc");
-    assert_eq!(object_tab_context("", 7), "session:7");
+fn object_tab_contexts_round_trip_owners_and_databases() {
+    use choscordb_core::{ObjectTabOwner, object_tab_context, parse_object_tab_context};
+    let parse = |context: &str| {
+        let parsed = parse_object_tab_context(context);
+        (parsed.owner, parsed.database)
+    };
+    assert_eq!(object_tab_context("abc", 7, None), "profile:abc");
+    assert_eq!(object_tab_context("", 7, None), "session:7");
+    for (profile, owner) in [
+        ("abc", ObjectTabOwner::Profile("abc".into())),
+        ("", ObjectTabOwner::Session(7)),
+    ] {
+        for database in [None, Some("shop"), Some("/data/a b.sqlite")] {
+            assert_eq!(
+                parse(&object_tab_context(profile, 7, database)),
+                (owner.clone(), database.map(str::to_owned))
+            );
+        }
+    }
+    for broken in ["profile:", "session:x", ""] {
+        assert_eq!(parse(broken), (ObjectTabOwner::Unknown, None), "{broken}");
+    }
+}
+
+#[test]
+fn an_object_tab_stays_with_the_database_that_it_was_opened_in() {
+    use choscordb_core::{ObjectTabPlace as Place, object_tab_context, object_tab_place};
+    let tab = |profile: &str, database| object_tab_context(profile, 7, database);
+    let connection = tab("abc", Some("shop"));
+    assert_eq!(object_tab_place(&connection, &connection), Place::Here);
     assert_eq!(
-        parse_object_tab_context("profile:abc"),
-        ObjectTabContext::Profile("abc".into())
+        object_tab_place(&tab("abc", None), &connection),
+        Place::Here
     );
     assert_eq!(
-        parse_object_tab_context("session:7"),
-        ObjectTabContext::Session(7)
+        object_tab_place(&tab("abc", Some("copy")), &connection),
+        Place::OtherDatabase
     );
     assert_eq!(
-        parse_object_tab_context("profile:"),
-        ObjectTabContext::Unknown
+        object_tab_place(&tab("abc", Some("copy")), &tab("abc", None)),
+        Place::OtherDatabase
     );
     assert_eq!(
-        parse_object_tab_context("session:x"),
-        ObjectTabContext::Unknown
+        object_tab_place(&tab("other", Some("shop")), &connection),
+        Place::OtherConnection
     );
-    assert_eq!(parse_object_tab_context(""), ObjectTabContext::Unknown);
+    assert_eq!(object_tab_place("", ""), Place::OtherConnection);
+}
+
+#[test]
+fn a_tab_of_another_database_names_it_and_says_that_changes_are_kept() {
+    use choscordb_core::other_database_note;
+    assert_eq!(
+        other_database_note("/data/copy.sqlite", false),
+        "This object is in the database copy.sqlite.\nThe connection now uses another database."
+    );
+    assert!(other_database_note("copy", true).ends_with(" Your changes are kept."));
 }

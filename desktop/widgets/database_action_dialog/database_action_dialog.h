@@ -6,8 +6,10 @@
 
 class QComboBox;
 class QFormLayout;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QVBoxLayout;
 namespace choscordb {
 namespace design {
 class Button;
@@ -18,8 +20,9 @@ struct BridgeEvent;
 class DatabaseActionDialog final : public DialogShell {
     Q_OBJECT
   public:
-    DatabaseActionDialog(EngineAdapter* adapter, quint64 connection, const QString& driver,
-                         const DatabaseList& databases, QWidget* parent = nullptr);
+    DatabaseActionDialog(EngineAdapter* adapter, quint64 connection, const QString& connectionName,
+                         const QString& driver, const DatabaseList& databases,
+                         QWidget* parent = nullptr);
     bool isApplying() const { return applyToken_ != 0; }
 
   signals:
@@ -32,14 +35,17 @@ class DatabaseActionDialog final : public DialogShell {
     DatabaseAction action() const;
     DatabaseActionKindInfo kind() const;
     QWidget* fieldFor(DatabaseActionField field) const;
+    void addSqlPreview(QVBoxLayout& layout);
     void showRow(QWidget* field, bool visible);
     void updateFields();
     void updateReview();
+    void edited();
     void apply();
     void handleEvent(const BridgeEvent& event);
     void showStatus(const QString& message, bool error, bool busy);
     QPointer<EngineAdapter> adapter_;
     quint64 connection_;
+    QString connectionName_;
     QString driver_;
     QString current_;
     QList<DatabaseActionKindInfo> kinds_;
@@ -53,6 +59,7 @@ class DatabaseActionDialog final : public DialogShell {
     QLineEdit* collation_ = nullptr;
     QLineEdit* confirmation_ = nullptr;
     QHash<QWidget*, design::FieldValidation*> validations_;
+    QLabel* warning_ = nullptr;
     QPlainTextEdit* sqlPreview_ = nullptr;
     design::StatusLine* statusLine_ = nullptr;
     design::Button* cancel_ = nullptr;

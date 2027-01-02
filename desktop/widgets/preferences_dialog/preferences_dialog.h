@@ -54,6 +54,7 @@ class PreferencesDialog final : public DialogShell {
     void fillHistory(const HistoryPolicy& value);
     bool advanceLoad();
     bool placeValidationError(const ShortcutValidation& validation);
+    [[nodiscard]] ShortcutValidation typingConflict(const QList<ShortcutOverride>& custom) const;
     design::StatusLine* statusLine_;
     QLabel* status_;
     QPointer<EngineAdapter> adapter_;
@@ -72,6 +73,7 @@ class PreferencesDialog final : public DialogShell {
     QCheckBox* showSystemSchemas_;
     QCheckBox* assistants_;
     QueryPreferences loadedQuery_;
+    QString savedNote_;
     SqlEditor* preview_;
     QWidget* pages_;
     QLabel* appearanceStatus_ = nullptr;

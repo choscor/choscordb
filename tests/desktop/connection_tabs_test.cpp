@@ -213,6 +213,7 @@ void WorkspaceTest::tabFollowsTheConnectionFormFromTopToBottom() {
     QTRY_VERIFY(name->isEnabled());
     auto* form = dialog.findChild<QScrollArea*>()->widget();
     auto* driver = dialog.findChild<QComboBox*>("profileDriver");
+    auto* choices = dialog.findChild<QWidget*>("profileDriverChoices");
     dialog.findChild<QAbstractButton*>("profileDriverPostgres")->click();
     dialog.findChild<QAbstractButton*>("profileTlsEnabled")->click();
     dialog.findChild<QComboBox*>("profileTlsMode")->setCurrentIndex(2);
@@ -225,7 +226,7 @@ void WorkspaceTest::tabFollowsTheConnectionFormFromTopToBottom() {
             if (!segment->isVisible())
                 continue;
             segment->click();
-            QCoreApplication::processEvents();
+            QTRY_COMPARE(choices->height(), choices->sizeHint().height());
             name->setFocus();
             QList<QWidget*> stops{name};
             for (;;) {

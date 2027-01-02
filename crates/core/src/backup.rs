@@ -1213,5 +1213,8 @@ pub fn saved_without(left_out: &[String]) -> String {
 }
 
 pub fn restored_with_copy(file: &Path) -> String {
-    format!("The restore is complete. {}", kept_copy(file))
+    format!(
+        "The database now has the data of the backup. {}",
+        kept_copy(file)
+    )
 }

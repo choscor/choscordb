@@ -5,6 +5,8 @@ pub enum ErrorKind {
     InvalidInput,
     Connection,
     Authentication,
+    SshAuthentication,
+    ProxyAuthentication,
     Tls,
     Query,
     Cancelled,
@@ -16,12 +18,15 @@ pub enum ErrorKind {
     Io,
     Internal,
     OutcomeUnknown,
+    Conflict,
 }
 impl ErrorKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::InvalidInput,
         Self::Connection,
         Self::Authentication,
+        Self::SshAuthentication,
+        Self::ProxyAuthentication,
         Self::Tls,
         Self::Query,
         Self::Cancelled,
@@ -33,6 +38,7 @@ impl ErrorKind {
         Self::Io,
         Self::Internal,
         Self::OutcomeUnknown,
+        Self::Conflict,
     ];
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
@@ -59,6 +65,20 @@ impl DriverError {
             failed_statement: None,
             saved_statements: 0,
         }
+    }
+    pub fn edit_conflict() -> Self {
+        Self::new(
+            ErrorKind::Conflict,
+            "Edit conflict: another change reached this row after you loaded it.",
+        )
+    }
+    pub fn with_nothing_saved(mut self, changes: usize) -> Self {
+        if changes > 1 && self.saved_statements == 0 {
+            let end = if self.message.ends_with('.') { "" } else { "." };
+            self.message
+                .push_str(&format!("{end} None of the {changes} changes is saved."));
+        }
+        self
     }
     pub fn with_code(mut self, code: impl Into<String>) -> Self {
         self.vendor_code = Some(code.into());

@@ -239,7 +239,14 @@ impl SshForward {
                 .arg(destination)
                 .arg("--")
                 .arg(crate::tcp_host(&settings.host)?);
-            return Self::spawn(command, broker, None, None);
+            return Self::spawn_followed(
+                command,
+                broker,
+                None,
+                None,
+                &settings.host,
+                settings.port,
+            );
         }
         let destinations =
             Self::destinations(settings, secret, hops, private_key, hop_keys).await?;
@@ -416,7 +423,14 @@ impl SshForward {
                 .arg(endpoints.get(index + 1).unwrap_or(&destination))
                 .arg("--")
                 .arg(crate::tcp_host(&node.settings.host)?);
-            let stream = Self::spawn(node.command, node.broker, route, node.identity)?;
+            let stream = Self::spawn_followed(
+                node.command,
+                node.broker,
+                route,
+                node.identity,
+                &node.settings.host,
+                node.port,
+            )?;
             if index + 1 == count {
                 return Ok(stream);
             }
@@ -424,8 +438,26 @@ impl SshForward {
         }
         Err(failure())
     }
+    fn spawn_followed(
+        command: Command,
+        broker: Option<Arc<crate::SshAskpass>>,
+        route: Option<Arc<Relay>>,
+        identity: Option<Arc<crate::ssh_identity::Identity>>,
+        host: &str,
+        port: u16,
+    ) -> Result<Self> {
+        let mut forward = Self::spawn(command, Stdio::piped(), broker, route, identity)?;
+        let stderr = forward
+            .process
+            .as_mut()
+            .and_then(|process| process.child().stderr.take())
+            .ok_or_else(failure)?;
+        crate::ssh_failure::follow_session(stderr, host, port);
+        Ok(forward)
+    }
     pub(crate) fn spawn(
         mut command: Command,
+        stderr: Stdio,
         broker: Option<Arc<crate::SshAskpass>>,
         route: Option<Arc<Relay>>,
         identity: Option<Arc<crate::ssh_identity::Identity>>,
@@ -433,7 +465,7 @@ impl SshForward {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(stderr);
         let mut process = OwnedChild::spawn(&mut command).map_err(|_| failure())?;
         let input = process.child().stdin.take().ok_or_else(failure)?;
         let output = process.child().stdout.take().ok_or_else(failure)?;

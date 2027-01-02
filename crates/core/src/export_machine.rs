@@ -109,7 +109,7 @@ const BACKUP_TEXTS: TransferTexts = TransferTexts {
     preparing: "Preparing the backup…",
     running: "Backing up…",
     cancelling: "Stopping the backup…",
-    complete: "The backup is complete.",
+    complete: "The backup file is ready.",
     cancelled: "The backup stopped. No backup file was written.",
     failed: "The backup failed",
 };
@@ -118,7 +118,7 @@ const RESTORE_TEXTS: TransferTexts = TransferTexts {
     preparing: "Preparing the restore…",
     running: "Restoring…",
     cancelling: "Stopping the restore…",
-    complete: "The restore is complete.",
+    complete: "The database now has the data of the backup.",
     cancelled: "The restore stopped. The database can contain part of the backup.",
     failed: "The restore failed",
 };

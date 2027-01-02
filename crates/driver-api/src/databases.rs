@@ -34,6 +34,23 @@ pub fn database_target_field(driver: &str) -> Option<DatabaseTargetField> {
     }
 }
 
+pub fn open_database<'a>(driver: &str, path: &'a str, database: &'a str) -> Option<&'a str> {
+    let named = match driver {
+        "sqlite" | "duckdb" => path,
+        "postgres" | "sqlserver" => database,
+        _ => return None,
+    };
+    (!named.is_empty()).then_some(named)
+}
+
+pub fn chosen_database<'a>(driver: &str, path: &'a str, database: &'a str) -> Option<&'a str> {
+    let chosen = match database_target_field(driver)? {
+        DatabaseTargetField::Path => path,
+        DatabaseTargetField::Database => database,
+    };
+    (!chosen.is_empty()).then_some(chosen)
+}
+
 fn too_many() -> DriverError {
     DriverError::new(
         ErrorKind::ResourceLimit,

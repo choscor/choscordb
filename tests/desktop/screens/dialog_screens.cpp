@@ -226,9 +226,9 @@ const QList<Screen>& dialogScreens() {
              DatabaseList databases;
              databases.choices = {{"shop", "shop"}, {"archive", "archive"}};
              databases.current = "shop";
-             return stage.showDialog(new DatabaseActionDialog(stage.workspace().adapter(),
-                                                              stage.connection(), "postgres",
-                                                              databases, &stage.window()));
+             return stage.showDialog(
+                 new DatabaseActionDialog(stage.workspace().adapter(), stage.connection(), "Shop",
+                                          "postgres", databases, &stage.window()));
          }},
         {"search-data", openDataSearch},
         {"run-sql-file", [](ScreenStage& stage) { return openByCommand(stage, "runSqlFile"); }},

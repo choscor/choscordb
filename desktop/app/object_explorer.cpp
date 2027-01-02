@@ -367,7 +367,7 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
         updateFooter();
         emit paneChanged(index);
         if (panelState_ == PanelState::Disconnected)
-            setStatus(PanelState::Disconnected, keptChanges());
+            setStatus(PanelState::Disconnected, disconnectedDetail());
         else if (!restoredInert_ && !showStagedData())
             requestPane();
     });
@@ -379,9 +379,8 @@ ObjectExplorer::ObjectExplorer(EngineAdapter* adapter, QWidget* parent)
     connect(
         adapter_, &EngineAdapter::eventReady, this,
         [this](const BridgeEvent& event) {
-            if (event.kind != "disconnected" || connection_ != event.id)
-                return;
-            setDisconnected();
+            if (event.kind == "disconnected" && connection_ == event.id)
+                loseConnection();
         },
         Qt::DirectConnection);
     connect(adapter_, &EngineAdapter::objectInspectionReady, this,
@@ -441,6 +440,7 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
     }
     if (!connection_ && restoredInert_ && object_ == object && kind_ == kind) {
         connection_ = connection;
+        otherDatabase_.clear();
         label_ = label;
         properties_ = properties;
         showPanes();
@@ -451,6 +451,7 @@ void ObjectExplorer::openObject(quint64 connection, const QString& object, const
         return;
     }
     connection_ = connection;
+    otherDatabase_.clear();
     restoredInert_ = false;
     reconnect_->setEnabled(false);
     graphLoaded_ = false;
@@ -475,6 +476,7 @@ void ObjectExplorer::restoreObject(std::optional<quint64> connection, const QStr
     if (operationBusy_)
         return;
     connection_ = connection;
+    otherDatabase_.clear();
     object_ = object;
     label_ = label;
     kind_ = kind;
@@ -532,7 +534,20 @@ QString ObjectExplorer::reload() {
     refreshAction_->trigger();
     return {};
 }
-QString ObjectExplorer::keptChanges() const {
+void ObjectExplorer::loseConnection() {
+    otherDatabase_.clear();
+    setDisconnected();
+}
+void ObjectExplorer::leaveDatabase(const QString& database) {
+    if (connection_)
+        if (auto* rows = findChild<ObjectDataWorkspace*>())
+            rows->leaveConnection();
+    otherDatabase_ = database;
+    setDisconnected();
+}
+QString ObjectExplorer::disconnectedDetail() const {
+    if (!otherDatabase_.isEmpty())
+        return EngineAdapter::otherDatabaseNote(otherDatabase_, hasPendingChanges());
     return hasStagedRows() ? EngineAdapter::gridEditNote(GridEditNote::NeedsConnection) : QString();
 }
 void ObjectExplorer::setDisconnected() {
@@ -544,7 +559,10 @@ void ObjectExplorer::setDisconnected() {
     model_->clear();
     ddl_->clear();
     reconnect_->setEnabled(true);
-    applyPanelEvent(PanelEvent::Disconnect, keptChanges());
+    if (otherDatabase_.isEmpty())
+        applyPanelEvent(PanelEvent::Disconnect, disconnectedDetail());
+    else
+        setStatus(PanelState::Disconnected, disconnectedDetail());
     showReconnect();
     setRefreshEnabled(false);
     updateActions();
@@ -671,6 +689,11 @@ QWidget* ObjectExplorer::focusTarget() const {
     return pages_->isVisibleTo(this) ? pages_->currentWidget() : tabs_->viewTabs();
 }
 void ObjectExplorer::showReconnect() {
+    reconnect_->setText(otherDatabase_.isEmpty()
+                            ? tr("Reconnect…")
+                            : tr("Switch to %1").arg(EngineAdapter::databaseLabel(otherDatabase_)));
+    reconnectButton_->setText(reconnect_->text());
+    reconnectButton_->setAccessibleName(reconnect_->text());
     reconnectButton_->setVisible(!connection_ && (panelState_ == PanelState::Disconnected ||
                                                   panelState_ == PanelState::Failed));
 }
@@ -780,12 +803,29 @@ void ObjectExplorer::render(const ObjectInspection& inspection) {
     design::fitColumnsToContents(*table_);
     for (int column = 0; column < model_->columnCount(); ++column)
         model_->horizontalHeaderItem(column)->setToolTip(headers.at(column));
-    applyPanelEvent(
-        inspection.rows.isEmpty() ? PanelEvent::LoadedNone : PanelEvent::LoadedRows,
-        inspection.rows.isEmpty()
-            ? tr("No %1 for this object.").arg(tabs_->tabText(tabs_->currentIndex()).toLower())
-            : tr("%1 · %2").arg(displayName(), EngineAdapter::counted(
-                                                   quint64(inspection.rows.size()), tr("row"))));
+    applyPanelEvent(inspection.rows.isEmpty() ? PanelEvent::LoadedNone : PanelEvent::LoadedRows,
+                    loadedDetail(inspection));
+}
+QString ObjectExplorer::loadedDetail(const ObjectInspection& inspection) const {
+    if (inspection.rows.isEmpty())
+        return tr("No %1 for this object.").arg(tabs_->tabText(tabs_->currentIndex()).toLower());
+    return tr("%1 · %2").arg(displayName(), EngineAdapter::counted(quint64(inspection.rows.size()),
+                                                                   partNoun(inspection.pane)));
+}
+QString ObjectExplorer::partNoun(ObjectInspectionPane pane) {
+    switch (pane) {
+    case ObjectInspectionPane::Columns:
+        return tr("column");
+    case ObjectInspectionPane::Indexes:
+        return tr("index");
+    case ObjectInspectionPane::Keys:
+        return tr("key");
+    case ObjectInspectionPane::Triggers:
+        return tr("trigger");
+    case ObjectInspectionPane::Ddl:
+        break;
+    }
+    return tr("row");
 }
 void ObjectExplorer::renderGraph(const ObjectGraph& graph) {
     const bool schemaDiagram = EngineAdapter::objectKindTraits(kind_).schemaDiagram;

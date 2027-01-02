@@ -247,21 +247,19 @@ void MainWindow::requestObjectAction(const QString& action, quint64 connection,
     if (!objectActionReady(connection, objectId, kind, parentObjectId, qualifiedName,
                            relationSubtype))
         return;
-    const auto profileId = workspace_->profileIdForConnection(connection);
     const auto token = nextRequestToken();
-    pendingObjectAction_ =
-        PendingObjectAction{action,
-                            objectId,
-                            kind,
-                            displayKind,
-                            parentObjectId,
-                            qualifiedName,
-                            statement->newObjectId,
-                            statement->newQualifiedName,
-                            statement->newName,
-                            EngineAdapter::objectTabContext(profileId, connection),
-                            connection,
-                            token};
+    pendingObjectAction_ = PendingObjectAction{action,
+                                               objectId,
+                                               kind,
+                                               displayKind,
+                                               parentObjectId,
+                                               qualifiedName,
+                                               statement->newObjectId,
+                                               statement->newQualifiedName,
+                                               statement->newName,
+                                               objectContext(connection),
+                                               connection,
+                                               token};
     QString submitError;
     if (!workspace_->adapter()->applyObjectAction(connection, request, token, &submitError)) {
         pendingObjectAction_.reset();

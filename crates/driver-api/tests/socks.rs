@@ -146,7 +146,7 @@ async fn configured_authentication_cannot_downgrade_and_errors_hide_passwords() 
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Authentication);
+    assert_eq!(error.kind, ErrorKind::ProxyAuthentication);
     assert!(!format!("{error:?} {error}").contains("do-not-expose"));
     server.await.unwrap();
 }
@@ -199,7 +199,7 @@ async fn invalid_proxy_auth_and_socks4_ipv6_fail_before_network_activity() {
             .await
             .unwrap_err()
             .kind,
-            ErrorKind::Authentication
+            ErrorKind::ProxyAuthentication
         );
     }
     settings.protocol = SocksProtocol::Socks4;

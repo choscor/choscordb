@@ -701,6 +701,25 @@ class PreferencesTest : public QObject {
         find->setKeySequence(QKeySequence("Ctrl+J", QKeySequence::PortableText));
         QCOMPARE(validation->error(), QString());
     }
+    void aKeyThatTypesCannotBecomeAShortcut() {
+        choscordb::EngineAdapter adapter;
+        choscordb::PreferencesDialog dialog(&adapter, {{"find", "Find", "Ctrl+F"}});
+        QSignalSpy submitted(&dialog, &choscordb::PreferencesDialog::preferencesSaveSubmitted);
+        dialog.show();
+        auto* apply = dialog.findChild<QPushButton*>("preferencesApply");
+        QTRY_VERIFY(apply->isEnabled());
+        auto* find = dialog.findChild<QKeySequenceEdit*>("shortcut_find");
+        auto* validation = dynamic_cast<choscordb::design::FieldValidation*>(find->parentWidget());
+        QVERIFY(validation);
+        for (const auto* key : {"Return", "A", "Shift+A"}) {
+            find->setKeySequence(QKeySequence(key, QKeySequence::PortableText));
+            apply->click();
+            QVERIFY2(validation->error().contains("types or moves in the editor"), key);
+        }
+        QCOMPARE(submitted.count(), 0);
+        find->setKeySequence(QKeySequence("F6", QKeySequence::PortableText));
+        QCOMPARE(validation->error(), QString());
+    }
     void conflictAppearsOnTheEditedCommandWhenLabelsShareAPrefix() {
         choscordb::EngineAdapter adapter;
         choscordb::PreferencesDialog dialog(&adapter, {{"find", "Find", "Ctrl+F"},

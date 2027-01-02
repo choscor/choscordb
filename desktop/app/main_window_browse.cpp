@@ -90,7 +90,7 @@ void MainWindow::browseProfile(const SavedProfile& profile, const ProfileSecretD
         savePassword ? std::optional(trackProfileChange(tr("Could not save the password")))
                      : std::nullopt;
     pendingBrowseProfiles_.insert(
-        profile.id, PendingBrowse{placeholder, std::nullopt, profile.name, passwordSave});
+        profile.id, PendingBrowse{placeholder, std::nullopt, profile.name, passwordSave, secrets});
     if (navigatorController_)
         navigatorController_->setPendingConnection(placeholder, profile.name);
     syncVisibleProfiles();
@@ -127,22 +127,24 @@ void MainWindow::settleConnectFailure(const QString& profileId) {
         clearNotice(message);
 }
 
-void MainWindow::askForPassword(const SavedProfile& profile, const QString& reason) {
-    auto* dialog = new TextPromptDialog({.objectName = "connectionPassword",
-                                         .title = tr("Enter the password for %1").arg(profile.name),
-                                         .description = reason,
-                                         .label = tr("Password"),
-                                         .text = {},
-                                         .accept = tr("Connect"),
-                                         .secret = true,
-                                         .option = tr("Save password")},
-                                        {}, this);
+void MainWindow::askForSecret(const SavedProfile& profile, const SecretPrompt& prompt,
+                              const ProfileSecretDrafts& entered) {
+    auto* dialog =
+        new TextPromptDialog({.objectName = "connectionPassword",
+                              .title = prompt.title,
+                              .description = prompt.reason,
+                              .label = prompt.label,
+                              .text = {},
+                              .accept = tr("Connect"),
+                              .secret = true,
+                              .option = prompt.canSave ? tr("Save password") : QString()},
+                             {}, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &TextPromptDialog::applied, this,
-            [this, profile](const QString& password, bool save) {
-                ProfileSecretDrafts secrets;
-                secrets.database = password;
-                secrets.databaseModified = true;
+            [this, profile, ssh = prompt.ssh, secrets = entered](const QString& secret,
+                                                                 bool save) mutable {
+                (ssh ? secrets.ssh : secrets.database) = secret;
+                (ssh ? secrets.sshModified : secrets.databaseModified) = true;
                 browseProfile(profile, secrets, save);
             });
     dialog->open();
