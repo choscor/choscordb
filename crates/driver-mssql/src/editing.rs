@@ -248,10 +248,7 @@ async fn apply(db: &mut Db, edit: EditStatement) -> Result<u64> {
         .expected_rows
         .is_some_and(|expected| expected != affected)
     {
-        return Err(DriverError::new(
-            ErrorKind::Query,
-            "Edit conflict: the original row has changed",
-        ));
+        return Err(DriverError::edit_conflict());
     }
     Ok(affected)
 }

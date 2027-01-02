@@ -41,7 +41,14 @@ pub(crate) async fn apply(
         biased;
         () = crate::operation::signalled(shutdown) => Err(unknown()),
         result = connection.apply_edit_stream(stream) => {
-            result.map_err(|error| classify(error, progress.statements() == total))
+            result.map_err(|error| {
+                let error = classify(error, progress.statements() == total);
+                if error.kind == ErrorKind::OutcomeUnknown {
+                    error
+                } else {
+                    error.with_nothing_saved(total as usize)
+                }
+            })
         }
     }
 }

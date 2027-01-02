@@ -59,6 +59,11 @@ pub fn editor_preferences_set(
         .map_err(|e| e.to_string())
     })
 }
+pub fn shortcut_blocks_typing(sequence: &str) -> String {
+    choscordb_core::shortcut_blocks_typing(sequence)
+        .unwrap_or_default()
+        .into()
+}
 pub fn displaced_shortcut_defaults(
     defaults: Vec<ffi::ShortcutDefaultDto>,
     custom: Vec<ffi::ShortcutOverrideDto>,

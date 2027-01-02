@@ -386,6 +386,7 @@ class RecoveryTest : public QObject {
         auto* explorer = window.findChild<ObjectExplorer*>();
         QVERIFY(explorer);
         auto* reconnect = explorer->findChild<QAction*>("objectReconnect");
+        QTRY_COMPARE(reconnect->text(), QString("Reconnect to Silent server…"));
         auto* footer = explorer->findChild<design::StatusLine*>("objectFooter");
         const auto reconnecting = [footer] {
             return footer->accessibleDescription().contains("Reconnecting") &&

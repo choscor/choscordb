@@ -38,12 +38,15 @@ class ConnectionTree final : public FolderTree {
                                                          const QEvent* event) const override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
 
   private:
     void choose(QTreeWidgetItem* item);
     std::optional<QPoint> dragOrigin_;
-    bool doubleClicking_ = false;
+    bool clicked_ = false;
+    bool secondClick_ = false;
     QList<QTreeWidgetItem*> connections_;
     QHash<QString, QTreeWidgetItem*> connectionsById_;
     QList<ProfileFolder> folders_;

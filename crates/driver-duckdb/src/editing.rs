@@ -6,7 +6,7 @@ use crate::object::{DuckDbObject, Entity, qualified, relation, table_id};
 use crate::session::{Db, single};
 use choscordb_driver_api::{
     DriverError, EDITS_NEED_NO_TRANSACTION, EditBatchSummary, EditColumn, EditQueryTarget,
-    EditStatement, EditStream, EditTarget, ErrorKind, ObjectId, Result, ResultCellColumn,
+    EditStatement, EditStream, EditTarget, ObjectId, Result, ResultCellColumn,
     ResultCellForeignKey, ResultCellMetadata, ResultCellTable, SimpleSelect, TableRef, Value,
     real_text, simple_select,
 };
@@ -223,10 +223,7 @@ fn apply(db: &mut Db, edit: &EditStatement) -> Result<u64> {
         .expected_rows
         .is_some_and(|expected| expected != affected)
     {
-        return Err(DriverError::new(
-            ErrorKind::Query,
-            "Edit conflict: the original row has changed",
-        ));
+        return Err(DriverError::edit_conflict());
     }
     Ok(affected)
 }

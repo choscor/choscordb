@@ -28,6 +28,7 @@ void WorkspaceTest::sshHostKeyReviewRequiresSelectionAndShowsExactFingerprint() 
     auto* retry = review.findChild<QPushButton*>("sshHostKeyRetry");
     auto* path = review.findChild<QLineEdit*>("sshHostKeyKnownHosts");
     QVERIFY(candidates && approve && retry && path);
+    QVERIFY(QDir::isAbsolutePath(path->text()) && path->text().endsWith("known_hosts"));
     QCOMPARE(candidates->currentRow(), -1);
     QVERIFY(!approve->isEnabled());
     auto* alias = review.findChild<QLineEdit*>("sshHostKeyAlias");
@@ -43,10 +44,9 @@ void WorkspaceTest::sshHostKeyReviewRequiresSelectionAndShowsExactFingerprint() 
              QString("trusted-server-alias"));
     QCOMPARE(review.findChild<QLineEdit*>("sshHostKeyFingerprint")->text(), candidate.sha256);
     QCOMPARE(review.findChild<QLineEdit*>("sshHostKeyAlgorithm")->text(), QString("ssh-ed25519"));
-    for (const auto& invalid :
-         QStringList{"/tmp/invalid\"known-hosts", "relative-known-hosts", ":/known-hosts",
-                     "~/.ssh/known_hosts", "/tmp/known-%h", "/tmp/${HOME}-known-hosts",
-                     "/tmp/invalid\\hosts", "/tmp/invalid\nhosts"}) {
+    for (const auto& invalid : QStringList{
+             "/tmp/invalid\"known-hosts", "relative-known-hosts", ":/known-hosts", "/tmp/known-%h",
+             "/tmp/${HOME}-known-hosts", "/tmp/invalid\\hosts", "/tmp/invalid\nhosts"}) {
         path->setText(invalid);
         QVERIFY2(approve->isEnabled(), qPrintable(invalid));
         approve->click();

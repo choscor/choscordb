@@ -46,7 +46,7 @@ fn secrets_are_validated_per_destination_before_transport_creation() {
         validate_ssh_chain_authentication(&target, Some(&target_secret), &Default::default())
             .unwrap_err()
             .kind,
-        ErrorKind::Authentication
+        ErrorKind::SshAuthentication
     );
     let unknown =
         std::collections::BTreeMap::from([("unknown".into(), Secret::new("never-exposed"))]);

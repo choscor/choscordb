@@ -24,8 +24,8 @@ mod databases;
 pub use data_search::*;
 pub use databases::{
     DUCKDB_DATABASE_EXTENSIONS, DatabaseChoice, DatabaseList, DatabaseTargetField,
-    MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, database_target_field, named_database_list,
-    sibling_databases,
+    MAX_DATABASE_CHOICES, SQLITE_DATABASE_EXTENSIONS, chosen_database, database_target_field,
+    named_database_list, open_database, sibling_databases,
 };
 mod clr_geometry;
 mod disk_failure;
@@ -50,7 +50,9 @@ pub use measured_plan::{
 mod metadata_policy;
 mod nosql;
 mod options;
-pub use nosql::{DataModel, Dataset, DriverEntry, NosqlEngine, NosqlTraits, driver_catalog};
+pub use nosql::{
+    DataModel, Dataset, DriverEntry, NosqlEngine, NosqlTraits, SignInLabels, driver_catalog,
+};
 mod oracle_service;
 mod presentation;
 mod real_text;
@@ -151,6 +153,7 @@ pub use oracle_service::*;
 pub use socks::*;
 pub use sqlite_uri::*;
 pub use ssh_askpass::*;
+pub use ssh_failure::with_ssh_reason;
 pub use ssh_forward::*;
 pub use ssh_local::*;
 pub use ssh_options::*;

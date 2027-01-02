@@ -88,6 +88,9 @@ ProfileDriverForm EngineAdapter::profileDriverForm(const QString& driver) {
     value.fileExample = fromRust(form.file_example);
     value.userOptional = form.user_optional;
     value.databaseRequired = form.database_required;
+    value.databaseLabel = fromRust(form.database_label);
+    value.userLabel = fromRust(form.user_label);
+    value.passwordLabel = fromRust(form.password_label);
     value.databaseHelp = fromRust(form.database_help);
     value.certificateFiles = form.certificate_files;
     value.tlsNote = fromRust(form.tls_note);

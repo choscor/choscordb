@@ -75,6 +75,11 @@ struct DatabaseList {
     QList<CodeLabel> choices;
     QString current;
 };
+struct SecretPrompt {
+    bool ssh = false;
+    QString title, reason, label;
+    bool canSave = false;
+};
 struct ProfileDatabase {
     bool valid = false;
     SavedProfile profile;
@@ -164,6 +169,7 @@ struct DriverEngine {
 struct ProfileDriverForm {
     QString fileExample;
     bool server = false, userOptional = false, databaseRequired = false;
+    QString databaseLabel, userLabel, passwordLabel;
     QString databaseHelp;
     QList<CodeLabel> connectBy;
     bool certificateFiles = false;
@@ -441,6 +447,7 @@ class EngineAdapter final : public QObject {
     bool getHiddenColumns(const QString& context, quint64 token);
     bool setHiddenColumns(const QString& context, const QStringList& hidden, quint64 token);
     static EditorPreferenceLimits editorPreferenceLimits();
+    static QString shortcutBlocksTyping(const QString& sequence);
     static QStringList displacedShortcutDefaults(const QList<ShortcutDefault>& defaults,
                                                  const QList<ShortcutOverride>& custom);
     bool getEditorPreferences(quint64 token);
@@ -506,13 +513,15 @@ class EngineAdapter final : public QObject {
     heldProfileSecrets(const SavedProfile& profile, const ProfileSecretDrafts& secrets);
     static bool profileHasSavedCredentials(const SavedProfile& profile);
     static QString sshKnownHostsPathError(const QString& path);
-    static QString sshKnownHostsPathRule();
+    static QString sshKnownHostsPathNote();
+    static QString sshDefaultKnownHostsPath();
     static QString sshPrivateKeyTextError(const QString& text);
     static int profileSecretMaxBytes();
     void duplicateProfile(const QString& source, const QString& name, quint64 token);
     void deleteProfile(const QString& id, quint64 token);
     void undoDeleteProfile(const QString& id, quint64 token);
-    static bool asksForPassword(const BridgeEvent& event);
+    static std::optional<SecretPrompt>
+    secretPrompt(const SavedProfile& profile, const BridgeEvent& event, const QString& message);
     static int nextDocumentNumber(const QStringList& titles, int last);
     static QString suggestedSqlPath(const QString& folder, const QString& title);
     static bool connectionUrlDetected(const QString& text);
@@ -592,8 +601,9 @@ class EngineAdapter final : public QObject {
     static ClosingQuestion closeConnectionsQuestion(const QStringList& drivers,
                                                     bool transactionOpen);
     static QList<CodeLabel> savedSqlSorts();
-    static QList<DatabaseActionKindInfo> databaseActionKinds();
-    static DatabaseActionPlan databaseActionPlan(const DatabaseAction& action);
+    static QList<DatabaseActionKindInfo> databaseActionKinds(const QString& driver);
+    static DatabaseActionPlan databaseActionPlan(const DatabaseAction& action,
+                                                 const QString& connection);
     static QList<TriggerScriptKind> triggerScriptKinds();
     static SqlPlan triggerScript(const TriggerScriptRequest& request);
     bool applyDatabaseAction(quint64 connection, const DatabaseAction& action, quint64 token,
@@ -786,12 +796,18 @@ class EngineAdapter final : public QObject {
     static bool systemSchemasHidden(const QString& driver, bool showSystemSchemas);
     static bool appearanceThemeValid(const QString& theme);
     static QString newDocumentId();
-    static QString objectTabContext(const QString& profileId, quint64 connection);
+    static QString objectTabContext(const SavedProfile& profile, quint64 connection);
     struct ObjectTabContext {
         bool session = false;
         QString profileId;
+        QString database;
     };
     static ObjectTabContext parseObjectTabContext(const QString& context);
+    enum class ObjectTabPlace { Here, OtherDatabase, OtherConnection };
+    static ObjectTabPlace objectTabPlace(const QString& tab, const QString& connection);
+    static QString databaseLabel(const QString& database);
+    static QString databaseLabel(const SavedProfile& profile);
+    static QString otherDatabaseNote(const QString& database, bool changesKept);
     void loadObjectInspection(quint64 connection, const QString& object, ObjectInspectionPane pane,
                               quint64 requestToken);
     void loadObjectGraph(quint64 connection, const QString& object, quint64 requestToken);
@@ -815,7 +831,6 @@ class EngineAdapter final : public QObject {
     static SqlTextEdit toggleSqlComment(const QString& sql, quint64 start, quint64 end, bool block,
                                         const QString& driver);
     static bool changesObjects(const QString& sql, const QString& driver, const QString& sqlMode);
-    static QString passwordPrompt(const QString& serverMessage);
     static SqlSelection executionRange(const QString& sql, quint64 cursor, quint64 start,
                                        quint64 end, RunScope scope, const QString& driver = {},
                                        const QString& sqlMode = {});

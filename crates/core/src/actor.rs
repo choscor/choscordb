@@ -822,14 +822,17 @@ async fn open_session(
     grace: Duration,
 ) -> Result<OpenedSession> {
     let deadline = Instant::now() + timeout;
-    let mut connection = tokio::time::timeout_at(deadline, driver.connect(options))
-        .await
-        .unwrap_or_else(|_| {
-            Err(DriverError::new(
-                ErrorKind::Timeout,
-                "Connection attempt timed out",
-            ))
-        })?;
+    let mut connection = choscordb_driver_api::with_ssh_reason(async {
+        tokio::time::timeout_at(deadline, driver.connect(options))
+            .await
+            .unwrap_or_else(|_| {
+                Err(DriverError::new(
+                    ErrorKind::Timeout,
+                    "Connection attempt timed out",
+                ))
+            })
+    })
+    .await?;
     let probe_deadline = deadline.min(Instant::now() + probe_timeout);
     let probed = tokio::time::timeout_at(probe_deadline, async {
         let mode = connection.sql_mode().await?;

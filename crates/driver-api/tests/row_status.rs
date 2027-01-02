@@ -1,4 +1,7 @@
-use choscordb_driver_api::{RetryAction, RowStatusCause, RowStatusKind, row_status};
+use choscordb_driver_api::{
+    ErrorKind, RecoveryHint, RetryAction, RowStatusCause, RowStatusKind, failure_hint,
+    recovery_hint, row_status,
+};
 
 #[test]
 fn loading_rows_show_progress_without_a_retry() {
@@ -203,4 +206,27 @@ fn a_note_stays_before_the_next_step() {
         message_with_note("The disk is full.", "No backup file was written."),
         "The disk is full. No backup file was written."
     );
+}
+
+#[test]
+fn an_edit_conflict_asks_to_refresh_before_the_next_try() {
+    let conflict = choscordb_driver_api::DriverError::edit_conflict();
+    assert!(conflict.message.starts_with("Edit conflict"));
+    let hint = failure_hint(conflict.kind, RecoveryHint::CorrectChanges);
+    assert!(recovery_hint(hint).starts_with("Refresh"));
+}
+
+#[test]
+fn a_failed_batch_says_that_none_of_its_changes_is_saved() {
+    let error = |changes| {
+        choscordb_driver_api::DriverError::new(ErrorKind::Query, "Duplicate entry")
+            .with_nothing_saved(changes)
+            .message
+    };
+    assert_eq!(error(1), "Duplicate entry");
+    assert_eq!(error(3), "Duplicate entry. None of the 3 changes is saved.");
+    let partly = choscordb_driver_api::DriverError::new(ErrorKind::Query, "Refused")
+        .after_saved("Redis", 2)
+        .with_nothing_saved(3);
+    assert!(!partly.message.contains("None of"));
 }

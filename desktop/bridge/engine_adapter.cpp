@@ -435,8 +435,16 @@ void EngineAdapter::undoDeleteProfile(const QString& id, quint64 token) {
     if (!result.accepted)
         emit profileFailed(token, fromRust(result.error));
 }
-bool EngineAdapter::asksForPassword(const BridgeEvent& event) {
-    return asks_for_password(rust::Str(event.error_kind));
+std::optional<SecretPrompt> EngineAdapter::secretPrompt(const SavedProfile& profile,
+                                                        const BridgeEvent& event,
+                                                        const QString& message) {
+    const auto bytes = message.toUtf8();
+    const auto prompt =
+        secret_prompt(profileDto(profile), rust::Str(event.error_kind), utf8View(bytes));
+    if (!prompt.asked)
+        return std::nullopt;
+    return SecretPrompt{prompt.ssh, fromRust(prompt.title), fromRust(prompt.reason),
+                        fromRust(prompt.label), prompt.can_save};
 }
 int EngineAdapter::nextDocumentNumber(const QStringList& titles, int last) {
     return int(next_document_number(bridge_detail::toRustStrings(titles), quint32(last)));
@@ -800,10 +808,6 @@ bool EngineAdapter::changesObjects(const QString& sql, const QString& driver,
                                    const QString& sqlMode) {
     const auto bytes = sql.toUtf8(), driverBytes = driver.toUtf8(), modeBytes = sqlMode.toUtf8();
     return sql_changes_objects(utf8View(bytes), utf8View(driverBytes), utf8View(modeBytes));
-}
-QString EngineAdapter::passwordPrompt(const QString& serverMessage) {
-    const auto bytes = serverMessage.toUtf8();
-    return fromRust(password_prompt(utf8View(bytes)));
 }
 SqlSelection EngineAdapter::executionRange(const QString& sql, quint64 cursor, quint64 start,
                                            quint64 end, RunScope scope, const QString& driver,

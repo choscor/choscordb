@@ -36,13 +36,21 @@ fn only_a_larger_size_is_lowered() {
 }
 
 #[test]
+fn text_that_the_driver_refuses_to_send_does_not_ask_first() {
+    for text in ["SELECT * FROM orders", "not a request"] {
+        assert!(parse_elastic(text).is_err(), "{text}");
+        assert_eq!(classify(text, CONSOLE), Safety::Ordinary, "{text}");
+        assert!(!reads_only(text, CONSOLE), "{text}");
+    }
+}
+
+#[test]
 fn requests_that_change_many_documents_ask_first() {
     for text in [
         "DELETE /orders",
         "POST /orders/_delete_by_query\n{}",
         "POST /_reindex\n{}",
         "PUT /_cluster/settings\n{}",
-        "not a request",
     ] {
         assert_eq!(
             classify(text, CONSOLE),

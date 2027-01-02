@@ -448,28 +448,82 @@ pub fn new_document_id() -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ObjectTabContext {
+pub enum ObjectTabOwner {
     Profile(String),
     Session(u64),
     Unknown,
 }
 
-pub fn object_tab_context(profile_id: &str, connection: u64) -> String {
-    if profile_id.is_empty() {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObjectTabContext {
+    pub owner: ObjectTabOwner,
+    pub database: Option<String>,
+}
+
+const TAB_DATABASE: char = '\u{1f}';
+
+pub fn object_tab_context(profile_id: &str, connection: u64, database: Option<&str>) -> String {
+    let owner = if profile_id.is_empty() {
         format!("session:{connection}")
     } else {
         format!("profile:{profile_id}")
+    };
+    match database {
+        Some(database) => format!("{owner}{TAB_DATABASE}{database}"),
+        None => owner,
     }
 }
 
 pub fn parse_object_tab_context(context: &str) -> ObjectTabContext {
-    if let Some(profile) = context.strip_prefix("profile:")
-        && !profile.is_empty()
-    {
-        return ObjectTabContext::Profile(profile.into());
+    let (owner, database) = match context.split_once(TAB_DATABASE) {
+        Some((owner, database)) => (owner, Some(database.to_owned())),
+        None => (context, None),
+    };
+    let owner = match owner.strip_prefix("profile:") {
+        Some(profile) if !profile.is_empty() => ObjectTabOwner::Profile(profile.into()),
+        _ => owner
+            .strip_prefix("session:")
+            .and_then(|connection| connection.parse().ok())
+            .map_or(ObjectTabOwner::Unknown, ObjectTabOwner::Session),
+    };
+    ObjectTabContext { owner, database }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectTabPlace {
+    Here,
+    OtherDatabase,
+    OtherConnection,
+}
+
+pub fn object_tab_place(tab: &str, connection: &str) -> ObjectTabPlace {
+    let tab = parse_object_tab_context(tab);
+    let connection = parse_object_tab_context(connection);
+    if tab.owner != connection.owner || tab.owner == ObjectTabOwner::Unknown {
+        ObjectTabPlace::OtherConnection
+    } else if tab.database.is_none() || tab.database == connection.database {
+        ObjectTabPlace::Here
+    } else {
+        ObjectTabPlace::OtherDatabase
     }
-    context
-        .strip_prefix("session:")
-        .and_then(|connection| connection.parse().ok())
-        .map_or(ObjectTabContext::Unknown, ObjectTabContext::Session)
+}
+
+pub fn database_label(database: &str) -> &str {
+    database
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(database)
+}
+
+pub fn other_database_note(database: &str, changes_kept: bool) -> String {
+    let name = database_label(database);
+    let kept = if changes_kept {
+        " Your changes are kept."
+    } else {
+        ""
+    };
+    format!(
+        "This object is in the database {name}.\nThe connection now uses another database.{kept}"
+    )
 }

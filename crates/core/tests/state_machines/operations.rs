@@ -191,6 +191,16 @@ fn password_save_step_matches_the_spec() {
 }
 
 #[test]
+fn database_switch_step_matches_the_spec() {
+    use choscordb_core::database_switch_machine::{DatabaseSwitchEvent, DatabaseSwitchState, step};
+    crate::table::load("database_switch").assert_step(
+        &DatabaseSwitchState::ALL,
+        &DatabaseSwitchEvent::ALL,
+        step,
+    );
+}
+
+#[test]
 fn shutdown_step_matches_the_spec() {
     use choscordb_core::shutdown_machine::{ShutdownEvent, ShutdownState, step};
     crate::table::load("shutdown").assert_step(&ShutdownState::ALL, &ShutdownEvent::ALL, step);

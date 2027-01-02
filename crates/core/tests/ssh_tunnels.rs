@@ -112,7 +112,7 @@ async fn only_a_trusted_host_key_and_a_valid_key_open_a_tunnel() {
         stranger.identity_file = Some(server.other_identity.clone());
         target.ssh = Some(stranger);
         let (kind, message) = refused(&target).await;
-        assert_eq!(kind, ErrorKind::Authentication);
+        assert_eq!(kind, ErrorKind::SshAuthentication);
         assert!(message.contains("refused the SSH sign-in"), "{message}");
 
         target.ssh = Some(server.tunnel(port, &known));

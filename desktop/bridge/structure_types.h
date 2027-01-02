@@ -49,6 +49,8 @@ struct StructurePlan {
     bool valid = false;
     QString error;
     QStringList summaries, statements;
+    QString note;
+    bool deletesData = false;
 };
 enum class StructureGridRowKind { Column, Added, New };
 enum class StructureGridState { Unchanged, Changed, Added, Dropped };

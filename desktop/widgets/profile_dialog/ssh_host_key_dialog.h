@@ -25,6 +25,7 @@ class SshHostKeyDialog final : public DialogShell {
     void retryRequested();
 
   private:
+    void createCandidateList();
     void selectCandidate();
     void updateActions();
     QList<SshHostKeyCandidate> candidates_;

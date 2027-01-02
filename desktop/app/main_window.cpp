@@ -18,6 +18,7 @@
 #include "design_system/status_line/status_line.h"
 #include "design_system/theme_manager.h"
 #include "design_system/toast_region/toast_region.h"
+#include "widgets/connection_tree/connection_tree.h"
 #include "widgets/editor_completion/editor_completion.h"
 #include "widgets/sql_editor/sql_editor.h"
 #include <QApplication>
@@ -87,6 +88,8 @@ MainWindow::MainWindow(QWidget* parent, const QString& storagePath, DiagnosticsS
 #endif
     arrangeMenus(ui);
     connectWorkspace(ui, storagePath);
+    connect(savedConnectionsList_, &ConnectionTree::contentsReplaced, this,
+            &MainWindow::nameConnectionsOfTabs);
     connectDiagnostics();
     showInternalFaults();
     new AssistantQuestions(this, workspace_->adapter());
@@ -273,9 +276,16 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 }
 void MainWindow::finishReconnect(bool connected) {
     reconnectingProfile_.clear();
-    if (auto* explorer = std::exchange(reconnectingExplorer_, nullptr).data())
-        explorer->showNotice(
-            connected ? tr("Connected. Select the object tab to load fresh metadata.") : QString());
+    auto* explorer = std::exchange(reconnectingExplorer_, nullptr).data();
+    if (!explorer)
+        return;
+    explorer->showNotice(connected ? tr("Connected. Select the object tab to load fresh metadata.")
+                                   : QString());
+    const auto context =
+        EngineAdapter::parseObjectTabContext(explorer->property("objectProfileId").toString());
+    if (const auto live = workspace_->liveConnectionForProfile(context.profileId);
+        connected && live && explorer->needsConnection())
+        switchDatabaseOfTab(*explorer, live->id);
 }
 bool MainWindow::allowDocumentChange() {
     const auto reason = tr("Database work is running in this workspace. Wait until it ends, or "
@@ -373,6 +383,11 @@ void MainWindow::markPendingChanges(ObjectExplorer* explorer, QueryWorkspace* re
 }
 ObjectExplorer* MainWindow::makeObjectExplorer() {
     auto* explorer = new ObjectExplorer(workspace_->adapter(), this);
+    explorer->setConnectionNameResolver([this, explorer] {
+        return savedConnectionName(
+            EngineAdapter::parseObjectTabContext(explorer->property("objectProfileId").toString())
+                .profileId);
+    });
     auto* objectData = new ObjectDataWorkspace(workspace_, explorer);
     preferences_->addGrid(objectData->results());
     explorer->installDataWidget(objectData);
@@ -414,64 +429,70 @@ ObjectExplorer* MainWindow::makeObjectExplorer() {
                 else if (openGeneratedSql_)
                     openGeneratedSql_(connection, plan.sql);
             });
-    connect(explorer, &ObjectExplorer::reconnectRequested, this, [this, explorer] {
-        const auto context =
-            EngineAdapter::parseObjectTabContext(explorer->property("objectProfileId").toString());
-        const bool sessionContext = context.session;
-        const auto profileId = context.profileId;
-        std::optional<quint64> target = browsingConnection_;
-        if (!sessionContext) {
-            const auto live = workspace_->liveConnectionForProfile(profileId);
-            target = live ? std::optional<quint64>(live->id) : std::nullopt;
-        }
-        if (target) {
-            const auto linkedProfile = workspace_->profileIdForConnection(*target);
-            const auto reboundContext = EngineAdapter::objectTabContext(
-                sessionContext ? linkedProfile : profileId, *target);
-            for (int i = 0; i < editors_->count(); ++i) {
-                auto* existing = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-                if (!existing || existing == explorer ||
-                    existing->property("objectProfileId").toString() != reboundContext ||
-                    existing->property("objectType") != explorer->property("objectType") ||
-                    existing->property("objectId") != explorer->property("objectId"))
-                    continue;
-                if (!allowDocumentChange())
-                    return;
-                editors_->setCurrentWidget(existing);
-                existing->selectPane(explorer->paneIndex());
-                editors_->removeTab(editors_->indexOf(explorer));
-                explorer->deleteLater();
-                if (recovery_)
-                    recovery_->changed();
-
-                return;
-            }
-            explorer->setProperty("objectProfileId", reboundContext);
-            explorer->setProperty("objectConnection", QVariant::fromValue<qulonglong>(*target));
-            explorer->openObject(*target, explorer->property("objectId").toString(),
-                                 explorer->property("objectLabel").toString(),
-                                 explorer->property("objectType").toString());
-            if (recovery_)
-                recovery_->changed();
-            return;
-        }
-        if (!sessionContext && !profileId.isEmpty() && reconnectProfile_) {
-            if (reconnectProfile_(profileId)) {
-                if (reconnectingExplorer_ && reconnectingExplorer_ != explorer)
-                    finishReconnect(false);
-                reconnectingProfile_ = profileId;
-                reconnectingExplorer_ = explorer;
-                if (selectedSessionIds_.contains(profileId))
-                    finishReconnect(true);
-                else
-                    explorer->showNotice(tr("Reconnecting the saved connection…"), true);
-            }
-        } else {
-            reportNotice(
-                tr("Select a live connection in the sidebar, then choose Reconnect again."));
-        }
-    });
+    connect(explorer, &ObjectExplorer::reconnectRequested, this,
+            [this, explorer] { reconnectObjectTab(explorer); });
     return explorer;
+}
+void MainWindow::rebindObjectTab(ObjectExplorer& explorer, quint64 target) {
+    const auto reboundContext = objectContext(target);
+    for (int i = 0; i < editors_->count(); ++i) {
+        auto* existing = qobject_cast<ObjectExplorer*>(editors_->widget(i));
+        if (!existing || existing == &explorer ||
+            existing->property("objectProfileId").toString() != reboundContext ||
+            existing->property("objectType") != explorer.property("objectType") ||
+            existing->property("objectId") != explorer.property("objectId"))
+            continue;
+        if (!allowDocumentChange())
+            return;
+        editors_->setCurrentWidget(existing);
+        existing->selectPane(explorer.paneIndex());
+        editors_->removeTab(editors_->indexOf(&explorer));
+        explorer.deleteLater();
+        if (recovery_)
+            recovery_->changed();
+
+        return;
+    }
+    explorer.setProperty("objectProfileId", reboundContext);
+    explorer.setProperty("objectConnection", QVariant::fromValue<qulonglong>(target));
+    explorer.openObject(target, explorer.property("objectId").toString(),
+                        explorer.property("objectLabel").toString(),
+                        explorer.property("objectType").toString());
+    if (recovery_)
+        recovery_->changed();
+}
+void MainWindow::reconnectObjectTab(ObjectExplorer* explorer) {
+    const auto context =
+        EngineAdapter::parseObjectTabContext(explorer->property("objectProfileId").toString());
+    const auto profileId = context.profileId;
+    const auto own = explorer->property("objectConnection").toULongLong();
+    std::optional<quint64> target = browsingConnection_;
+    if (context.session && workspace_->connectionAvailable(own)) {
+        target = own;
+    } else if (!context.session) {
+        const auto live = workspace_->liveConnectionForProfile(profileId);
+        target = live ? std::optional<quint64>(live->id) : std::nullopt;
+    }
+    if (target && switchDatabaseOfTab(*explorer, *target))
+        return;
+    if (target) {
+        rebindObjectTab(*explorer, *target);
+        return;
+    }
+    if (!context.session && !profileId.isEmpty() && reconnectProfile_) {
+        if (reconnectProfile_(profileId)) {
+            if (reconnectingExplorer_ && reconnectingExplorer_ != explorer)
+                finishReconnect(false);
+            reconnectingProfile_ = profileId;
+            reconnectingExplorer_ = explorer;
+            if (selectedSessionIds_.contains(profileId))
+                finishReconnect(true);
+            else
+                explorer->showNotice(tr("Reconnecting the saved connection…"), true);
+        }
+    } else {
+        reportNotice(tr("Select a live connection in the sidebar, then choose Reconnect again."));
+    }
 }
 int MainWindow::objectTabIndex(const QString& context, const QString& objectId,
                                const QString& kind) const {
@@ -490,8 +511,7 @@ bool MainWindow::objectStillOpening(quint64 connection, const QString& objectId,
         screens_->currentIndex() != static_cast<int>(Screen::Sql))
         return false;
     const auto* current = qobject_cast<ObjectExplorer*>(editors_->currentWidget());
-    const auto context =
-        EngineAdapter::objectTabContext(workspace_->profileIdForConnection(connection), connection);
+    const auto context = objectContext(connection);
     return current && editors_->currentIndex() == objectTabIndex(context, objectId, kind) &&
            (pane < 0 || pane == current->paneIndex());
 }
@@ -500,8 +520,7 @@ ObjectExplorer* MainWindow::openObjectTab(quint64 connection, const QString& obj
                                           const QVariantList& properties, int pane) {
     if (!allowDocumentChange() || objectId.isEmpty())
         return nullptr;
-    const auto profileId = workspace_->profileIdForConnection(connection);
-    const auto context = EngineAdapter::objectTabContext(profileId, connection);
+    const auto context = objectContext(connection);
     if (const int open = objectTabIndex(context, objectId, kind); open >= 0) {
         auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(open));
         editors_->setCurrentIndex(open);
@@ -544,9 +563,7 @@ void MainWindow::openReferencedRow(quint64 connection, const QString& objectId,
     if (!allowDocumentChange() || objectId.isEmpty() || filter.isEmpty())
         return;
     auto* explorer = makeObjectExplorer();
-    const auto profileId = workspace_->profileIdForConnection(connection);
-    explorer->setProperty("objectProfileId",
-                          EngineAdapter::objectTabContext(profileId, connection));
+    explorer->setProperty("objectProfileId", objectContext(connection));
     explorer->setProperty("objectConnection", QVariant::fromValue<qulonglong>(connection));
     explorer->setProperty("objectId", objectId);
     explorer->setProperty("objectType", QStringLiteral("table"));

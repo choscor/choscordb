@@ -35,6 +35,7 @@ class StructureEditor final : public QWidget {
     [[nodiscard]] bool canApply() const;
     [[nodiscard]] QString shownSql() const;
     [[nodiscard]] QString plannedSql();
+    [[nodiscard]] StructurePlan plan() const;
     bool apply(const QString& reviewedSql);
     [[nodiscard]] StructureTable table() const;
     [[nodiscard]] QList<StructureChange> changes() const;

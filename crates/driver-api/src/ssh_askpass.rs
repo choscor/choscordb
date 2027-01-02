@@ -127,7 +127,7 @@ pub fn validate_ssh_secret(settings: &SshTunnel, secret: Option<&Secret>) -> Res
         && secret.is_none_or(|secret| secret.expose().is_empty())
     {
         return Err(DriverError::new(
-            ErrorKind::Authentication,
+            ErrorKind::SshAuthentication,
             "SSH password is required",
         ));
     }

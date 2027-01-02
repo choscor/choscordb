@@ -38,7 +38,7 @@ async fn mysql_proxy_authentication_errors_are_not_hidden_as_database_failures()
         .await;
     assert_eq!(
         result.err().expect("authentication rejection").kind,
-        ErrorKind::Authentication
+        ErrorKind::ProxyAuthentication
     );
     server.await.unwrap();
 }

@@ -331,7 +331,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
                         const auto id = live.id;
                         if (workspace_->profileIdForConnection(id) == profile.id &&
                             navigatorController_)
-                            navigatorController_->renameConnection(id, profile.name);
+                            navigatorController_->renameConnection(
+                                id, workspace_->renamedLabel(id, profile.name));
                     }
                     if (pendingBrowseProfiles_.contains(profile.id)) {
                         auto& pending = pendingBrowseProfiles_[profile.id];
@@ -491,30 +492,8 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
             const auto kind = fromRust(event.kind);
             const bool failed = kind == "connection_failed";
             if (failed || kind == "disconnected")
-                if (const auto profileId = pendingProfile(event.id); !profileId.isEmpty()) {
-                    const auto name = pendingBrowseProfiles_.value(profileId).name;
-                    dropPendingBrowse(profileId);
-                    selectedProfileIds_.remove(profileId);
-                    syncVisibleProfiles();
-                    const auto* item = savedConnectionsList_->connectionItem(profileId);
-                    if (failed && item && EngineAdapter::asksForPassword(event))
-                        askForPassword(ConnectionTree::profile(*item),
-                                       EngineAdapter::passwordPrompt(
-                                           query_workspace_detail::failureText(event)));
-                    else if (failed && dataFiles_.contains(profileId))
-                        reportFailure(tr("Could not open %1").arg(name),
-                                      query_workspace_detail::failureText(event),
-                                      EngineAdapter::failureHint(event, RecoveryHint::CheckFile));
-                    else if (failed)
-                        reportConnectFailure(profileId,
-                                             EngineAdapter::failureMessage(
-                                                 tr("Could not connect to %1").arg(name),
-                                                 query_workspace_detail::failureText(event),
-                                                 connectionHint(event)));
-                    else
-                        reportFailure(tr("The connection closed before it was ready"), {},
-                                      RecoveryHint::ReconnectManually);
-                }
+                if (const auto profileId = pendingProfile(event.id); !profileId.isEmpty())
+                    endPendingBrowse(profileId, event, failed);
             if (failed) {
                 retiredBrowseConnections_.remove(event.id);
             } else if (kind == "disconnected") {
@@ -547,5 +526,30 @@ void MainWindow::connectWorkspace(const Ui& ui, const QString& storagePath) {
     connect(querySettings, &QAction::triggered, this,
             [this] { preferences_->open(PreferencesPage::Results); });
     preferences_->initialize(workspace_->adapter());
+}
+void MainWindow::endPendingBrowse(const QString& profileId, const BridgeEvent& event, bool failed) {
+    const auto name = pendingBrowseProfiles_.value(profileId).name;
+    const auto entered = dropPendingBrowse(profileId).secrets;
+    selectedProfileIds_.remove(profileId);
+    syncVisibleProfiles();
+    const auto* item = savedConnectionsList_->connectionItem(profileId);
+    const auto profile = item ? ConnectionTree::profile(*item) : SavedProfile{};
+    const auto prompt =
+        failed && item ? EngineAdapter::secretPrompt(profile, event,
+                                                     query_workspace_detail::failureText(event))
+                       : std::nullopt;
+    if (prompt)
+        askForSecret(profile, *prompt, entered);
+    else if (failed && dataFiles_.contains(profileId))
+        reportFailure(tr("Could not open %1").arg(name), query_workspace_detail::failureText(event),
+                      EngineAdapter::failureHint(event, RecoveryHint::CheckFile));
+    else if (failed)
+        reportConnectFailure(
+            profileId, EngineAdapter::failureMessage(tr("Could not connect to %1").arg(name),
+                                                     query_workspace_detail::failureText(event),
+                                                     connectionHint(event)));
+    else
+        reportFailure(tr("The connection closed before it was ready"), {},
+                      RecoveryHint::ReconnectManually);
 }
 }

@@ -115,6 +115,21 @@ pub struct ShortcutDefault {
     pub sequence: String,
     pub group: u8,
 }
+pub fn shortcut_blocks_typing(sequence: &str) -> Option<&'static str> {
+    let first = sequence.split(',').next().unwrap_or_default().trim();
+    let lower = first.to_lowercase();
+    let function_key = lower
+        .rsplit('+')
+        .next()
+        .and_then(|key| key.strip_prefix('f'))
+        .is_some_and(|number| number.parse::<u8>().is_ok());
+    let commanded = ["ctrl+", "alt+", "meta+"]
+        .iter()
+        .any(|modifier| lower.contains(modifier));
+    (!first.is_empty() && !function_key && !commanded).then_some(
+        "This key types or moves in the editor. Add Ctrl, Alt or Command, or use a function key.",
+    )
+}
 pub fn displaced_shortcut_defaults(
     defaults: &[ShortcutDefault],
     custom: &[(String, String)],

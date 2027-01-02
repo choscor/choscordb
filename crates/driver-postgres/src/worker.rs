@@ -905,11 +905,7 @@ async fn apply_edit_stream(
                 .await
                 .map_err(|error| normalize(error).at_statement(index))?;
             if edit.expected_rows.is_some_and(|expected| expected != count) {
-                return Err(DriverError::new(
-                    ErrorKind::Query,
-                    "Edit conflict: the original row has changed",
-                )
-                .at_statement(index));
+                return Err(DriverError::edit_conflict().at_statement(index));
             }
             affected_rows.push(count);
             stream.progress.advance();

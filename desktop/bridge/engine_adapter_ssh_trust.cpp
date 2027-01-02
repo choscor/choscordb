@@ -37,9 +37,11 @@ QString EngineAdapter::sshPrivateKeyTextError(const QString& text) {
     return engine_adapter_detail::fromRust(
         ssh_private_key_text_error(engine_adapter_detail::utf8View(bytes)));
 }
-QString EngineAdapter::sshKnownHostsPathRule() {
-    static const QString rule = engine_adapter_detail::fromRust(ssh_known_hosts_path_rule());
-    return rule;
+QString EngineAdapter::sshKnownHostsPathNote() {
+    return engine_adapter_detail::fromRust(ssh_known_hosts_path_note());
+}
+QString EngineAdapter::sshDefaultKnownHostsPath() {
+    return engine_adapter_detail::fromRust(ssh_default_known_hosts_path());
 }
 QString EngineAdapter::sshKnownHostsPathError(const QString& path) {
     const auto bytes = path.toUtf8();

@@ -216,8 +216,7 @@ pub fn status(facts: &QuickSearchStatus<'_>) -> String {
         facts
             .editor_incomplete
             .then_some("Some SQL text was skipped. Refine the query to search again."),
-        facts
-            .history_incomplete
+        (facts.history_incomplete && facts.filtered)
             .then_some("History results are incomplete. Refine the query."),
         history,
         facts.recording_off.then_some(HISTORY_RECORDING_OFF),

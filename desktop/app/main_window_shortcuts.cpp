@@ -146,11 +146,17 @@ QString MainWindow::reconnectName(const SqlEditor& editor) const {
     const auto target = editor.connectionTarget();
     if (target && workspace_->liveConnectionLabel(*target))
         return {};
+    return savedConnectionName(editor.property("profileId").toString());
+}
+QString MainWindow::savedConnectionName(const QString& profileId) const {
     const auto* item =
-        savedConnectionsList_
-            ? savedConnectionsList_->connectionItem(editor.property("profileId").toString())
-            : nullptr;
+        savedConnectionsList_ ? savedConnectionsList_->connectionItem(profileId) : nullptr;
     return item ? ConnectionTree::profile(*item).name : QString();
+}
+void MainWindow::nameConnectionsOfTabs() {
+    for (int i = 0; i < editors_->count(); ++i)
+        if (auto* explorer = qobject_cast<ObjectExplorer*>(editors_->widget(i)))
+            explorer->showReconnect();
 }
 void MainWindow::syncConnectionButton() {
     const auto* editor = qobject_cast<SqlEditor*>(editors_->currentWidget());

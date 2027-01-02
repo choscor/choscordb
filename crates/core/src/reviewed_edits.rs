@@ -1,6 +1,6 @@
 use choscordb_driver_api::{ConnectionId, EditBatch, GridEditPlan, review_text};
 
-const BOUND_NOTE: &str = "Each statement runs with the values below it. $1 binds to its first placeholder, $2 to the second, and so on.";
+const BOUND_NOTE: &str = "Each statement runs with the values below it. Value 1 goes to the first placeholder, Value 2 to the second, and so on.";
 const UNDO_NOTE: &str = "The statements restore the rows of the last change. They fail if a row changed after that. Other changes that the database made, such as triggers, stay.";
 const PLAIN_NOTE: &str = "The statements run in this order.";
 

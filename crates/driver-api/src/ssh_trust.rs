@@ -180,7 +180,28 @@ pub enum SshHostKeyApproval {
     Approved,
     OutcomeUnknown,
 }
-pub const KNOWN_HOSTS_PATH_RULE: &str = "Use an absolute, normalized file path with forward slashes and no `.`, `..`, `~`, `$`, `%`, quote or control characters.";
+pub const KNOWN_HOSTS_PATH_RULE: &str = "Use a full file path with forward slashes, or start it with ~/ for your home folder. The path cannot contain `.` or `..` parts, `$`, `%`, quotes or control characters.";
+pub const KNOWN_HOSTS_PATH_NOTE: &str =
+    "The app adds the approved key to this file. SSH reads ~/.ssh/known_hosts by default.";
+
+pub fn default_known_hosts_path(home: Option<&Path>) -> Option<String> {
+    let path = home?.join(".ssh").join("known_hosts");
+    let path = path.to_str()?.replace(std::path::MAIN_SEPARATOR_STR, "/");
+    validate_known_hosts_path(&path).ok().map(|()| path)
+}
+
+pub fn known_hosts_path(literal: &str, home: Option<&Path>) -> Result<std::path::PathBuf> {
+    let path = match (literal.strip_prefix("~/"), home.and_then(Path::to_str)) {
+        (Some(rest), Some(home)) => format!(
+            "{}/{rest}",
+            home.replace(std::path::MAIN_SEPARATOR_STR, "/")
+                .trim_end_matches('/')
+        ),
+        _ => literal.to_owned(),
+    };
+    validate_known_hosts_path(&path)?;
+    Ok(path.into())
+}
 
 pub fn validate_known_hosts_path(literal: &str) -> Result<()> {
     let path = Path::new(literal);

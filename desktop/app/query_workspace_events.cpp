@@ -386,29 +386,7 @@ void QueryWorkspace::handleEvent(const BridgeEvent& e) {
         dropStatementResults(e.id);
         liveConnections_.removeIf([&e](const LiveConnection& live) { return live.id == e.id; });
         documentChanged();
-        if (queryConnection_ == e.id) {
-            reportStatement(RunAllState::Event::Interrupted);
-            stepGridEdit(GridEditEvent::Disconnect);
-            clearRowJson();
-            jsonResultInvalidated_ = true;
-            if (detail_)
-                detail_->clearValue();
-            if (export_)
-                export_->clearQuery();
-            busy_ = false;
-            cancellationPending_ = false;
-            fetching_ = false;
-            hasMore_ = false;
-            query_.reset();
-            queryConnection_.reset();
-            currentPage_.reset();
-            clearViewState();
-            const auto current = documentState(resultEditor_);
-            const auto next = EngineAdapter::queryTransition(current, QueryEvent::Disconnect);
-            if (next.allowed && next.state != current)
-                setExecutionState(next.state);
-        }
-        updateActions();
+        leaveConnection(e.id);
         return;
     }
     if (!query_ || e.id != *query_)

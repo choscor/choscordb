@@ -179,23 +179,53 @@ pub fn recovery_document_id() -> String {
     choscordb_core::new_document_id()
 }
 
-pub fn object_tab_context(profile_id: &str, connection: u64) -> String {
-    choscordb_core::object_tab_context(profile_id, connection)
+pub fn object_tab_context(profile: &ffi::ProfileDto, connection: u64) -> String {
+    choscordb_core::object_tab_context(
+        &profile.id,
+        connection,
+        choscordb_driver_api::open_database(&profile.driver, &profile.path, &profile.database),
+    )
 }
 
 pub fn parse_object_tab_context(context: &str) -> ffi::ObjectTabContextDto {
-    match choscordb_core::parse_object_tab_context(context) {
-        choscordb_core::ObjectTabContext::Profile(profile_id) => ffi::ObjectTabContextDto {
+    use choscordb_core::ObjectTabOwner;
+    let parsed = choscordb_core::parse_object_tab_context(context);
+    let database = parsed.database.unwrap_or_default();
+    match parsed.owner {
+        ObjectTabOwner::Profile(profile_id) => ffi::ObjectTabContextDto {
             profile_id,
+            database,
             ..Default::default()
         },
-        choscordb_core::ObjectTabContext::Session(connection) => ffi::ObjectTabContextDto {
+        ObjectTabOwner::Session(connection) => ffi::ObjectTabContextDto {
             session: true,
             connection,
+            database,
             ..Default::default()
         },
-        choscordb_core::ObjectTabContext::Unknown => ffi::ObjectTabContextDto::default(),
+        ObjectTabOwner::Unknown => ffi::ObjectTabContextDto::default(),
     }
+}
+
+pub fn object_tab_place(tab: &str, connection: &str) -> ffi::ObjectTabPlace {
+    match choscordb_core::object_tab_place(tab, connection) {
+        choscordb_core::ObjectTabPlace::Here => ffi::ObjectTabPlace::Here,
+        choscordb_core::ObjectTabPlace::OtherDatabase => ffi::ObjectTabPlace::OtherDatabase,
+        choscordb_core::ObjectTabPlace::OtherConnection => ffi::ObjectTabPlace::OtherConnection,
+    }
+}
+
+pub fn database_label(database: &str) -> String {
+    choscordb_core::database_label(database).into()
+}
+
+pub fn profile_database_label(profile: &ffi::ProfileDto) -> String {
+    choscordb_driver_api::chosen_database(&profile.driver, &profile.path, &profile.database)
+        .map_or_else(String::new, database_label)
+}
+
+pub fn other_database_note(database: &str, changes_kept: bool) -> String {
+    choscordb_core::other_database_note(database, changes_kept)
 }
 
 pub fn history_sql_preview(sql: &str, max_chars: u32) -> ffi::HistoryPreviewDto {

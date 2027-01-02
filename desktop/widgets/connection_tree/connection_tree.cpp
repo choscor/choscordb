@@ -3,7 +3,6 @@
 #include "design_system/navigation_profile_row/navigation_profile_row.h"
 #include <QApplication>
 #include <QMouseEvent>
-#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QTreeWidgetItemIterator>
 
@@ -14,9 +13,12 @@ ConnectionTree::ConnectionTree(QWidget* parent)
     setSelectionMode(QAbstractItemView::MultiSelection);
     setExpandsOnDoubleClick(false);
     setItemDelegate(new design::NavigationProfileDelegate(this));
-    connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) { choose(item); });
+    connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
+        if (!secondClick_)
+            choose(item);
+    });
     connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
-        if (!doubleClicking_ && !isFolder(*item))
+        if (!secondClick_ && !isFolder(*item))
             choose(item);
     });
     connect(this, &QTreeWidget::itemExpanded, this,
@@ -104,14 +106,25 @@ void ConnectionTree::mousePressEvent(QMouseEvent* event) {
     const auto position = event->position().toPoint();
     const auto* item = itemAt(position);
     dragOrigin_.reset();
+    clicked_ = true;
     if (event->button() == Qt::LeftButton && item && !isFolder(*item))
         dragOrigin_ = position;
     FolderTree::mousePressEvent(event);
 }
 
 void ConnectionTree::mouseDoubleClickEvent(QMouseEvent* event) {
-    const QScopedValueRollback doubleClicking(doubleClicking_, true);
+    secondClick_ = clicked_;
     FolderTree::mouseDoubleClickEvent(event);
+}
+
+void ConnectionTree::mouseReleaseEvent(QMouseEvent* event) {
+    FolderTree::mouseReleaseEvent(event);
+    secondClick_ = false;
+}
+
+void ConnectionTree::leaveEvent(QEvent* event) {
+    clicked_ = false;
+    FolderTree::leaveEvent(event);
 }
 
 void ConnectionTree::mouseMoveEvent(QMouseEvent* event) {

@@ -85,6 +85,27 @@ impl Dataset {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignInLabels {
+    pub database: &'static str,
+    pub user: &'static str,
+    pub password: &'static str,
+}
+
+impl SignInLabels {
+    pub const USUAL: Self = Self {
+        database: "Database",
+        user: "Username",
+        password: "Password",
+    };
+}
+
+impl Default for SignInLabels {
+    fn default() -> Self {
+        Self::USUAL
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NosqlTraits {
     pub id: &'static str,
     pub label: &'static str,
@@ -93,6 +114,7 @@ pub struct NosqlTraits {
     pub dataset: Dataset,
     pub port: u16,
     pub user_optional: bool,
+    pub sign_in: SignInLabels,
     pub database_help: &'static str,
     pub tls_note: &'static str,
     pub backup_holds: &'static str,
@@ -108,10 +130,94 @@ fn wide_column(id: &'static str, label: &'static str) -> NosqlTraits {
         dataset: Dataset::TABLE,
         port: 9042,
         user_optional: true,
+        sign_in: SignInLabels {
+            database: "Keyspace",
+            ..SignInLabels::USUAL
+        },
         database_help: "Enter the name of a keyspace. If empty, write the keyspace in each statement, for example shop.orders.",
         tls_note: "",
         backup_holds: "The file holds the tables, types, indexes, materialized views and rows of this keyspace. A value that expires keeps the time that it has left. The file does not hold users, permissions, functions, the settings of the keyspace or the write time of each value.",
         backup_moment: "The rows are read one after another. A change during the backup can be in one row and not in another.",
+    }
+}
+
+fn mongodb() -> NosqlTraits {
+    NosqlTraits {
+        id: "mongodb",
+        label: "MongoDB",
+        models: &[DataModel::Document],
+        host: None,
+        dataset: Dataset::COLLECTION,
+        port: 27017,
+        user_optional: true,
+        sign_in: SignInLabels::USUAL,
+        database_help: "If empty, the connection opens the test database. The username must exist in the admin database or in this database.",
+        tls_note: "",
+        backup_holds: "The file holds the collections, views, indexes, validation rules and documents of this database. It does not hold users, roles or sharding settings.",
+        backup_moment: "MongoDB reads the collections one after another. A change during the backup can be in one collection and not in another.",
+    }
+}
+
+fn dynamodb() -> NosqlTraits {
+    NosqlTraits {
+        id: "dynamodb",
+        label: "Amazon DynamoDB",
+        models: &[DataModel::KeyValue, DataModel::Document],
+        host: Some("dynamodb.us-east-1.amazonaws.com"),
+        dataset: Dataset::TABLE,
+        port: 443,
+        user_optional: false,
+        sign_in: SignInLabels {
+            database: "Region",
+            user: "Access key ID",
+            password: "Secret access key",
+        },
+        database_help: "Enter the AWS region, for example us-east-1. If it is empty, ChoscorDB uses the region in the host name. For a temporary key, add a colon and its token to the secret access key.",
+        tls_note: "",
+        backup_holds: "The file holds the tables, indexes and items of this region. It does not hold permissions, tags, alarms, automatic scaling, encryption keys or replicas.",
+        backup_moment: "DynamoDB reads the items one after another. A change during the backup can be in one item and not in another.",
+    }
+}
+
+fn elasticsearch() -> NosqlTraits {
+    NosqlTraits {
+        id: "elasticsearch",
+        label: "Elasticsearch",
+        models: &[DataModel::Search, DataModel::Document],
+        host: None,
+        dataset: Dataset::INDEX,
+        port: 9200,
+        user_optional: true,
+        sign_in: SignInLabels {
+            database: "Index pattern",
+            password: "Password or API key",
+            ..SignInLabels::USUAL
+        },
+        database_help: "Enter an index name or a pattern, for example logs-*, to show only these indices. To sign in with an API key, leave the username empty and enter the key as the password.",
+        tls_note: "",
+        backup_holds: "The file holds the indices that this connection shows, with their settings, mappings, aliases and documents. It does not hold users, roles, templates or pipelines.",
+        backup_moment: "Elasticsearch reads each index at one moment, one index after another. A change during the backup can be in one index and not in another.",
+    }
+}
+
+fn influxdb() -> NosqlTraits {
+    NosqlTraits {
+        id: "influxdb",
+        label: "InfluxDB",
+        models: &[DataModel::TimeSeries],
+        host: None,
+        dataset: Dataset::MEASUREMENT,
+        port: 8086,
+        user_optional: true,
+        sign_in: SignInLabels {
+            database: "Database or bucket",
+            password: "Password or token",
+            ..SignInLabels::USUAL
+        },
+        database_help: "Enter the name of a database or a bucket. To sign in with a token, leave the username empty and enter the token as the password.",
+        tls_note: "",
+        backup_holds: "The file holds the measurements and points of this database. It does not hold users, tokens, tasks or the settings of the database.",
+        backup_moment: "InfluxDB reads the measurements one after another. A change during the backup can be in one measurement and not in another.",
     }
 }
 
@@ -124,6 +230,7 @@ fn key_value(id: &'static str, label: &'static str) -> NosqlTraits {
         dataset: Dataset::KEY_GROUP,
         port: 6379,
         user_optional: true,
+        sign_in: SignInLabels::USUAL,
         database_help: "Enter the number of the database. If empty, the connection opens database 0.",
         tls_note: "",
         backup_holds: "The file holds the keys of this database. A key that expires keeps the time that it has left. The file does not hold users, functions, settings or the other databases of the server.",
@@ -159,62 +266,14 @@ impl NosqlEngine {
 
     pub fn traits(self) -> NosqlTraits {
         match self {
-            Self::MongoDb => NosqlTraits {
-                id: "mongodb",
-                label: "MongoDB",
-                models: &[DataModel::Document],
-                host: None,
-                dataset: Dataset::COLLECTION,
-                port: 27017,
-                user_optional: true,
-                database_help: "If empty, the connection opens the test database. The username must exist in the admin database or in this database.",
-                tls_note: "",
-                backup_holds: "The file holds the collections, views, indexes, validation rules and documents of this database. It does not hold users, roles or sharding settings.",
-                backup_moment: "MongoDB reads the collections one after another. A change during the backup can be in one collection and not in another.",
-            },
+            Self::MongoDb => mongodb(),
             Self::Redis => key_value("redis", "Redis"),
             Self::Valkey => key_value("valkey", "Valkey"),
             Self::Cassandra => wide_column("cassandra", "Cassandra"),
             Self::ScyllaDb => wide_column("scylladb", "ScyllaDB"),
-            Self::DynamoDb => NosqlTraits {
-                id: "dynamodb",
-                label: "Amazon DynamoDB",
-                models: &[DataModel::KeyValue, DataModel::Document],
-                host: Some("dynamodb.us-east-1.amazonaws.com"),
-                dataset: Dataset::TABLE,
-                port: 443,
-                user_optional: false,
-                database_help: "Enter the AWS region, for example us-east-1. If it is empty, ChoscorDB uses the region in the host name. The username is the access key ID and the password is the secret access key. For a temporary key, add a colon and its token to the password.",
-                tls_note: "",
-                backup_holds: "The file holds the tables, indexes and items of this region. It does not hold permissions, tags, alarms, automatic scaling, encryption keys or replicas.",
-                backup_moment: "DynamoDB reads the items one after another. A change during the backup can be in one item and not in another.",
-            },
-            Self::Elasticsearch => NosqlTraits {
-                id: "elasticsearch",
-                label: "Elasticsearch",
-                models: &[DataModel::Search, DataModel::Document],
-                host: None,
-                dataset: Dataset::INDEX,
-                port: 9200,
-                user_optional: true,
-                database_help: "Enter an index name or a pattern, for example logs-*, to show only these indices. To sign in with an API key, leave the username empty and enter the key as the password.",
-                tls_note: "",
-                backup_holds: "The file holds the indices that this connection shows, with their settings, mappings, aliases and documents. It does not hold users, roles, templates or pipelines.",
-                backup_moment: "Elasticsearch reads each index at one moment, one index after another. A change during the backup can be in one index and not in another.",
-            },
-            Self::InfluxDb => NosqlTraits {
-                id: "influxdb",
-                label: "InfluxDB",
-                models: &[DataModel::TimeSeries],
-                host: None,
-                dataset: Dataset::MEASUREMENT,
-                port: 8086,
-                user_optional: true,
-                database_help: "Enter the name of a database or a bucket. To sign in with a token, leave the username empty and enter the token as the password.",
-                tls_note: "",
-                backup_holds: "The file holds the measurements and points of this database. It does not hold users, tokens, tasks or the settings of the database.",
-                backup_moment: "InfluxDB reads the measurements one after another. A change during the backup can be in one measurement and not in another.",
-            },
+            Self::DynamoDb => dynamodb(),
+            Self::Elasticsearch => elasticsearch(),
+            Self::InfluxDb => influxdb(),
         }
     }
 }

@@ -21,7 +21,7 @@ pub use preferences::{
     DEFAULT_EDITOR_FONT_SIZE, DEFAULT_FORMAT_INDENT, EDITOR_PREFERENCES_VERSION, EditorPreferences,
     MAX_EDITOR_FONT_SIZE, MAX_FONT_FAMILY_BYTES, MAX_FORMAT_INDENT, MAX_SHORTCUT_SEQUENCE_BYTES,
     MIN_EDITOR_FONT_SIZE, MIN_FORMAT_INDENT, ShortcutCommand, ShortcutDefault, ShortcutOverride,
-    displaced_shortcut_defaults,
+    displaced_shortcut_defaults, shortcut_blocks_typing,
 };
 pub use profile_folders::{
     MAX_PROFILE_FOLDER_NAME_BYTES, MAX_PROFILE_FOLDERS, ProfileFolder, profile_folder_name_error,

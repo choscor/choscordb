@@ -734,12 +734,12 @@ fn review_value(value: &Value) -> String {
 }
 
 fn parameter_lines(params: &[Value], prefix: &str) -> String {
-    let width = format!("${}", params.len()).len();
+    let width = format!("Value {}", params.len()).len();
     params
         .iter()
         .enumerate()
         .map(|(index, value)| {
-            let label = format!("${}", index + 1);
+            let label = format!("Value {}", index + 1);
             format!("{prefix}{label:<width$} = {}\n", review_value(value))
         })
         .collect()

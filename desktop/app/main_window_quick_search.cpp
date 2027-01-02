@@ -258,7 +258,7 @@ void MainWindow::updateQuickSearch(const QString& query) {
     for (const auto& name : {"showStart", "showSql", "showObjects", "showHistory"})
         if (auto* action = findChild<QAction*>(name))
             quickNameRows_.append({tr("Screen"), action->text(), tr("View"),
-                                   QString::fromLatin1(name), design::Icon::Square});
+                                   QString::fromLatin1(name), design::Icon::SidePanel});
     for (int index = 0; editors_ && index < editors_->count(); ++index) {
         const QString title = editors_->tabText(index);
         const QString id = QStringLiteral("tab:%1").arg(index);

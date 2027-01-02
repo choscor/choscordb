@@ -282,6 +282,8 @@ bool NavigatorController::addCurrentCreateMenu(QMenu* menu) {
 }
 void NavigatorController::refreshCurrent() {
     auto source = proxy_->mapToSource(tree_->currentIndex());
+    if (!source.isValid())
+        source = connectionRoot(*model_, selectedConnection());
     while (source.parent().isValid())
         source = source.parent();
     if (source.isValid())
@@ -850,8 +852,10 @@ void NavigatorController::setVisibleConnections(const QList<quint64>& orderedIds
     selected->setVisible(uniqueIds);
     for (int row = 0; row < proxy_->rowCount(); ++row) {
         const auto root = proxy_->index(row, 0);
-        if (!shownBefore.contains(root.data(NavigatorModel::ConnectionRole).toULongLong()))
+        if (!shownBefore.contains(root.data(NavigatorModel::ConnectionRole).toULongLong())) {
             tree_->scrollTo(root);
+            emit connectionShown(root);
+        }
     }
     if (quickObjectSearch_ || !quickObjectResults_.isEmpty())
         cancelQuickObjectSearch();

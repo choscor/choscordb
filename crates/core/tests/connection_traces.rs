@@ -19,9 +19,11 @@ struct Driver(Arc<Script>);
 struct Session {
     script: Arc<Script>,
     name: &'static str,
+    cancel: Arc<Cancel>,
 }
 struct Opener(Arc<Script>);
-struct Cancel;
+#[derive(Default)]
+struct Cancel(tokio::sync::Notify);
 struct Cursor;
 
 #[async_trait]
@@ -40,6 +42,7 @@ impl DatabaseDriver for Driver {
         Ok(Box::new(Session {
             script: self.0.clone(),
             name: "Query",
+            cancel: Arc::default(),
         }))
     }
 }
@@ -52,12 +55,14 @@ impl SessionOpener for Opener {
         Ok(Box::new(Session {
             script: self.0.clone(),
             name: "Catalog",
+            cancel: Arc::default(),
         }))
     }
 }
 #[async_trait]
 impl CancelHandle for Cancel {
     async fn cancel(&self) -> Result<()> {
+        self.0.notify_one();
         Ok(())
     }
 }
@@ -68,7 +73,7 @@ impl Connection for Session {
             .then(|| Arc::new(Opener(self.script.clone())) as Arc<dyn SessionOpener>)
     }
     fn cancellation_handle(&self) -> Arc<dyn CancelHandle> {
-        Arc::new(Cancel)
+        self.cancel.clone()
     }
     async fn sql_mode(&mut self) -> Result<Option<String>> {
         if self.script.probe_hangs {
@@ -85,8 +90,13 @@ impl Connection for Session {
         _: QueryOptions,
         _: usize,
     ) -> Result<Box<dyn ResultCursor>> {
-        if sql == "slow" {
-            tokio::time::sleep(Duration::from_secs(30)).await;
+        match sql {
+            "slow" => {
+                self.cancel.0.notified().await;
+                return Err(DriverError::new(ErrorKind::Cancelled, "stopped"));
+            }
+            "deaf" => std::future::pending().await,
+            _ => {}
         }
         Ok(Box::new(Cursor))
     }
@@ -413,11 +423,39 @@ fn run_cancel_passes_through_cancelling() {
     );
     let lines = trace.write("run_cancel");
     assert_eq!(
-        lines[lines.len() - 3..],
+        lines[lines.len() - 4..],
         [
             query_state("sql", "Cancelling"),
+            json!({ "kind": "TransactionState", "active": false }),
             query_state("sql", "Cancelled"),
             query_failed("sql", "Cancelled"),
+        ]
+    );
+}
+
+#[test]
+fn run_cancel_that_is_not_heard_ends_as_disconnected() {
+    let mut trace = Recorder::new(Script::default());
+    let connection = trace.connect(sqlite());
+    let query = trace.execute(connection, "deaf", QueryOptions::default());
+    trace.until(|event| {
+        matches!(
+            event,
+            Event::QueryState {
+                state: QueryState::Running,
+                ..
+            }
+        )
+    });
+    trace.engine.cancel(query).unwrap();
+    trace.until(|event| matches!(event, Event::Disconnected { .. }));
+    let lines = trace.write("run_cancel_not_heard");
+    assert_eq!(
+        lines[lines.len() - 4..lines.len() - 1],
+        [
+            query_state("sql", "Cancelling"),
+            query_state("sql", "Failed"),
+            query_failed("sql", "Disconnected"),
         ]
     );
 }
@@ -438,9 +476,10 @@ fn run_timeout_passes_through_cancelling() {
     assert!(matches!(failed, Event::QueryFailed { error, .. } if error.kind == ErrorKind::Timeout));
     let lines = trace.write("run_timeout");
     assert_eq!(
-        lines[lines.len() - 3..],
+        lines[lines.len() - 4..],
         [
             query_state("sql", "Cancelling"),
+            json!({ "kind": "TransactionState", "active": false }),
             query_state("sql", "Failed"),
             query_failed("sql", "Timeout"),
         ]

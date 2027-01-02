@@ -1,5 +1,6 @@
-use crate::{DriverError, ErrorKind, ServerAddress, ServerRoute};
+use crate::{DriverError, ErrorKind, Result, ServerAddress, ServerRoute};
 use std::{
+    future::Future,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -12,6 +13,70 @@ const CHANGED_KEY: &str = "REMOTE HOST IDENTIFICATION HAS CHANGED";
 const REVOKED_KEY: &str = "REVOKED HOST KEY";
 const UNKNOWN_KEY: &str = "Host key verification failed";
 const SIGN_IN: [&str; 2] = ["Permission denied", "Too many authentication failures"];
+
+const CHANNEL_REFUSED: &str = "open failed";
+const FORWARDING_FORBIDDEN: &str = "administratively prohibited";
+
+struct Session {
+    diagnostics: Diagnostics,
+    host: String,
+    port: u16,
+}
+
+tokio::task_local! {
+    static SESSIONS: Mutex<Vec<Session>>;
+}
+
+pub(crate) fn follow_session(stream: ChildStderr, host: &str, port: u16) {
+    let session = Session {
+        diagnostics: Diagnostics::follow(stream),
+        host: host.to_owned(),
+        port,
+    };
+    SESSIONS
+        .try_with(|sessions| {
+            if let Ok(mut sessions) = sessions.lock() {
+                sessions.push(session);
+            }
+        })
+        .unwrap_or_default();
+}
+
+pub async fn with_ssh_reason<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
+    SESSIONS
+        .scope(Mutex::default(), async {
+            let error = match work.await {
+                Ok(value) => return Ok(value),
+                Err(error) => error,
+            };
+            if !matches!(
+                error.kind,
+                ErrorKind::Connection
+                    | ErrorKind::Disconnected
+                    | ErrorKind::Io
+                    | ErrorKind::Timeout
+            ) {
+                return Err(error);
+            }
+            let sessions = SESSIONS.with(|sessions| {
+                sessions
+                    .lock()
+                    .map(|mut sessions| std::mem::take(&mut *sessions))
+                    .unwrap_or_default()
+            });
+            for session in sessions {
+                if let Some(reason) = session
+                    .diagnostics
+                    .explain(&session.host, session.port)
+                    .await
+                {
+                    return Err(reason);
+                }
+            }
+            Err(error)
+        })
+        .await
+}
 
 pub(crate) struct Diagnostics {
     kept: Arc<Mutex<Vec<u8>>>,
@@ -68,11 +133,21 @@ fn explain(text: &str, host: &str, port: u16) -> Option<DriverError> {
         ))
     } else if SIGN_IN.iter().any(|marker| text.contains(marker)) {
         Some(DriverError::new(
-            ErrorKind::Authentication,
+            ErrorKind::SshAuthentication,
             format!(
                 "{endpoint} refused the SSH sign-in. Check the SSH user and the key or the password."
             ),
         ))
+    } else if text.contains(CHANNEL_REFUSED) {
+        connection(if text.contains(FORWARDING_FORBIDDEN) {
+            format!(
+                "The SSH server {endpoint} does not allow forwarding. Ask its owner to allow TCP forwarding for this user."
+            )
+        } else {
+            format!(
+                "The SSH server {endpoint} cannot reach the database. Check the database host and port as the SSH server sees them."
+            )
+        })
     } else {
         server.known_text_failure(text)
     }
@@ -97,7 +172,7 @@ mod tests {
             ),
             (
                 "root@h: Permission denied (publickey).",
-                ErrorKind::Authentication,
+                ErrorKind::SshAuthentication,
                 "refused the SSH sign-in",
             ),
             (
@@ -125,11 +200,55 @@ mod tests {
                 ErrorKind::Connection,
                 "closed the connection",
             ),
+            (
+                "channel 0: open failed: administratively prohibited: open failed\nstdio forwarding failed",
+                ErrorKind::Connection,
+                "does not allow forwarding",
+            ),
+            (
+                "channel 0: open failed: connect failed: Connection refused\nstdio forwarding failed",
+                ErrorKind::Connection,
+                "cannot reach the database",
+            ),
         ] {
             let error = explain(text, "h", 22).expect("a known failure");
             assert_eq!(error.kind, kind, "{text}");
             assert!(error.message.contains(expected), "{}", error.message);
         }
         assert!(explain("debug: nothing useful", "h", 22).is_none());
+    }
+
+    #[cfg(unix)]
+    fn report(text: &str) {
+        let mut child = tokio::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" >&2", "sh", text])
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        follow_session(child.stderr.take().unwrap(), "h", 22);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_connection_gives_the_reason_that_ssh_wrote() {
+        let lost = |kind| DriverError::new(kind, "the server closed the connection");
+        let failed = |text: &'static str, kind| {
+            with_ssh_reason::<()>(async move {
+                report(text);
+                Err(lost(kind))
+            })
+        };
+        let error = failed("Host key verification failed.", ErrorKind::Connection)
+            .await
+            .unwrap_err();
+        assert!(error.message.contains("not trusted yet"));
+        let error = failed("nothing useful", ErrorKind::Connection)
+            .await
+            .unwrap_err();
+        assert_eq!(error.message, "the server closed the connection");
+        let error = failed("Host key verification failed.", ErrorKind::Query)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Query);
     }
 }

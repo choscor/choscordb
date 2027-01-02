@@ -30,11 +30,11 @@ async fn a_failed_connection_is_a_typed_error_with_or_without_instant_client() {
         .expect("no Oracle listener runs on port 1");
     match error.vendor_code.as_deref() {
         Some("DPI-1047") => {
-            assert_eq!(error.kind, ErrorKind::Unsupported);
+            assert_eq!(error.kind, ErrorKind::InvalidInput);
             assert!(
                 error
                     .message
-                    .starts_with("Oracle Instant Client is not installed")
+                    .starts_with("ChoscorDB cannot load Oracle Instant Client")
             );
         }
         _ => assert_eq!(error.kind, ErrorKind::Connection, "{}", error.message),

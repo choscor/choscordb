@@ -1,4 +1,4 @@
-use choscordb_driver_api::{NosqlEngine, NosqlTraits};
+use choscordb_driver_api::{NosqlEngine, NosqlTraits, SignInLabels};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileDraft {
@@ -249,6 +249,7 @@ pub struct DriverForm {
     pub file_example: &'static str,
     pub user_optional: bool,
     pub database_required: bool,
+    pub sign_in: SignInLabels,
     pub database_help: &'static str,
     pub certificate_files: bool,
     pub connect_by: &'static [ConnectByChoice],
@@ -271,6 +272,7 @@ pub fn driver_form(driver: &str) -> DriverForm {
         },
         user_optional: mysql || clickhouse || nosql.is_some_and(|traits| traits.user_optional),
         database_required: oracle,
+        sign_in: nosql.map_or(SignInLabels::USUAL, |traits| traits.sign_in),
         database_help: match driver {
             "mysql" | "mariadb" => "If empty, the connection opens no database.",
             "postgres" => "If empty, the database name is the username.",
@@ -541,6 +543,38 @@ fn error(field: DraftField, message: &str) -> Option<DraftFieldError> {
     })
 }
 
+fn lower_first(label: &str) -> String {
+    let mut letters = label.chars();
+    letters
+        .next()
+        .map(|first| first.to_lowercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+fn file_path_error(draft: &ProfileDraft) -> Option<DraftFieldError> {
+    if draft.path.trim().is_empty() {
+        return error(DraftField::Path, "Enter a database file path or :memory:.");
+    }
+    if draft.path.len() > MAX_PATH_BYTES || draft.path.contains('\0') {
+        return error(DraftField::Path, "Database path is invalid or too long.");
+    }
+    if draft.driver == "sqlite"
+        && draft.path.starts_with("file:")
+        && choscordb_driver_api::validate_sqlite_uri(&draft.path, draft.read_only).is_err()
+    {
+        return error(DraftField::Path, "Enter a valid SQLite file URI.");
+    }
+    None
+}
+
+fn missing_user(sign_in: SignInLabels) -> String {
+    if sign_in.user == SignInLabels::USUAL.user {
+        "Enter the database username.".to_owned()
+    } else {
+        format!("Enter the {}.", lower_first(sign_in.user))
+    }
+}
+
 pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<DraftFieldError> {
     if draft.name.trim().is_empty() {
         return error(DraftField::Name, "Enter a connection name.");
@@ -549,19 +583,7 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
         return error(DraftField::Name, "Connection name is invalid or too long.");
     }
     if !driver_form(&draft.driver).file_example.is_empty() {
-        if draft.path.trim().is_empty() {
-            return error(DraftField::Path, "Enter a database file path or :memory:.");
-        }
-        if draft.path.len() > MAX_PATH_BYTES || draft.path.contains('\0') {
-            return error(DraftField::Path, "Database path is invalid or too long.");
-        }
-        if draft.driver == "sqlite"
-            && draft.path.starts_with("file:")
-            && choscordb_driver_api::validate_sqlite_uri(&draft.path, draft.read_only).is_err()
-        {
-            return error(DraftField::Path, "Enter a valid SQLite file URI.");
-        }
-        return None;
+        return file_path_error(draft);
     }
     let used = secret_use(draft);
     for (applies, secret, field) in [
@@ -585,6 +607,9 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
             DraftField::SshEnabled,
             "Unix sockets cannot use an SSH tunnel.",
         );
+    }
+    if draft.host.trim().is_empty() {
+        return error(DraftField::Host, "Enter the host.");
     }
     if !socket && choscordb_driver_api::tcp_host(&draft.host).is_err() {
         return error(
@@ -612,7 +637,7 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
         }
     }
     if form.server && !form.user_optional && draft.user.is_empty() {
-        return error(DraftField::User, "Enter the database username.");
+        return error(DraftField::User, &missing_user(form.sign_in));
     }
     if form.server
         && !form.certificate_files
@@ -640,6 +665,9 @@ pub fn field_error(draft: &ProfileDraft, secrets: &DraftSecrets<'_>) -> Option<D
     }
     if !draft.ssh_enabled {
         return None;
+    }
+    if draft.ssh_host.trim().is_empty() {
+        return error(DraftField::SshHost, "Enter the SSH host.");
     }
     if choscordb_driver_api::tcp_host(&draft.ssh_host).is_err() {
         return error(

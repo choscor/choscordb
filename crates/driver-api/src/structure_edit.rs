@@ -330,6 +330,35 @@ pub fn structure_change_summary(change: &StructureChange) -> String {
         .to_owned()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StructureReview {
+    pub note: String,
+    pub deletes_data: bool,
+}
+
+pub fn structure_review(changes: &[StructureChange]) -> StructureReview {
+    let order = "The statements run in this order. Apply changes runs them now.";
+    let lost: Vec<String> = changes
+        .iter()
+        .filter(|change| change.kind == StructureChangeKind::DropColumn)
+        .filter_map(|change| change.text("column").or_else(|| change.text("name")))
+        .collect();
+    let note = match lost.as_slice() {
+        [] => order.into(),
+        [column] => format!(
+            "{order}\nThe column {column} and all its data are deleted. ChoscorDB cannot undo this."
+        ),
+        columns => format!(
+            "{order}\nThe columns {} and all their data are deleted. ChoscorDB cannot undo this.",
+            columns.join(", ")
+        ),
+    };
+    StructureReview {
+        note,
+        deletes_data: !lost.is_empty(),
+    }
+}
+
 struct Dialect {
     driver: GridEditDriver,
 }

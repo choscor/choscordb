@@ -153,6 +153,78 @@ class SqlTextCommandsTest : public QObject {
         QTRY_COMPARE(picker->results().size(), 2);
         QCOMPARE(picker->results().at(0).context, QString("Current"));
     }
+    void aTableTabKeepsItsDatabaseAndItsChangesWhenTheDatabaseIsSwitched() {
+        QTemporaryDir folder;
+        for (const auto* name : {"main.sqlite", "archive.db"}) {
+            QFile file(folder.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
+        QVERIFY(openEditor(window));
+        auto* workspace = window.findChild<choscordb::QueryWorkspace*>();
+        QSignalSpy connected(workspace, &choscordb::QueryWorkspace::connectionReady);
+        workspace->connectSqlite(folder.filePath("main.sqlite"));
+        QTRY_COMPARE(connected.count(), 1);
+        const auto connection = connected.first().at(0).toULongLong();
+        int finished = 0;
+        connect(
+            workspace->adapter(), &choscordb::EngineAdapter::eventReady, &window,
+            [&finished](const choscordb::BridgeEvent& event) {
+                if (event.kind == "query_finished")
+                    ++finished;
+            },
+            Qt::DirectConnection);
+        const auto run = [workspace, connection, &finished](const QString& sql) {
+            const int before = finished;
+            const auto query = workspace->adapter()->execute(connection, sql);
+            if (!query)
+                return false;
+            workspace->adapter()->fetchPage(*query);
+            return QTest::qWaitFor([&finished, before] { return finished > before; });
+        };
+        const auto switchTo = [&](const QString& path) {
+            QSignalSpy switched(workspace, &choscordb::QueryWorkspace::databaseSwitched);
+            auto source = *workspace->connectionSource(connection);
+            source.path = path;
+            return workspace->switchDatabase(connection, source) &&
+                   QTest::qWaitFor([&switched] { return switched.count() == 1; });
+        };
+        QVERIFY(run("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)"));
+        QVERIFY(run("INSERT INTO items VALUES(1, 'same')"));
+        QVERIFY(switchTo(folder.filePath("archive.db")));
+        QVERIFY(run("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)"));
+        QVERIFY(run("INSERT INTO items VALUES(1, 'same')"));
+        emit window.objectContextSelected(connection, R"(["main","items"])", "main.items", "table");
+        auto* page = window.findChild<QTabWidget*>("editorTabs")->currentWidget();
+        auto* grid = page->findChild<QTableView*>("objectDataResults");
+        QVERIFY(grid);
+        QTRY_COMPARE(grid->model()->rowCount(), 1);
+        QTRY_VERIFY(grid->model()->flags(grid->model()->index(0, 1)) & Qt::ItemIsEditable);
+        QVERIFY(grid->model()->setData(grid->model()->index(0, 1), QString("changed")));
+        QVERIFY(switchTo(folder.filePath("main.sqlite")));
+        auto* note = page->findChild<QLabel*>("objectPlaceholder");
+        auto* back = page->findChild<QPushButton*>("objectReconnectButton");
+        QVERIFY(note && back);
+        QTRY_VERIFY(note->isVisibleTo(page));
+        QCOMPARE(note->text(), QString("This object is in the database archive.db.\n"
+                                       "The connection now uses another database. Your changes are "
+                                       "kept."));
+        QCOMPARE(back->text(), QString("Switch to archive.db"));
+        auto* apply = page->findChild<QPushButton*>("objectDataApply");
+        QVERIFY(apply);
+        auto* data = page->findChild<choscordb::QueryWorkspace*>();
+        QVERIFY(data);
+        QSignalSpy planned(data, &choscordb::QueryWorkspace::gridEditPlanningChanged);
+        apply->click();
+        QCOMPARE(planned.count(), 0);
+        QSignalSpy switched(workspace, &choscordb::QueryWorkspace::databaseSwitched);
+        back->click();
+        QTRY_COMPARE(switched.count(), 1);
+        QCOMPARE(workspace->connectionSource(connection)->path, folder.filePath("archive.db"));
+        QTRY_VERIFY(!note->isVisibleTo(page));
+        QCOMPARE(grid->model()->index(0, 1).data().toString(), QString("changed"));
+        QTRY_VERIFY(apply->isEnabled());
+    }
     void aFailedSwitchKeepsTheCurrentDatabase() {
         QTemporaryDir folder;
         choscordb::MainWindow window(nullptr, folder.filePath("settings.store"));
@@ -226,7 +298,7 @@ class SqlTextCommandsTest : public QObject {
         choscordb::DatabaseList databases;
         databases.choices = {{"app", "app"}, {"old", "old"}};
         databases.current = "app";
-        choscordb::DatabaseActionDialog dialog(&adapter, 1, "postgres", databases);
+        choscordb::DatabaseActionDialog dialog(&adapter, 1, "Shop", "postgres", databases);
         dialog.show();
         auto* kind = dialog.findChild<QComboBox*>("databaseActionKind");
         auto* sql = dialog.findChild<QPlainTextEdit*>("databaseActionSql");
@@ -243,6 +315,9 @@ class SqlTextCommandsTest : public QObject {
         QVERIFY(target->isVisibleTo(&dialog) && !name->isVisibleTo(&dialog));
         QCOMPARE(target->count(), 1);
         QCOMPARE(target->currentText(), QString("old"));
+        QCOMPARE(dialog.findChild<QLabel*>("databaseActionWarning")->text(),
+                 QString("This deletes the database old on Shop with all its tables and rows. "
+                         "ChoscorDB cannot undo it."));
         QVERIFY(!apply->isEnabled());
         QCOMPARE(dialog.findChild<QLineEdit*>("databaseActionConfirm")->placeholderText(),
                  QString("Type the database name old to drop it."));

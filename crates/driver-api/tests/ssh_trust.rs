@@ -325,3 +325,26 @@ fn known_hosts_destination_must_be_a_literal_absolute_normalized_path() {
         }
     }
 }
+
+#[test]
+fn a_home_path_names_the_file_in_the_home_folder() {
+    let home = if cfg!(windows) {
+        "C:/Users/me"
+    } else {
+        "/home/me"
+    };
+    let inside = std::path::PathBuf::from(format!("{home}/.ssh/known_hosts"));
+    let home = std::path::Path::new(home);
+    assert_eq!(
+        known_hosts_path("~/.ssh/known_hosts", Some(home)).unwrap(),
+        inside
+    );
+    assert_eq!(
+        default_known_hosts_path(Some(home)).map(std::path::PathBuf::from),
+        Some(inside)
+    );
+    assert!(known_hosts_path("~/.ssh/known_hosts", None).is_err());
+    assert!(known_hosts_path("~/../other", Some(home)).is_err());
+    assert!(known_hosts_path("~other/known_hosts", Some(home)).is_err());
+    assert_eq!(default_known_hosts_path(None), None);
+}

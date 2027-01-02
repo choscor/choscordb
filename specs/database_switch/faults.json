@@ -1,0 +1,12 @@
+[
+  {
+    "fault": "A table of another database stays editable after the switch.",
+    "find": "/\\ AcceptsChanges /\\ tab = shown",
+    "replace": "/\\ AcceptsChanges"
+  },
+  {
+    "fault": "An edit follows a switch that did not end.",
+    "find": "/\\ AcceptsChanges /\\ tab = shown",
+    "replace": "/\\ tab = shown"
+  }
+]

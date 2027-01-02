@@ -77,11 +77,17 @@ impl DatabaseActionKind {
             DatabaseActionError::missing(DatabaseActionField::Action, "Choose a database action.")
         })
     }
-    pub fn fields(self) -> DatabaseActionFields {
+    pub fn fields(self, driver_id: &str) -> DatabaseActionFields {
+        let driver = GridEditDriver::from_id(driver_id);
         DatabaseActionFields {
             existing: self != Self::Create,
             new_name: self == Self::Rename,
-            settings: self == Self::Create,
+            encoding: self == Self::Create
+                && matches!(
+                    driver,
+                    Some(GridEditDriver::Postgres | GridEditDriver::Mysql)
+                ),
+            collation: self == Self::Create && driver != Some(GridEditDriver::ClickHouse),
             confirmation: self == Self::Drop,
         }
     }
@@ -91,7 +97,8 @@ impl DatabaseActionKind {
 pub struct DatabaseActionFields {
     pub existing: bool,
     pub new_name: bool,
-    pub settings: bool,
+    pub encoding: bool,
+    pub collation: bool,
     pub confirmation: bool,
 }
 
@@ -296,6 +303,18 @@ pub fn plan_database_action(
             Ok(format!("DROP DATABASE {quoted};"))
         }
     }
+}
+
+pub fn database_action_warning(
+    kind: DatabaseActionKind,
+    name: &str,
+    connection: &str,
+) -> Option<String> {
+    (kind == DatabaseActionKind::Drop && !name.is_empty()).then(|| {
+        format!(
+            "This deletes the database {name} on {connection} with all its tables and rows. ChoscorDB cannot undo it."
+        )
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

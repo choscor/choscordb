@@ -3,6 +3,9 @@
 #include "bridge/request_token.h"
 #include "bridge/rust_text.h"
 #include "choscordb-bridge/src/lib.rs.h"
+#include "widgets/export_dialog/export_dialog.h"
+#include "widgets/sql_editor/sql_editor.h"
+#include "widgets/value_detail_dialog/value_detail_dialog.h"
 
 namespace choscordb {
 using bridge_detail::fromRust;
@@ -24,6 +27,56 @@ bool QueryWorkspace::submitDatabaseSwitch(quint64 connection, const SavedProfile
         return false;
     databaseSwitches_.insert(connection, {token, profile});
     return true;
+}
+
+void QueryWorkspace::nameConnectionDatabase(quint64 connection, const SavedProfile& profile) {
+    connectionSources_.insert(connection, profile);
+}
+
+QString QueryWorkspace::connectionAndDatabase(quint64 connection) const {
+    const auto source = connectionSource(connection);
+    if (!source)
+        return driverForConnection(connection);
+    const auto database = EngineAdapter::databaseLabel(*source);
+    return source->name.isEmpty() ? database
+           : database.isEmpty() || database == source->name
+               ? source->name
+               : tr("%1 · %2").arg(source->name, database);
+}
+
+QString QueryWorkspace::renamedLabel(quint64 connection, const QString& name) const {
+    const auto source = connectionSource(connection);
+    return source && liveConnectionLabel(connection) != source->name
+               ? tr("%1 · %2").arg(name, EngineAdapter::databaseLabel(*source))
+               : name;
+}
+
+void QueryWorkspace::leaveConnection(quint64 connection) {
+    if (queryConnection_ == connection) {
+        reportStatement(RunAllState::Event::Interrupted);
+        stepGridEdit(GridEditEvent::Disconnect);
+        clearRowJson();
+        jsonResultInvalidated_ = true;
+        if (detail_)
+            detail_->clearValue();
+        if (export_)
+            export_->clearQuery();
+        busy_ = false;
+        cancellationPending_ = false;
+        fetching_ = false;
+        hasMore_ = false;
+        if (adapter_ && query_ && connectionAvailable(connection))
+            adapter_->releaseQuery(*query_);
+        query_.reset();
+        queryConnection_.reset();
+        currentPage_.reset();
+        clearViewState();
+        const auto current = documentState(resultEditor_);
+        const auto next = EngineAdapter::queryTransition(current, QueryEvent::Disconnect);
+        if (next.allowed && next.state != current)
+            setExecutionState(next.state);
+    }
+    updateActions();
 }
 
 void QueryWorkspace::setTransactionActive(quint64 connection, bool active) {
@@ -49,10 +102,12 @@ void QueryWorkspace::handleDatabaseSwitchEvent(const BridgeEvent& e) {
         return;
     }
     connectionSources_.insert(e.id, profile);
-    if (profile.id.isEmpty())
-        for (auto& live : liveConnections_)
-            if (live.id == e.id)
-                live.label = profile.path;
+    for (auto& live : liveConnections_)
+        if (live.id == e.id)
+            live.label =
+                profile.id.isEmpty()
+                    ? profile.path
+                    : tr("%1 · %2").arg(profile.name, EngineAdapter::databaseLabel(profile));
     if (e.has_transaction_state)
         setTransactionActive(e.id, e.transaction_active);
     if (queryConnection_ == e.id)

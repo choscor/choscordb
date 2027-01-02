@@ -2,6 +2,7 @@
 #include "confirmation_checks.h"
 #include "design_system/button/button.h"
 #include "design_system/button_group/button_group.h"
+#include "design_system/confirmation_dialog/confirmation_dialog.h"
 #include "design_system/control_style.h"
 #include "design_system/dialog_sections/dialog_sections.h"
 #include "design_system/metrics/metrics.h"
@@ -42,6 +43,30 @@
 class SecondaryDesignTest final : public QObject {
     Q_OBJECT
   private slots:
+    void onlyAClickThatStartedOnTheBackdropClosesTheDialog() {
+        QWidget parent;
+        parent.resize(800, 600);
+        parent.show();
+        choscordb::ConfirmationDialog dialog(QMessageBox::Question, "Question", "Continue?",
+                                             QMessageBox::Cancel, &parent);
+        dialog.open();
+        auto* backdrop = parent.findChild<QWidget*>("modalBackdrop");
+        QVERIFY(backdrop && backdrop->isVisible());
+        const auto send = [backdrop](QEvent::Type type, Qt::MouseButtons held) {
+            const QPointF corner(4, 4);
+            QMouseEvent event(type, corner, backdrop->mapToGlobal(corner), Qt::LeftButton, held,
+                              {});
+            QApplication::sendEvent(backdrop, &event);
+        };
+        send(QEvent::MouseButtonRelease, {});
+        QVERIFY(dialog.isVisible());
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, {});
+        QVERIFY(dialog.isVisible());
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, {});
+        QVERIFY(!dialog.isVisible());
+    }
     void initTestCase() { QApplication::setStyle(new choscordb::design::ControlStyle); }
 
     void mysqlExecutionRangeKeepsEscapedSemicolonInsideStatement() {

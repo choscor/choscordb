@@ -74,7 +74,8 @@ impl Master {
             "--",
             &self.host,
         ]);
-        let mut channel = crate::SshForward::spawn(command, None, None, None)?;
+        let mut channel =
+            crate::SshForward::spawn(command, std::process::Stdio::null(), None, None, None)?;
         channel.master = Some(self.clone());
         Ok(channel)
     }

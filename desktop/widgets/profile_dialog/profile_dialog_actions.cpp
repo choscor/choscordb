@@ -85,7 +85,7 @@ bool ProfileDialog::isSaved(const QString& id) const {
 void ProfileDialog::updateTitle() {
     const bool saved = requested_ ? !requested_->isEmpty() : isSaved(current_.id);
     const auto title = saved ? tr("Edit connection") : tr("New connection");
-    heading_->setText(title);
+    heading_->setText(tr("%1 · %2").arg(title, driver_->currentText()));
     setWindowTitle(title);
 }
 
@@ -162,20 +162,23 @@ void ProfileDialog::adoptDriverDefaults() {
 }
 void ProfileDialog::updateDriver() {
     const auto form = EngineAdapter::profileDriverForm(driver_->currentData().toString());
-    sections_->relabelFormRow(formLayout_, validationFor(user_), tr("Username"),
+    sections_->relabelFormRow(formLayout_, validationFor(user_), form.userLabel,
                               form.userOptional ? design::FieldNeed::Optional
                                                 : design::FieldNeed::Required);
     setChoices(connectBy_, form.connectBy);
-    sections_->relabelFormRow(formLayout_, validationFor(database_),
-                              connectBy_->count() > 0 ? connectBy_->currentText() : tr("Database"),
-                              form.databaseRequired ? design::FieldNeed::Required
-                                                    : design::FieldNeed::Optional);
+    sections_->relabelFormRow(
+        formLayout_, validationFor(database_),
+        connectBy_->count() > 0 ? connectBy_->currentText() : form.databaseLabel,
+        form.databaseRequired ? design::FieldNeed::Required : design::FieldNeed::Optional);
+    sections_->relabelFormRow(formLayout_, validationFor(password_), form.passwordLabel,
+                              design::FieldNeed::Optional);
     databaseHelp_->setText(form.databaseHelp);
     path_->setPlaceholderText(form.fileExample);
     engineStatus_->setDriver(driver_->currentData().toString());
     updateTrustControls();
     if (auto* choice = driverChoices_->button(driver_->currentIndex()))
         choice->setChecked(true);
+    updateTitle();
     updateTlsControls();
     updateTabs();
 }

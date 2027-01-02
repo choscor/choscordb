@@ -83,7 +83,7 @@ pub use table_import::{
 mod database_action;
 pub use database_action::{
     DatabaseActionError, DatabaseActionField, DatabaseActionFields, DatabaseActionKind,
-    DatabaseActionOutcome, DatabaseActionRequest, database_action_outcome,
+    DatabaseActionOutcome, DatabaseActionRequest, database_action_outcome, database_action_warning,
     database_actions_unavailable, plan_database_action,
 };
 pub mod appearance_session;
@@ -149,12 +149,15 @@ mod profiles;
 mod query_history;
 pub mod quick_search;
 mod recovery;
+pub mod secret_prompt;
 pub mod text_filter;
 pub use profile_import::{ImportedIds, ProfileImport};
 pub use profiles::{CredentialUpdate, CredentialUpdates, FolderChange, ProfileSecrets};
 pub use recovery::{
-    ObjectTabContext, new_document_id, object_tab_context, parse_object_tab_context,
+    ObjectTabContext, ObjectTabOwner, ObjectTabPlace, database_label, new_document_id,
+    object_tab_context, object_tab_place, other_database_note, parse_object_tab_context,
 };
+pub mod database_switch_machine;
 pub mod export_machine;
 pub mod grid_edit_machine;
 pub mod panel_machine;
@@ -199,9 +202,10 @@ pub use choscordb_storage::{
     ShortcutCommand, ShortcutDefault, ShortcutOverride, SidebarTab, ThemeMode, WindowGeometry,
     WorkspaceLayout, WorkspaceSnapshot, WorkspaceTab, WorkspaceTabUpdate, WorkspaceUpdate,
     displaced_shortcut_defaults, profile_folder_name_error, result_columns_context,
-    toggle_hidden_column,
+    shortcut_blocks_typing, toggle_hidden_column,
 };
 mod store;
+use crate::database_switch_machine::{DatabaseSwitchEvent, DatabaseSwitchState};
 use actor::transfer::{Migration, Transfer};
 use choscordb_diagnostics::{EngineBoundaryEvent, Service as DiagnosticsService};
 use choscordb_driver_api::*;
@@ -273,6 +277,8 @@ pub struct Engine {
     connection_profiles: HashMap<ConnectionId, String>,
     password_saves: HashMap<ConnectionId, password_save::PasswordSave>,
     profile_backups: HashMap<ConnectionId, Arc<profiles::ProfileBackup>>,
+    session_secrets: HashMap<ConnectionId, ProfileSecrets>,
+    database_switches: HashMap<ConnectionId, DatabaseSwitchState>,
     plan_stops: HashMap<ConnectionId, (u64, choscordb_export::Cancellation)>,
     events_tx: crate::event_channel::EventSender,
     events: mpsc::Receiver<Event>,
@@ -355,12 +361,7 @@ impl Engine {
             policy,
         )?;
         let assistant = assistant::Service::start(
-            assistant::Parts {
-                policy: policy_seen,
-                commands: profiles.clone(),
-                drivers: registry.clone(),
-                events: events_tx.clone(),
-            },
+            assistant::Parts::new(policy_seen, &profiles, &registry, &events_tx),
             config.storage_path.as_deref(),
             runtime.handle(),
             shutdown.subscribe(),
@@ -382,6 +383,8 @@ impl Engine {
             connection_profiles: HashMap::new(),
             password_saves: HashMap::new(),
             profile_backups: HashMap::new(),
+            session_secrets: HashMap::new(),
+            database_switches: HashMap::new(),
             plan_stops: HashMap::new(),
             events_tx,
             events,
@@ -1111,7 +1114,7 @@ impl Engine {
         self.submit(connection, actor::Command::Databases { request_token })
     }
     pub fn switch_database(
-        &self,
+        &mut self,
         connection: ConnectionId,
         options: ConnectionOptions,
         request_token: u64,
@@ -1122,12 +1125,15 @@ impl Engine {
         self.submit_database_switch(connection, options, None, request_token)
     }
     fn submit_database_switch(
-        &self,
+        &mut self,
         connection: ConnectionId,
         options: ConnectionOptions,
         backup: Option<Arc<profiles::ProfileBackup>>,
         request_token: u64,
     ) -> std::result::Result<(), SubmitError> {
+        let state = self.database_switch(connection);
+        let next = database_switch_machine::step(&state, &DatabaseSwitchEvent::Requested)
+            .map_err(|_| SubmitError::DatabaseSwitching)?;
         self.submit(
             connection,
             actor::Command::SwitchDatabase {
@@ -1135,7 +1141,36 @@ impl Engine {
                 backup,
                 request_token,
             },
-        )
+        )?;
+        self.database_switches.insert(connection, next);
+        Ok(())
+    }
+    fn database_switch(&self, connection: ConnectionId) -> DatabaseSwitchState {
+        self.database_switches
+            .get(&connection)
+            .copied()
+            .unwrap_or_default()
+    }
+    fn ensure_changes_reach_their_database(
+        &self,
+        connection: ConnectionId,
+    ) -> std::result::Result<(), SubmitError> {
+        if self.database_switch(connection).accepts_changes() {
+            Ok(())
+        } else {
+            Err(SubmitError::DatabaseSwitching)
+        }
+    }
+    fn follow_database_switch(&mut self, event: &Event) {
+        let (Event::DatabaseSwitched { connection, .. }
+        | Event::DatabaseSwitchFailed { connection, .. }) = event
+        else {
+            return;
+        };
+        let state = self.database_switch(*connection);
+        if let Ok(next) = database_switch_machine::step(&state, &DatabaseSwitchEvent::Reported) {
+            self.database_switches.insert(*connection, next);
+        }
     }
     pub fn apply_edit_batch(
         &self,
@@ -1160,6 +1195,7 @@ impl Engine {
             return Err(SubmitError::InvalidInput);
         }
         self.ensure_running()?;
+        self.ensure_changes_reach_their_database(connection)?;
         let slot = self
             .connections
             .get(connection)
@@ -1204,6 +1240,7 @@ impl Engine {
         {
             return Err(SubmitError::InvalidInput);
         }
+        self.ensure_changes_reach_their_database(connection)?;
         self.submit(
             connection,
             actor::Command::ApplyDdl {
@@ -1435,6 +1472,8 @@ impl Engine {
         self.connections.remove(connection);
         self.connection_profiles.remove(&connection);
         self.profile_backups.remove(&connection);
+        self.session_secrets.remove(&connection);
+        self.database_switches.remove(&connection);
         self.connection_count -= 1;
         self.released_memory.notify_one();
         Ok(())
@@ -1478,6 +1517,7 @@ impl Engine {
         }
         let event = self.jobs.observe(event)?;
         self.follow_password_save(&event);
+        self.follow_database_switch(&event);
         if let Event::Disconnected { connection } | Event::ConnectionFailed { connection, .. } =
             &event
         {
@@ -1503,6 +1543,8 @@ impl Engine {
         }
         self.connection_profiles.remove(&connection);
         self.profile_backups.remove(&connection);
+        self.session_secrets.remove(&connection);
+        self.database_switches.remove(&connection);
         self.plan_stops.remove(&connection);
         let ids: Vec<_> = self
             .query_owners

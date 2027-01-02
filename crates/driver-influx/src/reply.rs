@@ -75,6 +75,9 @@ impl<'de> Deserialize<'de> for Record {
     }
 }
 
+const DATABASE_MISSING: &str = "database name required";
+const NO_DATABASE: &str = "This connection has no open database. Choose one with Database > Switch database, then run the query again.";
+
 pub(crate) fn failure(reply: &HttpReply) -> DriverError {
     let kind = match reply.status {
         401 | 403 => ErrorKind::Authentication,
@@ -92,6 +95,7 @@ pub(crate) fn failure(reply: &HttpReply) -> DriverError {
         })
         .unwrap_or_else(|| text.trim().chars().take(MAX_REASON).collect());
     let message = match (reason.is_empty(), kind) {
+        (false, _) if reason.to_lowercase().contains(DATABASE_MISSING) => NO_DATABASE.into(),
         (false, _) => reason,
         (true, ErrorKind::Authentication) => {
             "The server refused the username, the password or the token.".into()

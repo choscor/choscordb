@@ -48,6 +48,8 @@ pub enum SubmitError {
     ResourceLimit,
     #[error("ChoscorDB cannot copy tables with this database.")]
     Unsupported,
+    #[error("The connection is moving to another database. Wait until it ends, then try again.")]
+    DatabaseSwitching,
     #[error("engine is shutting down")]
     ShuttingDown,
 }

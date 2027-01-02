@@ -2,7 +2,7 @@ use choscordb_driver_api::{DriverError, ErrorKind};
 
 pub(crate) const CANCELLED_CODE: i32 = 1013;
 
-const CLIENT_MISSING: &str = "Oracle Instant Client is not installed or cannot be loaded. Install Oracle Instant Client 19 or later and add its folder to the library search path, then connect again.";
+const CLIENT_MISSING: &str = "ChoscorDB cannot load Oracle Instant Client. Install version 19 or later and add its folder to the library path.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
@@ -40,7 +40,7 @@ pub(crate) fn kind(source: Source) -> ErrorKind {
         Source::Database(_) => ErrorKind::Query,
         Source::Client(1067) => ErrorKind::Timeout,
         Source::Client(1010 | 1080) => ErrorKind::Disconnected,
-        Source::Client(1047 | 1072) => ErrorKind::Unsupported,
+        Source::Client(1047 | 1072) => ErrorKind::InvalidInput,
         Source::Client(_) | Source::Driver => ErrorKind::Internal,
     }
 }
@@ -48,7 +48,7 @@ pub(crate) fn kind(source: Source) -> ErrorKind {
 pub(crate) fn driver_error(code: i32, message: &str) -> DriverError {
     let source = source(code, message);
     let text = match source {
-        Source::Client(1047) => format!("{CLIENT_MISSING} ({})", first_line(message)),
+        Source::Client(1047) => CLIENT_MISSING.into(),
         Source::Client(1072) => format!(
             "The installed Oracle Client is too old. Install Oracle Instant Client 19 or later. ({})",
             first_line(message)
@@ -154,15 +154,10 @@ mod tests {
             0,
             "DPI-1047: Cannot locate a 64-bit Oracle Client library: \"dlopen(libclntsh.dylib) failed\"\nSee help",
         );
-        assert_eq!(error.kind, ErrorKind::Unsupported);
+        assert_eq!(error.kind, ErrorKind::InvalidInput);
         assert_eq!(error.vendor_code.as_deref(), Some("DPI-1047"));
-        assert!(
-            error
-                .message
-                .starts_with("Oracle Instant Client is not installed")
-        );
-        assert!(error.message.contains("DPI-1047: Cannot locate"));
-        assert!(!error.message.contains("See help"));
+        assert_eq!(error.message, CLIENT_MISSING);
+        assert!(error.message.len() < 130);
     }
 
     #[test]
@@ -181,7 +176,7 @@ mod tests {
                 "DPI-1072: the Oracle Client library version is unsupported"
             )
             .kind,
-            ErrorKind::Unsupported
+            ErrorKind::InvalidInput
         );
         assert_eq!(source(0, "no code here"), Source::Driver);
         assert_eq!(driver_error(0, "no code here").vendor_code, None);

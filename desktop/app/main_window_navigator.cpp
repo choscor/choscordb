@@ -85,6 +85,31 @@ void MainWindow::followChosenArea() {
             chosenArea_ = editors_;
     });
 }
+void MainWindow::connectNavigatorActions(QTreeView& tree, QPushButton& refresh) {
+    auto* navigator = navigatorController_;
+    auto* refreshAction = findChild<QAction*>("navigatorRefreshAction");
+    auto* disconnectAction = findChild<QAction*>("navigatorDisconnectAction");
+    const auto updateRefresh = [treeView = &tree, navigator, button = &refresh, refreshAction] {
+        const bool canRefresh =
+            treeView->currentIndex().isValid() || navigator->hasSelectedConnection();
+        button->setEnabled(canRefresh);
+        refreshAction->setEnabled(canRefresh);
+    };
+    connect(navigator, &NavigatorController::selectedConnectionsChanged, &tree, updateRefresh);
+    connect(tree.selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [treeView = &tree, updateRefresh, disconnectAction](const QModelIndex&) {
+                const auto current = treeView->currentIndex();
+                updateRefresh();
+                const bool canDisconnect = EngineAdapter::objectKindTraits(
+                                               current.data(NavigatorModel::KindRole).toString())
+                                               .connection;
+                disconnectAction->setEnabled(canDisconnect);
+                treeView->setAccessibleDescription(
+                    current.isValid()
+                        ? QObject::tr("Context actions are available in the navigator header.")
+                        : QString{});
+            });
+}
 void MainWindow::connectNavigator(const Ui& ui) {
     const auto newConnection = ui.newConnection;
     const auto refreshNavigator = ui.refreshNavigator;
@@ -127,8 +152,8 @@ void MainWindow::connectNavigator(const Ui& ui) {
         if (!treeHeightTimer->isActive())
             treeHeightTimer->start();
     };
-    const auto revealCurrent = [tree, connectionsScroll, treeHeightTimer, updateTreeHeight] {
-        const auto current = tree->currentIndex();
+    const auto reveal = [tree, connectionsScroll, treeHeightTimer,
+                         updateTreeHeight](const QModelIndex& current) {
         if (!connectionsScroll || !current.isValid())
             return;
         if (treeHeightTimer->isActive()) {
@@ -140,9 +165,14 @@ void MainWindow::connectNavigator(const Ui& ui) {
         connectionsScroll->ensureVisible(point.x(), point.y(), 0, row.height());
     };
     new main_window_detail::SidebarWidthObserver(tree->viewport(), scheduleTreeHeight);
-    const auto scheduleRevealCurrent = [tree, revealCurrent] {
-        QTimer::singleShot(0, tree, revealCurrent);
+    const auto scheduleRevealCurrent = [tree, reveal] {
+        QTimer::singleShot(0, tree, [tree, reveal] { reveal(tree->currentIndex()); });
     };
+    connect(navigatorController, &NavigatorController::connectionShown, tree,
+            [tree, reveal](const QModelIndex& root) {
+                QTimer::singleShot(
+                    0, tree, [reveal, shown = QPersistentModelIndex(root)] { reveal(shown); });
+            });
     auto* treeModel = tree->model();
     connect(treeModel, &QAbstractItemModel::rowsInserted, tree, scheduleTreeHeight);
     connect(treeModel, &QAbstractItemModel::rowsRemoved, tree, scheduleTreeHeight);
@@ -296,22 +326,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
     connect(tree, &QTreeView::clicked, this, openNavigatorRow);
     connect(tree, &QTreeView::activated, this, openNavigatorRow);
     new main_window_detail::ReturnActivatesRow(tree);
-    connect(tree->selectionModel(), &QItemSelectionModel::currentChanged, this,
-            [tree, refreshNavigator, refreshNavigatorAction,
-             disconnectNavigatorAction](const QModelIndex&) {
-                const auto current = tree->currentIndex();
-                const bool canRefresh = current.isValid();
-                const bool canDisconnect = EngineAdapter::objectKindTraits(
-                                               current.data(NavigatorModel::KindRole).toString())
-                                               .connection;
-                refreshNavigator->setEnabled(canRefresh);
-                refreshNavigatorAction->setEnabled(canRefresh);
-                disconnectNavigatorAction->setEnabled(canDisconnect);
-                tree->setAccessibleDescription(
-                    current.isValid()
-                        ? QObject::tr("Context actions are available in the navigator header.")
-                        : QString{});
-            });
+    connectNavigatorActions(*tree, *refreshNavigator);
     connect(navigatorController, &NavigatorController::disconnectRequested, workspace_,
             &QueryWorkspace::disconnectConnection);
     connect(navigatorController, &NavigatorController::generationFailed, this,
@@ -382,6 +397,7 @@ void MainWindow::connectNavigator(const Ui& ui) {
             [this, navigatorController](quint64 id) {
                 navigatorController->reloadConnection(
                     id, workspace_->liveConnectionLabel(id).value_or(QString{}));
+                followDatabaseSwitch(id);
             });
     connect(workspace_, &QueryWorkspace::connectionReady, this,
             &MainWindow::attachTabsToConnection);
@@ -438,33 +454,6 @@ void MainWindow::connectDatabaseJobs() {
     connect(navigatorController_, &NavigatorController::tableCopyRequested, workspace_,
             &QueryWorkspace::copyTables);
 }
-void MainWindow::attachTabsToConnection(quint64 connection) {
-    const auto profileId = workspace_->profileIdForConnection(connection);
-    const auto label = workspace_->liveConnectionLabel(connection);
-    if (profileId.isEmpty() || !label)
-        return;
-    const auto context = EngineAdapter::objectTabContext(profileId, connection);
-    for (int i = 0; i < editors_->count(); ++i) {
-        if (auto* editor = qobject_cast<SqlEditor*>(editors_->widget(i))) {
-            const auto target = editor->connectionTarget();
-            if (editor->property("profileId").toString() == profileId &&
-                !(target && workspace_->connectionAvailable(*target)))
-                editor->setConnectionTarget(connection, *label);
-            continue;
-        }
-        auto* object = qobject_cast<ObjectExplorer*>(editors_->widget(i));
-        if (!object || !object->needsConnection() ||
-            object->property("objectProfileId").toString() != context)
-            continue;
-        object->setProperty("objectConnection", QVariant::fromValue<qulonglong>(connection));
-        object->restoreObject(connection, object->property("objectId").toString(),
-                              object->property("objectLabel").toString(),
-                              object->property("objectType").toString());
-        if (editors_->currentWidget() == object)
-            object->activateRestoredObject();
-    }
-}
-
 void MainWindow::activateNavigatorObject(const QModelIndex& current) {
     if (!current.isValid())
         return;

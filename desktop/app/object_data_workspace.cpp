@@ -238,6 +238,9 @@ void ObjectDataWorkspace::resume(quint64 connection) {
     result_->resumeStagedEdits(connection);
     views_->setCurrentIndex(0);
 }
+void ObjectDataWorkspace::leaveConnection() {
+    result_->leaveConnection(connection_);
+}
 void ObjectDataWorkspace::read(const QString& filter, bool keepView,
                                const std::function<void(bool)>& done) {
     bindConnection();

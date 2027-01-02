@@ -217,6 +217,7 @@ mod profile_import;
 mod profile_url;
 mod recovery;
 mod saved_sql;
+mod secret_prompt;
 pub use saved_sql::{
     next_document_number, saved_sql_create_folder, saved_sql_document_identity,
     saved_sql_drag_expand_milliseconds, saved_sql_import, saved_sql_list_directory, saved_sql_move,
@@ -239,6 +240,7 @@ pub use profile_import::{
 };
 pub use profile_url::{profile_draft_from_url, profile_url_detected};
 pub use recovery::*;
+pub use secret_prompt::secret_prompt;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Mutex},
@@ -313,7 +315,6 @@ pub use value_window::{
         value_preview_error
     ),
     text(
-        password_prompt,
         backup_extension,
         change_count_text,
         clone_object_name,
@@ -333,7 +334,11 @@ pub use value_window::{
         metadata_definition_name,
         metadata_relation_subtype_name,
         object_lookup_expected_id,
+        database_label,
+        shortcut_blocks_typing,
+        profile_database_label,
         object_tab_context,
+        other_database_note,
         path_not_unicode_text,
         pending_changes_text,
         pin_identity_key,
@@ -348,7 +353,8 @@ pub use value_window::{
         result_export_dialect,
         saved_sql_root,
         saved_sql_suggested_path,
-        ssh_known_hosts_path_rule,
+        ssh_known_hosts_path_note,
+        ssh_default_known_hosts_path,
         ssh_trust_note,
         update_flow_baseline,
         update_flow_offered_version,
@@ -699,6 +705,15 @@ pub mod ffi {
         code: String,
         label: String,
         default_on: bool,
+    }
+    #[derive(Default)]
+    struct SecretPromptDto {
+        asked: bool,
+        ssh: bool,
+        title: String,
+        reason: String,
+        label: String,
+        can_save: bool,
     }
     #[derive(Default)]
     struct MigrationFormDto {
@@ -1136,6 +1151,9 @@ pub mod ffi {
         file_example: String,
         user_optional: bool,
         database_required: bool,
+        database_label: String,
+        user_label: String,
+        password_label: String,
         database_help: String,
         connect_by: Vec<ProfileChoiceDto>,
         certificate_files: bool,
@@ -2515,6 +2533,7 @@ pub mod ffi {
     #[derive(Default)]
     struct DatabaseActionPlanDto {
         sql: String,
+        warning: String,
         done_title: String,
         done_message: String,
         error: String,
@@ -2526,7 +2545,8 @@ pub mod ffi {
         label: String,
         existing: bool,
         new_name: bool,
-        settings: bool,
+        encoding: bool,
+        collation: bool,
         confirmation: bool,
     }
     struct JsonPreviewNodeDto {
@@ -2575,6 +2595,8 @@ pub mod ffi {
         error: String,
         summaries: Vec<String>,
         statements: Vec<String>,
+        note: String,
+        deletes_data: bool,
     }
     #[derive(Debug)]
     enum StructureGridRowDto {
@@ -2796,11 +2818,17 @@ pub mod ffi {
         text: String,
         truncated: bool,
     }
+    enum ObjectTabPlace {
+        Here,
+        OtherDatabase,
+        OtherConnection,
+    }
     #[derive(Default)]
     struct ObjectTabContextDto {
         session: bool,
         connection: u64,
         profile_id: String,
+        database: String,
     }
     #[derive(Default)]
     struct PinChangeDto {
@@ -3627,6 +3655,7 @@ pub mod ffi {
             token: u64,
         ) -> Submit;
         fn editor_preference_limits() -> EditorPreferenceLimitsDto;
+        fn shortcut_blocks_typing(sequence: &str) -> String;
         fn displaced_shortcut_defaults(
             defaults: Vec<ShortcutDefaultDto>,
             custom: Vec<ShortcutOverrideDto>,
@@ -3636,7 +3665,11 @@ pub mod ffi {
         fn history_policy_default() -> HistoryPolicyDto;
         fn recovery_document_id() -> String;
         fn history_sql_preview(sql: &str, max_chars: u32) -> HistoryPreviewDto;
-        fn object_tab_context(profile_id: &str, connection: u64) -> String;
+        fn object_tab_context(profile: &ProfileDto, connection: u64) -> String;
+        fn object_tab_place(tab: &str, connection: &str) -> ObjectTabPlace;
+        fn database_label(database: &str) -> String;
+        fn profile_database_label(profile: &ProfileDto) -> String;
+        fn other_database_note(database: &str, changes_kept: bool) -> String;
         fn parse_object_tab_context(context: &str) -> ObjectTabContextDto;
         fn history_policy_get(engine: &mut BridgeEngine, token: u64) -> Submit;
         fn history_policy_set(
@@ -3723,7 +3756,8 @@ pub mod ffi {
             drafts: &ProfileSecretDraftsDto,
         ) -> ProfileHeldSecretsDto;
         fn ssh_known_hosts_path_error(path: &str) -> String;
-        fn ssh_known_hosts_path_rule() -> String;
+        fn ssh_known_hosts_path_note() -> String;
+        fn ssh_default_known_hosts_path() -> String;
         fn ssh_private_key_text_error(text: &str) -> String;
         fn profile_secret_max_bytes() -> u32;
         fn profile_save_credentials(
@@ -3774,8 +3808,11 @@ pub mod ffi {
         ) -> Submit;
         fn profile_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
         fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> Submit;
-        fn asks_for_password(error_kind: &str) -> bool;
-        fn password_prompt(server_message: &str) -> String;
+        fn secret_prompt(
+            profile: &ProfileDto,
+            error_kind: &str,
+            server_message: &str,
+        ) -> SecretPromptDto;
         fn profile_set_row_limit(
             engine: &mut BridgeEngine,
             id: &str,
@@ -4079,8 +4116,11 @@ pub mod ffi {
             request: &ObjectActionRequestDto,
             request_token: u64,
         ) -> Submit;
-        fn database_action_kinds() -> Vec<DatabaseActionKindDto>;
-        fn database_action_plan(action: &DatabaseActionDto) -> DatabaseActionPlanDto;
+        fn database_action_kinds(driver: &str) -> Vec<DatabaseActionKindDto>;
+        fn database_action_plan(
+            action: &DatabaseActionDto,
+            connection: &str,
+        ) -> DatabaseActionPlanDto;
         fn database_actions_unavailable_reason(driver: &str) -> String;
         fn apply_database_action(
             engine: &mut BridgeEngine,
@@ -5251,18 +5291,6 @@ pub fn profile_undo_delete(engine: &mut BridgeEngine, id: &str, token: u64) -> f
             .map_err(|e| e.to_string())
     })
 }
-pub fn asks_for_password(error_kind: &str) -> bool {
-    ErrorKind::from_name(error_kind) == Some(ErrorKind::Authentication)
-}
-
-pub fn password_prompt(server_message: &str) -> String {
-    let refused = "The server did not accept the sign-in. Enter the password to connect.";
-    match server_message.trim() {
-        "" => refused.into(),
-        message => format!("{refused}\nServer message: {message}"),
-    }
-}
-
 pub fn profile_set_row_limit(
     engine: &mut BridgeEngine,
     id: &str,
@@ -6113,12 +6141,16 @@ pub fn ssh_private_key_text_error(text: &str) -> String {
         .unwrap_or_default()
         .into()
 }
-pub fn ssh_known_hosts_path_rule() -> String {
-    choscordb_driver_api::KNOWN_HOSTS_PATH_RULE.into()
+pub fn ssh_known_hosts_path_note() -> String {
+    choscordb_driver_api::KNOWN_HOSTS_PATH_NOTE.into()
+}
+pub fn ssh_default_known_hosts_path() -> String {
+    choscordb_driver_api::default_known_hosts_path(std::env::home_dir().as_deref())
+        .unwrap_or_default()
 }
 pub fn ssh_known_hosts_path_error(path: &str) -> String {
-    match choscordb_driver_api::validate_known_hosts_path(path) {
-        Ok(()) => String::new(),
+    match choscordb_driver_api::known_hosts_path(path, std::env::home_dir().as_deref()) {
+        Ok(_) => String::new(),
         Err(error) => error.message,
     }
 }
@@ -6131,22 +6163,19 @@ pub fn approve_ssh_host_key(
     token: u64,
 ) -> ffi::Submit {
     submit_open(engine, |e| {
-        if candidate_json.len() > 32 * 1024
-            || expected_sha256.len() > 128
-            || choscordb_driver_api::validate_known_hosts_path(known_hosts_path).is_err()
-        {
+        if candidate_json.len() > 32 * 1024 || expected_sha256.len() > 128 {
             return Err("Invalid SSH host key approval".into());
         }
+        let known_hosts = choscordb_driver_api::known_hosts_path(
+            known_hosts_path,
+            std::env::home_dir().as_deref(),
+        )
+        .map_err(|error| error.message)?;
         let candidate: choscordb_driver_api::SshHostKeyCandidate =
             serde_json::from_str(candidate_json).map_err(|_| "Invalid SSH host key candidate")?;
-        e.approve_ssh_host_key(
-            candidate,
-            expected_sha256.into(),
-            std::path::PathBuf::from(known_hosts_path),
-            token,
-        )
-        .map(|()| token)
-        .map_err(|error| error.to_string())
+        e.approve_ssh_host_key(candidate, expected_sha256.into(), known_hosts, token)
+            .map(|()| token)
+            .map_err(|error| error.to_string())
     })
 }
 

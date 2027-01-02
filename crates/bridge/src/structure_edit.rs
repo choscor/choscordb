@@ -6,7 +6,7 @@ use choscordb_driver_api::{
     StructureChange, StructureChangeKind, StructureColumn, StructureDialect, StructureGridEdit,
     StructureGridField, StructureGridRow, StructureGridState, StructureKey, StructurePane,
     StructureTable, edit_structure_grid as edit_grid, plan_structure, structure_change_summary,
-    structure_grid as grid,
+    structure_grid as grid, structure_review,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -303,9 +303,12 @@ pub fn structure_plan(
                 error,
                 summaries: Vec::new(),
                 statements: Vec::new(),
+                note: String::new(),
+                deletes_data: false,
             };
         }
     };
+    let review = structure_review(&parsed);
     let summaries = parsed.iter().map(structure_change_summary).collect();
     match planned(table, &changes) {
         Ok(statements) => ffi::StructurePlanDto {
@@ -313,12 +316,16 @@ pub fn structure_plan(
             error: String::new(),
             summaries,
             statements,
+            note: review.note,
+            deletes_data: review.deletes_data,
         },
         Err(error) => ffi::StructurePlanDto {
             valid: false,
             error,
             summaries,
             statements: Vec::new(),
+            note: review.note,
+            deletes_data: review.deletes_data,
         },
     }
 }

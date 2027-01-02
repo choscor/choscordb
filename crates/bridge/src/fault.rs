@@ -166,6 +166,7 @@ reports_the_fault!(
     ffi::ResultExportErrorsDto,
     ffi::RowLimitDto,
     ffi::RowStatusDto,
+    ffi::SecretPromptDto,
     ffi::SqlRange,
     ffi::BackupProblemDto,
     ffi::TableExportErrorDto,
@@ -229,6 +230,13 @@ impl AfterFault for Box<crate::OpenedConnectionImport> {
 impl AfterFault for Box<crate::RustReviewedEdits> {
     fn after_fault(fault: Fault) -> Self {
         Self::new(crate::RustReviewedEdits::failed(fault.message))
+    }
+}
+
+impl AfterFault for ffi::ObjectTabPlace {
+    fn after_fault(fault: Fault) -> Self {
+        fault.report();
+        Self::OtherConnection
     }
 }
 

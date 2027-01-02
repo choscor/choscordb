@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 class QMenu;
+class QPushButton;
 class QTabWidget;
 class QStackedWidget;
 class QListWidget;
@@ -163,19 +164,26 @@ class MainWindow final : public QMainWindow {
     bool historyAvailable() const;
     void openHistoryEntry(const SavedHistoryEntry& entry);
     void connectNavigator(const Ui& ui);
+    void connectNavigatorActions(QTreeView& tree, QPushButton& refresh);
     void connectDatabaseJobs();
     void followChosenArea();
     void showRestoredTabs(bool hasTabs);
     void requestDocumentClose(int index);
     void inheritTarget(SqlEditor* editor);
     void attachTabsToConnection(quint64 connection);
+    [[nodiscard]] QString objectContext(quint64 connection) const;
+    void followDatabaseSwitch(quint64 connection);
+    void nameDatabaseOfTabs(quint64 connection, const QString& database);
+    void leaveDatabase(ObjectExplorer& explorer);
+    bool switchDatabaseOfTab(const ObjectExplorer& explorer, quint64 connection);
     void syncVisibleProfiles();
     void browseProfile(const SavedProfile& profile, const ProfileSecretDrafts& secrets = {},
                        bool savePassword = false);
     void showSession(const QString& profileId, quint64 connection);
     void reportConnectFailure(const QString& profileId, const QString& message);
     void settleConnectFailure(const QString& profileId);
-    void askForPassword(const SavedProfile& profile, const QString& reason);
+    void askForSecret(const SavedProfile& profile, const SecretPrompt& prompt,
+                      const ProfileSecretDrafts& entered);
     void deleteSavedConnection(const SavedProfile& profile);
     void offerDeleteUndo(const QString& profileId, const QString& warning);
     std::optional<QString> editableProfile() const;
@@ -246,6 +254,7 @@ class MainWindow final : public QMainWindow {
         std::optional<quint64> connection;
         QString name;
         std::optional<quint64> passwordSave = {};
+        ProfileSecretDrafts secrets = {};
     };
     std::optional<quint64> browsingConnection_;
     QPointer<QWidget> chosenArea_;
@@ -255,6 +264,7 @@ class MainWindow final : public QMainWindow {
     QHash<QString, QString> connectFailures_;
     PendingBrowse takePendingBrowse(const QString& profileId);
     PendingBrowse dropPendingBrowse(const QString& profileId);
+    void endPendingBrowse(const QString& profileId, const BridgeEvent& event, bool failed);
     void retirePendingBrowse(const QString& profileId);
     QString pendingProfile(quint64 connection) const;
     QHash<quint64, QString> sessionProfileIds_;
@@ -337,6 +347,8 @@ class MainWindow final : public QMainWindow {
     SqlEditor* addEditor();
     void editorTargetChanged(SqlEditor& editor);
     ObjectExplorer* makeObjectExplorer();
+    void reconnectObjectTab(ObjectExplorer* explorer);
+    void rebindObjectTab(ObjectExplorer& explorer, quint64 target);
     ObjectExplorer* openObjectTab(quint64 connection, const QString& objectId, const QString& label,
                                   const QString& kind, const QVariantList& properties,
                                   int pane = -1);
@@ -439,6 +451,8 @@ class MainWindow final : public QMainWindow {
     QueryWorkspace* currentGridWorkspace() const;
     void syncConnectionButton();
     [[nodiscard]] QString reconnectName(const SqlEditor& editor) const;
+    [[nodiscard]] QString savedConnectionName(const QString& profileId) const;
+    void nameConnectionsOfTabs();
     DiagnosticsService* diagnostics_ = nullptr;
 };
 }

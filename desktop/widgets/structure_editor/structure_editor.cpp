@@ -153,6 +153,9 @@ QString StructureEditor::plannedSql() {
     updateReview();
     return shownSql();
 }
+StructurePlan StructureEditor::plan() const {
+    return EngineAdapter::structurePlan(table(), changes());
+}
 StructureTable StructureEditor::table() const {
     auto table = base_;
     if (!base_.existing)
@@ -281,7 +284,8 @@ StructureEditor::ChangeEditor& StructureEditor::addEditor(const StructureChangeK
     auto* header = new QHBoxLayout();
     editor.title = new design::Text(kind.label, editor.frame);
     editor.title->setObjectName("structureChangeTitle");
-    editor.title->setSectionLabel();
+    editor.title->setTextStyle(design::TextStyle::Caption);
+    editor.title->setWeight(QFont::DemiBold);
     header->addWidget(editor.title, 1);
     auto* remove = new design::Button(QString(), editor.frame);
     remove->setObjectName("structureChangeRemove");

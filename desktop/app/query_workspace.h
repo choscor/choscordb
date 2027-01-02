@@ -146,6 +146,10 @@ class QueryWorkspace final : public QObject {
                                                const ProfileSecretDrafts& secrets = {},
                                                std::optional<quint64> passwordSave = {});
     std::optional<SavedProfile> connectionSource(quint64 connection) const;
+    void nameConnectionDatabase(quint64 connection, const SavedProfile& profile);
+    void leaveConnection(quint64 connection);
+    [[nodiscard]] QString connectionAndDatabase(quint64 connection) const;
+    [[nodiscard]] QString renamedLabel(quint64 connection, const QString& name) const;
     void refreshProfileTag(const SavedProfile& profile);
     bool switchDatabase(quint64 connection, const SavedProfile& profile);
     std::optional<quint64> selectedConnection() const;
